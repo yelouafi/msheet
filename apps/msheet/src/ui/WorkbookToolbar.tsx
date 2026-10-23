@@ -67,7 +67,7 @@ export function WorkbookToolbar({label, moreLabel, primary, testId, trailing, al
   }, [expanded]);
   return <FloatingContentHost.Provider value={floatingHost}><ToolbarLayout.Provider value={{mode, overflow: overflowHost}}>
     <div ref={root} role="toolbar" aria-label={label} data-testid={testId} data-layout-mode={mode}
-      className="relative z-30 shrink-0 border-b border-gray-300 bg-gray-50 text-gray-700" onKeyDown={event => {
+      className="relative z-(--layer-chrome) shrink-0 border-b border-border-strong bg-surface-muted text-fg-secondary" onKeyDown={event => {
         // Escape closes the overflow unless a popup inside it (a kit Popover or Menu, a non-kit menu) owns the key.
         if (event.key === "Escape" && expanded && !event.defaultPrevented && event.target instanceof Element
           && !event.target.closest(POPUP_SURFACE_SELECTOR)) {
@@ -85,7 +85,7 @@ export function WorkbookToolbar({label, moreLabel, primary, testId, trailing, al
         {trailing}
       </div>
       <div id={id} hidden={!expanded} role="group" aria-label={moreLabel} data-testid={`${testId}-overflow`}
-        className="absolute right-2 top-full z-50 mt-1 w-[min(720px,calc(100vw-16px))] max-h-[calc(100dvh-140px)] overflow-auto overscroll-contain rounded-lg border border-gray-200 bg-white p-3 shadow-[0_12px_36px_rgba(15,23,42,0.18)]">
+        className="absolute right-2 top-full z-(--layer-popover) mt-1 w-[min(720px,calc(100vw-16px))] max-h-[calc(100dvh-140px)] overflow-auto overscroll-contain rounded-popover border border-border bg-surface p-3 shadow-popover">
         <div ref={setOverflowHost} className="flex flex-wrap items-center gap-2" />
       </div>
       </div>

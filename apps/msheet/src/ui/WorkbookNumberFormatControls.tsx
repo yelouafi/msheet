@@ -27,11 +27,11 @@ export function WorkbookNumberFormatControls({snapshot, model, displayLanguage, 
       <Popover open={open} keepMounted dialog label={t("toolbar.customFormat.title")} anchorRef={picker} onClose={close} onReturnFocus={focusPicker} className="w-[300px] max-w-[85vw]">
       <form className="flex flex-col gap-2 p-3"
         onSubmit={event => {event.preventDefault(); if (!model.enabled) return; setOpen(false); apply(draft);}}>
-        <label className="text-sm">{t("toolbar.customFormat.formatPattern")}<input data-testid="workbook-number-format-pattern" className="mt-1 w-full rounded border border-gray-300 p-1"
+        <label className="text-sm">{t("toolbar.customFormat.formatPattern")}<input data-testid="workbook-number-format-pattern" className="mt-1 w-full rounded border border-border-strong p-1"
           value={draft} onChange={event => setDraft(event.target.value)} /></label>
-        <div className="rounded border border-gray-200 bg-gray-50 p-2 text-sm">
+        <div className="rounded border border-border bg-surface-muted p-2 text-sm">
           <div>{t("toolbar.customFormat.preview")}</div>
-          <div className="text-xs text-gray-500">{preview.sourceLabel === undefined ? t("toolbar.customFormat.usingSample")
+          <div className="text-xs text-fg-muted">{preview.sourceLabel === undefined ? t("toolbar.customFormat.usingSample")
             : t("toolbar.customFormat.usingCell", {label: preview.sourceLabel, input: preview.input})}</div>
           <output data-testid="workbook-number-format-preview" className="block truncate text-lg" style={{whiteSpace: "pre", color: preview.display.color ?? undefined}}>{preview.display.text}</output>
         </div>

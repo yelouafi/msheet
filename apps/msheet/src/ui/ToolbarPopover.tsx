@@ -1,3 +1,4 @@
+import {CloseIcon} from "./icons";
 import {useCallback, useEffect, useRef, useState, type ReactNode, type RefObject} from "react";
 import {Popover} from "./kit/Popover";
 import {useUiStrings} from "./kit/ui-language";
@@ -44,8 +45,8 @@ export function DialogPopover({open, anchorRef, onClose, onReturnFocus, dialogLa
     testId={testId} className={className}>
     {header ? <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
       <h2 className="text-control font-semibold">{dialogLabel}</h2>
-      <button type="button" aria-label={t("popover.close")} className="rounded-control px-2 py-0.5 text-fg-muted hover:bg-surface-active"
-        onClick={() => {onClose(); onReturnFocus?.();}}><span aria-hidden="true">×</span></button>
+      <button type="button" aria-label={t("popover.close")} title={t("popover.close")} className="rounded-control px-2 py-0.5 text-fg-muted hover:bg-surface-active"
+        onClick={() => {onClose(); onReturnFocus?.();}}><CloseIcon /></button>
     </div> : null}
     <div className="p-3">{typeof children === "function" ? children(onClose) : children}</div>
   </Popover>;

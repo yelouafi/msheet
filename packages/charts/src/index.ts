@@ -5,6 +5,9 @@ export {
 } from "./chart-capabilities";
 
 export {
+  CHART_COLOR_PALETTE_PRESETS,
+  CHART_RENDER_COLORS,
+  DEFAULT_CHART_MARKER_LINE_COLOR,
   DEFAULT_CHART_SERIES_COLORS,
   SUPPORTED_CHART_RENDER_TYPES,
   createChartRenderReadModel,

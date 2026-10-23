@@ -27,13 +27,13 @@ export function WorkbookSheetNameInput({session, sheetId, name, displayLanguage,
   };
   return <div className="flex max-w-64 flex-col">
     <input ref={input} aria-label={t("sheet.rename")} aria-invalid={!!error} aria-describedby={error ? errorId : undefined}
-      className="h-9 w-36 rounded border border-green-600 bg-white px-2 text-sm" readOnly={pending} value={draft}
+      className="h-9 w-36 rounded border border-accent bg-surface px-2 text-sm" readOnly={pending} value={draft}
       onChange={event => setDraft(event.target.value)} onBlur={() => commit(false)} onKeyDown={event => {
         event.stopPropagation();
         if (event.nativeEvent.isComposing) return;
         if (event.key === "Enter") {event.preventDefault(); commit(true);}
         if (event.key === "Escape" && !busy.current) {event.preventDefault(); cancelled.current = true; onClose(true);}
       }} />
-    {error ? <span id={errorId} role="alert" className="max-w-64 whitespace-normal text-xs text-red-700">{error}</span> : null}
+    {error ? <span id={errorId} role="alert" className="max-w-64 whitespace-normal text-xs text-danger">{error}</span> : null}
   </div>;
 }

@@ -1,3 +1,4 @@
+import {CloseIcon, MoveDownIcon, MoveUpIcon} from "./icons";
 import { useCallback, useId, useMemo, useRef, useState } from "react";
 import type {
   NamedRangeErrorCode,
@@ -267,7 +268,7 @@ export function NamedRangeManagerView({onClose, returnFocusToGrid, t, picker, mo
       label={t("namedRanges.dialogLabel")}
       title={rangePicking ? t("namedRanges.pickReference") : t("namedRanges.title")}
       description={rangePicking ? t("namedRanges.pickingHint") : t("namedRanges.description")}
-      headerAction={<IconButton label={t("namedRanges.close")} onClick={close}>×</IconButton>}
+      headerAction={<IconButton label={t("namedRanges.close")} onClick={close}><CloseIcon /></IconButton>}
       collapsed={rangePicking}
       busy={busy}
       initialFocusRef={nameInputRef}
@@ -312,9 +313,9 @@ export function NamedRangeManagerView({onClose, returnFocusToGrid, t, picker, mo
                     <button
                       key={column}
                       type="button"
-                      className="text-left"
+                      className="inline-flex items-center gap-1 text-left"
                       onClick={() => setSortColumn(column)}
-                    >{t(label)}{sort === column ? (sortAscending ? " ↑" : " ↓") : ""}</button>
+                    >{t(label)}{sort === column ? (sortAscending ? <MoveUpIcon /> : <MoveDownIcon />) : null}</button>
                   ))}
                 </div>
               ) : null}

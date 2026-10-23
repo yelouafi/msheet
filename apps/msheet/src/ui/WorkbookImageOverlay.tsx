@@ -13,7 +13,7 @@ export function WorkbookImageOverlay({model, frame, applyAnchor, selectObject, d
   returnFocusToGrid: () => void;
 }) {
   return <div style={{...model.clipRect, position: "absolute", overflow: "hidden", pointerEvents: "none"}}>
-    {model.readError ? <p role="alert" className="absolute right-2 top-2 rounded border border-red-200 bg-white p-2 text-xs text-red-700">{model.readError}</p> : null}
+    {model.readError ? <p role="alert" className="absolute right-2 top-2 rounded border border-danger/30 bg-surface p-2 text-xs text-danger">{model.readError}</p> : null}
     {model.objects.map(object => <ImageObject key={object.id} object={object}
       frame={frame} applyAnchor={applyAnchor} selectObject={selectObject} deleteObject={deleteObject} returnFocusToGrid={returnFocusToGrid} />)}
   </div>;

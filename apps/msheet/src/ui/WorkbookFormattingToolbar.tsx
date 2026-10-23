@@ -10,7 +10,7 @@ import {UiLanguageProvider} from "./kit/ui-language";
 import {WorkbookToolbarMenu} from "./WorkbookToolbarMenu";
 import {ToolButton, Separator} from "./toolbar-primitives";
 import {MenuItem} from "./kit/Menu";
-import {BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, VerticalAlignIcon, FilterIcon, ClearFilterIcon, ConditionalFormatIcon, TrimWhitespaceIcon} from "./icons";
+import {BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, VerticalAlignIcon, FilterIcon, ClearFilterIcon, ConditionalFormatIcon, TrimWhitespaceIcon, PercentageIcon, DecimalPlacesIcon} from "./icons";
 import {WorkbookNumberFormatControls} from "./WorkbookNumberFormatControls";
 import {getWorkbookTrimWhitespaceReadModel} from "./spreadsheet-ui-session";
 import {useSyncExternalStore, type ReactNode} from "react";
@@ -52,7 +52,7 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
         <div role="group" aria-label={t("toolbar.group.numberFont")} className="flex items-center gap-1">
         <WorkbookNumberFormatControls snapshot={snapshot} model={model} displayLanguage={displayLanguage} onCommand={run} />
         <ToolbarAdaptiveGroup>{model.displayFormatShortcuts.map(option => commandButton(option.id, formatLabels[option.id], option,
-          option.id === "currency" ? model.resolvedCurrencySymbol : option.id === "percent" ? "%" : option.id === "decreaseDecimalPlaces" ? "−.0" : "+.0"))}</ToolbarAdaptiveGroup>
+          option.id === "currency" ? model.resolvedCurrencySymbol : option.id === "percent" ? <PercentageIcon /> : <DecimalPlacesIcon direction={option.id === "decreaseDecimalPlaces" ? "decrease" : "increase"} />))}</ToolbarAdaptiveGroup>
         <WorkbookFontControls model={model} onCommand={run} />
         </div>
         <Separator />

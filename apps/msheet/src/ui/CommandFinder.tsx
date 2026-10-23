@@ -72,9 +72,9 @@ function CommandFinderDialog({ commands, displayLanguage, onExecute, onClose }: 
         role="dialog"
         aria-modal="true"
         aria-label={t("commandFinder.title")}
-        className="w-full max-w-[620px] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-[0_24px_70px_rgba(15,23,42,0.28)]"
+        className="w-full max-w-[620px] overflow-hidden rounded-dialog border border-border bg-surface shadow-dialog"
       >
-        <div className="flex items-center gap-2 border-b border-gray-200 px-3">
+        <div className="flex items-center gap-2 border-b border-border px-3">
           <SearchIcon />
           <input
             ref={inputRef}
@@ -85,7 +85,7 @@ function CommandFinderDialog({ commands, displayLanguage, onExecute, onClose }: 
             aria-controls={listId}
             aria-activedescendant={filteredCommands[visibleIndex] ? `${listId}-${visibleIndex}` : undefined}
             data-testid="command-finder-input"
-            className="h-12 min-w-0 flex-1 bg-transparent text-[15px] text-gray-900 outline-none placeholder:text-gray-400"
+            className="h-12 min-w-0 flex-1 bg-transparent text-heading text-fg outline-none placeholder:text-fg-muted"
             placeholder={t("commandFinder.placeholder")}
             value={query}
             onChange={(event) => {
@@ -106,7 +106,7 @@ function CommandFinderDialog({ commands, displayLanguage, onExecute, onClose }: 
               }
             }}
           />
-          <kbd className="rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-[10px] text-gray-500">Esc</kbd>
+          <kbd className="rounded border border-border bg-surface-muted px-1.5 py-0.5 text-caption text-fg-muted">Esc</kbd>
         </div>
         <div className="max-h-[420px] overflow-y-auto p-1.5" role="listbox" id={listId}>
           {filteredCommands.length > 0 ? filteredCommands.map((command, index) => (
@@ -120,28 +120,28 @@ function CommandFinderDialog({ commands, displayLanguage, onExecute, onClose }: 
               disabled={!command.enabled}
               title={command.disabledReason}
               className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left ${
-                index === visibleIndex ? "bg-blue-50" : "hover:bg-gray-50"
+                index === visibleIndex ? "bg-accent-subtle" : "hover:bg-surface-muted"
               } disabled:cursor-not-allowed disabled:opacity-40`}
               onMouseEnter={() => setActiveIndex(index)}
               onClick={() => execute(command)}
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium text-gray-900">{command.label}</span>
-                <span className="block text-[11px] text-gray-500">{command.disabledReason ?? command.categoryLabel}</span>
+                <span className="block truncate text-body font-medium text-fg">{command.label}</span>
+                <span className="block text-caption text-fg-muted">{command.disabledReason ?? command.categoryLabel}</span>
               </span>
               {command.shortcut ? (
-                <kbd className="shrink-0 rounded border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] text-gray-500">
+                <kbd className="shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 text-caption text-fg-muted">
                   {command.shortcut}
                 </kbd>
               ) : null}
             </button>
           )) : (
-            <div className="px-4 py-10 text-center text-[13px] text-gray-500">
+            <div className="px-4 py-10 text-center text-body text-fg-muted">
               {t("commandFinder.noResults")}
             </div>
           )}
         </div>
-        <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50 px-3 py-2 text-[10px] text-gray-500">
+        <div className="flex items-center justify-between border-t border-border bg-surface-muted px-3 py-2 text-caption text-fg-muted">
           <span>{t("commandFinder.hintNavigate")}</span>
           <span>{t("commandFinder.hintOpen")}</span>
         </div>

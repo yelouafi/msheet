@@ -136,7 +136,7 @@ export function FormulaAutocompleteMenu({
       data-testid="formula-autocomplete-menu"
       role="listbox"
       aria-label={getUiMessage(resolveDisplayLanguage({ displayLanguage }), "autocomplete.suggestions")}
-      className="fixed z-[60] overflow-y-auto rounded-md border border-gray-300 bg-white py-1 shadow-lg"
+      className="fixed z-(--layer-popover) overflow-y-auto rounded-md border border-border-strong bg-surface py-1 shadow-popover"
       style={{
         left: `${layout.left}px`,
         top: `${layout.top}px`,
@@ -153,8 +153,8 @@ export function FormulaAutocompleteMenu({
             role="option"
             aria-selected={isActive}
             data-testid={`formula-autocomplete-option-${index}`}
-            className={`flex w-full items-center justify-between px-3 py-2 text-left text-[13px] ${
-              isActive ? "bg-blue-50 text-blue-700" : "text-gray-700 hover:bg-gray-50"
+            className={`flex w-full items-center justify-between px-3 py-2 text-left text-body ${
+              isActive ? "bg-accent-subtle text-accent-hover" : "text-fg-secondary hover:bg-surface-muted"
             }`}
             onMouseDown={(event) => {
               event.preventDefault();
@@ -169,12 +169,12 @@ export function FormulaAutocompleteMenu({
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
                 <span className="truncate font-medium">{suggestion.label}</span>
-                <span className="shrink-0 text-[11px] text-gray-400">
+                <span className="shrink-0 text-caption text-fg-muted">
                   {getSuggestionKindLabel(suggestion.kind, displayLanguage)}
                 </span>
               </span>
               {suggestion.detail ? (
-                <span className="block truncate text-[11px] text-gray-400">{suggestion.detail}</span>
+                <span className="block truncate text-caption text-fg-muted">{suggestion.detail}</span>
               ) : null}
             </span>
           </button>

@@ -21,11 +21,11 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
   let displayLanguage = loadPersistedDisplayLanguage();
   const storageUnavailable = (catalog = false) => {
     const {t} = getUiStrings(displayLanguage);
-    root.render(<StrictMode><div className="flex h-screen items-center justify-center bg-white p-6" role="alert">
+    root.render(<StrictMode><div className="flex h-screen items-center justify-center bg-surface p-6" role="alert">
       <div className="max-w-lg space-y-3">
         <h1 className="text-lg font-semibold">{t(catalog ? "startup.libraryUnavailableTitle" : "startup.storageUnavailableTitle")}</h1>
-        <p className="text-sm text-gray-700">{t(catalog ? "startup.libraryUnavailable" : "startup.storageUnavailable")}</p>
-        <button type="button" className="rounded bg-green-700 px-3 py-1.5 text-sm text-white hover:bg-green-800" onClick={() => window.location.reload()}>{t("startup.reload")}</button>
+        <p className="text-sm text-fg-secondary">{t(catalog ? "startup.libraryUnavailable" : "startup.storageUnavailable")}</p>
+        <button type="button" className="rounded bg-accent px-3 py-1.5 text-sm text-accent-fg hover:bg-accent-hover" onClick={() => window.location.reload()}>{t("startup.reload")}</button>
       </div>
     </div></StrictMode>);
     return () => root.unmount();

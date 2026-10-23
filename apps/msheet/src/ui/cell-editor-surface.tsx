@@ -68,7 +68,7 @@ export function CellEditorSurface({
 
   return (
     <div
-      className="pointer-events-auto absolute z-10"
+      className="pointer-events-auto absolute z-(--layer-grid-overlay)"
       style={{
         ...editorContainerStyle,
         pointerEvents: "auto",

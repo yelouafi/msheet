@@ -231,9 +231,9 @@ describe("current workspace Go To, Find and Replace", () => {
     expect(within(document.body).getByTestId("find-panel-layer").className)
       .toContain("pointer-events-none");
     expect(dialog.className).toContain("max-h-[calc(100vh-96px)]");
-    expect(findWhatLabel.className).toContain("text-[13px]");
+    expect(findWhatLabel.className).toContain("text-body");
     expect(findWhatLabel.className).toContain("font-medium");
-    expect(findWhatLabel.className).toContain("text-gray-700");
+    expect(findWhatLabel.className).toContain("text-fg-secondary");
     expect(findWhatLabel.className).not.toContain("uppercase");
     expect(findWhatLabel.className).not.toContain("tracking-");
 
@@ -241,9 +241,9 @@ describe("current workspace Go To, Find and Replace", () => {
 
     expect(dialog.className).not.toContain("h-[300px]");
     const replaceWithLabel = within(dialog).getByText("Replace with");
-    expect(replaceWithLabel.className).toContain("text-[13px]");
+    expect(replaceWithLabel.className).toContain("text-body");
     expect(replaceWithLabel.className).toContain("font-medium");
-    expect(replaceWithLabel.className).toContain("text-gray-700");
+    expect(replaceWithLabel.className).toContain("text-fg-secondary");
     expect(replaceWithLabel.className).not.toContain("uppercase");
     expect(replaceWithLabel.className).not.toContain("tracking-");
 
@@ -251,9 +251,9 @@ describe("current workspace Go To, Find and Replace", () => {
 
     expect(dialog.className).not.toContain("h-[456px]");
     const optionsLabel = within(dialog).getByText("Options", { selector: "div" });
-    expect(optionsLabel.className).toContain("text-[13px]");
+    expect(optionsLabel.className).toContain("text-body");
     expect(optionsLabel.className).toContain("font-medium");
-    expect(optionsLabel.className).toContain("text-gray-700");
+    expect(optionsLabel.className).toContain("text-fg-secondary");
     expect(optionsLabel.className).not.toContain("uppercase");
     expect(optionsLabel.className).not.toContain("tracking-");
 

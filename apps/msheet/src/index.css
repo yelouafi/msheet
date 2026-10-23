@@ -14,6 +14,7 @@
   --color-fg: var(--color-gray-900);
   --color-fg-secondary: var(--color-gray-700);
   --color-fg-muted: var(--color-gray-500);
+  --color-fg-disabled: var(--color-gray-300);
   --color-accent: var(--color-blue-600);
   --color-accent-hover: var(--color-blue-700);
   --color-accent-subtle: var(--color-blue-50);
@@ -52,12 +53,13 @@
 }
 
 /* Layer scale, used as z-(--layer-...). Order, lowest first:
-   grid-overlay < rail < floating card < popover < modal < popover-modal
+   grid-overlay < rail < chrome bars (toolbar, rail resize handle) < floating card < popover < modal < popover-modal
    (a popover opened inside a modal) < command finder < toast < print preview.
    Declared in @theme so Tailwind emits each variable only once a class uses it. */
 @theme {
   --layer-grid-overlay: 10;
   --layer-rail: 20;
+  --layer-chrome: 30;
   --layer-floating: 40;
   --layer-popover: 50;
   --layer-modal: 80;

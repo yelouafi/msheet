@@ -112,7 +112,7 @@ export function ConditionalFormatRuleOutputFields({
   } = actions;
 
   return (
-    <div className="space-y-3 rounded-md border border-blue-100 bg-blue-50/45 px-3 py-3 shadow-[inset_3px_0_0_rgba(59,130,246,0.28)]">
+    <div className="space-y-3 rounded-md border border-accent/20 bg-accent-subtle/45 px-3 py-3 border-l-3 border-l-accent/30">
       {needsColorScale ? (
         <ConditionalFormatColorScaleFields
           colorScaleStops={colorScaleStops}

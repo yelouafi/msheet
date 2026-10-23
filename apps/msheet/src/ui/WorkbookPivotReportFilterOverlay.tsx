@@ -1,3 +1,4 @@
+import {ChevronDownIcon, FilterIcon} from "./icons";
 import {useEffect, useId, useMemo, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import {isWorkbookPivotReportFilterSelectionCurrent, getWorkbookPivotReportFilterMenu, type WorkbookSession, type WorkbookSessionSnapshot} from "./spreadsheet-ui-session";
@@ -30,8 +31,8 @@ export function WorkbookPivotReportFilterOverlay({models, snapshot, session, dis
     return <div key={anchor.id} style={{position: "absolute", ...anchor.paneRect, overflow: "hidden", pointerEvents: "none", zIndex: 3}}>
       <button id={`${prefix}-${model.pivotId}-${model.filterId}`} type="button" disabled={!model.enabled}
         data-testid={`pivot-table-filter-anchor-${model.filterId}`} data-filter-active={model.filtered}
-        aria-label={t("pivotTable.filterField", {label: model.label})} aria-haspopup="dialog" aria-expanded={open?.id === anchor.id && !!active}
-        className="absolute flex items-center justify-center border border-gray-400 bg-white text-green-800 hover:bg-green-50 disabled:opacity-40"
+        aria-label={t("pivotTable.filterField", {label: model.label})} title={t("pivotTable.filterField", {label: model.label})} aria-haspopup="dialog" aria-expanded={open?.id === anchor.id && !!active}
+        className="absolute flex items-center justify-center border border-fg-muted bg-surface text-accent hover:bg-accent-subtle disabled:opacity-40"
         style={{...anchor.buttonRect, pointerEvents: "auto"}} onPointerDown={event => event.stopPropagation()}
         onClick={event => {
           event.stopPropagation(); if (open?.id === anchor.id) {close(false); return;}
@@ -40,7 +41,7 @@ export function WorkbookPivotReportFilterOverlay({models, snapshot, session, dis
             if (menu) {const next = {id: anchor.id, owner: session, workbook: snapshot.workbook, selection: {activeSheetId: snapshot.activeSheetId, selection: snapshot.selection}, model: menu, trigger: event.currentTarget, pending: false};
               current.current = next; setOpen(next);}
           } catch (error) {onError(error);}
-        }}><span aria-hidden="true">{model.filtered ? "⏷•" : "⏷"}</span></button>
+        }}>{model.filtered ? <FilterIcon /> : <ChevronDownIcon />}</button>
     </div>;
   })}
     {open && active ? <ReportFilterMenu key={open.id} open={open} displayLanguage={displayLanguage} close={close}

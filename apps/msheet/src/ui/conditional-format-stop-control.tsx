@@ -71,7 +71,7 @@ export function ConditionalFormatStopControl({
   };
   const typeControl = (
     <select
-      className={`${layout === "inline" ? "h-7 px-1.5 text-[12px]" : "h-[32px] px-2 text-[13px]"} w-full rounded-md border border-gray-300 bg-white text-gray-800`}
+      className={`${layout === "inline" ? "h-7 px-1.5 text-control" : "h-[32px] px-2 text-body"} w-full rounded-md border border-border-strong bg-surface text-fg`}
       value={stopType}
       onFocus={clearReferenceTarget}
       onChange={(event) => selectColorScaleStopType(target, event.target.value as ColorScaleStopType)}
@@ -105,7 +105,7 @@ export function ConditionalFormatStopControl({
   return (
     <div className="block">
       {layout === "stacked" ? (
-        <span className="mb-1 block text-[13px] font-medium text-gray-700">
+        <span className="mb-1 block text-body font-medium text-fg-secondary">
           {label}
         </span>
       ) : null}
@@ -114,7 +114,7 @@ export function ConditionalFormatStopControl({
         {layout === "inline" ? typeControl : valueControl}
       </div>
       {valueControl && invalid ? (
-        <span id={errorId} className="mt-1 block text-[12px] text-red-600">
+        <span id={errorId} className="mt-1 block text-control text-danger">
           {stopType === "formula"
             ? t("conditionalFormat.invalidFormula")
             : t("conditionalFormat.invalidNumberOperand")}

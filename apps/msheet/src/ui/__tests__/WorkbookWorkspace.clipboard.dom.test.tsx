@@ -1416,7 +1416,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     const filtered = session.snapshot().workbook.document();
     const clearButton = within(container).getByRole("button", {name: "Clear filter"});
     expect(clearButton.getAttribute("aria-pressed")).toBe("true");
-    expect(clearButton.className).toContain("bg-blue-100");
+    expect(clearButton.className).toContain("bg-accent/15");
     await user.click(clearButton);
 
     await waitFor(() => {

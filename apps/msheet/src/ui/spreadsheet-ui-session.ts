@@ -115,6 +115,8 @@ export type {
   WorksheetColorTarget,
   WorksheetFilterSort,
 } from "@msheet/session";
+// Data colors owned by the chart and conditional-format packages (docs/ui-shell.md: data constants stay out of UI code).
+export {CHART_COLOR_PALETTE_PRESETS, CHART_RENDER_COLORS, DEFAULT_CHART_MARKER_LINE_COLOR, DEFAULT_CHART_SERIES_COLORS, DEFAULT_COLOR_SCALE_MAX_COLOR, DEFAULT_COLOR_SCALE_MID_COLOR, DEFAULT_COLOR_SCALE_MIN_COLOR, DEFAULT_DATA_BAR_AXIS_COLOR, DEFAULT_DATA_BAR_COLOR, DEFAULT_DATA_BAR_NEGATIVE_COLOR, DEFAULT_HIGHLIGHT_FILL_COLOR, DEFAULT_HIGHLIGHT_TEXT_COLOR} from "@msheet/session/runtime";
 
 export type { WorkbookGoToCommand, WorkbookGoToCommandResult, WorkbookGoToErrorCode, WorkbookGoToSpecialKind, WorkbookSpecialCellValueType } from "@msheet/session/runtime";
 

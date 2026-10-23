@@ -29,5 +29,5 @@ export function WorkbookInsertChartButton({session, snapshot, pivotId, displayLa
 }) {
   const chart = useWorkbookChartInsertion({session, snapshot, pivotId, onOutcome, onError}), {t} = getUiStrings(displayLanguage);
   return <button type="button" disabled={!chart.enabled} title={chart.readError ?? undefined}
-    className="rounded px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40" onClick={chart.run}>{t(pivotId ? "pivotChart.insert" : "toolbar.insertChart")}</button>;
+    className="rounded px-3 py-1 text-sm hover:bg-surface-hover disabled:opacity-40" onClick={chart.run}>{t(pivotId ? "pivotChart.insert" : "toolbar.insertChart")}</button>;
 }

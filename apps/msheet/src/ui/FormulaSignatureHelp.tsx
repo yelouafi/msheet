@@ -73,7 +73,7 @@ export function FormulaSignatureHelp({
       data-testid="formula-signature-help"
       role="note"
       aria-label="Function signature"
-      className="fixed z-[55] max-w-[520px] rounded-md border border-gray-300 bg-white px-3 py-2 text-[12px] leading-5 text-gray-600 shadow-md"
+      className="fixed z-(--layer-popover) max-w-[520px] rounded-md border border-border-strong bg-surface px-3 py-2 text-control leading-5 text-fg-secondary shadow-popover"
       style={{
         left: `${layout.left}px`,
         top: `${layout.top}px`,

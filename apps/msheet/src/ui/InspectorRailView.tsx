@@ -1,3 +1,4 @@
+import {ChevronLeftIcon} from "./icons";
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import {getUiStrings} from "./ui-messages";
 import {usePointerGesture} from "./kit/use-pointer-gesture";
@@ -94,18 +95,18 @@ export function InspectorRailView({
   if (collapsed && !kind) return null;
   return (
     <div
-      className={collapsed ? "relative flex h-full shrink-0 border-l border-gray-300 bg-gray-50" : `relative h-full max-w-full shrink-0 ${kind ? "flex" : "hidden has-[aside]:flex"}`}
+      className={collapsed ? "relative flex h-full shrink-0 border-l border-border-strong bg-surface-muted" : `relative h-full max-w-full shrink-0 ${kind ? "flex" : "hidden has-[aside]:flex"}`}
       data-inspector-kind={kind ?? undefined}
       data-testid="inspector-rail"
       style={{width: collapsed ? 36 : width}}
     >
-      {collapsed ? <button type="button" className="mx-auto mt-2 flex h-7 w-7 items-center justify-center rounded-md text-[15px] text-gray-600 hover:bg-gray-200"
+      {collapsed ? <button type="button" className="mx-auto mt-2 flex h-7 w-7 items-center justify-center rounded-md text-fg-secondary hover:bg-surface-active"
         aria-label={t("inspector.expand")} title={t("inspector.expand")}
-        onClick={() => {onCollapsedChange(false); requestAnimationFrame(() => content.current?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)')?.focus());}}>‹</button>
+        onClick={() => {onCollapsedChange(false); requestAnimationFrame(() => content.current?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)')?.focus());}}><ChevronLeftIcon /></button>
         : <div
           aria-label={t("inspector.resize")} aria-orientation="vertical"
           aria-valuemax={MAX_WIDTH} aria-valuemin={MIN_WIDTH} aria-valuenow={width}
-          className="absolute -left-1 top-0 z-[90] h-full w-2 cursor-col-resize touch-none outline-none after:absolute after:bottom-0 after:left-[3px] after:top-0 after:w-px after:bg-transparent hover:after:bg-blue-400 focus:after:bg-blue-500"
+          className="absolute -left-1 top-0 z-(--layer-chrome) h-full w-2 cursor-col-resize touch-none outline-none after:absolute after:bottom-0 after:left-[3px] after:top-0 after:w-px after:bg-transparent hover:after:bg-accent/80 focus:after:bg-accent"
           role="separator" tabIndex={0} onKeyDown={handleKeyDown}
           onPointerDown={handlePointerDown}
         />}

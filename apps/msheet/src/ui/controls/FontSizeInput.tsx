@@ -1,3 +1,4 @@
+import {AddIcon, MinusIcon} from "../icons";
 import {Fragment, useEffect, useRef, useState, type ComponentType, type ReactNode} from "react";
 import {parseWorkbookFontSizeDraft} from "../spreadsheet-ui-session";
 import {FormatShortcutButton} from "../toolbar-primitives";
@@ -40,7 +41,7 @@ export function FontSizeInput({value, defaultSize, decimalSeparator, steps, disa
   const step = (delta: -1 | 1) => {
     const option = steps.find(candidate => candidate.delta === delta);
     return option ? <StepGroup><FormatShortcutButton title={t(delta < 0 ? "toolbar.fontSize.decrease" : "toolbar.fontSize.increase")}
-      disabled={disabled || !option.enabled} onClick={() => onStep(delta)}><span className="text-xl leading-none">{delta < 0 ? "−" : "+"}</span></FormatShortcutButton></StepGroup> : null;
+      disabled={disabled || !option.enabled} onClick={() => onStep(delta)}>{delta < 0 ? <MinusIcon /> : <AddIcon />}</FormatShortcutButton></StepGroup> : null;
   };
   return <div className="flex items-center gap-1">
     {step(-1)}

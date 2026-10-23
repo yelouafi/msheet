@@ -18,7 +18,7 @@ export function WorkbookCheckboxOverlay({models, displayLanguage, dispatchComman
       <button type="button" role="checkbox" disabled={!checkbox.canToggle} aria-checked={checkbox.state === "checked"}
         aria-label={`${getUiMessage(language, "dataValidation.checkboxLabel")}: ${status}`}
         data-testid={`data-validation-checkbox-${checkbox.coord.row}-${checkbox.coord.col}`}
-        className="outline-none focus-visible:ring-2 focus-visible:ring-green-700/60"
+        className="outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
         style={{...model.buttonRect, position: "absolute", pointerEvents: "auto", border: 0, background: "transparent", padding: 0}}
         onPointerDown={event => event.stopPropagation()}
         onClick={event => {event.stopPropagation(); dispatchCommand(checkbox.toggleCommand);}} />

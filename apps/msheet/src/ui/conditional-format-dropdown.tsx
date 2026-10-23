@@ -33,14 +33,14 @@ export function ConditionalDropdown<T extends string>({
         type="button"
         ref={buttonRef}
         data-testid={buttonTestId}
-        className="flex h-[32px] w-full min-w-0 items-center justify-between rounded-md border border-gray-300 bg-white px-2 text-left text-[13px] text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        className="flex h-[32px] w-full min-w-0 items-center justify-between rounded-md border border-border-strong bg-surface px-2 text-left text-body text-fg hover:bg-surface-muted focus:outline-none focus:ring-2 focus:ring-focus"
         aria-label={ariaLabel}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
         <span className="min-w-0 truncate">{currentOption?.label ?? ""}</span>
-        <ChevronDownIcon className={`shrink-0 text-gray-500 ${open ? "rotate-180" : ""}`} />
+        <ChevronDownIcon className={`shrink-0 text-fg-muted ${open ? "rotate-180" : ""}`} />
       </button>
       <PopoverMenu open={open} anchorRef={buttonRef} onClose={close} label={ariaLabel} testId={menuTestId} matchAnchorWidth maxHeight={280}>
         {options.map((option) => (

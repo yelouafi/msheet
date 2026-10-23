@@ -12,6 +12,8 @@ export {DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS, normalizeSpreadsheetPasteSpec
 export {DEFAULT_CELL_FONT_SIZE, MAX_CELL_FONT_SIZE, MIN_CELL_FONT_SIZE, normalizeCellFontSize} from "@msheet/core/cell-format";
 export {DEFAULT_BORDER_COLOR, DEFAULT_BORDER_WIDTH, createBorderEdgeKey, getOwnerCellForBorderEdge, isBorderEdgeInsideMergedRegion, normalizeBorderEdge, parseBorderEdgeKey} from "@msheet/core/borders";
 export {normalizeDocumentColor} from "@msheet/core/document-colors";
+export {CHART_COLOR_PALETTE_PRESETS, CHART_RENDER_COLORS, DEFAULT_CHART_MARKER_LINE_COLOR, DEFAULT_CHART_SERIES_COLORS} from "@msheet/charts";
+export {DEFAULT_COLOR_SCALE_MAX_COLOR, DEFAULT_COLOR_SCALE_MID_COLOR, DEFAULT_COLOR_SCALE_MIN_COLOR, DEFAULT_DATA_BAR_AXIS_COLOR, DEFAULT_DATA_BAR_COLOR, DEFAULT_DATA_BAR_NEGATIVE_COLOR, DEFAULT_HIGHLIGHT_FILL_COLOR, DEFAULT_HIGHLIGHT_TEXT_COLOR} from "@msheet/conditional-formatting";
 export {colToLetter as getSpreadsheetColumnLabel} from "@msheet/core/cell-address";
 export {normalizeBounds} from "@msheet/core/bounds";
 export {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";

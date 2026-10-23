@@ -226,7 +226,7 @@ export function AppMenuBarContent({
   };
   return (
     <div
-      className="flex h-7 shrink-0 items-center border-b border-gray-200 bg-white px-2"
+      className="flex h-7 shrink-0 items-center border-b border-border bg-surface px-2"
       aria-label={t("menu.menubar")}
       data-testid="app-menu-bar"
       role="menubar"
@@ -251,8 +251,8 @@ export function AppMenuBarContent({
               aria-controls={`app-menu-${category}`}
               aria-expanded={open}
               aria-haspopup="menu"
-              className={`flex h-full items-center rounded px-2.5 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-green-600/30 ${
-                open ? "bg-gray-200 text-gray-900" : "text-gray-700 hover:bg-gray-100"
+              className={`flex h-full items-center rounded px-2.5 text-control outline-none focus-visible:ring-2 focus-visible:ring-focus/30 ${
+                open ? "bg-surface-active text-fg" : "text-fg-secondary hover:bg-surface-hover"
               }`}
               onClick={() => open ? closeMenus(false) : openMenu(category)}
               onFocus={() => {
@@ -273,7 +273,7 @@ export function AppMenuBarContent({
                 }}
                 id={`app-menu-${category}`}
                 label={label}
-                className="absolute left-0 top-full z-[115] mt-px min-w-[252px]"
+                className="absolute left-0 top-full z-(--layer-popover) mt-px min-w-[252px]"
                 data-menu-category={category}
                 onKeyDown={(event) => {
                   if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;

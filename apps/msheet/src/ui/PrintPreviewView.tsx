@@ -82,14 +82,14 @@ function NumberField({
   onChange: (value: number) => void;
 }) {
   return (
-    <label className="grid gap-1 text-[11px] font-medium text-gray-600">
+    <label className="grid gap-1 text-caption font-medium text-fg-secondary">
       {label}
       <input
         type="number"
         min={0}
         step={1}
         value={value}
-        className="h-8 rounded-md border border-gray-300 px-2 text-[12px] text-gray-800 outline-none focus:border-green-600"
+        className="h-8 rounded-md border border-border-strong px-2 text-control text-fg outline-none focus:border-accent"
         onChange={(event) => onChange(Number(event.target.value))}
       />
     </label>
@@ -121,7 +121,7 @@ function ManualPageBreakControl({
       className="grid grid-cols-[64px_auto_auto] items-center gap-1.5"
       data-testid={`manual-${axisName}-break-${item.index}`}
     >
-      <span className="col-span-3 min-w-0 text-[11px] text-gray-700">
+      <span className="col-span-3 min-w-0 text-caption text-fg-secondary">
         {item.axis === "row"
           ? t("print.breaks.beforeRow", { value: item.label })
           : t("print.breaks.beforeColumn", { value: item.label })}
@@ -134,13 +134,13 @@ function ManualPageBreakControl({
         aria-label={item.axis === "row"
           ? t("print.breaks.moveRowPosition")
           : t("print.breaks.moveColumnPosition")}
-        className="h-7 min-w-0 rounded border border-gray-300 px-1.5 text-[11px] outline-none focus:border-green-600"
+        className="h-7 min-w-0 rounded border border-border-strong px-1.5 text-caption outline-none focus:border-accent"
         onChange={(event) => setDraft(event.target.value)}
         data-testid={`manual-${axisName}-break-position-${item.index}`}
       />
       <button
         type="button"
-        className="rounded border border-gray-300 px-1.5 py-1 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:opacity-40"
+        className="rounded border border-border-strong px-1.5 py-1 text-caption font-medium text-fg-secondary enabled:hover:bg-surface-muted disabled:opacity-40"
         disabled={!canMove}
         onClick={() => dispatch({
           kind: "moveManualPageBreak",
@@ -154,7 +154,7 @@ function ManualPageBreakControl({
       </button>
       <button
         type="button"
-        className="rounded border border-gray-300 px-1.5 py-1 text-[10px] font-medium text-gray-700 hover:bg-gray-50"
+        className="rounded border border-border-strong px-1.5 py-1 text-caption font-medium text-fg-secondary hover:bg-surface-muted"
         onClick={() => dispatch(item.removeCommand)}
         data-testid={`manual-${axisName}-break-remove-${item.index}`}
       >
@@ -197,14 +197,14 @@ function HeaderFooterFieldControl({
 
   return (
     <div className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-1.5">
-      <span className="text-[10px] font-medium text-gray-600">
+      <span className="text-caption font-medium text-fg-secondary">
         {t(HEADER_FOOTER_ALIGNMENT_LABELS[item.alignment])}
       </span>
       <label className="min-w-0">
         <span className="sr-only">{t(HEADER_FOOTER_ALIGNMENT_LABELS[item.alignment])}</span>
         <select
           value={item.field?.kind ?? "none"}
-          className="h-8 w-full min-w-0 rounded-md border border-gray-300 px-1.5 text-[11px] font-normal text-gray-800"
+          className="h-8 w-full min-w-0 rounded-md border border-border-strong px-1.5 text-caption font-normal text-fg"
           onChange={(event) => {
             const kind = event.target.value as "none" | WorksheetHeaderFooterField["kind"];
             if (kind === "none") {
@@ -236,7 +236,7 @@ function HeaderFooterFieldControl({
             location: item.location,
             alignment: item.alignment,
           })}
-          className="col-start-2 h-8 min-w-0 rounded-md border border-gray-300 px-2 text-[11px] text-gray-800 outline-none focus:border-green-600"
+          className="col-start-2 h-8 min-w-0 rounded-md border border-border-strong px-2 text-caption text-fg outline-none focus:border-accent"
           onChange={(event) => setDraft(event.target.value)}
           onBlur={commitText}
           onKeyDown={(event) => {
@@ -272,7 +272,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
 
   return (
     <article
-      className="msheet-print-page relative shrink-0 overflow-hidden bg-white shadow-[0_8px_30px_rgba(15,23,42,0.18)] print:shadow-none"
+      className="msheet-print-page relative shrink-0 overflow-hidden bg-surface shadow-dialog print:shadow-none"
       style={{ width: `${page.paperWidthMm}mm`, height: `${page.paperHeightMm}mm` }}
       data-testid="print-preview-page"
       data-page-number={page.pageNumber}
@@ -288,7 +288,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
       {page.manualRowBreakBefore ? (
         <div
           aria-hidden
-          className="msheet-print-controls absolute z-10 border-t-2 border-dashed border-sky-600"
+          className="msheet-print-controls absolute z-10 border-t-2 border-dashed border-accent"
           style={{
             left: `${page.contentLeftMm}mm`,
             top: `${page.contentTopMm}mm`,
@@ -299,7 +299,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
       {page.manualColumnBreakBefore ? (
         <div
           aria-hidden
-          className="msheet-print-controls absolute z-10 border-l-2 border-dashed border-sky-600"
+          className="msheet-print-controls absolute z-10 border-l-2 border-dashed border-accent"
           style={{
             left: `${page.contentLeftMm}mm`,
             top: `${page.contentTopMm}mm`,
@@ -310,7 +310,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
       {page.printHeadings ? (
         <>
           <div
-            className="absolute border border-gray-300 bg-gray-100"
+            className="absolute border border-border-strong bg-surface-hover"
             style={{
               left: `${headingLeft}mm`,
               top: `${headingTop}mm`,
@@ -321,7 +321,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
           {page.columns.map((column) => (
             <div
               key={`heading-col-${column.index}`}
-              className="absolute flex items-center justify-center border border-gray-300 bg-gray-100 text-[8pt] text-gray-600"
+              className="absolute flex items-center justify-center border border-border-strong bg-surface-hover text-[8pt] text-fg-secondary"
               style={{
                 left: `${column.leftMm}mm`,
                 top: `${headingTop}mm`,
@@ -335,7 +335,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
           {page.rows.map((row) => (
             <div
               key={`heading-row-${row.index}`}
-              className="absolute flex items-center justify-center border border-gray-300 bg-gray-100 text-[8pt] text-gray-600"
+              className="absolute flex items-center justify-center border border-border-strong bg-surface-hover text-[8pt] text-fg-secondary"
               style={{
                 left: `${headingLeft}mm`,
                 top: `${row.topMm}mm`,
@@ -353,7 +353,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
           {page.columns.map((column) => (
             <div
               key={`grid-col-${column.index}`}
-              className="absolute border-l border-gray-300"
+              className="absolute border-l border-border-strong"
               style={{
                 left: `${column.leftMm}mm`,
                 top: `${page.rows[0]?.topMm ?? page.contentTopMm}mm`,
@@ -362,13 +362,13 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
             />
           ))}
           <div
-            className="absolute border-l border-gray-300"
+            className="absolute border-l border-border-strong"
             style={{ left: `${gridRight}mm`, top: `${page.rows[0]?.topMm ?? page.contentTopMm}mm`, height: `${Math.max(0, gridBottom - (page.rows[0]?.topMm ?? page.contentTopMm))}mm` }}
           />
           {page.rows.map((row) => (
             <div
               key={`grid-row-${row.index}`}
-              className="absolute border-t border-gray-300"
+              className="absolute border-t border-border-strong"
               style={{
                 left: `${page.columns[0]?.leftMm ?? page.contentLeftMm}mm`,
                 top: `${row.topMm}mm`,
@@ -377,7 +377,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
             />
           ))}
           <div
-            className="absolute border-t border-gray-300"
+            className="absolute border-t border-border-strong"
             style={{ left: `${page.columns[0]?.leftMm ?? page.contentLeftMm}mm`, top: `${gridBottom}mm`, width: `${Math.max(0, gridRight - (page.columns[0]?.leftMm ?? page.contentLeftMm))}mm` }}
           />
         </div>
@@ -385,7 +385,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
       {page.headerFooterItems.map((item) => (
         <div
           key={item.key}
-          className="absolute flex items-center overflow-hidden whitespace-nowrap text-[8pt] text-gray-700"
+          className="absolute flex items-center overflow-hidden whitespace-nowrap text-[8pt] text-fg-secondary"
           style={{
             left: `${item.leftMm}mm`,
             top: `${item.topMm}mm`,
@@ -512,7 +512,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
       {page.sheetObjects.map((object) => (
         <div
           key={object.id}
-          className="absolute overflow-hidden border border-gray-300 bg-white"
+          className="absolute overflow-hidden border border-border-strong bg-surface"
           style={{
             left: `${object.leftMm}mm`,
             top: `${object.topMm}mm`,
@@ -526,7 +526,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
           data-clipped={object.clipped || undefined}
         >
           <div
-            className="absolute flex bg-white"
+            className="absolute flex bg-surface"
             style={{
               left: `${-object.sourceOffsetLeftMm}mm`,
               top: `${-object.sourceOffsetTopMm}mm`,
@@ -544,7 +544,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
               />
             ) : (
               <div
-                className="flex h-full w-full flex-col items-center justify-center border-2 border-dashed border-amber-500 bg-amber-50 p-3 text-center text-amber-950"
+                className="flex h-full w-full flex-col items-center justify-center border-2 border-dashed border-warning/70 bg-warning-subtle p-3 text-center text-warning"
                 data-testid="print-unsupported-object"
               >
                 <strong className="text-[11pt]">{object.name}</strong>
@@ -651,58 +651,58 @@ function PrintPreviewScreen({
       aria-modal="true"
       aria-busy={pending}
       aria-label={t("print.dialogLabel")}
-      className="msheet-print-preview fixed inset-0 z-(--layer-print-preview) flex flex-col bg-gray-100"
+      className="msheet-print-preview fixed inset-0 z-(--layer-print-preview) flex flex-col bg-surface-hover"
       data-testid="print-preview"
     >
       <style media="print">{viewModel.pages.map((page, index) => (
         `@page msheet-print-page-${index} { size: ${page.paperWidthMm}mm ${page.paperHeightMm}mm; margin: 0; }`
         + `.msheet-print-page[data-page-number="${page.pageNumber}"] { page: msheet-print-page-${index}; }`
       )).join("\n")}</style>
-      <header className="msheet-print-controls flex h-14 shrink-0 items-center justify-between border-b border-gray-300 bg-white px-5 shadow-sm">
+      <header className="msheet-print-controls flex h-14 shrink-0 items-center justify-between border-b border-border-strong bg-surface px-5 shadow-sm">
         <div>
-          <h2 className="text-[17px] font-semibold text-gray-900">{t("print.title")}</h2>
-          <p className="text-[12px] text-gray-500">{t("print.pages", { count: viewModel.pageCount })}</p>
+          <h2 className="text-title font-semibold text-fg">{t("print.title")}</h2>
+          <p className="text-control text-fg-muted">{t("print.pages", { count: viewModel.pageCount })}</p>
         </div>
         <div className="flex items-center gap-2">
-          <button ref={closeButtonRef} type="button" className="rounded-lg border border-gray-300 px-3 py-2 text-[13px] text-gray-700 hover:bg-gray-50" onClick={close} aria-label={t("print.close")}>
+          <button ref={closeButtonRef} type="button" className="rounded-lg border border-border-strong px-3 py-2 text-body text-fg-secondary hover:bg-surface-muted" onClick={close} aria-label={t("print.close")}>
             {t("settings.cancel")}
           </button>
-          <button type="button" className="rounded-lg bg-green-700 px-4 py-2 text-[13px] font-semibold text-white hover:bg-green-800" disabled={pending || !!error} onClick={() => window.print()} data-testid="print-browser-button">
+          <button type="button" className="rounded-lg bg-accent px-4 py-2 text-body font-semibold text-accent-fg hover:bg-accent-hover" disabled={pending || !!error} onClick={() => window.print()} data-testid="print-browser-button">
             {t("print.print")}
           </button>
         </div>
       </header>
-      {error ? <p role="alert" className="msheet-print-controls bg-red-50 px-5 py-2 text-sm text-red-800">{error}</p> : null}
+      {error ? <p role="alert" className="msheet-print-controls bg-danger-subtle px-5 py-2 text-sm text-danger">{error}</p> : null}
       <div className="flex min-h-0 flex-1">
-        <aside className="msheet-print-controls w-[300px] shrink-0 overflow-y-auto border-r border-gray-300 bg-white p-4">
+        <aside className="msheet-print-controls w-[300px] shrink-0 overflow-y-auto border-r border-border-strong bg-surface p-4">
           <div className="space-y-4">
-            <label className="grid gap-1 text-[12px] font-semibold text-gray-700">
+            <label className="grid gap-1 text-control font-semibold text-fg-secondary">
               {t("print.scope")}
               <select
                 disabled={pending}
                 value={readModel.scope}
                 onChange={(event) => actions.setScope(event.target.value as SpreadsheetPrintScope)}
-                className="h-9 rounded-md border border-gray-300 px-2 text-[13px] font-normal"
+                className="h-9 rounded-md border border-border-strong px-2 text-body font-normal"
                 data-testid="print-scope"
               >
                 {readModel.scopeOptions.map((option) => <option key={option.id} value={option.id} disabled={!option.enabled}>{t(SCOPE_LABELS[option.id])}</option>)}
               </select>
             </label>
             <fieldset disabled={settingsDisabled || pending} className="space-y-4">
-            <p className="rounded-md bg-blue-50 px-2 py-1.5 text-[11px] text-blue-800">{t("print.activeSheetSettings")}</p>
+            <p className="rounded-md bg-accent-subtle px-2 py-1.5 text-caption text-accent-hover">{t("print.activeSheetSettings")}</p>
             {viewModel.warnings.length > 0 ? (
               <section
-                className="grid gap-1.5 rounded-md border border-amber-300 bg-amber-50 p-2.5"
+                className="grid gap-1.5 rounded-md border border-warning/40 bg-warning-subtle p-2.5"
                 aria-label={t("print.warnings")}
                 data-testid="print-warnings"
               >
-                <h3 className="text-[12px] font-semibold text-amber-950">
+                <h3 className="text-control font-semibold text-warning">
                   {t("print.warnings")}
                 </h3>
                 {viewModel.warnings.map((warning) => (
                   <p
                     key={warning.key}
-                    className="text-[10px] leading-4 text-amber-900"
+                    className="text-caption leading-4 text-warning"
                     data-testid="print-warning"
                     data-warning-kind={warning.kind}
                   >
@@ -721,17 +721,17 @@ function PrintPreviewScreen({
                 ))}
               </section>
             ) : null}
-            <section className="grid gap-2 rounded-md border border-gray-200 p-2.5" aria-label={t("print.area")}>
+            <section className="grid gap-2 rounded-md border border-border p-2.5" aria-label={t("print.area")}>
               <div>
-                <h3 className="text-[12px] font-semibold text-gray-700">{t("print.area")}</h3>
-                <p className="mt-0.5 break-words font-mono text-[11px] text-gray-600" data-testid="print-area-reference">
+                <h3 className="text-control font-semibold text-fg-secondary">{t("print.area")}</h3>
+                <p className="mt-0.5 break-words font-mono text-caption text-fg-secondary" data-testid="print-area-reference">
                   {readModel.activeSheetPrintArea.rangeText || t("print.area.automatic")}
                 </p>
               </div>
               <div className="flex gap-2">
                 <button
                   type="button"
-                  className="min-w-0 flex-1 rounded-md border border-gray-300 px-2 py-1.5 text-[11px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="min-w-0 flex-1 rounded-md border border-border-strong px-2 py-1.5 text-caption font-medium text-fg-secondary enabled:hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={!readModel.activeSheetPrintArea.setFromSelection.enabled}
                   onClick={() => actions.dispatchPrintCommand(
                     readModel.activeSheetPrintArea.setFromSelection.command,
@@ -742,7 +742,7 @@ function PrintPreviewScreen({
                 </button>
                 <button
                   type="button"
-                  className="min-w-0 flex-1 rounded-md border border-gray-300 px-2 py-1.5 text-[11px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="min-w-0 flex-1 rounded-md border border-border-strong px-2 py-1.5 text-caption font-medium text-fg-secondary enabled:hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={!readModel.activeSheetPrintArea.clear.enabled}
                   onClick={() => actions.dispatchPrintCommand(
                     readModel.activeSheetPrintArea.clear.command,
@@ -753,18 +753,18 @@ function PrintPreviewScreen({
                 </button>
               </div>
             </section>
-            <section className="grid gap-2 rounded-md border border-gray-200 p-2.5" aria-label={t("print.breaks")}>
+            <section className="grid gap-2 rounded-md border border-border p-2.5" aria-label={t("print.breaks")}>
               <div>
-                <h3 className="text-[12px] font-semibold text-gray-700">{t("print.breaks")}</h3>
+                <h3 className="text-control font-semibold text-fg-secondary">{t("print.breaks")}</h3>
                 {readModel.activeSheetPageBreaks.rowBreaks.length === 0
                   && readModel.activeSheetPageBreaks.columnBreaks.length === 0 ? (
-                    <p className="mt-0.5 text-[11px] text-gray-600">{t("print.breaks.automatic")}</p>
+                    <p className="mt-0.5 text-caption text-fg-secondary">{t("print.breaks.automatic")}</p>
                   ) : null}
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
-                  className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-md border border-border-strong px-2 py-1.5 text-caption font-medium text-fg-secondary enabled:hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={!readModel.activeSheetPageBreaks.insertRowAtActiveCell.enabled}
                   onClick={() => actions.dispatchPrintCommand(
                     readModel.activeSheetPageBreaks.insertRowAtActiveCell.command,
@@ -775,7 +775,7 @@ function PrintPreviewScreen({
                 </button>
                 <button
                   type="button"
-                  className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-md border border-border-strong px-2 py-1.5 text-caption font-medium text-fg-secondary enabled:hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={!readModel.activeSheetPageBreaks.insertColumnAtActiveCell.enabled}
                   onClick={() => actions.dispatchPrintCommand(
                     readModel.activeSheetPageBreaks.insertColumnAtActiveCell.command,
@@ -803,7 +803,7 @@ function PrintPreviewScreen({
               </div>
               <button
                 type="button"
-                className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-md border border-border-strong px-2 py-1.5 text-caption font-medium text-fg-secondary enabled:hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={!readModel.activeSheetPageBreaks.clearAll.enabled}
                 onClick={() => actions.dispatchPrintCommand(
                   readModel.activeSheetPageBreaks.clearAll.command,
@@ -813,19 +813,19 @@ function PrintPreviewScreen({
                 {t("print.breaks.clear")}
               </button>
             </section>
-            <section className="grid gap-2 rounded-md border border-gray-200 p-2.5" aria-label={t("print.titles")}>
-              <h3 className="text-[12px] font-semibold text-gray-700">{t("print.titles")}</h3>
+            <section className="grid gap-2 rounded-md border border-border p-2.5" aria-label={t("print.titles")}>
+              <h3 className="text-control font-semibold text-fg-secondary">{t("print.titles")}</h3>
               <div className="grid gap-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-gray-600">{t("print.titles.rows")}</span>
-                  <code className="text-[11px] text-gray-700" data-testid="repeat-title-rows-reference">
+                  <span className="text-caption font-medium text-fg-secondary">{t("print.titles.rows")}</span>
+                  <code className="text-caption text-fg-secondary" data-testid="repeat-title-rows-reference">
                     {readModel.activeSheetRepeatTitles.rows.rangeText || t("print.titles.none")}
                   </code>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
-                    className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded-md border border-border-strong px-2 py-1.5 text-caption font-medium text-fg-secondary enabled:hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
                     disabled={!readModel.activeSheetRepeatTitles.rows.setFromSelection.enabled}
                     onClick={() => actions.dispatchPrintCommand(
                       readModel.activeSheetRepeatTitles.rows.setFromSelection.command,
@@ -836,7 +836,7 @@ function PrintPreviewScreen({
                   </button>
                   <button
                     type="button"
-                    className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded-md border border-border-strong px-2 py-1.5 text-caption font-medium text-fg-secondary enabled:hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
                     disabled={!readModel.activeSheetRepeatTitles.rows.clear.enabled}
                     onClick={() => actions.dispatchPrintCommand(
                       readModel.activeSheetRepeatTitles.rows.clear.command,
@@ -849,15 +849,15 @@ function PrintPreviewScreen({
               </div>
               <div className="grid gap-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-gray-600">{t("print.titles.columns")}</span>
-                  <code className="text-[11px] text-gray-700" data-testid="repeat-title-columns-reference">
+                  <span className="text-caption font-medium text-fg-secondary">{t("print.titles.columns")}</span>
+                  <code className="text-caption text-fg-secondary" data-testid="repeat-title-columns-reference">
                     {readModel.activeSheetRepeatTitles.columns.rangeText || t("print.titles.none")}
                   </code>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
-                    className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded-md border border-border-strong px-2 py-1.5 text-caption font-medium text-fg-secondary enabled:hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
                     disabled={!readModel.activeSheetRepeatTitles.columns.setFromSelection.enabled}
                     onClick={() => actions.dispatchPrintCommand(
                       readModel.activeSheetRepeatTitles.columns.setFromSelection.command,
@@ -868,7 +868,7 @@ function PrintPreviewScreen({
                   </button>
                   <button
                     type="button"
-                    className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded-md border border-border-strong px-2 py-1.5 text-caption font-medium text-fg-secondary enabled:hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
                     disabled={!readModel.activeSheetRepeatTitles.columns.clear.enabled}
                     onClick={() => actions.dispatchPrintCommand(
                       readModel.activeSheetRepeatTitles.columns.clear.command,
@@ -881,7 +881,7 @@ function PrintPreviewScreen({
               </div>
               <button
                 type="button"
-                className="rounded-md border border-gray-300 px-2 py-1.5 text-[10px] font-medium text-gray-700 enabled:hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-md border border-border-strong px-2 py-1.5 text-caption font-medium text-fg-secondary enabled:hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={!readModel.activeSheetRepeatTitles.clearAll.enabled}
                 onClick={() => actions.dispatchPrintCommand(
                   readModel.activeSheetRepeatTitles.clearAll.command,
@@ -891,12 +891,12 @@ function PrintPreviewScreen({
                 {t("print.titles.clear")}
               </button>
             </section>
-            <section className="grid gap-2 rounded-md border border-gray-200 p-2.5" aria-label={t("print.headerFooter")}>
+            <section className="grid gap-2 rounded-md border border-border p-2.5" aria-label={t("print.headerFooter")}>
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-[12px] font-semibold text-gray-700">{t("print.headerFooter")}</h3>
+                <h3 className="text-control font-semibold text-fg-secondary">{t("print.headerFooter")}</h3>
                 <button
                   type="button"
-                  className="whitespace-nowrap text-[10px] font-medium text-gray-600 enabled:hover:text-gray-900 disabled:opacity-40"
+                  className="whitespace-nowrap text-caption font-medium text-fg-secondary enabled:hover:text-fg disabled:opacity-40"
                   disabled={!readModel.activeSheetHeaderFooter.clearAll.enabled}
                   onClick={() => actions.dispatchPrintCommand(
                     readModel.activeSheetHeaderFooter.clearAll.command,
@@ -907,7 +907,7 @@ function PrintPreviewScreen({
                 </button>
               </div>
               <div className="grid gap-1.5">
-                <h4 className="text-[11px] font-semibold text-gray-600">{t("print.headerFooter.header")}</h4>
+                <h4 className="text-caption font-semibold text-fg-secondary">{t("print.headerFooter.header")}</h4>
                 <div className="grid gap-1.5">
                   {(["left", "center", "right"] as const).map((alignment) => (
                     <HeaderFooterFieldControl
@@ -920,7 +920,7 @@ function PrintPreviewScreen({
                 </div>
               </div>
               <div className="grid gap-1.5">
-                <h4 className="text-[11px] font-semibold text-gray-600">{t("print.headerFooter.footer")}</h4>
+                <h4 className="text-caption font-semibold text-fg-secondary">{t("print.headerFooter.footer")}</h4>
                 <div className="grid gap-1.5">
                   {(["left", "center", "right"] as const).map((alignment) => (
                     <HeaderFooterFieldControl
@@ -933,14 +933,14 @@ function PrintPreviewScreen({
                 </div>
               </div>
             </section>
-            <label className="grid gap-1 text-[12px] font-semibold text-gray-700">
+            <label className="grid gap-1 text-control font-semibold text-fg-secondary">
               {t("print.orientation")}
-              <select value={activeSettings.orientation} onChange={(event) => updateSettings({ orientation: event.target.value as WorksheetPrintSettings["orientation"] })} className="h-9 rounded-md border border-gray-300 px-2 text-[13px] font-normal" data-testid="print-orientation">
+              <select value={activeSettings.orientation} onChange={(event) => updateSettings({ orientation: event.target.value as WorksheetPrintSettings["orientation"] })} className="h-9 rounded-md border border-border-strong px-2 text-body font-normal" data-testid="print-orientation">
                 <option value="portrait">{t("print.orientation.portrait")}</option>
                 <option value="landscape">{t("print.orientation.landscape")}</option>
               </select>
             </label>
-            <label className="grid gap-1 text-[12px] font-semibold text-gray-700">
+            <label className="grid gap-1 text-control font-semibold text-fg-secondary">
               {t("print.paperSize")}
               <select
                 value={paperValue}
@@ -951,7 +951,7 @@ function PrintPreviewScreen({
                     : { kind: "preset", id: value as Extract<PrintPaperSize, { kind: "preset" }>["id"] };
                   updateSettings({ paperSize });
                 }}
-                className="h-9 rounded-md border border-gray-300 px-2 text-[13px] font-normal"
+                className="h-9 rounded-md border border-border-strong px-2 text-body font-normal"
                 data-testid="print-paper-size"
               >
                 {PAPER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
@@ -963,7 +963,7 @@ function PrintPreviewScreen({
                 <NumberField label={t("print.heightMm")} value={customPaperSize.heightMm} onChange={(heightMm) => updateSettings({ paperSize: { kind: "custom", widthMm: customPaperSize.widthMm, heightMm } })} />
               </div>
             ) : null}
-            <label className="grid gap-1 text-[12px] font-semibold text-gray-700">
+            <label className="grid gap-1 text-control font-semibold text-fg-secondary">
               {t("print.margins")}
               <select
                 value={marginValue}
@@ -974,7 +974,7 @@ function PrintPreviewScreen({
                     : { kind: "preset", id: value as Extract<PrintMargins, { kind: "preset" }>["id"] };
                   updateSettings({ margins });
                 }}
-                className="h-9 rounded-md border border-gray-300 px-2 text-[13px] font-normal"
+                className="h-9 rounded-md border border-border-strong px-2 text-body font-normal"
                 data-testid="print-margins"
               >
                 {MARGIN_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
@@ -992,7 +992,7 @@ function PrintPreviewScreen({
                 ))}
               </div>
             ) : null}
-            <label className="grid gap-1 text-[12px] font-semibold text-gray-700">
+            <label className="grid gap-1 text-control font-semibold text-fg-secondary">
               {t("print.scaling")}
               <select
                 value={activeSettings.scaling.kind}
@@ -1000,7 +1000,7 @@ function PrintPreviewScreen({
                   const kind = event.target.value as PrintScaling["kind"];
                   updateSettings({ scaling: kind === "percentage" ? { kind, percentage: 100 } : { kind } });
                 }}
-                className="h-9 rounded-md border border-gray-300 px-2 text-[13px] font-normal"
+                className="h-9 rounded-md border border-border-strong px-2 text-body font-normal"
                 data-testid="print-scaling"
               >
                 {SCALING_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
@@ -1009,11 +1009,11 @@ function PrintPreviewScreen({
             {activeSettings.scaling.kind === "percentage" ? (
               <NumberField label="%" value={activeSettings.scaling.percentage} onChange={(percentage) => updateSettings({ scaling: { kind: "percentage", percentage } })} />
             ) : null}
-            <label className="flex items-center gap-2 text-[12px] text-gray-700">
+            <label className="flex items-center gap-2 text-control text-fg-secondary">
               <input type="checkbox" checked={activeSettings.printGridlines} onChange={(event) => updateSettings({ printGridlines: event.target.checked })} data-testid="print-gridlines" />
               {t("print.gridlines")}
             </label>
-            <label className="flex items-center gap-2 text-[12px] text-gray-700">
+            <label className="flex items-center gap-2 text-control text-fg-secondary">
               <input type="checkbox" checked={activeSettings.printHeadings} onChange={(event) => updateSettings({ printHeadings: event.target.checked })} data-testid="print-headings" />
               {t("print.headings")}
             </label>
@@ -1023,15 +1023,15 @@ function PrintPreviewScreen({
         <main className="msheet-print-pages flex min-w-0 flex-1 flex-col items-start gap-8 overflow-auto p-8 print:block print:overflow-visible print:p-0">
           {viewModel.pages.map((page) => (
             <div key={page.key} className="mx-auto flex w-max shrink-0 flex-col items-center gap-2 print:block">
-              <div className="msheet-print-controls text-[12px] font-medium text-gray-600">
+              <div className="msheet-print-controls text-control font-medium text-fg-secondary">
                 {page.sheetName} · {t("print.pageOf", { page: page.pageNumber, count: page.pageCount })}
                 {page.manualRowBreakBefore ? (
-                  <span className="ml-2 text-sky-700" data-testid="manual-page-break-indicator">
+                  <span className="ml-2 text-accent" data-testid="manual-page-break-indicator">
                     · {t("print.breaks.rowIndicator")}
                   </span>
                 ) : null}
                 {page.manualColumnBreakBefore ? (
-                  <span className="ml-2 text-sky-700" data-testid="manual-page-break-indicator">
+                  <span className="ml-2 text-accent" data-testid="manual-page-break-indicator">
                     · {t("print.breaks.columnIndicator")}
                   </span>
                 ) : null}

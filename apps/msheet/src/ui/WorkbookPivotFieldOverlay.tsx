@@ -1,3 +1,4 @@
+import {ChevronDownIcon, FilterIcon, SortIcon} from "./icons";
 import {useEffect, useId, useMemo, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import {getWorkbookPivotFieldMenuReadModel, type WorkbookSession, type WorkbookSessionSnapshot, type WorkbookPivotEditorCommand, type WorkbookPivotAxisFilterEdit} from "./spreadsheet-ui-session";
@@ -34,11 +35,11 @@ export function WorkbookPivotFieldOverlay({models, snapshot, session, displayLan
     return <div key={anchor.id} style={{position: "absolute", ...anchor.paneRect, overflow: "hidden", pointerEvents: "none", zIndex: 3}}>
       <button id={`${prefix}-${model.pivotId}-${model.row}-${model.col}`} type="button" disabled={!model.enabled}
         data-testid={`pivot-table-field-header-anchor-${model.row}-${model.col}`} data-filter-active={model.filtered} data-sort-active={model.sorted}
-        aria-label={t("pivotTable.filterField", {label: model.label})} aria-haspopup="dialog" aria-expanded={open?.id === anchor.id && !!active}
-        className="absolute flex items-center justify-center border border-gray-400 bg-white text-green-800 hover:bg-green-50 disabled:opacity-40"
+        aria-label={t("pivotTable.filterField", {label: model.label})} title={t("pivotTable.filterField", {label: model.label})} aria-haspopup="dialog" aria-expanded={open?.id === anchor.id && !!active}
+        className="absolute flex items-center justify-center border border-fg-muted bg-surface text-accent hover:bg-accent-subtle disabled:opacity-40"
         style={{...anchor.buttonRect, pointerEvents: "auto"}} onPointerDown={event => event.stopPropagation()}
         onClick={event => {event.stopPropagation(); if (open?.id === anchor.id) close(false); else show(anchor, event.currentTarget, model.fields[0]!.id);}}>
-        <span aria-hidden="true">{model.filtered ? "⏷•" : model.sorted ? "↕" : "▾"}</span>
+        {model.filtered ? <FilterIcon /> : model.sorted ? <SortIcon /> : <ChevronDownIcon />}
       </button>
     </div>;
   })}

@@ -230,7 +230,7 @@ describe("current workspace worksheet tabs", () => {
     const allSheetsMenu = within(document.body).getByRole("menu", { name: "All sheets" });
     const whiteMarker = within(allSheetsMenu).getByTestId("all-sheets-tab-color-marker");
     expect(whiteMarker.getAttribute("data-color")).toBe("#ffffff");
-    expect(whiteMarker.className).toContain("border-gray-500");
+    expect(whiteMarker.className).toContain("border-fg-muted");
     await user.keyboard("{Escape}");
 
     const colored = session.snapshot();

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ChevronDownIcon } from "./icons";
+import { ChevronDownIcon, SumIcon } from "./icons";
 import { ToolButton } from "./toolbar-primitives";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -50,7 +50,7 @@ export function FormulaSuggestionPicker<T>({commands, displayLanguage, onCommand
         onClick={() => select(primary)}
         className="rounded-r-none px-1.5"
       >
-        <span aria-hidden className="select-none text-[17px] leading-none">∑</span>
+        <SumIcon />
       </ToolButton>
       <button
         ref={triggerRef}
@@ -58,7 +58,7 @@ export function FormulaSuggestionPicker<T>({commands, displayLanguage, onCommand
         aria-expanded={Boolean(open)}
         aria-haspopup="menu"
         aria-label={t("formulaSuggestions.options")}
-        className="flex h-[26px] w-4 items-center justify-center rounded-r border-l border-gray-300 text-gray-600 hover:bg-gray-200 disabled:cursor-not-allowed disabled:text-gray-400"
+        className="flex h-[26px] w-4 items-center justify-center rounded-r border-l border-border-strong text-fg-secondary hover:bg-surface-active disabled:cursor-not-allowed disabled:text-fg-muted"
         disabled={!primary.enabled}
         title={t("formulaSuggestions.options")}
         onClick={() => setOpen((value) => value ? false : "first")}

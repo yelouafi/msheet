@@ -43,15 +43,15 @@ export function ConditionalFormatRegularStylePreview({
   return (
     <>
       <div
-        className="flex min-h-[42px] rounded-md border border-gray-200 px-3 py-2 text-[13px] font-medium"
+        className="flex min-h-[42px] rounded-md border border-border px-3 py-2 text-body font-medium"
         style={{
           alignItems: verticalAlign === "top"
             ? "flex-start"
             : verticalAlign === "bottom"
               ? "flex-end"
               : "center",
-          backgroundColor: fillColor ?? "#ffffff",
-          color: textColor ?? previewColor ?? "#111827",
+          backgroundColor: fillColor ?? "var(--color-surface)",
+          color: textColor ?? previewColor ?? "var(--color-fg)",
           fontFamily: fontFamily ?? undefined,
           fontSize: fontSize ? `${fontSize}px` : undefined,
           fontWeight: styleBold ? 700 : 500,

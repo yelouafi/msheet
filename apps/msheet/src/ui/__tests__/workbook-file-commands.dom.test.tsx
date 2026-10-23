@@ -96,7 +96,7 @@ it.each([
   await waitFor(() => expect(view.getByTestId("workbook-message-text").textContent).toBe(displayLanguage === "fr" ? `Workbook.msheet n’a pas pu être ouvert : ${message}` : `Workbook.msheet could not be opened: ${message}`));
   expect(view.getAllByRole("alert")).toHaveLength(1);
   const banner = view.getByRole("alert");
-  expect(banner.className).toContain("bg-amber-50");
+  expect(banner.className).toContain("bg-warning-subtle");
   expect(banner.className).toContain("items-start justify-between");
   expect(banner.className).not.toContain("flex-wrap");
   fireEvent.click(view.getByRole("button", {name: displayLanguage === "fr" ? "Ignorer" : "Dismiss"}));

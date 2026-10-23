@@ -18,7 +18,7 @@ it("lists visible sheets with colors, navigates by keyboard and restores each sh
   expect(menu.queryByRole("menuitemradio", {name: "Hidden"})).toBeNull();
   expect(document.activeElement).toBe(menu.getByRole("menuitemradio", {name: "Other"}));
   const first = menu.getByRole("menuitemradio", {name: "Sheet1"});
-  expect(within(first).getByTestId("all-sheets-tab-color-marker").className).toContain("border-gray-500");
+  expect(within(first).getByTestId("all-sheets-tab-color-marker").className).toContain("border-fg-muted");
   fireEvent.keyDown(document.activeElement!, {key: "Home"}); expect(document.activeElement).toBe(first);
   fireEvent.keyDown(first, {key: "Enter"});
   await waitFor(() => expect(document.activeElement).toBe(view.getByRole("tab", {name: "Sheet1"})));

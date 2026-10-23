@@ -526,7 +526,7 @@ describe("current workspace table commands", () => {
       tableId = table!.id;
       const amountFilterButton = within(container).getByTestId("workbook-table-filter-1");
       expect(amountFilterButton.getAttribute("data-sorted")).toBe("false");
-      expect(amountFilterButton.style.background).toBe("white");
+      expect(amountFilterButton.style.background).toBe("var(--color-surface)");
     });
 
     await user.click(within(container).getByTestId("workbook-table-filter-1"));
@@ -546,7 +546,7 @@ describe("current workspace table commands", () => {
       expect(session.snapshot().workbook.sheet(session.snapshot().activeSheetId).filters).toEqual({});
       const amountFilterButton = within(container).getByTestId("workbook-table-filter-1");
       expect(amountFilterButton.getAttribute("data-sorted")).toBe("true");
-      expect(amountFilterButton.style.background).toBe("rgb(220, 252, 231)");
+      expect(amountFilterButton.style.background).toBe("var(--color-accent-subtle)");
     });
 
     await user.click(within(container).getByTestId("workbook-table-filter-1"));

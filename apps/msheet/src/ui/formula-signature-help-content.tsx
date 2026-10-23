@@ -76,7 +76,7 @@ function renderParameterLabel(
       <span
         data-testid={`formula-signature-parameter-${parameterIndex}`}
         aria-current={isActive ? "true" : undefined}
-        className={isActive ? "font-semibold text-blue-700" : ""}
+        className={isActive ? "font-semibold text-accent-hover" : ""}
       >
         {label}
       </span>
@@ -167,7 +167,7 @@ export function FormulaSignatureHelpContent({
 
   return (
     <>
-      <span className="font-semibold text-blue-700">{help.signature.displayName}</span>
+      <span className="font-semibold text-accent-hover">{help.signature.displayName}</span>
       <span>(</span>
       {renderSignatureParameters(help, argumentSeparator)}
       <span>)</span>
@@ -177,7 +177,7 @@ export function FormulaSignatureHelpContent({
           data-testid="formula-signature-options"
           role="listbox"
           aria-label={getUiMessage(resolveDisplayLanguage({ displayLanguage }), "signature.options")}
-          className="mt-2 max-h-[208px] overflow-y-auto rounded border border-gray-200 bg-gray-50 p-1"
+          className="mt-2 max-h-[208px] overflow-y-auto rounded border border-border bg-surface-muted p-1"
         >
           {activeParameterOptions.map((option, index) => {
             const isActive = index === selectedOptionIndex;
@@ -189,8 +189,8 @@ export function FormulaSignatureHelpContent({
                 aria-selected={isActive}
                 data-option-index={index}
                 data-testid={`formula-signature-option-${option.value}`}
-                className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] ${
-                  isActive ? "bg-blue-50 text-blue-700" : "text-gray-700 hover:bg-white"
+                className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-control ${
+                  isActive ? "bg-accent-subtle text-accent-hover" : "text-fg-secondary hover:bg-surface"
                 }`}
                 onMouseDown={(event) => {
                   event.preventDefault();
@@ -202,7 +202,7 @@ export function FormulaSignatureHelpContent({
                   onSelectOption?.(option.value);
                 }}
               >
-                <span className="shrink-0 font-mono text-[11px] font-semibold text-blue-700">
+                <span className="shrink-0 font-mono text-caption font-semibold text-accent-hover">
                   {option.value}
                 </span>
                 <span className="min-w-0 truncate">{formatOptionLabel(option, displayLanguage)}</span>

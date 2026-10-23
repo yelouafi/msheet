@@ -23,11 +23,11 @@ export function WorkbookInsertSlicerControls({session, snapshot, pivotId, displa
   return <details data-testid="workbook-insert-slicer" onToggle={event => setExpanded(event.currentTarget.open)}>
     <summary className="cursor-pointer text-xs font-semibold">{t("slicer.insert")}</summary>
     {model ? <div className="mt-2 flex flex-col gap-1">
-      {failure || model.readError ? <p role="alert" className="text-xs text-red-700">{failure ?? model.readError}</p> : null}
+      {failure || model.readError ? <p role="alert" className="text-xs text-danger">{failure ?? model.readError}</p> : null}
       {model.fields.map(field => <div key={field.id} className="flex flex-col gap-1"><button type="button" disabled={pending || !field.command}
-        data-testid={`workbook-insert-slicer-${field.id}`} className="rounded border border-gray-300 px-2 py-1 text-left text-xs disabled:opacity-40"
+        data-testid={`workbook-insert-slicer-${field.id}`} className="rounded border border-border-strong px-2 py-1 text-left text-xs disabled:opacity-40"
         onClick={() => {if (field.command) void insert(field.command);}}>{t("slicer.insertFor", {name: field.name})}</button>
-        {field.timelineCommand ? <button type="button" disabled={pending} data-testid={`workbook-insert-timeline-${field.id}`} className="rounded border border-gray-300 px-2 py-1 text-left text-xs disabled:opacity-40" onClick={() => {if (field.timelineCommand) void insert(field.timelineCommand);}}>{t("timeline.insertFor", {name: field.name})}</button> : null}
+        {field.timelineCommand ? <button type="button" disabled={pending} data-testid={`workbook-insert-timeline-${field.id}`} className="rounded border border-border-strong px-2 py-1 text-left text-xs disabled:opacity-40" onClick={() => {if (field.timelineCommand) void insert(field.timelineCommand);}}>{t("timeline.insertFor", {name: field.name})}</button> : null}
       </div>)}
     </div> : null}
   </details>;

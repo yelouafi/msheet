@@ -19,7 +19,7 @@ export function WorkbookBorderStylePopover({session, displayLanguage, onError, o
     dialogLabel={t("toolbar.borders.options")} className="w-80 max-w-[85vw]">
     <fieldset disabled={!model.enabled} className="flex min-w-0 flex-col gap-2">
       <label className="text-sm">{t("toolbar.borders.thickness")}
-        <select aria-label={t("toolbar.borders.thickness")} className="mt-1 w-full rounded border border-gray-300 p-1" value={model.strokes.find(stroke => stroke.active)?.id ?? ""}
+        <select aria-label={t("toolbar.borders.thickness")} className="mt-1 w-full rounded border border-border-strong p-1" value={model.strokes.find(stroke => stroke.active)?.id ?? ""}
           onChange={event => {const stroke = model.strokes.find(stroke => stroke.id === event.target.value); if (stroke?.enabled) {
             try {session.setBorderStyle(stroke.style);} catch (error) {onError(error);}
           }}}>
@@ -50,8 +50,8 @@ export function WorkbookBorderStylePopover({session, displayLanguage, onError, o
             catch {setInvalid(true);}
           }}>
             <input aria-label={t("toolbar.borders.color")} aria-invalid={invalid || undefined}
-              className="w-0 min-w-0 flex-1 rounded border border-gray-300 p-1" value={color} onChange={event => {setColor(event.target.value); setInvalid(false);}} />
-            <button type="submit" className="rounded border border-gray-200 px-2 py-1 text-sm hover:bg-gray-100">{t("sheet.tabColorApply")}</button>
+              className="w-0 min-w-0 flex-1 rounded border border-border-strong p-1" value={color} onChange={event => {setColor(event.target.value); setInvalid(false);}} />
+            <button type="submit" className="rounded border border-border px-2 py-1 text-sm hover:bg-surface-hover">{t("sheet.tabColorApply")}</button>
           </form>
         </div>
       </div>

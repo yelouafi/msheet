@@ -373,7 +373,7 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
     {view ? model.frame.renderTransaction.splitPane?.bars.map(bar => <div key={bar.axis} data-testid={bar.testId}
       role="separator" tabIndex={0} aria-orientation={bar.axis} aria-label={t(bar.axis === "horizontal" ? "view.splitHorizontally" : "view.splitVertically")}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((model.frame.renderTransaction.splitPane![bar.axis === "horizontal" ? "horizontalRatio" : "verticalRatio"] ?? 0) * 100)}
-      style={{position: "absolute", left: bar.rect.left, top: bar.rect.top, width: bar.rect.width, height: bar.rect.height, cursor: bar.cursor, zIndex: 30, background: "#d1d5db"}}
+      style={{position: "absolute", left: bar.rect.left, top: bar.rect.top, width: bar.rect.width, height: bar.rect.height, cursor: bar.cursor, zIndex: 30, background: "var(--color-border-strong)"}}
       onKeyDown={event => {
         const negative = bar.axis === "horizontal" ? "ArrowUp" : "ArrowLeft", positive = bar.axis === "horizontal" ? "ArrowDown" : "ArrowRight";
         if (event.key === negative || event.key === positive) {event.preventDefault(); event.stopPropagation(); view.stepSplitDivider(model, bar.axis, event.key === negative ? -1 : 1);}
@@ -411,10 +411,10 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
       dispatchCommand={command => session.execute(command).then(result => {onOutcome(result); return result;})}
       onError={onError} returnFocusToGrid={focusGrid} />
     {resizePreview && <>
-      <div data-testid="workbook-resize-preview" style={{position: "absolute", ...resizePreview.line, background: "#16845a", pointerEvents: "none", zIndex: 4}} />
+      <div data-testid="workbook-resize-preview" style={{position: "absolute", ...resizePreview.line, background: "var(--color-accent)", pointerEvents: "none", zIndex: 4}} />
       <div data-testid="workbook-resize-size" style={{position: "absolute", left: resizePreview.badge.left, top: resizePreview.badge.top,
         width: resizePreview.badge.width, height: resizePreview.badge.height, display: "flex", alignItems: "center", justifyContent: "center",
-        background: "#16845a", color: "white", borderRadius: 3, font: "12px monospace", overflow: "hidden", pointerEvents: "none", zIndex: 4}}>{resizePreview.badge.text}</div>
+        background: "var(--color-accent)", color: "var(--color-accent-fg)", borderRadius: 3, font: "12px monospace", overflow: "hidden", pointerEvents: "none", zIndex: 4}}>{resizePreview.badge.text}</div>
     </>}
     <div style={{position: "absolute", left: sheet.left, top: sheet.top, width: sheet.width, height: sheet.height, pointerEvents: "none", overflow: "hidden"}}>
       <div data-testid="workbook-sheet-object-layer" style={{position: "absolute", inset: 0, pointerEvents: "none", zIndex: 2}}>

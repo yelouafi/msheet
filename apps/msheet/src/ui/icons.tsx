@@ -3,74 +3,124 @@ import {
   IconAlignCenter,
   IconAlignLeft,
   IconAlignRight,
-  IconArrowDown,
   IconArrowBackUp,
+  IconArrowDown,
   IconArrowForwardUp,
+  IconArrowLeft,
+  IconArrowMerge,
+  IconArrowRight,
   IconArrowUp,
+  IconArrowsDown,
   IconArrowsMove,
+  IconArrowsSplit,
+  IconBorderAll,
+  IconBraces,
   IconBrush,
-  IconChartBar,
+  IconCalendar,
   IconCalendarEvent,
+  IconChartBar,
+  IconCheck,
   IconChevronDown,
   IconChevronRight,
-  IconCheck,
   IconClearAll,
+  IconClearFormatting,
   IconClipboard,
   IconClipboardCheck,
   IconClipboardText,
   IconClipboardTypography,
-  IconClearFormatting,
+  IconClock,
   IconColorFilter,
   IconColumnInsertLeft,
   IconColumnInsertRight,
   IconColumnRemove,
   IconColumns,
   IconCopy,
+  IconCopyOff,
+  IconCrop,
+  IconCurrencyDollar,
   IconCut,
+  IconDeviceFloppy,
   IconDotsVertical,
+  IconDownload,
   IconEraser,
   IconEye,
   IconEyeOff,
+  IconFileDownload,
+  IconFilePlus,
+  IconFileSettings,
+  IconFileText,
+  IconFileTypeCsv,
+  IconFileTypeXls,
+  IconFileUpload,
   IconFilter,
   IconFilterOff,
+  IconFolderOpen,
   IconFreezeRowColumn,
   IconFunction,
   IconGripVertical,
-  IconFileDownload,
-  IconFileUpload,
+  IconHeading,
   IconLayoutAlignBottom,
   IconLayoutAlignMiddle,
   IconLayoutAlignTop,
+  IconLayoutBoard,
+  IconLayoutGrid,
+  IconLayoutRows,
+  IconLink,
+  IconArrowsSort,
+  IconChevronLeft,
+  IconChevronUp,
+  IconMenu2,
+  IconMinus,
+  IconSum,
+  IconListCheck,
+  IconMathFunction,
+  IconNumbers,
   IconPaint,
+  IconPalette,
+  IconPercentage,
   IconPlus,
+  IconPrinter,
+  IconRefresh,
+  IconRepeat,
+  IconReplace,
   IconRowInsertBottom,
   IconRowInsertTop,
   IconRowRemove,
-  IconRefresh,
   IconSearch,
+  IconSeparatorHorizontal,
   IconSettings,
   IconSortAZ,
   IconSortZA,
+  IconSparkles,
   IconTable,
+  IconTableColumn,
   IconTablePlus,
+  IconTableRow,
+  IconTag,
+  IconTargetArrow,
+  IconTextSize,
   IconTextWrap,
   IconTextWrapDisabled,
   IconTrash,
+  IconTypography,
   IconX,
+  IconZoomIn,
+  IconZoomOut,
+  IconZoomReset,
 } from "@tabler/icons-react";
 import type { CellWrapStyle } from "./spreadsheet-ui-session";
+import { DEFAULT_TEXT_PICKER_COLOR } from "./controls/color-picker-primitives";
 
 const TOOLBAR_ICON_SIZE = 15;
-const TOOLBAR_ICON_STROKE = 1.8;
+// One stroke width for every chrome icon (docs/ui-shell.md, "Icons"); custom glyphs use it on Tabler's 24x24 grid.
+const ICON_STROKE = 1.8;
 const CHEVRON_ICON_SIZE = 12;
-const CHEVRON_ICON_STROKE = 2.2;
 const COMPACT_ICON_SIZE = 14;
-const COMPACT_ICON_STROKE = 2;
+const OUTLINE_ICON_SIZE = 10;
 
 function TablerToolbarIcon({
   icon: Icon,
   size = TOOLBAR_ICON_SIZE,
-  stroke = TOOLBAR_ICON_STROKE,
   className = "",
 }: {
   icon: ComponentType<{
@@ -80,14 +130,13 @@ function TablerToolbarIcon({
     "aria-hidden"?: boolean;
   }>;
   size?: number;
-  stroke?: number;
   className?: string;
 }) {
   return (
     <Icon
       size={size}
-      stroke={stroke}
-      className={`shrink-0 ${className}`.trim()}
+      stroke={ICON_STROKE}
+      className={`pointer-events-none shrink-0 ${className}`.trim()}
       aria-hidden
     />
   );
@@ -105,7 +154,7 @@ function FormatTextIcon({
   return (
     <span
       aria-hidden="true"
-      className={`select-none text-[14px] leading-none ${className}`.trim()}
+      className={`select-none text-body leading-none ${className}`.trim()}
       style={style}
     >
       {children}
@@ -113,9 +162,9 @@ function FormatTextIcon({
   );
 }
 
-function toolbarIcon(icon: Parameters<typeof TablerToolbarIcon>[0]["icon"], size = TOOLBAR_ICON_SIZE, stroke = TOOLBAR_ICON_STROKE) {
+function toolbarIcon(icon: Parameters<typeof TablerToolbarIcon>[0]["icon"], size = TOOLBAR_ICON_SIZE) {
   return function ToolbarIcon({className = ""}: {className?: string} = {}) {
-    return <TablerToolbarIcon icon={icon} size={size} stroke={stroke} className={className} />;
+    return <TablerToolbarIcon icon={icon} size={size} className={className} />;
   };
 }
 
@@ -163,34 +212,16 @@ export const ChartIcon = /* @__PURE__ */ toolbarIcon(IconChartBar);
 
 export function PivotTableIcon() {
   return (
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 15 15"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <path
-        d="M2 2.25h11v10.5H2zM2 5.5h11M5.5 2.25v10.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.25"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M7.5 8h3M9.75 6.75 11 8 9.75 9.25"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.25"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+    <svg width={TOOLBAR_ICON_SIZE} height={TOOLBAR_ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={ICON_STROKE}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+      <path d="M3 4h18v16h-18zM3 9h18M9 4v16" />
+      <path d="M12 14.5h5M15 12.5l2 2l-2 2" />
     </svg>
   );
 }
 
 export function RangeSelectIcon() {
-  return <TablerToolbarIcon icon={IconTable} size={16} stroke={1.8} />;
+  return <TablerToolbarIcon icon={IconTable} size={16} />;
 }
 
 export const ClearFilterIcon = /* @__PURE__ */ toolbarIcon(IconFilterOff);
@@ -204,7 +235,7 @@ export const DelimitedTextImportIcon = /* @__PURE__ */ toolbarIcon(IconFileUploa
 export const DelimitedTextExportIcon = /* @__PURE__ */ toolbarIcon(IconFileDownload);
 
 export function SearchIcon() {
-  return <TablerToolbarIcon icon={IconSearch} size={15} stroke={1.9} className="text-gray-400" />;
+  return <TablerToolbarIcon icon={IconSearch} size={15} className="text-fg-muted" />;
 }
 
 export const SortAscendingIcon = /* @__PURE__ */ toolbarIcon(IconSortAZ);
@@ -263,24 +294,24 @@ export const ConditionalFormatIcon = /* @__PURE__ */ toolbarIcon(IconColorFilter
 
 export const ColorFilterIcon = ConditionalFormatIcon;
 
-export const AddIcon = /* @__PURE__ */ toolbarIcon(IconPlus, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
+export const AddIcon = /* @__PURE__ */ toolbarIcon(IconPlus, COMPACT_ICON_SIZE);
 
-export const DeleteIcon = /* @__PURE__ */ toolbarIcon(IconTrash, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
-export const CloseIcon = /* @__PURE__ */ toolbarIcon(IconX, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
+export const DeleteIcon = /* @__PURE__ */ toolbarIcon(IconTrash, COMPACT_ICON_SIZE);
+export const CloseIcon = /* @__PURE__ */ toolbarIcon(IconX, COMPACT_ICON_SIZE);
 
-export const MoreIcon = /* @__PURE__ */ toolbarIcon(IconDotsVertical, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
+export const MoreIcon = /* @__PURE__ */ toolbarIcon(IconDotsVertical, COMPACT_ICON_SIZE);
 
-export const RefreshIcon = /* @__PURE__ */ toolbarIcon(IconRefresh, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
+export const RefreshIcon = /* @__PURE__ */ toolbarIcon(IconRefresh, COMPACT_ICON_SIZE);
 
-export const MoveIcon = /* @__PURE__ */ toolbarIcon(IconArrowsMove, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
+export const MoveIcon = /* @__PURE__ */ toolbarIcon(IconArrowsMove, COMPACT_ICON_SIZE);
 
-export const SourceIcon = /* @__PURE__ */ toolbarIcon(IconTable, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
+export const SourceIcon = /* @__PURE__ */ toolbarIcon(IconTable, COMPACT_ICON_SIZE);
 
-export const DragHandleIcon = /* @__PURE__ */ toolbarIcon(IconGripVertical, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
+export const DragHandleIcon = /* @__PURE__ */ toolbarIcon(IconGripVertical, COMPACT_ICON_SIZE);
 
-export const MoveUpIcon = /* @__PURE__ */ toolbarIcon(IconArrowUp, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
+export const MoveUpIcon = /* @__PURE__ */ toolbarIcon(IconArrowUp, COMPACT_ICON_SIZE);
 
-export const MoveDownIcon = /* @__PURE__ */ toolbarIcon(IconArrowDown, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
+export const MoveDownIcon = /* @__PURE__ */ toolbarIcon(IconArrowDown, COMPACT_ICON_SIZE);
 
 export function TextColorIcon({ color }: { color: string | undefined }) {
   return (
@@ -288,7 +319,7 @@ export function TextColorIcon({ color }: { color: string | undefined }) {
       <FormatTextIcon className="font-semibold tracking-[-0.02em]">A</FormatTextIcon>
       <span
         className="absolute bottom-[-1px] left-1/2 h-[2.5px] w-[13px] -translate-x-1/2 rounded-full"
-        style={{ backgroundColor: color ?? "#000000" }}
+        style={{ backgroundColor: color ?? DEFAULT_TEXT_PICKER_COLOR }}
       />
     </span>
   );
@@ -297,10 +328,10 @@ export function TextColorIcon({ color }: { color: string | undefined }) {
 export function FillColorIcon({ color }: { color: string | undefined }) {
   return (
     <span className="relative flex h-4 w-4 items-center justify-center">
-      <TablerToolbarIcon icon={IconPaint} size={TOOLBAR_ICON_SIZE} stroke={1.9} />
+      <TablerToolbarIcon icon={IconPaint} size={TOOLBAR_ICON_SIZE} />
       <span
         className="absolute bottom-[-1px] left-1/2 h-[2.5px] w-[13px] -translate-x-1/2 rounded-full"
-        style={{ backgroundColor: color ?? "#9ca3af" }}
+        style={{ backgroundColor: color ?? "var(--color-fg-muted)" }}
       />
     </span>
   );
@@ -308,7 +339,7 @@ export function FillColorIcon({ color }: { color: string | undefined }) {
 
 export function AlignIcon({ type }: { type: "left" | "center" | "right" }) {
   const icon = type === "left" ? IconAlignLeft : type === "center" ? IconAlignCenter : IconAlignRight;
-  return <TablerToolbarIcon icon={icon} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} />;
+  return <TablerToolbarIcon icon={icon} size={COMPACT_ICON_SIZE} />;
 }
 
 export function VerticalAlignIcon({ type }: { type: "top" | "middle" | "bottom" }) {
@@ -317,22 +348,34 @@ export function VerticalAlignIcon({ type }: { type: "top" | "middle" | "bottom" 
     : type === "middle"
       ? IconLayoutAlignMiddle
       : IconLayoutAlignBottom;
-  return <TablerToolbarIcon icon={icon} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} />;
+  return <TablerToolbarIcon icon={icon} size={COMPACT_ICON_SIZE} />;
 }
 
 export function WrapStyleIcon({ value }: { value: CellWrapStyle }) {
   if (value === "wrap") {
-    return <TablerToolbarIcon icon={IconTextWrap} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} />;
+    return <TablerToolbarIcon icon={IconTextWrap} size={COMPACT_ICON_SIZE} />;
   }
 
   if (value === "clip") {
-    return <TablerToolbarIcon icon={IconTextWrapDisabled} size={COMPACT_ICON_SIZE} stroke={COMPACT_ICON_STROKE} />;
+    return <TablerToolbarIcon icon={IconTextWrapDisabled} size={COMPACT_ICON_SIZE} />;
   }
 
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
-      <path d="M2 2.5v9" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-      <path d="M5 4h7M5 7h7M5 10h5" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    <svg width={COMPACT_ICON_SIZE} height={COMPACT_ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={ICON_STROKE}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+      <path d="M4 4v16M8 7h12M8 12h12M8 17h8" />
+    </svg>
+  );
+}
+
+// Decimal places, drawn to Tabler's grid: a decimal point, one or two zeros and the direction arrow.
+export function DecimalPlacesIcon({direction}: {direction: "decrease" | "increase"}) {
+  return (
+    <svg width={TOOLBAR_ICON_SIZE} height={TOOLBAR_ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={ICON_STROKE}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+      {direction === "decrease"
+        ? <path d="M3 17v.01M8.5 7a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1 -5 0v-5a2.5 2.5 0 0 1 2.5 -2.5zM21 12h-7m3 -3l-3 3l3 3" />
+        : <path d="M2 17v.01M6.5 7a2 2 0 0 1 2 2v6a2 2 0 0 1 -4 0v-6a2 2 0 0 1 2 -2zM12.5 7a2 2 0 0 1 2 2v6a2 2 0 0 1 -4 0v-6a2 2 0 0 1 2 -2zM17 12h5m-3 -3l3 3l-3 3" />}
     </svg>
   );
 }
@@ -348,7 +391,7 @@ const BORDER_PRESET_LINES: Record<"all" | "outer" | "inner" | "horizontal" | "ve
 export function BorderPresetIcon({ preset }: { preset: keyof typeof BORDER_PRESET_LINES }) {
   const solid = BORDER_PRESET_LINES[preset];
   return (
-    <svg width={COMPACT_ICON_SIZE} height={COMPACT_ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={COMPACT_ICON_STROKE}
+    <svg width={COMPACT_ICON_SIZE} height={COMPACT_ICON_SIZE} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={ICON_STROKE}
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
       {(Object.keys(BORDER_LINES) as BorderLine[]).map(line => <path key={line} d={BORDER_LINES[line]}
         {...(solid.includes(line) ? {} : {strokeDasharray: "0 4", opacity: 0.6})} />)}
@@ -356,8 +399,71 @@ export function BorderPresetIcon({ preset }: { preset: keyof typeof BORDER_PRESE
   );
 }
 
-export const ChevronDownIcon = /* @__PURE__ */ toolbarIcon(IconChevronDown, CHEVRON_ICON_SIZE, CHEVRON_ICON_STROKE);
+// Menu and command icons (Tabler, the shared toolbar size and stroke).
+export const ArrowDownIcon = /* @__PURE__ */ toolbarIcon(IconArrowDown);
+export const ArrowLeftIcon = /* @__PURE__ */ toolbarIcon(IconArrowLeft);
+export const ArrowMergeIcon = /* @__PURE__ */ toolbarIcon(IconArrowMerge);
+export const ArrowRightIcon = /* @__PURE__ */ toolbarIcon(IconArrowRight);
+export const ArrowUpIcon = /* @__PURE__ */ toolbarIcon(IconArrowUp);
+export const ArrowsDownIcon = /* @__PURE__ */ toolbarIcon(IconArrowsDown);
+export const ArrowsSplitIcon = /* @__PURE__ */ toolbarIcon(IconArrowsSplit);
+export const BorderAllIcon = /* @__PURE__ */ toolbarIcon(IconBorderAll);
+export const BracesIcon = /* @__PURE__ */ toolbarIcon(IconBraces);
+export const CalendarIcon = /* @__PURE__ */ toolbarIcon(IconCalendar);
+export const ClockIcon = /* @__PURE__ */ toolbarIcon(IconClock);
+export const CropIcon = /* @__PURE__ */ toolbarIcon(IconCrop);
+export const CurrencyDollarIcon = /* @__PURE__ */ toolbarIcon(IconCurrencyDollar);
+export const DeviceFloppyIcon = /* @__PURE__ */ toolbarIcon(IconDeviceFloppy);
+export const DownloadIcon = /* @__PURE__ */ toolbarIcon(IconDownload);
+export const EyeIcon = /* @__PURE__ */ toolbarIcon(IconEye);
+export const FilePlusIcon = /* @__PURE__ */ toolbarIcon(IconFilePlus);
+export const FileSettingsIcon = /* @__PURE__ */ toolbarIcon(IconFileSettings);
+export const FileTextIcon = /* @__PURE__ */ toolbarIcon(IconFileText);
+export const FileTypeCsvIcon = /* @__PURE__ */ toolbarIcon(IconFileTypeCsv);
+export const FileTypeXlsIcon = /* @__PURE__ */ toolbarIcon(IconFileTypeXls);
+export const FolderOpenIcon = /* @__PURE__ */ toolbarIcon(IconFolderOpen);
+export const HeadingIcon = /* @__PURE__ */ toolbarIcon(IconHeading);
+export const LayoutBoardIcon = /* @__PURE__ */ toolbarIcon(IconLayoutBoard);
+export const LayoutGridIcon = /* @__PURE__ */ toolbarIcon(IconLayoutGrid);
+export const LayoutRowsIcon = /* @__PURE__ */ toolbarIcon(IconLayoutRows);
+export const ListCheckIcon = /* @__PURE__ */ toolbarIcon(IconListCheck);
+export const MathFunctionIcon = /* @__PURE__ */ toolbarIcon(IconMathFunction);
+export const NumbersIcon = /* @__PURE__ */ toolbarIcon(IconNumbers);
+export const PercentageIcon = /* @__PURE__ */ toolbarIcon(IconPercentage);
+export const PrinterIcon = /* @__PURE__ */ toolbarIcon(IconPrinter);
+export const RepeatIcon = /* @__PURE__ */ toolbarIcon(IconRepeat);
+export const ReplaceIcon = /* @__PURE__ */ toolbarIcon(IconReplace);
+export const SeparatorHorizontalIcon = /* @__PURE__ */ toolbarIcon(IconSeparatorHorizontal);
+export const SparklesIcon = /* @__PURE__ */ toolbarIcon(IconSparkles);
+export const TableColumnIcon = /* @__PURE__ */ toolbarIcon(IconTableColumn);
+export const TablePlusIcon = /* @__PURE__ */ toolbarIcon(IconTablePlus);
+export const TableRowIcon = /* @__PURE__ */ toolbarIcon(IconTableRow);
+export const TagIcon = /* @__PURE__ */ toolbarIcon(IconTag);
+export const TargetArrowIcon = /* @__PURE__ */ toolbarIcon(IconTargetArrow);
+export const TextSizeIcon = /* @__PURE__ */ toolbarIcon(IconTextSize);
+export const TypographyIcon = /* @__PURE__ */ toolbarIcon(IconTypography);
+export const ZoomInIcon = /* @__PURE__ */ toolbarIcon(IconZoomIn);
+export const ZoomOutIcon = /* @__PURE__ */ toolbarIcon(IconZoomOut);
+export const ZoomResetIcon = /* @__PURE__ */ toolbarIcon(IconZoomReset);
+export const PaletteIcon = /* @__PURE__ */ toolbarIcon(IconPalette);
+export const RemoveDuplicatesIcon = /* @__PURE__ */ toolbarIcon(IconCopyOff);
+export const LinkIcon = /* @__PURE__ */ toolbarIcon(IconLink);
+export const SortIcon = /* @__PURE__ */ toolbarIcon(IconArrowsSort, COMPACT_ICON_SIZE);
+export const SumIcon = /* @__PURE__ */ toolbarIcon(IconSum);
+export const SheetListIcon = /* @__PURE__ */ toolbarIcon(IconMenu2);
+export const MinusIcon = /* @__PURE__ */ toolbarIcon(IconMinus, COMPACT_ICON_SIZE);
 
-export const ChevronRightIcon = /* @__PURE__ */ toolbarIcon(IconChevronRight, CHEVRON_ICON_SIZE, CHEVRON_ICON_STROKE);
+/** The +/- toggle in the outline gutter: small enough for its renderer-sized box. */
+export function OutlineToggleIcon({expand}: {expand: boolean}) {
+  return <TablerToolbarIcon icon={expand ? IconPlus : IconMinus} size={OUTLINE_ICON_SIZE} />;
+}
 
-export const CheckIcon = /* @__PURE__ */ toolbarIcon(IconCheck, COMPACT_ICON_SIZE, COMPACT_ICON_STROKE);
+export const ChevronDownIcon = /* @__PURE__ */ toolbarIcon(IconChevronDown, CHEVRON_ICON_SIZE);
+
+export const ChevronRightIcon = /* @__PURE__ */ toolbarIcon(IconChevronRight, CHEVRON_ICON_SIZE);
+
+export const ChevronLeftIcon = /* @__PURE__ */ toolbarIcon(IconChevronLeft, CHEVRON_ICON_SIZE);
+
+export const ChevronUpIcon = /* @__PURE__ */ toolbarIcon(IconChevronUp, CHEVRON_ICON_SIZE);
+
+export const CheckIcon = /* @__PURE__ */ toolbarIcon(IconCheck, COMPACT_ICON_SIZE);

@@ -1,3 +1,4 @@
+import {DEFAULT_FILL_PICKER_COLOR, DEFAULT_TEXT_PICKER_COLOR} from "./controls/color-picker-primitives";
 import {ColorPicker} from "./controls/ColorPicker";
 import {TextColorIcon, FillColorIcon} from "./icons";
 import {DialogPopover, ToolbarPopover} from "./ToolbarPopover";
@@ -28,8 +29,8 @@ function FieldForm({label, value, disabled, applyLabel, onSubmit, list}: {
     if (!disabled) void onSubmit(draft).then(applied => {if (!applied) setRejected(count => count + 1);});
   }}>
     <label className="text-sm">{label}<input ref={input} aria-label={label} disabled={disabled} value={draft} list={list}
-      className="mt-1 w-full rounded border border-gray-300 p-1" onChange={event => setDraft(event.target.value)} /></label>
-    <button type="submit" aria-label={`${applyLabel}: ${label}`} disabled={disabled} className="rounded border border-gray-200 px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-40">{applyLabel}</button>
+      className="mt-1 w-full rounded border border-border-strong p-1" onChange={event => setDraft(event.target.value)} /></label>
+    <button type="submit" aria-label={`${applyLabel}: ${label}`} disabled={disabled} className="rounded border border-border px-2 py-1 text-sm hover:bg-surface-hover disabled:opacity-40">{applyLabel}</button>
   </form>;
 }
 
@@ -94,7 +95,7 @@ export function WorkbookFontColorControls({session, displayLanguage, onOutcome, 
         moreColorsInputLabel={t(text ? "toolbar.textColorMoreColors" : "toolbar.backgroundColorMoreColors")}
         moreColorsLabel={t("toolbar.moreColors")} customColorsLabel={t("toolbar.customColors")} resetLabel={t("toolbar.reset")}
         moreColorsInputTestId={text ? "text-color-more-input" : "background-color-more-input"}
-        color={format?.[field]} defaultColor={text ? "#000000" : "#ffffff"} customColors={[...snapshot.workbook.customColors]}
+        color={format?.[field]} defaultColor={text ? DEFAULT_TEXT_PICKER_COLOR : DEFAULT_FILL_PICKER_COLOR} customColors={[...snapshot.workbook.customColors]}
         theme={cellColorPickerTheme(model.colorPickers[field], displayLanguage,
           color => submit({kind: "session.formatSelection", format: {[field]: color}}, true))}
         icon={text ? <TextColorIcon color={format?.textColor} /> : <FillColorIcon color={format?.bgColor} />}
@@ -104,7 +105,7 @@ export function WorkbookFontColorControls({session, displayLanguage, onOutcome, 
   </fieldset>{inlineFonts ? null : <ToolbarPopover testId="workbook-font-color-controls" label={t("toolbar.group.textStyle")} dialogLabel={t("toolbar.group.textStyle")}>
     {/* Applying a field returns focus to the grid and closes the popover. */}
     {close => <TextStyleFields session={session} displayLanguage={displayLanguage} inlineFonts={false} busy={busy} submit={submit} close={close} returnFocusToGrid={returnFocusToGrid} />}
-  </ToolbarPopover>}{error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}</>;
+  </ToolbarPopover>}{error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}</>;
 }
 
 /** The text style fields for the workspace, opened from Format > Text and cell style and anchored below the toolbar. */

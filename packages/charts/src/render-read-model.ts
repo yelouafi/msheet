@@ -42,6 +42,25 @@ export const DEFAULT_CHART_SERIES_COLORS = [
   "#00acc1",
 ] as const;
 
+/** Default marker outline color when a series style names none. */
+export const DEFAULT_CHART_MARKER_LINE_COLOR = "#ffffff";
+
+/** Fixed stroke colors of chart chrome drawn inside the plot (axes, gridlines, slice borders, leader lines). */
+export const CHART_RENDER_COLORS = Object.freeze({
+  axisBaseline: "#9ca3af",
+  gridline: "#e5e7eb",
+  sliceBorder: "#ffffff",
+  leaderLine: "#6b7280",
+});
+
+/** Series color palettes offered by the chart editor; `default` uses DEFAULT_CHART_SERIES_COLORS. */
+export const CHART_COLOR_PALETTE_PRESETS = Object.freeze([
+  {id: "default", colors: undefined},
+  {id: "office", colors: Object.freeze(["#4472c4", "#ed7d31", "#a5a5a5", "#ffc000", "#5b9bd5", "#70ad47"])},
+  {id: "earth", colors: Object.freeze(["#264653", "#2a9d8f", "#e9c46a", "#f4a261", "#e76f51"])},
+  {id: "spectrum", colors: Object.freeze(["#5e35b1", "#3949ab", "#1e88e5", "#00acc1", "#43a047", "#fdd835"])},
+] as const);
+
 export type ChartRenderStatus = "ready" | "empty";
 
 export type ChartEmptyReason =
@@ -940,7 +959,7 @@ function createSeriesStyleReadModel(
         opacity: toOpacity(style?.marker?.fill?.transparency),
       },
       line: {
-        color: style?.marker?.line?.color ?? "#ffffff",
+        color: style?.marker?.line?.color ?? DEFAULT_CHART_MARKER_LINE_COLOR,
         dash: markerLineDash,
         ...(createLineDashArray(markerLineDash, markerLineWidth)
           ? { dashArray: createLineDashArray(markerLineDash, markerLineWidth) }

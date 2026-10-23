@@ -9,6 +9,14 @@ const COLOR_PRESET_ROWS: string[][] = [
 export const COLOR_PRESETS = COLOR_PRESET_ROWS.flat();
 export const COLOR_PRESET_SET = new Set(COLOR_PRESETS);
 
+// Document colors the pickers start from (data, not chrome): the automatic text and fill colors and the first custom tab color.
+export const DEFAULT_TEXT_PICKER_COLOR = "#000000";
+export const DEFAULT_FILL_PICKER_COLOR = "#ffffff";
+export const DEFAULT_CUSTOM_TAB_COLOR = "#107c41";
+
+/** A white document color needs an outline to stay visible on a white surface. */
+export const isWhiteDocumentColor = (color: string | undefined): boolean => color?.toLowerCase() === DEFAULT_FILL_PICKER_COLOR;
+
 export function ResetColorIcon() {
   return (
     <span className="relative flex h-5 w-5 items-center justify-center rounded border border-gray-300 bg-white">

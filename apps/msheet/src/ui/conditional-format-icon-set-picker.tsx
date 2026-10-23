@@ -46,7 +46,7 @@ export function ConditionalFormatIconSetPicker({
         ref={buttonRef}
         type="button"
         data-testid="conditional-format-icon-set-select"
-        className="flex h-8 w-full items-center justify-between gap-2 rounded-md border border-gray-300 bg-white px-2 text-left text-[12px] text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        className="flex h-8 w-full items-center justify-between gap-2 rounded-md border border-border-strong bg-surface px-2 text-left text-control text-fg hover:bg-surface-muted focus:outline-none focus:ring-2 focus:ring-focus"
         aria-label={t("conditionalFormat.iconSetStyle")}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -60,9 +60,9 @@ export function ConditionalFormatIconSetPicker({
       >
         <span className="flex min-w-0 items-center gap-2">
           <ConditionalFormatIconSetPreview iconSet={value} className="shrink-0 gap-1" />
-          <span className="min-w-0 truncate text-gray-600">{t(currentOption.label)}</span>
+          <span className="min-w-0 truncate text-fg-secondary">{t(currentOption.label)}</span>
         </span>
-        <ChevronDownIcon className={`shrink-0 text-gray-500 ${open ? "rotate-180" : ""}`} />
+        <ChevronDownIcon className={`shrink-0 text-fg-muted ${open ? "rotate-180" : ""}`} />
       </button>
       <PopoverMenu open={open} anchorRef={buttonRef} onClose={close} label={t("conditionalFormat.iconSetStyle")}
         testId="conditional-format-icon-set-menu" matchAnchorWidth maxHeight={260}

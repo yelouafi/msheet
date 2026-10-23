@@ -1,3 +1,4 @@
+import {CloseIcon} from "./icons";
 import {useEffect, useRef, useState, useSyncExternalStore} from "react";
 import type {WorkbookSession} from "./spreadsheet-ui-session";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
@@ -34,10 +35,10 @@ export function WorkbookSheetFeedback({session, displayLanguage}: {session: Work
     for (const [id, timer] of timers.current) if (!visible.has(id)) {clearTimeout(timer); timers.current.delete(id);}
   }, [messages]);
   return <div data-testid="workbook-sheet-feedback" aria-live="polite" aria-atomic="false"
-    className="pointer-events-none fixed bottom-16 right-4 z-40 flex w-[min(360px,calc(100vw-32px))] flex-col items-end gap-2">
-    {messages.map(item => <div key={item.id} role="status" className="pointer-events-auto flex max-w-full items-start gap-2 rounded-lg border border-gray-200 bg-gray-900 px-3 py-2 text-xs text-white shadow-lg">
+    className="pointer-events-none fixed bottom-16 right-4 z-(--layer-floating) flex w-[min(360px,calc(100vw-32px))] flex-col items-end gap-2">
+    {messages.map(item => <div key={item.id} role="status" className="pointer-events-auto flex max-w-full items-start gap-2 rounded-lg border border-border bg-fg px-3 py-2 text-xs text-surface shadow-popover">
       <span>{t(labels[item.kind], {detail: item.name})}</span>
-      <button type="button" aria-label={t("feedback.dismiss")} className="shrink-0 px-1" onClick={() => setMessages(current => current.filter(message => message.id !== item.id))}>×</button>
+      <button type="button" aria-label={t("feedback.dismiss")} title={t("feedback.dismiss")} className="shrink-0 px-1" onClick={() => setMessages(current => current.filter(message => message.id !== item.id))}><CloseIcon /></button>
     </div>)}
   </div>;
 }

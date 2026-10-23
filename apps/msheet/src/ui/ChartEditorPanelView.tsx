@@ -61,23 +61,10 @@ import {
 } from "./icons";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
+import {CHART_COLOR_PALETTE_PRESETS, DEFAULT_CHART_SERIES_COLORS} from "./spreadsheet-ui-session";
 
 const ORIENTATION_OPTIONS: readonly ChartSourceOrientation[] = ["columns", "rows"];
-const CHART_PALETTE_PRESETS = [
-  { colors: undefined, id: "default" },
-  {
-    colors: ["#4472c4", "#ed7d31", "#a5a5a5", "#ffc000", "#5b9bd5", "#70ad47"],
-    id: "office",
-  },
-  {
-    colors: ["#264653", "#2a9d8f", "#e9c46a", "#f4a261", "#e76f51"],
-    id: "earth",
-  },
-  {
-    colors: ["#5e35b1", "#3949ab", "#1e88e5", "#00acc1", "#43a047", "#fdd835"],
-    id: "spectrum",
-  },
-] as const;
+const CHART_PALETTE_PRESETS = CHART_COLOR_PALETTE_PRESETS;
 
 interface PendingSeries {
   color: string;
@@ -223,7 +210,7 @@ export function ChartEditorPanelView({
       text: raw, target: target.kind === "values" ? {kind: target.kind, seriesPosition: target.seriesIndex}
         : "seriesIndex" in target ? {kind: target.kind, seriesPosition: target.seriesIndex} : target,
       ...(adding ? {newSeries: {name: pending?.name.trim() || undefined,
-        color: pending?.color ?? activeViewModel.seriesColorPalette[0] ?? "#4285f4"}} : {})}), () => {
+        color: pending?.color ?? activeViewModel.seriesColorPalette[0] ?? DEFAULT_CHART_SERIES_COLORS[0]}} : {})}), () => {
         if (adding) {setPending(null); setExpandedSeries(activeViewModel.series.length);}
         return succeed();
       });
@@ -311,7 +298,7 @@ export function ChartEditorPanelView({
   const addSeries = () => {
     const color = activeViewModel.seriesColorPalette[
       activeViewModel.series.length % activeViewModel.seriesColorPalette.length
-    ] ?? "#4285f4";
+    ] ?? DEFAULT_CHART_SERIES_COLORS[0];
     setPending({
       color,
       name: t("chartEditor.newSeriesName", { index: activeViewModel.series.length + 1 }),

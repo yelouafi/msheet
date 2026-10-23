@@ -115,6 +115,11 @@ export function WorkbookCellEditor({model, edit, controller, focus = true, displ
       const operation = controller.handleEditorKey({key: event.key, shift: event.shiftKey, meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey}, "cell");
       if (operation) {handledKey.current = true; event.preventDefault(); event.stopPropagation(); observe(operation, true);}
     }} />
+    <FormulaSignatureHelp anchorRef={inputRef} help={model.formulaAssist.signatureHelp.result}
+      visible={assistVisible} preferredPlacement={placement} displayLanguage={displayLanguage}
+      argumentSeparator={model.formulaAssist.argumentSeparator} activeOptionIndex={model.formulaAssist.signatureHelp.activeOptionIndex}
+      onHoverOption={index => observe(controller.dispatch({kind: "formulaAssistHover", menu: "signature", index}))}
+      onSelectOption={value => observe(controller.dispatch({kind: "formulaSignatureOption", value}))} />
     <FormulaAutocompleteMenu anchorRef={inputRef} result={model.formulaAssist.autocomplete.result}
       activeIndex={model.formulaAssist.autocomplete.activeIndex} visible={assistVisible} displayLanguage={displayLanguage}
       onPlacementChange={setPlacement}
@@ -123,10 +128,5 @@ export function WorkbookCellEditor({model, edit, controller, focus = true, displ
         const suggestion = model.formulaAssist.autocomplete.result?.suggestions[index];
         if (suggestion) observe(controller.dispatch({kind: "formulaCompletion", key: suggestion.key}));
       }} />
-    <FormulaSignatureHelp anchorRef={inputRef} help={model.formulaAssist.signatureHelp.result}
-      visible={assistVisible} preferredPlacement={placement} displayLanguage={displayLanguage}
-      argumentSeparator={model.formulaAssist.argumentSeparator} activeOptionIndex={model.formulaAssist.signatureHelp.activeOptionIndex}
-      onHoverOption={index => observe(controller.dispatch({kind: "formulaAssistHover", menu: "signature", index}))}
-      onSelectOption={value => observe(controller.dispatch({kind: "formulaSignatureOption", value}))} />
     </>;
 }

@@ -1,3 +1,4 @@
+import {CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon} from "./icons";
 import {useMountedRef} from "./use-mounted-ref";
 import {useLayoutEffect, useRef, useState, useSyncExternalStore} from "react";
 import {getWorkbookFormulaBarReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
@@ -46,10 +47,10 @@ export function WorkbookFormulaBar({session, controller, displayLanguage, onOutc
       observe(controller.dispatch({kind: "editSelection", start: input.selectionStart, end: input.selectionEnd}));
   };
   const assist = model.assist.status === "available" ? model.assist : null;
-  return <><div className="flex shrink-0 items-stretch border-b border-gray-300 bg-white" data-testid="workbook-formula-bar" style={{height: expanded ? 96 : 32}}>
+  return <><div className="flex shrink-0 items-stretch border-b border-border-strong bg-surface" data-testid="workbook-formula-bar" style={{height: expanded ? 96 : 32}}>
     <FormulaBarNameBox commitNameBoxValue={value => session.commitNameBoxValue(value)} isEditing={model.editing} nameBoxDisplay={model.nameBox.label}
       returnFocusToGrid={returnFocusToGrid} />
-    <span className="px-1 pt-1 text-sm italic text-gray-400">fx</span>
+    <span className="px-1 pt-1 text-sm italic text-fg-muted">fx</span>
     <textarea aria-label="Formula bar" ref={inputRef} value={compositionText ?? model.input} readOnly={model.readOnly}
       className="min-w-0 flex-1 resize-none px-1 py-1 text-sm outline-none" spellCheck={false}
       onFocus={() => {setFocused(true); onFocusChange(true); if (!session.snapshot().editing) observe(controller.dispatch({kind: "beginEdit"}));}}
@@ -75,22 +76,22 @@ export function WorkbookFormulaBar({session, controller, displayLanguage, onOutc
         if (operation) {event.preventDefault(); observe(operation, true);}
       }} />
     {model.editing ? <>
-      <button type="button" className="px-2" aria-label={t("formulaBar.cancel")} onMouseDown={event => event.preventDefault()}
-        onClick={() => observe(controller.dispatch({kind: "cancelEdit"}), true)}>×</button>
-      <button type="button" className="px-2 text-green-700" aria-label={t("formulaBar.accept")} onMouseDown={event => event.preventDefault()}
-        onClick={() => observe(controller.dispatch({kind: "commitEdit"}), true)}>✓</button>
+      <button type="button" className="px-2" aria-label={t("formulaBar.cancel")} title={t("formulaBar.cancel")} onMouseDown={event => event.preventDefault()}
+        onClick={() => observe(controller.dispatch({kind: "cancelEdit"}), true)}><CloseIcon /></button>
+      <button type="button" className="px-2 text-accent" aria-label={t("formulaBar.accept")} title={t("formulaBar.accept")} onMouseDown={event => event.preventDefault()}
+        onClick={() => observe(controller.dispatch({kind: "commitEdit"}), true)}><CheckIcon /></button>
     </> : null}
-    <button type="button" className="px-2" aria-label={t(expanded ? "formulaBar.collapse" : "formulaBar.expand")} aria-pressed={expanded}
-      onMouseDown={event => event.preventDefault()} onClick={() => setExpanded(value => !value)}>{expanded ? "⌃" : "⌄"}</button>
+    <button type="button" className="px-2" aria-label={t(expanded ? "formulaBar.collapse" : "formulaBar.expand")} title={t(expanded ? "formulaBar.collapse" : "formulaBar.expand")} aria-pressed={expanded}
+      onMouseDown={event => event.preventDefault()} onClick={() => setExpanded(value => !value)}>{expanded ? <ChevronUpIcon /> : <ChevronDownIcon />}</button>
   </div>
+    <FormulaSignatureHelp anchorRef={inputRef} help={assist?.result.signature ?? null} activeOptionIndex={assist?.signatureOptionIndex ?? -1}
+      argumentSeparator={model.argumentSeparator} preferredPlacement={placement} visible={focused && compositionText === null} displayLanguage={displayLanguage}
+      onHoverOption={index => observe(controller.dispatch({kind: "formulaAssistHover", menu: "signature", index}))}
+      onSelectOption={value => observe(controller.dispatch({kind: "formulaSignatureOption", value}))} />
     <FormulaAutocompleteMenu anchorRef={inputRef} result={assist?.result.autocomplete ?? null} activeIndex={assist?.autocompleteIndex ?? -1}
       visible={focused && compositionText === null} displayLanguage={displayLanguage} onPlacementChange={setPlacement}
       onHover={index => observe(controller.dispatch({kind: "formulaAssistHover", menu: "autocomplete", index}))}
       onSelect={index => {const suggestion = assist?.result.autocomplete?.suggestions[index];
         if (suggestion) observe(controller.dispatch({kind: "formulaCompletion", key: suggestion.key}));}} />
-    <FormulaSignatureHelp anchorRef={inputRef} help={assist?.result.signature ?? null} activeOptionIndex={assist?.signatureOptionIndex ?? -1}
-      argumentSeparator={model.argumentSeparator} preferredPlacement={placement} visible={focused && compositionText === null} displayLanguage={displayLanguage}
-      onHoverOption={index => observe(controller.dispatch({kind: "formulaAssistHover", menu: "signature", index}))}
-      onSelectOption={value => observe(controller.dispatch({kind: "formulaSignatureOption", value}))} />
   </>;
 }

@@ -35,9 +35,10 @@ export function WorkbookTableFilterOverlay({models, snapshot, displayLanguage, d
     <button type="button" disabled={!model.readModel.enabled} data-testid={`workbook-table-filter-${model.readModel.cell.col}`}
       data-filtered={model.readModel.filtered} data-sorted={!!model.readModel.sort}
       aria-label={getUiMessage(language, "filterMenu.columnButton", {label: model.readModel.label})}
+      title={getUiMessage(language, "filterMenu.columnButton", {label: model.readModel.label})}
       aria-haspopup="dialog" aria-expanded={open?.id === model.id && !!active}
       style={{...model.buttonRect, position: "absolute", pointerEvents: "auto", display: "flex", alignItems: "center", justifyContent: "center",
-        border: "1px solid #94a3b8", borderRadius: 2, padding: 0, background: model.readModel.filtered || model.readModel.sort ? "#dcfce7" : "white", color: "#166534"}}
+        border: "1px solid var(--color-fg-muted)", borderRadius: 2, padding: 0, background: model.readModel.filtered || model.readModel.sort ? "var(--color-accent-subtle)" : "var(--color-surface)", color: "var(--color-accent)"}}
       onPointerDown={event => event.stopPropagation()}
       onClick={event => {
         event.stopPropagation();

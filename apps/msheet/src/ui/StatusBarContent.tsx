@@ -4,7 +4,7 @@ import type { SpreadsheetSettings, SpreadsheetStatusBarReadModel } from "./sprea
 import type { getUiStrings } from "./ui-messages";
 import { MenuGroup, MenuItem } from "./kit/Menu";
 import { PopoverMenu } from "./kit/PopoverMenu";
-import { CheckIcon } from "./icons";
+import { AddIcon, CheckIcon, MinusIcon } from "./icons";
 import {
   MAX_SPREADSHEET_ZOOM,
   MIN_SPREADSHEET_ZOOM,
@@ -120,10 +120,10 @@ export function StatusBarContent({ onZoomChange, zoom, model, t }: StatusBarCont
 
   return (
     <div
-      className="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-gray-200 bg-gray-50 px-3 text-[11px] text-gray-600"
+      className="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-border bg-surface-muted px-3 text-caption text-fg-secondary"
       data-testid="status-bar"
     >
-      <span className="shrink-0 font-medium text-gray-500" role="status" aria-live="polite">
+      <span className="shrink-0 font-medium text-fg-muted" role="status" aria-live="polite">
         {model.limitReached
           ? t("status.selectionTooLarge")
           : model.mode === "edit" ? t("status.edit") : t("status.ready")}
@@ -151,7 +151,7 @@ export function StatusBarContent({ onZoomChange, zoom, model, t }: StatusBarCont
             <button
               ref={pickerTriggerRef}
               type="button"
-              className="max-w-[150px] shrink-0 truncate rounded px-1.5 py-0.5 font-medium text-gray-700 hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600/30"
+              className="max-w-[150px] shrink-0 truncate rounded px-1.5 py-0.5 font-medium text-fg-secondary hover:bg-surface-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/30"
               data-status-summary={primarySummary.key}
               data-testid="status-primary-summary"
               aria-label={`${t("status.calculationPicker")}: ${primarySummary.label}`}
@@ -212,22 +212,23 @@ export function StatusBarContent({ onZoomChange, zoom, model, t }: StatusBarCont
           </div>
         ) : null}
         <div
-          className="flex shrink-0 items-center gap-0.5 border-l border-gray-300 pl-2"
+          className="flex shrink-0 items-center gap-0.5 border-l border-border-strong pl-2"
           aria-label={t("status.zoomControls")}
           role="group"
         >
           <button
             type="button"
-            className="flex h-5 w-5 items-center justify-center rounded text-[15px] leading-none text-gray-600 hover:bg-gray-200 disabled:text-gray-300"
+            className="flex h-5 w-5 items-center justify-center rounded text-heading leading-none text-fg-secondary hover:bg-surface-active disabled:text-fg-disabled"
             aria-label={t("status.zoomOut")}
+            title={t("status.zoomOut")}
             disabled={zoom <= MIN_SPREADSHEET_ZOOM}
             onClick={() => onZoomChange(stepSpreadsheetZoom(zoom, -1))}
           >
-            −
+            <MinusIcon />
           </button>
           <button
             type="button"
-            className="min-w-[44px] rounded px-1 py-0.5 text-center tabular-nums hover:bg-gray-200"
+            className="min-w-[44px] rounded px-1 py-0.5 text-center tabular-nums hover:bg-surface-active"
             aria-label={t("status.resetZoom")}
             title={t("status.resetZoom")}
             onClick={() => onZoomChange(100)}
@@ -236,7 +237,7 @@ export function StatusBarContent({ onZoomChange, zoom, model, t }: StatusBarCont
           </button>
           <input
             type="range"
-            className="hidden h-1 w-20 accent-blue-600 lg:block"
+            className="hidden h-1 w-20 accent-accent lg:block"
             aria-label={t("status.zoomSlider")}
             min={MIN_SPREADSHEET_ZOOM}
             max={MAX_SPREADSHEET_ZOOM}
@@ -246,12 +247,13 @@ export function StatusBarContent({ onZoomChange, zoom, model, t }: StatusBarCont
           />
           <button
             type="button"
-            className="flex h-5 w-5 items-center justify-center rounded text-[15px] leading-none text-gray-600 hover:bg-gray-200 disabled:text-gray-300"
+            className="flex h-5 w-5 items-center justify-center rounded text-heading leading-none text-fg-secondary hover:bg-surface-active disabled:text-fg-disabled"
             aria-label={t("status.zoomIn")}
+            title={t("status.zoomIn")}
             disabled={zoom >= MAX_SPREADSHEET_ZOOM}
             onClick={() => onZoomChange(stepSpreadsheetZoom(zoom, 1))}
           >
-            +
+            <AddIcon />
           </button>
         </div>
       </div>

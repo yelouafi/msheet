@@ -11,7 +11,7 @@ export function WorkbookFileWarnings({notice, displayLanguage}: {notice?: Workbo
   const warnings = notice?.diagnostics ?? [];
   if (!notice || !warnings.length) return null;
   const detail = t("file.xlsx.compatibilityWarningDetail", {name: notice.fileName, count: warnings.length});
-  return <details role="note" data-testid="workbook-file-warnings" className="max-h-40 shrink-0 overflow-auto px-3 py-1 text-sm text-amber-900">
+  return <details role="note" data-testid="workbook-file-warnings" className="max-h-40 shrink-0 overflow-auto px-3 py-1 text-sm text-warning">
     <summary>{t(notice.operation === "open" ? "feedback.xlsxOpenedWithWarnings" : "feedback.xlsxSavedWithWarnings", {detail})}</summary>
     <ul className="list-disc pl-5">{warnings.map((warning, index) => <li key={`${warning.code}-${index}`}>{warning.sheetName ? `${warning.sheetName}: ` : ""}{warning.message}</li>)}</ul>
   </details>;

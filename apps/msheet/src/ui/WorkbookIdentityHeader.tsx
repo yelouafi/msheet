@@ -33,19 +33,19 @@ export function WorkbookIdentityHeader({session, workbookName, displayLanguage, 
     }).catch(failure => {if (active.current) {setError(String(failure)); onError(failure);}})
       .finally(() => {busy.current = false; if (active.current) setPending(false);});
   };
-  return <header className="flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-2.5 py-1">
-    <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-green-700 text-xs font-bold text-white">M</span>
+  return <header className="flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-2.5 py-1">
+    <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent text-xs font-bold text-accent-fg">M</span>
     {editing ? <input ref={input} data-testid="workbook-name-input" aria-label={t("workbook.name")}
       aria-invalid={!!error} aria-describedby={error ? "workbook-name-error" : undefined} readOnly={pending} value={draft}
-      className="h-7 min-w-0 max-w-[360px] flex-1 rounded border border-green-600 px-2 text-sm"
+      className="h-7 min-w-0 max-w-[360px] flex-1 rounded border border-accent px-2 text-sm"
       onChange={event => setDraft(event.target.value)} onBlur={() => commit(false)}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing) return;
         if (event.key === "Enter") {event.preventDefault(); commit(true);}
         if (event.key === "Escape" && !busy.current) {event.preventDefault(); cancelled.current = true; setError(undefined); finish(true);}
       }} /> : <button ref={button} type="button" data-testid="workbook-name" aria-label={t("workbook.rename", {name})}
-      title={t("workbook.rename", {name})} className="min-w-0 max-w-[360px] truncate rounded px-2 py-1 text-left text-sm font-medium hover:bg-gray-100"
+      title={t("workbook.rename", {name})} className="min-w-0 max-w-[360px] truncate rounded px-2 py-1 text-left text-sm font-medium hover:bg-surface-hover"
       onClick={() => {cancelled.current = false; setDraft(name); setError(undefined); setEditing(true);}}>{name}</button>}
-    {error ? <span id="workbook-name-error" role="alert" className="w-full text-sm text-red-700">{error}</span> : null}
+    {error ? <span id="workbook-name-error" role="alert" className="w-full text-sm text-danger">{error}</span> : null}
   </header>;
 }

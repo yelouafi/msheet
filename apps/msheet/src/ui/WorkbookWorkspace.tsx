@@ -10,7 +10,7 @@ import {WorkbookLibraryDialog, type WorkbookLibraryControls} from "./WorkbookLib
 import {ToolbarAdaptiveGroup} from "./WorkbookToolbar";
 import {ToolButton, Separator} from "./toolbar-primitives";
 import {runWorkbookContextClipboard} from "./workbook-context-clipboard";
-import {SearchIcon, UndoIcon, RedoIcon, CopyIcon, CutIcon, PasteIcon, FormatPainterIcon, TableCreateIcon, ChartIcon, PivotTableIcon, GearIcon, TextToColumnsIcon, DeleteIcon} from "./icons";
+import {SearchIcon, UndoIcon, RedoIcon, CopyIcon, CutIcon, PasteIcon, FormatPainterIcon, TableCreateIcon, ChartIcon, PivotTableIcon, GearIcon, TextToColumnsIcon, DeleteIcon, CloseIcon} from "./icons";
 import {WorkbookCellShiftDialog} from "./WorkbookCellShiftDialog";
 import {getWorkbookFormatPainterReadModel, getWorkbookCellShiftDialogReadModel} from "./spreadsheet-ui-session";
 import {getWorkbookCommandFinderKeywords} from "./workbook-command-finder-items";
@@ -327,7 +327,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("remove-split-panes", "view", "view.removeSplit", viewModel.splitPreference.horizontalRatio !== null || viewModel.splitPreference.verticalRatio !== null,
       () => {view.removeSplit(session.snapshot().activeSheetId);});
   }
-  return <UiLanguageProvider displayLanguage={displayLanguage}><SurfaceModalHostProvider value={modalHost}><ModalPickSurface.Provider value={gridHost}><div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-white" data-testid="workbook-workspace" data-workbook-id={workbookId}
+  return <UiLanguageProvider displayLanguage={displayLanguage}><SurfaceModalHostProvider value={modalHost}><ModalPickSurface.Provider value={gridHost}><div ref={root} className="msheet-app-shell flex h-full min-h-0 flex-col overflow-hidden bg-surface" data-testid="workbook-workspace" data-workbook-id={workbookId}
     onKeyDownCapture={event => {
       if (blocksWorkspaceShortcuts(surface) || event.defaultPrevented) return;
       const binding = findShortcut(CAPTURE_SHORTCUTS, toKeyInput(event.nativeEvent));
@@ -363,7 +363,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
           }}><FormatPainterIcon /></ToolButton>
           <ToolButton title={t("toolbar.paste")} disabled={!!snapshot.editing} onClick={() => clipboard("paste")}><PasteIcon /></ToolButton>
         </ToolbarAdaptiveGroup>
-        {snapshot.pendingCommandCount > 0 ? <ToolButton testId="workbook-cancel-calculation" title={t("workbook.cancelCalculation")} onClick={() => session.cancelPendingCommands()}>×</ToolButton> : null}
+        {snapshot.pendingCommandCount > 0 ? <ToolButton testId="workbook-cancel-calculation" title={t("workbook.cancelCalculation")} onClick={() => session.cancelPendingCommands()}><CloseIcon /></ToolButton> : null}
         <Separator />
       </>} />
     {onOpenFile ? openFile.view : null}{saveCopy.view}{downloadXlsx.view}
@@ -377,7 +377,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       anchorRef={commandPopoverAnchor} onClose={closeCommandPopover} testId={`workbook-outline-popover-${axis}-panel`} />)}
     {persistenceState && persistenceState !== "idle" ? <div role={persistenceState === "error" ? "alert" : "status"} className="px-3 py-1 text-sm">
       {t(persistenceState === "saving" ? "workbook.saving" : persistenceState === "saved" ? "workbook.savedLocally" : "feedback.saveFailed")}
-      {persistenceState === "error" && onRetrySave ? <button type="button" className="ml-3 rounded px-3 py-1 underline hover:bg-gray-100"
+      {persistenceState === "error" && onRetrySave ? <button type="button" className="ml-3 rounded px-3 py-1 underline hover:bg-surface-hover"
         onClick={onRetrySave}>{t("workbook.retrySave")}</button> : null}
     </div> : null}
     <WorkbookValidationFeedback session={session} displayLanguage={displayLanguage} />
@@ -385,13 +385,13 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {unopenableNotice ? <WorkbookMessageBanner testId="unopenable-workbook-notice" name={unopenableNotice.name}
       message={name => t(unopenableNotice.name ? "recovery.unopenable" : "recovery.unopenableUntitled", {name, reason: unopenableNotice.reason, path: `${t("menu.file")} > ${t("library.title")}`})}
       displayLanguage={displayLanguage} onDismiss={() => {unopenableNotice.onDismiss(); focusGrid();}}
-      actions={unopenableNotice.onDownload ? <button type="button" className="rounded border border-amber-300 px-2 py-0.5 hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-amber-700"
+      actions={unopenableNotice.onDownload ? <button type="button" className="rounded border border-warning/40 px-2 py-0.5 hover:bg-warning/15 focus-visible:ring-2 focus-visible:ring-warning"
         onClick={unopenableNotice.onDownload}>{t("recovery.download")}</button> : undefined} /> : null}
     </div> : null}
     <WorkbookFileWarnings notice={fileNotice} displayLanguage={displayLanguage} />
     {showFormulaBar ? <WorkbookFormulaBar session={session} controller={controller} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError}
       onFocusChange={setFormulaBarFocused} returnFocusToGrid={focusGrid} /> : null}
-    {message ? <div role="alert" className="px-3 py-1 text-sm text-red-700">{message}</div> : null}
+    {message ? <div role="alert" className="px-3 py-1 text-sm text-danger">{message}</div> : null}
     {panelNotice ? <div role="status" className="px-3 py-1 text-body text-fg-secondary" data-testid="inspector-notice">{panelNotice}</div> : null}
     <div className="flex min-h-0 flex-1">
     <div ref={gridHost} className="min-h-0 flex-1 overflow-hidden" data-testid="workbook-grid-host">

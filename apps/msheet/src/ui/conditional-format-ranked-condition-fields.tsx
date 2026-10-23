@@ -24,7 +24,7 @@ export function ConditionalFormatRankedConditionFields({
   return (
     <div className="grid grid-cols-2 gap-2">
       <label className="block">
-        <span className="mb-1 block text-[13px] font-medium text-gray-700">
+        <span className="mb-1 block text-body font-medium text-fg-secondary">
           {rankedValueLabel}
         </span>
         <input
@@ -32,7 +32,7 @@ export function ConditionalFormatRankedConditionFields({
           min={rankedMode === "count" ? 1 : 0.01}
           max={rankedMode === "percent" ? 100 : undefined}
           step={rankedMode === "count" ? 1 : 0.01}
-          className="h-[32px] w-full min-w-0 rounded-md border border-gray-300 px-2 text-[13px] text-gray-800"
+          className="h-[32px] w-full min-w-0 rounded-md border border-border-strong px-2 text-body text-fg"
           value={rankedValue}
           onFocus={clearReferenceTarget}
           onChange={(event) => setRankedValue(event.target.value)}
@@ -40,11 +40,11 @@ export function ConditionalFormatRankedConditionFields({
         />
       </label>
       <div>
-        <span className="mb-1 block text-[13px] font-medium text-gray-700">
+        <span className="mb-1 block text-body font-medium text-fg-secondary">
           {rankModeLabel}
         </span>
         <div
-          className="grid h-[32px] grid-cols-2 rounded-md border border-gray-300 bg-gray-50 p-0.5"
+          className="grid h-[32px] grid-cols-2 rounded-md border border-border-strong bg-surface-muted p-0.5"
           role="group"
           aria-label={rankModeLabel}
         >
@@ -52,10 +52,10 @@ export function ConditionalFormatRankedConditionFields({
             <button
               key={mode}
               type="button"
-              className={`rounded px-2 text-[12px] font-medium ${
+              className={`rounded px-2 text-control font-medium ${
                 rankedMode === mode
-                  ? "bg-white text-blue-700 shadow-sm"
-                  : "text-gray-600 hover:bg-white/70"
+                  ? "bg-surface text-accent-hover shadow-sm"
+                  : "text-fg-secondary hover:bg-surface/70"
               }`}
               onClick={() => {
                 clearReferenceTarget();

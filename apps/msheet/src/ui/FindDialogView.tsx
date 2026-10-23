@@ -1,3 +1,4 @@
+import {CloseIcon} from "./icons";
 import {
   useEffect,
   useId,
@@ -166,7 +167,7 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
         role="dialog"
         aria-modal="false"
         aria-label={mode === "find" ? t("find.dialogLabel") : t("find.replaceDialogLabel")}
-        className="pointer-events-auto flex max-h-[calc(100vh-96px)] w-full max-w-[400px] flex-col overflow-y-auto rounded-xl border border-gray-200 bg-white p-3 shadow-[0_18px_48px_rgba(15,23,42,0.22)]"
+        className="pointer-events-auto flex max-h-[calc(100vh-96px)] w-full max-w-[400px] flex-col overflow-y-auto rounded-dialog border border-border bg-surface p-3 shadow-dialog"
         onSubmit={(event) => {
           event.preventDefault();
           if (mode === "replace") {
@@ -177,15 +178,15 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
         }}
       >
         <div className="flex items-center gap-2">
-          <div className="inline-flex flex-1 rounded-lg bg-gray-100 p-0.5 text-[13px]">
+          <div className="inline-flex flex-1 rounded-lg bg-surface-hover p-0.5 text-body">
             {(["find", "replace"] as const).map((nextMode) => (
               <button
                 key={nextMode}
                 type="button"
                 className={`flex-1 rounded-md px-3 py-1.5 ${
                   mode === nextMode
-                    ? "bg-white font-medium text-gray-900 shadow-sm"
-                    : "text-gray-600 hover:text-gray-900"
+                    ? "bg-surface font-medium text-fg shadow-sm"
+                    : "text-fg-secondary hover:text-fg"
                 }`}
                 aria-pressed={mode === nextMode}
                 onClick={() => {
@@ -200,26 +201,26 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
           </div>
           <button
             type="button"
-            className="flex h-7 w-7 items-center justify-center rounded-md text-[18px] text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-title text-fg-muted hover:bg-surface-hover hover:text-fg"
             aria-label={t("find.close")}
             title={t("find.close")}
             onClick={closeDialog}
           >
-            ×
+            <CloseIcon />
           </button>
         </div>
 
         <label htmlFor={inputId} className="mt-3 block">
-          <span className="mb-1 block text-[13px] font-medium text-gray-700">
+          <span className="mb-1 block text-body font-medium text-fg-secondary">
             {t("find.findWhat")}
           </span>
           <input
             id={inputId}
             ref={inputRef}
             type="text"
-            className={`h-[34px] w-full rounded-lg border bg-white px-3 text-[14px] text-gray-900 outline-none ${
-              errorCode ? "border-red-400" : "border-gray-300 focus:border-green-700"
-            } focus:ring-2 focus:ring-green-700/20`}
+            className={`h-[34px] w-full rounded-lg border bg-surface px-3 text-body text-fg outline-none ${
+              errorCode ? "border-danger/50" : "border-border-strong focus:border-accent"
+            } focus:ring-2 focus:ring-focus/20`}
             data-testid="find-query-input"
             value={query}
             placeholder={t("find.placeholder")}
@@ -234,13 +235,13 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
 
         {mode === "replace" ? (
           <label htmlFor={replacementInputId} className="mt-2 block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">
+            <span className="mb-1 block text-body font-medium text-fg-secondary">
               {t("find.replaceWith")}
             </span>
             <input
               id={replacementInputId}
               type="text"
-              className="h-[34px] w-full rounded-lg border border-gray-300 bg-white px-3 text-[14px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/20"
+              className="h-[34px] w-full rounded-lg border border-border-strong bg-surface px-3 text-body text-fg outline-none focus:border-accent focus:ring-2 focus:ring-focus/20"
               data-testid="find-replacement-input"
               value={replacement}
               placeholder={t("find.replacePlaceholder")}
@@ -254,14 +255,14 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
 
         {optionsExpanded ? (
           <div id={optionsId} className="mt-3">
-          <div className="text-[13px] font-medium text-gray-700">
+          <div className="text-body font-medium text-fg-secondary">
             {t("find.options")}
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <label className="block text-[12px] font-medium text-gray-600">
+            <label className="block text-control font-medium text-fg-secondary">
               {t("find.within")}
               <select
-                className="mt-1 h-[30px] w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-900"
+                className="mt-1 h-[30px] w-full rounded-md border border-border-strong bg-surface px-2 text-body text-fg"
                 value={within}
                 onChange={(event) => {
                   setWithin(event.target.value as FindWithin);
@@ -272,10 +273,10 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
                 <option value="workbook">{t("find.workbook")}</option>
               </select>
             </label>
-            <label className="block text-[12px] font-medium text-gray-600">
+            <label className="block text-control font-medium text-fg-secondary">
               {t("find.search")}
               <select
-                className="mt-1 h-[30px] w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-900"
+                className="mt-1 h-[30px] w-full rounded-md border border-border-strong bg-surface px-2 text-body text-fg"
                 value={searchBy}
                 onChange={(event) => {
                   setSearchBy(event.target.value as FindSearchBy);
@@ -286,15 +287,15 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
                 <option value="columns">{t("find.byColumns")}</option>
               </select>
             </label>
-            <label className="block text-[12px] font-medium text-gray-600">
+            <label className="block text-control font-medium text-fg-secondary">
               {t("find.lookIn")}
               {mode === "replace" ? (
-                <div className="mt-1 flex h-[30px] items-center rounded-md border border-gray-200 bg-gray-50 px-2 text-[13px] text-gray-500">
+                <div className="mt-1 flex h-[30px] items-center rounded-md border border-border bg-surface-muted px-2 text-body text-fg-muted">
                   {t("find.formulas")}
                 </div>
               ) : (
                 <select
-                  className="mt-1 h-[30px] w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-900"
+                  className="mt-1 h-[30px] w-full rounded-md border border-border-strong bg-surface px-2 text-body text-fg"
                   value={lookIn}
                   onChange={(event) => {
                     setLookIn(event.target.value as FindLookIn);
@@ -307,10 +308,10 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
               )}
             </label>
             <div className="flex flex-col justify-end gap-1.5 pb-0.5">
-              <label className="flex items-center gap-2 text-[12px] text-gray-700">
+              <label className="flex items-center gap-2 text-control text-fg-secondary">
                 <input
                   type="checkbox"
-                  className="h-3.5 w-3.5 rounded accent-green-700"
+                  className="h-3.5 w-3.5 rounded accent-accent"
                   checked={matchCase}
                   onChange={(event) => {
                     setMatchCase(event.target.checked);
@@ -319,10 +320,10 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
                 />
                 {t("find.matchCase")}
               </label>
-              <label className="flex items-center gap-2 text-[12px] text-gray-700">
+              <label className="flex items-center gap-2 text-control text-fg-secondary">
                 <input
                   type="checkbox"
-                  className="h-3.5 w-3.5 rounded accent-green-700"
+                  className="h-3.5 w-3.5 rounded accent-accent"
                   checked={matchEntireCell}
                   onChange={(event) => {
                     setMatchEntireCell(event.target.checked);
@@ -337,32 +338,32 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
         ) : null}
 
         {errorCode ? (
-          <p id={errorId} className="mt-2 text-[12px] text-red-600">
+          <p id={errorId} className="mt-2 text-control text-danger">
             {t(errorCodeToMessageKey(errorCode))}
           </p>
         ) : null}
 
         {replacementCount !== null ? (
-          <p className="mt-2 text-[12px] text-green-700">
+          <p className="mt-2 text-control text-accent">
             {t("find.replacedCount", { count: replacementCount })}
           </p>
         ) : null}
 
         {matches && mode === "find" ? (
           <div className="mt-3">
-            <div className="mb-1 flex items-center justify-between text-[12px] text-gray-600">
-              <span className="font-medium text-gray-700">{t("find.results")}</span>
+            <div className="mb-1 flex items-center justify-between text-control text-fg-secondary">
+              <span className="font-medium text-fg-secondary">{t("find.results")}</span>
               <span>{t("find.resultCount", { count: matches.length })}</span>
             </div>
             <div
-              className="max-h-[132px] overflow-auto rounded-md border border-gray-200"
+              className="max-h-[132px] overflow-auto rounded-md border border-border"
               data-testid="find-results"
             >
               {matches.map((match) => (
                 <button
                   key={`${match.sheetId}:${match.row}:${match.col}`}
                   type="button"
-                  className="grid w-full grid-cols-[92px_1fr] gap-2 border-b border-gray-100 px-2 py-1.5 text-left text-[12px] last:border-b-0 hover:bg-green-50"
+                  className="grid w-full grid-cols-[92px_1fr] gap-2 border-b border-border px-2 py-1.5 text-left text-control last:border-b-0 hover:bg-accent-subtle"
                   disabled={pending}
                   onClick={() => {void runRequest(async current => {
                     const selected = await dispatchCommand({kind: "selectFindMatch", match});
@@ -371,8 +372,8 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
                     setCurrentMatch(match); inputRef.current?.focus();
                   });}}
                 >
-                  <span className="truncate font-medium text-gray-900">{match.label}</span>
-                  <span className="truncate text-gray-600">{match.text}</span>
+                  <span className="truncate font-medium text-fg">{match.label}</span>
+                  <span className="truncate text-fg-secondary">{match.text}</span>
                 </button>
               ))}
             </div>
@@ -382,7 +383,7 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
         <div className="mt-auto flex flex-col gap-2 pt-3">
           <button
             type="button"
-            className="self-start rounded-lg bg-gray-100 px-3 py-1.5 text-[13px] text-gray-800 hover:bg-gray-200"
+            className="self-start rounded-lg bg-surface-hover px-3 py-1.5 text-body text-fg hover:bg-surface-active"
             aria-controls={optionsId}
             aria-expanded={optionsExpanded}
             onClick={() => {
@@ -396,7 +397,7 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
             {mode === "find" ? (
               <button
                 type="button"
-                className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
+                className="rounded-lg bg-surface-hover px-4 py-2 text-body text-fg hover:bg-surface-active"
                 disabled={pending}
                 onClick={() => {void runFindAll();}}
               >
@@ -405,7 +406,7 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
             ) : (
               <button
                 type="button"
-                className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
+                className="rounded-lg bg-surface-hover px-4 py-2 text-body text-fg hover:bg-surface-active"
                 disabled={pending}
                 onClick={() => {void runReplaceAll();}}
               >
@@ -415,7 +416,7 @@ export function FindDialogContent({onClose, initialMode = "find", model, returnF
             <button
               disabled={pending}
               type="submit"
-              className="rounded-lg bg-green-700 px-5 py-2 text-[13px] font-medium text-white hover:bg-green-800"
+              className="rounded-lg bg-accent px-5 py-2 text-body font-medium text-accent-fg hover:bg-accent-hover"
             >
               {mode === "find" ? t("find.findNext") : t("find.replace")}
             </button>

@@ -170,7 +170,7 @@ it.each([
   expect(within(banner).getByTestId("workbook-message-text").textContent).toBe(notice);
   expect(within(banner).getAllByRole("button")).toHaveLength(2);
   expect(within(banner).getByRole("button", {name: download})).toBeTruthy();
-  expect(banner.className).toContain("bg-amber-50");
+  expect(banner.className).toContain("bg-warning-subtle");
   expect(banner.className).toContain("border-b");
   expect(banner.className).toContain("items-start justify-between");
   expect(banner.className).not.toContain("flex-wrap");
@@ -228,7 +228,7 @@ it.each([
   expect(current.workbooks).toHaveLength(2);
   expect(current.workbooks.find(record => record.entry.id === stored.entry.id)).toEqual(stored);
   expect(current.activeId).not.toBe(stored.entry.id);
-  expect(screen.getByRole("alert").className).toContain("bg-amber-50");
+  expect(screen.getByRole("alert").className).toContain("bg-warning-subtle");
   const dismissButton = screen.getByRole("button", {name: dismiss});
   dismissButton.focus(); fireEvent.click(dismissButton);
   expect(screen.queryByRole("alert")).toBeNull();
@@ -307,7 +307,7 @@ it.each([
   expect((await library()).workbooks).toHaveLength(2);
   const refusalDismiss = within(banner as HTMLElement).getByRole("button", {name: dismiss});
   expect(refusalDismiss.className).toContain("focus-visible:ring-2");
-  expect(refusalDismiss.className).toContain("focus-visible:ring-amber-700");
+  expect(refusalDismiss.className).toContain("focus-visible:ring-warning");
   expect(refusalDismiss.className).toContain("focus-visible:ring-offset-2");
   refusalDismiss.focus();
   await userEvent.keyboard("{Enter}");
@@ -316,7 +316,7 @@ it.each([
   expect(document.activeElement).toBe(screen.getByTestId("workbook-grid"));
   const startupDismiss = within(notice).getByRole("button", {name: dismiss});
   expect(startupDismiss.className).toContain("focus-visible:ring-2");
-  expect(startupDismiss.className).toContain("focus-visible:ring-amber-700");
+  expect(startupDismiss.className).toContain("focus-visible:ring-warning");
   expect(startupDismiss.className).toContain("focus-visible:ring-offset-2");
   startupDismiss.focus();
   await userEvent.keyboard("{Enter}");

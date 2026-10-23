@@ -1,3 +1,4 @@
+import {DEFAULT_CHART_MARKER_LINE_COLOR} from "./spreadsheet-ui-session";
 import type {
   KeyboardEvent as ReactKeyboardEvent,
   ReactNode,
@@ -196,7 +197,7 @@ export function ChartSeriesRow({
   const fillColor = series.style?.fill?.color ?? series.color;
   const lineColor = series.style?.line?.color ?? series.color;
   const markerFillColor = series.style?.marker?.fill?.color ?? series.color;
-  const markerLineColor = series.style?.marker?.line?.color ?? "#ffffff";
+  const markerLineColor = series.style?.marker?.line?.color ?? DEFAULT_CHART_MARKER_LINE_COLOR;
   const effectiveSeriesType = series.chartTypeOverride ?? viewModel.chartType;
 
   return (
@@ -219,7 +220,7 @@ export function ChartSeriesRow({
             {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
           </span>
           <span
-            className="h-3 w-3 shrink-0 rounded-[3px]"
+            className="h-3 w-3 shrink-0 rounded-xs"
             style={{ backgroundColor: series.color }}
           />
           <span className="truncate text-control font-medium text-fg" title={series.name}>
@@ -491,7 +492,7 @@ export function ChartSeriesRow({
               <ChartSeriesStyleColorField
                 color={series.style?.marker?.line?.color}
                 customColors={[...viewModel.customColors]}
-                defaultColor="#ffffff"
+                defaultColor={DEFAULT_CHART_MARKER_LINE_COLOR}
                 effectiveColor={markerLineColor}
                 label={t("chartEditor.markerLineColor")}
                 moreColorsInputTestId={`chart-series-marker-line-color-more-input-${series.index}`}
@@ -741,7 +742,7 @@ export function ChartRangeField({
 export function ChartSeriesColorIcon({ color }: { color: string }) {
   return (
     <span
-      className="h-3.5 w-3.5 rounded-[4px] border border-white shadow-[0_0_0_1px_rgba(15,23,42,0.18)]"
+      className="h-3.5 w-3.5 rounded-control border border-surface ring-1 ring-fg/20"
       style={{ backgroundColor: color }}
     />
   );

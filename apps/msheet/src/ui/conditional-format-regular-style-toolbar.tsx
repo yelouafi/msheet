@@ -134,7 +134,7 @@ export function ConditionalFormatRegularStyleToolbar({
         {styleButton(t("conditionalFormat.italic"), styleItalic, setStyleItalic, <ItalicIcon />)}
         {styleButton(t("conditionalFormat.underline"), styleUnderline, setStyleUnderline, <UnderlineIcon />)}
         {styleButton(t("conditionalFormat.strikethrough"), styleStrikethrough, setStyleStrikethrough, <StrikethroughIcon />)}
-        <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
+        <div className="mx-1 h-6 w-px bg-surface-active" aria-hidden="true" />
         <div onFocus={clearReferenceTarget}>
           <ColorPicker
             title={t("conditionalFormat.fillColor")}
@@ -176,9 +176,9 @@ export function ConditionalFormatRegularStyleToolbar({
       </div>
       <div className="flex min-w-0 items-center gap-1">
         <AlignmentButtons axis="horizontal" value={horizontalAlign} onSelect={toggleHorizontalAlign} />
-        <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
+        <div className="mx-1 h-6 w-px bg-surface-active" aria-hidden="true" />
         <AlignmentButtons axis="vertical" value={verticalAlign} onSelect={toggleVerticalAlign} />
-        <div className="mx-1 h-6 w-px bg-gray-200" aria-hidden="true" />
+        <div className="mx-1 h-6 w-px bg-surface-active" aria-hidden="true" />
         <WrapPicker inherit value={wrapStyle} onChange={setWrapStyle} />
       </div>
     </div>

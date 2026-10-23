@@ -30,7 +30,6 @@ interface FilterValueChecklistProps {
   selectionSummary?: string;
   selectSearchOnMount?: boolean;
   testIds: FilterValueChecklistTestIds;
-  tone?: "blue" | "green";
   onSearchChange(search: string): void;
   onToggleAllVisible(checked: boolean): void;
   onToggleOption(key: string, checked: boolean): void;
@@ -50,7 +49,6 @@ export function FilterValueChecklist({
   selectionSummary,
   selectSearchOnMount = false,
   testIds,
-  tone = "blue",
   onSearchChange,
   onToggleAllVisible,
   onToggleOption,
@@ -64,12 +62,6 @@ export function FilterValueChecklist({
   const someVisibleSelected = filteredOptions.some(
     (option) => selectedKeys.has(option.key),
   );
-  const checkboxTone = tone === "green"
-    ? "accent-green-700"
-    : "accent-blue-600";
-  const searchTone = tone === "green"
-    ? "focus:border-green-700 focus:ring-green-600/20"
-    : "focus:border-blue-500 focus:ring-blue-100";
 
   useEffect(() => {
     searchInputRef.current?.focus();
@@ -95,31 +87,31 @@ export function FilterValueChecklist({
           data-testid={testIds.search}
           aria-label={ariaLabel}
           placeholder={searchPlaceholder}
-          className={`h-[30px] w-full rounded-md border border-gray-300 bg-white pl-7 pr-2 text-[12px] text-gray-800 outline-none transition ${searchTone}`}
+          className="h-[30px] w-full rounded-md border border-border-strong bg-surface pl-7 pr-2 text-control text-fg outline-none transition focus:border-accent focus:ring-focus/20"
           onChange={(event) => onSearchChange(event.target.value)}
         />
       </div>
 
-      <div className="rounded-lg border border-gray-200 bg-white">
+      <div className="rounded-lg border border-border bg-surface">
         <div
           className="overscroll-contain overflow-y-auto px-2 py-1.5"
           style={{ maxHeight: `${maxListHeight}px` }}
         >
-          <label className="mb-1 flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-0.5 text-[12px] text-gray-800 hover:bg-gray-50">
+          <label className="mb-1 flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-0.5 text-control text-fg hover:bg-surface-muted">
             <input
               ref={selectAllRef}
               disabled={disabled}
               type="checkbox"
               checked={allVisibleSelected}
               data-testid={testIds.selectAll}
-              className={`h-3.5 w-3.5 rounded border-gray-300 ${checkboxTone}`}
+              className="h-3.5 w-3.5 rounded border-border-strong accent-accent"
               onChange={(event) => {
                 onToggleAllVisible(event.target.checked);
               }}
             />
             <span>{selectAllLabel}</span>
             {selectionSummary ? (
-              <span className="ml-auto text-[10px] font-normal text-gray-400">
+              <span className="ml-auto text-caption font-normal text-fg-muted">
                 {selectionSummary}
               </span>
             ) : null}
@@ -133,32 +125,32 @@ export function FilterValueChecklist({
                 <div
                   key={option.key}
                   data-testid={optionTestId}
-                  className="flex items-center gap-2 rounded-md px-1.5 py-0.5 hover:bg-gray-50"
+                  className="flex items-center gap-2 rounded-md px-1.5 py-0.5 hover:bg-surface-muted"
                 >
                   <input
                     id={inputId}
                     disabled={disabled}
                     type="checkbox"
                     checked={selectedKeys.has(option.key)}
-                    className={`h-3.5 w-3.5 rounded border-gray-300 ${checkboxTone}`}
+                    className="h-3.5 w-3.5 rounded border-border-strong accent-accent"
                     onChange={(event) => {
                       onToggleOption(option.key, event.target.checked);
                     }}
                   />
                   <label
                     htmlFor={inputId}
-                    className="min-w-0 flex-1 cursor-pointer truncate text-[12px] text-gray-800"
+                    className="min-w-0 flex-1 cursor-pointer truncate text-control text-fg"
                   >
                     {option.label}
                   </label>
-                  <span className="shrink-0 text-[11px] text-gray-400">
+                  <span className="shrink-0 text-caption text-fg-muted">
                     {option.count}
                   </span>
                 </div>
               );
             })
           ) : (
-            <div className="px-2 py-4 text-center text-[12px] text-gray-400">
+            <div className="px-2 py-4 text-center text-control text-fg-muted">
               {noMatchesLabel}
             </div>
           )}

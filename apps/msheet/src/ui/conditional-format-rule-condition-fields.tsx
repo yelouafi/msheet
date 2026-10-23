@@ -83,15 +83,15 @@ export function ConditionalFormatRuleConditionFields({
   const referenceInputBridge = referenceEditing;
 
   return (
-    <div className="space-y-3 rounded-md border border-slate-200 bg-slate-50/70 px-3 py-3 shadow-[inset_3px_0_0_rgba(100,116,139,0.28)]">
+    <div className="space-y-3 rounded-md border border-border bg-surface-muted/70 px-3 py-3 border-l-3 border-l-fg-muted/30">
       {pivotScopeOption ? (
         <label className="block">
-          <span className="mb-1 block text-[13px] font-medium text-gray-700">
+          <span className="mb-1 block text-body font-medium text-fg-secondary">
             {t("conditionalFormat.applyScope")}
           </span>
           <select
             data-testid="conditional-format-apply-scope"
-            className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-800"
+            className="h-[32px] w-full rounded-md border border-border-strong bg-surface px-2 text-body text-fg"
             value={values.pivotScope ? "pivotTableValues" : "selection"}
             onFocus={clearReferenceTarget}
             onChange={(event) => {
@@ -126,12 +126,12 @@ export function ConditionalFormatRuleConditionFields({
         onValueChange={setRangeText}
       />
       <div className="block">
-        <span className="mb-1 block text-[13px] font-medium text-gray-700">
+        <span className="mb-1 block text-body font-medium text-fg-secondary">
           {t("conditionalFormat.rule")}
         </span>
         <div
           data-testid="conditional-format-rule-chooser"
-          className="space-y-2 rounded-md border border-gray-200 bg-white p-2"
+          className="space-y-2 rounded-md border border-border bg-surface p-2"
         >
           <ConditionalDropdown
             value={activeRuleFamilyId}

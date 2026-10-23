@@ -1,5 +1,5 @@
 import {useRef, useState} from "react";
-import {COLOR_PRESETS} from "./controls/color-picker-primitives";
+import {COLOR_PRESETS, DEFAULT_CUSTOM_TAB_COLOR} from "./controls/color-picker-primitives";
 import {normalizeDocumentColor} from "./spreadsheet-ui-session";
 import {ModalDialog, type ModalDialogHandle} from "./kit/ModalDialog";
 import {Button} from "./kit/Button";
@@ -17,7 +17,6 @@ export interface SheetTabColorDialogViewProps {
   onSubmit(color?: string): boolean | Promise<boolean>;
 }
 
-const DEFAULT_CUSTOM_COLOR = "#107c41";
 
 /**
  * The sheet tab color: the current color (or "No tab color") starts checked and focused; a color outside the palette
@@ -34,7 +33,7 @@ export function SheetTabColorDialogView({
   const custom = current !== undefined && !COLOR_PRESETS.includes(current);
   const initialFocusRef = useRef<HTMLElement | null>(null), swatchFocus = useRef<HTMLButtonElement | null>(null);
   const [selectedColor, setSelectedColor] = useState<string | undefined>(current);
-  const [customColor, setCustomColor] = useState(current ?? DEFAULT_CUSTOM_COLOR);
+  const [customColor, setCustomColor] = useState(current ?? DEFAULT_CUSTOM_TAB_COLOR);
   const submission = useSessionSubmit<boolean>({toError: () => true}), {busy: pending, error: failed, setError: setFailed} = submission;
   const choose = (color: string | undefined) => {setSelectedColor(color); setFailed(undefined);};
 

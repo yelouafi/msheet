@@ -26,7 +26,7 @@ export function ConditionalFormatRulePreview({
     <div className="flex shrink-0 items-center gap-1">
       {rule.condition.type === "colorScale" ? (
         <span
-          className="h-3.5 w-8 rounded border border-gray-300"
+          className="h-3.5 w-8 rounded border border-border-strong"
           style={{
             background: rule.condition.midColor
               ? `linear-gradient(90deg, ${rule.condition.minColor}, ${rule.condition.midColor}, ${rule.condition.maxColor})`
@@ -36,7 +36,7 @@ export function ConditionalFormatRulePreview({
         />
       ) : rule.condition.type === "dataBar" ? (
         <span
-          className="relative h-3.5 w-8 overflow-hidden rounded border border-gray-300 bg-white"
+          className="relative h-3.5 w-8 overflow-hidden rounded border border-border-strong bg-surface"
           aria-hidden="true"
         >
           <span
@@ -64,16 +64,16 @@ export function ConditionalFormatRulePreview({
         />
       ) : rule.format.bgColor ? (
         <span
-          className="h-3.5 w-3.5 rounded border border-gray-300"
+          className="h-3.5 w-3.5 rounded border border-border-strong"
           style={{ backgroundColor: rule.format.bgColor }}
           aria-hidden="true"
         />
       ) : null}
       {hasTextPreview ? (
         <span
-          className="text-[12px] leading-none"
+          className="text-control leading-none"
           style={{
-            color: rule.format.textColor ?? "#374151",
+            color: rule.format.textColor ?? "var(--color-fg-secondary)",
             fontWeight: rule.format.bold ? 700 : 500,
             fontStyle: rule.format.italic ? "italic" : undefined,
             textDecorationLine: textPreviewDecoration,

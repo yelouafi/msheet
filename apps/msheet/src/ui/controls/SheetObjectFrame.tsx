@@ -92,7 +92,7 @@ export function SheetObjectFrame<Frame extends {readonly sheetId: string}, Comma
   return <div ref={root} tabIndex={object.interactive ? 0 : -1} role="group" aria-label={object.name} aria-busy={ariaBusy}
       data-testid={`${testId}-${object.id}`} data-selected={object.selected || undefined}
       style={{...(preview?.rect ?? object.rect), position: "absolute", pointerEvents: object.interactive ? "auto" : "none", zIndex: object.zIndex}}
-      className={`${className} ${object.selected ? "border-green-600 ring-1 ring-green-600" : idleBorderClassName}`}
+      className={`${className} ${object.selected ? "border-accent ring-1 ring-accent" : idleBorderClassName}`}
       onPointerDown={event => {
         if (moveFrom === "frame") begin(event, null);
         else {event.stopPropagation(); if (object.interactive) selectObject(object.id);}
@@ -107,7 +107,7 @@ export function SheetObjectFrame<Frame extends {readonly sheetId: string}, Comma
       {children({beginMove: event => begin(event, null)})}
       {object.selected && object.interactive && editable ? (preview?.handles ?? object.handles).map(handle => <span key={handle.handle}
         data-testid={`${testId}-resize-${object.id}-${handle.handle}`} aria-hidden="true"
-        className="absolute border border-green-700 bg-surface" style={{...handle.rect, cursor: handle.cursor}}
+        className="absolute border border-accent bg-surface" style={{...handle.rect, cursor: handle.cursor}}
         onPointerDown={event => begin(event, handle.handle)} />) : null}
     </div>;
 }
