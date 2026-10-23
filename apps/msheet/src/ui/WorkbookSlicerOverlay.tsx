@@ -1,7 +1,6 @@
-import {useMountedRef} from "./use-mounted-ref";
-import {WorkbookObjectPointerController, type WorkbookObjectResizeHandle} from "@msheet/interaction";
 import {resolveWorkbookSlicerDrag} from "./spreadsheet-ui-renderer";
-import {useEffect, useRef, useState, type ComponentProps, type PointerEvent as ReactPointerEvent} from "react";
+import type {ComponentProps} from "react";
+import {SheetObjectFrame} from "./controls/SheetObjectFrame";
 import type {WorkbookSlicerOverlayViewModel} from "./spreadsheet-ui-renderer";
 import type {WorkbookSlicerSelectionCommand, WorkbookSlicerEditorCommand, WorkbookTimelineRangeCommand} from "./spreadsheet-ui-session";
 import {resolveDisplayLanguage, type DisplayLanguageSetting} from "./display-language";
@@ -24,51 +23,13 @@ export function WorkbookSlicerOverlay({model, ...props}: {
 function SlicerObject({object, frame, applyAnchor, displayLanguage, dispatchCommand, selectObject, returnFocusToGrid}:
   Omit<ComponentProps<typeof WorkbookSlicerOverlay>, "model"> & {object: WorkbookSlicerOverlayViewModel["objects"][number]}) {
   const language = resolveDisplayLanguage({displayLanguage});
-  const root = useRef<HTMLDivElement>(null), controller = useRef(new WorkbookObjectPointerController());
-  const captured = useRef<typeof frame | null>(null), active = useMountedRef(), busy = useRef(false);
-  const [preview, setPreview] = useState<NonNullable<ReturnType<typeof resolveWorkbookSlicerDrag>> | null>(null);
-  const cancel = (pointerId?: number) => {
-    const cancelled = controller.current.cancel(pointerId);
-    if (pointerId !== undefined && !cancelled) return;
-    captured.current = null; setPreview(null);
-  };
-  useEffect(() => () => {controller.current.cancel();}, []);
-  useEffect(() => {cancel();}, [frame.slicers.gestureKey, frame.sheetId]);
-  useEffect(() => {if (!object.selected) cancel();}, [object.selected]);
-  const input = (event: ReactPointerEvent) => ({pointerId: event.pointerId, x: event.clientX, y: event.clientY});
-  const begin = (event: ReactPointerEvent, handle: WorkbookObjectResizeHandle | null) => {
-    event.stopPropagation();
-    if (event.button !== 0 || !object.interactive) return;
-    selectObject(object.id); root.current?.focus();
-    if (!object.anchorTarget || busy.current) return;
-    event.preventDefault();
-    if (controller.current.begin({...input(event), objectId: object.id, handle})) {
-      captured.current = frame; root.current?.setPointerCapture?.(event.pointerId);
-    }
-  };
-  const finish = async (event: ReactPointerEvent) => {
-    const gesture = controller.current.finish(input(event));
-    if (!gesture) return;
-    const source = captured.current;
-    captured.current = null; setPreview(null);
-    if (root.current?.hasPointerCapture?.(event.pointerId)) root.current.releasePointerCapture(event.pointerId);
-    if (!source || gesture.deltaX === 0 && gesture.deltaY === 0) return;
-    const result = resolveWorkbookSlicerDrag(source, object.id, gesture); if (!result) return;
-    busy.current = true;
-    try {await applyAnchor(result.command);} finally {if (active.current) busy.current = false;}
-  };
-  return <div ref={root} tabIndex={object.interactive ? 0 : -1} role="group" aria-label={object.name}
-      aria-busy={object.readModel?.isBusy ?? false}
-      data-testid={`workbook-slicer-${object.id}`} data-selected={object.selected || undefined}
-      style={{...(preview?.rect ?? object.rect), position: "absolute", zIndex: object.zIndex, pointerEvents: object.interactive ? "auto" : "none"}}
-      className={`flex flex-col overflow-hidden rounded border bg-white shadow-sm ${object.selected ? "border-green-600 ring-1 ring-green-600" : "border-gray-300"}`}
-      onPointerDown={event => {event.stopPropagation(); if (object.interactive) selectObject(object.id);}}
-      onPointerMove={event => {const gesture = controller.current.move(input(event)); if (gesture && captured.current) setPreview(resolveWorkbookSlicerDrag(captured.current, object.id, gesture));}}
-      onPointerUp={event => {event.stopPropagation(); void finish(event);}}
-      onPointerCancel={event => cancel(event.pointerId)} onLostPointerCapture={event => cancel(event.pointerId)}
-      onFocus={() => {if (object.interactive) selectObject(object.id);}}
-      onKeyDown={event => {event.stopPropagation(); if (event.target === event.currentTarget && (event.key === "Delete" || event.key === "Backspace") && object.deleteCommand) {event.preventDefault(); dispatchCommand(object.deleteCommand); returnFocusToGrid();} if (event.key === "Escape") {cancel(); event.preventDefault(); selectObject(null); returnFocusToGrid();}}}>
-      <div data-testid={`workbook-slicer-drag-${object.id}`} onPointerDown={event => begin(event, null)} className="flex cursor-move items-center justify-between gap-2 border-b bg-gray-50 px-3 py-2">
+  return <SheetObjectFrame object={object} frame={frame} gestureKey={frame.slicers.gestureKey} testId="workbook-slicer"
+      resolveDrag={resolveWorkbookSlicerDrag} applyAnchor={applyAnchor} editable={!!object.anchorTarget} moveFrom="handle" focusOnSelect={false}
+      className="flex flex-col overflow-hidden rounded border bg-surface shadow-sm" idleBorderClassName="border-border-strong"
+      ariaBusy={object.readModel?.isBusy ?? false} selectObject={selectObject} returnFocusToGrid={returnFocusToGrid}
+      onKeyDown={event => {if (event.target === event.currentTarget && (event.key === "Delete" || event.key === "Backspace") && object.deleteCommand) {event.preventDefault(); dispatchCommand(object.deleteCommand); returnFocusToGrid();}}}>
+      {({beginMove}) => <>
+      <div data-testid={`workbook-slicer-drag-${object.id}`} onPointerDown={beginMove} className="flex cursor-move items-center justify-between gap-2 border-b bg-gray-50 px-3 py-2">
         <strong className="truncate text-xs">{object.readModel?.fieldName ?? object.name}</strong>
         <button type="button" className="rounded px-1 text-sm disabled:opacity-40"
           aria-label={getUiMessage(language, "slicer.clearFilter")} disabled={!object.readModel?.clearCommand || !object.readModel.selectionActive}
@@ -98,9 +59,6 @@ function SlicerObject({object, frame, applyAnchor, displayLanguage, dispatchComm
         {object.readModel.selectionActive ? getUiMessage(language, "slicer.filteredSummary", {selected: object.readModel.selectedCount, total: object.readModel.memberCount})
           : getUiMessage(language, "slicer.allItems")}
       </p> : null}
-      {object.selected && object.interactive && object.anchorTarget ? (preview?.handles ?? object.handles).map(handle => <span key={handle.handle}
-        data-testid={`workbook-slicer-resize-${object.id}-${handle.handle}`} aria-hidden="true"
-        className="absolute border border-green-700 bg-white" style={{...handle.rect, cursor: handle.cursor}}
-        onPointerDown={event => begin(event, handle.handle)} />) : null}
-    </div>;
+      </>}
+    </SheetObjectFrame>;
 }

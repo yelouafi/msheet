@@ -64,7 +64,7 @@
   },
   "apps/msheet/src/ui/WorkbookChartOverlay.tsx": {
     "arbitrary-type": 1,
-    "raw-color": 19
+    "raw-color": 13
   },
   "apps/msheet/src/ui/WorkbookCheckboxOverlay.tsx": {
     "raw-color": 1
@@ -86,7 +86,7 @@
     "raw-color": 7
   },
   "apps/msheet/src/ui/WorkbookImageOverlay.tsx": {
-    "raw-color": 7
+    "raw-color": 3
   },
   "apps/msheet/src/ui/WorkbookInsertChartButton.tsx": {
     "raw-color": 1
@@ -127,7 +127,7 @@
     "raw-color": 16
   },
   "apps/msheet/src/ui/WorkbookSlicerOverlay.tsx": {
-    "raw-color": 26
+    "raw-color": 20
   },
   "apps/msheet/src/ui/WorkbookTableFilterOverlay.tsx": {
     "raw-color": 2
