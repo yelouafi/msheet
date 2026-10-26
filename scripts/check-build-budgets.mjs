@@ -75,12 +75,14 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // used 3,876 B raw JS and 2,722 B CSS of the first allowance. Owner raised the
 // gzip allowances on 2026-10-22 after slice 9a reached +3.2 kB before-grid
 // gzip with feature slices remaining; the plan ends by reporting final numbers
-// to the owner for approval rather than forcing a return to the base.
+// to the owner for approval rather than forcing a return to the base. Owner
+// raised the before-grid gzip allowance from +10 kB to +16 kB on 2026-10-26
+// after slice 11c left 704 B of headroom with slices 12-15 remaining.
 const UI_CLEANUP_ALLOWANCE = Object.freeze({
   largestJavaScriptBytes: 16_000,
   largestJavaScriptGzipBytes: 6_000,
   totalJavaScriptBytes: 16_000,
-  beforeGridUsableJavaScriptGzipBytes: 10_000,
+  beforeGridUsableJavaScriptGzipBytes: 16_000,
   totalJavaScriptGzipBytes: 0,
   largestCssBytes: 6_000,
 });
