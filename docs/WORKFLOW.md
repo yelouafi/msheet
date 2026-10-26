@@ -28,13 +28,16 @@ report: claims are evidence, not facts.
 
 ## Risk tiers
 
-Classify every change before starting. When in doubt, go one tier up.
+Classify every change before starting. When in doubt, go one tier up. A
+mixed slice applies each tier to its own part: a session read-model change
+inside a copy pass gets T2 review; the label changes around it stay T1-UI.
 
 | Tier | Typical change | Required |
 | --- | --- | --- |
 | T0 | Docs, comments, agent config, scripts with no product effect | `npm run check` |
 | T1 | Local fix or refactor inside one package; no change to persisted state, commands or public API | `npm run verify:change` |
-| T2 | New or changed behavior in runtime/session/interaction/renderer, or any user-visible UI | Short spec → `staff-reviewer` (spec) → slices → `verify:change` → Codex challenge → `ux-reviewer` if UI |
+| T1-UI | UI-light: copy, icons, tokens, spacing, menu order or grouping; no change to focus, drafts, commands or session | `verify:change` + affected webview files + `ux-reviewer` screenshots. No staff review, no Codex challenge, no mutants |
+| T2 | New or changed behavior in runtime/session/interaction/renderer, or UI behavior (focus, drafts, panels, layout logic) | Short spec → `staff-reviewer` (spec) → slices → `verify:change` → Codex challenge → `ux-reviewer` if UI. A UI-only T2 slice (no session/runtime change) runs the challenge only when it touches focus, drafts or persistence |
 | T3 | Persistence/file formats, command coordinator/publication, recalc, structural edits, spills, undo/history, XLSX mapping, new package or boundary, anything HISTORY calls a recurring bug shape | Written spec with exit criteria → `staff-reviewer` before any code → owner approves the slice plan → per-slice T2 loop → `staff-reviewer` diff review at the end |
 
 ## Lifecycle
@@ -90,12 +93,19 @@ for independent slices.
 | Level | When | What | Who |
 | --- | --- | --- | --- |
 | L0 | Every agent turn | Lint changed tests, typecheck changed and dependent workspaces, boundaries | Stop/SubagentStop hook (automatic) |
-| L1 | While iterating | The owning package's tests or a single test file | Implementer, as often as useful |
-| L2 | Once per slice, before commit | `npm run verify:change` | Implementer once; orchestrator commits |
+| L1 | While iterating, including review-fix rounds | The owning package's tests or a single test file; the affected webview files only (chosen from what changed, e.g. toolbar → `runtime-release-shell` + toolbar smoke) | Implementer, as often as useful |
+| L2 | Once per slice, before commit | `npm run verify:change` + the affected webview files. On a long branch pass `--base <previous slice commit>`: the default merge-base turns "changed" into "everything" | Implementer once; orchestrator reads the logged summary, does not rerun it |
+| L2+ | Once per UI milestone (a group of slices the owner signs off) | All webview smoke and `runtime-release*` files, one file at a time | Implementer, before the sign-off commit |
 | L3 | Once per milestone, at a time the owner approves | `npm run test:milestone`: full `npm test`, capacity tests, harness at full seed count, browser E2E, bundle budgets | Orchestrator, after asking the owner |
 | L4 | On demand | `npm run codex:challenge` on T2/T3 slices; capacity or harness runs while changing persistence | Staff reviewer or orchestrator |
 
 There is no CI: `.github/workflows/e2e.yml` is manual-only.
+
+Known flaky tests: a test that fails under load and passes alone is rerun
+alone once. If it passes and is already recorded as flaky (the roadmap item
+for the area), note it in the commit and continue; a new flake is recorded
+there and fixed as its own task, never by loosening the assertion inside an
+unrelated slice. A test that fails alone is a real failure.
 
 ## Test policy
 
