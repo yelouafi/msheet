@@ -4,7 +4,7 @@ export type {PivotTableCellStyleReadModel} from "./pivot-table-style-read-model"
 export type {DataValidationCommand, DataValidationSelectionReadModel} from "./data-validation-types";
 /** Replacement session and shared presentation APIs; no legacy session initialization. */
 export {formatCellRange} from "./conditional-format-ranges";
-export {DelimitedTextParseError, parseDelimitedText} from "@msheet/core/delimited-text";
+export {DelimitedTextParseError, parseDelimitedText, sniffDelimiter, type DelimitedTextDelimiter} from "@msheet/core/delimited-text";
 export {parseTextToColumnsRow, SpreadsheetTextToColumnsParseError, TextToColumnsLimitError} from "@msheet/core/text-to-columns";
 export {createCellDisplayResolver, EMPTY_CELL_DISPLAY, formatCellDisplay, formatCellValue, getCellDisplayTextAlign, getCellDisplayTextColor} from "./cell-display";
 export {DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL, DISPLAY_FORMAT_PERCENT_VALUE, formatDisplayFormatPreview, getCurrencyDisplayFormatValue, getDisplayFormatMenuSections, getDisplayFormatPreview, getDisplayFormatUiLabel, getPreviewCellForDisplayFormat, getResolvedCurrencySymbol, getSpreadsheetSettingsPreview, isCustomDisplayFormatValue, stepDisplayFormatDecimalPlaces} from "./display-format-menu";

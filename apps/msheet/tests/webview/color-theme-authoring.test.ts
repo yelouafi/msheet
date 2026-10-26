@@ -291,15 +291,16 @@ for (const width of [1280, 900]) test(`theme authoring and native/XLSX continuat
     await input('[role="menu"] input:not([type="color"])', "invalid");
     expect(await view.evaluate(`document.querySelector('[role="menu"] input:not([type="color"])')?.getAttribute('aria-invalid')`)).toBe("true");
     await screenshot("picker-french-invalid"); await view.press("Escape");
-    // Open the French command finder using the same native input route.
-    await view.click('[data-testid="workbook-command-toolbar"] button[aria-label^="Rechercher"]');
+    // Open the French command finder using the same native input route. Its label is "Rechercher des commandes", but
+    // Find ("Rechercher") precedes it in the toolbar, so a label prefix would hit Find.
+    await view.click('[data-testid="workbook-command-toolbar"] button[aria-label="Rechercher des commandes"]');
     await input('[data-testid="command-finder-input"]', "Couleurs du thème");
     await view.click('[role="option"][data-command-id="workbook-color-themes"]');
     await ui.wait(`!!document.querySelector('[role="dialog"] input[type="text"]')`);
     await screenshot("editor-french"); await input('[role="dialog"] input[type="text"]', "incorrect", 1);
     await screenshot("editor-french-invalid"); await view.press("Escape");
     // Restore English through Settings so shared browser helpers keep their contract.
-    await view.click('[data-testid="workbook-command-toolbar"] button[aria-label^="Rechercher"]');
+    await view.click('[data-testid="workbook-command-toolbar"] button[aria-label="Rechercher des commandes"]');
     await input('[data-testid="command-finder-input"]', "Paramètres"); await view.click('[role="option"][data-command-id="settings"]');
     await selectOption(languageSelect, "en");
     await activateButton("Apply"); await ui.saved();

@@ -46,7 +46,7 @@ export type {
   WorksheetPrintSettings,
   WorksheetPrintTitleRange,
 } from "@msheet/core/types";
-export {DelimitedTextParseError, parseDelimitedText} from "@msheet/core/delimited-text";
+export {DelimitedTextParseError, parseDelimitedText, sniffDelimiter} from "@msheet/core/delimited-text";
 export type {DelimitedTextDelimiter, DelimitedTextParseErrorCode, DelimitedTextParseOptions, DelimitedTextSerializeOptions} from "@msheet/core/delimited-text";
 export type {
   FormulaAutocompleteResult,

@@ -16,14 +16,14 @@ it("reaches the labeled raw preview by Tab and Shift-Tab without changing workbo
   try {
     const before = session.snapshot();
     fireEvent.change(view.getByTestId("delimited-text-file-input"), {target: {files: [file("wide.csv", "00001,+441234560000,12345678901234500")]}});
-    await waitFor(() => expect(document.activeElement).toBe(view.getByRole("button", {name: "Cancel"})));
+    await waitFor(() => expect(document.activeElement).toBe(view.getByRole("button", {name: "Import"})));
     await user.click(view.getByTestId("delimited-import-all-text"));
     await user.tab();
     const table = view.getByRole("table", {name: "Raw file preview"});
     expect(document.activeElement).toBe(table.parentElement);
     expect(view.getAllByRole("region", {name: "Raw file preview"})).toHaveLength(1);
     expect(view.getByRole("region", {name: "Raw file preview"}).contains(table)).toBe(true);
-    expect(view.getAllByRole("combobox")).toHaveLength(3);
+    expect(view.getAllByRole("combobox")).toHaveLength(4);
     await user.tab();
     expect(document.activeElement).toBe(view.getByTestId("delimited-import-column-0"));
     await user.tab({shift: true});
@@ -143,7 +143,7 @@ it("cancels without history and ignores obsolete reads or drafts after file repl
     fireEvent.change(input, {target: {files: [file("replacement.csv", "12.5")]}});
     await waitFor(() => expect(view.getByText("replacement")).toBeTruthy());
     expect((view.getByTestId("delimited-import-column-0") as HTMLSelectElement).value).toBe("automatic");
-    await waitFor(() => expect(document.activeElement).toBe(view.getByRole("button", {name: "Cancel"})));
+    await waitFor(() => expect(document.activeElement).toBe(view.getByRole("button", {name: "Import"})));
     await user.keyboard("{Escape}");
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
     expect(session.snapshot()).toBe(before);

@@ -1,5 +1,5 @@
 import {useMemo, useRef, useState} from "react";
-import {getWorkbookDelimitedTextImportPreview, type WorkbookRowImportOptions} from "./spreadsheet-ui-session";
+import {getWorkbookDelimitedTextImportPreview, type DelimitedTextDelimiter, type WorkbookRowImportOptions} from "./spreadsheet-ui-session";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 import {ModalDialog, type ModalDialogHandle} from "./kit/ModalDialog";
@@ -8,22 +8,31 @@ import {Checkbox} from "./kit/Checkbox";
 import {Select} from "./kit/inputs";
 import {InlineError} from "./kit/InlineError";
 
-/** CSV/TSV import options over a raw preview. It cannot close while the import runs; Cancel and Escape return focus to the grid. */
-export function WorkbookDelimitedTextImportDialog({name, rows, busy, error, onImport, onCancel, displayLanguage}: {
-  name: string; rows: readonly (readonly string[])[]; busy: boolean; error: string | null;
+const DELIMITERS = [[",", "textToColumns.delimiter.comma"], [";", "textToColumns.delimiter.semicolon"], ["\t", "textToColumns.delimiter.tab"],
+  ["|", "textToColumns.delimiter.pipe"]] as const;
+
+/** CSV/TSV import options over a raw preview of `rows`, the file split by `delimiter` (sniffed; the select re-splits it).
+ * It cannot close while the import runs; Import has the initial focus; Cancel and Escape return focus to the grid. */
+export function WorkbookDelimitedTextImportDialog({name, rows, delimiter, onDelimiterChange, busy, error, onImport, onCancel, displayLanguage}: {
+  name: string; rows: readonly (readonly string[])[]; delimiter: DelimitedTextDelimiter; onDelimiterChange(delimiter: DelimitedTextDelimiter): void;
+  busy: boolean; error: string | null;
   onImport(options: WorkbookRowImportOptions): void; onCancel(): void; displayLanguage?: DisplayLanguageSetting;
 }) {
   const {t} = getUiStrings(displayLanguage);
-  const dialog = useRef<ModalDialogHandle>(null), cancel = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<ModalDialogHandle>(null), importButton = useRef<HTMLButtonElement>(null);
   const [offset, setOffset] = useState(0), [importFormulas, setImportFormulas] = useState(false);
   const preview = useMemo(() => getWorkbookDelimitedTextImportPreview(rows, offset), [rows, offset]);
-  const [columnTypes, setColumnTypes] = useState<("automatic" | "text")[]>(() => Array(preview.columnCount).fill("automatic"));
+  // Column types belong to one split: a new delimiter (new rows) resets them and the column page.
+  const [typed, setTyped] = useState<{rows: typeof rows; types: ("automatic" | "text")[]}>(() => ({rows, types: Array(preview.columnCount).fill("automatic")}));
+  if (typed.rows !== rows) {setTyped({rows, types: Array(preview.columnCount).fill("automatic")}); setOffset(0);}
+  const columnTypes = typed.types, setColumnTypes = (update: (previous: ("automatic" | "text")[]) => ("automatic" | "text")[]) =>
+    setTyped(current => ({...current, types: update(current.types)}));
   return <ModalDialog ref={dialog} testId="delimited-import-dialog" size="2xl" fillHeight busy={busy} title={t("delimitedImport.title")}
-    initialFocusRef={cancel} canClose={() => !busy} onClose={onCancel}
+    initialFocusRef={importButton} canClose={() => !busy} onClose={onCancel}
     onReturnFocus={() => document.querySelector<HTMLElement>('[data-testid="workbook-grid"]')?.focus()}
     footer={<>
-      <Button ref={cancel} disabled={busy} onClick={() => dialog.current?.close()}>{t("delimitedImport.cancel")}</Button>
-      <Button variant="primary" disabled={busy} data-testid="delimited-import-apply"
+      <Button disabled={busy} onClick={() => dialog.current?.close()}>{t("delimitedImport.cancel")}</Button>
+      <Button ref={importButton} variant="primary" disabled={busy} data-testid="delimited-import-apply"
         onClick={() => onImport({columnTypes, importFormulas})}>{t(busy ? "delimitedImport.importing" : "delimitedImport.import")}</Button>
     </>}>
     {/* A grid row gives the fieldset a definite height, so the raw preview scrolls inside it. */}
@@ -34,8 +43,14 @@ export function WorkbookDelimitedTextImportDialog({name, rows, busy, error, onIm
       <div className="flex h-full min-h-0 min-w-0 flex-col gap-3">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
           <span className="text-control">{t("delimitedImport.preview", {rows: preview.rowCount, columns: preview.columnCount})}</span>
+          <label className="flex items-center gap-2 text-control">{t("textToColumns.delimiter")}
+            <Select data-testid="delimited-import-delimiter" value={delimiter}
+              onChange={event => onDelimiterChange(DELIMITERS.find(([value]) => value === event.target.value)?.[0] ?? ",")}>
+              {DELIMITERS.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
+            </Select>
+          </label>
           <Button size="sm" data-testid="delimited-import-all-text" disabled={!preview.columnCount}
-            onClick={() => setColumnTypes(Array(preview.columnCount).fill("text"))}>{t("delimitedImport.allText")}</Button>
+            onClick={() => setColumnTypes(() => Array(preview.columnCount).fill("text"))}>{t("delimitedImport.allText")}</Button>
         </div>
         {preview.columnCount ? <div tabIndex={0} role="region" aria-label={t("delimitedImport.rawPreview")}
           className="min-h-0 min-w-0 flex-1 overflow-auto rounded-control border border-border">

@@ -4,8 +4,16 @@ import { colToLetter } from "@msheet/core/cell-address";
 import { CalculationLimitError } from "@msheet/workbook-runtime";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
 import { resolveWorkbookReferenceInput } from "./workbook-reference-input";
+import { detectWorkbookRangeHeaders } from "./workbook-header-detection";
 
+const models = new WeakMap<WorkbookSessionSnapshot, ReturnType<typeof readCreateTable>>();
+/** `hasHeaders` is the header guess for the initial range (cached per snapshot: menus and the dialog share it). */
 export function getWorkbookCreateTableReadModel(snapshot: WorkbookSessionSnapshot) {
+  let model = models.get(snapshot);
+  if (!model) models.set(snapshot, model = readCreateTable(snapshot));
+  return model;
+}
+function readCreateTable(snapshot: WorkbookSessionSnapshot) {
   const {activeCell, ranges} = snapshot.selection;
   let range = {start: activeCell, end: activeCell}, limitReached = false;
   if (ranges.length === 1) {
@@ -19,7 +27,7 @@ export function getWorkbookCreateTableReadModel(snapshot: WorkbookSessionSnapsho
   const label = (cell: typeof activeCell) => `$${colToLetter(cell.col)}$${cell.row + 1}`;
   const start = label(range.start), end = label(range.end);
   return ownData({sheetId: snapshot.activeSheetId, range, initialRangeLabel: `=${start === end ? start : `${start}:${end}`}`,
-    hasHeaders: true, enabled: !snapshot.editing && !snapshot.workbook.sheet(snapshot.activeSheetId).protection && !limitReached, limitReached});
+    hasHeaders: limitReached || detectWorkbookRangeHeaders(snapshot.workbook, snapshot.activeSheetId, range), enabled: !snapshot.editing && !snapshot.workbook.sheet(snapshot.activeSheetId).protection && !limitReached, limitReached});
 }
 
 /**

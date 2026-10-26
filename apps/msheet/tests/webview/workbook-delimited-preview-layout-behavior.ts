@@ -26,7 +26,9 @@ export async function exerciseDelimitedPreviewLayout(view: Bun.WebView, origin: 
     await view.cdp("DOM.setFileInputFiles", {nodeId, files: [resolve(import.meta.dir,
       "../../../../docs/fixtures/practical-workflows/contacts.csv")]});
     await ui.wait(`!!document.querySelector('${dialog}')`);
-    await ui.wait(`document.activeElement?.textContent`, "Cancel");
+    // Import, the forward action, takes the initial focus; the delimiter is sniffed from the file.
+    await ui.wait(`document.activeElement?.textContent`, "Import");
+    expect(await view.evaluate(`document.querySelector('[data-testid="delimited-import-delimiter"]').value`)).toBe(",");
   };
   const controls = [allText, previous, next, '[data-testid="delimited-import-formulas"]', cancel, apply];
   const bounds = async () => {
@@ -59,7 +61,7 @@ export async function exerciseDelimitedPreviewLayout(view: Bun.WebView, origin: 
     await ui.wait(`document.activeElement?.matches('${selector}')`);
   };
   const choices = async (expected: string[]) => {
-    const actual = await view.evaluate(`Array.from(document.querySelectorAll('${dialog} select'), node => node.value)`);
+    const actual = await view.evaluate(`Array.from(document.querySelectorAll('${dialog} select[data-testid^="delimited-import-column-"]'), node => node.value)`);
     expect(actual).toEqual(expected);
   };
   const history = () => view.evaluate(`['Undo', 'Redo'].map(label => document.querySelector(

@@ -211,3 +211,14 @@ it("keeps the destination on its own sheet: a sheet-qualified starting cell is r
         .toMatchObject({canApply: false, errorCode: "invalidDestination", command: null});
   } finally {session.dispose();}
 });
+it("defaults to the delimiter sniffed from the source cells, and an explicit delimiter overrides it", async () => {
+  const semicolons = await fixture(["Prix;Taux", "1,5;2,5", "3,25;4,75"]), pipes = await fixture(["a|b|c", "d|e|f"]), plain = await fixture(["Tea", "Coffee"]);
+  try {
+    // The French decimal comma is consistent too, but the semicolon splits every record.
+    expect(read(semicolons.snapshot())).toMatchObject({input: {delimiter: ";"}, preview: {columnCount: 2, rows: [["Prix", "Taux"], ["1,5", "2,5"], ["3,25", "4,75"]]}});
+    expect(read(semicolons.snapshot(), {delimiter: ","})).toMatchObject({input: {delimiter: ","}, preview: {columnCount: 3, rows: [["Prix;Taux"], ["1", "5;2", "5"], ["3", "25;4", "75"]]}});
+    expect(read(pipes.snapshot()).input.delimiter).toBe("|");
+    // Nothing splits: the comma default stands.
+    expect(read(plain.snapshot()).input.delimiter).toBe(",");
+  } finally {semicolons.dispose(); pipes.dispose(); plain.dispose();}
+});

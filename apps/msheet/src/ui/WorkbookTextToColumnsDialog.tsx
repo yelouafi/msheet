@@ -21,12 +21,13 @@ interface TextToColumnsDialogProps {
   returnFocusToGrid: () => void;
 }
 
-type DelimiterPreset = "comma" | "tab" | "semicolon" | "space" | "custom";
+type DelimiterPreset = "comma" | "tab" | "semicolon" | "pipe" | "space" | "custom";
 
 const DELIMITER_VALUES = {
   comma: ",",
   tab: "\t",
   semicolon: ";",
+  pipe: "|",
   space: " ",
 } as const satisfies Record<Exclude<DelimiterPreset, "custom">, string>;
 
@@ -184,6 +185,7 @@ export function WorkbookTextToColumnsDialog({ session, displayLanguage, onClose,
                 <option value="comma">{t("textToColumns.delimiter.comma")}</option>
                 <option value="tab">{t("textToColumns.delimiter.tab")}</option>
                 <option value="semicolon">{t("textToColumns.delimiter.semicolon")}</option>
+                <option value="pipe">{t("textToColumns.delimiter.pipe")}</option>
                 <option value="space">{t("textToColumns.delimiter.space")}</option>
                 <option value="custom">{t("textToColumns.delimiter.custom")}</option>
               </Select>

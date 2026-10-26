@@ -1,4 +1,4 @@
-export type DelimitedTextDelimiter = "," | "\t";
+export type DelimitedTextDelimiter = "," | "\t" | ";" | "|";
 
 export interface DelimitedTextParseOptions {
   delimiter: DelimitedTextDelimiter;
@@ -131,6 +131,55 @@ export function parseDelimitedText(
   }
 
   return rows;
+}
+
+// Rarest in field data first: a delimiter that consistently splits every record wins over the comma, which also
+// appears in decimal numbers (`1,5;2,5`) and prose.
+const SNIFF_CANDIDATES: readonly DelimitedTextDelimiter[] = ["\t", "|", ";", ","];
+
+/**
+ * Guess the delimiter of delimited text from its first records (at most `maxRecords`, within `maxLength` characters):
+ * the candidate whose modal field count (at least 2) covers the largest share of non-empty records (one holding only
+ * delimiters is not empty), then the one leaving fewer quotes inside unquoted fields (a sign of splitting inside
+ * quoted fields), then the rarer candidate.
+ * Quoted fields are respected. Null when no candidate splits the sample. Never called by `parseDelimitedText`;
+ * callers that sniff pass the result explicitly.
+ */
+export function sniffDelimiter(text: string, maxRecords = 20, maxLength = 65_536): DelimitedTextDelimiter | null {
+  let best: DelimitedTextDelimiter | null = null, bestShare = 0, bestStrays = 0;
+  for (const delimiter of SNIFF_CANDIDATES) {
+    const counts = new Map<number, number>();
+    let records = 0, strays = 0, fields = 1, content = false, quote: "none" | "open" | "closed" = "none", fieldStart = true, index = 0;
+    const end = Math.min(text.length, maxLength);
+    const pushRecord = () => {
+      if (content) {records++; counts.set(fields, (counts.get(fields) ?? 0) + 1);}
+      fields = 1; content = false; quote = "none"; fieldStart = true;
+    };
+    for (; index < end && records < maxRecords; index++) {
+      const char = text[index];
+      if (quote === "open") {
+        if (char === "\"") {
+          if (text[index + 1] === "\"") index++;
+          else quote = "closed";
+        }
+      } else if (char === "\n" || char === "\r") {
+        if (char === "\r" && text[index + 1] === "\n") index++;
+        pushRecord();
+      } else if (char === delimiter) {
+        fields++; fieldStart = true; quote = "none"; content = true;
+      } else {
+        if (char === "\"") {if (fieldStart) quote = "open"; else strays++;}
+        content = true; fieldStart = false;
+      }
+    }
+    // A record cut by the sample bound is incomplete; one ending the text counts.
+    if (index >= text.length && quote !== "open") pushRecord();
+    let mode = 0, modeCount = 0;
+    for (const [count, times] of counts) if (times > modeCount || times === modeCount && count > mode) {mode = count; modeCount = times;}
+    const share = records ? modeCount / records : 0;
+    if (mode >= 2 && (share > bestShare || share === bestShare && strays < bestStrays)) {best = delimiter; bestShare = share; bestStrays = strays;}
+  }
+  return best;
 }
 
 function normalizeSerializedField(value: string): string {

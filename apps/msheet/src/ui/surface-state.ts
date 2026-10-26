@@ -3,7 +3,7 @@
  * panel, one floating card, one full-screen view, plus the command finder above everything. Pure; the
  * workspace holds it in a reducer and changes it only through these actions.
  */
-import type {WorkbookConfirmedMergeCommand} from "./spreadsheet-ui-session";
+import type {DelimitedTextDelimiter, WorkbookConfirmedMergeCommand} from "./spreadsheet-ui-session";
 
 /**
  * The open modal. Most are rendered by the workspace; `sheetDialog`, `mergeConfirmation` and `delimitedImport` are
@@ -16,7 +16,7 @@ export type SurfaceModal =
   | {id: "mergeConfirmation"; args: {command: WorkbookConfirmedMergeCommand; origin: "toolbar" | "finder"}}
   | {id: "protection"; args: {mode: "sheet" | "cells"}}
   | {id: "note"; args: {mode: "view" | "edit"}}
-  | {id: "delimitedImport"; args: {name: string; rows: string[][]; request: number}}
+  | {id: "delimitedImport"; args: {name: string; text: string; delimiter: DelimitedTextDelimiter; rows: string[][]; request: number}}
   | {id: "createTable" | "pasteSpecial" | "removeDuplicates" | "textToColumns" | "pivotCreation" | "validation" | "settings"
     | "library" | "hyperlink" | "namedRanges" | "goTo" | "series" | "colorTheme"};
 export type SurfaceModalId = SurfaceModal["id"];

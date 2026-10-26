@@ -1,6 +1,6 @@
 import {useLayoutEffect, useRef, useState, useSyncExternalStore} from "react";
-import {DelimitedTextParseError, parseDelimitedText, getWorkbookDelimitedTextExportReadModel,
-  WORKBOOK_DELIMITED_TEXT_MAX_FIELDS, WORKBOOK_DELIMITED_TEXT_MAX_LENGTH, type WorkbookSession} from "./spreadsheet-ui-session";
+import {DelimitedTextParseError, parseDelimitedText, sniffDelimiter, getWorkbookDelimitedTextExportReadModel,
+  WORKBOOK_DELIMITED_TEXT_MAX_FIELDS, WORKBOOK_DELIMITED_TEXT_MAX_LENGTH, type DelimitedTextDelimiter, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookRowImportOptions} from "./spreadsheet-ui-session";
 import {WorkbookDelimitedTextImportDialog} from "./WorkbookDelimitedTextImportDialog";
 import {ToolbarFloatingContent} from "./WorkbookToolbar";
@@ -22,8 +22,11 @@ export function useWorkbookDelimitedTextControls(session: WorkbookSession, displ
   const setError = (text: string | null) => setFailure(text === null ? null : {text, id: ++failures.current});
   const error = failure?.text ?? null;
   const ownHost = useSurfaceModalHost(), host = slot ?? ownHost, latestHost = useRef(host); latestHost.current = host;
-  const preview = host.modal?.id === "delimitedImport" ? host.modal.args : null;
-  const setPreview = (next: {name: string; rows: string[][]; request: number} | null) => {
+  // The modal args hold the sniffed split; a delimiter override for the same file re-splits it here.
+  const [resplit, setResplit] = useState<{request: number; delimiter: DelimitedTextDelimiter; rows: string[][]} | null>(null);
+  const opened = host.modal?.id === "delimitedImport" ? host.modal.args : null;
+  const preview = opened && resplit?.request === opened.request ? {...opened, ...resplit} : opened;
+  const setPreview = (next: {name: string; text: string; delimiter: DelimitedTextDelimiter; rows: string[][]; request: number} | null) => {
     if (next) latestHost.current.open({id: "delimitedImport", args: next});
     else latestHost.current.close("delimitedImport");
   };
@@ -31,6 +34,11 @@ export function useWorkbookDelimitedTextControls(session: WorkbookSession, displ
     generation.current++; committing.current = false; setBusy(false); setError(null); setPreview(null);
     return () => {generation.current++;};
   }, [session]);
+  const parse = (text: string, delimiter: DelimitedTextDelimiter) => parseDelimitedText(text, {delimiter,
+    maxLength: WORKBOOK_DELIMITED_TEXT_MAX_LENGTH, maxFields: WORKBOOK_DELIMITED_TEXT_MAX_FIELDS, preserveFieldLineEndings: true});
+  const parseError = (cause: unknown) => cause instanceof DelimitedTextParseError
+    ? t(cause.code === "unterminatedQuotedField" ? "toolbar.importDelimitedTextInvalid" : "toolbar.delimitedTextLimit")
+    : t("toolbar.importDelimitedTextError");
   const importFile = async (file: File) => {
     if (committing.current || session.snapshot().editing) return;
     setBusy(true); setError(null); setPreview(null);
@@ -39,18 +47,23 @@ export function useWorkbookDelimitedTextControls(session: WorkbookSession, displ
       if (file.size > WORKBOOK_DELIMITED_TEXT_MAX_LENGTH) throw new DelimitedTextParseError("textLimit", 0);
       const text = await file.text();
       if (generation.current !== request) return;
-      const delimiter = /\.tsv$/i.test(file.name) || file.type === "text/tab-separated-values" ? "\t" : ",";
-      const rows = parseDelimitedText(text.replace(/^\uFEFF/, ""), {delimiter,
-        maxLength: WORKBOOK_DELIMITED_TEXT_MAX_LENGTH, maxFields: WORKBOOK_DELIMITED_TEXT_MAX_FIELDS, preserveFieldLineEndings: true});
+      // The sniffed delimiter, else the file type's; the preview offers an override.
+      const body = text.replace(/^\uFEFF/, ""), delimiter = sniffDelimiter(body)
+        ?? (/\.tsv$/i.test(file.name) || file.type === "text/tab-separated-values" ? "\t" : ",");
+      const rows = parse(body, delimiter);
       const name = (file.name.split(/[\\/]/).pop() ?? "").replace(/\.(csv|tsv)$/i, "");
-      setPreview({name, rows, request});
+      setPreview({name, text: body, delimiter, rows, request});
     } catch (cause) {
-      if (generation.current === request) setError(cause instanceof DelimitedTextParseError
-        ? t(cause.code === "unterminatedQuotedField" ? "toolbar.importDelimitedTextInvalid" : "toolbar.delimitedTextLimit")
-        : t("toolbar.importDelimitedTextError"));
+      if (generation.current === request) setError(parseError(cause));
     } finally {
       if (generation.current === request) setBusy(false);
     }
+  };
+  /** Re-split the previewed file with another delimiter; a parse failure keeps the previous split and shows the error. */
+  const changeDelimiter = (delimiter: DelimitedTextDelimiter) => {
+    if (!preview || committing.current) return;
+    try {setResplit({request: preview.request, delimiter, rows: parse(preview.text, delimiter)}); setError(null);}
+    catch (cause) {setError(parseError(cause));}
   };
   const applyImport = async (options: WorkbookRowImportOptions) => {
     if (!preview || committing.current || generation.current !== preview.request) return;
@@ -93,7 +106,7 @@ export function useWorkbookDelimitedTextControls(session: WorkbookSession, displ
   // The import/export error goes to the message area; while the preview is open the dialog shows it instead.
   const notice: MessageAreaItem | null = failure && !preview ? {id: `delimited-text-error:${failure.id}`, tier: "error", render: () =>
     <MessageBanner tone="danger" testId="delimited-text-import-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setFailure(null)}>{failure.text}</MessageBanner>} : null;
-  return {disabled, error, notice, preview, busy, applyImport, cancelImport, commands: [
+  return {disabled, error, notice, preview, busy, applyImport, cancelImport, changeDelimiter, commands: [
     {id: "file-import-delimited", enabled: !disabled, run: () => input.current?.click()},
     {id: "file-export-csv", enabled: !disabled, run: () => exportFile("csv")},
     {id: "file-export-tsv", enabled: !disabled, run: () => exportFile("tsv")},
@@ -109,6 +122,6 @@ export function WorkbookDelimitedTextControlsView({controls, displayLanguage}: {
 }) {
   return <>{controls.fileInput}
     {controls.preview ? <ToolbarFloatingContent><WorkbookDelimitedTextImportDialog key={controls.preview.request} name={controls.preview.name} rows={controls.preview.rows}
-      busy={controls.busy} error={controls.error} onImport={options => {void controls.applyImport(options);}} onCancel={controls.cancelImport} displayLanguage={displayLanguage} /></ToolbarFloatingContent> : null}</>;
+      delimiter={controls.preview.delimiter} onDelimiterChange={controls.changeDelimiter} busy={controls.busy} error={controls.error} onImport={options => {void controls.applyImport(options);}} onCancel={controls.cancelImport} displayLanguage={displayLanguage} /></ToolbarFloatingContent> : null}</>;
 }
 

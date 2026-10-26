@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, useSyncExternalStore} from "react";
-import {getWorkbookRemoveDuplicatesReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
+import {getWorkbookRemoveDuplicatesReadModel, type WorkbookRemoveDuplicatesInput, type WorkbookSession} from "./spreadsheet-ui-session";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 import type {WorkbookDuplicateRemovalResult} from "@msheet/workbook-runtime";
@@ -10,13 +10,15 @@ import {InlineError} from "./kit/InlineError";
 import {useSessionSubmit} from "./kit/use-session-submit";
 
 /** Captured semantic source plus browser-owned drafts. Session validates the
- * captured revision again when this command reaches the front of its queue. */
+ * captured revision again when this command reaches the front of its queue.
+ * Session supplies the defaults (expansion, header guess, every column); toggling
+ * the expansion drops the other choices so they reset from the new range. */
 export function WorkbookRemoveDuplicatesDialog({session, displayLanguage, onClose, returnFocusToGrid}: {
   session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onClose(): void; returnFocusToGrid(): void;
 }) {
   const [source] = useState(session.snapshot);
-  const [draft, setDraft] = useState(() => getWorkbookRemoveDuplicatesReadModel(source).input);
-  const model = getWorkbookRemoveDuplicatesReadModel(source, draft);
+  const [draft, setDraft] = useState<WorkbookRemoveDuplicatesInput>({});
+  const model = getWorkbookRemoveDuplicatesReadModel(source, draft), input = model.input;
   const current = useSyncExternalStore(session.subscribe, session.snapshot);
   const {t} = getUiStrings(displayLanguage);
   const submission = useSessionSubmit({toError: () => t("removeDuplicates.error.structuredRange")}), {busy: pending, error} = submission;
@@ -44,16 +46,18 @@ export function WorkbookRemoveDuplicatesDialog({session, displayLanguage, onClos
     </>}>
     {result ? <p role="status" className="mt-4 text-control">{t("removeDuplicates.result", {removed: result.removedRowCount, unique: result.uniqueRowCount})}</p> : <>
       <fieldset disabled={pending} className="mt-4">
-        <Checkbox ref={first} label={t("removeDuplicates.hasHeaders")} checked={draft.hasHeaders} disabled={model.hasHeadersLocked}
-          onChange={event => setDraft({...draft, hasHeaders: event.target.checked})} />
+        {model.expandToLabel ? <div className="mb-2"><Checkbox ref={first} data-testid="remove-duplicates-expand" label={t("removeDuplicates.expand", {range: model.expandToLabel})}
+          checked={input.expand} onChange={event => setDraft({expand: event.target.checked})} /></div> : null}
+        <Checkbox ref={model.expandToLabel ? undefined : first} label={t("removeDuplicates.hasHeaders")} checked={input.hasHeaders} disabled={model.hasHeadersLocked}
+          onChange={event => setDraft({...input, hasHeaders: event.target.checked})} />
         <div className="my-3 flex items-center justify-between text-caption text-fg-secondary"><span>{t("toolbar.removeDuplicates.columns")}</span><div className="flex gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setDraft({...draft, columnIndexes: model.columns.map(column => column.columnIndex)})}>{t("toolbar.removeDuplicates.selectAll")}</Button>
-          <Button variant="ghost" size="sm" onClick={() => setDraft({...draft, columnIndexes: []})}>{t("toolbar.removeDuplicates.unselectAll")}</Button>
+          <Button variant="ghost" size="sm" onClick={() => setDraft({...input, columnIndexes: model.columns.map(column => column.columnIndex)})}>{t("toolbar.removeDuplicates.selectAll")}</Button>
+          <Button variant="ghost" size="sm" onClick={() => setDraft({...input, columnIndexes: []})}>{t("toolbar.removeDuplicates.unselectAll")}</Button>
         </div></div>
         <div className="flex max-h-56 flex-col gap-1 overflow-auto rounded-control border border-border p-2">{model.columns.map(column => <Checkbox key={column.columnIndex}
           label={column.name ?? t("removeDuplicates.columnFallback", {column: column.columnLabel})}
-          checked={draft.columnIndexes.includes(column.columnIndex)} onChange={event => setDraft({...draft, columnIndexes: event.target.checked
-            ? [...draft.columnIndexes, column.columnIndex] : draft.columnIndexes.filter(index => index !== column.columnIndex)})} />)}</div>
+          checked={input.columnIndexes.includes(column.columnIndex)} onChange={event => setDraft({...input, columnIndexes: event.target.checked
+            ? [...input.columnIndexes, column.columnIndex] : input.columnIndexes.filter(index => index !== column.columnIndex)})} />)}</div>
       </fieldset>
       {problem ? <InlineError className="mt-3">{problem}</InlineError> : null}
     </>}

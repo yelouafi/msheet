@@ -49,6 +49,8 @@ export {
   normalizeSpreadsheetTableStyleOptions,
   parseBorderEdgeKey,
   parseDelimitedText,
+  sniffDelimiter,
+  type DelimitedTextDelimiter,
   parseTextToColumnsRow,
   stepDisplayFormatDecimalPlaces,
   DelimitedTextParseError,

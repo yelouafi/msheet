@@ -1,6 +1,7 @@
 import {normalizeBounds, doBoundsIntersect} from "@msheet/core/bounds";
 import {coordToLabel, labelToCoord, packCellKey, type CellKey} from "@msheet/core/cell-address";
 import {ownData} from "@msheet/core/owned-data";
+import {sniffDelimiter} from "@msheet/core/delimited-text";
 import {parseTextToColumnsRow, SpreadsheetTextToColumnsParseError, TextToColumnsLimitError, type SpreadsheetTextToColumnsQuote} from "@msheet/core/text-to-columns";
 import {CalculationLimitError, type WorkbookCellSnapshot} from "@msheet/workbook-runtime";
 import type {CellRange, CellCoord} from "@msheet/core/types";
@@ -77,10 +78,9 @@ function plan(snapshot: WorkbookSessionSnapshot, source: WorkbookTextToColumnsCo
     const entries = workbook.referenceCells([{sheetId: source.sheetId, range: source.range}])[0].cells;
     for (const entry of entries) {
       content ||= hasContent(entry.cell);
-      const cell = entry.cell, value = cell?.value;
       // Preserve the existing conversion contract: text/boolean results use
       // their value; other values retain their authored input syntax.
-      const text = typeof value === "string" || typeof value === "boolean" ? String(value) : cell?.input ?? "";
+      const text = splitText(entry.cell);
       try {
         const fields = parseTextToColumnsRow(text, {...input, maxFields: Math.floor(MAX_CELLS / count), maxLength: MAX_TEXT - textLength});
         textLength += text.length; rows.push(fields); width = Math.max(width, fields.length);
@@ -121,9 +121,22 @@ function plan(snapshot: WorkbookSessionSnapshot, source: WorkbookTextToColumnsCo
   }
 }
 
+// The text a cell splits (see plan()).
+const splitText = (cell: WorkbookCellSnapshot | null | undefined) =>
+  typeof cell?.value === "string" || typeof cell?.value === "boolean" ? String(cell.value) : cell?.input ?? "";
+/** The delimiter sniffed from the first 20 source cells, or a comma. */
+function sniffSourceDelimiter(snapshot: WorkbookSessionSnapshot, range: CellRange) {
+  const {topLeft, bottomRight} = normalizeBounds(range);
+  try {
+    const sample = snapshot.workbook.cells(snapshot.activeSheetId, {start: topLeft, end: {row: Math.min(bottomRight.row, topLeft.row + 19), col: topLeft.col}});
+    return sniffDelimiter(sample.map(entry => splitText(entry.cell)).join("\n")) ?? ",";
+  } catch (error) {if (error instanceof CalculationLimitError) return ","; throw error;}
+}
+
+/** Without a draft delimiter the delimiter is sniffed from the source (comma, semicolon, tab or pipe). */
 export function getWorkbookTextToColumnsReadModel(snapshot: WorkbookSessionSnapshot, draft?: Partial<WorkbookTextToColumnsInput>) {
   const source = {sheetId: snapshot.activeSheetId, range: snapshot.selection.ranges[0] ?? {start: snapshot.selection.activeCell, end: snapshot.selection.activeCell}};
-  const input: WorkbookTextToColumnsInput = {delimiter: draft?.delimiter ?? ",", quote: draft?.quote ?? "double", allowOverwrite: draft?.allowOverwrite ?? false,
+  const input: WorkbookTextToColumnsInput = {delimiter: draft?.delimiter ?? sniffSourceDelimiter(snapshot, source.range), quote: draft?.quote ?? "double", allowOverwrite: draft?.allowOverwrite ?? false,
     destination: draft?.destination ?? {sheetId: source.sheetId, anchor: coordToLabel(normalizeBounds(source.range).topLeft)}};
   const prepared = plan(snapshot, source, input), errorCode = snapshot.selection.ranges.length !== 1 ? "invalidSelection" : prepared.errorCode;
   const destinationSheet = snapshot.workbook.sheets.find(sheet => sheet.id === input.destination.sheetId);
