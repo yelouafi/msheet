@@ -1,9 +1,7 @@
 import {WorkbookPivotValueCalculationControls} from "./WorkbookPivotValueCalculationControls";
 import {NUMERIC_FORMAT_OPTION_IDS, NumberFormatField} from "./controls/NumberFormatPicker";
-import {useRef, useState} from "react";
+import type {RefObject} from "react";
 import {type WorkbookPivotEditorCommand, type WorkbookPivotEditorReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
-import {GearIcon} from "./icons";
-import {IconButton} from "./kit/Button";
 import {Field} from "./kit/Field";
 import {Select, TextInput} from "./kit/inputs";
 import {OWN_ESCAPE_ATTRIBUTE, Popover} from "./kit/Popover";
@@ -29,30 +27,28 @@ function useMeasureField(measure: Measure, value: string, patch: (text: string) 
 
 /**
  * Value field settings (summarize by, show values as, custom name, number format), opened as a popover from the value
- * field's chip (docs/ui-shell.md, "Excel decisions worth copying"). Every change applies live. Closing it by an outside
+ * field's item menu (docs/ui-shell.md, "Excel decisions worth copying"). Every change applies live. Closing it by an outside
  * press first commits its text fields; one that cannot commit keeps the popover open with its error.
  */
-export function WorkbookPivotMeasureControls({measure, label, numberFormatSettings, session, pivotId, onCommand, onFieldCommand, displayLanguage}: {
-  measure: Measure; label: string; numberFormatSettings: WorkbookPivotEditorReadModel["numberFormatSettings"]; session: WorkbookSession; pivotId: string;
+export function WorkbookPivotMeasureControls({measure, label, numberFormatSettings, session, pivotId, onCommand, onFieldCommand, displayLanguage, open, onOpenChange, anchorRef}: {
+  measure: Measure; label: string;
+  /** Opened from the value field's item menu; the popover anchors to that menu's button. */
+  open: boolean; onOpenChange(open: boolean): void; anchorRef: RefObject<HTMLElement | null>; numberFormatSettings: WorkbookPivotEditorReadModel["numberFormatSettings"]; session: WorkbookSession; pivotId: string;
   onCommand: (command: WorkbookPivotEditorCommand | null) => Promise<boolean>;
   /** Commits a text field: rejects with the message to show inline instead of reporting it in the panel. */
   onFieldCommand: (command: WorkbookPivotEditorCommand) => Promise<boolean>;
   displayLanguage?: DisplayLanguageSetting;
 }) {
   const {t} = getUiStrings(displayLanguage);
-  const [open, setOpen] = useState(false);
-  const chip = useRef<HTMLButtonElement>(null);
   const failure = t("pivotTable.error.fieldUpdateFailed");
   const caption = useMeasureField(measure, measure.caption, text => ({caption: text}), onFieldCommand, failure);
   const format = useMeasureField(measure, measure.displayFormat ?? "", text => ({displayFormat: text.trim() || null}), onFieldCommand, failure);
   const close = () => {
-    void Promise.all([caption.commit(), format.commit()]).then(clean => {if (clean.every(Boolean)) setOpen(false);});
+    void Promise.all([caption.commit(), format.commit()]).then(clean => {if (clean.every(Boolean)) onOpenChange(false);});
   };
   const title = t("pivotTable.valueFieldSettingsFor", {label});
   return <>
-    <IconButton ref={chip} size="sm" label={title} aria-haspopup="dialog" aria-expanded={open} data-testid={`workbook-pivot-measure-toggle-${measure.id}`}
-      onClick={() => {if (open) close(); else setOpen(true);}}><GearIcon /></IconButton>
-    <Popover open={open} dialog label={title} anchorRef={chip} onClose={close} side="bottom" align="end" testId={`workbook-pivot-measure-${measure.id}`}
+    <Popover open={open} dialog label={title} anchorRef={anchorRef} onClose={close} side="bottom" align="end" testId={`workbook-pivot-measure-${measure.id}`}
       className="w-72 max-w-[85vw]">
       <div className="flex flex-col gap-3 p-3">
         <Field label={t("pivotTable.summarizeField", {label: measure.caption})}>

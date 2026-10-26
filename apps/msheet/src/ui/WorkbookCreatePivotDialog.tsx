@@ -4,7 +4,7 @@ import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 import {ModalDialog, type ModalDialogHandle} from "./kit/ModalDialog";
 import {Button} from "./kit/Button";
-import {Checkbox} from "./kit/Checkbox";
+import {RadioGroup} from "./kit/RadioGroup";
 import {Field} from "./kit/Field";
 import {Select} from "./kit/inputs";
 import {InlineError} from "./kit/InlineError";
@@ -25,7 +25,7 @@ function Content({session, insertion, onClose, returnFocusToGrid, displayLanguag
   const draft = model.enabled ? model : model.draft;
   const [sheetId, setSheetId] = useState(draft ? draft.sourceSheetId : "");
   const [source, setSource] = useState(model.enabled ? model.sourceLabel : "");
-  const [automatic, setAutomatic] = useState(false);
+  const [layout, setLayout] = useState<"recommended" | "empty">("recommended");
   const submission = useSessionSubmit({toError: () => t("pivotTable.error.creationFailed")}), {busy: pending, error} = submission;
   const dialog = useRef<ModalDialogHandle>(null), create = useRef<HTMLButtonElement>(null);
   // Both fields pick on any sheet: the source relative to its own sheet, the anchor to the destination sheet. The anchor
@@ -40,7 +40,7 @@ function Content({session, insertion, onClose, returnFocusToGrid, displayLanguag
   const collapsed = useModalPickCollapse("pivotCreation", sourcePick.picking || anchorPick.picking);
   const submit = async () => {
     if (!draft) return;
-    const result = await submission.run(() => insertion.submit({name: draft.name, initialFieldPlacement: automatic ? "automatic" : "empty", source,
+    const result = await submission.run(() => insertion.submit({name: draft.name, initialFieldPlacement: layout, source,
       destination: mode === "newSheet" ? {kind: "newSheet", name: draft.newSheetName} : {kind: "existingSheet", sheetId, anchor}}));
     if (!result) return;
     if (result.status === "committed") dialog.current?.close();
@@ -50,6 +50,7 @@ function Content({session, insertion, onClose, returnFocusToGrid, displayLanguag
   };
   const sourceField = <ReferenceField pick={sourcePick} value={source} label={t("pivotTable.sourceRange")} inputTestId="workbook-pivot-insert-source"
     pickLabel={t("referenceField.pick")} doneLabel={t("referenceField.done")} readOnly={sourcePick.picking} disabled={pending}
+    hint={model.enabled && source.trim() === model.sourceLabel ? t("pivotTable.sourceCounts", {fields: model.fields.length, rows: model.rowCount}) : undefined}
     onValueChange={value => {setSource(value); submission.setError(undefined);}} />;
   const anchorField = <ReferenceField pick={anchorPick} value={anchor} label={t("pivotTable.location")} inputTestId="workbook-pivot-insert-anchor"
     pickLabel={t("referenceField.pick")} doneLabel={t("referenceField.done")} readOnly={anchorPick.picking}
@@ -78,7 +79,8 @@ function Content({session, insertion, onClose, returnFocusToGrid, displayLanguag
           </Field>
           {anchorField}
         </> : null}
-        <Checkbox label={t("pivotTable.automaticFields")} checked={automatic} onChange={event => setAutomatic(event.target.checked)} />
+        <RadioGroup legend={t("pivotTable.layout")} orientation="horizontal" value={layout} onChange={setLayout} hint={t("pivotTable.layoutRecommendedHint")}
+          options={[{value: "recommended", label: t("pivotTable.layoutRecommended")}, {value: "empty", label: t("pivotTable.layoutEmpty")}]} />
       </fieldset>
       {error || !draft ? <InlineError className="mt-3">{error ?? t("pivotTable.error.invalidSource")}</InlineError> : null}
     </>}

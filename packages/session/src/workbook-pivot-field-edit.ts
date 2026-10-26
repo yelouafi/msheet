@@ -9,7 +9,11 @@ export type WorkbookPivotFieldArea = "rows" | "columns" | "values" | "filters";
 export type WorkbookPivotFieldEdit =
   | {readonly kind: "add"; readonly fieldId: string; readonly area: WorkbookPivotFieldArea; readonly toIndex?: number}
   | {readonly kind: "move"; readonly itemId: string; readonly fromArea: WorkbookPivotFieldArea; readonly toArea: WorkbookPivotFieldArea; readonly toIndex?: number}
-  | {readonly kind: "remove"; readonly itemId: string; readonly area: WorkbookPivotFieldArea};
+  | {readonly kind: "remove"; readonly itemId: string; readonly area: WorkbookPivotFieldArea}
+  /** The field list checkbox: "check" places an unplaced field by type (numbers in Values as Sum, other fields in Rows);
+   * "uncheck" removes a placed field from every area, with the filter criteria bound to it. */
+  | {readonly kind: "check"; readonly fieldId: string}
+  | {readonly kind: "uncheck"; readonly fieldId: string};
 type Definition = WorkbookPivotEditorData["report"]["definition"];
 const areas: readonly WorkbookPivotFieldArea[] = ["rows", "columns", "values", "filters"];
 export function getWorkbookPivotFieldItems(definition: Definition, area: WorkbookPivotFieldArea) {
@@ -17,6 +21,10 @@ export function getWorkbookPivotFieldItems(definition: Definition, area: Workboo
     : area === "columns" ? definition.columnFieldIds.map(id => ({id, fieldId: id}))
     : area === "values" ? definition.measures.map(item => ({id: item.id, fieldId: item.sourceFieldId}))
     : definition.filters.flatMap(item => item.kind === "items" ? [{id: item.id, fieldId: item.fieldId}] : []);
+}
+/** Checked in the field list: the field is in Rows, Columns, Values or Filters. */
+export function isWorkbookPivotFieldPlaced(definition: Definition, fieldId: string) {
+  return areas.some(area => getWorkbookPivotFieldItems(definition, area).some(item => item.fieldId === fieldId));
 }
 export function canAddWorkbookPivotField(definition: Definition, fieldId: string, area: WorkbookPivotFieldArea) {
   return area === "values" || (area === "filters" ? !getWorkbookPivotFieldItems(definition, "filters").some(item => item.fieldId === fieldId)
@@ -53,6 +61,15 @@ function prune(definition: Definition): Definition {
 
 export function prepareWorkbookPivotFieldEdit(data: WorkbookPivotEditorData, edit: WorkbookPivotFieldEdit) {
   const reject = (message: string) => ({status: "rejected" as const, code: "invalidPivotField", message});
+  if (edit?.kind === "check" || edit?.kind === "uncheck") {
+    const definition = data.report.definition, field = data.retained?.sourceFields.find(field => field.id === edit.fieldId);
+    if (!field || isWorkbookPivotFieldPlaced(definition, field.id) !== (edit.kind === "uncheck")) return reject("The PivotTable field list changed.");
+    if (edit.kind === "check") return prepareWorkbookPivotFieldEdit(data, {kind: "add", fieldId: field.id, area: field.kind === "number" ? "values" : "rows"});
+    return {status: "prepared" as const, definition: ownData(prune({...definition,
+      rowFieldIds: definition.rowFieldIds.filter(id => id !== field.id), columnFieldIds: definition.columnFieldIds.filter(id => id !== field.id),
+      measures: definition.measures.filter(item => item.sourceFieldId !== field.id),
+      filters: definition.filters.filter(item => item.kind !== "items" || item.fieldId !== field.id)}))};
+  }
   if (!edit || !["add", "move", "remove"].includes(edit.kind)) return reject("Unknown PivotTable field operation.");
   const from = edit.kind === "move" ? edit.fromArea : edit.area, to = edit.kind === "move" ? edit.toArea : edit.area;
   if (!areas.includes(from) || !areas.includes(to)) return reject("Unknown PivotTable field area.");

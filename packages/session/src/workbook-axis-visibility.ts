@@ -39,6 +39,10 @@ function visibility(sheet: WorkbookSheetDetails, axis: Axis) {
   visibilityCache.set(sheet, {...visibilityCache.get(sheet), [axis]: result});
   return result;
 }
+/** Whether a row or column is out of view: hidden, filtered out (rows) or inside a collapsed group. */
+export function isWorkbookAxisIndexHidden(sheet: WorkbookSheetDetails, axis: Axis, index: number) {
+  return visibility(sheet, axis).effective.some(interval => index >= interval.start && index <= interval.end);
+}
 export function getSelectedWorkbookAxisBand(sheet: WorkbookSheetDetails, selection: Immutable<SelectionState>, axis: Axis) {
   const bounds = normalizeBounds(selection.ranges.length === 1 ? selection.ranges[0] : {start: selection.activeCell, end: selection.activeCell});
   const whole = selection.ranges.length === 1 && (axis === "row" ? bounds.topLeft.col === 0 && bounds.bottomRight.col === sheet.columns - 1

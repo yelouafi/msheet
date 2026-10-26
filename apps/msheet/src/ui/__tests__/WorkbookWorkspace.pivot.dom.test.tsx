@@ -3,12 +3,13 @@ import {contextSubmenu, runAppMenuCommand} from "./workbook-toolbar-test-helpers
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import {getWorkbookPivotReportFilterMenu, createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
+import {getWorkbookPivotReportFilterMenu, createWorkbookPivotInsertion, createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {unwrapCellValue} from "../../test-utils/cell-values";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
+import {dragPivotField, openPivotItemEditor, runPivotItemMenuById} from "./pivot-field-list-test-helpers";
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current Pivot tests must not load the legacy store.");});
 describe("current workspace Pivot interactions", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;
@@ -20,11 +21,16 @@ describe("current workspace Pivot interactions", () => {
   const rightClickCell = (container: HTMLElement, row: number, col: number) => fireEvent.contextMenu(within(container).getByTestId("workbook-grid"), {clientX: 60 + col * 100, clientY: 34 + row * 24});
   const seedAndCreate = async (container: HTMLElement, rows: string[][]) => {
     await act(async () => {expect((await session.pasteText(rows.map(row => row.join("\t")).join("\n")))?.status).toBe("committed");});
-    runAppMenuCommand(container, "insert-pivot-table");
-    const dialog = within(await within(document.body).findByRole("dialog", {name: "Create PivotTable"}));
-    fireEvent.click(dialog.getByRole("checkbox", {name: "Place fields automatically"}));
-    fireEvent.click(dialog.getByRole("button", {name: "Create"}));
-    await waitFor(() => expect(within(document.body).queryByRole("dialog", {name: "Create PivotTable"})).toBeNull());
+    // These fixtures need every field placed (numbers in Values, other fields in Rows): the session's automatic
+    // placement. The dialog offers Recommended and Empty (WorkbookCreatePivotDialog tests); creation from the selection
+    // opens the field panel the same way.
+    expect(container).toBeTruthy();
+    await act(async () => {
+      const insertion = createWorkbookPivotInsertion(session), model = insertion.read();
+      if (!model.enabled) throw new Error("Expected a PivotTable source");
+      expect((await insertion.submit({name: model.name, initialFieldPlacement: "automatic", destination: {kind: "newSheet", name: model.newSheetName}})).status).toBe("committed");
+      insertion.dispose();
+    });
     expect(session.snapshot().workbook.pivotReports()).toHaveLength(1);
   };
   const getPivotLayout = (pivotId: string) => {
@@ -35,8 +41,10 @@ describe("current workspace Pivot interactions", () => {
     const user = userEvent.setup(), {container} = mount();
     await seedAndCreate(container, [["Region", "Sales"], ["East", "20"], ["West", "30"]]);
     const panel = within(container).getByTestId("workbook-pivot-panel");
-    await user.selectOptions(within(panel).getByRole("combobox", {name: "Add to… Region"}), "filters");
+    expect(panel).toBeTruthy();
+    dragPivotField(container, "pivot-drag-field-field-1", "filters");
     const report = session.snapshot().workbook.pivotReports()[0]!;
+    await waitFor(() => expect(session.snapshot().workbook.pivotEditor(report.id)!.report.definition.filters).toHaveLength(1));
     const filter = session.snapshot().workbook.pivotEditor(report.id)!.report.definition.filters[0]!;
     const anchor = within(container).getByTestId(`pivot-table-filter-anchor-${filter.id}`);
     return {user, container, report, filter, anchor};
@@ -69,11 +77,10 @@ describe("current workspace Pivot interactions", () => {
     const report = session.snapshot().workbook.pivotReports()[0]!;
     const measure = () => session.snapshot().workbook.pivotEditor(report.id)!.report.definition.measures[0]!;
     const panel = within(container).getByTestId("workbook-pivot-panel");
-    // Value field settings are a popover from the chip; its fields apply live (one history entry each).
-    const chip = within(panel).getByTestId(`workbook-pivot-measure-toggle-${measure().id}`);
-    expect(within(panel).queryByTestId(`workbook-pivot-measure-${measure().id}`)).toBeNull();
-    await user.click(chip);
-    const settings = within(panel).getByTestId(`workbook-pivot-measure-${measure().id}`);
+    // Value field settings are a popover from the item menu; its fields apply live (one history entry each).
+    expect(within(document.body).queryByTestId(`workbook-pivot-measure-${measure().id}`)).toBeNull();
+    runPivotItemMenuById(container, measure().id, "Value field settings…");
+    const settings = within(document.body).getByTestId(`workbook-pivot-measure-${measure().id}`);
     expect(settings.getAttribute("role")).toBe("dialog");
     const name = within(settings).getByRole("textbox", {name: "Custom name"});
     expect((name as HTMLInputElement).value).toBe("Sum of Sales");
@@ -120,8 +127,9 @@ describe("current workspace Pivot interactions", () => {
     const before = session.snapshot();
     const report = before.workbook.pivotReports()[0]!;
     const measure = before.workbook.pivotEditor(report.id)!.report.definition.measures[0]!;
-    await user.click(within(panel).getByTestId(`workbook-pivot-measure-toggle-${measure.id}`));
-    const settings = within(panel).getByTestId(`workbook-pivot-measure-${measure.id}`);
+    expect(panel).toBeTruthy();
+    runPivotItemMenuById(container, measure.id, "Value field settings…");
+    const settings = within(document.body).getByTestId(`workbook-pivot-measure-${measure.id}`);
     await user.click(within(settings).getByTestId(`workbook-pivot-measure-format-${measure.id}`));
     await user.click(within(within(document.body).getByRole("menu", {name: "Number format options"})).getByText("Custom format ...", {exact: true}));
     const format = await within(settings).findByRole("textbox", {name: "Custom format"}) as HTMLInputElement;
@@ -142,10 +150,11 @@ describe("current workspace Pivot interactions", () => {
     const dialog = within(await within(document.body).findByRole("dialog", {name: "Create PivotTable"}));
     expect((dialog.getByTestId("workbook-pivot-insert-source") as HTMLInputElement).value).toBe("'Sheet1'!A1:C3");
     expect((dialog.getByRole("combobox", {name: "Destination"}) as HTMLSelectElement).value).toBe("newSheet");
-    expect((dialog.getByRole("checkbox", {name: "Place fields automatically"}) as HTMLInputElement).checked).toBe(false);
+    expect((dialog.getByRole("radio", {name: "Recommended"}) as HTMLInputElement).checked).toBe(true);
     for (const text of ["Region", "Units", "Sales", "Rows", "Values"]) expect(dialog.queryByText(text)).toBeNull();
     const create = dialog.getByRole("button", {name: "Create"});
     expect(document.activeElement).toBe(create);
+    await user.click(dialog.getByRole("radio", {name: "Empty"}));
     await user.click(create);
     await waitFor(() => expect(within(document.body).queryByRole("dialog", {name: "Create PivotTable"})).toBeNull());
     const report = session.snapshot().workbook.pivotReports()[0]!;
@@ -156,8 +165,8 @@ describe("current workspace Pivot interactions", () => {
     expect(session.snapshot().selection.activeCell).toEqual({row: 0, col: 0});
     expect(session.snapshot().workbook.pivotEditor(report.id)!.report.definition).toMatchObject({rowFieldIds: [], columnFieldIds: [], filters: [], measures: []});
     const empty = session.snapshot().workbook.document();
-    for (const [name, area] of [["Region", "rows"], ["Units", "values"], ["Sales", "values"]])
-      await user.selectOptions(within(panel).getByRole("combobox", {name: `Add to… ${name}`}), area!);
+    // Checking a field places it by type: Region in Rows, the numbers in Values.
+    for (const name of ["Region", "Units", "Sales"]) await user.click(within(panel).getByRole("checkbox", {name}));
     expect(unwrapCellValue(getCellData(report.sheetId, 0, 0)?.value ?? null)).toBe("Region");
     expect(unwrapCellValue(getCellData(report.sheetId, 1, 2)?.value ?? null)).toBe(20);
     expect((within(container).getByRole("textbox", {name: "Name box"}) as HTMLInputElement).value).toBe("A1");
@@ -183,7 +192,6 @@ describe("current workspace Pivot interactions", () => {
     // Drag autoscroll reschedules frames; the grid harness otherwise runs them synchronously.
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => window.setTimeout(() => callback(performance.now()), 16));
     vi.spyOn(window, "cancelAnimationFrame").mockImplementation(id => window.clearTimeout(id));
-    const user = userEvent.setup();
     const {container} = mount();
     await seedAndCreate(container, [["Region", "Units", "Sales"], ["East", "2", "25"], ["West", "3", "30"]]);
     const report = session.snapshot().workbook.pivotReports()[0]!;
@@ -222,9 +230,9 @@ describe("current workspace Pivot interactions", () => {
     expect(values.textContent!.indexOf("Sum of Sales")).toBeLessThan(values.textContent!.indexOf("Sum of Units"));
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 2);
     const reordered = session.snapshot().workbook.document();
-    await user.click(within(values).getByRole("button", {name: "Remove Sum of Units"}));
-    expect(definition().measures.map(measure => measure.id)).toEqual([sales!.id]);
-    expect((within(values).getByRole("button", {name: "Remove Sum of Sales"}) as HTMLButtonElement).disabled).toBe(false);
+    runPivotItemMenuById(container, units!.id, "Remove");
+    await waitFor(() => expect(definition().measures.map(measure => measure.id)).toEqual([sales!.id]));
+    expect(within(values).getByRole("button", {name: "Options for Sum of Sales"})).toBeTruthy();
     expect(within(values).queryByText("Sum of Units")).toBeNull();
     const after = session.snapshot().workbook.document();
     await act(async () => {await session.undo();});
@@ -297,8 +305,9 @@ describe("current workspace Pivot interactions", () => {
     await seedAndCreate(container, [["Region", "Sales"], ["East", "20"], ["West", "30"]]);
     const report = session.snapshot().workbook.pivotReports()[0]!;
     const panel = within(container).getByTestId("workbook-pivot-panel");
-    await user.selectOptions(within(panel).getByRole("combobox", {name: "Add to… Region"}), "filters");
     const definition = () => session.snapshot().workbook.pivotEditor(report.id)!.report.definition;
+    dragPivotField(container, "pivot-drag-field-field-1", "filters");
+    await waitFor(() => expect(definition().filters).toHaveLength(1));
     const filterId = definition().filters[0]!.id;
     const anchor = () => within(container).getByTestId(`pivot-table-filter-anchor-${filterId}`);
     const open = async () => {await user.click(anchor()); return within(await within(document.body).findByRole("dialog", {name: "Filter Region"}));};
@@ -336,18 +345,18 @@ describe("current workspace Pivot interactions", () => {
     popup = await open();
     expect((popup.getByRole("checkbox", {name: "East"}) as HTMLInputElement).checked).toBe(true);
     expect((popup.getByRole("checkbox", {name: "West"}) as HTMLInputElement).checked).toBe(false);
-    const inline = within(panel).getByTestId(`workbook-pivot-filter-${filterId}`);
     await user.click(popup.getByRole("button", {name: "Cancel"}));
-    await user.click(within(inline).getByText("Filters"));
-    expect((await within(inline).findByRole("checkbox", {name: "West"}) as HTMLInputElement).checked).toBe(false);
-    popup = await open();
+    // The field list has no filter editor of its own: its link opens this same grid menu.
+    expect(within(panel).queryByTestId(`workbook-pivot-filter-${filterId}`)).toBeNull();
+    await user.click(within(within(panel).getByTestId("workbook-pivot-area-filters")).getByRole("button", {name: "Filter Region in the grid"}));
+    popup = within(await within(document.body).findByRole("dialog", {name: "Filter Region"}));
+    expect((popup.getByRole("checkbox", {name: "West"}) as HTMLInputElement).checked).toBe(false);
     await user.click(popup.getByRole("button", {name: "Clear filter"}));
     await waitFor(() => expect(within(document.body).queryByTestId("pivot-table-filter-menu")).toBeNull());
     expect(anchor().dataset.filterActive).toBe("false");
     expect(session.snapshot().workbook.pivotReports()[0]!.range).toEqual(fullRange);
-    expect((within(inline).getByRole("checkbox", {name: "West"}) as HTMLInputElement).checked).toBe(true);
-    await user.click(within(within(panel).getByTestId("workbook-pivot-area-filters")).getByRole("button", {name: "Remove Region"}));
-    expect(definition().filters).toEqual([]);
+    runPivotItemMenuById(within(panel).getByTestId("workbook-pivot-area-filters"), filterId, "Remove");
+    await waitFor(() => expect(definition().filters).toEqual([]));
     expect(within(container).queryByTestId(`pivot-table-filter-anchor-${filterId}`)).toBeNull();
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 5);
     const after = session.snapshot().workbook.document();
@@ -357,6 +366,22 @@ describe("current workspace Pivot interactions", () => {
     expect(session.snapshot().workbook.document()).toEqual(after);
   });
 
+  it("opens a row field's grid filter menu from the field list link", async () => {
+    const user = userEvent.setup();
+    const {container} = mount();
+    await seedAndCreate(container, [["Region", "Units", "Sales"], ["East", "2", "25"], ["West", "3", "30"]]);
+    const report = session.snapshot().workbook.pivotReports()[0]!, before = session.snapshot();
+    act(() => session.select(report.sheetId, {activeCell: {row: 2, col: 2}, ranges: [{start: {row: 2, col: 2}, end: {row: 2, col: 2}}]}));
+    const panel = within(container).getByTestId("workbook-pivot-panel");
+    await user.click(within(within(panel).getByTestId("workbook-pivot-area-rows")).getByRole("button", {name: "Filter Region in the grid"}));
+    const menu = within(await within(document.body).findByTestId("pivot-table-grid-field-menu"));
+    expect((menu.getByRole("checkbox", {name: "East"}) as HTMLInputElement).checked).toBe(true);
+    expect(within(container).getByTestId("pivot-table-field-header-anchor-0-0").getAttribute("aria-expanded")).toBe("true");
+    // The link selects the header cell that owns the menu and changes nothing else.
+    expect(session.snapshot().selection.activeCell).toEqual({row: 0, col: 0});
+    expect(session.snapshot().workbook).toBe(before.workbook);
+    expect(session.snapshot().history).toEqual(before.history);
+  });
   it("sorts and filters Pivot headers with contained secondary-dialog focus", async () => {
     const user = userEvent.setup();
     const {container} = mount();
@@ -509,19 +534,20 @@ describe("current workspace Pivot interactions", () => {
     await seedAndCreate(container, [["Region", "Units", "Sales"], ["East", "2", "20"], ["West", "3", "30"]]);
     const report = session.snapshot().workbook.pivotReports()[0]!;
     const panel = within(container).getByTestId("workbook-pivot-panel");
-    const addSales = within(panel).getByRole("combobox", {name: "Add to… Sales"});
-    expect(within(addSales).getByRole("option", {name: "Values (add another)"})).toBeTruthy();
+    // A checked field is added to Values again by dragging it there.
+    expect((within(panel).getByRole("checkbox", {name: "Sales"}) as HTMLInputElement).checked).toBe(true);
     const before = session.snapshot();
-    await user.selectOptions(addSales, "values");
+    dragPivotField(container, "pivot-drag-field-field-3", "values");
     const measures = () => session.snapshot().workbook.pivotEditor(report.id)!.report.definition.measures;
+    await waitFor(() => expect(measures()).toHaveLength(3));
     expect(measures()).toMatchObject([{caption: "Sum of Units"}, {caption: "Sum of Sales"}, {caption: "Sum of Sales2"}]);
     expect(new Set(measures().map(measure => measure.id)).size).toBe(3);
     expect(measures()[2]!.sourceFieldId).toBe(measures()[1]!.sourceFieldId);
     expect(unwrapCellValue(getCellData(report.sheetId, 0, 3)?.value ?? null)).toBe("Sum of Sales2");
     expect(unwrapCellValue(getCellData(report.sheetId, 1, 3)?.value ?? null)).toBe(20);
     const added = session.snapshot().workbook.document();
-    await user.click(within(panel).getByTestId(`workbook-pivot-measure-toggle-${measures()[2]!.id}`));
-    const settings = within(panel).getByTestId(`workbook-pivot-measure-${measures()[2]!.id}`);
+    runPivotItemMenuById(container, measures()[2]!.id, "Value field settings…");
+    const settings = within(document.body).getByTestId(`workbook-pivot-measure-${measures()[2]!.id}`);
     const customName = within(settings).getByRole("textbox", {name: "Custom name"}) as HTMLInputElement;
     await user.clear(customName); await user.type(customName, "Sum of Sales{Enter}");
     expect((await within(panel).findByRole("alert")).textContent).toBe("Use a unique value-field name.");
@@ -679,7 +705,8 @@ describe("current workspace Pivot interactions", () => {
     await seedAndCreate(container, [["Region", "Product", "Sales"], ["East", "Apples", "10"], ["East", "Pears", "20"], ["West", "Apples", "5"]]);
     const report = session.snapshot().workbook.pivotReports()[0]!;
     let panel = within(container).getByTestId("workbook-pivot-panel");
-    await user.click(within(panel).getByRole("button", {name: "Remove Product"}));
+    runPivotItemMenuById(container, "field-2", "Remove");
+    await waitFor(() => expect(session.snapshot().workbook.pivotEditor(report.id)!.report.definition.rowFieldIds).toEqual(["field-1"]));
     const before = session.snapshot();
     await user.click(within(panel).getByRole("button", {name: "Insert PivotChart"}));
     const editor = await within(container).findByRole("complementary", {name: "PivotChart"});
@@ -702,7 +729,8 @@ describe("current workspace Pivot interactions", () => {
     panel = await within(container).findByTestId("workbook-pivot-panel");
     expect(session.snapshot().selectedSheetObjectId).toBeNull();
     expect(session.snapshot().selection.activeCell).toEqual({row: 0, col: 0});
-    await user.selectOptions(within(panel).getByRole("combobox", {name: "Add to… Product"}), "columns");
+    expect(panel).toBeTruthy();
+    dragPivotField(container, "pivot-drag-field-field-2", "columns");
     await waitFor(() => expect(data()).toEqual({categories: ["East", "West"], series: [
       {name: "Apples", values: [10, 5]}, {name: "Pears", values: [20, null]},
     ]}));
@@ -820,6 +848,7 @@ describe("current workspace Pivot interactions", () => {
     runAppMenuCommand(container, "insert-pivot-table");
     const dialog = within(await within(document.body).findByRole("dialog", {name: "Create PivotTable"}));
     await user.selectOptions(dialog.getByRole("combobox", {name: "Destination"}), "existingSheet");
+    await user.click(dialog.getByRole("radio", {name: "Empty"}));
     expect((dialog.getByRole("combobox", {name: "Worksheet"}) as HTMLSelectElement).value).toBe(sourceSheetId);
     const location = dialog.getByRole("textbox", {name: "Location"});
     await user.clear(location);
@@ -837,9 +866,7 @@ describe("current workspace Pivot interactions", () => {
     expect(session.snapshot().selection.activeCell).toEqual({row: 0, col: 4});
     expect(session.snapshot().workbook.pivotEditor(reportId)!.report.definition).toMatchObject({rowFieldIds: [], columnFieldIds: [], filters: [], measures: []});
     expect(unwrapCellValue(getCellData(sourceSheetId, 0, 4)?.value ?? null)).toBeNull();
-    for (const [name, area] of [["Region", "rows"], ["Units", "values"], ["Sales", "values"]]) {
-      await user.selectOptions(within(panel).getByRole("combobox", {name: `Add to… ${name}`}), area!);
-    }
+    for (const name of ["Region", "Units", "Sales"]) await user.click(within(panel).getByRole("checkbox", {name}));
     expect(unwrapCellValue(getCellData(sourceSheetId, 0, 4)?.value ?? null)).toBe("Region");
     const beforeMove = session.snapshot();
     const controls = within(panel).getByTestId("workbook-pivot-placement");
@@ -918,7 +945,8 @@ describe("current workspace Pivot interactions", () => {
     const report = session.snapshot().workbook.pivotReports()[0]!;
     const fieldId = session.snapshot().workbook.pivotEditor(report.id)!.report.definition.rowFieldIds[0]!;
     const panel = within(container).getByTestId("workbook-pivot-panel");
-    const grouping = within(panel).getByRole("combobox", {name: "Group dates for Date"}) as HTMLSelectElement;
+    openPivotItemEditor(container, `workbook-pivot-date-grouping-${fieldId}`);
+    const grouping = within(panel).getByRole("combobox", {name: "Date grouping"}) as HTMLSelectElement;
     expect(grouping.value).toBe("none");
     expect(Array.from(grouping.options).map(option => option.text)).toContain("Years, Quarters, Months");
     const before = session.snapshot();
@@ -959,10 +987,11 @@ describe("current workspace Pivot interactions", () => {
       ]);
     const pivotId = session.snapshot().workbook.pivotReports()[0]!.id;
     const panel = within(container).getByTestId("workbook-pivot-panel");
-    await user.selectOptions(within(panel).getByRole("combobox", {name: "Add to… Amount"}), "rows");
+    expect(panel).toBeTruthy();
+    dragPivotField(container, "pivot-drag-field-field-1", "rows");
+    await waitFor(() => expect(session.snapshot().workbook.pivotEditor(pivotId)!.report.definition.rowFieldIds).toHaveLength(1));
     const fieldId = session.snapshot().workbook.pivotEditor(pivotId)!.report.definition.rowFieldIds[0]!;
-    const controls = within(panel).getByTestId(`workbook-pivot-numeric-grouping-${fieldId}`);
-    await user.click(within(controls).getByText("Group numbers for Amount"));
+    const controls = openPivotItemEditor(container, `workbook-pivot-numeric-grouping-${fieldId}`);
     const start = within(controls).getByRole("textbox", {name: "Starting at"}) as HTMLInputElement;
     const end = within(controls).getByRole("textbox", {name: "Ending at"}) as HTMLInputElement;
     const step = within(controls).getByRole("textbox", {name: "By"}) as HTMLInputElement;
@@ -1049,9 +1078,7 @@ describe("current workspace Pivot interactions", () => {
     });
 
     const fieldList = await within(container).findByTestId("workbook-pivot-panel");
-    const groupingDialog = within(fieldList).getByTestId(`workbook-pivot-manual-grouping-${regionFieldId}`);
-    const summary = within(groupingDialog).getByText("Manual group settings for Region");
-    await user.click(summary);
+    const groupingDialog = openPivotItemEditor(fieldList, `workbook-pivot-manual-grouping-${regionFieldId}`);
     const fieldNameInput = within(groupingDialog).getByRole("textbox", {name: "Grouped field name"});
     await user.click(fieldNameInput);
     await user.tab();
@@ -1128,8 +1155,7 @@ describe("current workspace Pivot interactions", () => {
     const before = session.snapshot();
 
     const fieldList = await within(container).findByTestId("workbook-pivot-panel");
-    const settings = within(fieldList).getByTestId(`workbook-pivot-axis-presentation-${regionFieldId}`);
-    await user.click(within(settings).getByText("Sort and subtotals for Region"));
+    openPivotItemEditor(fieldList, `workbook-pivot-axis-presentation-${regionFieldId}`);
     const subtotalMode = within(fieldList).getByRole("combobox", {
       name: "Subtotals for Region",
     }) as HTMLSelectElement;
@@ -1200,8 +1226,7 @@ describe("current workspace Pivot interactions", () => {
     const before = session.snapshot();
 
     const fieldList = await within(container).findByTestId("workbook-pivot-panel");
-    const settings = within(fieldList).getByTestId(`workbook-pivot-axis-presentation-${regionFieldId}`);
-    await user.click(within(settings).getByText("Sort and subtotals for Region"));
+    const settings = openPivotItemEditor(fieldList, `workbook-pivot-axis-presentation-${regionFieldId}`);
     const showItems = within(settings).getByRole("checkbox", {
       name: "Show items with no data",
     }) as HTMLInputElement;
@@ -1352,8 +1377,11 @@ describe("current workspace Pivot interactions", () => {
     pivotTableId = session.snapshot().workbook.pivotReports()[0]!.id;
     destinationSheetId = session.snapshot().activeSheetId;
     const panel = within(container).getByTestId("workbook-pivot-panel");
-    await user.selectOptions(within(panel).getByRole("combobox", {name: "Move to… Year"}), "columns");
-    await user.selectOptions(within(panel).getByRole("combobox", {name: "Move to… Quarter"}), "columns");
+    for (const name of ["Year", "Quarter"]) {
+      await user.click(within(panel).getByRole("button", {name: `Options for ${name}`}));
+      await user.click(within(within(document.body).getByRole("menu", {name: `Options for ${name}`})).getByRole("menuitem", {name: "Move to Columns"}));
+      await waitFor(() => expect(within(within(panel).getByTestId("workbook-pivot-area-columns")).getByText(name)).toBeTruthy());
+    }
     fy25Id = session.snapshot().workbook.document().results.pivots[pivotTableId]!.result!.columnTree[0]!.id;
     const before = session.snapshot();
 

@@ -6,6 +6,7 @@ import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {parseRuntimeXlsxWorkbook, serializeRuntimeXlsxWorkbook} from "@msheet/workbook-xlsx/runtime";
 import {readXlsx} from "@msheet/xlsx";
 import {WorkbookPivotTablePanel} from "../WorkbookPivotTablePanel";
+import {openPivotValueSettings} from "./pivot-field-list-test-helpers";
 afterEach(cleanup);
 
 async function fixture() {
@@ -20,7 +21,7 @@ async function fixture() {
 it("enters a custom measure format inline and keeps it through native save/reload; XLSX pins the documented loss diagnostic", async () => {
   const session = await fixture();
   const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
-  fireEvent.click(view.getByRole("button", {name: "Value field settings for Sales"}));
+  openPivotValueSettings(view.container, "Sales");
   const popover = within(view.getByRole("dialog", {name: "Value field settings for Sales"}));
   fireEvent.click(popover.getByTestId("workbook-pivot-measure-format-sales"));
   fireEvent.click(within(view.getByRole("menu", {name: "Number format options"})).getByText("Custom format ...", {exact: true}));
@@ -54,7 +55,7 @@ it("enters a custom measure format inline and keeps it through native save/reloa
 it("applies the caption live; undo restores the exact prior definition and the field shows it", async () => {
   const session = await fixture(), prior = session.snapshot().workbook.pivotEditor("pivot-1")!.report.definition;
   const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
-  fireEvent.click(view.getByRole("button", {name: "Value field settings for Sales"}));
+  openPivotValueSettings(view.container, "Sales");
   const popover = within(view.getByRole("dialog", {name: "Value field settings for Sales"}));
   expect(popover.queryByRole("textbox", {name: "Number format"})).toBeNull();
   expect(popover.queryByRole("button", {name: "Apply"})).toBeNull();
@@ -71,7 +72,7 @@ it("applies the caption live; undo restores the exact prior definition and the f
 it("shows the measure's own format (Automatic), not the calculation's default, through a calculation change and undo", async () => {
   const session = await fixture();
   const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
-  fireEvent.click(view.getByRole("button", {name: "Value field settings for Sales"}));
+  openPivotValueSettings(view.container, "Sales");
   const popover = () => within(view.getByRole("dialog", {name: "Value field settings for Sales"}));
   const expectAutomatic = () => {
     const picker = popover().getByTestId("workbook-pivot-measure-format-sales");
@@ -92,13 +93,17 @@ it("shows the measure's own format (Automatic), not the calculation's default, t
   view.unmount(); session.dispose();
 });
 
-it("opens value field settings as a popover from the chip: Tab stays inside and Escape returns to the chip", async () => {
+it("opens value field settings as a popover from the item menu: Tab stays inside and Escape returns to the menu button", async () => {
   const session = await fixture();
   const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
-  const chip = view.getByRole("button", {name: "Value field settings for Sales"});
-  chip.focus(); fireEvent.click(chip);
-  expect(chip.getAttribute("aria-expanded")).toBe("true");
-  const dialog = view.getByRole("dialog", {name: "Value field settings for Sales"});
+  const chip = view.getByRole("button", {name: "Options for Sales"});
+  chip.focus();
+  const dialog = openPivotValueSettings(view.container, "Sales");
+  expect(view.queryByRole("menu")).toBeNull();
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  // The menu does not take focus back to its button once the popover has it.
+  await act(async () => {await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));});
+  expect(dialog.contains(document.activeElement)).toBe(true);
   expect(view.getByTestId("workbook-pivot-item-sales").contains(chip)).toBe(true);
   const focusable = [...dialog.querySelectorAll<HTMLElement>("select, input, button")].filter(element => !(element as HTMLInputElement).disabled);
   expect(focusable.length).toBeGreaterThan(2);
@@ -116,7 +121,7 @@ it("opens value field settings as a popover from the chip: Tab stays inside and 
 it("Escape in a dirty caption reverts it first; the popover stays open until a second Escape", async () => {
   const session = await fixture();
   const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
-  fireEvent.click(view.getByRole("button", {name: "Value field settings for Sales"}));
+  openPivotValueSettings(view.container, "Sales");
   const caption = within(view.getByRole("dialog", {name: "Value field settings for Sales"})).getByRole("textbox", {name: "Custom name"}) as HTMLInputElement;
   caption.focus(); fireEvent.change(caption, {target: {value: "Draft"}});
   fireEvent.keyDown(caption, {key: "Escape"});
@@ -131,7 +136,7 @@ it("Escape in a dirty caption reverts it first; the popover stays open until a s
 it("an outside press commits a valid caption before closing and keeps an invalid one open with its error", async () => {
   const session = await fixture();
   const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
-  fireEvent.click(view.getByRole("button", {name: "Value field settings for Sales"}));
+  openPivotValueSettings(view.container, "Sales");
   const caption = within(view.getByRole("dialog", {name: "Value field settings for Sales"})).getByRole("textbox", {name: "Custom name"}) as HTMLInputElement;
   fireEvent.change(caption, {target: {value: ""}});
   await act(async () => {fireEvent.pointerDown(document.body);});

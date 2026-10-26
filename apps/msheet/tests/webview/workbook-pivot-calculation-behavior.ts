@@ -17,7 +17,7 @@ async function calculation(view:Bun.WebView,ui:Browser,root:string,kind:string) 
 export async function exercisePivotBaseFieldCalculations(view:Bun.WebView,origin:string) {
   const ui=await openPivotBrowser(view,origin);await observePivotWorker(view);
   await ui.paste('Region\tSales\nEast\t20\nWest\t30\nNorth\t10');await ui.goTo('A1:B4');await ui.create();
-  await ui.select('select[aria-label="Add to… Sales"]','values');
+  await ui.addField('Sales','values');
   const initial=await ui.document(),report=Object.values(initial.pivotTables)[0]!,measure=report.definition.measures[1]!,field=report.definition.rowFieldIds[0]!;
   const captionInput=`[data-testid="workbook-pivot-measure-${measure.id}"] input[type="text"]`,root=`[data-testid="workbook-pivot-calculation-${measure.id}"]`;
   await ui.valueSettings(measure.id);await ui.wait(`!!document.querySelector('${root}')`);
@@ -93,12 +93,12 @@ export async function exercisePivotDateGrouping(view:Bun.WebView,origin:string) 
   expect(await ui.read(snapshot=>[0,1,2].map(col=>plain(snapshot.cell(report.sheetId,{row:0,col})?.value))))
     .toEqual(['Years','Quarters','Months']);
   expect(Number(await view.evaluate('window.__pivotCalculationRequests'))).toBeGreaterThan(0);
-  await ui.history(before,after);await ui.reload();await ui.wait(`document.querySelector('${select}')?.value`,'yearsQuartersMonths');
+  await ui.history(before,after);await ui.reload();await ui.reveal(select);await ui.wait(`document.querySelector('${select}')?.value`,'yearsQuartersMonths');
 }
 export async function exercisePivotNumericGrouping(view:Bun.WebView,origin:string) {
   const ui=await openPivotBrowser(view,origin);await observePivotWorker(view);
   await ui.paste('Amount\tSales\n-5\t10\n0\t20\n9.5\t30\n10\t40\n19.99\t50\n20\t60\n30\t70\n35\t80');await ui.goTo('A1:B9');await ui.create();
-  await ui.select('select[aria-label="Add to… Amount"]','rows');
+  await ui.addField('Amount','rows');
   const before=await ui.document(),report=Object.values(before.pivotTables)[0]!,field=report.definition.rowFieldIds[0]!;
   const root=`[data-testid="workbook-pivot-numeric-grouping-${field}"]`;
   await ui.section(root);

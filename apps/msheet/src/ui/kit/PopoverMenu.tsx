@@ -23,6 +23,11 @@ export type PopoverMenuProps = Omit<MenuProps, "surface" | "onItemActivated" | "
   initialFocus?: "checked" | "first" | "last";
   /** Layout only (width) of the popover surface; `className` lays out the menu inside it. */
   popoverClassName?: string;
+  /**
+   * Where focus goes after an item is activated, in place of the anchor (called on the next frame). For an item whose
+   * action can remove or move the anchor, the caller waits for the action to settle and focuses what replaced it.
+   */
+  returnFocus?(): void;
 };
 
 /**
@@ -31,7 +36,7 @@ export type PopoverMenuProps = Omit<MenuProps, "surface" | "onItemActivated" | "
  * anchor on the next frame, as Escape does; an item whose click is prevented closes the menu itself (e.g. to open a
  * dialog instead).
  */
-export function PopoverMenu({open, anchorRef, onClose, side, align, matchAnchorWidth, maxHeight, initialFocus = "checked", popoverClassName, className, children, ...menu}: PopoverMenuProps) {
+export function PopoverMenu({open, anchorRef, onClose, side, align, matchAnchorWidth, maxHeight, initialFocus = "checked", popoverClassName, returnFocus, className, children, ...menu}: PopoverMenuProps) {
   const surface = useRef<HTMLDivElement>(null), focused = useRef(false);
   // On every render while open until an item took focus: items may become enabled after opening (availability that
   // resolves later), and the first one then gets focus. Afterwards the user's focus is left alone.
@@ -45,6 +50,6 @@ export function PopoverMenu({open, anchorRef, onClose, side, align, matchAnchorW
   });
   return <Popover open={open} anchorRef={anchorRef} onClose={onClose} side={side} align={align} matchAnchorWidth={matchAnchorWidth} maxHeight={maxHeight} className={popoverClassName}>
     <Menu ref={surface} {...menu} surface={false} className={cx("p-1", className)}
-      onItemActivated={() => {onClose(); requestAnimationFrame(() => anchorRef.current?.focus());}}>{children}</Menu>
+      onItemActivated={() => {onClose(); requestAnimationFrame(() => {if (returnFocus) returnFocus(); else anchorRef.current?.focus();});}}>{children}</Menu>
   </Popover>;
 }

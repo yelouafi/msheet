@@ -3,6 +3,9 @@ import type {WorkbookSession, WorkbookSessionSnapshot} from "./spreadsheet-ui-se
 import {createWorkbookSlicerInsertionViewModel} from "./spreadsheet-ui-renderer";
 import type {DisplayLanguageSetting} from "./display-language";
 import {getUiStrings} from "./ui-messages";
+import {Button} from "./kit/Button";
+import {InlineError} from "./kit/InlineError";
+import {PanelSection} from "./kit/PanelShell";
 export function WorkbookInsertSlicerControls({session, snapshot, pivotId, displayLanguage}: {
   session: WorkbookSession; snapshot: WorkbookSessionSnapshot; pivotId: string; displayLanguage?: DisplayLanguageSetting;
 }) {
@@ -20,15 +23,15 @@ export function WorkbookInsertSlicerControls({session, snapshot, pivotId, displa
     } catch (error) {if (epoch === lifetime.current) setFailure(error instanceof Error ? error.message : String(error));}
     finally {if (epoch === lifetime.current) {busy.current = false; setPending(false);}}
   };
-  return <details data-testid="workbook-insert-slicer" onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary className="cursor-pointer text-xs font-semibold">{t("slicer.insert")}</summary>
-    {model ? <div className="mt-2 flex flex-col gap-1">
-      {failure || model.readError ? <p role="alert" className="text-xs text-danger">{failure ?? model.readError}</p> : null}
-      {model.fields.map(field => <div key={field.id} className="flex flex-col gap-1"><button type="button" disabled={pending || !field.command}
-        data-testid={`workbook-insert-slicer-${field.id}`} className="rounded border border-border-strong px-2 py-1 text-left text-xs disabled:opacity-40"
-        onClick={() => {if (field.command) void insert(field.command);}}>{t("slicer.insertFor", {name: field.name})}</button>
-        {field.timelineCommand ? <button type="button" disabled={pending} data-testid={`workbook-insert-timeline-${field.id}`} className="rounded border border-border-strong px-2 py-1 text-left text-xs disabled:opacity-40" onClick={() => {if (field.timelineCommand) void insert(field.timelineCommand);}}>{t("timeline.insertFor", {name: field.name})}</button> : null}
+  return <PanelSection title={t("slicer.insert")} collapsible open={expanded} onOpenChange={setExpanded} testId="workbook-insert-slicer">
+    {model ? <>
+      {failure || model.readError ? <InlineError>{failure ?? model.readError}</InlineError> : null}
+      {model.fields.map(field => <div key={field.id} className="flex flex-col gap-1">
+        <Button size="sm" className="self-start" disabled={pending || !field.command} data-testid={`workbook-insert-slicer-${field.id}`}
+          onClick={() => {if (field.command) void insert(field.command);}}>{t("slicer.insertFor", {name: field.name})}</Button>
+        {field.timelineCommand ? <Button size="sm" className="self-start" disabled={pending} data-testid={`workbook-insert-timeline-${field.id}`}
+          onClick={() => {if (field.timelineCommand) void insert(field.timelineCommand);}}>{t("timeline.insertFor", {name: field.name})}</Button> : null}
       </div>)}
-    </div> : null}
-  </details>;
+    </> : null}
+  </PanelSection>;
 }

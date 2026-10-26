@@ -2,7 +2,7 @@ import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {expect} from "bun:test";
 import {loadWorkbookRuntime, type WorkbookSnapshot} from "@msheet/workbook-runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
-import {clickButtonOrMenuCommand, openPanelSection, openPivotValueSettings} from "./workbook-test-controls";
+import {addPivotField, clickButtonOrMenuCommand, openPanelSection, openPivotValueSettings, revealPivotItemEditor, runPivotItemMenuByName, togglePivotField} from "./workbook-test-controls";
 export async function openPivotBrowser(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin);
   const button = async (label: string, root = "body") => {
@@ -18,6 +18,8 @@ export async function openPivotBrowser(view: Bun.WebView, origin: string) {
       input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
   };
   const select = async (selector: string, value: string) => {
+    await revealPivotItemEditor(view, selector);
+    await revealPivotItemEditor(view, selector);
     await ui.wait(`!!document.querySelector(${JSON.stringify(selector)}) && !document.querySelector(${JSON.stringify(selector)}).matches(':disabled')`);
     await view.evaluate(`(() => {const select = document.querySelector(${JSON.stringify(selector)});
       const option = Array.from(select.options).find(option => option.value === ${JSON.stringify(value)});
@@ -25,17 +27,33 @@ export async function openPivotBrowser(view: Bun.WebView, origin: string) {
       select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
     await ui.saved();
   };
-  const create = async (automatic = true, anchor?: string) => {
+  /**
+   * Creates an Empty report, then (`all`) checks every field in the field list in source order, which places numbers in
+   * Values as Sum and other fields in Rows: one history step per field after the creation step.
+   */
+  const create = async (all = true, anchor?: string) => {
     await button("Create PivotTable"); await ui.wait(`document.querySelector('[role="dialog"] h2')?.textContent === 'Create PivotTable'`);
-    expect(await view.evaluate(`document.querySelector('[role="dialog"] input[type="checkbox"]').checked`)).toBe(false);
+    expect(await view.evaluate(`document.querySelector('[role="dialog"] input[type="radio"][value="recommended"]').checked`)).toBe(true);
     if (anchor) {
       await select('[role="dialog"] select', 'existingSheet');
-      await input('[role="dialog"] input:not([type="checkbox"])', anchor);
+      await input('[data-testid="workbook-pivot-insert-anchor"]', anchor);
     }
-    if (automatic) await view.click('[role="dialog"] input[type="checkbox"]');
+    await view.click('[role="dialog"] input[type="radio"][value="empty"]');
     await view.click('[role="dialog"] button[type="submit"]');
     await ui.wait(`!!document.querySelector('[data-testid="workbook-pivot-panel"]') && !document.querySelector('[role="dialog"]')`);
     await ui.saved();
+    if (all) await checkAll();
+  };
+  /** Checks every unchecked field of the open field list, in source order. */
+  const checkAll = async () => {
+    const boxes = '[data-testid^="workbook-pivot-field-"] input[type="checkbox"]';
+    const count = Number(await view.evaluate(`document.querySelectorAll('${boxes}').length`));
+    for (let index = 0; index < count; index++) {
+      await ui.wait(`!!document.querySelectorAll('${boxes}')[${index}] && !document.querySelectorAll('${boxes}')[${index}].disabled`);
+      await view.evaluate(`document.querySelectorAll('${boxes}')[${index}].click()`);
+      await ui.wait(`document.querySelectorAll('${boxes}')[${index}]?.checked === true`);
+      await ui.saved();
+    }
   };
   const read = async <T>(project: (snapshot: WorkbookSnapshot) => T) => {
     const document = await ui.document(), loaded = loadWorkbookRuntime(document, {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, error => {throw error;});
@@ -53,7 +71,14 @@ export async function openPivotBrowser(view: Bun.WebView, origin: string) {
     // The native document does not own the active worksheet. Reopen the report.
     await button(tab, '[role="tablist"]');
   };
-  const move = async (name: string, area: string) => select(`select[aria-label="Move to… ${name}"]`, area);
+  /** Moves an area item (by its name) to another area through its options menu. */
+  const move = async (name: string, area: string) => {
+    await runPivotItemMenuByName(view, name, `Move to ${area[0]!.toUpperCase()}${area.slice(1)}`); await ui.saved();
+  };
+  /** Places a field at the end of an area (a drag from the field list), or checks it into its default area. */
+  const addField = (name: string, area: "filters" | "columns" | "rows" | "values") => addPivotField(view, name, area);
+  const toggleField = (name: string) => togglePivotField(view, name);
+  const reveal = (selector: string) => revealPivotItemEditor(view, selector);
   /** Types into a live panel field and commits it with Enter. */
   const commit = async (selector: string, value: string) => {
     await input(selector, value);
@@ -70,7 +95,7 @@ export async function openPivotBrowser(view: Bun.WebView, origin: string) {
     await view.evaluate(`Array.from(document.querySelectorAll('[role="menu"] [role="menuitem"]')).find(item => item.textContent.includes('Custom format')).click()`);
     await commit(`[data-testid="workbook-pivot-measure-custom-format-${measureId}"]`, code);
   };
-  return {...ui, button, input, select, create, read, history, reload, move, commit, section, valueSettings, customFormat};
+  return {...ui, button, input, select, create, checkAll, addField, toggleField, reveal, read, history, reload, move, commit, section, valueSettings, customFormat};
 }
 export const plainPivotValue = (value: unknown) => value && typeof value === "object" && "value" in value ? Number(value.value) : value ?? null;
 

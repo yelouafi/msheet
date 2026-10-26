@@ -107,10 +107,13 @@ export async function exercisePivotEmptyItems(view: Bun.WebView, origin: string)
   await ui.paste("Region\tChannel\tSales\nEast\tOnline\t10\nWest\tRetail\t20\nNorth\tOnline\t30");
   await ui.goTo("A1:C4"); await ui.create(); await ui.move("Channel", "filters");
   const initial = await ui.document(), report = Object.values(initial.pivotTables)[0]!, region = report.definition.rowFieldIds[0]!, filter = report.definition.filters[0]!;
-  const filterRoot = `[data-testid="workbook-pivot-filter-${filter.id}"]`;
-  await ui.section(filterRoot);
+  // The report filter is edited in its grid menu, opened from the field list link.
+  await ui.button("Filter Channel in the grid", '[data-testid="workbook-pivot-area-filters"]');
+  const filterRoot = '[data-testid="pivot-table-filter-menu"]';
   await ui.wait(`!!document.querySelector('${filterRoot} input[aria-label="Retail"]')`);
-  await view.click(`${filterRoot} input[aria-label="Retail"]`); await ui.saved();
+  await view.click(`${filterRoot} input[aria-label="Retail"]`); await view.click('[data-testid="pivot-table-filter-apply"]');
+  await ui.wait(`!document.querySelector('${filterRoot}') && document.querySelector('[data-testid="pivot-table-filter-anchor-${filter.id}"]')?.dataset.filterActive === 'true'`);
+  await ui.saved();
   const before = await ui.document();
   expect(before.results.pivots[report.id]!.result.rowTree.map(node => node.displayValue)).toEqual(["East", "North"]);
   const axis = `[data-testid="workbook-pivot-axis-presentation-${region}"]`;
@@ -214,8 +217,10 @@ export async function exercisePivotFieldDragging(view: Bun.WebView, origin: stri
   const original = await ui.document(), report = Object.values(original.pivotTables)[0]!, region = report.definition.rowFieldIds[0];
   const drag = (sourceId: string, area: string, cancel = false) => dragPivotField(view, ui, sourceId, area, cancel);
   expect(await view.evaluate(`(() => {const rect = document.querySelector('[data-testid="pivot-drag-item-${region}"]').getBoundingClientRect(); return rect.width >= 24 && rect.height >= 24})()`)).toBe(true);
+  // A short window makes the panel scroll: start at its top and drag to its bottom edge.
+  await view.resize(1440, 640); await Bun.sleep(100);
   const scrollStart = await view.evaluate(`(() => {
-    const source = document.querySelector('[data-testid="pivot-drag-item-${region}"]'); source.scrollIntoView({block: 'center'});
+    const source = document.querySelector('[data-testid="pivot-drag-item-${region}"]'); source.scrollIntoView({block: 'nearest'}); document.querySelector('[data-testid="workbook-pivot-panel"] fieldset').scrollTop = 0;
     const sourceRect = source.getBoundingClientRect(), scroller = document.querySelector('[data-testid="workbook-pivot-panel"] fieldset'), rect = scroller.getBoundingClientRect();
     source.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerId: 84, isPrimary: true, button: 0, buttons: 1, clientX: sourceRect.left + 8, clientY: sourceRect.top + 8}));
     window.dispatchEvent(new PointerEvent('pointermove', {bubbles: true, cancelable: true, pointerId: 84, isPrimary: true, button: 0, buttons: 1, clientX: rect.left + 16, clientY: rect.bottom - 8}));

@@ -13,8 +13,9 @@ export async function exerciseEmptyPivot(view: Bun.WebView, origin: string) {
   await ui.history(before, after); await ui.reload();
 }
 export async function exercisePivotSheetGrowth(view: Bun.WebView, origin: string) {
-  const ui = await openPivotBrowser(view, origin); await ui.paste(simple);
-  await ui.button("Add sheet"); await ui.button("Sheet1", '[role="tablist"]'); await ui.goTo("A1:C3");
+  // Four rows, so the Recommended layout (the dialog default) has a row field and a value column.
+  const ui = await openPivotBrowser(view, origin); await ui.paste("Region\tUnits\tSales\nEast\t2\t20\nWest\t3\t30\nEast\t4\t40\nWest\t5\t50");
+  await ui.button("Add sheet"); await ui.button("Sheet1", '[role="tablist"]'); await ui.goTo("A1:C5");
   const before = await ui.document();
   await ui.button("Create PivotTable");
   await ui.wait(`!!document.querySelector('[role="dialog"]')`);
@@ -24,7 +25,6 @@ export async function exercisePivotSheetGrowth(view: Bun.WebView, origin: string
   await ui.wait(`document.querySelector('[role="dialog"] [role="alert"]')?.textContent`, 'Choose a worksheet and enter a valid cell, like E1.');
   expect(await ui.document()).toEqual(before);
   await ui.input('[data-testid="workbook-pivot-insert-anchor"]', 'Z100');
-  await view.click('[role="dialog"] input[type="checkbox"]');
   await ui.button('Create', '[role="dialog"]');
   await ui.wait(`!!document.querySelector('[data-testid="workbook-pivot-panel"]') && !document.querySelector('[role="dialog"]')`);
   await ui.saved();
@@ -220,9 +220,9 @@ function resultFinder(doc:Awaited<ReturnType<PivotBrowser['document']>>) {
 export async function exercisePivotIndependentMeasures(view:Bun.WebView,origin:string) {
   const ui=await openPivotBrowser(view,origin);await ui.paste(simple);await ui.goTo('A1:C3');await ui.create();
   const before=await ui.document(),original=Object.values(before.pivotTables)[0]!;
-  expect(await view.evaluate(`Array.from(document.querySelector('select[aria-label="Add to… Sales"]').options).map(option=>option.textContent.trim())`))
-    .toEqual(['Add to…','Filters','Columns','Rows','Values (add another)']);
-  await ui.select('select[aria-label="Add to… Sales"]','values');
+  // A checked field goes to Values again by a drag from the field list.
+  expect(await view.evaluate(`Array.from(document.querySelectorAll('[data-testid^="workbook-pivot-field-"] label')).find(label=>label.textContent==='Sales').querySelector('input').checked`)).toBe(true);
+  await ui.addField('Sales','values');
   const added=await ui.document(),report=added.pivotTables[original.id]!;
   expect(report.definition.measures).toHaveLength(3);expect(report.definition.measures.slice(0,2)).toEqual(original.definition.measures);
   expect(report.definition.measures[2]!.sourceFieldId).toBe(report.definition.measures[1]!.sourceFieldId);
@@ -239,7 +239,7 @@ export async function exercisePivotIndependentMeasures(view:Bun.WebView,origin:s
 }
 export async function exercisePivotRowColumnPercentages(view:Bun.WebView,origin:string) {
   const ui=await openPivotBrowser(view,origin);await ui.paste('Region\tProduct\tSales\nEast\tA\t20\nEast\tB\t30\nWest\tA\t50');await ui.goTo('A1:C4');await ui.create();
-  await ui.move('Product','columns');await ui.select('select[aria-label="Add to… Sales"]','values');await ui.select('select[aria-label="Add to… Sales"]','values');
+  await ui.move('Product','columns');await ui.addField('Sales','values');await ui.addField('Sales','values');
   const before=await ui.document(),report=Object.values(before.pivotTables)[0]!;
   expect(report.definition.rowFieldIds).toHaveLength(1);expect(report.definition.columnFieldIds).toHaveLength(1);expect(report.definition.measures).toHaveLength(3);
   await measureCalculation(view,ui,1,'% of Row Total','percentOfRowTotal');
@@ -254,7 +254,7 @@ export async function exercisePivotRowColumnPercentages(view:Bun.WebView,origin:
 export async function exercisePivotParentPercentages(view:Bun.WebView,origin:string) {
   const ui=await openPivotBrowser(view,origin);await ui.paste('Region\tCity\tYear\tQuarter\tSales\nEast\tBoston\tFY25\tQ1\t10\nEast\tBoston\tFY25\tQ2\t30\nEast\tBoston\tFY26\tQ1\t10\nEast\tCambridge\tFY25\tQ1\t10\nWest\tMiami\tFY25\tQ1\t40');
   await ui.goTo('A1:E6');await ui.create();await ui.move('Year','columns');await ui.move('Quarter','columns');
-  await ui.select('select[aria-label="Add to… Sales"]','values');await ui.select('select[aria-label="Add to… Sales"]','values');
+  await ui.addField('Sales','values');await ui.addField('Sales','values');
   const before=await ui.document(),report=Object.values(before.pivotTables)[0]!;
   expect(report.definition.rowFieldIds).toHaveLength(2);expect(report.definition.columnFieldIds).toHaveLength(2);expect(report.definition.measures).toHaveLength(3);
   await measureCalculation(view,ui,1,'% of Parent Row Total','percentOfParentRowTotal');

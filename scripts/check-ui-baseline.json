@@ -21,9 +21,6 @@
   "apps/msheet/src/ui/WorkbookFileWarnings.tsx": {
     "details-menu": 1
   },
-  "apps/msheet/src/ui/WorkbookInsertSlicerControls.tsx": {
-    "details-menu": 1
-  },
   "apps/msheet/src/ui/chart-editor-fields.tsx": {
     "details-menu": 1
   },

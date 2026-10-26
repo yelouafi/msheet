@@ -44,12 +44,12 @@ function Settings({model, owner, onCommand, displayLanguage}: {model: Model; own
     {dirty ? <Button size="sm" className="self-start" onClick={reset}>{t("pivotTable.cancel")}</Button> : null}
   </>;
 }
-export function WorkbookPivotManualGroupingControls({session, pivotId, fieldId, label, owner, onCommand, displayLanguage}: {
-  session: WorkbookSession; pivotId: string; fieldId: string; label: string; owner: object;
+export function WorkbookPivotManualGroupingControls({session, pivotId, fieldId, open, onOpenChange, owner, onCommand, displayLanguage}: {
+  session: WorkbookSession; pivotId: string; fieldId: string; open?: boolean; onOpenChange?(open: boolean): void; owner: object;
   onCommand: (command: WorkbookPivotEditorCommand | null) => Promise<boolean>; displayLanguage?: DisplayLanguageSetting;
 }) {
   const {t} = getUiStrings(displayLanguage);
-  return <PanelSection title={t("pivotTable.manualGroupingFor", {label})} collapsible className="w-full" testId={`workbook-pivot-manual-grouping-${fieldId}`}>
+  return <PanelSection title={t("pivotTable.manualGroups")} collapsible open={open} onOpenChange={onOpenChange} className="w-full" testId={`workbook-pivot-manual-grouping-${fieldId}`}>
     <Content session={session} pivotId={pivotId} fieldId={fieldId} owner={owner} onCommand={onCommand} displayLanguage={displayLanguage} />
   </PanelSection>;
 }

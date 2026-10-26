@@ -1,5 +1,7 @@
 import {expect} from "bun:test";
 import {dragPivotField, openPivotBrowser, plainPivotValue as plain} from "./workbook-pivot-browser";
+import {runPivotItemMenu} from "./workbook-test-controls";
+import {runPivotItemMenu} from "./workbook-test-controls";
 import {clickWorkbookCell} from "./workbook-context-menu-behavior";
 
 export async function exercisePivotFormulaReference(view: Bun.WebView, origin: string) {
@@ -20,7 +22,8 @@ export async function exercisePivotFormulaReference(view: Bun.WebView, origin: s
 
 async function insertFilterObject(view: Bun.WebView, ui: Awaited<ReturnType<typeof openPivotBrowser>>, fieldId: string, timeline = false) {
   const details = '[data-testid="workbook-insert-slicer"]';
-  await view.evaluate(`document.querySelector('${details} summary').scrollIntoView({block:'center'})`); await view.click(`${details} summary`);
+  await ui.section(details);
+  await view.evaluate(`document.querySelector('${details}').scrollIntoView({block:'center'})`);
   const button = `[data-testid="workbook-insert-${timeline ? 'timeline' : 'slicer'}-${fieldId}"]`;
   await ui.wait(`!!document.querySelector('${button}')`); await view.click(button); await ui.saved();
   const document = await ui.document(), object = Object.values(document.sheetObjects).find(object => object.kind === 'slicer')!;
@@ -88,7 +91,7 @@ export async function exerciseSynchronizedPivotChart(view: Bun.WebView, origin: 
   const ui = await openPivotBrowser(view,origin);
   await ui.paste("Region\tProduct\tSales\nEast\tApples\t10\nEast\tPears\t20\nWest\tApples\t5"); await ui.goTo('A1:C4'); await ui.create();
   const report = Object.values((await ui.document()).pivotTables)[0]!, product = report.definition.rowFieldIds[1];
-  await ui.button('Remove Product',`[data-testid="workbook-pivot-item-${product}"]`); await ui.saved();
+  await runPivotItemMenu(view, product!, 'Remove'); await ui.saved();
   await ui.button('Insert PivotChart','[data-testid="workbook-pivot-panel"]'); await ui.saved();
   const created = await ui.document(), object = Object.values(created.sheetObjects).find(object=>object.kind==='chart')!;
   expect(object.chart?.pivotChart).toBe(true);
@@ -101,7 +104,7 @@ export async function exerciseSynchronizedPivotChart(view: Bun.WebView, origin: 
     pointerEvents:getComputedStyle(object).pointerEvents,visible:rect.right>grid.left && rect.left<grid.right,
     editor:document.querySelector('[data-testid="workbook-chart-editor-panel"]').textContent.includes('PivotChart')};})()`)).toEqual({bars:2,fields:2,pointerEvents:'auto',visible:true,editor:true});
   await view.click(`${fields} [data-field-area="axis"]`); await ui.wait(`!!document.querySelector('[data-testid="workbook-pivot-panel"]') && !document.querySelector('[data-testid="workbook-chart-editor-panel"]')`);
-  await ui.select(`[data-testid="workbook-pivot-field-${product}"] select`,'columns');
+  await ui.addField('Product','columns');
   const reshaped=await ui.document();
   expect(await data()).toEqual({categories:['East','West'],series:[{name:'Apples',values:[10,5]},{name:'Pears',values:[20,null]}]});
   expect(await view.evaluate(`document.querySelector('${fields} [data-field-area="legend"]').textContent.includes('Product')`)).toBe(true);
@@ -182,8 +185,8 @@ export async function exercisePivotAcceptance(view: Bun.WebView, origin: string)
   expect(await ui.read(snapshot=>{const cell=snapshot.cell(sourceSheetId,{row:1,col:0});return {input:cell?.input,source:cell?.source?.kind};})).toEqual({input:'=F2',source:'formula'});
   expect((await result()).layout.cells.find(cell=>cell.fieldId===date && cell.role==='rowMember')).toMatchObject({source:{kind:'temporal',temporalKind:'date'},displayFormat:'yyyy-mm-dd'});
   expect(report.definition.measures.map(measure=>measure.caption)).toEqual(['Sum of Units','Sum of Sales']);
-  await ui.button('Remove Sum of Units',`[data-testid="workbook-pivot-item-${units.id}"]`);
-  await ui.select(`[data-testid="workbook-pivot-field-${units.sourceFieldId}"] select`,'values');
+  await runPivotItemMenu(view, units.id, 'Remove'); await ui.saved();
+  await ui.toggleField('Units');
   const afterAdd = (await ui.document()).pivotTables[report.id].definition;
   expect(afterAdd.measures.map(measure=>measure.caption)).toEqual(['Sum of Sales','Sum of Units']);
   const measureRoot = `[data-testid="workbook-pivot-measure-${sales.id}"]`;

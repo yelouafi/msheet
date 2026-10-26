@@ -34,12 +34,11 @@ function Settings({session, pivotId, fieldId, onCommand, displayLanguage}: {
   </>;
 }
 
-export function WorkbookPivotAxisPresentationControls({session, pivotId, fieldId, label, onCommand, displayLanguage}: {
-  session: WorkbookSession; pivotId: string; fieldId: string; label: string;
+export function WorkbookPivotAxisPresentationControls({session, pivotId, fieldId, title, open, onOpenChange, onCommand, displayLanguage}: {
+  session: WorkbookSession; pivotId: string; fieldId: string; title: string; open?: boolean; onOpenChange?(open: boolean): void;
   onCommand: (command: WorkbookPivotEditorCommand | null) => Promise<boolean>; displayLanguage?: DisplayLanguageSetting;
 }) {
-  const {t} = getUiStrings(displayLanguage);
-  return <PanelSection title={t("pivotTable.axisSettingsFor", {label})} collapsible className="w-full" testId={`workbook-pivot-axis-presentation-${fieldId}`}>
+  return <PanelSection title={title} collapsible open={open} onOpenChange={onOpenChange} className="w-full" testId={`workbook-pivot-axis-presentation-${fieldId}`}>
     <Settings session={session} pivotId={pivotId} fieldId={fieldId} onCommand={onCommand} displayLanguage={displayLanguage} />
   </PanelSection>;
 }

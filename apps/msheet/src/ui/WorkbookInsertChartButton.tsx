@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from "react";
 import type {WorkbookSession, WorkbookSessionSnapshot} from "./spreadsheet-ui-session";
 import {createWorkbookChartInsertionViewModel} from "./spreadsheet-ui-renderer";
 import type {DisplayLanguageSetting} from "./display-language";
+import {Button} from "./kit/Button";
 import {getUiStrings} from "./ui-messages";
 
 type Outcome = (outcome: Awaited<ReturnType<WorkbookSession["execute"]>>) => void;
@@ -28,6 +29,5 @@ export function WorkbookInsertChartButton({session, snapshot, pivotId, displayLa
   onOutcome: Outcome; onError: (error: unknown) => void;
 }) {
   const chart = useWorkbookChartInsertion({session, snapshot, pivotId, onOutcome, onError}), {t} = getUiStrings(displayLanguage);
-  return <button type="button" disabled={!chart.enabled} title={chart.readError ?? undefined}
-    className="rounded px-3 py-1 text-sm hover:bg-surface-hover disabled:opacity-40" onClick={chart.run}>{t(pivotId ? "pivotChart.insert" : "toolbar.insertChart")}</button>;
+  return <Button size="sm" className="self-start" disabled={!chart.enabled} title={chart.readError ?? undefined} onClick={chart.run}>{t(pivotId ? "pivotChart.insert" : "toolbar.insertChart")}</Button>;
 }

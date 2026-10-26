@@ -226,7 +226,7 @@ export {getWorkbookStatusBarReadModel} from "@msheet/session/runtime";
 export {getWorkbookFormulaSuggestionsReadModel} from "@msheet/session/runtime";
 
 export {getWorkbookPivotNumericGroupingReadModel} from "@msheet/session/runtime";
-export {getWorkbookPivotFieldHeaderReadModels, getWorkbookPivotFieldMenuReadModel} from "@msheet/session/runtime";
+export {getWorkbookPivotFieldHeaderReadModels, getWorkbookPivotFieldMenuReadModel, getWorkbookPivotFieldMenuLocation} from "@msheet/session/runtime";
 
 export {getWorkbookPivotFieldDragReadModel, type WorkbookPivotFieldDragSource} from "@msheet/session/runtime";
 

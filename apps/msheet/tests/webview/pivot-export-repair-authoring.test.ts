@@ -4,6 +4,8 @@ import {resolve} from "node:path";
 import {readXlsx} from "@msheet/xlsx";
 import {startCompiledWorkbookServer} from "./compiled-workbook-server";
 import {pivotExportBrowser, pivotState, repairOutput} from "./pivot-export-repair-browser";
+import {addPivotField} from "./workbook-test-controls";
+import {addPivotField} from "./workbook-test-controls";
 
 for (const kind of ["minimal", "numeric-rows", "date-rows"] as const) test(`production Pivot export repair: ${kind}`, async () => {
   await mkdir(repairOutput, {recursive: true});
@@ -19,14 +21,15 @@ for (const kind of ["minimal", "numeric-rows", "date-rows"] as const) test(`prod
     await ui.command("insert-pivot-table", "PivotTable");
     await ui.wait(`document.querySelector('[role="dialog"] h2')?.textContent === 'Create PivotTable'`);
     // Empty initial placement, then choose exactly the required fields.
-    expect(await view.evaluate(`document.querySelector('[role="dialog"] input[type="checkbox"]').checked`)).toBe(false);
+    expect(await view.evaluate(`document.querySelector('[role="dialog"] input[type="radio"][value="recommended"]').checked`)).toBe(true);
+    await view.click('[role="dialog"] input[type="radio"][value="empty"]');
     await view.click('[role="dialog"] button[type="submit"]');
     await ui.wait(`!!document.querySelector('[data-testid="workbook-pivot-panel"]') && !document.querySelector('[role="dialog"]')`);
     await ui.saved();
-    await ui.select('select[aria-label="Add to… Amount"]', "Values");
+    await addPivotField(view, "Amount", "values");
     await ui.wait(`document.querySelectorAll('[data-testid="workbook-pivot-area-values"] [data-pivot-drop-item]').length`, 1);
     if (kind !== "minimal") {
-      await ui.select(`select[aria-label="Add to… ${kind === "date-rows" ? "When" : "Group"}"]`, "Rows");
+      await addPivotField(view, kind === "date-rows" ? "When" : "Group", "rows");
       await ui.wait(`document.querySelectorAll('[data-testid="workbook-pivot-area-rows"] [data-pivot-drop-item]').length`, 1);
     }
     const authored = await ui.document(), initial = pivotState(authored), total = kind === "minimal" ? 10 : 60;

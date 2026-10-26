@@ -14,8 +14,9 @@ export async function exercisePivotComprehensive(view: Bun.WebView, origin: stri
   expect(await view.evaluate(`document.activeElement === document.querySelector('[data-testid="workbook-pivot-insert-source"]')`)).toBe(true);
   await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', shiftKey: true, bubbles: true, cancelable: true}))`);
   expect(await view.evaluate(`document.activeElement === document.querySelector('[role="dialog"] button[type="submit"]')`)).toBe(true);
-  await view.click('[role="dialog"] input[type="checkbox"]'); await view.click('[role="dialog"] button[type="submit"]');
+  await view.click('[role="dialog"] input[type="radio"][value="empty"]'); await view.click('[role="dialog"] button[type="submit"]');
   await ui.wait(`!!document.querySelector('[data-testid="workbook-pivot-panel"]') && !document.querySelector('[role="dialog"]')`); await ui.saved();
+  await ui.checkAll();
   const initial = await ui.document(), report = Object.values(initial.pivotTables)[0]!, sourceSheetId = initial.sheetOrder[0];
   const region = report.definition.rowFieldIds[0], units = report.definition.measures[0], sales = report.definition.measures[1];
   const panel = '[data-testid="workbook-pivot-panel"]', header = '[data-testid="pivot-table-field-header-anchor-0-0"]';

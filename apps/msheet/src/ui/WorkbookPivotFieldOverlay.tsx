@@ -9,6 +9,7 @@ import {Button} from "./kit/Button";
 import {Select, TextInput} from "./kit/inputs";
 import {ModalDialog, type ModalDialogHandle} from "./kit/ModalDialog";
 import {Popover} from "./kit/Popover";
+import {takePivotFieldMenuRequest, usePivotFieldMenuRequest} from "./pivot-field-menu-request";
 type MenuModel = NonNullable<ReturnType<typeof getWorkbookPivotFieldMenuReadModel>>;
 type Open = {id: string; fieldId: string; owner: WorkbookSession; workbook: WorkbookSessionSnapshot["workbook"]; model: MenuModel; trigger: HTMLButtonElement; pending: {current: boolean}};
 type Edit = Extract<WorkbookPivotAxisFilterEdit, {kind: "label" | "value" | "rank"}>;
@@ -30,6 +31,14 @@ export function WorkbookPivotFieldOverlay({models, snapshot, session, displayLan
         currentOpen.current = next; setOpen(next);}
     } catch (error) {onError(error);}
   };
+  // The field list's "filter in the grid" link: open the requested field's menu once its button is drawn.
+  const request = usePivotFieldMenuRequest(session);
+  useEffect(() => {
+    const fieldId = request?.menuFieldId, anchor = fieldId && models.find(model => model.readModel.pivotId === request.pivotId && model.readModel.enabled
+      && model.readModel.fields.some(field => field.id === fieldId));
+    const button = anchor && document.getElementById(`${prefix}-${anchor.readModel.pivotId}-${anchor.readModel.row}-${anchor.readModel.col}`);
+    if (anchor && button instanceof HTMLButtonElement) {takePivotFieldMenuRequest(request!); show(anchor, button, fieldId);}
+  });
   return <>{models.map(anchor => {
     const model = anchor.readModel;
     return <div key={anchor.id} style={{position: "absolute", ...anchor.paneRect, overflow: "hidden", pointerEvents: "none", zIndex: 3}}>

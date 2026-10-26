@@ -8,6 +8,7 @@ import type {DisplayLanguageSetting} from "./display-language";
 import {Button} from "./kit/Button";
 import {TextInput} from "./kit/inputs";
 import {Popover} from "./kit/Popover";
+import {takePivotFieldMenuRequest, usePivotFieldMenuRequest} from "./pivot-field-menu-request";
 type MenuModel = NonNullable<ReturnType<typeof getWorkbookPivotReportFilterMenu>>;
 type Open = {id: string; owner: WorkbookSession; workbook: WorkbookSessionSnapshot["workbook"]; selection: Pick<WorkbookSessionSnapshot, "activeSheetId" | "selection">; model: MenuModel; trigger: HTMLButtonElement; pending: boolean};
 
@@ -26,6 +27,20 @@ export function WorkbookPivotReportFilterOverlay({models, snapshot, session, dis
     current.current = null; setOpen(null);
     if (restore && open?.owner === session && open.trigger.isConnected) open.trigger.focus({preventScroll: true});
   };
+  const show = (anchor: WorkbookPivotReportFilterOverlayViewModel, trigger: HTMLButtonElement) => {
+    try {
+      const snapshot = session.snapshot(), menu = getWorkbookPivotReportFilterMenu(snapshot, anchor.readModel.pivotId, anchor.readModel.filterId);
+      if (menu) {const next = {id: anchor.id, owner: session, workbook: snapshot.workbook, selection: {activeSheetId: snapshot.activeSheetId, selection: snapshot.selection}, model: menu, trigger, pending: false};
+        current.current = next; setOpen(next);}
+    } catch (error) {onError(error);}
+  };
+  // The field list's "filter in the grid" link: open the requested report filter's menu once its button is drawn.
+  const request = usePivotFieldMenuRequest(session);
+  useEffect(() => {
+    const anchor = request?.filterId && models.find(model => model.readModel.pivotId === request.pivotId && model.readModel.filterId === request.filterId && model.readModel.enabled);
+    const button = anchor && document.getElementById(`${prefix}-${anchor.readModel.pivotId}-${anchor.readModel.filterId}`);
+    if (anchor && button instanceof HTMLButtonElement) {takePivotFieldMenuRequest(request!); show(anchor, button);}
+  });
   return <>{models.map(anchor => {
     const model = anchor.readModel;
     return <div key={anchor.id} style={{position: "absolute", ...anchor.paneRect, overflow: "hidden", pointerEvents: "none", zIndex: 3}}>
@@ -34,14 +49,7 @@ export function WorkbookPivotReportFilterOverlay({models, snapshot, session, dis
         aria-label={t("pivotTable.filterField", {label: model.label})} title={t("pivotTable.filterField", {label: model.label})} aria-haspopup="dialog" aria-expanded={open?.id === anchor.id && !!active}
         className="absolute flex items-center justify-center border border-fg-muted bg-surface text-accent hover:bg-accent-subtle disabled:opacity-40"
         style={{...anchor.buttonRect, pointerEvents: "auto"}} onPointerDown={event => event.stopPropagation()}
-        onClick={event => {
-          event.stopPropagation(); if (open?.id === anchor.id) {close(false); return;}
-          try {
-            const snapshot = session.snapshot(), menu = getWorkbookPivotReportFilterMenu(snapshot, model.pivotId, model.filterId);
-            if (menu) {const next = {id: anchor.id, owner: session, workbook: snapshot.workbook, selection: {activeSheetId: snapshot.activeSheetId, selection: snapshot.selection}, model: menu, trigger: event.currentTarget, pending: false};
-              current.current = next; setOpen(next);}
-          } catch (error) {onError(error);}
-        }}>{model.filtered ? <FilterIcon /> : <ChevronDownIcon />}</button>
+        onClick={event => {event.stopPropagation(); if (open?.id === anchor.id) close(false); else show(anchor, event.currentTarget);}}>{model.filtered ? <FilterIcon /> : <ChevronDownIcon />}</button>
     </div>;
   })}
     {open && active ? <ReportFilterMenu key={open.id} open={open} displayLanguage={displayLanguage} close={close}

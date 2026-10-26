@@ -3,7 +3,7 @@ import {resolve} from 'node:path';
 import {mkdir,rm} from 'node:fs/promises';
 import {nativeWorkbookBrowser} from './native-browser';
 import {startCompiledWorkbookServer} from './compiled-workbook-server';
-import {clickWorkbookButton, runMenuCommand} from './workbook-test-controls';
+import {clickWorkbookButton, runMenuCommand, togglePivotField} from './workbook-test-controls';
 
 // Opt-in assessment, not a capacity or release gate. Only normal production assets.
 const root = resolve(import.meta.dir, '../../../..');
@@ -274,7 +274,7 @@ scenario('09-analysis','analysis-padded.xlsx','Sales',async({act,ui,view,button,
   const filtered=await document();
   await act('Undo combined second filter',()=>history());await act('Redo combined second filter',()=>history(true));expect(await document()).toEqual(filtered);
   await act('Clear filters before PivotTable source selection',()=>command('clear-filter','Clear filter'));
-  await act('Create regional revenue PivotTable from 120 sales rows',async()=>{await ui.goTo('A1:H121');await button('Create PivotTable');await view.click('[role="dialog"] button[type="submit"]');await ui.wait(`!!document.querySelector('[data-testid="workbook-pivot-panel"]')`);await select('select[aria-label="Add to… Region"]','rows');await ui.saved();await select('select[aria-label="Add to… Revenue"]','values');await ui.saved();});
+  await act('Create regional revenue PivotTable from 120 sales rows',async()=>{await ui.goTo('A1:H121');await button('Create PivotTable');await view.click('[role="dialog"] input[type="radio"][value="empty"]');await view.click('[role="dialog"] button[type="submit"]');await ui.wait(`!!document.querySelector('[data-testid="workbook-pivot-panel"]')`);await togglePivotField(view,'Region');await togglePivotField(view,'Revenue');});
   const pivot=await document(),report=Object.values(pivot.pivotTables)[0] as any,pivotName=pivot.sheets[report.sheetId].name;
   expect(report).toBeDefined();
   const pivotTotal=async(expected:number)=>{const d=await document(),r=d.results.pivots[report.id].result;expect(r.cells.find((c:any)=>c.role==='grandTotal').value.value).toBeCloseTo(expected,7);};

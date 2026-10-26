@@ -372,6 +372,22 @@ describe("PopoverMenu", () => {
     expect(focused()).toBe("Clip");
   });
 
+  it("calls returnFocus instead of focusing the anchor after an item is activated", async () => {
+    function Moving() {
+      const anchor = useRef<HTMLButtonElement>(null), target = useRef<HTMLButtonElement>(null), [open, setOpen] = useState(false);
+      return <><button ref={anchor} type="button" onClick={() => setOpen(true)}>Options</button><button ref={target} type="button">Moved</button>
+        <PopoverMenu open={open} anchorRef={anchor} onClose={() => setOpen(false)} label="Options" returnFocus={() => target.current?.focus()}>
+          <MenuItem>Move</MenuItem>
+        </PopoverMenu></>;
+    }
+    const view = render(<Moving />), anchor = view.getByRole("button", {name: "Options"});
+    act(() => anchor.focus()); fireEvent.click(anchor);
+    fireEvent.keyDown(document.activeElement!, {key: "Enter"});
+    expect(view.queryByRole("menu")).toBeNull();
+    await nextFrame();
+    expect(document.activeElement).toBe(view.getByRole("button", {name: "Moved"}));
+  });
+
   it("focuses the first or last item instead of the checked one when initialFocus asks", () => {
     for (const [initialFocus, expected] of [["first", "Overflow"], ["last", "Custom"], ["checked", "Wrap"]] as const) {
       const view = render(<Picker onPick={() => {}} initialFocus={initialFocus} />);

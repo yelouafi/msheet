@@ -476,7 +476,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         onCollapse={collapseInspector} />
       : panel.kind === "pivotTable" && panel.targetId ? <WorkbookPivotTablePanel session={session} pivotId={panel.targetId} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "pivotTable"}); focusGrid();}} onTargetLost={() => panelTargetLost("pivotTable")}
-        onCollapse={collapseInspector} />
+        onCollapse={collapseInspector} onNotice={text => setPanelNotice({text, id: ++noticeIds.current})} />
       : panel.kind === "chart" && panel.targetId ? <WorkbookChartEditorPanel session={session} objectId={panel.targetId} displayLanguage={displayLanguage}
         onClose={() => dispatchSurface({type: "closePanel", kind: "chart"})} onTargetLost={() => panelTargetLost("chart")}
         onCollapse={collapseInspector} returnFocusToGrid={focusGrid} />

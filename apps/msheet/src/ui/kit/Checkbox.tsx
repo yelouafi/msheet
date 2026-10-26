@@ -7,6 +7,6 @@ export type CheckboxProps = Omit<ComponentProps<"input">, "type"> & {label: Reac
 export function Checkbox({label, className, disabled, ...props}: CheckboxProps) {
   return <label className={cx("inline-flex items-center gap-2 text-control", disabled ? "cursor-not-allowed text-fg-muted" : "cursor-pointer text-fg", className)}>
     <input type="checkbox" disabled={disabled} className="size-4 shrink-0 accent-accent outline-none focus-visible:ring-2 focus-visible:ring-focus/30" {...props} />
-    <span>{label}</span>
+    <span className="min-w-0">{label}</span>
   </label>;
 }

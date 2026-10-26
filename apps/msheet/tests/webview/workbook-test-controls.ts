@@ -7,6 +7,7 @@ import {waitForExpression} from "./harness";
  */
 export async function openPanelSection(view: Bun.WebView, selector: string) {
   const toggle = `${selector} > [data-panel-section-toggle]`;
+  await revealPivotItemEditor(view, selector);
   // The toggle is disabled with the panel while a command is pending.
   await waitForExpression(view, `!!document.querySelector(${JSON.stringify(toggle)})?.matches(':enabled')`, "true");
   await view.evaluate(`(() => {const toggle = document.querySelector(${JSON.stringify(toggle)});
@@ -14,12 +15,38 @@ export async function openPanelSection(view: Bun.WebView, selector: string) {
   await waitForExpression(view, `!!document.querySelector(${JSON.stringify(`${toggle} + div`)})`, "true");
 }
 
-/** Opens a PivotTable value field's settings popover from its chip; resolves to the popover's selector. */
+/**
+ * PivotTable item editors (sort and subtotals, grouping) mount under their item once its options menu opens them. When
+ * `selector` names such an editor (`[data-testid="..."]`) that is not shown, open it through the item menu entry whose
+ * `data-pivot-opens` lists it. Other selectors are left alone.
+ */
+export async function revealPivotItemEditor(view: Bun.WebView, selector: string) {
+  const id = /^\[data-testid="([^"]+)"\]$/.exec(selector)?.[1];
+  if (!id || !/^workbook-pivot-(axis-presentation|manual-grouping|numeric-grouping|date-grouping)-/.test(id)) return;
+  if (await view.evaluate(`!!document.querySelector(${JSON.stringify(selector)})`)) return;
+  // The item lists the editors its menu opens (data-pivot-editors); its menu entry names the ones it shows (data-pivot-opens).
+  const item = `Array.from(document.querySelectorAll('[data-pivot-editors]')).find(item => item.dataset.pivotEditors.split(' ').includes(${JSON.stringify(id)}))`;
+  await waitForExpression(view, `!!${item}?.querySelector('[data-testid^="workbook-pivot-item-menu-"]')?.matches(':enabled')`, "true");
+  await view.evaluate(`${item}.querySelector('[data-testid^="workbook-pivot-item-menu-"]').click()`);
+  const entry = `Array.from(document.querySelectorAll('[role="menu"] [data-pivot-opens]')).find(entry => entry.dataset.pivotOpens.split(' ').includes(${JSON.stringify(id)}))`;
+  await waitForExpression(view, `!!${entry}`, "true");
+  await view.evaluate(`${entry}.click()`);
+  await waitForExpression(view, `!!document.querySelector(${JSON.stringify(selector)})`, "true");
+}
+
+/** Runs a PivotTable area item's options-menu entry (by its visible text); the item is named by its id. */
+export async function runPivotItemMenu(view: Bun.WebView, itemId: string, entry: string) {
+  const button = `[data-testid="workbook-pivot-item-menu-${itemId}"]`;
+  await waitForExpression(view, `!!document.querySelector(${JSON.stringify(button)})?.matches(':enabled')`, "true");
+  await view.evaluate(`(() => {const button = document.querySelector(${JSON.stringify(button)}); button.scrollIntoView({block: 'center'}); button.click();})()`);
+  await waitForExpression(view, `Array.from(document.querySelectorAll('[role="menu"] [role="menuitem"]')).some(item => item.textContent === ${JSON.stringify(entry)} && !item.disabled)`, "true");
+  await view.evaluate(`Array.from(document.querySelectorAll('[role="menu"] [role="menuitem"]')).find(item => item.textContent === ${JSON.stringify(entry)}).click()`);
+}
+
+/** Opens a PivotTable value field's settings popover from its item menu; resolves to the popover's selector. */
 export async function openPivotValueSettings(view: Bun.WebView, measureId: string) {
-  const popover = `[data-testid="workbook-pivot-measure-${measureId}"]`, chip = `[data-testid="workbook-pivot-measure-toggle-${measureId}"]`;
-  await waitForExpression(view, `!!document.querySelector(${JSON.stringify(chip)})?.matches(':enabled')`, "true");
-  await view.evaluate(`(() => {if (!document.querySelector(${JSON.stringify(popover)})) {const chip = document.querySelector(${JSON.stringify(chip)});
-    chip.scrollIntoView({block: 'center'}); chip.click();}})()`);
+  const popover = `[data-testid="workbook-pivot-measure-${measureId}"]`;
+  if (!await view.evaluate(`!!document.querySelector(${JSON.stringify(popover)})`)) await runPivotItemMenu(view, measureId, "Value field settings…");
   await waitForExpression(view, `!!document.querySelector(${JSON.stringify(`${popover} select`)})`, "true");
   return popover;
 }
@@ -129,4 +156,42 @@ export async function failNextLibraryOperation(view: Bun.WebView, operation: "sa
       throw new Error('Simulated temporary workbook storage failure');
     };
   })()`);
+}
+
+/**
+ * Places a PivotTable field (named as in the field list) at the end of an area by dragging its field-list row there,
+ * the field list's path for a specific area (checking a field places it by type).
+ */
+export async function addPivotField(view: Bun.WebView, name: string, area: "filters" | "columns" | "rows" | "values") {
+  const source = String(await view.evaluate(`(() => {const row = Array.from(document.querySelectorAll('[data-testid="workbook-pivot-field-list"] > [data-testid^="workbook-pivot-field-"]'))
+    .find(row => row.querySelector('label')?.textContent === ${JSON.stringify(name)}); return row ? 'pivot-drag-field-' + row.dataset.testid.slice('workbook-pivot-field-'.length) : '';})()`));
+  if (!source) throw new Error(`No PivotTable field ${name}`);
+  const before = await view.evaluate(`document.querySelectorAll('[data-pivot-drop-area="${area}"] [data-pivot-drop-item]').length`);
+  await view.evaluate(`(() => {const source = document.querySelector('[data-testid="${source}"]'); source.scrollIntoView({block: 'center'});
+    const rect = source.getBoundingClientRect();
+    source.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerId: 85, isPrimary: true, button: 0, buttons: 1, clientX: rect.left + 8, clientY: rect.top + 8}));})()`);
+  const at = `const area = document.querySelector('[data-pivot-drop-area="${area}"]'), rect = area.getBoundingClientRect();
+    const options = {bubbles: true, cancelable: true, pointerId: 85, isPrimary: true, button: 0, clientX: rect.left + 16, clientY: rect.bottom - 6};`;
+  await view.evaluate(`(() => {document.querySelector('[data-pivot-drop-area="${area}"]').scrollIntoView({block: 'nearest'}); ${at} area.dispatchEvent(new PointerEvent('pointermove', {...options, buttons: 1}));})()`);
+  await waitForExpression(view, `document.querySelector('[data-pivot-drop-area="${area}"]').dataset.pivotDropActive === 'true'`, "true");
+  await view.evaluate(`(() => {${at} area.dispatchEvent(new PointerEvent('pointerup', {...options, buttons: 0}));})()`);
+  await waitForExpression(view, `document.querySelectorAll('[data-pivot-drop-area="${area}"] [data-pivot-drop-item]').length === ${Number(before) + 1}`, "true");
+  await waitForExpression(view, `['Saved locally', 'Enregistré localement'].includes(document.querySelector('[role="status"]')?.textContent)`, "true");
+}
+
+/** Checks or unchecks a PivotTable field (named as in the field list) and waits for the save. */
+export async function togglePivotField(view: Bun.WebView, name: string) {
+  const box = `Array.from(document.querySelectorAll('[data-testid^="workbook-pivot-field-"] label')).find(label => label.textContent === ${JSON.stringify(name)})?.querySelector('input')`;
+  await waitForExpression(view, `!!${box} && !${box}.disabled`, "true");
+  const checked = await view.evaluate(`${box}.checked`);
+  await view.evaluate(`${box}.click()`);
+  await waitForExpression(view, `${box}.checked === ${!checked}`, "true");
+  await waitForExpression(view, `['Saved locally', 'Enregistré localement'].includes(document.querySelector('[role="status"]')?.textContent)`, "true");
+}
+
+/** Runs a PivotTable area item's options-menu entry, the item named as shown in its area. */
+export async function runPivotItemMenuByName(view: Bun.WebView, name: string, entry: string) {
+  const id = String(await view.evaluate(`document.querySelector(${JSON.stringify(`button[aria-label="Options for ${name}"]`)})?.dataset.testid.slice('workbook-pivot-item-menu-'.length) ?? ''`));
+  if (!id) throw new Error(`No PivotTable item ${name}`);
+  await runPivotItemMenu(view, id, entry);
 }

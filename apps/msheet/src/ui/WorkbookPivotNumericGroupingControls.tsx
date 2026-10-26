@@ -10,18 +10,18 @@ import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 type Grouping = NonNullable<WorkbookPivotEditorReadModel["areas"][number]["items"][number]["numericGrouping"]>;
 /** Start, end and interval: a one-shot draft applied with its Apply button (the three bounds are validated together). */
-export function WorkbookPivotNumericGroupingControls({grouping: eagerGrouping, session, pivotId, fieldId, label, owner, onCommand, displayLanguage}: {
-  grouping: Grouping; session: WorkbookSession; pivotId: string; fieldId: string; label: string; owner: object;
+export function WorkbookPivotNumericGroupingControls({grouping: eagerGrouping, session, pivotId, fieldId, open, onOpenChange, owner, onCommand, displayLanguage}: {
+  grouping: Grouping; session: WorkbookSession; pivotId: string; fieldId: string; open?: boolean; onOpenChange?(open: boolean): void; owner: object;
   onCommand: (command: WorkbookPivotEditorCommand | null) => Promise<boolean>; displayLanguage?: DisplayLanguageSetting;
 }) {
   const {t} = getUiStrings(displayLanguage), active = useRef(owner); active.current = owner;
-  const [expanded, setExpanded] = useState(false), form = useRef<HTMLFormElement>(null);
+  const [own, setOwn] = useState(false), expanded = open ?? own, form = useRef<HTMLFormElement>(null);
   let grouping = eagerGrouping, failed = false;
   if (expanded) {try {grouping = getWorkbookPivotNumericGroupingReadModel(session.snapshot(), pivotId, fieldId) ?? eagerGrouping;} catch {failed = true;}}
   const [current, setDraft, reset, dirty] = useOwnedDraft(owner, {target: grouping.target, start: grouping.start, end: grouping.end, step: grouping.step});
   const settle = (committed: boolean) => {if (committed && active.current === owner) reset();};
   useEffect(() => {if (expanded) form.current?.querySelector<HTMLInputElement>("input")?.focus();}, [expanded]);
-  return <PanelSection title={t("pivotTable.numericGroupingFor", {label})} collapsible open={expanded} onOpenChange={setExpanded} className="w-full"
+  return <PanelSection title={t("pivotTable.groupNumbers")} collapsible open={expanded} onOpenChange={next => {setOwn(next); onOpenChange?.(next);}} className="w-full"
     summary={grouping.active ? t("pivotTable.numericGrouping.active", {start: grouping.start, end: grouping.end, step: grouping.step}) : undefined}
     testId={`workbook-pivot-numeric-grouping-${fieldId}`}>
     {failed ? <InlineError>{t("pivotTable.error.fieldUpdateFailed")}</InlineError> : <form ref={form} className="flex flex-col gap-2" onSubmit={event => {event.preventDefault(); if (current.target) {

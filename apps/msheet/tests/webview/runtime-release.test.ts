@@ -123,7 +123,7 @@ test("compiled XLSX download shares matching retained Pivot caches without refre
   await view.evaluate(`(() => {const files = new DataTransfer(); files.items.add(new File([new Uint8Array(${JSON.stringify([...bytes])})], 'Pivots.msheet'));
     const input = document.querySelector('[data-testid="workbook-open-file"]'); input.files = files.files;
     input.dispatchEvent(new Event('change', {bubbles: true}));})()`);
-  await wait(view, `!!document.querySelector('[data-testid="workbook-pivot-measure-toggle-sum"]') && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `!!document.querySelector('[data-testid="workbook-pivot-item-menu-sum"]') && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
   await view.evaluate(`(() => {
     const blobs = new Map(), create = URL.createObjectURL, click = HTMLAnchorElement.prototype.click;
     URL.createObjectURL = blob => {const url = create(blob); blobs.set(url, blob); return url;};
@@ -611,7 +611,7 @@ test("compiled startup ignores obsolete autosaves and reopens current native sav
   const current = await readNativeTestFile(new Uint8Array(await seedBytes()));
   await writeRecord(view, "workbook-runtime-v2-autosave", current);
   await view.navigate(origin);
-  await wait(view, `!!document.querySelector('[data-testid="workbook-pivot-measure-toggle-sum"]')`);
+  await wait(view, `!!document.querySelector('[data-testid="workbook-pivot-item-menu-sum"]')`);
   expect(await view.evaluate(`document.querySelector('[role="status"]')?.textContent`)).toBe("Saved locally");
   expect(await readRecord(view, "workbook-runtime-v2-autosave")).toBe(current);
   expect(await readRecord(view, "autosave")).toBe(obsolete);

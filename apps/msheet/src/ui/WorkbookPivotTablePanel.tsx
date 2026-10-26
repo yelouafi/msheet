@@ -3,28 +3,24 @@ import {WorkbookInsertChartButton} from "./WorkbookInsertChartButton";
 import {WorkbookInsertSlicerControls} from "./WorkbookInsertSlicerControls";
 import {WorkbookPivotSourceControls} from "./WorkbookPivotSourceControls";
 import {WorkbookPivotPlacementControls} from "./WorkbookPivotPlacementControls";
-import {WorkbookPivotManualGroupingControls} from "./WorkbookPivotManualGroupingControls";
-import {WorkbookPivotNumericGroupingControls} from "./WorkbookPivotNumericGroupingControls";
-import {WorkbookPivotAxisPresentationControls} from "./WorkbookPivotAxisPresentationControls";
-import {WorkbookPivotAxisFilterControls} from "./WorkbookPivotAxisFilterControls";
-import {WorkbookPivotItemFilterControls} from "./WorkbookPivotItemFilterControls";
-import {WorkbookPivotMeasureControls} from "./WorkbookPivotMeasureControls";
+import {PIVOT_AREA_LABELS as labels, WorkbookPivotAreaItem} from "./WorkbookPivotAreaItem";
 import {WorkbookPivotPresentationControls} from "./WorkbookPivotPresentationControls";
 import {useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject} from "react";
-import {getWorkbookPivotEditorReadModel, type WorkbookPivotEditorCommand, type WorkbookPivotEditorReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
-import {CloseIcon, DragHandleIcon, MoveDownIcon, MoveUpIcon} from "./icons";
+import {getWorkbookPivotEditorReadModel, getWorkbookPivotFieldMenuLocation, type WorkbookPivotEditorCommand, type WorkbookPivotEditorReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
+import {DragHandleIcon} from "./icons";
 import {Button, IconButton} from "./kit/Button";
+import {Checkbox} from "./kit/Checkbox";
 import {Field} from "./kit/Field";
 import {InlineError} from "./kit/InlineError";
-import {Select, TextInput} from "./kit/inputs";
-import {PanelSection, PanelShell} from "./kit/PanelShell";
+import {TextInput} from "./kit/inputs";
+import {PanelShell} from "./kit/PanelShell";
 import {cx} from "./kit/class-names";
 import {UiLanguageProvider} from "./kit/ui-language";
 import {useCommitField, useDraftBase} from "./kit/use-commit-field";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import {createPanelCommandQueue} from "./panel-command-queue";
+import {requestPivotFieldMenu} from "./pivot-field-menu-request";
 import type {DisplayLanguageSetting} from "./display-language";
-const labels = {filters: "pivotTable.area.filters", columns: "pivotTable.area.columns", rows: "pivotTable.area.rows", values: "pivotTable.area.values"} as const;
 type Run = (command: WorkbookPivotEditorCommand | null, strict?: boolean) => Promise<boolean>;
 
 /** The report name: a live commit field (Enter or blur renames, Escape reverts) against the revision it was edited on. */
@@ -39,18 +35,20 @@ function PivotNameField({model, run, displayLanguage}: {model: WorkbookPivotEdit
 }
 
 /** Live PivotTable panel (docs/ui-shell.md, "Apply semantics"): browser drafts and async settlement only; field meaning comes from session. */
-export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onClose, onTargetLost = onClose, onCollapse = onClose}: {
+export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onClose, onTargetLost = onClose, onCollapse = onClose, onNotice}: {
   session: WorkbookSession; pivotId: string; displayLanguage?: DisplayLanguageSetting; onClose: () => void;
   /** The report is gone (deleted, removed by undo, or its sheet hidden). Defaults to `onClose`. */
   onTargetLost?: () => void;
   onCollapse?: () => void;
+  /** Shows a notice in the message area (a filter link whose grid menu did not open); without it the panel shows it. */
+  onNotice?: (text: string) => void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), {t} = getUiStrings(displayLanguage);
   const owner = useMemo(() => ({session, pivotId}), [session, pivotId]);
   const active = useRef<typeof owner | null>(owner); active.current = owner;
   const busy = useRef<typeof owner | null>(null);
   const queue = useMemo(() => createPanelCommandQueue(() => session.snapshot().workbook.revision), [owner]);
-  const [pending, setPending] = useState<typeof owner | null>(null), [failure, setFailure] = useState<{owner: typeof owner; key: UiMessageKey}>();
+  const [pending, setPending] = useState<typeof owner | null>(null), [failure, setFailure] = useState<{owner: typeof owner; key: UiMessageKey; label?: string}>();
   const [query, setQuery] = useState("");
   const lost = useRef(onTargetLost); lost.current = onTargetLost;
   useEffect(() => {active.current = owner; return () => {if (active.current === owner) active.current = null;};}, [owner]);
@@ -85,6 +83,23 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
     } finally {if (!strict && active.current === owner) {busy.current = null; setPending(null);}}
   };
   const fieldCommand = (command: WorkbookPivotEditorCommand) => run(command, true);
+  /** Filters are edited in the grid field menu (docs/ui-shell.md): select its cell, then open it there. */
+  const openFilterMenu = async (area: "rows" | "columns" | "filters", itemId: string, label: string) => {
+    const location = getWorkbookPivotFieldMenuLocation(session.snapshot(), pivotId, area, itemId);
+    if (!location || location.hidden) return;
+    setFailure(undefined);
+    await session.selectCell(location.sheetId, location.cell);
+    if (active.current === owner) requestPivotFieldMenu({session, pivotId, menuFieldId: location.menuFieldId, filterId: location.filterId}, () => {
+      if (active.current !== owner) return;
+      if (onNotice) onNotice(t("pivotTable.filterMenuLapsed", {label})); else setFailure({owner, key: "pivotTable.filterMenuLapsed", label});
+    });
+  };
+  /** Why an item's filter link cannot open a grid menu, or null (session decides where the menu is and whether it shows). */
+  const filterUnavailable = (area: "rows" | "columns" | "filters", itemId: string, label: string) => {
+    const location = getWorkbookPivotFieldMenuLocation(snapshot, pivotId, area, itemId);
+    return !location ? t("pivotTable.filterNotShown", {label}) : location.hidden === "row" ? t("pivotTable.filterNeedsHeaderRow", {label})
+      : location.hidden === "column" ? t("pivotTable.filterNeedsHeaderColumn", {label}) : null;
+  };
   const drag = useWorkbookPivotFieldPointer(session, pivotId, !!model?.enabled && pending !== owner && !readFailed, run);
   if (unavailable) return null;
   const title = t("pivotTable.fieldListTitle");
@@ -92,7 +107,7 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
   return <UiLanguageProvider displayLanguage={displayLanguage}><PanelShell label={title} title={title} testId="workbook-pivot-panel" busy={pending === owner}
     target={model ? t("inspector.target", {name: model.report.name, sheet: sheetName}) : undefined} onClose={onClose} onCollapse={onCollapse}
     alerts={readFailed ? <InlineError className="px-3 py-2">{t("pivotTable.error.fieldUpdateFailed")}</InlineError>
-      : failure?.owner === owner ? <InlineError className="px-3 py-2">{t(failure.key)}</InlineError> : null}>
+      : failure?.owner === owner ? <InlineError className="px-3 py-2">{t(failure.key, {label: failure.label ?? ""})}</InlineError> : null}>
     <div ref={drag.panel as RefObject<HTMLDivElement | null>} className="flex min-h-0 flex-1 flex-col">
     {model ? <fieldset key={pivotId} disabled={!model.enabled || pending === owner} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
         <PivotNameField model={model} run={run} displayLanguage={displayLanguage} />
@@ -102,6 +117,28 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
           <Button size="sm" variant="danger-subtle" disabled={!model.deleteCommand} onClick={() => void run(model!.deleteCommand)}>{t("pivotTable.delete")}</Button>
         </div>
         {model.retained?.sourceChanged ? <p role="status" className="text-caption text-warning">{t("pivotTable.sourceChanged")}</p> : null}
+        {/* Field list (bounded, so the areas stay in view) and the 2x2 areas right under it, as in Excel and Sheets. */}
+        <TextInput type="search" className="shrink-0" value={query} aria-label={t("pivotTable.searchFields")} placeholder={t("pivotTable.searchFields")} onChange={event => setQuery(event.target.value)} />
+        <div role="group" aria-label={t("pivotTable.availableFields")} data-testid="workbook-pivot-field-list" className="flex max-h-60 shrink-0 flex-col overflow-y-auto">
+          {model.fields.filter(field => field.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(field => <div key={field.id} className="flex h-8 shrink-0 items-center gap-1" data-testid={`workbook-pivot-field-${field.id}`}>
+            <IconButton size="sm" className="cursor-grab touch-none" label={`${t("pivotTable.addTo")} ${field.name}`} data-testid={`pivot-drag-field-${field.id}`} onPointerDown={event => drag.begin(event, {kind: "field", fieldId: field.id})}><DragHandleIcon /></IconButton>
+            <Checkbox className="min-w-0 flex-1" checked={field.checked} disabled={!field.checkCommand}
+              label={<span className="block truncate" title={field.name}>{field.name}</span>} onChange={() => void run(field.checkCommand)} />
+            {field.placedIn.length ? <span className="shrink-0 pr-1 text-caption text-fg-muted">{field.placedIn.map(area => t(labels[area])).join(", ")}</span> : null}
+          </div>)}
+        </div>
+        <div className="grid shrink-0 grid-cols-2 gap-2">{model.areas.map(area => {
+          const dropActive = !!drag.dropTarget?.startsWith(`${area.area}:`);
+          return <section key={area.area} aria-label={t(labels[area.area])} data-testid={`workbook-pivot-area-${area.area}`} data-pivot-drop-area={area.area} data-pivot-drop-active={dropActive || undefined}
+            className={cx("flex min-w-0 flex-col gap-1 rounded-control border border-border p-1.5", dropActive && "outline-2 outline-accent")}>
+          <h3 className="text-control font-semibold text-fg">{t(labels[area.area])}</h3>
+          {area.items.length ? area.items.map(item => <WorkbookPivotAreaItem key={item.id} area={area.area} item={item} model={model!} session={session} owner={owner}
+            run={run} fieldCommand={fieldCommand} onDragStart={event => drag.begin(event, {kind: "item", area: area.area, itemId: item.id})}
+            onFilter={() => {if (area.area !== "values") void openFilterMenu(area.area, item.id, item.name);}}
+            filterUnavailable={area.area !== "values" && model!.enabled ? filterUnavailable(area.area, item.id, item.name) : null} displayLanguage={displayLanguage} />)
+            : <p className="truncate rounded-control border border-dashed border-border px-2 py-1 text-caption text-fg-muted">{t("pivotTable.dropHere")}</p>}
+        </section>;
+        })}</div>
         <WorkbookPivotPlacementControls placement={model.placement} owner={owner} picker={session} onCommand={run} displayLanguage={displayLanguage} />
         <WorkbookPivotPlacementControls placement={model.placement} duplicate={{target: model.duplicateTarget, name: model.duplicateName, anchor: model.duplicateAnchor}} owner={owner} picker={session} onCommand={run} displayLanguage={displayLanguage} />
         <WorkbookInsertChartButton session={session} snapshot={snapshot} pivotId={pivotId} displayLanguage={displayLanguage}
@@ -110,52 +147,6 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
         <WorkbookInsertSlicerControls session={session} snapshot={snapshot} pivotId={pivotId} displayLanguage={displayLanguage} />
         <WorkbookPivotSourceControls settings={model.sourceSettings} pivotId={pivotId} owner={owner} picker={session} onCommand={run} displayLanguage={displayLanguage} />
         <WorkbookPivotPresentationControls presentation={model.presentation} onCommand={command => void run(command)} displayLanguage={displayLanguage} />
-        <Field label={t("pivotTable.searchFields")}><TextInput type="search" value={query} onChange={event => setQuery(event.target.value)} /></Field>
-        <PanelSection title={t("pivotTable.availableFields")}>
-          {model.fields.filter(field => field.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(field => <div key={field.id} className="flex items-center gap-2" data-testid={`workbook-pivot-field-${field.id}`}>
-            <IconButton size="sm" className="cursor-grab touch-none" label={`${t("pivotTable.addTo")} ${field.name}`} data-testid={`pivot-drag-field-${field.id}`} onPointerDown={event => drag.begin(event, {kind: "field", fieldId: field.id})}><DragHandleIcon /></IconButton>
-            <span className="min-w-0 flex-1 truncate text-control">{field.name}</span>
-            <Select className="max-w-36" value="" aria-label={`${t("pivotTable.addTo")} ${field.name}`}
-              onChange={event => void run(field.addCommands.find(option => option.area === event.target.value)?.command ?? null)}>
-              <option value="">{t("pivotTable.addTo")}</option>
-              {field.addCommands.map(option => <option key={option.area} value={option.area} disabled={!option.command}>{t(option.addsAnotherMeasure ? "pivotTable.addAnotherValue" : labels[option.area])}</option>)}
-            </Select>
-          </div>)}
-        </PanelSection>
-        {model.areas.map(area => {
-          const dropActive = !!drag.dropTarget?.startsWith(`${area.area}:`);
-          return <section key={area.area} aria-label={t(labels[area.area])} data-testid={`workbook-pivot-area-${area.area}`} data-pivot-drop-area={area.area} data-pivot-drop-active={dropActive || undefined}
-            className={cx("flex flex-col gap-2 rounded-control border border-border p-2", dropActive && "outline-2 outline-accent")}>
-          <h3 className="text-control font-semibold text-fg">{t(labels[area.area])}</h3>
-          {area.items.length ? area.items.map(item => <div key={item.id} className="flex flex-wrap items-center gap-1 rounded-control bg-surface-muted p-1" data-testid={`workbook-pivot-item-${item.id}`} data-pivot-drop-item={item.id}>
-            <div className="flex w-full items-center gap-1">
-              <IconButton size="sm" className="cursor-grab touch-none" label={`${t("pivotTable.moveTo")} ${item.name}`} data-testid={`pivot-drag-item-${item.id}`} onPointerDown={event => drag.begin(event, {kind: "item", area: area.area, itemId: item.id})}><DragHandleIcon /></IconButton>
-              <span className="min-w-0 flex-1 truncate text-control">{item.name}</span>
-              {area.area === "values" ? <WorkbookPivotMeasureControls key={`${model!.pivotId}:${item.id}`} measure={model!.measures.find(measure => measure.id === item.id)!} label={item.name}
-                numberFormatSettings={model!.numberFormatSettings} session={session} pivotId={pivotId} onCommand={run} onFieldCommand={fieldCommand} displayLanguage={displayLanguage} /> : null}
-            </div>
-            <Select value="" className="min-w-0 flex-1" aria-label={`${t("pivotTable.moveTo")} ${item.name}`}
-              onChange={event => void run(item.moveCommands.find(option => option.area === event.target.value)?.command ?? null)}>
-              <option value="">{t("pivotTable.moveTo")}</option>
-              {item.moveCommands.map(option => <option key={option.area} value={option.area} disabled={!option.command}>{t(labels[option.area])}</option>)}
-            </Select>
-            <IconButton size="sm" label={t("pivotTable.moveUp")} disabled={!item.moveEarlierCommand} onClick={() => void run(item.moveEarlierCommand)}><MoveUpIcon /></IconButton>
-            <IconButton size="sm" label={t("pivotTable.moveDown")} disabled={!item.moveLaterCommand} onClick={() => void run(item.moveLaterCommand)}><MoveDownIcon /></IconButton>
-            <IconButton size="sm" label={t("pivotTable.removeField", {label: item.name})} disabled={!item.removeCommand} onClick={() => void run(item.removeCommand)}><CloseIcon /></IconButton>
-            {item.manualGroupingAvailable ? <WorkbookPivotManualGroupingControls session={session} pivotId={pivotId} fieldId={item.fieldId} label={item.name} owner={owner} onCommand={run} displayLanguage={displayLanguage} /> : null}
-            {item.numericGrouping ? <WorkbookPivotNumericGroupingControls session={session} pivotId={model!.report.id} grouping={item.numericGrouping} fieldId={item.fieldId} label={item.name} owner={owner} onCommand={run} displayLanguage={displayLanguage} /> : null}
-            {item.dateGrouping ? <Field className="w-full" label={t("pivotTable.dateGroupingFor", {label: item.name})}>
-              <Select data-testid={`workbook-pivot-date-grouping-${item.fieldId}`} value={item.dateGrouping.selectedKey}
-                onChange={event => void run(item.dateGrouping!.options.find(option => option.key === event.target.value)?.command ?? null)}>
-                {item.dateGrouping.options.map(option => <option key={option.key} value={option.key} disabled={!option.command}>{t(`pivotTable.dateGrouping.${option.key}`)}</option>)}
-              </Select>
-            </Field> : null}
-            {area.area === "rows" || area.area === "columns" ? model!.axisFields.filter(field => field.sourceFieldId === item.fieldId).map(field => <WorkbookPivotAxisPresentationControls key={field.id} session={session} pivotId={pivotId} fieldId={field.id} label={field.label} onCommand={run} displayLanguage={displayLanguage} />) : null}
-            {area.area === "rows" || area.area === "columns" ? model!.axisFields.filter(field => field.sourceFieldId === item.fieldId).map(field => <WorkbookPivotAxisFilterControls key={field.id} session={session} pivotId={pivotId} fieldId={field.id} label={field.label} owner={owner} onCommand={run} displayLanguage={displayLanguage} />) : null}
-            {area.area === "filters" ? <WorkbookPivotItemFilterControls session={session} pivotId={pivotId} filterId={item.id} onCommand={run} displayLanguage={displayLanguage} /> : null}
-          </div>) : <p className="text-caption text-fg-muted">{t("pivotTable.noFields")}</p>}
-        </section>;
-        })}
     </fieldset> : null}
     </div>
   </PanelShell></UiLanguageProvider>;

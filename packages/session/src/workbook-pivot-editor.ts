@@ -105,9 +105,12 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId?: string) {
   const captions = new Map(report.definition.measures.map(measure => [measure.id, measure.caption]));
   const axisIds = new Set([...report.definition.rowFieldIds, ...report.definition.columnFieldIds]);
   const filterIds = new Set(getWorkbookPivotFieldItems(report.definition, "filters").map(item => item.fieldId));
-  const fields = (data.retained?.sourceFields ?? []).map(field => ({...field,
-    addCommands: areaNames.map(area => ({area, addsAnotherMeasure: area === "values" && report.definition.measures.some(measure => measure.sourceFieldId === field.id), command: canAddWorkbookPivotField(report.definition, field.id, area)
-      ? fieldCommand({kind: "add", fieldId: field.id, area}) : null}))}));
+  const fields = (data.retained?.sourceFields ?? []).map(field => {
+    const placedIn = areaNames.filter(area => getWorkbookPivotFieldItems(report.definition, area).some(item => item.fieldId === field.id)), checked = placedIn.length > 0;
+    return {...field, checked, placedIn, checkCommand: fieldCommand({kind: checked ? "uncheck" : "check", fieldId: field.id}),
+      addCommands: areaNames.map(area => ({area, addsAnotherMeasure: area === "values" && report.definition.measures.some(measure => measure.sourceFieldId === field.id), command: canAddWorkbookPivotField(report.definition, field.id, area)
+        ? fieldCommand({kind: "add", fieldId: field.id, area}) : null}))};
+  });
   const areas = areaNames.map(area => {
     const items = getWorkbookPivotFieldItems(report.definition, area);
     return {area, items: items.map((item, index) => ({...item,

@@ -5,6 +5,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
+import {openPivotValueSettings} from "./pivot-field-list-test-helpers";
 
 // Live pivot and slicer panels under the workspace's dirty-draft rules (docs/ui-shell.md, "Apply semantics").
 afterEach(() => {cleanup(); localStorage.clear(); vi.restoreAllMocks();});
@@ -55,7 +56,7 @@ describe("pivot panel drafts", () => {
     const {session, view, pivotName, report, depth, dispose} = await setup();
     try {
       const before = depth();
-      fireEvent.click(view.getByRole("button", {name: "Value field settings for Sales"}));
+      openPivotValueSettings(view.container, "Sales");
       const caption = within(view.getByRole("dialog", {name: "Value field settings for Sales"})).getByRole("textbox", {name: "Custom name"});
       fireEvent.change(caption, {target: {value: "Revenue"}});
       act(() => {session.select(sheetId, cell(20, 5));});
