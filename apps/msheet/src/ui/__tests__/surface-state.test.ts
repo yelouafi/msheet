@@ -153,16 +153,23 @@ describe("modal slot", () => {
     expect(applySurfaceAction(table, surfaceOpens.goToButton()).rejected).toBe("modalOpen");
   });
 
-  it("opens data validation in place of Go to, Fill Series or Settings and closes Find", () => {
-    for (const id of ["goTo", "series", "settings"] as const) {
+  it("opens data validation as an inspector panel beside any modal and the Find card", () => {
+    const open = (targetId: string): SurfaceAction => ({type: "openDataValidation", targetId});
+    for (const id of ["goTo", "series", "settings", "namedRanges"] as const) {
       const state = run({type: "openCard", card: {kind: "find", args: {mode: "find"}}}, {type: "openModal", modal: {id}});
-      expect(state.modal).toEqual({id});
-      const next = applySurfaceAction(state, surfaceOpens.dataValidationButton());
+      const next = applySurfaceAction(state, open("selection-1"));
       expect(next.rejected).toBeUndefined();
-      expect(next.state.modal).toEqual({id: "validation"});
-      expect(next.state.card).toBeUndefined();
+      expect(next.state).toMatchObject({modal: {id}, card: {kind: "find"}, panel: {kind: "dataValidation", targetId: "selection-1", collapsed: false}});
     }
-    expect(applySurfaceAction(run({type: "openModal", modal: {id: "namedRanges"}}), surfaceOpens.dataValidationButton()).rejected).toBe("modalOpen");
+    // Each open captures a new target: it replaces a clean panel, waits behind a dirty one, and closing hands the rail
+    // back to the selected object's panel.
+    expect(panelOf(run(open("selection-1"), open("selection-2")))).toEqual({kind: "dataValidation", targetId: "selection-2"});
+    const held = run(select({chartId: "chart-1"}), open("selection-1"), {type: "setPanelDirty", kind: "dataValidation", targetId: "selection-1", dirty: true},
+      open("selection-2"));
+    expect(held.panel).toMatchObject({kind: "dataValidation", targetId: "selection-1", dirty: true, pendingExit: {next: {kind: "dataValidation", targetId: "selection-2"}}});
+    expect(panelOf(surfaceReducer(held, {type: "closePanel", kind: "dataValidation", discard: true}))).toEqual({kind: "chart", targetId: "chart-1"});
+    expect(panelOf(run(select({pivotId: "pivot-1"}), open("selection-1"), {type: "closeTop"}))).toEqual({kind: "pivotTable", targetId: "pivot-1"});
+    expect(panelOf(run(open("selection-1"), {type: "openPivotFields", pivotId: "pivot-1"}))).toEqual({kind: "pivotTable", targetId: "pivot-1"});
   });
 
   it("closes Find when Go to opens and keeps it next to other modals", () => {
@@ -297,8 +304,10 @@ describe("workspace shortcut guard", () => {
     expect(blocksWorkspaceShortcuts(initialSurfaceState)).toBe(false);
     expect(blocksWorkspaceShortcuts(run({type: "openFullscreen", fullscreen: {kind: "print"}}))).toBe(true);
     const blocking: SurfaceModal[] = [{id: "protection", args: {mode: "sheet"}}, {id: "note", args: {mode: "edit"}}, {id: "hyperlink"},
-      {id: "validation"}, {id: "settings"}, {id: "colorTheme"}];
-    expect(blocking.map(modal => blocksWorkspaceShortcuts(run({type: "openModal", modal})))).toEqual([true, true, true, true, true, true]);
+      {id: "settings"}, {id: "colorTheme"}];
+    expect(blocking.map(modal => blocksWorkspaceShortcuts(run({type: "openModal", modal})))).toEqual([true, true, true, true, true]);
+    // A panel never blocks them: its own inputs keep their keys.
+    expect(blocksWorkspaceShortcuts(run({type: "openDataValidation", targetId: "selection-1"}))).toBe(false);
     const open: SurfaceModal[] = [{id: "createTable"}, {id: "pasteSpecial"}, {id: "removeDuplicates"}, {id: "textToColumns"}, {id: "pivotCreation"},
       {id: "library"}, {id: "namedRanges"}, {id: "goTo"}, {id: "series"}, {id: "cellShift", args: {mode: "insert"}}];
     expect(open.map(modal => blocksWorkspaceShortcuts(run({type: "openModal", modal})))).toEqual([false, false, false, false, false, false, false, false, false, false]);

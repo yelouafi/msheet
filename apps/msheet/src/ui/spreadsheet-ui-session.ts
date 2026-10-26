@@ -240,7 +240,7 @@ export type {WorkbookConditionalFormatReferenceDraft} from "@msheet/session/runt
 
 export type {ConditionalFormatPanelReadModel, ConditionalFormatPivotScopeReadModel, ConditionalFormatRuleCommand} from "@msheet/session/runtime";
 
-export type {DataValidationCommand, WorkbookDataValidationEditorResult} from "@msheet/session/runtime";
+export type {DataValidationCommand, WorkbookDataValidationEditorResult, WorkbookRangeTargetTracker} from "@msheet/session/runtime";
 
 export type {ChartEditorAxisKey, ChartEditorDisplayOptionsPatch, ChartEditorSeriesRangeTarget, ChartEditorSeriesNameInput} from "@msheet/session/runtime";
 

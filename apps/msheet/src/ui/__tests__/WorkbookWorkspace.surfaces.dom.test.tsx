@@ -182,7 +182,7 @@ it("replaces Go to and Find from the menu and toolbar", async () => {
   } finally {await dispose(view, session, controller);}
 });
 
-it("opens data validation in place of Go to, Find, Fill Series and Settings", async () => {
+it("opens the data validation panel beside Go to, Find, Fill Series and Settings", async () => {
   mockCanvas();
   const {session, controller} = await workbook();
   const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}}
@@ -190,19 +190,23 @@ it("opens data validation in place of Go to, Find, Fill Series and Settings", as
   const grid = view.getByTestId("workbook-grid");
   // A menu command settles before the next user action (the finder runs one command at a time).
   const validation = async () => {runAppMenuCommand(view.container, "data-validation"); await act(async () => {});};
-  const cancelValidation = () => fireEvent.click(within(view.getByRole("dialog", {name: "Data validation"})).getByRole("button", {name: "Cancel"}));
   try {
-    for (const open of [
-      () => fireEvent.keyDown(grid, {key: "g", ctrlKey: true}),
-      () => fireEvent.keyDown(grid, {key: "f", ctrlKey: true}),
-      async () => {runAppMenuCommand(view.container, "fill-series"); await act(async () => {});},
-      async () => {runAppMenuCommand(view.container, "settings"); await act(async () => {});},
-    ]) {
+    for (const [open, name] of [
+      [() => fireEvent.keyDown(grid, {key: "g", ctrlKey: true}), "Go to"],
+      [() => fireEvent.keyDown(grid, {key: "f", ctrlKey: true}), "Find"],
+      [async () => {runAppMenuCommand(view.container, "fill-series"); await act(async () => {});}, "Fill series"],
+      [async () => {runAppMenuCommand(view.container, "settings"); await act(async () => {});}, "Global settings"],
+    ] as const) {
       await open();
-      expect(dialogNames(view)).toHaveLength(1);
+      const opened = dialogNames(view);
+      expect(opened).toEqual([name]);
       await validation();
-      expect(dialogNames(view)).toEqual(["Data validation"]);
-      cancelValidation();
+      const panel = await view.findByRole("complementary", {name: "Data validation"});
+      expect(dialogNames(view)).toEqual(opened);
+      fireEvent.click(within(panel).getByRole("button", {name: "Cancel"}));
+      await waitFor(() => expect(view.queryByRole("complementary", {name: "Data validation"})).toBeNull());
+      expect(dialogNames(view)).toEqual(opened);
+      fireEvent.keyDown(view.getByRole("dialog"), {key: "Escape"});
       await waitFor(() => expect(dialogNames(view)).toEqual([]));
     }
   } finally {await dispose(view, session, controller);}

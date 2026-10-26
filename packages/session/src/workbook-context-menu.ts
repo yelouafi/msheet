@@ -19,6 +19,7 @@ import {getWorkbookToolbarClearReadModel} from "./workbook-toolbar-clear";
 import {getWorkbookToolbarFillReadModel} from "./workbook-toolbar-fill";
 import {getWorkbookToolbarFilterReadModel} from "./workbook-toolbar-filter";
 import {getWorkbookPasteSpecialReadModel} from "./workbook-paste-special";
+import {getWorkbookDataValidationReadModel} from "./workbook-data-validation";
 
 export type WorkbookContextMenuTarget = {readonly kind: "cell"; readonly row: number; readonly col: number}
   | {readonly kind: "row" | "column"; readonly index: number} | {readonly kind: "all" | "selection"};
@@ -32,7 +33,7 @@ export type WorkbookContextMenuItem = {readonly id: string; readonly enabled: bo
   readonly command: ContextCommand; readonly unavailableReason?: "threaded" | "protected" | "editing" | null; readonly clipboard?: "copy" | "cut" | "paste";
   /** Paste Special items: why they are unavailable (`getWorkbookPasteSpecialReadModel`). */
   readonly disabledReason?: ReturnType<typeof getWorkbookPasteSpecialReadModel>["disabledReason"];
-  readonly effect?: {readonly kind:"openNoteDialog"; readonly mode:"view" | "edit"} | {readonly kind: "openPasteSpecialDialog" | "openRemoveDuplicatesDialog"} | {readonly kind: "openHyperlinkDialog"} | {readonly kind: "openHyperlink"; readonly destination: Extract<ReturnType<typeof getWorkbookHyperlinkDestination>, {ok: true}>}};
+  readonly effect?: {readonly kind:"openNoteDialog"; readonly mode:"view" | "edit"} | {readonly kind: "openPasteSpecialDialog" | "openRemoveDuplicatesDialog" | "openDataValidationPanel"} | {readonly kind: "openHyperlinkDialog"} | {readonly kind: "openHyperlink"; readonly destination: Extract<ReturnType<typeof getWorkbookHyperlinkDestination>, {ok: true}>}};
 
 /** The menu target changes selection only when it lies outside the corresponding
  * selected cell area or whole-axis band. Right-click never picks a formula reference. */
@@ -108,6 +109,8 @@ export function getWorkbookContextMenuReadModel(snapshot: WorkbookSessionSnapsho
     const trim = getWorkbookTrimWhitespaceReadModel(snapshot);
     sections.push({id: "cleanup", items: [{id: "trimWhitespace", enabled: trim.enabled, command: trim.command},
       {id: "removeDuplicates", enabled, command: null, effect: {kind: "openRemoveDuplicatesDialog"}}]});
+    sections.push({id: "validation", items: [{id: "dataValidation", enabled: getWorkbookDataValidationReadModel(snapshot).enabled,
+      command: null, effect: {kind: "openDataValidationPanel"}}]});
     sections.push({id:"note",items:[...getWorkbookNoteReadModel(snapshot).options]});
     const hyperlink = getWorkbookHyperlinkReadModel(snapshot), destination = getWorkbookHyperlinkDestination(snapshot);
     sections.push({id: "hyperlink", items: [

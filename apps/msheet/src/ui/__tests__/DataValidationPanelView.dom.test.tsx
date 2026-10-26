@@ -1,0 +1,246 @@
+// @vitest-environment jsdom
+import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
+import {StrictMode, startTransition, useState} from "react";
+import {createRoot} from "react-dom/client";
+import {afterEach, expect, it, vi} from "vitest";
+vi.mock("../../store/spreadsheet-store", () => {throw new Error("The validation panel must not load the legacy store.");});
+import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
+import {DataValidationPanelView, type DataValidationPanelViewProps} from "../DataValidationPanelView";
+
+const sessions: WorkbookSession[] = [];
+afterEach(() => {cleanup(); for (const session of sessions.splice(0)) session.dispose();});
+const makeSession = () => {const session = createWorkbookSession({rows: 20, cols: 10}, () => {}); sessions.push(session); return session;};
+type Model = DataValidationPanelViewProps["viewModel"];
+const baseModel: Model = {enabled: true, activeCell: {row: 1, col: 2}, activeSheetId: "sheet-1", activeRule: null, rules: [],
+  selectionRangeText: "C2:C5", selectionRanges: [{start: {row: 1, col: 2}, end: {row: 4, col: 2}}], targetSheetId: "sheet-1", targetSheetName: "Sheet1",
+  revision: 7, listSuggestion: null, targetLost: false, clearAvailable: false, sourceSheets: [{id: "sheet-1", name: "Sheet1"}], namedRangeNames: []};
+function makeProps(model: Partial<Model> = {}): DataValidationPanelViewProps {
+  return {displayLanguage: "en", viewModel: {...baseModel, ...model}, picker: makeSession(),
+    actions: {dispatchCommand: vi.fn(async () => ({ok: true as const, changed: true})), parseRangeText: () => ({start: {row: 0, col: 5}, end: {row: 2, col: 5}}),
+      recapture: vi.fn(() => true), currentRevision: vi.fn(() => 9)},
+    onClose: vi.fn(), onCancel: vi.fn(), onCollapse: vi.fn(), onNotice: vi.fn(), returnFocusToGrid: vi.fn()};
+}
+const kind = (view: ReturnType<typeof render>) => view.getByTestId("data-validation-source-kind") as HTMLSelectElement;
+const save = (view: ReturnType<typeof render>) => view.getByRole("button", {name: "Save"}) as HTMLButtonElement;
+
+it("starts a target without a rule at Any value, shows the captured target and focuses the Allow field", async () => {
+  const props = makeProps(), view = render(<DataValidationPanelView {...props} />);
+  expect(view.getByTestId("panel-target").textContent).toBe("Applies to C2:C5 · Sheet1");
+  expect(kind(view).value).toBe("any");
+  await waitFor(() => expect(document.activeElement).toBe(kind(view)));
+  // Nothing to save until the draft changes; "Any value" has no options to show.
+  expect(save(view).disabled).toBe(true);
+  expect(view.queryByTestId("data-validation-more-options")).toBeNull();
+  expect(view.queryByTestId("data-validation-allow-blank")).toBeNull();
+});
+
+it("saves Any value as clearing the target, against the revision the draft was edited on", async () => {
+  const props = makeProps({activeRule: {id: "rule-1", ranges: [{start: {row: 1, col: 2}, end: {row: 4, col: 2}}], condition: {kind: "boolean"},
+    allowBlank: true, invalidBehavior: "reject"}});
+  const view = render(<DataValidationPanelView {...props} />);
+  expect(kind(view).value).toBe("checkbox");
+  fireEvent.change(kind(view), {target: {value: "any"}});
+  fireEvent.click(save(view));
+  await waitFor(() => expect(props.actions.dispatchCommand).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(props.actions.dispatchCommand).mock.calls[0]).toEqual([{kind: "clearSelectedRules"}, 7]);
+  await waitFor(() => expect(props.returnFocusToGrid).toHaveBeenCalledTimes(1));
+});
+
+it("awaits one save, keeps a rejected draft and saves it on retry", async () => {
+  const props = makeProps(); let resolve!: (result: {ok: false; code: "writeFailed"}) => void;
+  const dispatch = vi.fn().mockImplementationOnce(() => new Promise(done => {resolve = done;})).mockResolvedValue({ok: true, changed: true});
+  props.actions.dispatchCommand = dispatch;
+  const view = render(<StrictMode><DataValidationPanelView {...props} /></StrictMode>);
+  fireEvent.change(kind(view), {target: {value: "literal"}});
+  fireEvent.change(view.getByTestId("data-validation-values-input"), {target: {value: "Red\nBlue"}});
+  const form = view.getByTestId("data-validation-panel-form");
+  fireEvent.submit(form); fireEvent.submit(form);
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(view.getByTestId("data-validation-values-input").closest("fieldset")?.disabled).toBe(true);
+  await act(async () => {resolve({ok: false, code: "writeFailed"});});
+  expect(view.getByRole("alert").textContent).toBe("The validation rule could not be applied.");
+  expect((view.getByTestId("data-validation-values-input") as HTMLTextAreaElement).value).toBe("Red\nBlue");
+  expect(props.returnFocusToGrid).not.toHaveBeenCalled();
+  fireEvent.click(save(view));
+  await waitFor(() => expect(props.returnFocusToGrid).toHaveBeenCalledTimes(1));
+  expect(dispatch.mock.calls[1][0]).toMatchObject({kind: "applyListRule", source: {kind: "literal", values: ["Red", "Blue"]}});
+  expect(props.onCancel).not.toHaveBeenCalled();
+});
+
+it("reports a thrown save and permits retry", async () => {
+  const props = makeProps();
+  props.actions.dispatchCommand = vi.fn().mockRejectedValueOnce(new Error("rejected")).mockResolvedValue({ok: true, changed: false});
+  const view = render(<DataValidationPanelView {...props} />);
+  fireEvent.change(kind(view), {target: {value: "checkbox"}});
+  fireEvent.click(save(view));
+  await waitFor(() => expect(view.getByRole("alert").textContent).toBe("The validation rule could not be applied."));
+  fireEvent.click(save(view));
+  await waitFor(() => expect(props.returnFocusToGrid).toHaveBeenCalledTimes(1));
+});
+
+it("keeps the draft on a stale save, shows a notice, and saves against the re-resolved revision next", async () => {
+  const props = makeProps();
+  props.actions.dispatchCommand = vi.fn().mockResolvedValueOnce({ok: false, code: "staleRevision"}).mockResolvedValue({ok: true, changed: true});
+  const view = render(<DataValidationPanelView {...props} />);
+  fireEvent.change(kind(view), {target: {value: "checkbox"}});
+  fireEvent.click(save(view));
+  await waitFor(() => expect(props.onNotice).toHaveBeenCalledWith("The workbook changed. Check “Applies to” and save again."));
+  expect(kind(view).value).toBe("checkbox");
+  expect(save(view).disabled).toBe(false);
+  expect(props.returnFocusToGrid).not.toHaveBeenCalled();
+  fireEvent.click(save(view));
+  await waitFor(() => expect(props.returnFocusToGrid).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(props.actions.dispatchCommand).mock.calls.map(call => call[1])).toEqual([7, 9]);
+});
+
+it("re-captures the target from the selection, keeping the draft and its new base revision", async () => {
+  const props = makeProps(), view = render(<DataValidationPanelView {...props} />);
+  fireEvent.change(kind(view), {target: {value: "checkbox"}});
+  fireEvent.click(view.getByRole("button", {name: "Use current selection"}));
+  expect(props.actions.recapture).toHaveBeenCalledTimes(1);
+  expect(kind(view).value).toBe("checkbox");
+  fireEvent.click(save(view));
+  await waitFor(() => expect(props.actions.dispatchCommand).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(props.actions.dispatchCommand).mock.calls[0][1]).toBe(9);
+});
+
+it("offers a nearby column for a list source without filling it in", () => {
+  const props = makeProps({listSuggestion: {sheetId: "sheet-1", range: {start: {row: 1, col: 5}, end: {row: 3, col: 5}}}});
+  const view = render(<DataValidationPanelView {...props} />);
+  expect(view.queryByTestId("data-validation-list-suggestion")).toBeNull();
+  fireEvent.change(kind(view), {target: {value: "range"}});
+  const range = view.getByTestId("data-validation-source-range") as HTMLInputElement;
+  expect(range.value).toBe("");
+  const suggestion = view.getByTestId("data-validation-list-suggestion");
+  expect(suggestion.textContent).toContain("Suggested source: F2:F4");
+  fireEvent.click(within(suggestion).getByRole("button", {name: "Use"}));
+  expect(range.value).toBe("F2:F4");
+  expect(view.queryByTestId("data-validation-list-suggestion")).toBeNull();
+  // From a literal list the suggestion switches to the range source.
+  fireEvent.change(kind(view), {target: {value: "literal"}});
+  expect((view.getByTestId("data-validation-values-input") as HTMLTextAreaElement).value).toBe("");
+  fireEvent.click(within(view.getByTestId("data-validation-list-suggestion")).getByRole("button", {name: "Use"}));
+  expect(kind(view).value).toBe("range");
+});
+
+it("keeps the invalid behavior and messages under one closed More options disclosure", async () => {
+  const props = makeProps({activeRule: {id: "rule-1", ranges: [{start: {row: 1, col: 2}, end: {row: 4, col: 2}}], condition: {kind: "boolean"},
+    allowBlank: false, invalidBehavior: "warn", inputMessage: {message: "Tick it"}}});
+  const view = render(<DataValidationPanelView {...props} />);
+  const more = view.getByRole("button", {name: "More options"});
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+  expect(view.getByTestId("data-validation-more-options").textContent).toContain("Warn but allow");
+  expect(view.queryByTestId("data-validation-input-message")).toBeNull();
+  expect((view.getByTestId("data-validation-allow-blank") as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(more);
+  expect((view.getByTestId("data-validation-input-message") as HTMLInputElement).value).toBe("Tick it");
+  expect((view.getByTestId("data-validation-invalid-behavior") as HTMLSelectElement).value).toBe("warn");
+  fireEvent.change(view.getByTestId("data-validation-error-message"), {target: {value: "Only ticks"}});
+  fireEvent.click(save(view));
+  await waitFor(() => expect(props.actions.dispatchCommand).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(props.actions.dispatchCommand).mock.calls[0][0]).toEqual({kind: "applyCheckboxRule", invalidBehavior: "warn", allowBlank: false,
+    inputMessage: {message: "Tick it"}, errorMessage: {message: "Only ticks"}});
+});
+
+it("keeps the draft of a lost target as #REF! and saves nothing until it is resolved again", () => {
+  const props = makeProps({targetLost: true, selectionRangeText: "#REF!", targetSheetName: ""});
+  const view = render(<DataValidationPanelView {...props} />);
+  expect(view.getByTestId("panel-target").textContent).toBe("Applies to #REF!");
+  fireEvent.change(kind(view), {target: {value: "checkbox"}});
+  expect(save(view).disabled).toBe(true);
+  fireEvent.submit(view.getByTestId("data-validation-panel-form"));
+  expect(props.actions.dispatchCommand).not.toHaveBeenCalled();
+  expect((view.getByRole("button", {name: "Use current selection"}) as HTMLButtonElement).disabled).toBe(false);
+  view.rerender(<DataValidationPanelView {...props} viewModel={{...props.viewModel, targetLost: false, selectionRangeText: "A1", targetSheetName: "Sheet1"}} />);
+  expect(view.getByTestId("panel-target").textContent).toBe("Applies to A1 · Sheet1");
+  expect(kind(view).value).toBe("checkbox");
+  expect(save(view).disabled).toBe(false);
+});
+
+it("enables Save for an explicit Any value only when the target has validation to clear", () => {
+  const props = makeProps({clearAvailable: true});
+  const view = render(<DataValidationPanelView {...props} />);
+  expect(kind(view).value).toBe("any");
+  expect(save(view).disabled).toBe(true);
+  fireEvent.change(kind(view), {target: {value: "any"}});
+  expect(save(view).disabled).toBe(false);
+  view.rerender(<DataValidationPanelView {...props} viewModel={{...props.viewModel, clearAvailable: false}} />);
+  expect(save(view).disabled).toBe(true);
+});
+
+it("reverts the draft on Escape and discards it on Cancel", () => {
+  const props = makeProps(), view = render(<DataValidationPanelView {...props} />);
+  fireEvent.change(kind(view), {target: {value: "checkbox"}});
+  expect(save(view).disabled).toBe(false);
+  fireEvent.keyDown(kind(view), {key: "Escape"});
+  expect(kind(view).value).toBe("any");
+  expect(save(view).disabled).toBe(true);
+  fireEvent.change(kind(view), {target: {value: "checkbox"}});
+  fireEvent.click(view.getByRole("button", {name: "Cancel"}));
+  expect(props.onCancel).toHaveBeenCalledTimes(1);
+  expect(props.onClose).not.toHaveBeenCalled();
+  expect(props.actions.dispatchCommand).not.toHaveBeenCalled();
+});
+
+// lint-tests-disable spy-only: no focus return or notice after unmount is the contract
+it("ignores a save that settles after unmount", async () => {
+  const props = makeProps(); let resolve!: (result: {ok: true; changed: boolean}) => void;
+  props.actions.dispatchCommand = vi.fn(() => new Promise<{ok: true; changed: boolean}>(done => {resolve = done;}));
+  const view = render(<DataValidationPanelView {...props} />);
+  fireEvent.change(kind(view), {target: {value: "checkbox"}});
+  fireEvent.click(save(view));
+  view.unmount();
+  await act(async () => {resolve({ok: true, changed: true});});
+  expect(props.returnFocusToGrid).not.toHaveBeenCalled();
+  expect(props.onNotice).not.toHaveBeenCalled();
+});
+
+it("keeps its draft across a pick from the grid; Escape cancels only the pick", async () => {
+  const props = makeProps(), view = render(<DataValidationPanelView {...props} />);
+  const session = props.picker as WorkbookSession;
+  fireEvent.change(kind(view), {target: {value: "range"}});
+  fireEvent.click(view.getByTestId("data-validation-allow-blank"));
+  fireEvent.change(view.getByTestId("data-validation-source-range"), {target: {value: "B1:B4"}});
+  fireEvent.click(view.getByTestId("data-validation-source-range-pick"));
+  act(() => session.select("sheet-1", {activeCell: {row: 2, col: 2}, ranges: [{start: {row: 2, col: 2}, end: {row: 3, col: 3}}]}));
+  expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("C3:D4");
+  // While a field picks, re-capturing would take the picked cells: it waits.
+  expect((view.getByRole("button", {name: "Use current selection"}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.keyDown(view.getByTestId("data-validation-source-range"), {key: "Escape"});
+  expect(session.snapshot().referencePick).toBeNull();
+  expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("B1:B4");
+  expect((view.getByTestId("data-validation-allow-blank") as HTMLInputElement).checked).toBe(false);
+  expect(kind(view).value).toBe("range");
+});
+
+// The app mounts under StrictMode, whose development double-invocation re-runs mount effects when the deferred passive
+// effects flush, which an early Cancel precedes: the panel's mount-time focus must not land after the grid's.
+it.each([["plain", false], ["StrictMode", true]] as const)("keeps grid focus when cancelled before a deferred %s mount's passive effects run", async (_name, strict) => {
+  const previousActEnvironment = (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT;
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = false;
+  const grid = document.body.appendChild(document.createElement("div")); grid.tabIndex = 0;
+  const container = document.body.appendChild(document.createElement("div")), root = createRoot(container);
+  let close!: () => void;
+  function Host() {
+    const [open, setOpen] = useState(true); close = () => setOpen(false);
+    return open ? <DataValidationPanelView {...makeProps()} onCancel={() => {close(); grid.focus();}} /> : null;
+  }
+  try {
+    const cancelled = new Promise<void>(done => {
+      const observer = new MutationObserver(() => {
+        const cancel = Array.from(container.querySelectorAll("button")).find(button => button.textContent?.trim() === "Cancel");
+        if (!cancel) return;
+        observer.disconnect(); cancel.click(); done();
+      });
+      observer.observe(container, {childList: true, subtree: true});
+    });
+    startTransition(() => root.render(strict ? <StrictMode><Host /></StrictMode> : <Host />));
+    await cancelled;
+    await new Promise(done => setTimeout(done, 60));
+    expect(container.querySelector('[role="complementary"]')).toBeNull();
+    expect(document.activeElement).toBe(grid);
+  } finally {
+    root.unmount(); grid.remove(); container.remove();
+    (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+  }
+});

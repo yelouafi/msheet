@@ -245,7 +245,7 @@ scenario('06-projects','people.xlsx','Projects',async({act,view,ui,check,edit,fi
   await act('Undo task filter',()=>history());await act('Redo task filter',()=>history(true));
   await act('Reload filtered tracker and validation',()=>reload('Projects'));
   await act('Clear tracker filter for continued editing',()=>command('clear-filter','Clear filter'));
-  await act('Add validation list to owner column',async()=>{await ui.goTo('B2:B61');await command('data-validation','Data validation');await ui.wait(`!!document.querySelector('[data-testid="data-validation-values-input"]')`);await input('[data-testid="data-validation-values-input"]','Amal\nBen\nChloé\nDina');await button('Apply');await ui.saved();});
+  await act('Add validation list to owner column',async()=>{await ui.goTo('B2:B61');await command('data-validation','Data validation');await ui.wait(`!!document.querySelector('[data-testid="data-validation-source-kind"]')`);await select('[data-testid="data-validation-source-kind"]','literal');await ui.wait(`!!document.querySelector('[data-testid="data-validation-values-input"]')`);await input('[data-testid="data-validation-values-input"]','Amal\nBen\nChloé\nDina');await button('Save');await ui.saved();});
   expect((await document()).sheets[id].conditionalFormats.length).toBe(1);
 });
 
@@ -393,7 +393,7 @@ for(const width of [1440,900])scenario('14-navigation-'+width,'operations.xlsx',
   await act('Copy transaction note using keyboard clipboard',()=>copy('G13','G3'));
   await act('Select and fill a range using name box',async()=>{await ui.goTo('G2:G5');await view.press('d',{modifiers:['Control']});await ui.saved();});
   await act('Undo note range fill',()=>history());await act('Redo note range fill',()=>history(true));
-  await act('Open and cancel validation dialog with focus return',async()=>{await command('data-validation','Data validation');await button('Cancel');await ui.wait(`document.activeElement?.getAttribute('data-testid')`,'workbook-grid');});
+  await act('Open and cancel validation panel with focus return',async()=>{await command('data-validation','Data validation');await ui.wait(`!!document.querySelector('[data-testid="data-validation-source-kind"]')`);await button('Cancel');await ui.wait(`document.activeElement?.getAttribute('data-testid')`,'workbook-grid');});
   await act('Scroll transaction list',async()=>{await ui.goTo('A1');const p=await ui.cellPoint(4,2);await view.click(p.x,p.y);await view.scroll(0,700);});
   await act('Continue editing after scroll and dialog',()=>edit('E61','61.25'));await check('Budget','E61',61.25);
 },width);

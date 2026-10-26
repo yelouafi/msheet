@@ -61,12 +61,18 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   await openCopy(0, "Lifecycle.msheet");
   await goTo("A2");
   await runMenuCommand(view, "data-validation");
+  // The data validation panel starts at "Any value"; the invalid behavior sits under "More options".
+  await wait(`!!document.querySelector('[data-testid="data-validation-source-kind"]')`);
+  await view.evaluate(`(() => {const kind = document.querySelector('[data-testid="data-validation-source-kind"]');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(kind, 'literal'); kind.dispatchEvent(new Event('change', {bubbles: true}));})()`);
   await wait(`!!document.querySelector('[data-testid="data-validation-values-input"]')`);
+  await view.click('[data-testid="data-validation-more-options"] [data-panel-section-toggle]');
+  await wait(`!!document.querySelector('[data-testid="data-validation-invalid-behavior"]')`);
   await view.evaluate(`(() => {const input = document.querySelector('[data-testid="data-validation-values-input"]');
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, 'North\\nSouth'); input.dispatchEvent(new Event('input', {bubbles: true}));
-    const select = document.querySelector('[data-testid="data-validation-invalid-behavior"]'); select.value = 'reject'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
-  await view.evaluate(`Array.from(document.querySelector('[role="dialog"]').querySelectorAll('button')).find(button => button.textContent === 'Apply').click()`);
-  await wait(`!document.querySelector('[role="dialog"]') && !!document.querySelector('[data-testid="workbook-validation-dropdown"]')`);
+    const select = document.querySelector('[data-testid="data-validation-invalid-behavior"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'reject'); select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await view.evaluate(`Array.from(document.querySelector('[role="complementary"][aria-label="Data validation"]').querySelectorAll('button')).find(button => button.textContent === 'Save').click()`);
+  await wait(`!!document.querySelector('[data-testid="workbook-validation-dropdown"]')`);
   await view.click('[data-testid="workbook-validation-dropdown"]');
   await wait(`!!document.querySelector('[role="menuitemradio"]')`);
   await view.evaluate(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(button => button.textContent.trim() === 'South').click()`);

@@ -44,16 +44,15 @@ import {WorkbookPivotTablePanel} from "./WorkbookPivotTablePanel";
 import {useWorkbookChartInsertion} from "./WorkbookInsertChartButton";
 import {WorkbookChartEditorPanel} from "./WorkbookChartEditorPanel";
 import {WorkbookValidationFeedback} from "./WorkbookValidationFeedback";
-import {WorkbookDataValidationDialog} from "./WorkbookDataValidationDialog";
 import {WorkbookConditionalFormatPanel} from "./WorkbookConditionalFormatPanel";
 import {WorkbookSettingsDialog} from "./WorkbookSettingsDialog";
 import {WorkbookGoToDialog} from "./WorkbookGoToDialog";
 import {WorkbookFileWarnings, hasWorkbookFileWarnings, type WorkbookFileNotice} from "./WorkbookFileWarnings";
-import {useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from "react";
+import {lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from "react";
 import {blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type SurfaceModal, type SurfacePanelKind} from "./surface-state";
 import {findShortcut, type KeyInput, type WorkbookInteractionController, type WorkbookInteractionResult} from "@msheet/interaction";
 import {WORKSPACE_SHORTCUTS, getWorkbookShortcutLabel} from "./workbook-shortcuts";
-import {canInsertWorkbookPivot, getWorkbookActivePivotReport, getWorkbookChartPanelReadModel, getWorkbookDataValidationReadModel, getWorkbookToolbarFillReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
+import {canInsertWorkbookPivot, getWorkbookActivePivotReport, getWorkbookChartPanelReadModel, getWorkbookDataValidationReadModel, getWorkbookToolbarFillReadModel, type WorkbookRangeTargetTracker, type WorkbookSession} from "./spreadsheet-ui-session";
 import {WorkbookFormattingToolbar} from "./WorkbookFormattingToolbar";
 import {WorkbookStatusBar} from "./WorkbookStatusBar";
 import {WorkbookSheetTabs} from "./WorkbookSheetTabs";
@@ -73,6 +72,8 @@ import type {DisplayLanguageSetting} from "./display-language";
 import type {WorkbookPersistenceState} from "../browser-persistence/workbook-session-persistence";
 import type {WorkbookPositionBinding} from "../browser-persistence/workbook-position";
 
+// Loaded on first use: the data validation panel is not needed before the grid is usable.
+const WorkbookDataValidationPanel = lazy(() => import("./WorkbookDataValidationPanel").then(module => ({default: module.WorkbookDataValidationPanel})));
 /** A popover opened by a menu command, anchored below the toolbar (it has no toolbar trigger). */
 type CommandPopover = {kind: "borderStyle"} | {kind: "textStyle"} | {kind: "outline"; axis: "row" | "column"};
 const noFileOperation = async () => {};
@@ -135,7 +136,26 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const closeModal = (id: SurfaceModal["id"]) => dispatchSurface({type: "closeModal", id});
   const {modal, panel, card} = surface;
   const panelScope = useInspectorPanelScope(panel, dispatchSurface);
-  // One line after a panel lost its target while holding a draft (the draft is discarded, nothing dispatched).
+  // Each "Data validation…" captures the selection anew when it runs (before the lazy panel loads): a new target
+  // replaces a clean panel, a dirty one blocks it. The workspace owns each capture until its panel is neither shown nor
+  // waiting to be shown.
+  const dataValidationTargets = useRef(0);
+  const dataValidationCaptures = useRef(new Map<string, {session: WorkbookSession; tracker: WorkbookRangeTargetTracker}>());
+  const openDataValidation = useCallback(() => {
+    const targetId = `selection-${++dataValidationTargets.current}`, current = session.snapshot();
+    dataValidationCaptures.current.set(targetId, {session, tracker: session.trackRangeTarget(current.activeSheetId, current.selection)});
+    dispatchSurface({type: "openDataValidation", targetId});
+  }, [session]);
+  const shownCapture = panel?.kind === "dataValidation" ? panel.targetId : undefined;
+  const waitingCapture = panel?.pendingExit?.next?.kind === "dataValidation" ? panel.pendingExit.next.targetId : undefined;
+  useEffect(() => {
+    for (const [targetId, capture] of dataValidationCaptures.current) if (capture.session !== session || (targetId !== shownCapture && targetId !== waitingCapture)) {
+      capture.tracker.dispose(); dataValidationCaptures.current.delete(targetId);
+    }
+  }, [session, shownCapture, waitingCapture]);
+  useEffect(() => () => {for (const capture of dataValidationCaptures.current.values()) capture.tracker.dispose(); dataValidationCaptures.current.clear();}, []);
+  // One line after an object panel lost its target while holding a draft (the draft is discarded, nothing dispatched),
+  // or after a panel's notice (a stale data validation save). Data validation keeps its draft on a lost target (#REF!).
   const [panelNotice, setPanelNotice] = useState<{text: string; id: number}>();
   // Every modal lives in this slot. Sheet-tab dialogs, merge confirmations and the CSV/TSV import are rendered by the component that opened them;
   // Paste special and Create Table opened from the toolbar or the grid are rendered below like the rest.
@@ -343,7 +363,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("text-to-columns", "data", "textToColumns.title", getWorkbookTextToColumnsAvailability(snapshot), () => openModal({id: "textToColumns"}),
       reasonKey("text-to-columns", getWorkbookTextToColumnsDisabledReason(snapshot)));
     add("named-range-manager", "data", "namedRanges.title", editable, () => openModal({id: "namedRanges"}));
-    add("data-validation", "data", "dataValidation.title", getWorkbookDataValidationReadModel(snapshot).enabled, () => dispatchSurface(surfaceOpens.dataValidationButton()));
+    add("data-validation", "data", "dataValidation.title", getWorkbookDataValidationReadModel(snapshot).enabled, openDataValidation);
     add("table-options", "data", "menu.tableOptions", editable && tableOptions.enabled && !!activeTable,
       () => {if (activeTable) dispatchSurface({type: "openTableDesign", tableId: activeTable.id});});
     for (const axis of outlineAxes) add(axis.axis === "row" ? "outline-rows" : "outline-columns", "data", axis.axis === "row" ? "menu.rowOutline" : "menu.columnOutline",
@@ -461,16 +481,24 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       </div>
     </div>
     <div ref={gridHost} className="min-h-0 flex-1 overflow-hidden" data-testid="workbook-grid-host">
-      <WorkbookGrid position={position} editorFocus={!showFormulaBar || !formulaBarFocused} session={session} controller={controller} viewport={gridViewport} options={viewModel.options} view={view} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} />
+      <WorkbookGrid position={position} editorFocus={!showFormulaBar || !formulaBarFocused} session={session} controller={controller} viewport={gridViewport} options={viewModel.options} view={view} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError}
+        onOpenDataValidation={openDataValidation} />
     </div>
     </div>
     {panel ? <InspectorRailView kind={panel.kind} collapsed={panel.collapsed} onCollapsedChange={collapsed => dispatchSurface({type: "setPanelCollapsed", collapsed})} displayLanguage={displayLanguage}>
       <CommitFieldScopeProvider value={panelScope}>
       <div className="relative h-full w-full" onKeyDown={handlePanelKeyDown}
-        data-testid={panel.kind === "conditionalFormat" ? "workbook-conditional-format-panel" : panel.kind === "chart" ? "workbook-chart-editor-panel" : undefined}>
+        data-testid={panel.kind === "conditionalFormat" ? "workbook-conditional-format-panel" : panel.kind === "chart" ? "workbook-chart-editor-panel"
+          : panel.kind === "dataValidation" ? "workbook-data-validation-panel" : undefined}>
       {panel.kind === "conditionalFormat" ? <WorkbookConditionalFormatPanel session={session} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "conditionalFormat"}); focusGrid();}} onTargetLost={() => panelTargetLost("conditionalFormat")}
         onCollapse={collapseInspector} onError={onError} />
+      : panel.kind === "dataValidation" ? <Suspense fallback={null}><WorkbookDataValidationPanel key={panel.targetId} session={session}
+        capture={panel.targetId ? dataValidationCaptures.current.get(panel.targetId)?.tracker : undefined} displayLanguage={displayLanguage}
+        onClose={() => {dispatchSurface({type: "closePanel", kind: "dataValidation"}); focusGrid();}}
+        onCancel={() => {dispatchSurface({type: "closePanel", kind: "dataValidation", discard: true}); focusGrid();}}
+        onCollapse={collapseInspector} returnFocusToGrid={focusGrid}
+        onNotice={text => setPanelNotice({text, id: ++noticeIds.current})} /></Suspense>
       : panel.kind === "slicer" && panel.targetId ? <WorkbookSlicerEditorPanel session={session} objectId={panel.targetId} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "slicer"}); focusGrid();}} onTargetLost={() => panelTargetLost("slicer")}
         onCollapse={collapseInspector} />
@@ -495,7 +523,6 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {modal?.id === "createTable" ? <WorkbookCreateTableDialog session={session} displayLanguage={displayLanguage} onError={onError} returnFocusToGrid={focusGrid} onClose={() => closeModal("createTable")} /> : null}
     {modal?.id === "pasteSpecial" ? <WorkbookPasteSpecialDialog session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid} onClose={() => closeModal("pasteSpecial")} /> : null}
     {modal?.id === "pivotCreation" ? <WorkbookCreatePivotDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("pivotCreation")} returnFocusToGrid={focusGrid} /> : null}
-    {modal?.id === "validation" ? <WorkbookDataValidationDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("validation")} returnFocusToGrid={focusGrid} /> : null}
     {modal?.id === "library" && library && onNewWorkbook ? <WorkbookLibraryDialog library={library} displayLanguage={displayLanguage} onClose={() => closeModal("library")} onNewWorkbook={onNewWorkbook} onImport={openFile.run} onRetrySave={onRetrySave} /> : null}
     {modal?.id === "colorTheme" ? <WorkbookColorThemeDialog session={session} onClose={() => closeModal("colorTheme")} returnFocusToGrid={focusSheet} displayLanguage={displayLanguage} /> : null}
     {modal?.id === "settings" && onDisplayLanguageChange ? <WorkbookSettingsDialog session={session} displayLanguage={displayLanguage} onDisplayLanguageChange={onDisplayLanguageChange} onClose={() => closeModal("settings")} returnFocusToGrid={focusSheet} onError={onError} /> : null}

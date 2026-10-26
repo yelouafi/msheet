@@ -87,12 +87,21 @@ async function input(view: Bun.WebView, id: string, value: string) {
     const proto = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(proto, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', {bubbles: true}));})()`);
 }
+const validationPanel = `document.querySelector('[role="complementary"][aria-label="Data validation"]')`;
+/** Opens the data validation panel on the selection; a new rule starts at "Any value". */
 async function openValidation(view: Bun.WebView, ui: Browser) {
   await openMenu(view, ui, "data"); await view.click('[data-menu-category="data"] [data-command-id="data-validation"]');
-  await ui.wait(`!!document.querySelector('[role="dialog"][aria-label="Data validation"]')`);
+  await ui.wait(`!!${validationPanel}?.querySelector('[data-testid="data-validation-source-kind"]')`);
 }
+/** Invalid behavior and messages sit under the panel's "More options". */
+async function moreOptions(view: Bun.WebView, ui: Browser) {
+  await view.click('[data-testid="data-validation-more-options"] [data-panel-section-toggle]');
+  await ui.wait(`!!document.querySelector('[data-testid="data-validation-input-message"]')`);
+}
+/** Save leaves the panel open on its target with a clean draft. */
 async function applyValidation(view: Bun.WebView, ui: Browser) {
-  await clickText(view, "Apply", `document.querySelector('[role="dialog"]')`); await ui.wait(`!document.querySelector('[role="dialog"]')`); await ui.saved();
+  await clickText(view, "Save", validationPanel);
+  await ui.wait(`Array.from(${validationPanel}.querySelectorAll('button')).find(button => button.textContent.trim() === 'Save').disabled`); await ui.saved();
 }
 async function edit(view: Bun.WebView, ui: Browser, value: string) {
   await view.click(ui.formula); await view.evaluate(`(() => {const input = document.querySelector('${ui.formula}'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
@@ -103,8 +112,8 @@ async function reload(view: Bun.WebView, ui: Browser, origin: string, expected: 
   await view.navigate(origin); await ui.wait(`!!document.querySelector('${ui.grid}')`); expect(await ui.document()).toEqual(expected);
 }
 export async function exerciseLiteralValidation(view: Bun.WebView, origin: string) {
-  const ui = await openWorkbookBrowser(view, origin); await openValidation(view, ui);
-  await input(view, "data-validation-values-input", "North\nSouth"); await input(view, "data-validation-invalid-behavior", "warn");
+  const ui = await openWorkbookBrowser(view, origin); await openValidation(view, ui); await input(view, "data-validation-source-kind", "literal");
+  await input(view, "data-validation-values-input", "North\nSouth"); await moreOptions(view, ui); await input(view, "data-validation-invalid-behavior", "warn");
   await input(view, "data-validation-input-message", "Choose North or South"); await input(view, "data-validation-error-message", "Pick a region");
   await applyValidation(view, ui);
   expect(await rules(ui)).toEqual([expect.objectContaining({condition: {kind: "list", source: {kind: "literal", values: ["North", "South"]}, values: ["North", "South"]}, invalidBehavior: "warn", errorMessage: {message: "Pick a region"}})]);
@@ -121,7 +130,7 @@ export async function exerciseLiteralValidation(view: Bun.WebView, origin: strin
 }
 export async function exerciseValidationPaste(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin); await ui.paste("Allowed"); await ui.goTo("C3"); await ui.paste("Keep"); await ui.goTo("A1");
-  await openValidation(view, ui); await input(view, "data-validation-values-input", "Allowed"); await view.click('[data-testid="data-validation-allow-blank"]'); await applyValidation(view, ui);
+  await openValidation(view, ui); await input(view, "data-validation-source-kind", "literal"); await input(view, "data-validation-values-input", "Allowed"); await view.click('[data-testid="data-validation-allow-blank"]'); await applyValidation(view, ui);
   const source = (await rules(ui))[0]; await copy(view, ui); await ui.goTo("C3"); const before = await ui.document();
   await runMenuCommand(view, "paste-special-validation");
   expect(await ui.cell(2, 2)).toMatchObject({input: "Keep"});

@@ -21,8 +21,8 @@ it("keeps a dialog's target while picking another worksheet and clearing after n
   expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(0);
   await session.undo();
   await session.execute({kind: "sheet.delete", sheetId: "sheet-1"});
-  expect(editor.read()).toBeNull();
-  expect(await editor.dispatchCommand({kind: "applyCheckboxRule"})).toEqual({ok: false, code: "writeFailed"});
+  expect(editor.read()).toMatchObject({targetLost: true, selectionRangeText: "#REF!", targetSheetId: "sheet-1"});
+  expect(await editor.dispatchCommand({kind: "applyCheckboxRule"})).toEqual({ok: false, code: "targetLost"});
   session.dispose();
 });
 it("localizes authored operands and exposes scoped names and source errors", async () => {

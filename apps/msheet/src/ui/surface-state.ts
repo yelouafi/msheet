@@ -17,10 +17,10 @@ export type SurfaceModal =
   | {id: "protection"; args: {mode: "sheet" | "cells"}}
   | {id: "note"; args: {mode: "view" | "edit"}}
   | {id: "delimitedImport"; args: {name: string; text: string; delimiter: DelimitedTextDelimiter; rows: string[][]; request: number}}
-  | {id: "createTable" | "pasteSpecial" | "removeDuplicates" | "textToColumns" | "pivotCreation" | "validation" | "settings"
+  | {id: "createTable" | "pasteSpecial" | "removeDuplicates" | "textToColumns" | "pivotCreation" | "settings"
     | "library" | "hyperlink" | "namedRanges" | "goTo" | "series" | "colorTheme"};
 export type SurfaceModalId = SurfaceModal["id"];
-export type SurfacePanelKind = "conditionalFormat" | "chart" | "pivotTable" | "slicer" | "table";
+export type SurfacePanelKind = "conditionalFormat" | "dataValidation" | "chart" | "pivotTable" | "slicer" | "table";
 export interface SurfacePanel {
   kind: SurfacePanelKind;
   targetId?: string;
@@ -66,6 +66,9 @@ export type SurfaceAction =
   | {type: "openCard"; card: SurfaceCard; closeModals?: readonly SurfaceModalId[]}
   | {type: "closeCard"}
   | {type: "openConditionalFormat"}
+  /** Data validation for the selection captured now: each open is a new target (`targetId`), so it replaces a clean data
+   * validation panel and waits behind a dirty one like any other switch. */
+  | {type: "openDataValidation"; targetId: string}
   | {type: "toggleConditionalFormat"}
   /** The table design panel for one table (Data > Table > Table options); never opened from the selection. */
   | {type: "openTableDesign"; tableId: string}
@@ -97,7 +100,7 @@ export interface SurfaceResult {state: SurfaceState; rejected?: "modalOpen"}
 
 export const initialSurfaceState: SurfaceState = {finder: false, selection: {chartId: null, pivotId: null, slicerId: null}};
 
-/** Explicit replacement opens the workspace performs today (Find/Replace, Go To, Fill Series, data validation). */
+/** Explicit replacement opens the workspace performs today (Find/Replace, Go To, Fill Series). */
 export const surfaceOpens = {
   /** Ctrl+F / Ctrl+H. */
   findShortcut: (mode: "find" | "replace"): SurfaceAction => ({type: "openCard", card: {kind: "find", args: {mode}}, closeModals: ["goTo", "series"]}),
@@ -107,11 +110,9 @@ export const surfaceOpens = {
   goToShortcut: (): SurfaceAction => ({type: "openModal", modal: {id: "goTo"}, replace: ["goTo", "series"], closeCard: true}),
   /** Toolbar Go To button. */
   goToButton: (): SurfaceAction => ({type: "openModal", modal: {id: "goTo"}, closeCard: true}),
-  /** Toolbar data validation button. */
-  dataValidationButton: (): SurfaceAction => ({type: "openModal", modal: {id: "validation"}, replace: ["goTo", "series", "settings"], closeCard: true}),
 };
 
-const shortcutBlockingModals: ReadonlySet<SurfaceModalId> = new Set(["protection", "note", "hyperlink", "validation", "settings", "colorTheme"]);
+const shortcutBlockingModals: ReadonlySet<SurfaceModalId> = new Set(["protection", "note", "hyperlink", "settings", "colorTheme"]);
 /** The workspace's Find/Go To/link/table shortcuts stand down while one of these surfaces is open. */
 export function blocksWorkspaceShortcuts(state: SurfaceState): boolean {
   return state.fullscreen?.kind === "print" || (state.modal !== undefined && shortcutBlockingModals.has(state.modal.id));
@@ -160,7 +161,8 @@ function panelForSelection({chartId, pivotId, slicerId}: InspectorSelection): Su
 function closePanel(state: SurfaceState): SurfaceState {
   const panel = state.panel;
   if (!panel) return state;
-  if (panel.kind === "conditionalFormat") return withPanel(state, panelForSelection(state.selection));
+  // Range panels (not opened from an object selection) hand the rail back to the selected object's panel.
+  if (panel.kind === "conditionalFormat" || panel.kind === "dataValidation") return withPanel(state, panelForSelection(state.selection));
   if (panel.kind === "slicer" && panel.thenPivotId) return withPanel(state, {kind: "pivotTable", targetId: panel.thenPivotId});
   return withPanel(state, undefined);
 }
@@ -207,12 +209,14 @@ export function surfaceReducer(state: SurfaceState, action: SurfaceAction): Surf
       return state.card ? {...state, card: undefined} : state;
     case "openConditionalFormat":
       return withPanel(state, {kind: "conditionalFormat"});
+    case "openDataValidation":
+      return withPanel(state, {kind: "dataValidation", targetId: action.targetId});
     case "toggleConditionalFormat":
       return state.panel?.kind === "conditionalFormat" ? closePanel(state) : withPanel(state, {kind: "conditionalFormat"});
     case "openTableDesign":
       return withPanel(state, {kind: "table", targetId: action.tableId});
     case "openPivotFields": {
-      const base = state.panel?.kind === "conditionalFormat" ? closePanel(state) : state;
+      const base = state.panel?.kind === "conditionalFormat" || state.panel?.kind === "dataValidation" ? closePanel(state) : state;
       return withPanel(base, base.panel?.kind === "slicer" ? {kind: "slicer", targetId: base.panel.targetId, thenPivotId: action.pivotId}
         : {kind: "pivotTable", targetId: action.pivotId});
     }

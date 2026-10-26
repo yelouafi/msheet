@@ -87,7 +87,6 @@ const returnCases: ReturnCase[] = [
   ["color themes", "Workbook color themes", "Cancel", "grid", () => {openFromFinder("color themes", "Workbook color themes"); return undefined;}],
   ["CSV import", "Import CSV/TSV", "Cancel", "grid", view => {fireEvent.change(view.getByTestId("delimited-text-file-input"), {target: {files: [csvFile]}}); return undefined;}],
   ["library", "Workbooks", "Close", "grid", view => {runAppMenuCommand(view.container, "file-workbooks"); return undefined;}],
-  ["data validation", "Data validation", "Cancel", "grid", view => {runAppMenuCommand(view.container, "data-validation"); return undefined;}],
   ["named range manager", "Named range manager", "Close", "grid", view => {runAppMenuCommand(view.container, "named-range-manager"); return undefined;}],
   ["go to", "Go to", "Cancel", "grid", view => {runAppMenuCommand(view.container, "go-to"); return undefined;}],
 ];

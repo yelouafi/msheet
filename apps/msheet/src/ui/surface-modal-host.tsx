@@ -43,7 +43,7 @@ export function useSurfaceModalHost(): SurfaceModalHost {
 }
 
 /** Modals with range fields that pick from the grid. */
-export type CollapsibleModalId = Extract<SurfaceModalId, "validation" | "namedRanges" | "createTable" | "textToColumns" | "pivotCreation">;
+export type CollapsibleModalId = Extract<SurfaceModalId, "namedRanges" | "createTable" | "textToColumns" | "pivotCreation">;
 
 /**
  * The one collapse mechanism for creation modals with range fields (docs/ui-shell.md, "Which surface a task gets"):

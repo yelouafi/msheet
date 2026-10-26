@@ -50,10 +50,12 @@ interface WorkbookGridProps {
   displayLanguage?: DisplayLanguageSetting;
   onOutcome(outcome: WorkbookInteractionResult): void;
   onError(error: unknown): void;
+  /** The context menu's "Data validation…": opens the workspace's data validation panel (absent outside a workspace). */
+  onOpenDataValidation?(): void;
 }
 
 /** DOM host for replacement frames. Session/controller ownership stays with the caller. */
-export function WorkbookGrid({view, session, controller, viewport, options, displayLanguage, onOutcome, onError, editorFocus = true, position}: WorkbookGridProps) {
+export function WorkbookGrid({view, session, controller, viewport, options, displayLanguage, onOutcome, onError, editorFocus = true, position, onOpenDataValidation}: WorkbookGridProps) {
   const {t} = getUiStrings(displayLanguage);
   useEffect(() => {const cancel = () => {view?.cancelSplitDrag();}; window.addEventListener("blur", cancel); return () => {window.removeEventListener("blur", cancel); cancel();};}, [view]);
   useLayoutEffect(() => session.attachRowHeightResolver(createWorkbookBrowserRowHeightResolver(document)), [session]);
@@ -396,6 +398,7 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
         if (item.effect?.kind === "openPasteSpecialDialog") {modalHost.open({id: "pasteSpecial"}); return false;}
         if (item.effect?.kind === "openHyperlinkDialog") {modalHost.open({id: "hyperlink"}); return false;}
         if (item.effect?.kind === "openRemoveDuplicatesDialog") {modalHost.open({id: "removeDuplicates"}); return false;}
+        if (item.effect?.kind === "openDataValidationPanel") {onOpenDataValidation?.(); return false;}
         if (item.effect?.kind === "openHyperlink") {
           const destination = item.effect.destination;
           if (destination.kind === "external") openSafeHyperlinkUrl(destination.url);

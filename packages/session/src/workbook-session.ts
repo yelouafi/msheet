@@ -139,6 +139,7 @@ import type { BorderStyle } from "@msheet/core/types";
 import { stepDisplayFormatFractionDigits } from "@msheet/formula/display-format";
 import { ownData, type Immutable } from "@msheet/core/owned-data";
 import type { SelectionState, CellRange } from "@msheet/core/types";
+import {invertWorkbookStructuralChanges, rebaseWorkbookRangeTarget, restoreWorkbookRangeTarget, type WorkbookRangeTargetState} from "./workbook-range-target";
 import {
   initializeWorkbookNavigation,
   type WorkbookSessionNavigation,
@@ -184,6 +185,16 @@ export interface WorkbookSessionSnapshot extends WorkbookSessionSelection {
   readonly clipboard: WorkbookClipboardReadModel | null;
   readonly pasteSpecialClipboard: WorkbookClipboardReadModel | null;
 }
+export type {WorkbookRangeTargetState};
+export type WorkbookRangeTarget = Extract<WorkbookRangeTargetState, {status: "resolved"}>;
+export interface WorkbookRangeTargetTracker {
+  /** The target now (resolved, or lost with the worksheet it had); null once disposed or the session is disposed. */
+  read(): WorkbookRangeTargetState | null;
+  dispose(): void;
+}
+/** Saves a data validation editor's operation only if the workbook is still at `expectedRevision` when it runs. */
+export type WorkbookDataValidationSaveCommand = {readonly kind: "session.saveDataValidation"; readonly expectedRevision: number;
+  readonly operation: Extract<WorkbookCommand, {kind: "dataValidation.apply" | "dataValidation.clearRanges"}>};
 /** Session commands may include navigation intent in addition to workbook work. */
 export type WorkbookConfirmedMergeCommand = {readonly kind: "session.confirmMerge"; readonly sheetId: string; readonly range: Immutable<CellRange>;
   readonly mode: "all" | "horizontal" | "vertical"; readonly expectedRevision: number};
@@ -223,6 +234,7 @@ export type WorkbookSessionCommand = WorkbookCommand
   | WorkbookChartTypeCommand
   | WorkbookChartCategoryColorCommand
   | WorkbookConfirmedMergeCommand
+  | WorkbookDataValidationSaveCommand
   | WorkbookTableResizeCommand
   | WorkbookTableFilterCommand
   | WorkbookRangeFilterCommand
@@ -256,6 +268,14 @@ export interface WorkbookSession {
   /** End the pick with the projected reference and restore the captured selection; an owner-only field picking on
    * another sheet is rejected and keeps picking. */
   commitReferencePick(): WorkbookReferencePickCommitResult;
+  /**
+   * Follows a captured range target (an inspector panel's "Applies to") through row/column splices, cell shifts, undo and
+   * redo, including undo of edits made before the capture. A range wholly deleted is dropped and a partly deleted one
+   * shrinks; once nothing is left, or its position cannot be known (a cell shift across part of it, its worksheet
+   * deleted), the target is lost until an undo restores it. Like the selection memory, cut/paste moves are not tracked.
+   * Inspector panels with a captured range (data validation; later conditional formatting and chart sources) use this.
+   */
+  trackRangeTarget(sheetId: string, selection: Immutable<SelectionState>): WorkbookRangeTargetTracker;
   /** End the pick without a reference and restore the captured selection. A field abandoned because its surface
    * closed passes `reselectObject: false`: the cells are restored but a selected object is not, so its panel stays closed. */
   cancelReferencePick(options?: {readonly reselectObject?: boolean}): boolean;
@@ -381,7 +401,13 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
   type ReplacementCompletion = {match: WorkbookFindMatch; intent: Immutable<ReplaceOne>; nextMatch?: WorkbookFindMatch};
   const inFlight = new Map<WorkbookCommandIdentity, {submission: Immutable<Submission>; replacement: ReplacementCompletion | null}>();
   const owner = new WorkbookCommandOwner<Submission, WorkbookHistoryChange, WorkbookCommandOutcome & {readonly replacementCount?: number; readonly replacementMatch?: WorkbookFindMatch; readonly nextReplacementMatch?: WorkbookFindMatch}>({
-    subscribe: listener => runtime.subscribe(listener),
+    // The coordinate changes of every history entry (row-height refreshes included), recorded before the timeline,
+    // which composes refreshes into its entries ahead of this session's own listener. A history refresh moves nothing.
+    subscribe: listener => runtime.subscribe(commit => {
+      if (commit.origin.kind !== "restore" && !historyStructure.has(commit.history)) historyStructure.set(commit.history, commit.structure);
+      if (commit.historyRefresh) historyStructure.set(commit.historyRefresh, []);
+      listener(commit);
+    }),
     restore: (change, direction) => runtime.restoreWithRowHeightRefresh(change, direction),
     composeHistory: steps => {
       const composed = runtime.composeHistory(steps);
@@ -390,6 +416,12 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         const entry = selectionHistory.get(step.change);
         return entry ? [step.direction === "redo" ? entry : {before: entry.after, after: entry.before}] : [];
       });
+      // The composed coordinate change, for trackers no checkpoint knows: unknown unless every step's is known.
+      const structures = steps.map(step => {
+        const structure = historyStructure.get(step.change);
+        return structure && (step.direction === "redo" ? structure : invertWorkbookStructuralChanges(structure));
+      });
+      if (structures.every(Boolean)) historyStructure.set(composed, structures.flatMap(item => item!));
       if (checkpoints.length) selectionHistory.set(composed, {before: checkpoints[0].before, after: checkpoints[checkpoints.length - 1].after});
       return composed;
     },
@@ -855,8 +887,13 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     memory = ownData({...memory, [selection.activeSheetId]: selection.selection});
     return changed;
   };
-  type SelectionCheckpoint = {selection: WorkbookSessionSelection; memory: WorkbookSelectionMemory};
+  type TrackedTarget = {target: WorkbookRangeTargetState | null};
+  const trackedTargets = new Set<TrackedTarget>();
+  const targetCheckpoint = () => {const map = new WeakMap<TrackedTarget, WorkbookRangeTargetState>(); for (const tracked of trackedTargets) if (tracked.target) map.set(tracked, tracked.target); return map;};
+  type SelectionCheckpoint = {selection: WorkbookSessionSelection; memory: WorkbookSelectionMemory; targets?: WeakMap<TrackedTarget, WorkbookRangeTargetState>};
+  type StructuralChanges = Parameters<typeof rebaseWorkbookRangeTarget>[1];
   const selectionHistory = new WeakMap<WorkbookHistoryChange, {before: SelectionCheckpoint; after: SelectionCheckpoint}>();
+  const historyStructure = new WeakMap<WorkbookHistoryChange, StructuralChanges>();
   const unsubscribeHistory = owner.subscribeHistory(() => {
     // Command history updates before this root's runtime listener. Defer those
     // notifications until workbook, history and selection have all advanced.
@@ -912,12 +949,28 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     }
     validationFeedback = null;
     if (commit.origin.kind === "command") completeClipboardPaste(executing);
-    const before = {selection, memory};
+    const before = {selection, memory, targets: targetCheckpoint()};
     if (commit.origin.kind === "restore") {
       const entry = selectionHistory.get(commit.origin.change);
       if (entry) ({selection, memory} = commit.origin.direction === "undo" ? entry.before : entry.after);
     }
     if (commit.origin.kind === "command") memory = rebaseWorkbookSelectionMemory(commit.before.sheets, memory, commit.structure);
+    for (const tracked of trackedTargets) {
+      if (!tracked.target) continue;
+      let changes: StructuralChanges = commit.origin.kind === "command" ? commit.structure : [];
+      if (commit.origin.kind === "restore") {
+        const undo = commit.origin.direction === "undo", entry = selectionHistory.get(commit.origin.change);
+        const known = entry && (undo ? entry.before : entry.after).targets;
+        // A target the history checkpoint knows returns to its recorded state; a later one is moved by the change's
+        // recorded coordinate changes, or lost when none are on record.
+        if (!known?.has(tracked)) {
+          tracked.target = restoreWorkbookRangeTarget(tracked.target, historyStructure.get(commit.origin.change), commit.origin.direction, commit.after.sheets);
+          continue;
+        }
+        tracked.target = known.get(tracked)!;
+      }
+      tracked.target = rebaseWorkbookRangeTarget(tracked.target, changes, commit.after.sheets);
+    }
     memory = reconcileWorkbookSelectionMemory(commit.after.sheets, memory);
     selection = reconcileWorkbookSessionSelection(commit.after.sheets, selection);
     selection = ownData({...selection, selection: memory[selection.activeSheetId] ?? selection.selection});
@@ -1021,7 +1074,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       }
     }
     memory = ownData({...memory, [selection.activeSheetId]: selection.selection});
-    if (commit.origin.kind === "command") selectionHistory.set(commit.history, {before, after: {selection, memory}});
+    if (commit.origin.kind === "command") selectionHistory.set(commit.history, {before, after: {selection, memory, targets: targetCheckpoint()}});
     publish();
   });
   const applySelection = (next: WorkbookSessionSelection, forcePublish = false, focus?: WorkbookSelectionFocus, objectId: string | null = null) => {
@@ -1343,6 +1396,12 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       const prior = referencePick?.prior ?? {activeSheetId: selection.activeSheetId, selection: selection.selection, selectedSheetObjectId};
       referencePick = ownData({...captured, prior, moved: !sameWorkbookSessionSelection(prior, selection)});
       publish(); return true;
+    },
+    trackRangeTarget: (sheetId: string, captured: Immutable<SelectionState>): WorkbookRangeTargetTracker => {
+      if (disposed) throw new Error("Workbook session is disposed.");
+      const tracked: TrackedTarget = {target: rebaseWorkbookRangeTarget({status: "resolved", sheetId, selection: ownData(captured)}, [], runtime.snapshot().sheets)};
+      trackedTargets.add(tracked);
+      return {read: () => tracked.target, dispose: () => {trackedTargets.delete(tracked); tracked.target = null;}};
     },
     commitReferencePick: (): WorkbookReferencePickCommitResult => {
       if (disposed) throw new Error("Workbook session is disposed.");
@@ -1802,6 +1861,15 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         return owner.execute({tableStructureEdit: {command, epoch: navigationEpoch}, expectedRevision: command.expectedRevision, command: {
           kind: command.kind === "session.spliceTableRows" ? "table.spliceRows" : "table.spliceColumns", tableId: command.tableId, operation: command.operation, index: command.index, count: command.count}});
       })()
+      : command.kind === "session.saveDataValidation" ? (() => {
+        if (disposed) return Promise.reject(new Error("Workbook session is disposed."));
+        if (editing) return Promise.resolve({status: "rejected" as const, code: "editingUnavailable", message: "Finish editing before changing data validation."});
+        if (!Number.isSafeInteger(command.expectedRevision) || command.expectedRevision < 0) return Promise.reject(new TypeError("Expected a valid data validation revision."));
+        if (command.operation?.kind !== "dataValidation.apply" && command.operation?.kind !== "dataValidation.clearRanges")
+          return Promise.resolve({status: "rejected" as const, code: "invalidDataValidation", message: "Expected a data validation operation."});
+        // Checked when the save runs, after commands queued before it.
+        return owner.execute({expectedRevision: command.expectedRevision, command: command.operation});
+      })()
       : command.kind === "session.removeDuplicates" ? (() => {
         if (disposed) return Promise.reject(new Error("Workbook session is disposed."));
         if (editing) return Promise.resolve({status: "rejected" as const, code: "editingUnavailable", message: "Finish editing before removing duplicates."});
@@ -1993,6 +2061,8 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       pivotCommandQueue.cancel(); slicerCommandQueue.cancel();
       slicerCommandFeedback.clear();
       disposed = true; formatPainter = null; clipboard = null;
+      for (const tracked of trackedTargets) tracked.target = null;
+      trackedTargets.clear();
       unsubscribePending(); unsubscribeHistory(); unsubscribeWorkbook(); owner.dispose(); listeners.clear(); runtime.dispose();
       snapshot = Object.freeze({...snapshot, pendingCommandCount: 0, pendingSlicerSourceIds: pendingSlicerSourceIds(), slicerCommandFeedback: slicerCommandFeedback.read()});
     },

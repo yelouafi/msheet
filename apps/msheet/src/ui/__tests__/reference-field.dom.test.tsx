@@ -10,7 +10,7 @@ import {createWorkbookSession, getWorkbookChartPanelReadModel, type WorkbookChar
 import {ReferenceField} from "../controls/ReferenceField";
 import {announceReferencePickGesture, useReferencePickField, type ReferencePickFieldOptions} from "../controls/use-reference-pick-field";
 import {ChartEditorPanelView} from "../ChartEditorPanelView";
-import {DataValidationDialogView, type DataValidationDialogViewProps} from "../DataValidationDialogView";
+import {DataValidationPanelView, type DataValidationPanelViewProps} from "../DataValidationPanelView";
 import type {ChartEditorActions} from "../chart-editor-contract";
 import {WorkbookNamedRangeManagerDialog} from "../WorkbookNamedRangeManagerDialog";
 
@@ -195,13 +195,15 @@ it("chart pending series values: adding a series arms the pick, Enter adds it fr
   expect(session.snapshot()).toMatchObject({activeSheetId: "sheet-1", selection: prior, referencePick: null});
 });
 
-// Data validation: the modal collapses while picking and keeps its draft.
+// Data validation: the panel picks from the grid and keeps its draft.
 function dataValidation(session: WorkbookSession) {
-  const props: DataValidationDialogViewProps = {displayLanguage: "en", onClose: vi.fn(), returnFocusToGrid: vi.fn(), picker: session,
-    viewModel: {activeCell: prior.activeCell, activeSheetId: "sheet-1", activeRule: null, rules: [], selectionRangeText: "B2", selectionRanges: prior.ranges,
+  const props: DataValidationPanelViewProps = {displayLanguage: "en", onClose: vi.fn(), onCancel: vi.fn(), onCollapse: vi.fn(), onNotice: vi.fn(),
+    returnFocusToGrid: vi.fn(), picker: session,
+    viewModel: {enabled: true, activeCell: prior.activeCell, activeSheetId: "sheet-1", activeRule: null, rules: [], selectionRangeText: "B2", selectionRanges: prior.ranges,
+      targetSheetId: "sheet-1", targetSheetName: "Sheet1", revision: 0, listSuggestion: null, targetLost: false, clearAvailable: false,
       sourceSheets: [{id: "sheet-1", name: "Sheet1"}, {id: "sheet-2", name: "Data 2"}], namedRangeNames: []},
-    actions: {dispatchCommand: vi.fn(() => ({ok: true as const, changed: true})), parseRangeText: () => null}};
-  return {props, view: render(<DataValidationDialogView {...props} />)};
+    actions: {dispatchCommand: vi.fn(async () => ({ok: true as const, changed: true})), parseRangeText: () => null, recapture: () => true, currentRevision: () => 0}};
+  return {props, view: render(<DataValidationPanelView {...props} />)};
 }
 const dvFields = [
   {name: "list source range", kind: "range", input: "data-validation-source-range", picked: "A1:A2", sheet: "sheet-2"},
@@ -209,18 +211,18 @@ const dvFields = [
   {name: "maximum", kind: "decimal", input: "data-validation-numeric-operand-2", picked: "=A1:A2", sheet: "sheet-1"},
   {name: "custom formula", kind: "customFormula", input: "data-validation-custom-formula", picked: "=A1:A2", sheet: "sheet-1"},
 ] as const;
-it.each(dvFields)("data validation $name: Escape cancels and restores the selection, Enter commits, the dialog stays open", async (field) => {
+it.each(dvFields)("data validation $name: Escape cancels and restores the selection, Enter commits, the panel stays open", async (field) => {
   const session = await workbook(), {props, view} = dataValidation(session);
   await nextFrame();
   fireEvent.change(view.getByTestId("data-validation-source-kind"), {target: {value: field.kind}});
   const input = () => view.getByTestId(field.input) as HTMLInputElement, before = input().value;
-  const dialog = view.getByRole("dialog", {name: "Data validation"});
+  const panel = view.getByRole("complementary", {name: "Data validation"});
   fireEvent.click(view.getByTestId(`${field.input}-pick`));
-  expect(dialog.getAttribute("data-collapsed")).toBe("true");
+  expect(input().getAttribute("data-picking")).toBe("true");
   select(session, field.sheet, range(0, 0, 1, 0));
   fireEvent.keyDown(document.body, {key: "Escape"});
   expect(input().value).toBe(before);
-  expect(dialog.hasAttribute("data-collapsed")).toBe(false);
+  expect(input().getAttribute("data-picking")).toBe("false");
   expect(session.snapshot()).toMatchObject({selection: prior, referencePick: null});
   fireEvent.click(view.getByTestId(`${field.input}-pick`));
   select(session, field.sheet, range(0, 0, 1, 0));
@@ -228,8 +230,9 @@ it.each(dvFields)("data validation $name: Escape cancels and restores the select
   expect(input().value).toBe(field.picked);
   if (field.kind === "range") expect((view.getByTestId("data-validation-source-sheet") as HTMLSelectElement).value).toBe(field.sheet);
   expect(session.snapshot()).toMatchObject({activeSheetId: "sheet-1", selection: prior, referencePick: null});
-  expect(view.getByRole("dialog", {name: "Data validation"})).toBe(dialog);
+  expect(view.getByRole("complementary", {name: "Data validation"})).toBe(panel);
   expect(props.onClose).not.toHaveBeenCalled();
+  expect(props.onCancel).not.toHaveBeenCalled();
 });
 
 it("keeps each chart field's pending command independent: a later pick elsewhere does not drop an earlier rejection", async () => {
@@ -315,7 +318,7 @@ it("chart data range: focus then a grid click picks; Escape cancels and restores
   expect(session.snapshot()).toMatchObject({selection: prior, referencePick: null});
 });
 
-it("data validation custom formula: focus then a grid click picks; Enter commits and the dialog stays open", async () => {
+it("data validation custom formula: focus then a grid click picks; Enter commits and the panel stays open", async () => {
   const session = await workbook(), {props, view} = dataValidation(session);
   await nextFrame();
   fireEvent.change(view.getByTestId("data-validation-source-kind"), {target: {value: "customFormula"}});
@@ -328,6 +331,7 @@ it("data validation custom formula: focus then a grid click picks; Enter commits
   expect(input().value).toBe("=A1:A2");
   expect(session.snapshot()).toMatchObject({selection: prior, referencePick: null});
   expect(props.onClose).not.toHaveBeenCalled();
+  expect(props.onCancel).not.toHaveBeenCalled();
 });
 
 it("named range Refers to: focus then a grid click picks in the defined-name form", async () => {

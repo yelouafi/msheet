@@ -156,25 +156,37 @@ it("Create table: a pick on another sheet is rejected inline and keeps picking (
   } finally {dispose();}
 });
 
-it("data validation and the named-range manager collapse through the workspace's surface state while picking", async () => {
+it("the named-range manager collapses through the workspace's surface state while picking", async () => {
   const session = await workbook(), {view, grid, dispose} = workspace(session);
   try {
-    for (const [command, name, pickId] of [["data-validation", "Data validation", "data-validation-source-range-pick"],
-      ["named-range-manager", "Named range manager", "named-range-reference-pick"]] as const) {
-      runAppMenuCommand(view.container, command);
-      const dialog = view.getByRole("dialog", {name});
-      await nextFrame();
-      if (command === "data-validation") fireEvent.change(within(dialog).getByTestId("data-validation-source-kind"), {target: {value: "range"}});
-      else fireEvent.click(within(dialog).getByTestId("named-range-new"));
-      fireEvent.click(within(dialog).getByTestId(pickId));
-      select(session, "sheet-1", range(0, 0, 1, 0));
-      expect(dialog.getAttribute("data-collapsed")).toBe("true");
-      key("Escape", grid);
-      expect(dialog.hasAttribute("data-collapsed")).toBe(false);
-      expect(session.snapshot()).toMatchObject({selection: prior, referencePick: null});
-      key("Escape", dialog);
-      expect(view.queryByRole("dialog")).toBeNull();
-    }
+    runAppMenuCommand(view.container, "named-range-manager");
+    const dialog = view.getByRole("dialog", {name: "Named range manager"});
+    await nextFrame();
+    fireEvent.click(within(dialog).getByTestId("named-range-new"));
+    fireEvent.click(within(dialog).getByTestId("named-range-reference-pick"));
+    select(session, "sheet-1", range(0, 0, 1, 0));
+    expect(dialog.getAttribute("data-collapsed")).toBe("true");
+    key("Escape", grid);
+    expect(dialog.hasAttribute("data-collapsed")).toBe(false);
+    expect(session.snapshot()).toMatchObject({selection: prior, referencePick: null});
+    key("Escape", dialog);
+    expect(view.queryByRole("dialog")).toBeNull();
+  } finally {dispose();}
+});
+
+it("data validation picks from the grid in its panel, with no modal to collapse", async () => {
+  const session = await workbook(), {view, grid, dispose} = workspace(session);
+  try {
+    runAppMenuCommand(view.container, "data-validation");
+    const panel = await view.findByRole("complementary", {name: "Data validation"});
+    fireEvent.change(within(panel).getByTestId("data-validation-source-kind"), {target: {value: "range"}});
+    fireEvent.click(within(panel).getByTestId("data-validation-source-range-pick"));
+    select(session, "sheet-1", range(0, 0, 1, 0));
+    expect(view.queryAllByRole("dialog")).toHaveLength(0);
+    expect(within(panel).getByTestId("data-validation-source-range").getAttribute("data-picking")).toBe("true");
+    key("Escape", grid);
+    expect(session.snapshot()).toMatchObject({selection: prior, referencePick: null});
+    expect(view.getByRole("complementary", {name: "Data validation"})).toBe(panel);
   } finally {dispose();}
 });
 
