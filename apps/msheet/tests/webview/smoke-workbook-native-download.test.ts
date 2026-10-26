@@ -2,7 +2,7 @@ import {test} from "bun:test";
 import {failNextLibraryOperation, runMenuCommand} from "./workbook-test-controls";
 import {resolve} from "node:path";
 import {origin, waitForExpression, captureFailure, ROOT_DIR} from "./harness";
-test("replacement Save a Copy produces a readable native workbook download", async () => {
+test("replacement Save a copy produces a readable native workbook download", async () => {
   await using view = new Bun.WebView({width: 800, height: 600, dataStore: "ephemeral"});
   try {
     await view.navigate(origin + "/");

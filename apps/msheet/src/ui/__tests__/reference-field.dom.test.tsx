@@ -342,5 +342,5 @@ it("named range Refers to: focus then a grid click picks in the defined-name for
   fireEvent.keyDown(document.body, {key: "Enter"});
   expect(input().value).toBe("='Data 2'!$C$3:$D$4");
   expect(session.snapshot()).toMatchObject({activeSheetId: "sheet-1", selection: prior, referencePick: null});
-  expect(view.getByRole("dialog", {name: "Named Range Manager"})).toBeTruthy();
+  expect(view.getByRole("dialog", {name: "Named range manager"})).toBeTruthy();
 });

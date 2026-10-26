@@ -404,7 +404,7 @@ describe("ModalDialog pick surface", () => {
             onContextMenu={() => onControl?.("contextmenu")}>Filter</button>
         </div>
       </div>
-      <ModalDialog title="Create Table" collapsed={collapsed} dismissOnBackdrop onClose={() => {}}>
+      <ModalDialog title="Create table" collapsed={collapsed} dismissOnBackdrop onClose={() => {}}>
         <input aria-label="Range" {...{[PICK_FIELD_ATTRIBUTE]: ""}} />
         <input aria-label="Name" />
       </ModalDialog>

@@ -48,8 +48,7 @@ async function history(view: Bun.WebView, ui: Browser, before: Awaited<ReturnTyp
 async function nameBox(ui: Browser, label: string) {await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, label);}
 async function focus(view: Bun.WebView, ui: Browser) {await view.evaluate(`document.querySelector('${ui.grid}').focus()`);}
 async function openCreate(view: Bun.WebView, ui: Browser) {
-  await view.evaluate(`(() => {const toolbar = document.querySelector('[data-testid="workbook-formatting-toolbar"]'); const button = Array.from(toolbar.querySelectorAll('button')).find(button => (button.textContent.trim() === 'Create table' || button.getAttribute('aria-label') === 'Create table')); if (!button) throw Error('Missing Create table'); if (button.closest('[hidden]')) toolbar.querySelector('button[aria-label="More tools"]').click();})()`);
-  await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-formatting-toolbar"] button')).find(button => (button.textContent.trim() === 'Create table' || button.getAttribute('aria-label') === 'Create table')).click()`);
+  await runMenuCommand(view, "create-table");
   await ui.wait(`!!document.querySelector('[data-testid="workbook-create-table-range"]')`);
 }
 async function copied(view: Bun.WebView, ui: Browser) {
@@ -151,7 +150,7 @@ export async function exerciseTableCustomSort(view: Bun.WebView, origin: string)
   const panel = '[data-testid="workbook-table-design-panel"]';
   await runMenuCommand(view, "table-options");
   await ui.wait(`!!document.querySelector('${panel}')`);
-  await view.evaluate(`Array.from(document.querySelectorAll('${panel} button')).find(button => button.textContent.trim() === 'Add Level').click()`);
+  await view.evaluate(`Array.from(document.querySelectorAll('${panel} button')).find(button => button.textContent.trim() === 'Add level').click()`);
   await ui.wait(`document.querySelectorAll('${panel} select').length`, "4");
   for (const [selector, text, value] of [[`${panel} select[aria-label="Then by 2"]`, "Qty", null], [`${panel} select[aria-label="Order 2"]`, null, "desc"]])
     await view.evaluate(`(() => {const select = document.querySelector(${JSON.stringify(selector)}); if (!select) throw Error('Missing sort selector'); select.value = ${text ? `Array.from(select.options).find(option => option.textContent === ${JSON.stringify(text)}).value` : JSON.stringify(value)}; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
@@ -257,7 +256,7 @@ export const tableScenarios = [
   ["enables a total row and changes its aggregate through the native selector", exerciseTableTotals],
   ["selects table columns, rows and data from their edges", exerciseTableEdgeSelection],
   ["inserts a hidden-header table column through the context menu", exerciseTableContextEdit],
-  ["creates a table from the Create Table dialog", exerciseCreateTable],
+  ["creates a table from the Create table dialog", exerciseCreateTable],
   ["restores table metadata after a browser reload", exerciseTableReload],
   ["sorts a table with multiple keys from the toolbar controls", exerciseTableCustomSort],
   ["tabs from an edited last table data cell into a new row", exerciseTableTabEntry],

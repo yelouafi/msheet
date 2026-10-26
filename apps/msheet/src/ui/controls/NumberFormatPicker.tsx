@@ -48,7 +48,7 @@ export function NumberFormatPicker({
   includeCustom = false,
   allowedOptionIds,
   rootClassName = "",
-  buttonClassName = "w-[108px]",
+  buttonClassName = "min-w-[108px] max-w-[176px]",
   testId = "display-format-picker-button",
   onChange,
   onCustomFormat,
@@ -95,7 +95,7 @@ export function NumberFormatPicker({
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <span className="shrink-0 text-heading font-medium leading-none">123</span>
+        <span className="shrink-0 font-medium leading-none">123</span>
         <span className="min-w-0 truncate">{currentLabel}</span>
         <ChevronDownIcon className={`shrink-0 text-fg-muted ${open ? "rotate-180" : ""}`} />
       </button>

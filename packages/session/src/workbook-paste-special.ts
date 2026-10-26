@@ -59,13 +59,15 @@ export function getWorkbookPasteSpecialReadModel(snapshot: import("./workbook-se
   const metadata = draft.mode === "formats" || draft.mode === "validation" || draft.mode === "column-width";
   const options = ownData({...draft, operation: metadata ? "none" as const : draft.operation,
     ...(draft.mode === "column-width" ? {skipBlanks: false, transpose: false} : {})});
-  const enabled = Boolean(snapshot.pasteSpecialClipboard) && snapshot.editing === null;
+  // Why Paste Special is unavailable, for menus and tooltips: an edit in progress, or nothing copied from this workbook.
+  const disabledReason = snapshot.editing !== null ? "editing" as const : !snapshot.pasteSpecialClipboard ? "emptyClipboard" as const : null;
+  const enabled = disabledReason === null;
   const source = snapshot.pasteSpecialClipboard;
   const target = source ? resolvePasteTarget(snapshot.workbook, source, snapshot.activeSheetId, snapshot.selection, options) : null;
   const rangeSummary = source && target?.status === "prepared"
     ? {source: rangeLabel(source.range), target: rangeLabel(target.selectedRange)} : null;
-  return ownData({enabled, options, rangeSummary,
-    pasteTypeOptions: (["values", "formula", "formats", "validation", "column-width"] as const).map(mode => ({mode, enabled,
+  return ownData({enabled, disabledReason, options, rangeSummary,
+    pasteTypeOptions: (["values", "formula", "formats", "validation", "column-width"] as const).map(mode => ({mode, enabled, disabledReason,
       command: {kind: "session.pasteSpecial" as const, options: {mode, operation: "none" as const, transpose: false, skipBlanks: false}}})),
     operationOptions: (["none", "add", "subtract", "multiply", "divide"] as const).map(operation => ({operation, enabled: enabled && !metadata})),
     skipBlanksEnabled: enabled && options.mode !== "column-width", transposeEnabled: enabled && options.mode !== "column-width",

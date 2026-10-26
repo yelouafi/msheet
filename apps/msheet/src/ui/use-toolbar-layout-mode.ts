@@ -1,85 +1,82 @@
-import {
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import {useCallback, useLayoutEffect, useRef, useState, type RefObject} from "react";
 
 export type ToolbarLayoutMode = "full" | "compact" | "condensed";
 
-const OVERFLOW_TOLERANCE = 1;
-
-function getInitialLayoutMode(): ToolbarLayoutMode {
-  if (typeof window === "undefined") return "full";
-
-  // Real browsers start with the full layout so its intrinsic width can be
-  // measured. The media-query fallback keeps non-layout test environments
-  // deterministic when ResizeObserver is unavailable.
-  if (typeof window.ResizeObserver === "function") return "full";
-  if (typeof window.matchMedia === "function"
-    && window.matchMedia("(max-width: 1100px)").matches) {
-    return "compact";
-  }
-  return "full";
+/** A collapsible toolbar group: `full` groups move to the overflow before `compact` ones, each rightmost first. */
+export interface ToolbarCollapsibleGroup {
+  readonly priority: "full" | "compact";
+  /** The group's inline element while it is in the toolbar row, else null. */
+  readonly element: () => HTMLElement | null;
+  /** A node at the group's place in the toolbar (ordering only). */
+  readonly marker: () => Element | null;
 }
 
+const OVERFLOW_TOLERANCE = 1;
+/** Room assumed for the overflow trigger before it was ever shown (a ToolButton plus the row gap). */
+const DEFAULT_TRIGGER_ROOM = 32;
+
 /**
- * `triggerRef` is the overflow trigger beside the content: it shows only while groups are collapsed, so returning to the
- * full layout also gains its width (and the row gap before it).
+ * Which groups collapse into the overflow, from the measured free width: groups leave the row one at a time (all
+ * `full` groups, then `compact` ones, each rightmost first) only until the rest fits beside the overflow trigger. Each
+ * group's width is remembered from when it was last inline, so widening the toolbar brings groups back as soon as
+ * they fit again.
  */
-export function useToolbarLayoutMode(
+export function useToolbarCollapse(
   contentRef: RefObject<HTMLDivElement | null>,
-  contentVersion?: unknown,
-  triggerRef?: RefObject<HTMLElement | null>,
-): ToolbarLayoutMode {
-  const [mode, setMode] = useState<ToolbarLayoutMode>(getInitialLayoutMode);
-  const requiredWidthsRef = useRef<Partial<Record<ToolbarLayoutMode, number>>>({});
+  groups: ReadonlyMap<string, ToolbarCollapsibleGroup>,
+  contentVersion: unknown,
+  triggerRef: RefObject<HTMLElement | null>,
+): {collapsed: ReadonlySet<string>; mode: ToolbarLayoutMode} {
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const widths = useRef(new Map<string, number>()), triggerRoom = useRef(DEFAULT_TRIGGER_ROOM);
+  const latest = useRef(collapsed); latest.current = collapsed;
 
   const measure = useCallback(() => {
     const content = contentRef.current;
     if (!content) return;
-
-    const availableWidth = content.clientWidth;
-    if (availableWidth <= 0) return;
-
-    const requiredWidth = content.scrollWidth;
-    requiredWidthsRef.current[mode] = requiredWidth;
-
-    if (requiredWidth > availableWidth + OVERFLOW_TOLERANCE) {
-      if (mode === "full") setMode("compact");
-      else if (mode === "compact") setMode("condensed");
-      return;
+    const visibleWidth = content.clientWidth;
+    if (visibleWidth <= 0) return;
+    const gap = parseFloat(getComputedStyle(content).columnGap) || 0;
+    const current = latest.current;
+    let inlineWidth = 0;
+    for (const [id, group] of groups) {
+      const element = current.has(id) ? null : group.element();
+      if (!element) continue;
+      const width = element.getBoundingClientRect().width + gap;
+      widths.current.set(id, width); inlineWidth += width;
     }
-
-    const fullWidth = requiredWidthsRef.current.full;
-    const compactWidth = requiredWidthsRef.current.compact;
-    const trigger = triggerRef?.current, row = content.parentElement;
-    const triggerRoom = trigger && trigger.offsetWidth > 0
-      ? trigger.offsetWidth + (row ? parseFloat(getComputedStyle(row).columnGap) || 0 : 0) : 0;
-    if (mode !== "full"
-      && fullWidth !== undefined
-      && fullWidth <= availableWidth + triggerRoom + OVERFLOW_TOLERANCE) {
-      setMode("full");
-    } else if (mode === "condensed"
-      && compactWidth !== undefined
-      && compactWidth <= availableWidth + OVERFLOW_TOLERANCE) {
-      setMode("compact");
+    const trigger = triggerRef.current;
+    if (trigger && trigger.offsetWidth > 0) {
+      const row = content.parentElement;
+      triggerRoom.current = trigger.offsetWidth + (row ? parseFloat(getComputedStyle(row).columnGap) || 0 : 0);
     }
-  }, [contentRef, mode, triggerRef]);
+    // The row without any collapsible group, and the width available with the trigger hidden.
+    const fixed = content.scrollWidth - inlineWidth;
+    const available = visibleWidth + (current.size > 0 ? triggerRoom.current : 0);
+    const order = [...groups].sort(([, a], [, b]) => {
+      if (a.priority !== b.priority) return a.priority === "full" ? -1 : 1;
+      const am = a.marker(), bm = b.marker();
+      return am && bm ? (am.compareDocumentPosition(bm) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : -1) : 0;
+    });
+    let total = fixed + order.reduce((sum, [id]) => sum + (widths.current.get(id) ?? 0), 0);
+    const next = new Set<string>();
+    for (const [id] of order) {
+      if (total <= available - (next.size > 0 ? triggerRoom.current : 0) + OVERFLOW_TOLERANCE) break;
+      next.add(id); total -= widths.current.get(id) ?? 0;
+    }
+    if (next.size !== current.size || [...next].some(id => !current.has(id))) setCollapsed(next);
+  }, [contentRef, groups, triggerRef]);
 
-  useLayoutEffect(() => {
-    measure();
-  }, [measure, contentVersion]);
+  useLayoutEffect(() => {measure();}, [measure, contentVersion, collapsed]);
 
   useLayoutEffect(() => {
     const content = contentRef.current;
     if (!content || typeof window.ResizeObserver !== "function") return undefined;
-
     const observer = new window.ResizeObserver(measure);
     observer.observe(content);
     return () => observer.disconnect();
   }, [contentRef, measure]);
 
-  return mode;
+  const mode: ToolbarLayoutMode = collapsed.size === 0 ? "full" : collapsed.size >= groups.size ? "condensed" : "compact";
+  return {collapsed, mode};
 }

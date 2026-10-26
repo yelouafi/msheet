@@ -65,7 +65,7 @@ describe("current workspace validation", () => {
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
     const dataMenu = within(container).getByRole("menu", { name: "Data" });
     const validationCommand = within(dataMenu).getByRole("menuitem", {
-      name: "Data validation",
+      name: "Data validation…",
     });
     expect(validationCommand.getAttribute("data-command-id")).toBe("data-validation");
     await user.click(validationCommand);
@@ -103,7 +103,7 @@ describe("current workspace validation", () => {
     });
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     const dialog = within(container).getByRole("dialog", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "checkbox");
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
@@ -198,7 +198,7 @@ describe("current workspace validation", () => {
     const before = session.snapshot();
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     const dialog = within(container).getByRole("dialog", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "decimal");
     await user.click(within(dialog).getByTestId("data-validation-numeric-operand-pick"));
@@ -230,7 +230,7 @@ describe("current workspace validation", () => {
       });
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     expect((within(container).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value)
       .toBe("=B1*2");
     await user.click(within(within(container).getByRole("dialog", {name: "Data validation"})).getByRole("button", {name: "Cancel"}));
@@ -248,7 +248,7 @@ describe("current workspace validation", () => {
     act(() => setSelection({ row: 0, col: 0 }, { row: 3, col: 0 }));
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     let dialog = within(container).getByRole("dialog", { name: "Data validation" });
     await user.selectOptions(
       within(dialog).getByTestId("data-validation-source-kind"),
@@ -334,7 +334,7 @@ describe("current workspace validation", () => {
     act(() => session.cancelEdit());
 
     await user.click(within(container).getByRole("menuitem", { name: "Données" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Validation des données" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Validation des données…" }));
     dialog = within(container).getByRole("dialog", { name: "Validation des données" });
     expect((within(dialog).getByTestId("data-validation-custom-formula") as HTMLInputElement).value)
       .toBe("=AND(A1>0,A1<10)");
@@ -351,7 +351,7 @@ describe("current workspace validation", () => {
     act(() => setSelection({ row: 0, col: 0 }, { row: 0, col: 0 }));
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     let dialog = within(container).getByRole("dialog", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "textLength");
     expect(within(dialog).getByText("Minimum length")).toBeTruthy();
@@ -395,7 +395,7 @@ describe("current workspace validation", () => {
 
     act(() => session.cancelEdit());
     await user.click(within(container).getByRole("menuitem", { name: "Données" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Validation des données" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Validation des données…" }));
     dialog = within(container).getByRole("dialog", { name: "Validation des données" });
     expect(within(dialog).getByText("Longueur minimale")).toBeTruthy();
     expect((within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value)
@@ -413,7 +413,7 @@ describe("current workspace validation", () => {
     const before = session.snapshot();
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     let dialog = within(container).getByRole("dialog", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "date");
     expect(within(dialog).getByText("Start date")).toBeTruthy();
@@ -432,7 +432,7 @@ describe("current workspace validation", () => {
       .toMatchObject({ kind: "number", mode: "date", operator: "between", operand: {kind: "literal", value: 46235}, operand2: {kind: "literal", value: 46265} });
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     dialog = within(container).getByRole("dialog", { name: "Data validation" });
     expect((within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value)
       .toBe("8/1/2026");
@@ -443,7 +443,7 @@ describe("current workspace validation", () => {
     const dated = session.snapshot();
     act(() => setActiveCell({ row: 1, col: 0 }));
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     dialog = within(container).getByRole("dialog", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "time");
     expect(within(dialog).getByText("Start time")).toBeTruthy();
@@ -462,7 +462,7 @@ describe("current workspace validation", () => {
     const after = session.snapshot();
     expect(after.history.undoDepth).toBe(before.history.undoDepth + 2);
     await user.click(within(container).getByRole("menuitem", {name: "Data"}));
-    await user.click(within(container).getByRole("menuitem", {name: "Data validation"}));
+    await user.click(within(container).getByRole("menuitem", {name: "Data validation…"}));
     dialog = within(container).getByRole("dialog", {name: "Data validation"});
     expect((within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value).toBe("9:00:00 AM");
     expect((within(dialog).getByTestId("data-validation-numeric-operand-2") as HTMLInputElement).value).toBe("5:00:00 PM");
@@ -490,7 +490,7 @@ describe("current workspace validation", () => {
     });
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     let dialog = within(container).getByRole("dialog", { name: "Data validation" });
     await user.selectOptions(
       within(dialog).getByTestId("data-validation-numeric-operator"),
@@ -514,7 +514,7 @@ describe("current workspace validation", () => {
       setActiveCell({ row: 1, col: 0 });
     });
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     dialog = within(container).getByRole("dialog", { name: "Data validation" });
     await user.selectOptions(
       within(dialog).getByTestId("data-validation-numeric-operator"),
@@ -549,7 +549,7 @@ describe("current workspace validation", () => {
     });
     const before = session.snapshot();
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     let dialog = within(container).getByRole("dialog", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "range");
     await user.click(within(dialog).getByTestId("data-validation-source-range-pick"));
@@ -595,7 +595,7 @@ describe("current workspace validation", () => {
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     dialog = within(container).getByRole("dialog", { name: "Data validation" });
     const ranged = session.snapshot();
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "namedRange");
@@ -631,7 +631,7 @@ describe("current workspace validation", () => {
     });
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     const dialog = within(container).getByRole("dialog", { name: "Data validation" });
     expect(dialog.textContent).toContain("The validation source range was deleted.");
 
@@ -699,7 +699,7 @@ describe("current workspace validation", () => {
       setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
     });
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     const dialog = within(container).getByRole("dialog", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "decimal");
     await user.selectOptions(within(dialog).getByTestId("data-validation-numeric-operator"), "between");
@@ -721,7 +721,7 @@ describe("current workspace validation", () => {
     });
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     const reopened = within(container).getByRole("dialog", { name: "Data validation" });
     expect((within(reopened).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value)
       .toBe("1,5");

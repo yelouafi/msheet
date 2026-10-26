@@ -38,33 +38,33 @@ type Case = [name: string, dialogName: string, (session: WorkbookSession, onClos
 const formDialogs: Case[] = [
   ["insert cells", "Insert cells", (session, onClose) => <WorkbookCellShiftDialog session={session} mode="insert" displayLanguage="en"
     onClose={onClose} returnFocusToGrid={ignore} onOutcome={ignore} onError={ignore} />],
-  ["create table", "Create Table", (session, onClose) => <WorkbookCreateTableDialog session={session} displayLanguage="en" onError={ignore}
+  ["create table", "Create table", (session, onClose) => <WorkbookCreateTableDialog session={session} displayLanguage="en" onError={ignore}
     returnFocusToGrid={ignore} onClose={onClose} />],
   ["paste special", "Paste special", (session, onClose) => <WorkbookPasteSpecialDialog session={session} displayLanguage="en" onOutcome={ignore}
     onError={ignore} returnFocusToGrid={ignore} onClose={onClose} />],
-  ["move or copy", "Move or Copy", (session, onClose) => <WorkbookMoveCopySheetDialog session={session} sheetId="sheet-1" displayLanguage="en"
+  ["move or copy", "Move or copy", (session, onClose) => <WorkbookMoveCopySheetDialog session={session} sheetId="sheet-1" displayLanguage="en"
     onClose={onClose} onOutcome={ignore} onError={ignore} />],
-  ["tab color", "Worksheet tab color", (_session, onClose) => <SheetTabColorDialogView model={{sheetName: "Sheet1"}} displayLanguage="en"
+  ["tab color", "Sheet tab color", (_session, onClose) => <SheetTabColorDialogView model={{sheetName: "Sheet1"}} displayLanguage="en"
     onClose={onClose} onSubmit={() => true} />],
-  ["unhide sheet", "Unhide worksheet", (_session, onClose) => <UnhideSheetDialogView hiddenSheets={[{id: "sheet-2", name: "Hidden"}]}
+  ["unhide sheet", "Unhide sheet", (_session, onClose) => <UnhideSheetDialogView hiddenSheets={[{id: "sheet-2", name: "Hidden"}]}
     displayLanguage="en" onClose={onClose} onSubmit={() => true} />],
   ["note editor", "Add note · A1", (session, onClose) => <WorkbookNoteDialog session={session} mode="edit" displayLanguage="en"
     onClose={onClose} returnFocusToGrid={ignore} />],
   ["hyperlink", "Insert link", (session, onClose) => <WorkbookHyperlinkDialog session={session} displayLanguage="en"
     onClose={onClose} returnFocusToGrid={ignore} />],
-  ["remove duplicates", "Remove Duplicates", (session, onClose) => <WorkbookRemoveDuplicatesDialog session={session} displayLanguage="en"
+  ["remove duplicates", "Remove duplicates", (session, onClose) => <WorkbookRemoveDuplicatesDialog session={session} displayLanguage="en"
     onClose={onClose} returnFocusToGrid={ignore} />],
   ["fill series", "Fill series", (_session, onClose) => <FillSeriesDialogView displayLanguage="en" onClose={onClose} onSubmit={() => true}
     viewModel={{defaultDirection: "down", defaultSeriesType: "number", step: 1, directionOptions: [{direction: "down", enabled: true}], rangeLabel: "A1:A4", enabled: true}} />],
   ["create pivot", "Create PivotTable", (session, onClose) => <WorkbookCreatePivotDialog session={session} displayLanguage="en"
     onClose={onClose} returnFocusToGrid={ignore} />],
-  ["sheet protection", "Protect Sheet · Sheet1", (session, onClose) => <WorkbookProtectionDialog session={session} mode="sheet" displayLanguage="en"
+  ["sheet protection", "Protect sheet · Sheet1", (session, onClose) => <WorkbookProtectionDialog session={session} mode="sheet" displayLanguage="en"
     onClose={onClose} returnFocusToGrid={ignore} />],
   ["cell locking", "Cell locking · Sheet1", (session, onClose) => <WorkbookProtectionDialog session={session} mode="cells" displayLanguage="en"
     onClose={onClose} returnFocusToGrid={ignore} />],
   ["settings", "Global settings", (session, onClose) => <WorkbookSettingsDialog session={session} displayLanguage="en" onDisplayLanguageChange={ignore}
     onClose={onClose} returnFocusToGrid={ignore} onError={ignore} />],
-  ["text to columns", "Text to Columns", (session, onClose) => <WorkbookTextToColumnsDialog session={session} displayLanguage="en"
+  ["text to columns", "Text to columns", (session, onClose) => <WorkbookTextToColumnsDialog session={session} displayLanguage="en"
     onClose={onClose} returnFocusToGrid={ignore} />],
   ["color themes", "Workbook color themes", (session, onClose) => <WorkbookColorThemeDialog session={session} displayLanguage="en"
     onClose={onClose} returnFocusToGrid={ignore} />],
@@ -93,7 +93,7 @@ it("closes the delete-sheet confirmation on a backdrop press without deleting", 
   let closes = 0;
   const view = render(<WorkbookDeleteSheetDialog session={session} target={{sheetId: "sheet-2", name: "Budget"}} displayLanguage="en"
     onClose={() => {closes += 1;}} onOutcome={ignore} onError={ignore} />);
-  expect(view.getByRole("dialog", {name: "Delete worksheet?"})).toBeTruthy();
+  expect(view.getByRole("dialog", {name: "Delete sheet?"})).toBeTruthy();
   pressBackdrop(view);
   expect(closes).toBe(1);
   expect(session.snapshot().workbook.sheets.map(sheet => sheet.id)).toEqual(["sheet-1", "sheet-2"]);

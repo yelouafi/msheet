@@ -40,7 +40,7 @@ it("navigates the targeted menu and operates palette, hide/unhide and confirmed 
   fireEvent.keyDown(document.activeElement!, {key: "End"});
   expect(document.activeElement).toBe(view.getByRole("menuitem", {name: "Delete sheet"}));
   fireEvent.click(view.getByRole("menuitem", {name: "Tab color…"}));
-  const palette = within(view.getByRole("dialog", {name: "Worksheet tab color"}));
+  const palette = within(view.getByRole("dialog", {name: "Sheet tab color"}));
   const none = palette.getByRole("radio", {name: "No tab color"});
   await waitFor(() => expect(document.activeElement).toBe(none));
   fireEvent.keyDown(none, {key: "ArrowRight"});
@@ -55,7 +55,7 @@ it("navigates the targeted menu and operates palette, hide/unhide and confirmed 
   fireEvent.contextMenu(view.getByRole("tab", {name: "Sheet2"}));
   expect(view.getByRole("menuitem", {name: "Hide sheet"}).hasAttribute("disabled")).toBe(true);
   fireEvent.click(view.getByRole("menuitem", {name: "Unhide sheet…"}));
-  const unhide = within(view.getByRole("dialog", {name: "Unhide worksheet"}));
+  const unhide = within(view.getByRole("dialog", {name: "Unhide sheet"}));
   await waitFor(() => expect(document.activeElement).toBe(unhide.getByRole("combobox")));
   fireEvent.click(unhide.getByRole("button", {name: "Unhide"}));
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());

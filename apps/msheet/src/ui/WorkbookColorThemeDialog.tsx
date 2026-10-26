@@ -32,14 +32,19 @@ export function WorkbookColorThemeDialog({session, onClose, returnFocusToGrid, d
       : result.code === "worksheetProtected" ? "colorThemes.worksheetProtected" : "colorThemes.rejected"));
     else dialog.current?.close();
   };
+  const applyHint = source !== session || !model.enabled ? null
+    : invalid.length > 0 ? t("colorThemes.applyInvalid") : unchanged ? t("colorThemes.applyUnchanged") : null;
   // The grid's key, pointer and menu handlers must not see this dialog's events.
   return <div className="contents" onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
     onContextMenu={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
     <ModalDialog ref={dialog} size="xl" busy={busy} title={t("colorThemes.title")} initialFocusRef={presetRef}
       canClose={() => !submission.isBusy()} onClose={() => {editor.dispose(); onClose();}} onReturnFocus={returnFocusToGrid}
       footer={<>
+        {/* Why Apply is unavailable, when the reason is not already shown in the body (availability, a stale session). */}
+        {applyHint ? <span id={`${title}-apply-hint`} className="mr-auto self-center text-caption text-fg-muted">{applyHint}</span> : null}
         <Button disabled={busy} onClick={() => dialog.current?.close()}>{t("colorThemes.cancel")}</Button>
-        <Button variant="primary" disabled={busy || source !== session || !model.enabled || invalid.length > 0 || unchanged} onClick={() => void apply()}>{t("colorThemes.apply")}</Button>
+        <Button variant="primary" aria-describedby={applyHint ? `${title}-apply-hint` : undefined}
+          disabled={busy || source !== session || !model.enabled || invalid.length > 0 || unchanged} onClick={() => void apply()}>{t("colorThemes.apply")}</Button>
       </>}>
       <label className="mt-4 flex items-center gap-3 text-control text-fg-secondary">{t("colorThemes.preset")}
         <Select ref={presetRef} disabled={busy || source !== session} value={preset} onChange={event => {
@@ -64,8 +69,9 @@ export function WorkbookColorThemeDialog({session, onClose, returnFocusToGrid, d
           {!normalized[slot] ? <span id={`${title}-${slot}`} className="mt-1 block text-caption text-danger">{t("colorThemes.invalid")}</span> : null}
         </label>)}
       </div>
-      <div className="mt-4 rounded-control border-2 p-3 text-control" aria-label={t("colorThemes.preview")}
-        style={{color: normalized.dk1, backgroundColor: normalized.lt1, borderColor: normalized.accent1}}>
+      {/* A neutral frame (the border token, set inline so no class can recolor it): an accent border would read as focus. */}
+      <div className="mt-4 rounded-control border p-3 text-control" aria-label={t("colorThemes.preview")}
+        style={{color: normalized.dk1, backgroundColor: normalized.lt1, borderColor: "var(--color-border)"}}>
         <span>{t("colorThemes.preview")}</span>
         <span className="ml-3 inline-block rounded-control px-3 py-1" style={{backgroundColor: normalized.accent1, color: normalized.lt1}}>{t("colorThemes.sample")}</span>
       </div>

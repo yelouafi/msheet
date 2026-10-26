@@ -69,6 +69,54 @@ describe("workspace message area", () => {
     expect(area(view).dataset.tier).toBe("saveFailure");
   });
 
+  it("floats the message area over the grid's top edge, so a notice never moves or resizes the grid", async () => {
+    const view = render(element());
+    const host = view.getByTestId("workbook-grid-host"), region = view.getByTestId("workbook-grid-region");
+    const layout = () => ({
+      shell: Array.from(view.getByTestId("workbook-workspace").children).map(child => child.tagName + (child.getAttribute("data-testid") ?? "")),
+      region: Array.from(region.children).map(child => child.getAttribute("data-testid")),
+      host: host.parentElement, hostStyle: host.getAttribute("style"), hostClass: host.className,
+    });
+    const before = layout();
+    expect(view.queryByTestId("workbook-message-area")).toBeNull();
+    view.rerender(element({persistenceState: "error", onRetrySave: () => {}}));
+    const shown = area(view);
+    expect(layout()).toEqual(before);
+    // The banner lives in the absolutely positioned layer over the grid region, outside the grid host's flow.
+    const overlay = view.getByTestId("workbook-message-layer");
+    expect(overlay.contains(shown)).toBe(true);
+    expect(host.contains(shown)).toBe(false);
+    expect([overlay.parentElement, overlay.style.position]).toEqual([region, "absolute"]);
+    expect(overlay.className).toContain("pointer-events-none");
+    // Appearing does not take focus from the grid.
+    expect(shown.contains(document.activeElement)).toBe(false);
+    view.rerender(element({persistenceState: "saved"}));
+    expect(view.queryByTestId("workbook-message-area")).toBeNull();
+    expect(layout()).toEqual(before);
+  });
+
+  it("offers Retry save in the header only while the save failure waits behind another notice", async () => {
+    const onRetrySave = vi.fn(), user = userEvent.setup();
+    const view = render(element({persistenceState: "error", onRetrySave, fileNotice: xlsxWarnings}));
+    const header = () => within(view.container.querySelector("header")!);
+    expect(area(view).dataset.tier).toBe("saveFailure");
+    expect(header().queryByRole("button", {name: "Retry save"})).toBeNull();
+    expect(view.getByTestId("workbook-save-state").textContent).toBe("Save failed");
+    await user.click(view.getByRole("button", {name: /^Show next message/}));
+    expect(area(view).dataset.tier).toBe("warning");
+    expect(view.getAllByRole("button", {name: "Retry save"})).toHaveLength(1);
+    await user.click(header().getByRole("button", {name: "Retry save"}));
+    expect(onRetrySave).toHaveBeenCalledTimes(1);
+    view.rerender(element({persistenceState: "saving", onRetrySave, fileNotice: xlsxWarnings}));
+    expect((header().getByRole("button", {name: "Retry save"}) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(view.getByRole("button", {name: /^Show next message/}));
+    expect(area(view).dataset.tier).toBe("saveFailure");
+    expect(header().queryByRole("button", {name: "Retry save"})).toBeNull();
+    view.rerender(element({persistenceState: "saved", onRetrySave, fileNotice: xlsxWarnings}));
+    expect(header().queryByRole("button", {name: "Retry save"})).toBeNull();
+    expect(area(view).dataset.tier).toBe("warning");
+  });
+
   it.each([
     ["import error", "delimited-text-import-error"],
     ["save-copy error", "save-copy"],
@@ -103,7 +151,7 @@ describe("workspace message area", () => {
     expect(view.queryByTestId("workbook-sheet-feedback")).toBeNull();
     await act(async () => {await session.createSheet("New");});
     expect(area(view).dataset.tier).toBe("info");
-    expect(view.getByTestId("workbook-sheet-feedback").textContent).toBe("Worksheet added");
+    expect(view.getByTestId("workbook-sheet-feedback").textContent).toBe("Sheet added");
     expect(view.getByTestId("workbook-sheet-feedback").getAttribute("role")).toBe("status");
     view.rerender(element({persistenceState: "error"}));
     await act(async () => {await session.execute({kind: "sheet.rename", sheetId: "sheet-1", name: "Data"});});

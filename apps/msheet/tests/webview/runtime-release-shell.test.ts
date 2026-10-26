@@ -9,7 +9,7 @@ for (const [name, width, exercise] of [...shellTabScenarios, ...shellGridScenari
   await exercise(view, server.origin);
 }, 30_000);
 
-for (const [width, layout] of [[1920, "full"], [1440, "collapsed"], [800, "collapsed"], [480, "collapsed"]] as const) test(`compiled shell: restored toolbar fits ${width}px and shows only collapsed groups in its overflow`, async () => {
+for (const [width, layout] of [[1920, "full"], [1440, "full"], [800, "collapsed"], [480, "collapsed"]] as const) test(`compiled shell: restored toolbar fits ${width}px and shows only collapsed groups in its overflow`, async () => {
   await using view = new Bun.WebView({width, height: 600, dataStore: "ephemeral"});
   const {openWorkbookBrowser} = await import("./workbook-browser");
   const ui = await openWorkbookBrowser(view, server.origin);

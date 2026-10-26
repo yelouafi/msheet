@@ -54,7 +54,7 @@ describe("current workspace conditional formatting interactions", () => {
 it("keeps color and border controls next to font styling", () => {
     const { container } = mount();
     const toolbar = within(container).getByTestId("workbook-formatting-toolbar");
-    const controls = ["Strikethrough", "Text color", "Background color", "Conditional formatting", "Borders", "Align Left"];
+    const controls = ["Strikethrough", "Text color", "Background color", "Conditional formatting", "Borders", "Align left"];
     // The responsive toolbar can separate primary controls from overflow, but
     // the styling controls retain their group and logical order.
     const labels = Array.from(toolbar.querySelectorAll("button,select,summary[role=button]")).map(element => element.getAttribute("aria-label") ?? element.textContent ?? "")
@@ -255,8 +255,8 @@ it("keeps color and border controls next to font styling", () => {
     expect((within(panel).getByRole("button", { name: "Add rule" }) as HTMLButtonElement).disabled).toBe(true);
 
     await chooseConditionalFormatDisplayFormat(user, panel, "Percent");
-    await user.click(within(panel).getByRole("button", { name: "Align Right" }));
-    await user.click(within(panel).getByRole("button", { name: "Align Bottom" }));
+    await user.click(within(panel).getByRole("button", { name: "Align right" }));
+    await user.click(within(panel).getByRole("button", { name: "Align bottom" }));
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
@@ -2253,7 +2253,7 @@ it("keeps color and border controls next to font styling", () => {
     it("toggles alignment overrides off when pressed again", async () => {
       const user = userEvent.setup(), {container} = mount(), panel = await open(user, container, {align: "right", verticalAlign: "top"});
       await newRule(user, panel);
-      for (const name of ["Align Center", "Align Bottom"]) {
+      for (const name of ["Align center", "Align bottom"]) {
         await user.click(panel.getByRole("button", {name}));
         expect(panel.getByRole("button", {name}).getAttribute("aria-pressed")).toBe("true");
         await user.click(panel.getByRole("button", {name}));

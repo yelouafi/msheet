@@ -435,13 +435,13 @@ export {getWorkbookNamedRangeManagerReadModel} from "./workbook-named-range-mana
 
 export type {WorkbookNamedRangeCommandResult} from "./workbook-named-range-command";
 
-export {getWorkbookObjectDuplicationReadModel} from "./workbook-object-duplication";
+export {getWorkbookObjectDuplicationReadModel, getWorkbookObjectDuplicationDisabledReason} from "./workbook-object-duplication";
 
 export {getWorkbookPivotDetailsReadModel, type WorkbookPivotDetailsCommand} from "./workbook-pivot-details";
 
 export {getWorkbookDelimitedTextExportReadModel, WORKBOOK_DELIMITED_TEXT_MAX_LENGTH, WORKBOOK_DELIMITED_TEXT_MAX_FIELDS} from "./workbook-delimited-text";
 
-export {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsReadModel, type WorkbookTextToColumnsCommand, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsError} from "./workbook-text-to-columns";
+export {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsDisabledReason, getWorkbookTextToColumnsReadModel, type WorkbookTextToColumnsCommand, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsError} from "./workbook-text-to-columns";
 
 export {getWorkbookCommandCatalogReadModel, type WorkbookCommandCatalogItem, type WorkbookCatalogOperation} from "./workbook-command-catalog";
 

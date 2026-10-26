@@ -126,7 +126,7 @@ async function seedNamed(bytes: Uint8Array, name: string | null = "Quarterly rep
 }
 async function keptLibraryRow(screen: ReturnType<typeof within>, id: string) {
   fireEvent.click(screen.getByRole("menuitem", {name: "File"}));
-  fireEvent.click(screen.getByRole("menuitem", {name: "Workbooks"}));
+  fireEvent.click(screen.getByRole("menuitem", {name: "Workbooks…"}));
   await vi.waitFor(() => expect(screen.getAllByTestId("library-entry")).toHaveLength(2));
   const row = screen.getAllByTestId("library-entry").find((row: HTMLElement) => row.getAttribute("data-workbook-id") === id)!;
   return within(row);
@@ -152,7 +152,7 @@ it.each([
   // The save state lives in the identity header; notices sit in the message area under the formula bar (docs/ui-shell.md).
   expect(saved.closest("header")).not.toBeNull();
   expect(saved.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
-  expect(banner.closest('[data-testid="workbook-message-area"]')?.previousElementSibling).toBe(screen.getByTestId("workbook-formula-bar"));
+  expect(screen.getByTestId("workbook-message-layer").contains(banner)).toBe(true);
   const dismiss = screen.getByRole("button", {name: language === "fr" ? "Ignorer" : "Dismiss"});
   expect(dismiss.className).toContain("focus-visible:ring-offset-2");
   dismiss.focus(); fireEvent.click(dismiss);
@@ -187,7 +187,7 @@ it.each([
   expect(saved.compareDocumentPosition(screen.getByTestId("workbook-grid")) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
   expect(banner.getAttribute("role")).toBe("alert");
   expect(saved.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
-  expect(banner.closest('[data-testid="workbook-message-area"]')?.previousElementSibling).toBe(screen.getByTestId("workbook-formula-bar"));
+  expect(screen.getByTestId("workbook-message-layer").contains(banner)).toBe(true);
   const button = within(banner).getByRole("button", {name: dismiss});
   expect(button.className).toContain("focus-visible:ring-offset-2");
   button.focus(); fireEvent.click(button);
@@ -210,8 +210,8 @@ it.each([
 });
 
 it.each([
-  ["en", "File", "Workbooks", "Open", "Dismiss", "Quarterly report could not be opened: its filters and formulas keep changing each other’s results (circular filter dependency)."],
-  ["fr", "Fichier", "Classeurs", "Ouvrir", "Ignorer", "Quarterly report n’a pas pu être ouvert : ses filtres et ses formules modifient sans cesse leurs résultats respectifs (dépendance circulaire des filtres)."],
+  ["en", "File", "Workbooks…", "Open", "Dismiss", "Quarterly report could not be opened: its filters and formulas keep changing each other’s results (circular filter dependency)."],
+  ["fr", "Fichier", "Classeurs…", "Ouvrir", "Ignorer", "Quarterly report n’a pas pu être ouvert : ses filtres et ses formules modifient sans cesse leurs résultats respectifs (dépendance circulaire des filtres)."],
 ] as const)("opening the kept unopenable entry later from the library reports its reason and preserves the active workbook in %s", async (language, fileMenu, workbooks, open, dismiss, message) => {
   const stored = await seedNamed(await unsettledFilterBytes());
   localStorage.setItem("msheet-ui-settings", JSON.stringify({displayLanguage: language}));
@@ -304,7 +304,7 @@ it.each([
   expect(area.dataset.tier).toBe("error");
   expect(area.contains(banner)).toBe(true);
   expect(within(area).getByTestId("workbook-message-area-queued").textContent).toBe(language === "fr" ? "+1 de plus" : "+1 more");
-  expect(area.previousElementSibling).toBe(screen.getByTestId("workbook-formula-bar"));
+  expect(screen.getByTestId("workbook-message-layer").contains(area)).toBe(true);
   const saved = screen.getByText(status);
   expect(document.querySelector('[role="status"]')).toBe(saved);
   expect(saved.closest("header")).not.toBeNull();

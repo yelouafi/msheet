@@ -55,8 +55,8 @@ describe("pivot panel drafts", () => {
     const {session, view, pivotName, report, depth, dispose} = await setup();
     try {
       const before = depth();
-      fireEvent.click(view.getByRole("button", {name: "Value Field Settings for Sales"}));
-      const caption = within(view.getByRole("dialog", {name: "Value Field Settings for Sales"})).getByRole("textbox", {name: "Custom name"});
+      fireEvent.click(view.getByRole("button", {name: "Value field settings for Sales"}));
+      const caption = within(view.getByRole("dialog", {name: "Value field settings for Sales"})).getByRole("textbox", {name: "Custom name"});
       fireEvent.change(caption, {target: {value: "Revenue"}});
       act(() => {session.select(sheetId, cell(20, 5));});
       await waitFor(() => expect(pivotName().value).toBe("Second"));

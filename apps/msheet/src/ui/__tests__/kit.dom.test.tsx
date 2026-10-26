@@ -253,17 +253,17 @@ describe("KitGallery", () => {
     const view = render(<KitGallery />);
     const dialogs = within(view.getByTestId("kit-dialog-demos"));
     fireEvent.click(dialogs.getByRole("button", {name: "Open form dialog"}));
-    const form = view.getByRole("dialog", {name: "Create Table"});
+    const form = view.getByRole("dialog", {name: "Create table"});
     expect(form.tagName).toBe("FORM");
     fireEvent.mouseDown(form.parentElement!);
     expect(view.getAllByRole("dialog")).toHaveLength(1);
     fireEvent.click(within(form).getByRole("button", {name: "Cancel"}));
     expect(view.queryByRole("dialog")).toBeNull();
     fireEvent.click(dialogs.getByRole("button", {name: "Open confirmation"}));
-    fireEvent.mouseDown(view.getByRole("dialog", {name: "Delete worksheet?"}).parentElement!);
+    fireEvent.mouseDown(view.getByRole("dialog", {name: "Delete sheet?"}).parentElement!);
     expect(view.queryByRole("dialog")).toBeNull();
     fireEvent.click(dialogs.getByRole("button", {name: "Open picking dialog"}));
-    expect(view.getByRole("dialog", {name: "Create Table (picking)"}).hasAttribute("aria-modal")).toBe(false);
+    expect(view.getByRole("dialog", {name: "Create table (picking)"}).hasAttribute("aria-modal")).toBe(false);
   });
 
   it("shows menu item states, a submenu and a menu in a popover", () => {

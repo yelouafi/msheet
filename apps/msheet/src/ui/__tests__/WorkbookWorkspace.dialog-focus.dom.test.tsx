@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Where focus goes when a workspace dialog closes: every one of these returns it to the grid, whichever control opened
 // it and whether it closed by Cancel or Escape.
-import {runAppMenuCommand, toolbarTools} from "./workbook-toolbar-test-helpers";
+import {appMenuItem, runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {act, cleanup, fireEvent, render, waitFor, within, type RenderResult} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Replacement workspace must not load the legacy store.");});
@@ -28,10 +28,10 @@ type Case = [name: string, dialogName: string, open: (view: RenderResult) => voi
 const cases: Case[] = [
   ["note", "Add note · A1", () => openFromFinder("add note", "Add note")],
   ["hyperlink", "Insert link", view => {runAppMenuCommand(view.container, "insert-hyperlink");}],
-  ["remove duplicates", "Remove Duplicates", view => clickOpener(toolbarTools(view.container).getByTestId("workbook-remove-duplicates"))],
+  ["remove duplicates", "Remove duplicates", view => clickOpener(appMenuItem(view.container, "remove-duplicates"))],
   ["fill series", "Fill series", view => {runAppMenuCommand(view.container, "fill-series");}],
-  ["create pivot", "Create PivotTable", view => clickOpener(toolbarTools(view.container).getByRole("button", {name: "Create PivotTable"}))],
-  ["protection", "Protect Sheet · Sheet1", view => {runAppMenuCommand(view.container, "protect-sheet");}],
+  ["create pivot", "Create PivotTable", view => clickOpener(appMenuItem(view.container, "insert-pivot-table"))],
+  ["protection", "Protect sheet · Sheet1", view => {runAppMenuCommand(view.container, "protect-sheet");}],
 ];
 
 it.each(cases.filter(([name]) => name !== "note"))("closes only the %s dialog on Escape, keeping the Find card and its query", async (_name, dialogName, open) => {
@@ -73,7 +73,7 @@ it.each(cases.flatMap(([name, ...rest]) => (["cancel", "escape"] as const).map(h
   });
 
 // Settings, text to columns, color themes, CSV import, the workbook library, data validation, the named range manager
-// and Go To return focus to the grid. Menu commands return focus to the sheet before they open a dialog, so a dialog
+// and Go to return focus to the grid. Menu commands return focus to the sheet before they open a dialog, so a dialog
 // opened from the menu bar (the library from File > Workbooks) also returns it there.
 const emptyLibrary = {activeId: "active", list: async () => [], open: async () => {}, rename: async () => {}, duplicate: async () => {},
   remove: async () => {}, download: async () => {}, reloadSaved: async () => {}, saveAsNew: async () => {}};
@@ -82,14 +82,14 @@ type ReturnCase = [name: string, dialogName: string, closeButton: "Cancel" | "Cl
   open: (view: RenderResult) => HTMLElement | undefined];
 const opened = (opener: HTMLElement) => {clickOpener(opener); return opener;};
 const returnCases: ReturnCase[] = [
-  ["settings", "Global settings", "Cancel", "grid", view => opened(toolbarTools(view.container).getByRole("button", {name: "Settings"}))],
-  ["text to columns", "Text to Columns", "Cancel", "grid", view => opened(toolbarTools(view.container).getByTestId("workbook-text-to-columns"))],
+  ["settings", "Global settings", "Cancel", "grid", view => opened(appMenuItem(view.container, "settings"))],
+  ["text to columns", "Text to columns", "Cancel", "grid", view => opened(appMenuItem(view.container, "text-to-columns"))],
   ["color themes", "Workbook color themes", "Cancel", "grid", () => {openFromFinder("color themes", "Workbook color themes"); return undefined;}],
   ["CSV import", "Import CSV/TSV", "Cancel", "grid", view => {fireEvent.change(view.getByTestId("delimited-text-file-input"), {target: {files: [csvFile]}}); return undefined;}],
   ["library", "Workbooks", "Close", "grid", view => {runAppMenuCommand(view.container, "file-workbooks"); return undefined;}],
   ["data validation", "Data validation", "Cancel", "grid", view => {runAppMenuCommand(view.container, "data-validation"); return undefined;}],
-  ["named range manager", "Named Range Manager", "Close", "grid", view => {runAppMenuCommand(view.container, "named-range-manager"); return undefined;}],
-  ["go to", "Go To", "Cancel", "grid", view => {runAppMenuCommand(view.container, "go-to"); return undefined;}],
+  ["named range manager", "Named range manager", "Close", "grid", view => {runAppMenuCommand(view.container, "named-range-manager"); return undefined;}],
+  ["go to", "Go to", "Cancel", "grid", view => {runAppMenuCommand(view.container, "go-to"); return undefined;}],
 ];
 
 it.each(returnCases.flatMap(([name, ...rest]) => (["button", "escape"] as const).map(how => [name, how, ...rest] as const)))(

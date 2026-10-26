@@ -2,10 +2,11 @@ import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {expect} from "bun:test";
 import {loadWorkbookRuntime, type WorkbookSnapshot} from "@msheet/workbook-runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
-import {openPanelSection, openPivotValueSettings} from "./workbook-test-controls";
+import {clickButtonOrMenuCommand, openPanelSection, openPivotValueSettings} from "./workbook-test-controls";
 export async function openPivotBrowser(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin);
   const button = async (label: string, root = "body") => {
+    if (await clickButtonOrMenuCommand(view, label, root)) return;
     await ui.wait(`Array.from(document.querySelector(${JSON.stringify(root)})?.querySelectorAll('button') ?? []).some(button => (button.textContent.trim() === ${JSON.stringify(label)} || button.getAttribute('aria-label') === ${JSON.stringify(label)}) && !button.matches(':disabled'))`);
     await view.evaluate(`(() => {const button = Array.from(document.querySelector(${JSON.stringify(root)}).querySelectorAll('button')).find(button => button.textContent.trim() === ${JSON.stringify(label)} || button.getAttribute('aria-label') === ${JSON.stringify(label)});
       if (!button || button.disabled) throw Error('Missing enabled button ' + ${JSON.stringify(label)}); button.click();})()`);

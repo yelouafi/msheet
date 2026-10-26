@@ -1,3 +1,4 @@
+import {Button} from "./kit/Button";
 import {AddIcon, ChevronLeftIcon, ChevronRightIcon, SheetListIcon} from "./icons";
 import {isWhiteDocumentColor} from "./controls/color-picker-primitives";
 import {useMountedRef} from "./use-mounted-ref";
@@ -97,11 +98,11 @@ export function WorkbookSheetTabs({session, displayLanguage, onOutcome, onError}
     <button type="button" aria-label={t("sheet.scrollRight")} title={t("sheet.scrollRight")} disabled={!tabScroll.right} onClick={() => tabScroll.scroll("right")}
       className="flex shrink-0 items-center self-stretch px-1.5 text-fg-muted hover:bg-surface-active disabled:opacity-30"><ChevronRightIcon /></button>
     <span id="sheet-tabs-keyboard-hint" className="sr-only">{t("sheet.keyboardHint")}</span>
-    <button type="button" data-testid="workbook-sheet-actions" aria-haspopup="menu" aria-expanded={!!menu} disabled={!!snapshot.editing}
-      className="shrink-0 px-3 py-2 text-sm hover:bg-surface-active disabled:opacity-40" onClick={event => {
+    <Button variant="ghost" size="sm" data-testid="workbook-sheet-actions" aria-haspopup="menu" aria-expanded={!!menu} disabled={!!snapshot.editing}
+      className="mx-1" onClick={event => {
         const rect = event.currentTarget.getBoundingClientRect(); setAllSheetsOpen(false); setEditingId(undefined);
         setMenu(menu ? undefined : {sheetId: model.activeSheetId, x: rect.left, y: rect.top});
-      }}>{t("sheet.actions")}</button>
+      }}>{t("sheet.actions")}</Button>
   </div>
     {menu ? <WorkbookSheetTabMenu key={menu.sheetId} session={session} target={menu} displayLanguage={displayLanguage}
       onClose={restore => {setMenu(undefined); if (restore) focusTab(menu.sheetId);}} onRename={() => rename(menu.sheetId)} onOutcome={reportOutcome} onError={onError}

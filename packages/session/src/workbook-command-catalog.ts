@@ -39,7 +39,10 @@ export type WorkbookCommandCatalogItem = {
   readonly id: string;
   readonly category: "edit" | "format" | "view" | "file" | "data" | "insert";
   readonly enabled: boolean;
-  readonly disabledReason?: ReturnType<typeof getWorkbookColorThemeReadModel>["disabledReason"];
+  /** Why the item is disabled, where its read model says (workbook color themes, Paste Special, filters). */
+  readonly disabledReason?: ReturnType<typeof getWorkbookColorThemeReadModel>["disabledReason"]
+    | ReturnType<typeof getWorkbookPasteSpecialReadModel>["disabledReason"]
+    | ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["disabledReason"];
   readonly active?: boolean;
   /** The ordinary command rejects covered content. Dispatch this only after confirmation. */
   readonly confirmationCommand?: Immutable<WorkbookCatalogCommand> | null;
@@ -58,9 +61,10 @@ export function getWorkbookCommandCatalogReadModel(snapshot: WorkbookSessionSnap
   const items: WorkbookCommandCatalogItem[] = [];
   const add = (id: string, category: WorkbookCommandCatalogItem["category"], item: {
     enabled: boolean; active?: boolean; command: Immutable<WorkbookCatalogCommand> | null;
-    discardCommand?: Immutable<WorkbookCatalogCommand> | null;
+    discardCommand?: Immutable<WorkbookCatalogCommand> | null; disabledReason?: WorkbookCommandCatalogItem["disabledReason"];
   }) => items.push({id, category, enabled: item.enabled && item.command !== null, command: item.command,
     ...(item.active !== undefined ? {active: item.active} : {}),
+    ...(item.disabledReason ? {disabledReason: item.disabledReason} : {}),
     ...(item.discardCommand ? {confirmationCommand: item.discardCommand} : {}),
   });
   for (const direction of ["undo", "redo"] as const) items.push({id: direction, category: "edit",

@@ -50,11 +50,11 @@ it("renders the same font family, wrap and alignment choices in the toolbar and 
   fireEvent.click(within(rule.container).getByRole("button", {name: "Text wrapping"}));
   expect(menuItems(within(rule.container).getByRole("menu", {name: "Text wrapping"}))).toEqual([["Automatic", "false"], ["Overflow", "false"], ["Wrap", "false"], ["Clip", "true"]]);
 
-  const aligns = ["Align Left", "Align Center", "Align Right"];
+  const aligns = ["Align left", "Align center", "Align right"];
   expect(aligns.map(name => within(toolbar.container).getByRole("button", {name}).getAttribute("aria-pressed"))).toEqual(["false", "false", "false"]);
-  fireEvent.click(within(rule.container).getByRole("button", {name: "Align Center"}));
+  fireEvent.click(within(rule.container).getByRole("button", {name: "Align center"}));
   expect(aligns.map(name => within(rule.container).getByRole("button", {name}).getAttribute("aria-pressed"))).toEqual(["false", "true", "false"]);
-  expect(["Align Top", "Align Middle", "Align Bottom"].map(name => within(rule.container).getAllByRole("button", {name}).length)).toEqual([1, 1, 1]);
+  expect(["Align top", "Align middle", "Align bottom"].map(name => within(rule.container).getAllByRole("button", {name}).length)).toEqual([1, 1, 1]);
   toolbar.unmount(); session.dispose();
 });
 

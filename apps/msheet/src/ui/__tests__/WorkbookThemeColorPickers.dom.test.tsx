@@ -25,9 +25,9 @@ it("authors all three raw theme roles, preserves stroke, refreshes palette previ
     expect(session.snapshot().workbook.cell(id, at)?.format?.[field]).toEqual({kind: "theme", slot: "dk1", tint: 0.499984740745262});
   }
   fireEvent.click(view.getByTestId("workbook-border-style-controls-trigger"));
-  fireEvent.change(view.getByRole("combobox", {name: "Border Thickness"}), {target: {value: "double"}});
+  fireEvent.change(view.getByRole("combobox", {name: "Border thickness"}), {target: {value: "double"}});
   const history = session.snapshot().history;
-  fireEvent.click(view.getByRole("button", {name: "Border Color"}));
+  fireEvent.click(view.getByRole("button", {name: "Border color"}));
   fireEvent.click(within(await view.findByRole("menu")).getByRole("menuitemradio", {name: "Theme colors: Dark 1, Tint +50% (0.499984740745262)"}));
   await waitFor(() => expect(view.queryByRole("menu")).toBeNull());
   expect(session.snapshot().history).toBe(history);
@@ -111,7 +111,7 @@ it("applies a concrete RGB border twin through the picker without retaining its 
   await session.applyBorderPreset("outer"); session.goTo("G7");
   const view = mount(session);
   fireEvent.click(view.getByTestId("workbook-border-style-controls-trigger"));
-  fireEvent.click(view.getByRole("button", {name: "Border Color"}));
+  fireEvent.click(view.getByRole("button", {name: "Border color"}));
   const menu = await view.findByRole("menu"), input = within(menu).getByRole("textbox", {name: "RGB color"});
   expect((input as HTMLInputElement).value).toBe("#72a7dc");
   fireEvent.keyDown(document.activeElement!, {key: "End"});
@@ -125,7 +125,7 @@ it("applies a concrete RGB border twin through the picker without retaining its 
   expect(Object.keys(session.snapshot().workbook.sheet(id).borderEdges)).toHaveLength(7);
   const edges = [["h:6:6", "end"], ["h:7:6", "start"], ["v:6:6", "end"], ["v:7:6", "start"]] as const;
   for (const [key, owner] of edges) expect(session.snapshot().workbook.sheet(id).borderEdges[key][owner]?.style).toEqual({color: "#72a7dc", width: 3, lineStyle: "double"});
-  fireEvent.click(view.getByRole("button", {name: "Border Color"}));
+  fireEvent.click(view.getByRole("button", {name: "Border color"}));
   const reopened = await view.findByRole("menu");
   expect(within(reopened).getAllByRole("menuitemradio").filter(item => item.getAttribute("aria-checked") === "true").map(item => item.getAttribute("aria-label"))).toEqual(["RGB color: #72a7dc"]);
   fireEvent.keyDown(reopened, {key: "Escape"});

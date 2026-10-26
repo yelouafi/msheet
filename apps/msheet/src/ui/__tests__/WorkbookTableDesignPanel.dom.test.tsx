@@ -111,7 +111,7 @@ it("disables every control on a protected sheet", async () => {
 it("sorts by multiple chosen columns with Apply and restores the original rows through undo", async () => {
   const {session, view} = await setup("Name\tAmount\nB\t2\nA\t1\nA\t3", "A1:B4");
   try {
-    fireEvent.click(view.getByRole("button", {name: "Add Level"}));
+    fireEvent.click(view.getByRole("button", {name: "Add level"}));
     fireEvent.change(view.getByRole("combobox", {name: "Order 2"}), {target: {value: "desc"}});
     act(() => {session.copySelection();});
     const copied = session.snapshot().clipboard, before = session.snapshot().workbook.document();
@@ -122,7 +122,7 @@ it("sorts by multiple chosen columns with Apply and restores the original rows t
     await act(async () => {await session.undo();}); expect(session.snapshot().workbook.document()).toEqual(before);
     // The draft stays for another Apply.
     expect((view.getByRole("combobox", {name: "Order 2"}) as HTMLSelectElement).value).toBe("desc");
-    fireEvent.click(view.getByRole("button", {name: "Delete Level 2"})); expect(view.queryByRole("combobox", {name: "Order 2"})).toBeNull();
+    fireEvent.click(view.getByRole("button", {name: "Delete level 2"})); expect(view.queryByRole("combobox", {name: "Order 2"})).toBeNull();
   } finally {view.unmount(); session.dispose();}
 });
 

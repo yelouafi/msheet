@@ -12,7 +12,7 @@ const en = {currencySymbol: "$", locale: "en-US", functionLanguage: "en" as cons
 
 it("preselects and rings the current tab color, normalizing its spelling", async () => {
   const view = render(<SheetTabColorDialogView model={{sheetName: "Sheet1", color: "#A8C7FA"}} displayLanguage="en" onClose={() => {}} onSubmit={() => true} />);
-  const dialog = within(view.getByRole("dialog", {name: "Worksheet tab color"}));
+  const dialog = within(view.getByRole("dialog", {name: "Sheet tab color"}));
   const radios = dialog.getAllByRole("radio");
   expect(radios).toHaveLength(46);
   const checked = radios.filter(radio => radio.getAttribute("aria-checked") === "true");
@@ -25,7 +25,7 @@ it("preselects and rings the current tab color, normalizing its spelling", async
 
 it("starts a color outside the palette in the custom input with no swatch checked", async () => {
   const view = render(<SheetTabColorDialogView model={{sheetName: "Sheet1", color: "#123456"}} displayLanguage="en" onClose={() => {}} onSubmit={() => true} />);
-  const dialog = within(view.getByRole("dialog", {name: "Worksheet tab color"}));
+  const dialog = within(view.getByRole("dialog", {name: "Sheet tab color"}));
   await waitFor(() => expect(document.activeElement).toBe(dialog.getByTestId("sheet-tab-color-custom")));
   expect(dialog.getAllByRole("radio").filter(radio => radio.getAttribute("aria-checked") === "true")).toHaveLength(0);
   expect((dialog.getByTestId("sheet-tab-color-custom") as HTMLInputElement).value).toBe("#123456");
@@ -54,8 +54,8 @@ it("shows an icon for every border preset and marks the current wrap mode", asyn
   const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
   fireEvent.click(view.getByRole("button", {name: "Borders"}));
   const borders = within(view.getByRole("menu", {name: "Borders"})).getAllByRole("menuitem");
-  expect(borders.map(item => item.textContent)).toEqual(["All Borders", "Outside Borders", "Inside Borders", "Inner Horizontal Borders",
-    "Inner Vertical Borders", "Top Border", "Right Border", "Bottom Border", "Left Border", "No Borders"]);
+  expect(borders.map(item => item.textContent)).toEqual(["All borders", "Outside borders", "Inside borders", "Inner horizontal borders",
+    "Inner vertical borders", "Top border", "Right border", "Bottom border", "Left border", "No borders"]);
   expect(borders.map(item => item.querySelectorAll("svg").length)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
   fireEvent.click(view.getByRole("button", {name: "Text wrapping"}));
   const wraps = within(view.getByRole("menu", {name: "Text wrapping"})).getAllByRole("menuitemradio");
@@ -112,11 +112,11 @@ it("draws each border preset's own edges solid", () => {
   fireEvent.click(view.getByRole("button", {name: "Borders"}));
   const solid = (name: string) => Array.from(within(view.getByRole("menu", {name: "Borders"})).getByRole("menuitem", {name}).querySelectorAll("path"))
     .filter(path => !path.hasAttribute("stroke-dasharray")).map(path => path.getAttribute("d"));
-  expect(solid("All Borders")).toEqual(["M4 4h16", "M4 20h16", "M4 4v16", "M20 4v16", "M4 12h16", "M12 4v16"]);
-  expect(solid("Outside Borders")).toEqual(["M4 4h16", "M4 20h16", "M4 4v16", "M20 4v16"]);
-  expect(solid("Inside Borders")).toEqual(["M4 12h16", "M12 4v16"]);
-  expect(solid("Top Border")).toEqual(["M4 4h16"]);
-  expect(solid("No Borders")).toEqual([]);
+  expect(solid("All borders")).toEqual(["M4 4h16", "M4 20h16", "M4 4v16", "M20 4v16", "M4 12h16", "M12 4v16"]);
+  expect(solid("Outside borders")).toEqual(["M4 4h16", "M4 20h16", "M4 4v16", "M20 4v16"]);
+  expect(solid("Inside borders")).toEqual(["M4 12h16", "M12 4v16"]);
+  expect(solid("Top border")).toEqual(["M4 4h16"]);
+  expect(solid("No borders")).toEqual([]);
   view.unmount(); session.dispose();
 });
 
@@ -124,10 +124,10 @@ it("keeps the toolbar's alignment set-only: pressing the current alignment again
   const session = createWorkbookSession({}, () => {});
   await session.pasteText("Text");
   const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
-  fireEvent.click(view.getByRole("button", {name: "Align Center"}));
-  await waitFor(() => expect(view.getByRole("button", {name: "Align Center"}).getAttribute("aria-pressed")).toBe("true"));
+  fireEvent.click(view.getByRole("button", {name: "Align center"}));
+  await waitFor(() => expect(view.getByRole("button", {name: "Align center"}).getAttribute("aria-pressed")).toBe("true"));
   const depth = session.snapshot().history.undoDepth;
-  fireEvent.click(view.getByRole("button", {name: "Align Center"}));
+  fireEvent.click(view.getByRole("button", {name: "Align center"}));
   await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format?.align).toBe("center"));
   expect(session.snapshot().history.undoDepth).toBe(depth);
   view.unmount(); session.dispose();

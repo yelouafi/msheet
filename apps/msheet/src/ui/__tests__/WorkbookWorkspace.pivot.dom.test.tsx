@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {contextSubmenu} from "./workbook-toolbar-test-helpers";
+import {contextSubmenu, runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -20,7 +20,7 @@ describe("current workspace Pivot interactions", () => {
   const rightClickCell = (container: HTMLElement, row: number, col: number) => fireEvent.contextMenu(within(container).getByTestId("workbook-grid"), {clientX: 60 + col * 100, clientY: 34 + row * 24});
   const seedAndCreate = async (container: HTMLElement, rows: string[][]) => {
     await act(async () => {expect((await session.pasteText(rows.map(row => row.join("\t")).join("\n")))?.status).toBe("committed");});
-    fireEvent.click(within(container).getByRole("button", {name: "Create PivotTable"}));
+    runAppMenuCommand(container, "insert-pivot-table");
     const dialog = within(await within(document.body).findByRole("dialog", {name: "Create PivotTable"}));
     fireEvent.click(dialog.getByRole("checkbox", {name: "Place fields automatically"}));
     fireEvent.click(dialog.getByRole("button", {name: "Create"}));
@@ -138,7 +138,7 @@ describe("current workspace Pivot interactions", () => {
     const {container} = mount();
     await act(async () => {expect((await session.pasteText("Region\tUnits\tSales\nEast\t2\t20\nWest\t3\t30"))?.status).toBe("committed");});
     const before = session.snapshot();
-    await user.click(within(container).getByRole("button", {name: "Create PivotTable"}));
+    runAppMenuCommand(container, "insert-pivot-table");
     const dialog = within(await within(document.body).findByRole("dialog", {name: "Create PivotTable"}));
     expect((dialog.getByTestId("workbook-pivot-insert-source") as HTMLInputElement).value).toBe("'Sheet1'!A1:C3");
     expect((dialog.getByRole("combobox", {name: "Destination"}) as HTMLSelectElement).value).toBe("newSheet");
@@ -250,7 +250,7 @@ describe("current workspace Pivot interactions", () => {
     const fieldIds = [...initialSource.fieldIds];
     const panel = within(container).getByTestId("workbook-pivot-panel");
     const source = within(panel).getByTestId("workbook-pivot-source");
-    await user.click(within(source).getByText("Change PivotTable Data Source"));
+    await user.click(within(source).getByText("Change PivotTable data source"));
     expect((within(source).getByRole("combobox", {name: "Source worksheet"}) as HTMLSelectElement).value).toBe(sourceSheetId);
     const range = within(source).getByRole("textbox", {name: "Source range"}) as HTMLInputElement;
     expect(range.value).toBe("A1:C3");
@@ -424,7 +424,7 @@ describe("current workspace Pivot interactions", () => {
     expect(session.snapshot().workbook.document()).toEqual(after);
   });
 
-  it("refreshes Pivot results manually, automatically and through Refresh All", async () => {
+  it("refreshes Pivot results manually, automatically and through Refresh all", async () => {
     const user = userEvent.setup();
     const {container} = mount();
     const sourceSheetId = session.snapshot().activeSheetId;
@@ -441,7 +441,7 @@ describe("current workspace Pivot interactions", () => {
     await user.click(within(panel).getByRole("button", {name: "Refresh"}));
     await waitFor(() => expect(value()).toBe(25));
     const source = within(panel).getByTestId("workbook-pivot-source");
-    await user.click(within(source).getByText("Change PivotTable Data Source"));
+    await user.click(within(source).getByText("Change PivotTable data source"));
     const automatic = within(source).getByRole("checkbox", {name: "Refresh automatically when source changes"}) as HTMLInputElement;
     expect(automatic.checked).toBe(false);
     await user.click(automatic);
@@ -452,7 +452,7 @@ describe("current workspace Pivot interactions", () => {
     await waitFor(() => expect(policy()).toBe("manual"));
     expect(automatic.checked).toBe(false);
     await write("25"); expect(value()).toBe(27);
-    await user.click(within(panel).getByRole("button", {name: "Refresh All"}));
+    await user.click(within(panel).getByRole("button", {name: "Refresh all"}));
     await waitFor(() => expect(value()).toBe(25));
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 7);
     const after = session.snapshot().workbook.document();
@@ -736,7 +736,7 @@ describe("current workspace Pivot interactions", () => {
       source: {kind: "pivotTableResult", pivotTableId: report.id},
     }));
     const named = session.snapshot().workbook.document();
-    await user.click(within(container).getByRole("button", {name: "Insert chart"}));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
     const chart = Object.values(session.snapshot().workbook.document().sheetObjects).find(object => object.chart)!;
     expect(chart.chart?.source).toEqual({kind: "pivotTableResult", pivotTableId: report.id, orientation: "columns"});
@@ -817,7 +817,7 @@ describe("current workspace Pivot interactions", () => {
     });
     const moveSheetId = session.snapshot().workbook.sheets.find(sheet => sheet.id !== sourceSheetId)!.id;
     const beforeCreate = session.snapshot();
-    await user.click(within(container).getByRole("button", {name: "Create PivotTable"}));
+    runAppMenuCommand(container, "insert-pivot-table");
     const dialog = within(await within(document.body).findByRole("dialog", {name: "Create PivotTable"}));
     await user.selectOptions(dialog.getByRole("combobox", {name: "Destination"}), "existingSheet");
     expect((dialog.getByRole("combobox", {name: "Worksheet"}) as HTMLSelectElement).value).toBe(sourceSheetId);
@@ -1730,7 +1730,7 @@ describe("current workspace Pivot interactions", () => {
       name: "Cell actions",
     });
     const showDetails = within(menu).getByRole("menuitem", {
-      name: "Show Details",
+      name: "Show details",
     });
     expect(showDetails.getAttribute("data-testid")).toBe("workbook-context-pivot.showDetails");
     await user.click(showDetails);

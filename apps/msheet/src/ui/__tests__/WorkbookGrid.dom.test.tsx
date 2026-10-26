@@ -337,7 +337,7 @@ for (const target of ["range", "table"] as const) it(`automatically applies repe
   fireEvent.click(f.view.getByTestId("workbook-table-filter-0"));
   const automatic = f.view.getByTestId("workbook-table-filter-auto-apply") as HTMLInputElement;
   expect(automatic.checked).toBe(true);
-  expect(f.view.getByRole("checkbox", {name: "Auto Apply"})).toBe(automatic);
+  expect(f.view.getByRole("checkbox", {name: "Auto apply"})).toBe(automatic);
   fireEvent.click(f.view.getByTestId("workbook-table-filter-mode-values"));
   await waitFor(() => expect(f.view.getByTestId("workbook-table-filter-menu").getAttribute("aria-busy")).toBe("false"));
   expect(f.session.snapshot().history.undoDepth).toBe(initial.history.undoDepth);
@@ -889,7 +889,26 @@ const openContextItem = async (f: ReturnType<typeof fixture>, testId: string) =>
   fireEvent.click(await f.view.findByTestId(testId));
 };
 const contextDialogs = [["Hyperlink", "workbook-context-hyperlink.insert", "Insert link"],
-  ["Remove duplicates", "workbook-context-removeDuplicates", "Remove Duplicates"], ["Note", "workbook-context-note.add", "Add note · A1"]] as const;
+  ["Remove duplicates", "workbook-context-removeDuplicates", "Remove duplicates"], ["Note", "workbook-context-note.add", "Add note · A1"]] as const;
+it("ends context-menu items that open a dialog with an ellipsis and says why Paste Special is unavailable", async () => {
+  const f = fixture();
+  await act(async () => {await f.session.pasteText("a\nb");});
+  fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
+  const label = async (testId: string) => (await f.view.findByTestId(testId)).querySelector("span.flex-1")!.textContent;
+  expect(await label("workbook-context-removeDuplicates")).toBe("Remove duplicates…");
+  expect(await label("workbook-context-note.add")).toBe("Add note…");
+  expect(await label("workbook-context-hyperlink.insert")).toBe("Link…");
+  expect(await label("workbook-context-trimWhitespace")).toBe("Trim whitespace");
+  expect(await label("workbook-context-clear.content")).toBe("Clear content");
+  const pasteSpecial = f.view.getByTestId("workbook-context-pasteSpecial-trigger") as HTMLButtonElement;
+  expect([pasteSpecial.disabled, pasteSpecial.title]).toEqual([true, "Copy cells in this workbook first."]);
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  act(() => {f.session.copySelection();});
+  fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
+  const enabled = await f.view.findByTestId("workbook-context-pasteSpecial-trigger") as HTMLButtonElement;
+  expect([enabled.disabled, enabled.title]).toEqual([false, ""]);
+  f.dispose();
+});
 it.each(contextDialogs)("returns focus to the grid when the context-menu %s dialog is cancelled", async (_name, testId, dialogName) => {
   const f = fixture();
   await act(async () => {await f.session.pasteText("a\nb");});

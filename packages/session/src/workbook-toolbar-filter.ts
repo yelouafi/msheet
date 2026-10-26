@@ -27,6 +27,10 @@ export function getWorkbookToolbarFilterReadModel(snapshot: WorkbookSessionSnaps
     : range ? {kind: "filter.set" as const, target: {kind: "range" as const, sheetId, filterId: "default"}, range, criteria: {}} : null;
   const state = snapshot.editing ? "editingUnavailable" : hasRangeFilters ? canClearFilters ? "clearFilter" : "unavailable"
     : canCreateFilter ? "createFilter" : "unavailable";
+  const enabled = !snapshot.editing && (hasRangeFilters ? canClearFilters : canCreateFilter);
+  // Why the primary filter command is unavailable, for menus and tooltips.
+  const disabledReason = enabled ? null : snapshot.editing ? "editing" as const : sheet.protection ? "protected" as const
+    : limitReached ? "calculationLimit" as const : snapshot.selection.ranges.length !== 1 ? "multipleRanges" as const : "noRange" as const;
   return ownData({canCreateFilter, canClearFilters, range, limitReached,
-    primary: {active: hasRangeFilters, enabled: !snapshot.editing && (hasRangeFilters ? canClearFilters : canCreateFilter), state, command}});
+    primary: {active: hasRangeFilters, enabled, disabledReason, state, command}});
 }

@@ -6,7 +6,7 @@ import {exerciseGlobalNavigation, exerciseHeldArrowUpdates, exerciseCellShiftHis
 let server: Awaited<ReturnType<typeof startCompiledWorkbookServer>>;
 beforeAll(async () => {server = await startCompiledWorkbookServer();});
 afterAll(() => server?.server.stop(true));
-for (const [name, exercise] of goToScenarios) test(`compiled Go To: ${name}`, async () => {
+for (const [name, exercise] of goToScenarios) test(`compiled Go to: ${name}`, async () => {
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await exercise(view, server.origin);
 }, 30_000);

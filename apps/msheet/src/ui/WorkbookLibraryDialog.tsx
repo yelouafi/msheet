@@ -63,7 +63,7 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
   const close = () => dialog.current?.close();
   return <ModalDialog ref={dialog} testId="workbook-library" size="xl" busy={busy} title={t("library.title")} description={t("library.localHint")}
     initialFocusRef={first} canClose={() => !submission.isBusy()} onClose={onClose}
-    headerAction={<Button ref={first} variant="ghost" disabled={busy} onClick={close}>{t("library.close")}</Button>}>
+    footer={<Button ref={first} disabled={busy} onClick={close}>{t("library.close")}</Button>}>
     <div className="my-4 flex gap-2">
       <Button variant="primary" disabled={busy || loading} onClick={() => void run(onNewWorkbook)}>{t("file.newWorkbook")}</Button>
       <Button disabled={busy} onClick={() => {close(); onImport();}}>{t("library.import")}</Button>
@@ -95,11 +95,11 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
         </form> : deleteId === entry.id ? <div className="mt-3 text-control"><p>{t("library.deleteConfirm", {name: label(entry)})}</p>
           <div className="mt-2 flex gap-2"><Button variant="danger" size="sm" disabled={busy} onClick={() => void run(() => library.remove(entry.id))}>{t("library.delete")}</Button>
             <Button size="sm" disabled={busy} onClick={() => setDeleteId(undefined)}>{t("library.cancel")}</Button></div>
-        </div> : <div className="mt-3 flex flex-wrap gap-1">
-          <Button variant="ghost" size="sm" disabled={busy || entry.id === library.activeId} onClick={() => void run(() => library.open(entry.id), label(entry))}>{t("library.open")}</Button>
-          <Button variant="ghost" size="sm" disabled={busy} onClick={() => {setDeleteId(undefined); setDraft(label(entry)); setRenameId(entry.id);}}>{t("library.rename")}</Button>
-          <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(() => library.duplicate(entry.id, t("library.copyName", {name: label(entry)})))}>{t("library.duplicate")}</Button>
-          <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(() => library.download(entry.id))}>{t("library.download")}</Button>
+        </div> : <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" disabled={busy || entry.id === library.activeId} onClick={() => void run(() => library.open(entry.id), label(entry))}>{t("library.open")}</Button>
+          <Button size="sm" disabled={busy} onClick={() => {setDeleteId(undefined); setDraft(label(entry)); setRenameId(entry.id);}}>{t("library.rename")}</Button>
+          <Button size="sm" disabled={busy} onClick={() => void run(() => library.duplicate(entry.id, t("library.copyName", {name: label(entry)})))}>{t("library.duplicate")}</Button>
+          <Button size="sm" disabled={busy} onClick={() => void run(() => library.download(entry.id))}>{t("library.download")}</Button>
           <Button variant="danger-subtle" size="sm" disabled={busy} onClick={() => {setRenameId(undefined); setDeleteId(entry.id);}}>{t("library.delete")}</Button>
         </div>}
       </li>)}

@@ -94,6 +94,8 @@ export interface MenuSubmenuProps {
   label: string;
   icon?: ReactNode;
   disabled?: boolean;
+  /** Tooltip on the trigger, such as why the submenu is unavailable. */
+  title?: string;
   /** Width of the submenu in px. Default 176. */
   width?: number;
   /** Open on hover as well as on click (desktop menus). */
@@ -111,7 +113,7 @@ export interface MenuSubmenuProps {
  * refocus the trigger; ArrowDown/ArrowUp on the trigger keep moving in the parent menu. Clicks without a pointer
  * (`detail` 0, as the browser synthesizes for Enter) are ignored: the keydown already opened it.
  */
-export function MenuSubmenu({label, icon, disabled = false, width = 176, openOnHover = false, triggerTestId, menuTestId, menuCategory, children}: MenuSubmenuProps) {
+export function MenuSubmenu({label, icon, disabled = false, title, width = 176, openOnHover = false, triggerTestId, menuTestId, menuCategory, children}: MenuSubmenuProps) {
   const level = useContext(MenuContext), id = useId(), trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
   // The enclosing Menu keeps at most one submenu open.
   const open = level.submenu === id, setOpen = (next: boolean) => level.setSubmenu(next ? id : null);
@@ -128,7 +130,7 @@ export function MenuSubmenu({label, icon, disabled = false, width = 176, openOnH
   const close = () => {setOpen(false); trigger.current?.focus();};
   return <>
     <button ref={trigger} type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined}
-      disabled={disabled} data-testid={triggerTestId} className={itemClass(false)}
+      disabled={disabled} title={title} data-testid={triggerTestId} className={itemClass(false)}
       onClick={event => {if (event.detail === 0 || disabled) return; setOpen(openOnHover ? true : !open);}}
       onMouseEnter={() => {if (openOnHover && !disabled) setOpen(true);}}
       // Focus reaching another trigger closes the open sibling submenu, as focusing an item does.

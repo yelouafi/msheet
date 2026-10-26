@@ -242,7 +242,7 @@ export const pivotFormattingScenarios = [
   ["creates a PivotTable and exposes its field list in a real browser", exercisePivotComprehensive],
   ["drags PivotTable fields between areas with cancellation and exact history", exercisePivotFieldDragging],
   ["shows PivotTable source details from the grid menu in a real browser", exercisePivotShowDetails],
-  ["formats a PivotTable measure through Value Field Settings in a real browser", exercisePivotMeasureFormat],
+  ["formats a PivotTable measure through Value field settings in a real browser", exercisePivotMeasureFormat],
   ["copies displayed PivotTable results as ordinary values in a real browser", exercisePivotCopyValues],
   ["applies PivotTable style presets and banding in a real browser", exercisePivotStyles],
   ["shows filtered-out PivotTable items as blank rows in a real browser", exercisePivotEmptyItems],

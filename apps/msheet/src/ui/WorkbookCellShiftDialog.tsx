@@ -40,7 +40,7 @@ export function WorkbookCellShiftDialog({session, mode, displayLanguage, onClose
   const busy = submission.busy, error = submission.error ?? preparationError;
   // The default option takes the initial focus, as the radio group's tab stop.
   const defaultOption = useMemo(() => ({get current() {return root.current?.querySelector<HTMLInputElement>(`input[value="${model.defaultOptionId}"]`) ?? null;}}), [model.defaultOptionId]);
-  return <ModalDialog ref={dialog} title={title} description={model.rangeLabel} size="sm" busy={busy}
+  return <ModalDialog ref={dialog} title={title} description={t("cellShift.appliesTo", {range: model.rangeLabel})} size="sm" busy={busy}
     initialFocusRef={defaultOption}
     canClose={() => !submission.isBusy()} onClose={() => {closed.current = true; onClose();}} onReturnFocus={returnFocusToGrid}
     onSubmit={() => {void submit();}}

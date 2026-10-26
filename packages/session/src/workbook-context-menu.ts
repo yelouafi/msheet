@@ -29,6 +29,8 @@ type ContextCommand = WorkbookNoteCommand | ReturnType<typeof getWorkbookToolbar
   | ReturnType<typeof getWorkbookPasteSpecialReadModel>["pasteTypeOptions"][number]["command"];
 export type WorkbookContextMenuItem = {readonly id: string; readonly enabled: boolean;
   readonly command: ContextCommand; readonly unavailableReason?: "threaded" | "protected" | "editing" | null; readonly clipboard?: "copy" | "cut" | "paste";
+  /** Paste Special items: why they are unavailable (`getWorkbookPasteSpecialReadModel`). */
+  readonly disabledReason?: ReturnType<typeof getWorkbookPasteSpecialReadModel>["disabledReason"];
   readonly effect?: {readonly kind:"openNoteDialog"; readonly mode:"view" | "edit"} | {readonly kind: "openPasteSpecialDialog" | "openRemoveDuplicatesDialog"} | {readonly kind: "openHyperlinkDialog"} | {readonly kind: "openHyperlink"; readonly destination: Extract<ReturnType<typeof getWorkbookHyperlinkDestination>, {ok: true}>}};
 
 /** The menu target changes selection only when it lies outside the corresponding
@@ -76,8 +78,8 @@ export function getWorkbookContextMenuReadModel(snapshot: WorkbookSessionSnapsho
     ({id: `insertCopied.${option.shift}`, enabled: option.enabled, command: option.command}))});
   const pasteSpecial = getWorkbookPasteSpecialReadModel(snapshot);
   sections.push({id: "pasteSpecial", items: [...pasteSpecial.pasteTypeOptions.filter(option => kind !== "row" || option.mode !== "column-width").map(option =>
-    ({id: `pasteSpecial.${option.mode}`, enabled: option.enabled, command: option.command})),
-    {id: "pasteSpecial.dialog", enabled: pasteSpecial.enabled, command: null, effect: {kind: "openPasteSpecialDialog"}}]});
+    ({id: `pasteSpecial.${option.mode}`, enabled: option.enabled, disabledReason: option.disabledReason, command: option.command})),
+    {id: "pasteSpecial.dialog", enabled: pasteSpecial.enabled, disabledReason: pasteSpecial.disabledReason, command: null, effect: {kind: "openPasteSpecialDialog"}}]});
   if (kind !== "all") {
     const items = getWorkbookStructuralReadModel(snapshot).axes.filter(axis => kind === "cell" || axis.axis === kind)
       .flatMap(axis => axis.options.filter(option => kind !== "cell" || option.command.kind === "session.spliceSelection")

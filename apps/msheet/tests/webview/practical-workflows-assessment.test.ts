@@ -256,7 +256,7 @@ scenario('08-cleanup','people.xlsx','Cleanup',async({act,ui,view,check,edit,comm
   await check('Cleanup','B2','ALI Person 0');await check('Cleanup','C2','USER0@Example.COM');
   await act('Undo whitespace cleanup',()=>history());expect(await document()).toEqual(before);
   await act('Redo whitespace cleanup',()=>history(true));
-  await act('Replace inconsistent email domain',async()=>{await view.press('h',{modifiers:['Meta']});await ui.wait(`!!document.querySelector('[data-testid="find-query-input"]')`);await input('[data-testid="find-query-input"]','Example.COM');await input('[data-testid="find-replacement-input"]','example.org');await button('Replace All');await button('Close');await ui.saved();});
+  await act('Replace inconsistent email domain',async()=>{await view.press('h',{modifiers:['Meta']});await ui.wait(`!!document.querySelector('[data-testid="find-query-input"]')`);await input('[data-testid="find-query-input"]','Example.COM');await input('[data-testid="find-replacement-input"]','example.org');await button('Replace all');await button('Close');await ui.saved();});
   await check('Cleanup','H2','user0@example.org');
   await act('Undo replacement',()=>history());await check('Cleanup','H2','user0@example.com');
   await act('Convert numeric text deliberately with VALUE formula',()=>edit('D2',"'0012.75"));await check('Cleanup','G2',12.75);
@@ -290,7 +290,7 @@ scenario('09-analysis','analysis-padded.xlsx','Sales',async({act,ui,view,button,
   await pivotTotal(4369.6);
   await act('Refresh pivot after source range grows through insertion',async()=>{await sheet(pivotName);await ui.goTo('A1');await button('Refresh');await ui.saved();});await pivotTotal(4406.6);
   await act('Create sales table for multi-column sorting',async()=>{await sheet('Sales');await ui.goTo('A1:H122');await button('Create table');await view.click('[role="dialog"] button[type="submit"]');await ui.saved();});
-  await act('Sort table by Region and descending Quantity',async()=>{await ui.goTo('A2');await runMenuCommand(view,'table-options');await button('Add Level');for(const [label,text]of [['Sort by 1','Region'],['Then by 2','Qty']]){const selector=`select[aria-label="${label}"]`,value=await view.evaluate(`Array.from(document.querySelector(${JSON.stringify(selector)}).options).find(o=>o.textContent.trim()===${JSON.stringify(text)}).value`);await select(selector,value);}await select('select[aria-label="Order 2"]','desc');await button('Apply');await ui.saved();});await check('Sales','B2','East');await check('Sales','D2',9);await check('Sales','A2','S0027');await check('Sales','F2',31.5);
+  await act('Sort table by Region and descending Quantity',async()=>{await ui.goTo('A2');await runMenuCommand(view,'table-options');await button('Add level');for(const [label,text]of [['Sort by 1','Region'],['Then by 2','Qty']]){const selector=`select[aria-label="${label}"]`,value=await view.evaluate(`Array.from(document.querySelector(${JSON.stringify(selector)}).options).find(o=>o.textContent.trim()===${JSON.stringify(text)}).value`);await select(selector,value);}await select('select[aria-label="Order 2"]','desc');await button('Apply');await ui.saved();});await check('Sales','B2','East');await check('Sales','D2',9);await check('Sales','A2','S0027');await check('Sales','F2',31.5);
 });
 
 scenario('18-boundary-safety','analysis.xlsx','Sales',async({act,ui,command,document,check,reload}:any)=>{

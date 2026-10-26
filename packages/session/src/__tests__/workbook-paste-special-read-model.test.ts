@@ -1,6 +1,32 @@
 import {expect, it} from "vitest";
 import {createWorkbookSession} from "../workbook-session";
 import {getWorkbookPasteSpecialReadModel} from "../workbook-paste-special";
+import {getWorkbookCommandCatalogReadModel} from "../workbook-command-catalog";
+
+it("says why Paste Special is unavailable: nothing copied, then an edit in progress, and none once it is available", () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  try {
+    const catalogReasons = () => getWorkbookCommandCatalogReadModel(session.snapshot()).items
+      .filter(item => item.id.startsWith("paste-special-")).map(item => [item.id, item.enabled, item.disabledReason ?? null]);
+    expect(getWorkbookPasteSpecialReadModel(session.snapshot())).toMatchObject({enabled: false, disabledReason: "emptyClipboard"});
+    expect(catalogReasons()).toEqual([
+      ["paste-special-values", false, "emptyClipboard"], ["paste-special-formula", false, "emptyClipboard"],
+      ["paste-special-formats", false, "emptyClipboard"], ["paste-special-validation", false, "emptyClipboard"],
+      ["paste-special-column-width", false, "emptyClipboard"]]);
+    session.copySelection();
+    expect(getWorkbookPasteSpecialReadModel(session.snapshot())).toMatchObject({enabled: true, disabledReason: null});
+    expect(catalogReasons()).toEqual([
+      ["paste-special-values", true, null], ["paste-special-formula", true, null], ["paste-special-formats", true, null],
+      ["paste-special-validation", true, null], ["paste-special-column-width", true, null]]);
+    session.beginEdit();
+    expect(getWorkbookPasteSpecialReadModel(session.snapshot())).toMatchObject({enabled: false, disabledReason: "editing"});
+    expect(catalogReasons()).toEqual([
+      ["paste-special-values", false, "editing"], ["paste-special-formula", false, "editing"],
+      ["paste-special-formats", false, "editing"], ["paste-special-validation", false, "editing"],
+      ["paste-special-column-width", false, "editing"]]);
+  } finally {session.dispose();}
+});
+
 it("offers all captured modes, normalizes incompatible options and disables edits during cell editing", () => {
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
   expect(getWorkbookPasteSpecialReadModel(session.snapshot()).enabled).toBe(false);

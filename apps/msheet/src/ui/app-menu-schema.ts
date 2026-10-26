@@ -6,6 +6,12 @@ export type AppMenuNode =
       kind: "command";
       commandId: string;
       labelKey?: UiMessageKey;
+      /**
+       * The command needs more input before anything happens (a dialog, the browser's file picker, the Find card, print
+       * preview, a panel that creates nothing until edited): its label, and only then, ends with "…" (docs/ui-shell.md,
+       * "Toolbar"). Popovers whose items apply on click and commands that act at once get none.
+       */
+      opensSurface?: true;
     }
   | {
       kind: "separator";
@@ -22,10 +28,24 @@ export interface AppMenuDefinition {
   items: readonly AppMenuNode[];
 }
 
+/** A menu label ends with "…" exactly when its command opens a surface (`opensSurface`); menus and context menus. */
+export function appMenuLabel(label: string, opensSurface: boolean): string {
+  const bare = label.replace(/\s*(…|\.\.\.)$/, "");
+  return opensSurface ? `${bare}…` : bare;
+}
+
 const command = (commandId: string, labelKey?: UiMessageKey): AppMenuNode => ({
   kind: "command",
   commandId,
   ...(labelKey ? { labelKey } : {}),
+});
+
+/** A command that opens a surface (`opensSurface`). */
+const surface = (commandId: string, labelKey?: UiMessageKey): AppMenuNode => ({
+  kind: "command",
+  commandId,
+  ...(labelKey ? { labelKey } : {}),
+  opensSurface: true,
 });
 
 const separator = (): AppMenuNode => ({ kind: "separator" });
@@ -41,10 +61,10 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
     category: "file",
     items: [
       command("file-new-workbook"),
-      command("file-workbooks"),
-      command("file-open-workbook"),
+      surface("file-workbooks"),
+      surface("file-open-workbook"),
       separator(),
-      command("file-import-delimited"),
+      surface("file-import-delimited"),
       separator(),
       command("file-save-copy"),
       submenu("download", "menu.download", [
@@ -73,9 +93,9 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
         ]),
       ]),
       separator(),
-      command("print"),
+      surface("print"),
       separator(),
-      command("settings"),
+      surface("settings"),
     ],
   },
   {
@@ -94,19 +114,28 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
         command("paste-special-validation"),
         command("paste-special-column-width"),
         separator(),
-        command("paste-special", "menu.morePasteOptions"),
+        surface("paste-special", "menu.morePasteOptions"),
       ]),
+      command("duplicate-object"),
+      separator(),
       submenu("clear", "menu.clear", [
         command("clear-content"),
         command("clear-formatting"),
         command("clear-all"),
       ]),
-      command("duplicate-object"),
+      submenu("delete", "menu.delete", [
+        surface("delete-cells"),
+        command("delete-cells-shift-up"),
+        command("delete-cells-shift-left"),
+        separator(),
+        command("delete-rows"),
+        command("delete-columns"),
+      ]),
       separator(),
       submenu("find-select", "menu.findAndSelect", [
-        command("find"),
-        command("replace"),
-        command("go-to"),
+        surface("find"),
+        surface("replace"),
+        surface("go-to"),
       ]),
       submenu("fill", "menu.fill", [
         command("fill-down"),
@@ -114,15 +143,7 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
         command("fill-up"),
         command("fill-left"),
         separator(),
-        command("fill-series"),
-      ]),
-      submenu("delete", "menu.delete", [
-        command("delete-cells"),
-        command("delete-cells-shift-up"),
-        command("delete-cells-shift-left"),
-        separator(),
-        command("delete-rows"),
-        command("delete-columns"),
+        surface("fill-series"),
       ]),
     ],
   },
@@ -162,7 +183,7 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
     category: "insert",
     items: [
       submenu("cells", "menu.cells", [
-        command("insert-cells"),
+        surface("insert-cells"),
         command("insert-cells-shift-down"),
         command("insert-cells-shift-right"),
       ]),
@@ -175,13 +196,16 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
         command("insert-columns-right"),
       ]),
       separator(),
-      command("insert-hyperlink"),
+      // The link trio: insert or edit, follow, remove.
+      surface("insert-hyperlink"),
       command("activate-hyperlink"),
       command("remove-hyperlink"),
       separator(),
-      command("create-table"),
-      command("insert-chart"),
-      command("insert-pivot-table"),
+      surface("create-table", "menu.table"),
+      command("insert-chart", "menu.chart"),
+      separator(),
+      surface("insert-pivot-table", "menu.pivotTable"),
+      surface("pivot-field-list"),
       separator(),
       submenu("functions", "menu.functions", [
         command("formula-suggestion-sum"),
@@ -233,6 +257,7 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
         command("format-font-size-48"),
         command("format-font-size-72"),
       ]),
+      separator(),
       submenu("alignment", "toolbar.alignment", [
         command("align-left"),
         command("align-center"),
@@ -253,23 +278,25 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
         command("merge-vertical"),
         command("split-cells"),
       ]),
+      separator(),
+      command("border-style-options"),
+      command("text-style-options"),
+      separator(),
+      surface("workbook-color-themes"),
+      surface("conditional-formatting"),
+      command("clear-formatting"),
+      separator(),
       submenu("hide-unhide", "menu.hideUnhide", [
         command("hide-rows"),
         command("show-rows"),
         command("hide-columns"),
         command("show-columns"),
       ]),
-      command("border-style-options"),
-      command("text-style-options"),
-      separator(),
-      command("workbook-color-themes"),
-      command("conditional-formatting"),
-      command("clear-formatting"),
-      separator(),
       submenu("protection", "menu.protection", [
-        command("protect-sheet"),
-        command("unprotect-sheet"),
-        command("cell-locking"),
+        surface("protect-sheet"),
+        surface("unprotect-sheet"),
+        surface("cell-locking"),
+        separator(),
         command("lock-cells"),
         command("unlock-cells"),
       ]),
@@ -283,9 +310,10 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
       separator(),
       // "Table options" opens the table design inspector panel for the active cell's table (docs/ui-shell.md).
       submenu("table", "menu.table", [
-        command("create-table"),
-        command("table-options"),
+        surface("create-table"),
+        surface("table-options"),
       ]),
+      separator(),
       submenu("group-outline", "menu.groupOutline", [
         command("group-rows"),
         command("ungroup-rows"),
@@ -296,18 +324,21 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
         command("outline-columns"),
       ]),
       separator(),
-      command("named-range-manager"),
-      command("data-validation"),
+      surface("named-range-manager"),
+      surface("data-validation"),
       separator(),
-      command("text-to-columns"),
+      surface("text-to-columns"),
       submenu("data-cleanup", "menu.dataCleanup", [
-        command("remove-duplicates"),
+        surface("remove-duplicates"),
         command("trim-whitespace"),
       ]),
-      separator(),
-      command("pivot-field-list"),
     ],
   },
 ] as const;
 
 export const APP_MENU_CATEGORIES = APP_MENU_DEFINITIONS.map(({ category }) => category);
+
+/** Command ids the menus mark `opensSurface`; the command finder labels them the same way. */
+export const APP_MENU_SURFACE_COMMANDS: ReadonlySet<string> = new Set((function collect(nodes: readonly AppMenuNode[]): string[] {
+  return nodes.flatMap(node => node.kind === "command" ? (node.opensSurface ? [node.commandId] : []) : node.kind === "submenu" ? collect(node.items) : []);
+})(APP_MENU_DEFINITIONS.flatMap(definition => definition.items)));

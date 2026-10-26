@@ -60,7 +60,7 @@ it("uses current command availability, view checkmarks and host dialogs", async 
     fireEvent.keyDown(host.view.getByRole("dialog"), {key: "Escape"});
     await act(async () => {host.session.beginEdit("draft");});
     fireEvent.click(bar.getByRole("menuitem", {name: "Insert"}));
-    expect(within(bar.getByRole("menu", {name: "Insert"})).getByRole("menuitem", {name: /^Create Table/}).matches(":disabled")).toBe(true);
+    expect(within(bar.getByRole("menu", {name: "Insert"})).getByRole("menuitem", {name: /^Table…/}).matches(":disabled")).toBe(true);
     expect(host.onError).not.toHaveBeenCalled();
   } finally {host.dispose();}
 });
@@ -100,7 +100,7 @@ it("opens the same session-owned color-theme editor from Format and command find
   try {
     const before = host.session.snapshot();
     fireEvent.click(host.view.getByRole("menuitem", {name: "Format"}));
-    fireEvent.click(host.view.getByRole("menuitem", {name: "Workbook color themes"}));
+    fireEvent.click(host.view.getByRole("menuitem", {name: "Workbook color themes…"}));
     const dialog = await host.view.findByRole("dialog", {name: "Workbook color themes"});
     expect(within(dialog).getAllByRole("textbox")).toHaveLength(12);
     fireEvent.change(within(dialog).getByLabelText("Accent 1"), {target: {value: "#123456"}});
@@ -119,7 +119,7 @@ it("opens the same session-owned color-theme editor from Format and command find
       selectLockedCells: true, selectUnlockedCells: true, editScenarios: false,
     }}});});
     fireEvent.click(host.view.getByRole("menuitem", {name: "Format"}));
-    const entry = host.view.getByRole("menuitem", {name: "Workbook color themes"}) as HTMLButtonElement;
+    const entry = host.view.getByRole("menuitem", {name: "Workbook color themes…"}) as HTMLButtonElement;
     expect(entry.disabled).toBe(true); expect(entry.title).toBe("Unprotect sheets that disallow cell formatting to change workbook colors.");
   } finally {host.dispose();}
 });

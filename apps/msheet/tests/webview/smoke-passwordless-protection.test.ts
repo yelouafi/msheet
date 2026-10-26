@@ -58,7 +58,7 @@ test("compiled passwordless template: inputs, enforcement, history, native/XLSX 
   await ui.goTo("B2");await finder("note.add","add note");await type('[data-testid="note-input"]',"Budget formula");await button("Save note");await ui.wait(`!!document.querySelector('[data-testid="note-dialog"]')`,false);await ui.saved();
   await ui.goTo("A2:B2");await finder("cell-locking","cell locking");expect(await view.evaluate(`document.querySelector('[data-testid="protection-lock-state"]').textContent`)).toContain("Mixed");await view.press("Tab",{modifiers:["Shift"]});await ui.wait(`document.activeElement?.getAttribute('type')`,"radio");await view.press("Tab",{modifiers:["Shift"]});await ui.wait(`document.activeElement?.hasAttribute('data-protection-initial')`);await Bun.write(resolve(output,"mixed.png"),await view.screenshot({format:"png"}));await button("Cancel");await closed();
   const beforeProtect=await document();await finder("protect-sheet","protect sheet");await label("Format cells");await button("Cancel");await closed();expect(await document()).toEqual(beforeProtect);
-  await finder("protect-sheet","protect sheet",true);await label("Format rows");await Bun.write(resolve(output,"protect.png"),await view.screenshot({format:"png"}));await button("Protect Sheet");await closed();await protectedState(true);
+  await finder("protect-sheet","protect sheet",true);await label("Format rows");await Bun.write(resolve(output,"protect.png"),await view.screenshot({format:"png"}));await button("Protect sheet");await closed();await protectedState(true);
   await view.press("z",{modifiers:["Meta"]});await ui.saved();await protectedState(false);await view.press("z",{modifiers:["Meta","Shift"]});await ui.saved();await protectedState(true);
   await ui.goTo("A2");await view.press("1");await view.type("2");await view.press("Enter");await ui.saved();expect((await cell(1,0))?.content).toMatchObject({kind:"literal",value:{kind:"number",value:12}});
   await checkTotal(24);await ui.goTo("B2");await ui.value("=A2*2");await rejectEdit();await rejectEdit(true);
@@ -67,8 +67,8 @@ test("compiled passwordless template: inputs, enforcement, history, native/XLSX 
   await finder("clear-content","clear content");await ui.wait(`!!document.querySelector('[role="alert"]')`);expect(await document()).toEqual(beforePaste);
   await ui.goTo("B2");await finder("note.view","view note");expect(await view.evaluate(`document.querySelector('[data-testid="note-text"]').textContent`)).toBe("Budget formula");expect(await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="note-dialog"] button')).some(e=>e.textContent==='Edit note')`)).toBe(false);await button("Close");await ui.wait(`!!document.querySelector('[data-testid="note-dialog"]')`,false);
   await view.cdp("Emulation.setDeviceMetricsOverride",{width:700,height:650,deviceScaleFactor:1,mobile:false});await finder("unprotect-sheet","unprotect sheet",true);
-  expect(await view.evaluate(`document.querySelector('[data-testid="protection-dialog"]').getBoundingClientRect().right<=innerWidth`)).toBe(true);await Bun.write(resolve(output,"narrow-protected.png"),await view.screenshot({format:"png"}));await button("Unprotect Sheet");await closed();
-  await edit("B2","=A2*3");await finder("protect-sheet","protect sheet");await label("Format cells");await label("Edit objects and notes");await button("Protect Sheet");await closed();
+  expect(await view.evaluate(`document.querySelector('[data-testid="protection-dialog"]').getBoundingClientRect().right<=innerWidth`)).toBe(true);await Bun.write(resolve(output,"narrow-protected.png"),await view.screenshot({format:"png"}));await button("Unprotect sheet");await closed();
+  await edit("B2","=A2*3");await finder("protect-sheet","protect sheet");await label("Format cells");await label("Edit objects and notes");await button("Protect sheet");await closed();
   await finder("note.edit","edit note");await type('[data-testid="note-input"]',"Budget formula revised");await button("Save note");await ui.wait(`!!document.querySelector('[data-testid="note-dialog"]')`,false);await ui.saved();
   await ui.goTo("A2");await finder("format-bold","bold");await ui.saved();expect((await cell(1,0))?.format?.bold).toBe(true);await rejectEdit();
   await checkTotal(36);const exported=await document();
@@ -81,7 +81,7 @@ test("compiled passwordless template: inputs, enforcement, history, native/XLSX 
    await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId!==${JSON.stringify(previous)}`);await ui.saved();await protectedState(true);
    if(extension==="msheet")expect(await document()).toEqual(exported);
    expect((await cell(1,0))?.format?.locked).toBe(false);expect((await cell(1,1))?.note?.text).toBe("Budget formula revised");await edit("A2","14");await checkTotal(42);await rejectEdit();
-   await ui.goTo("B2");await ui.value("=A2*3");await finder("unprotect-sheet","unprotect sheet");await button("Unprotect Sheet");await closed();await edit("B2","=A2*4");await ui.value("=A2*4");await checkTotal(56);
+   await ui.goTo("B2");await ui.value("=A2*3");await finder("unprotect-sheet","unprotect sheet");await button("Unprotect sheet");await closed();await edit("B2","=A2*4");await ui.value("=A2*4");await checkTotal(56);
   }
   await Bun.write(resolve(output,"continued.png"),await view.screenshot({format:"png"}));
   // Synthetic imported verifier exercises preservation/status, not password verification.

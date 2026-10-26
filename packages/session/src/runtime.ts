@@ -219,13 +219,13 @@ export type {WorkbookNamedRangeCommandResult} from "./workbook-named-range-comma
 export {getWorkbookRemoveDuplicatesReadModel, type WorkbookRemoveDuplicatesCommand, type WorkbookRemoveDuplicatesInput} from "./workbook-remove-duplicates";
 
 export {getWorkbookPivotDetailsReadModel, type WorkbookPivotDetailsCommand} from "./workbook-pivot-details";
-export {getWorkbookObjectDuplicationReadModel} from "./workbook-object-duplication";
+export {getWorkbookObjectDuplicationReadModel, getWorkbookObjectDuplicationDisabledReason} from "./workbook-object-duplication";
 
 export {getWorkbookDelimitedTextExportReadModel, WORKBOOK_DELIMITED_TEXT_MAX_LENGTH, WORKBOOK_DELIMITED_TEXT_MAX_FIELDS} from "./workbook-delimited-text";
 export {getWorkbookDelimitedTextImportPreview} from "./workbook-delimited-text-import";
 export type {WorkbookRowImportOptions} from "@msheet/workbook-runtime";
 
-export {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsReadModel, type WorkbookTextToColumnsCommand, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsError} from "./workbook-text-to-columns";
+export {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsDisabledReason, getWorkbookTextToColumnsReadModel, type WorkbookTextToColumnsCommand, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsError} from "./workbook-text-to-columns";
 
 export {getWorkbookCommandCatalogReadModel, type WorkbookCommandCatalogItem, type WorkbookCatalogOperation} from "./workbook-command-catalog";
 

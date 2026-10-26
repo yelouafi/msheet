@@ -48,3 +48,13 @@ it("restores the starting width on Escape or lost capture mid-drag, without pers
     cleanup();
   }
 });
+
+it("keeps a width the user never set within 40% of the window, and a set width as chosen", () => {
+  let f = setup();
+  expect([f.rail.style.width, f.rail.style.maxWidth]).toEqual(["360px", "40vw"]);
+  f.drag(1); fireEvent.pointerUp(f.handle, {pointerId: 1, clientX: 900});
+  expect([f.rail.style.width, f.rail.style.maxWidth]).toEqual(["460px", ""]);
+  cleanup();
+  f = setup();
+  expect([f.rail.style.width, f.rail.style.maxWidth]).toEqual(["460px", ""]);
+});

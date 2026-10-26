@@ -9,7 +9,7 @@ import type {CellCoord} from "@msheet/core";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current navigation tests must not load the legacy store.");});
-describe("current workspace Go To, Find and Replace", () => {
+describe("current workspace Go to, Find and Replace", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;
   const onError = vi.fn();
   beforeEach(() => {mockGridLayout(); session = createWorkbookSession({rows: 20, cols: 10, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, onError); controller = new WorkbookInteractionController(session, onError);});
@@ -17,7 +17,7 @@ describe("current workspace Go To, Find and Replace", () => {
   const mount = () => render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" onError={onError} viewport={{width: 1200, height: 800, scrollLeft: 0, scrollTop: 0}} />);
   const setCellInput = async (row: number, col: number, input: string) => expect((await session.execute({kind: "cells.write", sheetId: session.snapshot().activeSheetId, writes: [{row, col, input}]})).status).toBe("committed");
   const setActiveCell = (cell: CellCoord) => session.select(session.snapshot().activeSheetId, {activeCell: cell, ranges: [{start: cell, end: cell}]});
-  it("opens Go To from the keyboard and moves the active selection", async () => {
+  it("opens Go to from the keyboard and moves the active selection", async () => {
     const user = userEvent.setup();
     const {container} = mount();
     const grid = within(container).getByTestId("workbook-grid");
@@ -27,7 +27,7 @@ describe("current workspace Go To, Find and Replace", () => {
     expect(before.clipboardOverlayVisible).toBe(true);
     fireEvent.keyDown(grid, { key: "F5" });
 
-    const dialog = within(document.body).getByRole("dialog", { name: "Go To" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Go to" });
     const input = within(dialog).getByLabelText("Reference") as HTMLInputElement;
     await user.clear(input);
     await user.type(input, "D5{Enter}");
@@ -38,7 +38,7 @@ describe("current workspace Go To, Find and Replace", () => {
         ranges: [{ start: { row: 4, col: 3 }, end: { row: 4, col: 3 } }],
       });
     });
-    expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
+    expect(within(document.body).queryByRole("dialog", { name: "Go to" })).toBeNull();
     expect(session.snapshot().recentGoToTargets).toEqual(["D5"]);
     expect(session.snapshot().clipboardOverlayVisible).toBe(false);
     expect(session.snapshot().clipboard).toBe(before.clipboard);
@@ -66,7 +66,7 @@ describe("current workspace Go To, Find and Replace", () => {
     const dialog = within(document.body).getByRole("dialog", { name: "Find" });
     const input = within(dialog).getByLabelText("Find what") as HTMLInputElement;
     await user.type(input, "needle");
-    await user.click(within(dialog).getByRole("button", { name: "Find Next" }));
+    await user.click(within(dialog).getByRole("button", { name: "Find next" }));
 
     await waitFor(() => {
       expect(session.snapshot().selection).toMatchObject({
@@ -79,7 +79,7 @@ describe("current workspace Go To, Find and Replace", () => {
     expect(session.snapshot().clipboard).toBe(before.clipboard);
     act(() => {session.copySelection();}); const copiedForFindAll = session.snapshot().clipboard;
 
-    await user.click(within(dialog).getByRole("button", { name: "Find All" }));
+    await user.click(within(dialog).getByRole("button", { name: "Find all" }));
     expect(within(dialog).getByText("2 cell(s) found")).toBeTruthy();
     expect(session.snapshot().clipboardOverlayVisible).toBe(true);
     await user.click(within(dialog).getByText("Sheet1!A1"));
@@ -95,7 +95,7 @@ describe("current workspace Go To, Find and Replace", () => {
 
     await user.clear(input);
     await user.type(input, "SUM");
-    await user.click(within(dialog).getByRole("button", { name: "Find Next" }));
+    await user.click(within(dialog).getByRole("button", { name: "Find next" }));
 
     await waitFor(() => {
       expect(session.snapshot().selection).toMatchObject({
@@ -143,7 +143,7 @@ describe("current workspace Go To, Find and Replace", () => {
     const dialog = within(document.body).getByRole("dialog", { name: "Replace" });
     await user.type(within(dialog).getByLabelText("Find what"), "old");
     await user.type(within(dialog).getByLabelText("Replace with"), "new");
-    await user.click(within(dialog).getByRole("button", { name: "Replace All" }));
+    await user.click(within(dialog).getByRole("button", { name: "Replace all" }));
 
     expect(await within(dialog).findByText("3 replacement(s) made")).toBeTruthy();
     await waitFor(() => {
@@ -183,7 +183,7 @@ describe("current workspace Go To, Find and Replace", () => {
 
     const dialog = within(document.body).getByRole("dialog", { name: "Find" });
     await user.type(within(dialog).getByLabelText("Find what"), "old");
-    await user.click(within(dialog).getByRole("button", { name: "Find Next" }));
+    await user.click(within(dialog).getByRole("button", { name: "Find next" }));
 
     await waitFor(() => {
       expect(session.snapshot().selection.activeCell).toEqual({ row: 0, col: 1 });

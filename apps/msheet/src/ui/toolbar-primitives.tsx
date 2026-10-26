@@ -1,9 +1,17 @@
 import {
+  createContext,
+  useContext,
   type AriaAttributes,
   type KeyboardEventHandler,
   type ReactNode,
   type RefObject,
 } from "react";
+
+/**
+ * True inside a toolbar group shown in the overflow ("More tools"): there each group draws its own divider, so the
+ * separators placed between controls in the toolbar row are left out.
+ */
+export const ToolbarOverflowGroup = createContext(false);
 
 export function ToolButton({
   children,
@@ -104,5 +112,6 @@ export function FormatShortcutButton({
 }
 
 export function Separator() {
+  if (useContext(ToolbarOverflowGroup)) return null;
   return <div className="w-px h-[20px] bg-border-strong mx-1" />;
 }

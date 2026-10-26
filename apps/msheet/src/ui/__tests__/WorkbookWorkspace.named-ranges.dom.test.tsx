@@ -183,12 +183,12 @@ describe("current workspace named range manager", () => {
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
     const dataMenu = within(container).getByRole("menu", { name: "Data" });
     const managerCommand = within(dataMenu).getByRole("menuitem", {
-      name: "Named Range Manager",
+      name: "Named range manager…",
     });
     expect(managerCommand.getAttribute("data-command-id")).toBe("named-range-manager");
     await user.click(managerCommand);
 
-    let dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
+    let dialog = within(document.body).getByRole("dialog", { name: "Named range manager" });
     const nameInput = within(dialog).getByTestId("named-range-name") as HTMLInputElement;
     const referenceInput = within(dialog).getByTestId("named-range-reference") as HTMLInputElement;
     const scopeInput = within(dialog).getByTestId("named-range-scope") as HTMLSelectElement;
@@ -231,17 +231,17 @@ describe("current workspace named range manager", () => {
       expect(session.snapshot().clipboard).toBe(copiedBeforeNavigation);
       expect(session.snapshot().selection.activeCell)
         .toEqual({ row: 3, col: 3 });
-      expect(within(document.body).queryByRole("dialog", { name: "Named Range Manager" }))
+      expect(within(document.body).queryByRole("dialog", { name: "Named range manager" }))
         .toBeNull();
     });
 
     fireEvent.keyDown(document, { key: "/", altKey: true });
     const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
     await user.type(within(finder).getByTestId("command-finder-input"), "named range manager");
-    const finderCommand = within(finder).getByRole("option", { name: /Named Range Manager/ });
+    const finderCommand = within(finder).getByRole("option", { name: /Named range manager/ });
     expect(finderCommand.getAttribute("data-command-id")).toBe("named-range-manager");
     await user.click(finderCommand);
-    dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
+    dialog = within(document.body).getByRole("dialog", { name: "Named range manager" });
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     expect(getWorkbookNamedRangeManagerReadModel(session.snapshot()).items).toEqual([]);
 
@@ -266,9 +266,9 @@ describe("current workspace named range manager", () => {
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
     await user.click(within(container).getByRole("menuitem", {
-      name: "Named Range Manager",
+      name: "Named range manager…",
     }));
-    const dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Named range manager" });
     const filter = within(dialog).getByTestId("named-range-filter");
 
     await user.selectOptions(filter, "tables");
@@ -339,10 +339,10 @@ describe("current workspace named range manager", () => {
     const before = session.snapshot().workbook.document(), undoDepth = session.snapshot().history.undoDepth;
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
     await user.click(within(container).getByRole("menuitem", {
-      name: "Named Range Manager",
+      name: "Named range manager…",
     }));
 
-    const dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Named range manager" });
     await user.click(within(dialog).getByTestId("named-range-reference-pick"));
     expect(within(dialog).getByTestId("named-range-reference").getAttribute("data-picking"))
       .toBe("true");
@@ -451,9 +451,9 @@ describe("current workspace named range manager", () => {
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
     await user.click(within(container).getByRole("menuitem", {
-      name: "Named Range Manager",
+      name: "Named range manager…",
     }));
-    const dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Named range manager" });
     await user.click(within(dialog).getByTestId("named-range-reference-pick"));
     await act(async () => {
       setActiveSheet(sourceSheetId);
@@ -479,9 +479,9 @@ describe("current workspace named range manager", () => {
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
     await user.click(within(container).getByRole("menuitem", {
-      name: "Named Range Manager",
+      name: "Named range manager…",
     }));
-    const dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Named range manager" });
 
     act(() => setDisplayLanguage("fr"));
     await user.type(within(dialog).getByTestId("named-range-name"), "RC");
@@ -517,9 +517,9 @@ describe("current workspace named range manager", () => {
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
     await user.click(within(container).getByRole("menuitem", {
-      name: "Named Range Manager",
+      name: "Named range manager…",
     }));
-    const dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Named range manager" });
     const nameInput = within(dialog).getByTestId("named-range-name") as HTMLInputElement;
     const scopeInput = within(dialog).getByTestId("named-range-scope") as HTMLSelectElement;
     const referenceInput = within(dialog).getByTestId("named-range-reference") as HTMLInputElement;

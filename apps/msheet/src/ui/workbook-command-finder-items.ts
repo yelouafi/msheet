@@ -104,6 +104,15 @@ export function getWorkbookCommandFinderKeywords(id: string): string {
   return [id.replaceAll("-", " "), searchKeywords[id] ?? "", family].join(" ").trim();
 }
 
+/** The message for a session-supplied disabled reason, by the command it belongs to. */
+export function getWorkbookDisabledReasonKey(id: string, reason: string): UiMessageKey {
+  if (id.startsWith("paste-special")) return `pasteSpecial.disabled.${reason as "editing" | "emptyClipboard"}`;
+  if (id === "create-filter" || id === "clear-filter") return `filter.disabled.${reason as "editing" | "protected" | "calculationLimit" | "multipleRanges" | "noRange"}`;
+  if (id === "text-to-columns") return `textToColumns.error.${reason as "editing" | "invalidSelection" | "multipleColumns" | "sourceTooLarge" | "mergedCells" | "emptySource"}`;
+  if (id === "duplicate-object") return `object.duplicateDisabled.${reason as "noObject" | "editing" | "protected" | "unavailable"}`;
+  return `colorThemes.${reason as "editing" | "worksheetProtected" | "pending"}`;
+}
+
 /** Presentation only: the session supplies identities, categories and availability. */
 export function getWorkbookCommandFinderItems(items: readonly WorkbookCommandCatalogItem[], displayLanguage?: DisplayLanguageSetting): CommandFinderItem[] {
   const {t} = getUiStrings(displayLanguage);
@@ -111,7 +120,7 @@ export function getWorkbookCommandFinderItems(items: readonly WorkbookCommandCat
     const fontSize = /^format-font-size-(\d+)$/.exec(item.id)?.[1];
     const key = labels[item.id];
     if (!key && !fontSize) throw new Error(`Missing command finder label: ${item.id}`);
-    return {id: item.id, enabled: item.enabled, ...(item.disabledReason ? {disabledReason: t(`colorThemes.${item.disabledReason}`)} : {}), categoryLabel: t(`menu.${item.category}`),
+    return {id: item.id, enabled: item.enabled, ...(item.disabledReason ? {disabledReason: t(getWorkbookDisabledReasonKey(item.id, item.disabledReason))} : {}), categoryLabel: t(`menu.${item.category}`),
       label: fontSize ?? t(key).replace(/\s+\([^)]*\)$/, ""),
       keywords: fontSize ? `${t("toolbar.fontSize.label")} ${fontSize}` : getWorkbookCommandFinderKeywords(item.id)};
   });

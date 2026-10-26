@@ -4,6 +4,7 @@ import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {runMenuCommand} from "./workbook-test-controls";
 
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
@@ -84,12 +85,11 @@ export async function exerciseFilterScrollAlignment(view: Bun.WebView, origin: s
 export async function exerciseFilterToolbarToggle(view: Bun.WebView, origin: string) {
   const ui = await fixture(view, origin, [["Status", "Amount"], ["Open", "10"], ["Closed", "20"], ["Open", "30"]], 0, 0, false);
   await ui.goTo("B3"); const before = await ui.document();
-  const button = (label: string) => `Array.from(document.querySelectorAll('[data-testid="workbook-formatting-toolbar"] button')).find(button => (button.textContent.trim() === '${label}' || button.getAttribute('aria-label') === '${label}'))`;
-  await view.evaluate(`(() => {const button = ${button("Create filter")}; if (!button) throw Error('Missing Create filter'); const toolbar = button.closest('[role="toolbar"]'); if (button.closest('[hidden]')) toolbar.querySelector('button[aria-label="More tools"]').click();})()`);
-  await view.evaluate(`(${button("Create filter")}).click()`); await ui.wait(`!!document.querySelector('${header}') && !!document.querySelector('[data-testid="workbook-table-filter-1"]')`);
+  // Create and clear filter are Data menu commands (no toolbar slot, docs/ui-shell.md "Toolbar").
+  await runMenuCommand(view, "create-filter"); await ui.wait(`!!document.querySelector('${header}') && !!document.querySelector('[data-testid="workbook-table-filter-1"]')`);
   const created = await state(ui); expect(Object.values(created.filters)).toHaveLength(1);
   expect(Object.values(created.filters)[0]?.range).toEqual({start: {row: 0, col: 0}, end: {row: 3, col: 1}});
-  await view.evaluate(`(${button("Clear filter")}).click()`); await ui.wait(`!document.querySelector('${header}')`);
+  await runMenuCommand(view, "clear-filter"); await ui.wait(`!document.querySelector('${header}')`);
   expect((await state(ui)).filters).toEqual({});
   await view.evaluate(`document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label="Undo"]').click()`);
   await ui.wait(`!!document.querySelector('${header}')`); expect(await ui.document()).toEqual(created.document);
@@ -186,7 +186,7 @@ export async function exerciseDateFilter(view: Bun.WebView, origin: string) {
   ]);
   await open(view, ui); await view.click('[data-testid="workbook-table-filter-mode-conditions"]');
   const operators = await view.evaluate(`Array.from(document.querySelector('[data-testid="workbook-table-filter-condition-0-operator"]').options).map(option => ({value: option.value, label: option.textContent.trim()}))`);
-  expect(operators).toContainEqual({value: "dateAfter", label: "After"}); expect(operators).toContainEqual({value: "dateEquals", label: "On Date"});
+  expect(operators).toContainEqual({value: "dateAfter", label: "After"}); expect(operators).toContainEqual({value: "dateEquals", label: "On date"});
   expect(operators.map(option => option.value)).toContain("dateBefore"); expect(operators.map(option => option.value)).not.toContain("greaterThan"); expect(operators.map(option => option.value)).not.toContain("beginsWith");
   await setControl(view, "workbook-table-filter-condition-0-operator", "dateAfter");
   await setControl(view, "workbook-table-filter-condition-0-value", "1/2/2024"); await settled(ui);

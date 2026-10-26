@@ -89,7 +89,7 @@ export async function exercisePivotComprehensive(view: Bun.WebView, origin: stri
   await editSource('45'); await ui.value('45'); await openDetails(source);
   expect(await view.evaluate(`document.querySelector('${source} input[type="checkbox"]').checked`)).toBe(true);
   await view.click(`${source} input[type="checkbox"]`); await ui.saved(); await editSource('42'); await ui.value('45');
-  await ui.button('Refresh All',panel); await ui.saved(); await ui.value('42'); await openDetails(source);
+  await ui.button('Refresh all',panel); await ui.saved(); await ui.value('42'); await openDetails(source);
   const beforeSource = await current();
   await ui.input(`${source} form input`,'E1:G3'); await ui.button('Apply',`${source} form`); await ui.saved();
   const changed = await current(), sourceDefinition = changed.pivotSources[report.sourceId];

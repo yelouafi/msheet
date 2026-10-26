@@ -88,14 +88,14 @@ const nextFrame = () => act(() => new Promise<void>(done => requestAnimationFram
 it("cancels only the pick on Escape while picking, then closes on the next Escape", async () => {
   const {session, view, onClose, returnFocusToGrid} = await fixture();
   await nextFrame();
-  const dialog = view.getByRole("dialog", {name: "Named Range Manager"});
+  const dialog = view.getByRole("dialog", {name: "Named range manager"});
   const reference = () => (view.getByTestId("named-range-reference") as HTMLInputElement).value;
   expect(reference()).toBe("='Sheet1'!$A$1:$B$1");
   fireEvent.click(view.getByTestId("named-range-reference-pick"));
   act(() => {session.goTo("C3:D4");});
   await waitFor(() => expect(reference()).toBe("='Sheet1'!$C$3:$D$4"));
   fireEvent.keyDown(view.getByTestId("named-range-reference"), {key: "Escape"});
-  expect(view.getByRole("dialog", {name: "Named Range Manager"})).toBe(dialog);
+  expect(view.getByRole("dialog", {name: "Named range manager"})).toBe(dialog);
   expect(dialog.hasAttribute("data-picking")).toBe(false);
   expect(reference()).toBe("='Sheet1'!$A$1:$B$1");
   expect(onClose).not.toHaveBeenCalled();
@@ -109,7 +109,7 @@ it("cancels only the pick on Escape while picking, then closes on the next Escap
 it("leaves Tab to the page while picking and keeps the draft and the dialog across the pick", async () => {
   const {session, view, onClose, returnFocusToGrid} = await fixture();
   await nextFrame();
-  const dialog = view.getByRole("dialog", {name: "Named Range Manager"});
+  const dialog = view.getByRole("dialog", {name: "Named range manager"});
   fireEvent.change(view.getByTestId("named-range-name"), {target: {value: "Amount"}});
   fireEvent.change(view.getByTestId("named-range-comment"), {target: {value: "Draft note"}});
   fireEvent.click(view.getByTestId("named-range-reference-pick"));
@@ -119,7 +119,7 @@ it("leaves Tab to the page while picking and keeps the draft and the dialog acro
   expect(document.activeElement).toBe(done);
   act(() => {session.goTo("B2");});
   fireEvent.click(done);
-  expect(view.getByRole("dialog", {name: "Named Range Manager"})).toBe(dialog);
+  expect(view.getByRole("dialog", {name: "Named range manager"})).toBe(dialog);
   expect((view.getByTestId("named-range-name") as HTMLInputElement).value).toBe("Amount");
   expect((view.getByTestId("named-range-comment") as HTMLTextAreaElement).value).toBe("Draft note");
   expect((view.getByTestId("named-range-reference") as HTMLInputElement).value).toBe("='Sheet1'!$B$2");
@@ -127,7 +127,7 @@ it("leaves Tab to the page while picking and keeps the draft and the dialog acro
   save.focus();
   expect(fireEvent.keyDown(save, {key: "Tab"})).toBe(false);
   fireEvent.mouseDown(dialog.parentElement!);
-  expect(view.getByRole("dialog", {name: "Named Range Manager"})).toBe(dialog);
+  expect(view.getByRole("dialog", {name: "Named range manager"})).toBe(dialog);
   fireEvent.click(view.getByRole("button", {name: "Close"}));
   expect(onClose).toHaveBeenCalledTimes(1);
   await nextFrame();
@@ -141,7 +141,7 @@ it("picks Refers to on another sheet with the sheet prefix: Escape cancels, Ente
   const prior = {activeCell: {row: 1, col: 1}, ranges: [{start: {row: 1, col: 1}, end: {row: 1, col: 1}}]};
   act(() => {session.select("sheet-1", prior);});
   await nextFrame();
-  const dialog = view.getByRole("dialog", {name: "Named Range Manager"});
+  const dialog = view.getByRole("dialog", {name: "Named range manager"});
   const reference = () => view.getByTestId("named-range-reference") as HTMLInputElement, before = reference().value;
   const pickC3 = () => act(() => {session.select("sheet-2", {activeCell: {row: 2, col: 2}, ranges: [{start: {row: 2, col: 2}, end: {row: 3, col: 3}}]});});
   fireEvent.click(view.getByTestId("named-range-reference-pick"));
@@ -159,7 +159,7 @@ it("picks Refers to on another sheet with the sheet prefix: Escape cancels, Ente
   expect(reference()).toMatchObject({value: "='Data 2'!$C$3:$D$4"});
   expect(reference().getAttribute("data-picking")).toBe("false");
   expect(session.snapshot()).toMatchObject({activeSheetId: "sheet-1", selection: prior, referencePick: null});
-  expect(view.getByRole("dialog", {name: "Named Range Manager"})).toBe(dialog);
+  expect(view.getByRole("dialog", {name: "Named range manager"})).toBe(dialog);
   expect(onClose).not.toHaveBeenCalled();
   view.unmount(); session.dispose();
 });

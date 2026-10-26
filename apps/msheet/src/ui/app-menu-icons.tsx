@@ -46,6 +46,14 @@ import {
   ZoomOutIcon,
   ZoomResetIcon,
   PaletteIcon,
+  LinkIcon,
+  HideIcon,
+  FormatPainterIcon,
+  ExternalLinkIcon,
+  UnlinkIcon,
+  LockIcon,
+  OutlineIcon,
+  TableMinusIcon,
   RemoveDuplicatesIcon,
   AlignIcon,
   BoldIcon,
@@ -159,7 +167,7 @@ const APP_MENU_ICONS: Readonly<Record<string, ReactNode>> = {
   "fill-up": <ArrowUpIcon />,
   "fill-left": <ArrowLeftIcon />,
   "fill-series": <SparklesIcon />,
-  "delete-cells": <DeleteIcon />,
+  "delete-cells": <TableMinusIcon />,
   "delete-rows": <RowDeleteIcon />,
   "delete-columns": <ColumnDeleteIcon />,
 
@@ -241,6 +249,14 @@ const APP_MENU_ICONS: Readonly<Record<string, ReactNode>> = {
   "border-style-options": <GridlinesIcon />,
   "submenu:data:table": <TableCreateIcon />,
   "pivot-field-list": <PivotTableIcon />,
+  "insert-hyperlink": <LinkIcon />,
+  "duplicate-object": <CopyIcon />,
+  "text-style-options": <FormatPainterIcon />,
+  "submenu:format:hide-unhide": <HideIcon />,
+  "activate-hyperlink": <ExternalLinkIcon />,
+  "remove-hyperlink": <UnlinkIcon />,
+  "submenu:format:protection": <LockIcon />,
+  "submenu:data:group-outline": <OutlineIcon />,
 };
 
 export function AppMenuIconSlot({

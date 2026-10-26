@@ -66,10 +66,8 @@ describe("current workspace command entry points", () => {
     });
 
     const before = session.snapshot();
-    const toolbarCommand = within(container).getByRole("button", {
-      name: "Trim whitespace",
-    });
-    expect(toolbarCommand.getAttribute("data-testid")).toBe("workbook-trim-whitespace");
+    // Trim whitespace has no toolbar slot (docs/ui-shell.md, "Toolbar").
+    expect(within(container).queryByRole("button", {name: "Trim whitespace", hidden: true})).toBeNull();
 
     const cleanupMenu = openAppSubmenu(container, "Data", "Data cleanup");
     const dataCommand = within(cleanupMenu).getByRole("menuitem", { name: "Trim whitespace" });
@@ -183,13 +181,9 @@ describe("current workspace command entry points", () => {
       setSelection({ row: 0, col: 0 }, { row: 4, col: 2 });
     });
 
-    const toolbarCommand = within(container).getByRole("button", {
-      name: /Remove duplicates/i,
-    });
+    // Remove duplicates has no toolbar slot (docs/ui-shell.md, "Toolbar").
+    expect(within(container).queryByRole("button", {name: /Remove duplicates/i, hidden: true})).toBeNull();
     const before = session.snapshot();
-    await user.click(toolbarCommand);
-    expect(within(document.body).getByRole("dialog", {name: "Remove Duplicates"})).toBeTruthy();
-    await user.keyboard("{Escape}");
 
     const cleanupMenu = openAppSubmenu(container, "Data", "Data cleanup");
     const dataCommand = within(cleanupMenu).getByRole("menuitem", {
@@ -213,7 +207,7 @@ describe("current workspace command entry points", () => {
     expect(contextCommand.getAttribute("data-testid")).toBe("workbook-context-removeDuplicates");
     await user.click(contextCommand);
 
-    const dialog = within(document.body).getByRole("dialog", { name: "Remove Duplicates" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Remove duplicates" });
     expect(within(dialog).getByText(/A1:C5/)).toBeTruthy();
     expect((within(dialog).getAllByRole("checkbox")[0] as HTMLInputElement)
       .checked).toBe(true);
@@ -234,7 +228,7 @@ describe("current workspace command entry points", () => {
     });
     expect(within(dialog).getByRole("status").textContent).toBe("Duplicate rows removed: 1. Unique rows remaining: 3.");
     await user.click(within(dialog).getByRole("button", {name: "OK"}));
-    expect(within(document.body).queryByRole("dialog", { name: "Remove Duplicates" }))
+    expect(within(document.body).queryByRole("dialog", { name: "Remove duplicates" }))
       .toBeNull();
     expect(document.activeElement).toBe(getGrid(container));
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
@@ -910,7 +904,7 @@ describe("current workspace command entry points", () => {
   });
 
 
-  it("previews and applies Text to Columns with destination and overwrite validation", async () => {
+  it("previews and applies Text to columns with destination and overwrite validation", async () => {
     const user = userEvent.setup();
     const { container } = mount();
     const sheetId = session.snapshot().activeSheetId;
@@ -923,17 +917,16 @@ describe("current workspace command entry points", () => {
     });
 
     const before = session.snapshot();
-    const toolbarCommand = within(container).getByRole("button", {name: "Text to Columns"});
-    expect(toolbarCommand.getAttribute("data-testid")).toBe("workbook-text-to-columns");
-    expect((toolbarCommand as HTMLButtonElement).disabled).toBe(false);
+    // Text to columns has no toolbar slot (docs/ui-shell.md, "Toolbar").
+    expect(within(container).queryByRole("button", {name: "Text to columns", hidden: true})).toBeNull();
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
     const dataMenu = within(container).getByRole("menu", { name: "Data" });
-    const menuCommand = within(dataMenu).getByRole("menuitem", { name: "Text to Columns" });
+    const menuCommand = within(dataMenu).getByRole("menuitem", { name: "Text to columns…" });
     expect(menuCommand.getAttribute("data-command-id")).toBe("text-to-columns");
     await user.click(menuCommand);
 
-    const dialog = within(document.body).getByRole("dialog", { name: "Text to Columns" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Text to columns" });
     expect(within(dialog).getByTestId("text-to-columns-preview").textContent)
       .toContain("Rabat, Morocco");
     expect(within(dialog).getByTestId("text-to-columns-output-range").textContent)
@@ -964,7 +957,7 @@ describe("current workspace command entry points", () => {
     await user.click(apply);
 
     await waitFor(() => {
-      expect(within(document.body).queryByRole("dialog", { name: "Text to Columns" })).toBeNull();
+      expect(within(document.body).queryByRole("dialog", { name: "Text to columns" })).toBeNull();
       expect(getCellData(sheetId, 0, 0)?.input).toBe('Tea,"Rabat, Morocco",12');
       expect(getCellData(sheetId, 2, 3)?.input).toBe("Tea");
       expect(getCellData(sheetId, 2, 4)?.input).toBe("Rabat, Morocco");
@@ -989,11 +982,11 @@ describe("current workspace command entry points", () => {
     fireEvent.keyDown(document, { key: "/", altKey: true });
     const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
     await user.type(within(finder).getByTestId("command-finder-input"), "text to columns");
-    const finderCommand = within(finder).getByRole("option", { name: /^Text to Columns/ });
+    const finderCommand = within(finder).getByRole("option", { name: /^Text to columns/ });
     expect(finderCommand.getAttribute("data-command-id")).toBe("text-to-columns");
     await user.click(finderCommand);
-    expect(within(document.body).getByRole("dialog", { name: "Text to Columns" })).toBeTruthy();
-    await user.click(within(within(document.body).getByRole("dialog", {name: "Text to Columns"})).getByRole("button", { name: "Cancel" }));
+    expect(within(document.body).getByRole("dialog", { name: "Text to columns" })).toBeTruthy();
+    await user.click(within(within(document.body).getByRole("dialog", {name: "Text to columns"})).getByRole("button", { name: "Cancel" }));
     expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
     expect(session.snapshot().history).toEqual(after.history);
     await waitFor(() => {

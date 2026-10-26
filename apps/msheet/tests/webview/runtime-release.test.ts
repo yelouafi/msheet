@@ -182,7 +182,7 @@ test("compiled command finder dispatches session edits, split controls and host 
   await wait(view, `!!document.querySelector('[data-testid="grid-vertical-split-bar"]')`);
   await view.click('[data-testid="workbook-command-finder-open"]');
   await search("cell reference name"); await execute();
-  await wait(view, `!!document.querySelector('[role="dialog"][aria-label="Go To"]')`);
+  await wait(view, `!!document.querySelector('[role="dialog"][aria-label="Go to"]')`);
   await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))`);
   await wait(view, `!document.querySelector('[role="dialog"]')`);
   // ModalDialog returns focus to the grid on the frame after it closes.
@@ -367,7 +367,7 @@ test("compiled page views paint pagination and restore the selected view", async
   expect(await view.evaluate(`JSON.parse(localStorage.getItem('msheet-ui-settings')).worksheetViewMode`)).toBe('normal');
 }, 30_000);
 
-test("compiled default app previews Text to Columns and preserves overwrite undo/redo", async () => {
+test("compiled default app previews Text to columns and preserves overwrite undo/redo", async () => {
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
@@ -381,8 +381,7 @@ test("compiled default app previews Text to Columns and preserves overwrite undo
   await view.evaluate(`(() => {const input = document.querySelector('[data-testid="active-cell-label"]'); input.focus();
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'A1');
     input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));})()`);
-  await wait(view, `document.querySelector('[data-testid="workbook-text-to-columns"]')?.disabled === false`);
-  await clickToolbarControl(view, '[data-testid="workbook-text-to-columns"]');
+  await runMenuCommand(view, "text-to-columns");
   await wait(view, `!!document.querySelector('[data-testid="text-to-columns-dialog"]')`);
   expect(await view.evaluate(`document.querySelector('[data-testid="text-to-columns-preview"]').textContent`)).toContain("Tea12");
   expect(await view.evaluate(`document.querySelector('[data-testid="text-to-columns-output-range"]').textContent`)).toBe("Sheet1!A1:B1");
@@ -679,7 +678,7 @@ test("compiled workspace shows selection summaries and saves status preferences"
     const data = new DataTransfer(); data.setData('text/plain', '10\\n20\\nNorth');
     grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));})()`);
   await wait(view, `document.querySelector('[data-testid="status-primary-summary"]')?.textContent === 'Sum: 30'`);
-  expect(await view.evaluate(`document.querySelector('[data-testid="status-bar"]').textContent.includes('Count Nonblank: 3')`)).toBe(true);
+  expect(await view.evaluate(`document.querySelector('[data-testid="status-bar"]').textContent.includes('Count nonblank: 3')`)).toBe(true);
   await view.evaluate(`document.querySelector('[data-testid="status-primary-summary"]').click()`);
   await wait(view, `!!document.querySelector('[data-testid="status-calculation-picker"]')`);
   expect(await view.evaluate(`document.querySelectorAll('[data-testid="status-bar"] [role="menuitemradio"]').length`)).toBe(6);
@@ -744,10 +743,10 @@ for (const width of [360, 640]) test(`compiled ${width}px toolbars expose collap
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   await wait(view, `Array.from(document.querySelectorAll('[role="toolbar"]')).every(toolbar => toolbar.dataset.layoutMode !== 'full')`);
   expect(await view.evaluate(`Array.from(document.querySelectorAll('[role="toolbar"]')).every(toolbar => toolbar.getBoundingClientRect().height < 65)`)).toBe(true);
-  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-text-to-columns"]').getClientRects().length`)).toBe(0);
+  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label="Align left"]').getClientRects().length`)).toBe(0);
   await Bun.write(resolve(artifacts, `workbook-compact-toolbars-${width}-browser.png`), await view.screenshot({format: "png"}));
   await view.evaluate(`document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label="More tools"]').click()`);
-  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-text-to-columns"]').getClientRects().length > 0`)).toBe(true);
+  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label="Align left"]').getClientRects().length > 0`)).toBe(true);
   await view.evaluate(`document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label="More tools"]').click()`);
   await view.evaluate(`(() => {const input = document.querySelector('[data-testid="workbook-open-file"]');
     const data = new DataTransfer(); data.items.add(new File(['invalid-json'], 'broken.msheet', {type:'application/json'}));
@@ -850,7 +849,7 @@ test("compiled sheet context commands target inactive tabs and show accessible m
   await wait(view, `document.activeElement?.getAttribute('aria-label') === 'Rename sheet'`);
   await view.type("Data"); await view.press("Enter");
   await wait(view, `document.querySelector('${source}')?.textContent === 'Data'`);
-  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-sheet-feedback"]').textContent.includes('Renamed worksheet to Data')`)).toBe(true);
+  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-sheet-feedback"]').textContent.includes('Renamed sheet to Data')`)).toBe(true);
   expect(await view.evaluate(`document.querySelector('[role="tab"][aria-selected="true"]').textContent`)).toBe("Sheet2");
   await view.resize(360, 760);
   await view.click(source, {button: "right"});
@@ -900,7 +899,7 @@ test("compiled all-sheets navigation reveals overflowed tabs and announces creat
     await wait(view, `document.querySelectorAll('[role="tab"]').length === ${count}`);
   }
   await wait(view, `document.querySelector('[role="tablist"]').scrollLeft > 0`);
-  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-sheet-feedback"]').textContent.includes('Worksheet added')`)).toBe(true);
+  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-sheet-feedback"]').textContent.includes('Sheet added')`)).toBe(true);
   const before = await view.evaluate(`document.querySelector('[role="tablist"]').scrollLeft`);
   await view.click('[aria-label="Scroll sheet tabs left"]');
   await wait(view, `document.querySelector('[role="tablist"]').scrollLeft < ${before}`);

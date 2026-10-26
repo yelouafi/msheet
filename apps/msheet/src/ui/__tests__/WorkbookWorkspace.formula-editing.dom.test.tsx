@@ -284,7 +284,7 @@ describe("current workspace formula editing and navigation", () => {
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
   });
 
-it("supports Go To Special current region and last cell", async () => {
+it("supports Go to special current region and last cell", async () => {
     const { container } = mount();
 
     await act(async () => {
@@ -297,9 +297,9 @@ it("supports Go To Special current region and last cell", async () => {
     });
 
     fireEvent.keyDown(within(document.body).getByTestId("workbook-grid"), { key: "F5" });
-    let dialog = within(document.body).getByRole("dialog", { name: "Go To" });
+    let dialog = within(document.body).getByRole("dialog", { name: "Go to" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Special..." }));
-    let specialDialog = within(document.body).getByRole("dialog", { name: "Go To Special" });
+    let specialDialog = within(document.body).getByRole("dialog", { name: "Go to special" });
     fireEvent.click(within(specialDialog).getByLabelText("Current region"));
     fireEvent.click(within(specialDialog).getByRole("button", { name: "OK" }));
 
@@ -309,12 +309,12 @@ it("supports Go To Special current region and last cell", async () => {
         ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } }],
       });
     });
-    expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
+    expect(within(document.body).queryByRole("dialog", { name: "Go to" })).toBeNull();
 
     fireEvent.keyDown(within(document.body).getByTestId("workbook-grid"), { key: "F5" });
-    dialog = within(document.body).getByRole("dialog", { name: "Go To" });
+    dialog = within(document.body).getByRole("dialog", { name: "Go to" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Special..." }));
-    specialDialog = within(document.body).getByRole("dialog", { name: "Go To Special" });
+    specialDialog = within(document.body).getByRole("dialog", { name: "Go to special" });
     fireEvent.click(within(specialDialog).getByLabelText("Last cell"));
     fireEvent.click(within(specialDialog).getByRole("button", { name: "OK" }));
 
@@ -337,9 +337,9 @@ it("supports Go To Special current region and last cell", async () => {
     });
 
     fireEvent.keyDown(within(document.body).getByTestId("workbook-grid"), { key: "F5" });
-    const dialog = within(document.body).getByRole("dialog", { name: "Go To" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Go to" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Special..." }));
-    const specialDialog = within(document.body).getByRole("dialog", { name: "Go To Special" });
+    const specialDialog = within(document.body).getByRole("dialog", { name: "Go to special" });
     fireEvent.click(within(specialDialog).getByLabelText("Current region"));
     fireEvent.click(within(specialDialog).getByRole("button", { name: "OK" }));
 
@@ -350,10 +350,10 @@ it("supports Go To Special current region and last cell", async () => {
       });
     });
     expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("P100");
-    expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
+    expect(within(document.body).queryByRole("dialog", { name: "Go to" })).toBeNull();
   });
 
-  it("supports Go To Special formula predicate selections", async () => {
+  it("supports Go to special formula predicate selections", async () => {
     const { container } = mount();
 
     await act(async () => {
@@ -363,9 +363,9 @@ it("supports Go To Special current region and last cell", async () => {
     });
 
     fireEvent.keyDown(within(document.body).getByTestId("workbook-grid"), { key: "F5" });
-    const dialog = within(document.body).getByRole("dialog", { name: "Go To" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Go to" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Special..." }));
-    const specialDialog = within(document.body).getByRole("dialog", { name: "Go To Special" });
+    const specialDialog = within(document.body).getByRole("dialog", { name: "Go to special" });
     fireEvent.click(within(specialDialog).getByLabelText("Formulas"));
     fireEvent.click(within(specialDialog).getByRole("button", { name: "OK" }));
 
@@ -376,7 +376,7 @@ it("supports Go To Special current region and last cell", async () => {
       });
     });
     expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value).toBe("B1");
-    expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
+    expect(within(document.body).queryByRole("dialog", { name: "Go to" })).toBeNull();
   });
 
   it("selects coalesced data-validation ranges and localizes the special target", async () => {
@@ -391,9 +391,9 @@ it("supports Go To Special current region and last cell", async () => {
     });
 
     fireEvent.keyDown(within(document.body).getByTestId("workbook-grid"), { key: "F5" });
-    let dialog = within(document.body).getByRole("dialog", { name: "Go To" });
+    let dialog = within(document.body).getByRole("dialog", { name: "Go to" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Special..." }));
-    let specialDialog = within(document.body).getByRole("dialog", { name: "Go To Special" });
+    let specialDialog = within(document.body).getByRole("dialog", { name: "Go to special" });
     const dataValidationOption = within(specialDialog).getByLabelText("Data validation") as HTMLInputElement;
     expect(dataValidationOption.disabled).toBe(false);
     fireEvent.click(dataValidationOption);

@@ -72,13 +72,12 @@ export function SettingsModalView({
       initialFocusRef={first}
       onClose={onClose}
       onReturnFocus={returnFocusToGrid}
-      headerAction={<Button variant="ghost" size="sm" aria-label={t("settings.close")} onClick={close}>{t("settings.close")}</Button>}
       footer={<>
         <Button onClick={close}>{t("settings.cancel")}</Button>
         <Button variant="primary" disabled={pending} onClick={save}>{t("settings.apply")}</Button>
       </>}
     >
-      <fieldset disabled={pending} className="mt-4 space-y-4">
+      <fieldset disabled={pending} className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
         <Field label={t("settings.locale")}>
           <Select ref={first} className="w-full" value={draft.locale}
             onChange={event => {const locale = event.target.value; setDraft(current => ({...current, locale}));}}>
@@ -97,25 +96,28 @@ export function SettingsModalView({
             {options(functionLanguageOptions)}
           </Select>
         </Field>
-        <Field label={t("settings.defaultCurrency")}>
-          <TextInput className="w-full" value={draft.currencySymbol} placeholder={settingsPreview.defaultCurrencySymbol}
-            onChange={event => {const currencySymbol = event.target.value; setDraft(current => ({...current, currencySymbol}));}} />
-        </Field>
         <Field label={t("settings.dateOrder")}>
           <Select className="w-full" value={draft.dateOrderPreference}
             onChange={event => {const dateOrderPreference = event.target.value as SpreadsheetSettings["dateOrderPreference"]; setDraft(current => ({...current, dateOrderPreference}));}}>
             {options(dateOrderOptions)}
           </Select>
         </Field>
-        <Field label={t("settings.decimalSeparator")}>
-          <TextInput className="w-full" value={draft.decimalSeparator} placeholder={decimalSeparatorPlaceholder}
-            onChange={event => {const decimalSeparator = event.target.value; setDraft(current => ({...current, decimalSeparator}));}} />
-        </Field>
-        <Field label={t("settings.thousandsSeparator")}>
-          <TextInput className="w-full" value={draft.thousandsSeparator} placeholder={thousandsSeparatorPlaceholder}
-            onChange={event => {const thousandsSeparator = event.target.value; setDraft(current => ({...current, thousandsSeparator}));}} />
-        </Field>
-        <p className="text-caption text-fg-muted">
+        {/* Currency and the two separators: short values, one row. */}
+        <div className="col-span-2 grid grid-cols-3 gap-x-4">
+          <Field label={t("settings.defaultCurrency")}>
+            <TextInput className="w-full" value={draft.currencySymbol} placeholder={settingsPreview.defaultCurrencySymbol}
+              onChange={event => {const currencySymbol = event.target.value; setDraft(current => ({...current, currencySymbol}));}} />
+          </Field>
+          <Field label={t("settings.decimalSeparator")}>
+            <TextInput className="w-full" value={draft.decimalSeparator} placeholder={decimalSeparatorPlaceholder}
+              onChange={event => {const decimalSeparator = event.target.value; setDraft(current => ({...current, decimalSeparator}));}} />
+          </Field>
+          <Field label={t("settings.thousandsSeparator")}>
+            <TextInput className="w-full" value={draft.thousandsSeparator} placeholder={thousandsSeparatorPlaceholder}
+              onChange={event => {const thousandsSeparator = event.target.value; setDraft(current => ({...current, thousandsSeparator}));}} />
+          </Field>
+        </div>
+        <p className="col-span-2 text-caption text-fg-muted">
           {t("settings.separatorDefaultsHint")}
         </p>
       </fieldset>

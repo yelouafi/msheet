@@ -20,8 +20,11 @@ export function WorkbookProtectionDialog({session,mode="sheet",onClose,returnFoc
   const [lockState]=useState(()=>mode==="cells"?getWorkbookCellLockReadModel(snapshot):"unavailable");
   const [locked,setLocked]=useState<boolean|undefined>(lockState==="locked"?true:lockState==="unlocked"?false:undefined);
   const submission=useSessionSubmit({toError:()=>t("protection.rejected")}),{busy,error,setError}=submission;
-  // Cancel takes focus on open and again when a commit ends with the dialog still open (while busy the dialog holds it).
-  useEffect(()=>{if(!busy)cancel.current?.focus();},[busy]);
+  // The primary action takes focus on open (Cancel when it is unavailable), and again when a commit ends with the dialog
+  // still open (while busy the dialog holds it).
+  const apply=useRef<HTMLButtonElement>(null);
+  const initialFocus={get current():HTMLButtonElement|null{return apply.current&&!apply.current.disabled?apply.current:cancel.current;}};
+  useEffect(()=>{if(!busy)initialFocus.current?.focus();},[busy]);
   const execute=async(change:WorkbookProtectionChange)=>{
     if(submission.isBusy())return;
     if(source.current!==session){setError(t("protection.stale"));return;}
@@ -37,10 +40,10 @@ export function WorkbookProtectionDialog({session,mode="sheet",onClose,returnFoc
     onPointerUp={event=>event.stopPropagation()} onKeyDown={event=>event.stopPropagation()}>
     <ModalDialog ref={dialog} testId="protection-dialog" size="lg" busy={busy}
       title={<>{t(mode==="cells"?"protection.cells":model.protected?"protection.status":"protection.protect")} · {model.sheetName}</>}
-      initialFocusRef={cancel} canClose={()=>!submission.isBusy()} onClose={onClose} onReturnFocus={returnFocusToGrid}
+      initialFocusRef={initialFocus} canClose={()=>!submission.isBusy()} onClose={onClose} onReturnFocus={returnFocusToGrid}
       footer={<>
-        <Button ref={cancel} data-protection-initial disabled={busy} onClick={()=>dialog.current?.close()}>{t("protection.cancel")}</Button>
-        <Button variant="primary" data-testid="protection-apply" disabled={busy||!canApply}
+        <Button ref={cancel} data-protection-initial={canApply?undefined:""} disabled={busy} onClick={()=>dialog.current?.close()}>{t("protection.cancel")}</Button>
+        <Button ref={apply} data-protection-initial={canApply?"":undefined} variant="primary" data-testid="protection-apply" disabled={busy||!canApply}
           onClick={()=>void execute(mode==="cells"?{kind:"lockCells",locked:locked!}:model.protected?{kind:"unprotect"}:{kind:"protect",permissions})}>{t(primary)}</Button>
       </>}>
       {mode==="cells"?<>
@@ -52,13 +55,12 @@ export function WorkbookProtectionDialog({session,mode="sheet",onClose,returnFoc
         {model.protected?<p className="mt-3 text-control">{t("protection.unprotectFirst")}</p>:null}
       </>:<>
         <p className="mt-3 text-control" data-testid="protection-status">{t(model.verificationRequired?"protection.verifier":model.protected?"protection.passwordlessProtected":"protection.passwordless")}</p>
-        <fieldset disabled={busy||model.protected} className="mt-4 grid gap-2 sm:grid-cols-2">
+        <fieldset disabled={busy||model.protected} className="mt-4 grid grid-cols-2 items-start gap-x-6 gap-y-2">
           <legend className="mb-2 text-control font-medium text-fg-secondary">{t("protection.allow")}</legend>
           {WORKBOOK_PROTECTION_PERMISSIONS.map(key=><Checkbox key={key} label={t(`protection.${key}`)} checked={permissions[key]}
             onChange={event=>setPermissions({...permissions,[key]:event.target.checked})}/>)}
         </fieldset>
         <p className="mt-3 text-caption text-fg-secondary">{t("protection.permissionHelp")}</p>
-        <p className="mt-2 text-caption text-fg-secondary">{t("protection.unsupported")}</p>
         {model.protected&&!model.verificationRequired?<p className="mt-3 text-control">{t("protection.unprotectFirst")}</p>:null}
         {model.editableRangeCount>0?<p className="mt-3 text-control" data-testid="protection-ranges">{t("protection.ranges")}</p>:null}
       </>}

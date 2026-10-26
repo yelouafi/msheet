@@ -11,7 +11,7 @@ it("finds results, selects a result and awaits replacement through the actual di
     dispatchCommand: command => executeWorkbookFindCommand(session, command),
   }}} />), ui = within(container);
   fireEvent.change(ui.getByTestId("find-query-input"), {target: {value: "old"}});
-  fireEvent.click(ui.getByRole("button", {name: "Find All"}));
+  fireEvent.click(ui.getByRole("button", {name: "Find all"}));
   await waitFor(() => expect(ui.getByTestId("find-results")).toBeTruthy());
   fireEvent.click(ui.getByRole("button", {name: /Sheet1!B2/}));
   await waitFor(() => expect(session.snapshot().selection.activeCell).toEqual({row: 1, col: 1}));
@@ -31,7 +31,7 @@ it("ignores late query results after criteria changes and blocks duplicate reque
   fireEvent.change(ui.getByTestId("find-query-input"), {target: {value: "new"}});
   await act(async () => {settle({ok: false, code: "noMatch"}); await promise;});
   expect(ui.queryByText("No matching cells found.")).toBeNull();
-  expect((ui.getByRole("button", {name: "Find Next"}) as HTMLButtonElement).disabled).toBe(false);
+  expect((ui.getByRole("button", {name: "Find next"}) as HTMLButtonElement).disabled).toBe(false);
 });
 it("renders replacement runtime errors and ignores settlements after closing", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10, calculationLimits: {maxExpressionSteps: 2}}, () => {});
@@ -40,7 +40,7 @@ it("renders replacement runtime errors and ignores settlements after closing", a
     dispatchCommand: command => executeWorkbookFindCommand(session, command),
   }}} />), ui = within(container);
   fireEvent.change(ui.getByTestId("find-query-input"), {target: {value: "long"}});
-  fireEvent.click(ui.getByRole("button", {name: "Find All"}));
+  fireEvent.click(ui.getByRole("button", {name: "Find all"}));
   await waitFor(() => expect(ui.getByText(/selection exceeds the calculation limit/)).toBeTruthy());
   fireEvent.submit(ui.getByRole("dialog")); fireEvent.keyDown(document, {key: "Escape"});
   // The card returns focus on the frame after it closes.

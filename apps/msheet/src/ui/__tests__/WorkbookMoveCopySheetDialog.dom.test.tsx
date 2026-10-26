@@ -42,3 +42,14 @@ it("requires a new destination when the selected sheet disappears", async () => 
   expect(session.snapshot().workbook.sheets.map(sheet => sheet.id)).toEqual(["sheet-3", "sheet-1"]);
   view.unmount(); session.dispose();
 });
+it("says in one line why a single visible sheet can only be copied, and not once there is a second sheet", async () => {
+  const session = createWorkbookSession({}, () => {});
+  let view = render(<WorkbookMoveCopySheetDialog session={session} sheetId="sheet-1" displayLanguage="en" onClose={() => {}} onOutcome={() => {}} onError={() => {}} />);
+  expect(view.getByTestId("sheet-move-copy-only-copy").textContent).toBe("This is the only visible sheet, so it can be copied but not moved.");
+  expect(view.getAllByRole("option").map(option => option.textContent)).toEqual(["Before Sheet1", "At the end"]);
+  view.unmount();
+  await session.createSheet("Second");
+  view = render(<WorkbookMoveCopySheetDialog session={session} sheetId="sheet-1" displayLanguage="en" onClose={() => {}} onOutcome={() => {}} onError={() => {}} />);
+  expect(view.queryByTestId("sheet-move-copy-only-copy")).toBeNull();
+  view.unmount(); session.dispose();
+});

@@ -3,8 +3,9 @@ import {act, cleanup, fireEvent, render, within} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {ToolbarPopover} from "../ToolbarPopover";
 import {ToolbarAdaptiveGroup, WorkbookToolbar} from "../WorkbookToolbar";
+import {mockToolbarLayout} from "./workbook-toolbar-test-helpers";
 
-afterEach(() => {cleanup(); vi.unstubAllGlobals();});
+afterEach(() => {cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks();});
 const nextFrame = () => act(async () => {await new Promise(resolve => requestAnimationFrame(resolve));});
 
 function Host({onReturnFocus, inOverflow = false}: {onReturnFocus?: () => void; inOverflow?: boolean}) {
@@ -60,11 +61,10 @@ it("returns focus to the host's target on Escape when it differs from the trigge
 });
 
 it("in the toolbar overflow, Escape closes only the popover and an outside press closes it", async () => {
-  // Without layout measurement, a narrow viewport starts the toolbar compact.
-  vi.stubGlobal("ResizeObserver", undefined);
-  vi.stubGlobal("matchMedia", (query: string) => ({matches: query === "(max-width: 1100px)", media: query, addEventListener() {}, removeEventListener() {}}));
+  // A narrow row: the popover's group collapses into the overflow.
+  mockToolbarLayout({width: 150, fixed: 100});
   const view = render(<Host inOverflow />), more = view.getByTestId("tools-more");
-  expect(view.getByTestId("tools").getAttribute("data-layout-mode")).toBe("compact");
+  expect(view.getByTestId("tools").getAttribute("data-layout-mode")).toBe("condensed");
   fireEvent.click(more);
   const trigger = view.getByTestId("options-trigger");
   fireEvent.click(trigger); await nextFrame();

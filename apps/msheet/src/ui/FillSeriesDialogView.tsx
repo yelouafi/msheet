@@ -92,7 +92,8 @@ export function FillSeriesDialogView({onClose, returnFocusToGrid, viewModel, onS
   return (
     <ModalDialog
       ref={dialog}
-      title={t("fill.seriesDialogLabel")}
+      title={<>{t("fill.seriesDialogLabel")} · <span data-testid="fill-series-selection">{viewModel.rangeLabel}</span></>}
+      label={t("fill.seriesDialogLabel")}
       description={t("fill.seriesDescription")}
       initialFocusRef={stepRef}
       onInitialFocus={() => stepRef.current?.select()}
@@ -163,10 +164,6 @@ export function FillSeriesDialogView({onClose, returnFocusToGrid, viewModel, onS
         </Field>
       </div>
 
-      <div className="mt-3 rounded-control bg-surface-muted px-3 py-2 text-caption text-fg-secondary">
-        <span className="font-medium text-fg">{t("fill.selection")}:</span>{" "}
-        <span data-testid="fill-series-selection">{viewModel.rangeLabel}</span>
-      </div>
       {error ?? submission.error ? <InlineError className="mt-2">{error ?? submission.error}</InlineError> : null}
       {stepInvalid ? (
         <p id={errorId} className="mt-2 text-caption text-danger">{t("fill.invalidStep")}</p>

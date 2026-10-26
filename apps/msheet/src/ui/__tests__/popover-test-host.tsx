@@ -27,7 +27,7 @@ export function PasteSpecialLauncher(props: Omit<ComponentProps<typeof WorkbookP
   </>;
 }
 
-/** Test host for the Create Table dialog: the "Create table" button stands in for Insert > Table (create-table). */
+/** Test host for the Create table dialog: the "Create table" button stands in for Insert > Table (create-table). */
 export function CreateTableLauncher(props: Omit<ComponentProps<typeof WorkbookCreateTableDialog>, "onClose">) {
   const snapshot = useSyncExternalStore(props.session.subscribe, props.session.snapshot), [open, setOpen] = useState(false);
   return <>

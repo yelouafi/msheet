@@ -11,7 +11,7 @@ it("keeps permission drafts local on cancel and creates exactly one passwordless
   const before=s.snapshot(),onClose=vi.fn(),focus=vi.fn();let v=render(<WorkbookProtectionDialog session={s} {...props} onClose={onClose} returnFocusToGrid={focus}/>);
   expect(v.getByText(/anyone can deliberately unprotect/)).toBeTruthy();expect(v.queryByLabelText(/Password/)).toBeNull();expect(v.getAllByRole("checkbox")).toHaveLength(12);
   fireEvent.click(v.getByLabelText("Format cells"));fireEvent.click(v.getByRole("button",{name:"Cancel"}));expect(s.snapshot().workbook).toBe(before.workbook);expect(s.snapshot().history).toEqual(before.history);v.unmount();
-  v=render(<WorkbookProtectionDialog session={s} {...props}/>);fireEvent.click(v.getByLabelText("Format cells"));fireEvent.click(v.getByLabelText("Change existing AutoFilter criteria"));fireEvent.click(v.getByRole("button",{name:"Protect Sheet"}));
+  v=render(<WorkbookProtectionDialog session={s} {...props}/>);fireEvent.click(v.getByLabelText("Format cells"));fireEvent.click(v.getByLabelText("Use AutoFilter"));fireEvent.click(v.getByRole("button",{name:"Protect sheet"}));
   await waitFor(()=>expect(s.snapshot().workbook.sheet(sheetId).protection?.permissions.formatCells).toBe(true));expect(s.snapshot().workbook.sheet(sheetId).protection?.permissions.autoFilter).toBe(true);expect(s.snapshot().history.undoDepth).toBe(before.history.undoDepth+1);expect(s.snapshot().workbook.sheet(sheetId).protection?.verifier).toBeUndefined();
  }finally{s.dispose();}
 });
@@ -65,9 +65,20 @@ it.each(["unlocked","mixed"] as const)("wraps reverse Tab at the first radio gro
 it("wraps Tab between the enabled buttons while a protected sheet disables its permission checkboxes",async()=>{
  const s=createWorkbookSession({},()=>{});try{
   await s.execute({kind:"sheet.protect",sheetId,definition:{permissions:defaults}});
-  const v=render(<WorkbookProtectionDialog session={s} {...props}/>),cancel=v.getByRole("button",{name:"Cancel"}),unprotect=v.getByRole("button",{name:"Unprotect Sheet"});
+  const v=render(<WorkbookProtectionDialog session={s} {...props}/>),cancel=v.getByRole("button",{name:"Cancel"}),unprotect=v.getByRole("button",{name:"Unprotect sheet"});
   expect(v.getAllByRole("checkbox").filter(e=>e.matches(":disabled"))).toHaveLength(12);
   cancel.focus();expect(fireEvent.keyDown(cancel,{key:"Tab",shiftKey:true})).toBe(false);expect(document.activeElement).toBe(unprotect);
   expect(fireEvent.keyDown(unprotect,{key:"Tab"})).toBe(false);expect(document.activeElement).toBe(cancel);
+ }finally{s.dispose();}
+});
+it("opens with focus on the primary action, or on Cancel when the primary action is unavailable",async()=>{
+ const s=createWorkbookSession({},()=>{});try{
+  let v=render(<WorkbookProtectionDialog session={s} {...props}/>);
+  await waitFor(()=>expect(document.activeElement).toBe(v.getByRole("button",{name:"Protect sheet"})));v.unmount();
+  await s.pasteText("10\t=A1*2");s.goTo("A1");await s.formatSelection({locked:false});s.goTo("A1:B1");
+  v=render(<WorkbookProtectionDialog session={s} mode="cells" {...props}/>);
+  await waitFor(()=>expect(document.activeElement).toBe(v.getByRole("button",{name:"Cancel"})));v.unmount();
+  s.goTo("A1");v=render(<WorkbookProtectionDialog session={s} mode="cells" {...props}/>);
+  await waitFor(()=>expect(document.activeElement).toBe(v.getByRole("button",{name:"Apply cell locking"})));
  }finally{s.dispose();}
 });

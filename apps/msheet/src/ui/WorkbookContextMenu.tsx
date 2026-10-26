@@ -9,6 +9,8 @@ import type {DisplayLanguageSetting} from "./display-language";
 import {PasteSpecialIcon, RangeSelectIcon} from "./icons";
 import {WorkbookContextMenuIcon} from "./workbook-context-menu-icons";
 import {detectKeyboardPlatform, getWorkbookShortcutLabel} from "./workbook-shortcuts";
+import {appMenuLabel} from "./app-menu-schema";
+import {getWorkbookDisabledReasonKey} from "./workbook-command-finder-items";
 const labels: Partial<Record<string, UiMessageKey>> = {
   "note.view":"note.view", "note.edit":"note.edit", "note.add":"note.add", "note.delete":"note.delete",
   "pasteSpecial.dialog": "pasteSpecial.moreOptions",
@@ -42,13 +44,17 @@ export function WorkbookContextMenu({frame, anchor, model, displayLanguage, run,
   useOutsidePointerDown(target => Boolean(root.current?.contains(target)), () => close(false));
   const itemButton = (item: WorkbookContextMenuItem) => {
     const commandId = contextMenuCommandIds[item.id], shortcut = commandId ? getWorkbookShortcutLabel(commandId, platform) : undefined;
+    // An item that opens a dialog ends with "…", as in the menu bar (`appMenuLabel`).
+    const opensDialog = !!item.effect && item.effect.kind !== "openHyperlink";
+    const label = t(item.clipboard ? `toolbar.${item.clipboard}` : labels[item.id.startsWith("table.") ? item.id.slice(6) : item.id] ?? item.id as UiMessageKey);
     return <MenuItem key={item.id} testId={`workbook-context-${item.id}`} disabled={busy || !item.enabled} icon={<WorkbookContextMenuIcon id={item.id} />} shortcut={shortcut}
+      title={!item.enabled && item.disabledReason ? t(getWorkbookDisabledReasonKey("paste-special", item.disabledReason)) : undefined}
       onClick={() => {
         if (pending.current || !item.enabled) return; pending.current = true; setBusy(true); setError(undefined);
         void run(item).then(restoreFocus => {if (mounted.current) close(restoreFocus !== false);}).catch(failure => {if (mounted.current) setError(String(failure));})
           .finally(() => {pending.current = false; if (mounted.current) setBusy(false);});
       }}>
-      <span className="min-w-0 flex-1">{t(item.clipboard ? `toolbar.${item.clipboard}` : labels[item.id.startsWith("table.") ? item.id.slice(6) : item.id] ?? item.id as UiMessageKey)}</span>
+      <span className="min-w-0 flex-1">{appMenuLabel(label, opensDialog)}</span>
       {item.unavailableReason ? <span className="max-w-40 whitespace-normal text-caption">{t(item.unavailableReason === "threaded" ? "note.threaded" : item.unavailableReason === "protected" ? "note.protected" : "note.unavailable")}</span> : null}
     </MenuItem>;
   };
@@ -65,9 +71,11 @@ export function WorkbookContextMenu({frame, anchor, model, displayLanguage, run,
       const nestedLabel = section.id === "pasteSpecial" ? t("toolbar.pasteSpecial") : section.id === "table" ? t("contextMenu.table")
         : section.id === "pivotSelection" ? t("contextMenu.selectPivotTableOptions") : undefined;
       const disabled = busy || !section.items.some(item => item.enabled);
+      const reason = disabled ? section.items.find(item => item.disabledReason)?.disabledReason : undefined;
       const items = section.id === "clipboard" ? [...section.items].sort((a, b) => ["cut", "copy", "paste"].indexOf(a.id) - ["cut", "copy", "paste"].indexOf(b.id)) : section.items;
       return <MenuGroup key={section.id} label={nestedLabel} separated={index > 0}>
         {nestedLabel ? <MenuSubmenu label={nestedLabel} width={240} disabled={disabled} openOnHover
+          title={reason ? t(getWorkbookDisabledReasonKey("paste-special", reason)) : undefined}
           triggerTestId={`workbook-context-${section.id}-trigger`} menuTestId={`workbook-context-${section.id}-menu`}
           icon={section.id === "pasteSpecial" ? <PasteSpecialIcon /> : <RangeSelectIcon />}>
           {items.map(itemButton)}

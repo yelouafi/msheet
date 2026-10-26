@@ -49,7 +49,10 @@ const TARGET_LABEL_KEYS: Record<HyperlinkTargetKind, UiMessageKey> = {
 export function HyperlinkDialogView({onClose, returnFocusToGrid, draft, setDraft, model, dispatch, displayLanguage}: HyperlinkDialogViewProps) {
   const {t} = getUiStrings(displayLanguage);
   const dialog = useRef<ModalDialogHandle>(null);
-  const firstControlRef = useRef<HTMLSelectElement>(null);
+  const firstControlRef = useRef<HTMLSelectElement>(null), targetTextRef = useRef<HTMLInputElement>(null);
+  // The dialog opens on the field the user types the link into (the address); targets picked from a list start on the
+  // target type instead.
+  const initialFocusRef = {get current(): HTMLElement | null {return targetTextRef.current ?? firstControlRef.current;}};
   const submission = useSessionSubmit<HyperlinkErrorCode>({toError: () => "writeRejected"});
   const {busy: pending, setError: setExecutionError} = submission;
 
@@ -94,7 +97,7 @@ export function HyperlinkDialogView({onClose, returnFocusToGrid, draft, setDraft
       testId="hyperlink-dialog"
       size="lg"
       title={t(model.existing ? "hyperlink.editTitle" : "hyperlink.createTitle")}
-      initialFocusRef={firstControlRef}
+      initialFocusRef={initialFocusRef}
       onClose={onClose}
       onReturnFocus={returnFocusToGrid}
       onSubmit={submit}
@@ -159,6 +162,7 @@ export function HyperlinkDialogView({onClose, returnFocusToGrid, draft, setDraft
               </Select>
             ) : (
               <TextInput
+                ref={targetTextRef}
                 data-testid="hyperlink-target"
                 type={draft.targetKind === "email" ? "email" : "text"}
                 value={draft.targetText}

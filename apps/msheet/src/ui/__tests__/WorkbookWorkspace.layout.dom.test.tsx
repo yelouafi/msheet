@@ -744,12 +744,12 @@ it("clears selected formatting from Edit > Clear", async () => {
     });
 
     clickCell(container, 0, 0);
-    await user.click(within(container).getByTitle("Align Center"));
+    await user.click(within(container).getByTitle("Align center"));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.textAlign).toBe("center");
     });
 
-    await user.click(within(container).getByTitle("Align Right"));
+    await user.click(within(container).getByTitle("Align right"));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.textAlign).toBe("right");
     });
@@ -907,13 +907,13 @@ it("clears selected formatting from Edit > Clear", async () => {
 
     clickCell(container, 0, 0);
     await user.click(within(container).getByRole("button", {name: "Alignment"}));
-    await user.click(within(container).getByRole("menuitemradio", {name: "Align Top"}));
+    await user.click(within(container).getByRole("menuitemradio", {name: "Align top"}));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.y).toBe(15);
     });
 
     await user.click(within(container).getByRole("button", {name: "Alignment"}));
-    await user.click(within(container).getByRole("menuitemradio", {name: "Align Bottom"}));
+    await user.click(within(container).getByRole("menuitemradio", {name: "Align bottom"}));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.y).toBe(51);
     });

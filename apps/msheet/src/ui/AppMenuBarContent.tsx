@@ -8,6 +8,7 @@ import {
 import {
   APP_MENU_CATEGORIES,
   APP_MENU_DEFINITIONS,
+  appMenuLabel,
   type AppMenuNode,
 } from "./app-menu-schema";
 import { AppMenuIconSlot } from "./app-menu-icons";
@@ -29,12 +30,12 @@ export interface AppMenuCommand {
 type AppMenuCategory = (typeof APP_MENU_CATEGORIES)[number];
 const APP_MENU_WIDTH = 252;
 
-type ResolvedAppMenuNode =
+export type ResolvedAppMenuNode =
   | { kind: "command"; command: AppMenuCommand; label: string }
   | { kind: "separator" }
   | { kind: "submenu"; id: string; label: string; items: readonly ResolvedAppMenuNode[] };
 
-function resolveMenuNodes(
+export function resolveMenuNodes(
   nodes: readonly AppMenuNode[],
   commandsById: ReadonlyMap<string, AppMenuCommand>,
   translate: (key: UiMessageKey) => string,
@@ -48,7 +49,7 @@ function resolveMenuNodes(
         resolved.push({
           kind: "command",
           command: registryCommand,
-          label: node.labelKey ? translate(node.labelKey) : registryCommand.label,
+          label: appMenuLabel(node.labelKey ? translate(node.labelKey) : registryCommand.label, node.opensSurface === true),
         });
       }
       continue;

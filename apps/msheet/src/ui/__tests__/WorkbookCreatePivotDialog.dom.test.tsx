@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Pivot creation must not load the legacy store.");});
@@ -19,7 +20,7 @@ it.each([false, true])("creates a report from the toolbar with automatic fields 
   const session = await fixture(), controller = new WorkbookInteractionController(session, () => {}), onError = vi.fn();
   const view = render(<StrictMode><WorkbookWorkspace session={session} controller={controller} onError={onError}
     viewport={{width: 800, height: 500, scrollLeft: 0, scrollTop: 0}} /></StrictMode>);
-  fireEvent.click(view.getByRole("button", {name: "Create PivotTable"}));
+  runAppMenuCommand(view.container, "insert-pivot-table");
   const dialog = within(await view.findByRole("dialog", {name: "Create PivotTable"}));
   if (automatic) fireEvent.click(dialog.getByRole("checkbox", {name: "Place fields automatically"}));
   fireEvent.click(dialog.getByRole("button", {name: "Create"}));

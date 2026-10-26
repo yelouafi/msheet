@@ -24,8 +24,28 @@ export async function openPivotValueSettings(view: Bun.WebView, measureId: strin
   return popover;
 }
 
+/**
+ * Commands that have no toolbar slot (docs/ui-shell.md, "Toolbar"), by the label of the toolbar button they once had:
+ * a test asking for that button runs the menu bar command instead.
+ */
+export const MENU_ONLY_TOOLBAR_COMMANDS: Readonly<Record<string, string>> = {
+  "Insert chart": "insert-chart", "Create PivotTable": "insert-pivot-table", "Create table": "create-table", "Settings": "settings",
+  "Find": "find", "Create filter": "create-filter", "Clear filter": "clear-filter", "Trim whitespace": "trim-whitespace",
+  "Text to columns": "text-to-columns", "Remove duplicates": "remove-duplicates",
+};
+
+/** Clicks the enabled button named `label` in `root`; a former toolbar command with no such button runs from the menu bar. */
+export async function clickButtonOrMenuCommand(view: Bun.WebView, label: string, root = "body") {
+  const found = await view.evaluate(`Array.from(document.querySelector(${JSON.stringify(root)})?.querySelectorAll('button') ?? []).some(button =>
+    (button.textContent.trim() === ${JSON.stringify(label)} || button.getAttribute('aria-label') === ${JSON.stringify(label)}) && !button.disabled)`);
+  const commandId = MENU_ONLY_TOOLBAR_COMMANDS[label];
+  if (!found && commandId) {await runMenuCommand(view, commandId); return true;}
+  return false;
+}
+
 /** Locate the current accessible toolbar control, revealing the overflow when its group collapsed. */
 export async function clickWorkbookButton(view: Bun.WebView, label: string) {
+  if (await clickButtonOrMenuCommand(view, label)) return;
   const locate = () => view.evaluate(`(() => {
     const button = Array.from(document.querySelectorAll('button, [role="button"]')).find(button =>
       button.getAttribute('aria-label') === ${JSON.stringify(label)} || button.textContent.trim() === ${JSON.stringify(label)});

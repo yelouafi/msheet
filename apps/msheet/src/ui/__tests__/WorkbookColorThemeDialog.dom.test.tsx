@@ -33,6 +33,20 @@ it("keeps all 12 custom and preset drafts detached, cancels/Esc without history 
   expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toEqual({undoDepth: 0, redoDepth: 0});
   second.unmount(); second.focus.remove(); session.dispose();
 });
+it("says why Apply is unavailable: an unchanged palette, then an invalid color, and nothing once it can apply", () => {
+  const session = createWorkbookSession({}, () => {}), view = mount(session);
+  const apply = view.getByRole("button", {name: "Apply"}) as HTMLButtonElement;
+  const hint = () => apply.getAttribute("aria-describedby") ? document.getElementById(apply.getAttribute("aria-describedby")!)?.textContent : null;
+  expect([apply.disabled, hint()]).toEqual([true, "Change a color to apply."]);
+  const dark1 = view.getByLabelText("Dark 1");
+  fireEvent.change(dark1, {target: {value: "red"}});
+  expect([apply.disabled, hint()]).toEqual([true, "Fix the invalid colors to apply."]);
+  fireEvent.change(dark1, {target: {value: "#c00"}});
+  expect([apply.disabled, hint()]).toEqual([false, null]);
+  // The draft preview's frame is neutral, not the accent color.
+  expect((view.getByLabelText("Draft preview") as HTMLElement).style.borderColor).toBe("var(--color-border)");
+  view.unmount(); view.focus.remove(); session.dispose();
+});
 it("normalizes valid custom hex and applies exactly one undo step without rewriting authored links or RGB twins", async () => {
   const session = createWorkbookSession({}, () => {});
   await session.pasteText("Linked\nRGB");

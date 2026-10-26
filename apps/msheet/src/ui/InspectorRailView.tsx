@@ -13,6 +13,10 @@ function clampWidth(width: number): number {
   return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(width)));
 }
 
+function hasStoredWidth(): boolean {
+  try {return typeof window !== "undefined" && window.localStorage.getItem(STORAGE_KEY) !== null;} catch {return false;}
+}
+
 function getInitialWidth(): number {
   if (typeof window === "undefined") return DEFAULT_WIDTH;
   try {
@@ -39,6 +43,8 @@ export function InspectorRailView({
   const { t } = getUiStrings(displayLanguage);
   const content = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(getInitialWidth);
+  // A width the user never set stays within 40% of the window (a short window keeps room for the grid).
+  const [userSet, setUserSet] = useState(hasStoredWidth);
   const widthRef = useRef(width);
   const dragRef = useRef<{ startWidth: number; startX: number } | null>(null);
   widthRef.current = width;
@@ -51,6 +57,7 @@ export function InspectorRailView({
     }
   };
   const resizeBy = (delta: number) => {
+    setUserSet(true);
     setWidth((current) => {
       const next = clampWidth(current + delta);
       persistWidth(next);
@@ -72,7 +79,7 @@ export function InspectorRailView({
     },
     onEnd() {
       dragRef.current = null;
-      persistWidth(widthRef.current);
+      persistWidth(widthRef.current); setUserSet(true);
     },
     onCancel() {
       const drag = dragRef.current;
@@ -98,7 +105,7 @@ export function InspectorRailView({
       className={collapsed ? "relative flex h-full shrink-0 border-l border-border-strong bg-surface-muted" : `relative h-full max-w-full shrink-0 ${kind ? "flex" : "hidden has-[aside]:flex"}`}
       data-inspector-kind={kind ?? undefined}
       data-testid="inspector-rail"
-      style={{width: collapsed ? 36 : width}}
+      style={{width: collapsed ? 36 : width, maxWidth: collapsed || userSet ? undefined : "40vw"}}
     >
       {collapsed ? <button type="button" className="mx-auto mt-2 flex h-7 w-7 items-center justify-center rounded-md text-fg-secondary hover:bg-surface-active"
         aria-label={t("inspector.expand")} title={t("inspector.expand")}

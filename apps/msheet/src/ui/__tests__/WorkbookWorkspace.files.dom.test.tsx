@@ -76,7 +76,7 @@ describe("current workspace files and hyperlinks", () => {
     expect(cell(3, 2)?.value).toEqual({kind: "number", value: 12});
     expect(cell(11, 2)?.input).toBe("=SUM(@(B1:B5)*2)");
     expect(cell(11, 2)?.value).toEqual({kind: "error", type: "#VALUE!"});
-    // Loss diagnostics stay in the message area through later edits and a later clean Save a Copy (the host replaces
+    // Loss diagnostics stay in the message area through later edits and a later clean Save a copy (the host replaces
     // its notice with an empty one) until the user dismisses them.
     await act(async () => {await setCellInput(0, 0, "after");});
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
@@ -94,7 +94,7 @@ describe("current workspace files and hyperlinks", () => {
     expect(within(container).getByTestId("workbook-file-warnings").querySelectorAll("li")).toHaveLength(2);
     const warnings = within(container).getByTestId("workbook-file-warnings");
     expect(within(container).getByTestId("workbook-message-area").dataset.tier).toBe("warning");
-    expect(within(container).getByTestId("workbook-formula-bar").nextElementSibling).toBe(within(container).getByTestId("workbook-message-area"));
+    expect(within(container).getByTestId("workbook-message-layer").contains(within(container).getByTestId("workbook-message-area"))).toBe(true);
     fireEvent.click(within(warnings).getByRole("button", {name: "Dismiss notification"}));
     expect(within(container).queryByTestId("workbook-file-warnings")).toBeNull();
     expect(within(container).queryByTestId("workbook-message-area")).toBeNull();
@@ -227,7 +227,7 @@ describe("current workspace files and hyperlinks", () => {
 
     const pick = vi.spyOn(input, "click").mockImplementation(() => {});
     const importItem = appMenuItem(container, "file-import-delimited");
-    expect(importItem.textContent).toBe("Import CSV/TSV");
+    expect(importItem.textContent).toBe("Import CSV/TSV…");
     await user.click(importItem);
     expect(pick).toHaveBeenCalledTimes(1);
     expect(within(container).queryByRole("menu", { name: "File" })).toBeNull();
@@ -344,7 +344,7 @@ describe("current workspace files and hyperlinks", () => {
       downloads.push({fileName: this.download, href: this.href});
     });
     fireEvent.click(within(container).getByRole("menuitem", {name: "File"}));
-    fireEvent.click(within(container).getByRole("menuitem", {name: "Workbooks"}));
+    fireEvent.click(within(container).getByRole("menuitem", {name: "Workbooks…"}));
     await waitFor(() => expect(within(container).getAllByTestId("library-entry")).toHaveLength(2));
     const row = within(container).getAllByTestId("library-entry").find(row => row.getAttribute("data-workbook-id") === inactive.entry.id)!;
     expect(within(row).getByRole("button", {name: "Open"}).hasAttribute("disabled")).toBe(false);
@@ -391,7 +391,7 @@ describe("current workspace files and hyperlinks", () => {
         await setCellInput(0, 1, "=1+2");
       });
       await user.click(within(container).getByRole("menuitem", { name: "File" }));
-      await user.click(within(container).getByRole("menuitem", { name: /^Save a Copy/ }));
+      await user.click(within(container).getByRole("menuitem", { name: /^Save a copy/ }));
 
       await waitFor(() => expect(clickedDownloads).toEqual([
         { download: "Untitled spreadsheet.msheet", href: "blob:native-0" },
@@ -514,11 +514,11 @@ describe("current workspace files and hyperlinks", () => {
       ]));
       await waitFor(() => {
         expect(within(container).getByText(
-          "Downloaded Untitled spreadsheet.xlsx (1 compatibility warning(s))",
+          "Downloaded Untitled spreadsheet.xlsx (1 compatibility warning)",
         )).toBeTruthy();
       });
       const warningDetails = within(container).getByTestId("workbook-file-warnings");
-      await user.click(within(warningDetails).getByText("Downloaded Untitled spreadsheet.xlsx (1 compatibility warning(s))"));
+      await user.click(within(warningDetails).getByText("Downloaded Untitled spreadsheet.xlsx (1 compatibility warning)"));
       expect(within(warningDetails).getByText(
         "Sheet1: Clip text behavior is exported as ordinary unwrapped text.",
       )).toBeTruthy();

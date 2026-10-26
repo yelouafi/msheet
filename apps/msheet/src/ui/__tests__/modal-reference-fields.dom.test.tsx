@@ -44,12 +44,12 @@ function workspace(session: WorkbookSession) {
 }
 async function openCreateTable(view: ReturnType<typeof render>, grid: HTMLElement) {
   fireEvent.keyDown(grid, {key: "t", ctrlKey: true});
-  const dialog = view.getByRole("dialog", {name: "Create Table"});
+  const dialog = view.getByRole("dialog", {name: "Create table"});
   await nextFrame();
   return {dialog, input: within(dialog).getByTestId("workbook-create-table-range") as HTMLInputElement};
 }
 
-it("Create Table: a grid gesture with the range field focused picks; the strip keeps only the field; Escape cancels, a second Escape closes", async () => {
+it("Create table: a grid gesture with the range field focused picks; the strip keeps only the field; Escape cancels, a second Escape closes", async () => {
   const session = await workbook(), {view, grid, dispose} = workspace(session);
   try {
     const {dialog, input} = await openCreateTable(view, grid);
@@ -62,7 +62,7 @@ it("Create Table: a grid gesture with the range field focused picks; the strip k
     act(() => announceReferencePickGesture(grid));
     select(session, "sheet-1", range(3, 3, 4, 4));
     expect(session.snapshot().referencePick).toMatchObject({targetId: "createTable:range", sheetPolicy: "owner", prior: {selection: prior}});
-    expect(view.getByRole("dialog", {name: "Create Table"})).toBe(dialog);
+    expect(view.getByRole("dialog", {name: "Create table"})).toBe(dialog);
     expect(dialog.getAttribute("data-collapsed")).toBe("true");
     expect(dialog.hasAttribute("aria-modal")).toBe(false);
     expect((dialog.parentElement as HTMLElement).className).not.toContain("bg-backdrop");
@@ -77,7 +77,7 @@ it("Create Table: a grid gesture with the range field focused picks; the strip k
     // Escape cancels only the pick: selection and draft restored, focus back on the field.
     key("Escape", grid);
     expect(session.snapshot()).toMatchObject({activeSheetId: "sheet-1", selection: prior, referencePick: null});
-    expect(view.getByRole("dialog", {name: "Create Table"})).toBe(dialog);
+    expect(view.getByRole("dialog", {name: "Create table"})).toBe(dialog);
     expect(dialog.hasAttribute("data-collapsed")).toBe(false);
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     expect(input.value).toBe("=$A$1:$B$3");
@@ -93,7 +93,7 @@ it("Create Table: a grid gesture with the range field focused picks; the strip k
   } finally {dispose();}
 });
 
-it("Create Table: with the range field focused, a table filter button stands down (no menu, no pick)", async () => {
+it("Create table: with the range field focused, a table filter button stands down (no menu, no pick)", async () => {
   const session = await workbook();
   expect((await session.execute({kind: "table.create", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 2, col: 1}})).status).toBe("committed");
   session.select("sheet-1", {activeCell: {row: 5, col: 5}, ranges: [range(5, 5, 5, 5)]});
@@ -120,7 +120,7 @@ it("Create Table: with the range field focused, a table filter button stands dow
   } finally {dispose();}
 });
 
-it("Create Table: the pick button picks and Enter commits into the draft; OK creates the picked table", async () => {
+it("Create table: the pick button picks and Enter commits into the draft; OK creates the picked table", async () => {
   const session = await workbook(), {view, grid, dispose} = workspace(session);
   try {
     const {dialog, input} = await openCreateTable(view, grid);
@@ -139,7 +139,7 @@ it("Create Table: the pick button picks and Enter commits into the draft; OK cre
   } finally {dispose();}
 });
 
-it("Create Table: a pick on another sheet is rejected inline and keeps picking (owner sheet only)", async () => {
+it("Create table: a pick on another sheet is rejected inline and keeps picking (owner sheet only)", async () => {
   const session = await workbook(), {view, grid, dispose} = workspace(session);
   try {
     const {dialog, input} = await openCreateTable(view, grid);
@@ -152,7 +152,7 @@ it("Create Table: a pick on another sheet is rejected inline and keeps picking (
     key("Escape", grid);
     expect(session.snapshot()).toMatchObject({activeSheetId: "sheet-1", selection: prior, referencePick: null});
     expect(input.value).toBe("=$A$1:$B$3");
-    expect(view.getByRole("dialog", {name: "Create Table"})).toBe(dialog);
+    expect(view.getByRole("dialog", {name: "Create table"})).toBe(dialog);
   } finally {dispose();}
 });
 
@@ -160,7 +160,7 @@ it("data validation and the named-range manager collapse through the workspace's
   const session = await workbook(), {view, grid, dispose} = workspace(session);
   try {
     for (const [command, name, pickId] of [["data-validation", "Data validation", "data-validation-source-range-pick"],
-      ["named-range-manager", "Named Range Manager", "named-range-reference-pick"]] as const) {
+      ["named-range-manager", "Named range manager", "named-range-reference-pick"]] as const) {
       runAppMenuCommand(view.container, command);
       const dialog = view.getByRole("dialog", {name});
       await nextFrame();
@@ -234,7 +234,7 @@ it("Create PivotTable from a blank cell: the source field starts empty, picks da
   expect(session.snapshot().workbook.pivotEditor(report.id)!.source).toMatchObject({kind: "range", sheetId: "sheet-1", range: range(0, 0, 2, 1)});
 });
 
-it("Create Table: a typed reference to another sheet is rejected at OK; the dialog and workbook stay as they were", async () => {
+it("Create table: a typed reference to another sheet is rejected at OK; the dialog and workbook stay as they were", async () => {
   const session = await workbook(), {view, grid, dispose} = workspace(session);
   try {
     const {dialog, input} = await openCreateTable(view, grid);
@@ -242,7 +242,7 @@ it("Create Table: a typed reference to another sheet is rejected at OK; the dial
     fireEvent.change(input, {target: {value: "'Data 2'!A1:C3"}});
     await act(async () => {fireEvent.click(within(dialog).getByRole("button", {name: "OK"}));});
     await vi.waitFor(() => expect(within(dialog).getByRole("alert").textContent).toBe("Enter a range on this worksheet."));
-    expect(view.getByRole("dialog", {name: "Create Table"})).toBe(dialog);
+    expect(view.getByRole("dialog", {name: "Create table"})).toBe(dialog);
     expect(session.snapshot().workbook).toBe(before.workbook);
     expect(session.snapshot().history).toEqual(before.history);
   } finally {dispose();}
@@ -273,7 +273,7 @@ it("Create PivotTable destination: picking on another sheet sets the worksheet a
   expect(session.snapshot().workbook.pivotReports().map(report => [report.sheetId, report.anchor])).toEqual([["sheet-2", {row: 7, col: 5}]]);
 });
 
-it("Text to Columns destination: Escape cancels, Enter commits, a pick on another sheet is rejected, and the source stays put", async () => {
+it("Text to columns destination: Escape cancels, Enter commits, a pick on another sheet is rejected, and the source stays put", async () => {
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
   sessions.push(session);
   await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Tea,12"}, {row: 1, col: 0, input: "Coffee,5"}]});

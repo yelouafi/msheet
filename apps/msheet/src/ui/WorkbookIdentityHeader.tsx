@@ -3,15 +3,17 @@ import {useEffect, useRef, useState, useSyncExternalStore} from "react";
 import type {WorkbookSession} from "./spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "./display-language";
 import {getUiStrings} from "./ui-messages";
+import {Button} from "./kit/Button";
 import type {WorkbookPersistenceState} from "../browser-persistence/workbook-session-persistence";
 
 /**
  * Workbook name and autosave state. The session owns the name and qualifier rewrite; this component owns the input
- * draft. The save state comes from the host's persistence; a failure's Retry lives in the message area banner.
+ * draft. The save state comes from the host's persistence; a failure's Retry lives in the message area banner, and
+ * here (`onRetrySave`) only while that banner waits behind another notice.
  */
-export function WorkbookIdentityHeader({session, workbookName, displayLanguage, onError, persistenceState}: {
+export function WorkbookIdentityHeader({session, workbookName, displayLanguage, onError, persistenceState, onRetrySave}: {
   session: WorkbookSession; workbookName?: string; displayLanguage?: DisplayLanguageSetting;
-  onError: (error: unknown) => void; persistenceState?: WorkbookPersistenceState;
+  onError: (error: unknown) => void; persistenceState?: WorkbookPersistenceState; onRetrySave?: () => void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
   const {t} = getUiStrings(displayLanguage);
@@ -56,6 +58,8 @@ export function WorkbookIdentityHeader({session, workbookName, displayLanguage, 
       className={`ml-auto shrink-0 whitespace-nowrap text-caption ${persistenceState === "error" ? "font-medium text-danger" : "text-fg-muted"}`}>
       {t(persistenceState === "saving" ? "workbook.saving" : persistenceState === "saved" ? "workbook.savedLocally" : "workbook.saveError")}
     </span> : null}
+    {onRetrySave ? <Button size="sm" className={persistenceState && persistenceState !== "idle" ? undefined : "ml-auto"} data-testid="workbook-header-retry-save"
+      disabled={persistenceState === "saving"} onClick={onRetrySave}>{t("workbook.retrySave")}</Button> : null}
     </div>
     {error ? <span id="workbook-name-error" role="alert" className="text-sm text-danger">{error}</span> : null}
   </header>;

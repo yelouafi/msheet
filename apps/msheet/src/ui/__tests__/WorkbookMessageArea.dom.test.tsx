@@ -45,19 +45,19 @@ it("pauses the information timeout while the banner is hovered or holds focus", 
   vi.useFakeTimers();
   const view = render(<><button type="button">outside</button>
     <WorkbookMessageArea items={[{id: "added:1", tier: "info", render: () =>
-      <MessageBanner tone="info" role="status" onDismiss={() => {}} dismissLabel="Dismiss">Worksheet added</MessageBanner>}]} displayLanguage="en" /></>);
+      <MessageBanner tone="info" role="status" onDismiss={() => {}} dismissLabel="Dismiss">Sheet added</MessageBanner>}]} displayLanguage="en" /></>);
   const area = () => view.getByTestId("workbook-message-area");
   act(() => {vi.advanceTimersByTime(3_000);});
   fireEvent.mouseEnter(area());
   act(() => {vi.advanceTimersByTime(60_000);});
-  expect(text(view)).toBe("Worksheet added");
+  expect(text(view)).toBe("Sheet added");
   fireEvent.mouseLeave(area());
   act(() => {vi.advanceTimersByTime(1_999);});
-  expect(text(view)).toBe("Worksheet added");
+  expect(text(view)).toBe("Sheet added");
   // Focus pauses it too, and leaving the area resumes with the remaining time.
   fireEvent.focusIn(view.getByRole("button", {name: "Dismiss"}));
   act(() => {vi.advanceTimersByTime(60_000);});
-  expect(text(view)).toBe("Worksheet added");
+  expect(text(view)).toBe("Sheet added");
   fireEvent.focusOut(view.getByRole("button", {name: "Dismiss"}), {relatedTarget: view.getByRole("button", {name: "outside"})});
   act(() => {vi.advanceTimersByTime(1);});
   expect(view.queryByTestId("workbook-message-area")).toBeNull();

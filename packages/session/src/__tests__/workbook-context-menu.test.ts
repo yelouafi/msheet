@@ -178,10 +178,10 @@ it("exposes the full paste dialog only when session paste-special data is availa
       if (menu.status !== "ready") throw Error("Expected a context menu");
       return menu.readModel.sections.flatMap(section => section.items).find(item => item.id === "pasteSpecial.dialog");
     };
-    expect(await dialogItem()).toMatchObject({enabled: false, command: null, effect: {kind: "openPasteSpecialDialog"}});
+    expect(await dialogItem()).toMatchObject({enabled: false, disabledReason: "emptyClipboard", command: null, effect: {kind: "openPasteSpecialDialog"}});
     session.goTo("A1"); await session.pasteText("2"); session.copySelection();
     const before = session.snapshot();
-    expect(await dialogItem()).toMatchObject({enabled: true, command: null, effect: {kind: "openPasteSpecialDialog"}});
+    expect(await dialogItem()).toMatchObject({enabled: true, disabledReason: null, command: null, effect: {kind: "openPasteSpecialDialog"}});
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
     expect(session.snapshot().clipboard).toEqual(before.clipboard);

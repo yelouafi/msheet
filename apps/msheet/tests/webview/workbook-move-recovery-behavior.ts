@@ -58,8 +58,11 @@ export async function exerciseMoveRecovery(view: Bun.WebView, origin: string) {
     const before = await ui.document(), bytes = await view.evaluate(readActiveLibraryBytes);
     expect(Object.keys(before.sheets[sheetId].filters ?? {})).toHaveLength(1);
     await ui.goTo(phase === "filter" ? "F2:H2" : "F3:H3"); await chord("x", "Cut"); await ui.goTo(phase === "filter" ? "F1" : "F5"); await chord("v", "Paste");
-    await ui.wait(`Array.from(document.querySelectorAll('[role="alert"]')).filter(node =>
+    // The banner's message text only: the imported workbook's compatibility warnings stay queued behind the error
+    // ("+1 more" control) until dismissed.
+    await ui.wait(`Array.from(document.querySelectorAll('[role="alert"] [data-testid="workbook-message-text"]')).filter(node =>
       node.getBoundingClientRect().width > 0).map(node => node.textContent)`, [message]);
+    await ui.wait(`document.querySelector('[data-testid="workbook-message-area-queued"]')?.textContent`, "+1 more");
     expect(await ui.document()).toEqual(before);
     expect(await view.evaluate(readActiveLibraryBytes)).toEqual(bytes);
     expect(await history()).toEqual([false, false]);

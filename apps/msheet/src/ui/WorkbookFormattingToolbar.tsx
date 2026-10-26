@@ -10,11 +10,10 @@ import {UiLanguageProvider} from "./kit/ui-language";
 import {WorkbookToolbarMenu} from "./WorkbookToolbarMenu";
 import {ToolButton, Separator} from "./toolbar-primitives";
 import {MenuItem} from "./kit/Menu";
-import {BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, VerticalAlignIcon, FilterIcon, ClearFilterIcon, ConditionalFormatIcon, TrimWhitespaceIcon, PercentageIcon, DecimalPlacesIcon} from "./icons";
+import {BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon, VerticalAlignIcon, ConditionalFormatIcon, PercentageIcon, DecimalPlacesIcon} from "./icons";
 import {WorkbookNumberFormatControls} from "./WorkbookNumberFormatControls";
-import {getWorkbookTrimWhitespaceReadModel} from "./spreadsheet-ui-session";
 import {useSyncExternalStore, type ReactNode} from "react";
-import {getWorkbookToolbarFilterReadModel, getWorkbookToolbarBordersReadModel, getWorkbookToolbarFormattingReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
+import {getWorkbookToolbarBordersReadModel, getWorkbookToolbarFormattingReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
 import {WorkbookFontColorControls} from "./WorkbookFontColorControls";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
@@ -27,13 +26,12 @@ const verticalLabels = {top: "toolbar.alignTop", middle: "toolbar.alignMiddle", 
 const formatLabels = {currency: "toolbar.currencyFormat", percent: "toolbar.percentFormat", decreaseDecimalPlaces: "toolbar.decreaseDecimalPlaces", increaseDecimalPlaces: "toolbar.increaseDecimalPlaces"} as const;
 
 /** Presentation over semantic formatting descriptors; session owns the selection. */
-export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, onError, returnFocusToGrid, onOpenConditionalFormat, leading, trailing, quickTools}: {
-  leading?: ReactNode; trailing?: ReactNode; quickTools?: ReactNode;
+export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, onError, returnFocusToGrid, onOpenConditionalFormat, leading, trailing}: {
+  leading?: ReactNode; trailing?: ReactNode;
   session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onOpenConditionalFormat?: () => void;
   onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void; returnFocusToGrid: () => void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), model = getWorkbookToolbarFormattingReadModel(snapshot);
-  const filter = getWorkbookToolbarFilterReadModel(snapshot), trim = getWorkbookTrimWhitespaceReadModel(snapshot);
   const borders = getWorkbookToolbarBordersReadModel(snapshot);
   const {t} = getUiStrings(displayLanguage), mounted = useMountedRef();
   const run = (command: Parameters<WorkbookSession["execute"]>[0]) => {
@@ -57,8 +55,8 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
         </div>
         <Separator />
         <div role="group" aria-label={t("toolbar.group.textStyle")} className="flex items-center gap-1">
-        {model.textStyles.map(option => {const Icon = styleIcons[option.style], button = commandButton(option.style, styleLabels[option.style], option, <Icon />, `format-${option.style}`); return option.style === "underline" || option.style === "strikethrough" ? <ToolbarAdaptiveGroup key={option.style} priority="compact">{button}</ToolbarAdaptiveGroup> : button;})}
-        <ToolbarAdaptiveGroup priority="compact">
+        {model.textStyles.map(option => {const Icon = styleIcons[option.style], button = commandButton(option.style, styleLabels[option.style], option, <Icon />, `format-${option.style}`); return option.style === "underline" || option.style === "strikethrough" ? <ToolbarAdaptiveGroup key={option.style} priority="compact" continues={option.style === "strikethrough"}>{button}</ToolbarAdaptiveGroup> : button;})}
+        <ToolbarAdaptiveGroup priority="compact" continues>
           <WorkbookFontColorControls inlineFonts returnFocusToGrid={returnFocusToGrid} session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} />
           {onOpenConditionalFormat ? <ToolButton testId="workbook-conditional-format-open" title={t("conditionalFormat.title")} disabled={!model.enabled} onClick={onOpenConditionalFormat}><ConditionalFormatIcon /></ToolButton> : null}
           <BorderPicker testId="workbook-toolbar-borders" presets={borders.presets} disabled={!borders.enabled} onSelect={option => run(option.command)} />
@@ -80,12 +78,6 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
         label: t(option.function === "sum" ? "formulaSuggestions.autoSum" : `formulaSuggestions.${option.function}`), enabled: option.enabled,
         shortcut: getWorkbookShortcutLabel(`formula-suggestion-${option.function}`, platform), command: option.function}))}
       onCommand={command => {session.startFormulaSuggestion(command);}} />
-        </ToolbarAdaptiveGroup>
-        <ToolbarAdaptiveGroup label={t("toolbar.group.dataInsert")}>
-          <ToolButton title={t(filter.primary.active ? "contextMenu.clearFilter" : "contextMenu.createFilter")} active={filter.primary.active} disabled={!filter.primary.enabled}
-            onClick={() => {if (filter.primary.command) run(filter.primary.command);}}>{filter.primary.active ? <ClearFilterIcon /> : <FilterIcon />}</ToolButton>
-          <ToolButton title={t("trimWhitespace.title")} commandId="trim-whitespace" testId="workbook-trim-whitespace" disabled={!trim.enabled} onClick={() => {if (trim.command) run(trim.command);}}><TrimWhitespaceIcon /></ToolButton>
-          {quickTools}
         </ToolbarAdaptiveGroup>
       </div>
     </>} /></UiLanguageProvider>;

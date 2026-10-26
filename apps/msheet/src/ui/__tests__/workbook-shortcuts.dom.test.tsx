@@ -166,10 +166,10 @@ const cases: Case[] = [
   ["Option+= on Mac (≠)", {key: "≠", code: "Equal", altKey: true}, {editing: "=SUM(B2:B3)"}],
   ...ctrlAndCmd("Ctrl+F", {key: "f"}, {dialogs: ["Find"]}),
   ...ctrlAndCmd("Ctrl+H", {key: "h"}, {dialogs: ["Replace"]}),
-  ...ctrlAndCmd("Ctrl+G", {key: "g"}, {dialogs: ["Go To"]}),
-  ["F5", {key: "F5"}, {dialogs: ["Go To"]}],
+  ...ctrlAndCmd("Ctrl+G", {key: "g"}, {dialogs: ["Go to"]}),
+  ["F5", {key: "F5"}, {dialogs: ["Go to"]}],
   ...ctrlAndCmd("Ctrl+K", {key: "k"}, {dialogs: ["Insert link"]}),
-  ...ctrlAndCmd("Ctrl+T", {key: "t"}, {dialogs: ["Create Table"]}),
+  ...ctrlAndCmd("Ctrl+T", {key: "t"}, {dialogs: ["Create table"]}),
 ];
 it("covers every host chord in the table", () => {
   expect(cases).toHaveLength(25);

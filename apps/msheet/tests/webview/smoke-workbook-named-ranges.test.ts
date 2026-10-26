@@ -35,7 +35,7 @@ test("replacement name manager creates and renames names with history and reload
     await waitForExpression(view, `document.querySelector('[data-testid="named-range-row"]')?.textContent.includes('Price')`, "true");
     expect(await view.evaluate(`document.querySelector('[role="alert"]') === null`)).toBe(true);
     await captureFailure(view, "workbook-named-ranges");
-    await click('[aria-label="Close named range manager"]');
+    await click('[data-testid="named-range-close"]');
     await goTo("B1"); await waitForExpression(view, formula, "=Price*2");
     for (const redo of [false, true]) {
       await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
@@ -64,7 +64,7 @@ test("replacement name manager creates and renames names with history and reload
     await waitForExpression(view, `document.querySelectorAll('[data-testid="named-range-row"]').length`, "1");
     await idle();
     await waitForExpression(view, `document.querySelector('[data-testid="named-range-name"]')?.value`, "Price");
-    await click('[aria-label="Close named range manager"]');
+    await click('[data-testid="named-range-close"]');
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
   } catch (error) {await captureFailure(view, "workbook-named-ranges-failure"); throw error;}
 }, 30000);

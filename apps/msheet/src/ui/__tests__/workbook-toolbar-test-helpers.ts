@@ -1,5 +1,41 @@
-import {fireEvent, within} from "@testing-library/react";
+import {act, fireEvent, within} from "@testing-library/react";
+import {vi} from "vitest";
 import {APP_MENU_DEFINITIONS, type AppMenuNode} from "../app-menu-schema";
+
+/**
+ * Lays out jsdom toolbars: a toolbar row's content is `width` px wide (less 32px while its More tools trigger shows),
+ * each collapsible group in the row takes `groupWidth(group)` px (default 100) and everything else `fixed` px.
+ */
+export function mockToolbarLayout({width, fixed = 300, groupWidth = () => 100}: {
+  width: number; fixed?: number; groupWidth?: (group: Element) => number;
+}) {
+  const callbacks = new Set<() => void>();
+  vi.stubGlobal("ResizeObserver", class {
+    callback: () => void;
+    constructor(callback: () => void) {this.callback = callback; callbacks.add(callback);}
+    observe() {} unobserve() {} disconnect() {callbacks.delete(this.callback);}
+  });
+  let current = width;
+  const isContent = (element: HTMLElement) => element.dataset.testid?.endsWith("-content") === true && element.closest('[role="toolbar"]') !== null;
+  const trigger = (element: HTMLElement) => element.closest('[role="toolbar"]')?.querySelector<HTMLElement>('[data-testid$="-more"]');
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function(this: HTMLElement) {
+    return this.dataset.testid?.endsWith("-more") && !this.hidden ? 32 : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function(this: HTMLElement) {
+    return isContent(this) ? current - (trigger(this)?.hidden === false ? 32 : 0) : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function(this: HTMLElement) {
+    if (!isContent(this)) return 0;
+    return fixed + Array.from(this.querySelectorAll("[data-toolbar-group]")).reduce((sum, group) => sum + groupWidth(group), 0);
+  });
+  const rect = HTMLElement.prototype.getBoundingClientRect;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function(this: HTMLElement) {
+    if (!this.hasAttribute("data-toolbar-group") || !this.closest('[data-testid$="-content"]')) return rect.call(this);
+    const groupRect = {x: 0, y: 0, top: 0, left: 0, bottom: 26, right: groupWidth(this), width: groupWidth(this), height: 26};
+    return {...groupRect, toJSON: () => groupRect} as DOMRect;
+  });
+  return {resize(next: number) {act(() => {current = next; for (const callback of [...callbacks]) callback();});}, callbacks};
+}
 
 /** The command toolbar; follows the overflow trigger first when the toolbar is narrow (its collapsed groups are there). */
 export function toolbarTools(container: HTMLElement) {

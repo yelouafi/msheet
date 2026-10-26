@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {runAppMenuCommand, contextSubmenu} from "./workbook-toolbar-test-helpers";
+import {appMenuItem, runAppMenuCommand, contextSubmenu} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -491,7 +491,7 @@ describe("current workspace table commands", () => {
       expect(getWorkbookToolbarFilterReadModel(session.snapshot()).canClearFilters).toBe(false);
     });
 
-    await user.click(within(filterDialog).getByRole("button", { name: "Clear Filter" }));
+    await user.click(within(filterDialog).getByRole("button", { name: "Clear filter" }));
     await waitFor(() => {
       const state = session.snapshot();
       expect(state.workbook.tables[tableId]?.filter).toEqual({criteria: {}});
@@ -885,12 +885,12 @@ describe("current workspace table commands", () => {
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
 
-    await user.click(within(container).getByTestId("workbook-remove-duplicates"));
-    const dialog = within(document.body).getByRole("dialog", {name: "Remove Duplicates"});
+    runAppMenuCommand(container, "remove-duplicates");
+    const dialog = within(document.body).getByRole("dialog", {name: "Remove duplicates"});
     await user.click(within(dialog).getByRole("checkbox", {name: "Product"}));
     await user.click(within(dialog).getByRole("button", {name: "Cancel"}));
     await waitFor(() => {
-      expect(within(document.body).queryByRole("dialog", {name: "Remove Duplicates"})).toBeNull();
+      expect(within(document.body).queryByRole("dialog", {name: "Remove duplicates"})).toBeNull();
       expect(document.activeElement).toBe(within(container).getByTestId("workbook-grid"));
     });
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
@@ -967,7 +967,7 @@ describe("current workspace table commands", () => {
     const table = Object.values(before.workbook.tables)[0]!;
     runAppMenuCommand(container, "table-options");
     const panel = within(container).getByTestId("workbook-table-design-panel");
-    await user.click(within(panel).getByRole("button", {name: "Add Level"}));
+    await user.click(within(panel).getByRole("button", {name: "Add level"}));
     await user.selectOptions(within(panel).getByRole("combobox", {name: "Then by 2"}), table.columns[2]!.id);
     await user.selectOptions(within(panel).getByRole("combobox", {name: "Order 2"}), "desc");
     await user.click(within(panel).getByRole("button", {name: "Apply"}));
@@ -994,7 +994,7 @@ describe("current workspace table commands", () => {
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
   });
 
-  it("creates a table from the compact Create Table dialog", async () => {
+  it("creates a table from the compact Create table dialog", async () => {
     const { container } = mount();
 
     await act(async () => {
@@ -1008,7 +1008,7 @@ describe("current workspace table commands", () => {
     const before = session.snapshot();
     fireEvent.keyDown(within(container).getByTestId("workbook-grid"), { key: "t", ctrlKey: true });
 
-    const dialog = within(document.body).getByRole("dialog", { name: "Create Table" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Create table" });
     const input = within(dialog).getByTestId("workbook-create-table-range") as HTMLInputElement;
     expect(input.value).toBe("=$A$1:$B$2");
     // The range field picks from the grid itself: there is no separate "Use current selection" link.
@@ -1042,8 +1042,8 @@ describe("current workspace table commands", () => {
       expect(getCurrentCanvasFillRectOperations(canvas).length).toBeGreaterThan(0);
       expect(findLastCanvasTextOperation(canvas, "Product")).toBeTruthy();
     });
-    expect(within(document.body).queryByRole("dialog", { name: "Create Table" })).toBeNull();
-    expect(within(container).getByRole("button", { name: "Create table" })).toBeTruthy();
+    expect(within(document.body).queryByRole("dialog", { name: "Create table" })).toBeNull();
+    expect(appMenuItem(container, "create-table").dataset.commandId).toBe("create-table");
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
     await act(async () => {for (let index = 0; index < 1; index++) await session.undo();});
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
@@ -1131,9 +1131,9 @@ describe("current workspace table commands", () => {
     });
 
     const before = session.snapshot();
-    await user.click(within(container).getByTestId("workbook-remove-duplicates"));
+    runAppMenuCommand(container, "remove-duplicates");
 
-    const dialog = within(document.body).getByRole("dialog", { name: "Remove Duplicates" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Remove duplicates" });
     const priceCheckbox = within(dialog).getByRole("checkbox", { name: "Price" }) as HTMLInputElement;
     expect(priceCheckbox.checked).toBe(true);
     await user.click(priceCheckbox);
@@ -1155,7 +1155,7 @@ describe("current workspace table commands", () => {
     expect(within(dialog).getByRole("status").textContent).toBe("Duplicate rows removed: 1. Unique rows remaining: 3.");
     await user.click(within(dialog).getByRole("button", {name: "OK"}));
     await waitFor(() => {
-      expect(within(document.body).queryByRole("dialog", { name: "Remove Duplicates" })).toBeNull();
+      expect(within(document.body).queryByRole("dialog", { name: "Remove duplicates" })).toBeNull();
       expect(within(document.body).getByTestId("workbook-grid")).toBe(document.activeElement);
     });
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);

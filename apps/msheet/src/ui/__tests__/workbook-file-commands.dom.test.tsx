@@ -16,14 +16,14 @@ function WorkbookOpenButton({openFile, displayLanguage}: {openFile: (file: File)
 }
 function WorkbookSaveCopyButton({saveCopy}: {saveCopy: () => Promise<void>}) {
   const command = useWorkbookSaveCopy({saveCopy, displayLanguage: "en"});
-  return <><button type="button" disabled={!command.enabled} onClick={command.run}>Save a Copy</button>{command.view}
+  return <><button type="button" disabled={!command.enabled} onClick={command.run}>Save a copy</button>{command.view}
     <WorkbookMessageArea items={command.notice ? [command.notice] : []} displayLanguage="en" /></>;
 }
 it("prevents duplicate downloads and permits retry after failure", async () => {
   let reject!: (error: Error) => void;
   const save = vi.fn(() => new Promise<void>((_, fail) => {reject = fail;}));
   const view = render(<WorkbookSaveCopyButton saveCopy={save} />);
-  const button = view.getByRole("button", {name: "Save a Copy"}); fireEvent.click(button); fireEvent.click(button); expect(save).toHaveBeenCalledTimes(1);
+  const button = view.getByRole("button", {name: "Save a copy"}); fireEvent.click(button); fireEvent.click(button); expect(save).toHaveBeenCalledTimes(1);
   await act(async () => {reject(new Error("blocked"));}); await waitFor(() => expect(view.getByRole("alert").textContent).toBe("Could not save a copy. Please try again."));
   save.mockImplementation(async () => {}); fireEvent.click(button); await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
   expect(view.queryByRole("alert")).toBeNull(); expect(save).toHaveBeenCalledTimes(2);

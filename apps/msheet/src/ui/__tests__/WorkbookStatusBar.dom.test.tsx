@@ -22,7 +22,7 @@ it("mounts live summaries, saves picker preferences, restores focus and updates 
   const host = await mount();
   try {
     const bar = within(host.view.getByTestId("status-bar"));
-    expect(bar.getByText("Count Nonblank: 3")).toBeTruthy();
+    expect(bar.getByText("Count nonblank: 3")).toBeTruthy();
     expect(bar.getByText("Average: 15")).toBeTruthy();
     const primary = bar.getByTestId("status-primary-summary");
     expect(primary.textContent).toBe("Sum: 30");

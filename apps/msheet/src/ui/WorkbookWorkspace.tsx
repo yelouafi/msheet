@@ -14,10 +14,10 @@ import {WorkbookLibraryDialog, type WorkbookLibraryControls} from "./WorkbookLib
 import {ToolbarAdaptiveGroup} from "./WorkbookToolbar";
 import {ToolButton, Separator} from "./toolbar-primitives";
 import {runWorkbookContextClipboard} from "./workbook-context-clipboard";
-import {SearchIcon, UndoIcon, RedoIcon, CopyIcon, CutIcon, PasteIcon, FormatPainterIcon, TableCreateIcon, ChartIcon, PivotTableIcon, GearIcon, TextToColumnsIcon, DeleteIcon, CloseIcon} from "./icons";
+import {SearchIcon, UndoIcon, RedoIcon, CopyIcon, CutIcon, PasteIcon, FormatPainterIcon, CloseIcon} from "./icons";
 import {WorkbookCellShiftDialog} from "./WorkbookCellShiftDialog";
 import {getWorkbookFormatPainterReadModel, getWorkbookCellShiftDialogReadModel} from "./spreadsheet-ui-session";
-import {getWorkbookCommandFinderKeywords} from "./workbook-command-finder-items";
+import {getWorkbookCommandFinderKeywords, getWorkbookDisabledReasonKey} from "./workbook-command-finder-items";
 import {WorkbookCommandFinder, type WorkbookFinderHostCommand} from "./WorkbookCommandFinder";
 import {WorkbookCreateTableDialog} from "./WorkbookCreateTableControls";
 import {WorkbookPasteSpecialDialog} from "./WorkbookPasteSpecialControls";
@@ -32,7 +32,7 @@ import {WorkbookTableDesignPanel} from "./WorkbookTableDesignPanel";
 import {WorkbookOutlinePopover} from "./WorkbookOutlineControls";
 import {useWorkbookOpenFile, useWorkbookSaveCopy} from "./workbook-file-commands";
 import {WorkbookRemoveDuplicatesDialog} from "./WorkbookRemoveDuplicatesDialog";
-import {getWorkbookTextToColumnsAvailability, getWorkbookObjectDuplicationReadModel} from "./spreadsheet-ui-session";
+import {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsDisabledReason, getWorkbookObjectDuplicationReadModel, getWorkbookObjectDuplicationDisabledReason} from "./spreadsheet-ui-session";
 import {WorkbookNamedRangeManagerDialog} from "./WorkbookNamedRangeManagerDialog";
 import {WorkbookPrintPreview} from "./WorkbookPrintPreview";
 import {WorkbookHyperlinkDialog} from "./WorkbookHyperlinkDialog";
@@ -115,7 +115,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   // The save failure appears on "error" and stays through a retry until the host confirms "saved" (message-area.ts).
   const [saveFailureShown, setSaveFailureShown] = useState(() => nextSaveFailureShown(false, persistenceState));
   if (nextSaveFailureShown(saveFailureShown, persistenceState) !== saveFailureShown) setSaveFailureShown(!saveFailureShown);
-  // Sheet operations ("Worksheet added") are information notices; mounting does not replay an earlier one.
+  // The notice the message area shows: the header offers Retry while a save failure waits behind another notice.
+  const [visibleNotice, setVisibleNotice] = useState<string | null>(null);
+  // Sheet operations ("Sheet added") are information notices; mounting does not replay an earlier one.
   const [sheetFeedbackSeen, setSheetFeedbackSeen] = useState(() => ({session, id: session.snapshot().sheetCommandFeedback?.id ?? 0}));
   if (sheetFeedbackSeen.session !== session) setSheetFeedbackSeen({session, id: session.snapshot().sheetCommandFeedback?.id ?? 0});
   const [message, setMessageState] = useState<{text: string; id: number}>();
@@ -276,13 +278,15 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   };
   {
     const add = (id: string, category: "file" | "edit" | "format" | "insert" | "data" | "view" | "tools", label: UiMessageKey,
-      enabled: boolean, handler: () => void | Promise<void>) => {
+      enabled: boolean, handler: () => void | Promise<void>, disabledReason?: UiMessageKey) => {
       const checked = checkedHostCommands[id];
       const radioGroup = ["view-normal", "view-page-layout", "view-page-break-preview"].includes(id) ? "worksheet-view-mode" : undefined;
       hostCommands.push({id, checked, radioGroup, categoryLabel: t(category === "tools" ? "commandFinder.category.tools" : `menu.${category}`), label: t(label), enabled, run: handler,
-        keywords: getWorkbookCommandFinderKeywords(id)});
+        keywords: getWorkbookCommandFinderKeywords(id), ...(!enabled && disabledReason ? {disabledReason: t(disabledReason)} : {})});
     };
     const editable = !snapshot.editing;
+    // A session-supplied disabled reason, as the message its command shows.
+    const reasonKey = (id: string, reason: string | null | undefined) => reason ? getWorkbookDisabledReasonKey(id, reason) : undefined;
     add("command-finder", "tools", "commandFinder.open", true, () => {
       // Reopen after the selection closes the finder so its query and focus reset.
       requestAnimationFrame(() => {if (root.current && workspaceSession.current === session) dispatchSurface({type: "openFinder"});});
@@ -304,7 +308,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("fill-series", "edit", "fill.series", model.series.enabled, () => openModal({id: "series"}));
     for (const mode of ["insert", "delete"] as const) add(`${mode}-cells`, mode === "insert" ? "insert" : "edit",
       mode === "insert" ? "cellShift.insertCells" : "cellShift.deleteCells", getWorkbookCellShiftDialogReadModel(snapshot, mode).enabled, () => openModal({id: "cellShift", args: {mode}}));
-    add("paste-special", "edit", "pasteSpecial.title", getWorkbookPasteSpecialReadModel(snapshot).enabled, () => openModal({id: "pasteSpecial"}));
+    const pasteSpecial = getWorkbookPasteSpecialReadModel(snapshot);
+    add("paste-special", "edit", "pasteSpecial.title", pasteSpecial.enabled, () => openModal({id: "pasteSpecial"}),
+      reasonKey("paste-special", pasteSpecial.disabledReason));
     add("create-table", "insert", "createTable.title", getWorkbookCreateTableReadModel(snapshot).enabled, () => openModal({id: "createTable"}));
     const protection = getWorkbookProtectionReadModel(snapshot);
     add(protection.protected?"unprotect-sheet":"protect-sheet","tools",protection.protected?"protection.unprotect":"protection.protect",protection.canOpen,()=>openModal({id: "protection", args: {mode: "sheet"}}));
@@ -322,9 +328,10 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       () => openCommandPopover({kind: "textStyle"}, "format", "workbook-font-color-pickers"));
     add("duplicate-object", "edit", "object.duplicate", !!objectDuplication?.command, () => {
       const command = getWorkbookObjectDuplicationReadModel(session.snapshot())?.command; if (command) run(() => session.execute(command));
-    });
+    }, reasonKey("duplicate-object", getWorkbookObjectDuplicationDisabledReason(snapshot)));
     add("remove-duplicates", "data", "toolbar.removeDuplicates", editable, () => openModal({id: "removeDuplicates"}));
-    add("text-to-columns", "data", "textToColumns.title", getWorkbookTextToColumnsAvailability(snapshot), () => openModal({id: "textToColumns"}));
+    add("text-to-columns", "data", "textToColumns.title", getWorkbookTextToColumnsAvailability(snapshot), () => openModal({id: "textToColumns"}),
+      reasonKey("text-to-columns", getWorkbookTextToColumnsDisabledReason(snapshot)));
     add("named-range-manager", "data", "namedRanges.title", editable, () => openModal({id: "namedRanges"}));
     add("data-validation", "data", "dataValidation.title", getWorkbookDataValidationReadModel(snapshot).enabled, () => dispatchSurface(surfaceOpens.dataValidationButton()));
     add("table-options", "data", "menu.tableOptions", editable && tableOptions.enabled && !!activeTable,
@@ -381,22 +388,13 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       if (shortcutRuns.current[binding.commandId]?.()) {event.preventDefault(); event.stopPropagation();}
     }}>
     <WorkbookIdentityHeader session={session} workbookName={workbookName} displayLanguage={displayLanguage} onError={onError}
+      onRetrySave={saveFailureShown && visibleNotice !== "save-failure" ? onRetrySave : undefined}
       persistenceState={persistenceState} />
     <WorkbookCommandFinder onEditColorTheme={() => openModal({id: "colorTheme"})} showMenuBar session={session} controller={controller} open={surface.finder} onClose={() => dispatchSurface({type: "closeFinder"})}
       hostCommands={hostCommands} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToSheet={focusSheet} />
     <WorkbookFormattingToolbar session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid}
       onOpenConditionalFormat={() => {dispatchSurface({type: "openConditionalFormat"}); focusGrid();}}
       trailing={<ToolButton testId="workbook-command-finder-open" buttonRef={finderButton} title={t("commandFinder.open")} onClick={() => dispatchSurface({type: "openFinder"})}><SearchIcon /></ToolButton>}
-      quickTools={<>
-        <ToolButton testId="workbook-remove-duplicates" title={t("toolbar.removeDuplicates.title")} disabled={!!snapshot.editing} onClick={() => openModal({id: "removeDuplicates"})}><DeleteIcon /></ToolButton>
-        <ToolButton testId="workbook-text-to-columns" title={t("textToColumns.title")} disabled={!getWorkbookTextToColumnsAvailability(snapshot)} onClick={() => openModal({id: "textToColumns"})}><TextToColumnsIcon /></ToolButton>
-        <ToolButton title={t("toolbar.createTable")} disabled={!getWorkbookCreateTableReadModel(snapshot).enabled} onClick={() => openModal({id: "createTable"})}><TableCreateIcon /></ToolButton>
-        <Separator />
-        <ToolButton title={t("toolbar.insertChart")} disabled={!chart.enabled} onClick={chart.run}><ChartIcon /></ToolButton>
-        <ToolButton title={t("pivotTable.title")} disabled={!canInsertWorkbookPivot(snapshot)} onClick={() => openModal({id: "pivotCreation"})}><PivotTableIcon /></ToolButton>
-        <ToolButton title={t("find.tabFind")} onClick={() => dispatchSurface(surfaceOpens.findButton("find"))}><SearchIcon /></ToolButton>
-        {onDisplayLanguageChange ? <ToolButton title={t("settings.title")} onClick={() => openModal({id: "settings"})}><GearIcon /></ToolButton> : null}
-      </>}
       leading={<>
         <ToolButton title={t("toolbar.undo")} shortcut={getWorkbookShortcutLabel("undo")} disabled={snapshot.history.undoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "undo"}))}><UndoIcon /></ToolButton>
         <ToolButton title={t("toolbar.redo")} shortcut={getWorkbookShortcutLabel("redo")} disabled={snapshot.history.redoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "redo"}))}><RedoIcon /></ToolButton>
@@ -423,10 +421,19 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       anchorRef={commandPopoverAnchor} onClose={closeCommandPopover} testId={`workbook-outline-popover-${axis}-panel`} />)}
     {showFormulaBar ? <WorkbookFormulaBar session={session} controller={controller} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError}
       onFocusChange={setFormulaBarFocused} returnFocusToGrid={focusGrid} /> : null}
-    <WorkbookMessageArea items={messageItems} displayLanguage={displayLanguage} returnFocus={focusGrid} />
     <div className="flex min-h-0 flex-1">
+    {/* The message area floats over the grid's top edge, Sheets-like (owner 2026-10-23): the grid never moves. Only the
+        banner itself takes pointer events. */}
+    <div className="relative flex min-h-0 min-w-0 flex-1" data-testid="workbook-grid-region">
+    <div data-testid="workbook-message-layer" style={{position: "absolute"}}
+      className="pointer-events-none inset-x-0 top-1 z-(--layer-floating) flex justify-center px-4">
+      <div className="pointer-events-auto w-full max-w-[640px] empty:hidden overflow-hidden rounded-popover border border-border shadow-popover">
+        <WorkbookMessageArea items={messageItems} displayLanguage={displayLanguage} returnFocus={focusGrid} onVisibleChange={setVisibleNotice} />
+      </div>
+    </div>
     <div ref={gridHost} className="min-h-0 flex-1 overflow-hidden" data-testid="workbook-grid-host">
       <WorkbookGrid position={position} editorFocus={!showFormulaBar || !formulaBarFocused} session={session} controller={controller} viewport={gridViewport} options={viewModel.options} view={view} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} />
+    </div>
     </div>
     {panel ? <InspectorRailView kind={panel.kind} collapsed={panel.collapsed} onCollapsedChange={collapsed => dispatchSurface({type: "setPanelCollapsed", collapsed})} displayLanguage={displayLanguage}>
       <CommitFieldScopeProvider value={panelScope}>

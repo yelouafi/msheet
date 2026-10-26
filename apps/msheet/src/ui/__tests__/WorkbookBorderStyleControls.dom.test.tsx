@@ -11,8 +11,8 @@ it("changes future border style without rewriting committed edges or history", a
   const view = render(<TriggeredPopover testId="workbook-border-style-controls" label="Border options">{props =>
     <WorkbookBorderStylePopover session={session} displayLanguage={"en"} onError={() => {}} onReturnFocus={() => {}} {...props} />}</TriggeredPopover>);
   fireEvent.click(view.getByRole("button", {name: "Border options"}));
-  fireEvent.change(view.getByRole("combobox", {name: "Border Thickness"}), {target: {value: "double"}});
-  const color = view.getByRole("textbox", {name: "Border Color"});
+  fireEvent.change(view.getByRole("combobox", {name: "Border thickness"}), {target: {value: "double"}});
+  const color = view.getByRole("textbox", {name: "Border color"});
   fireEvent.change(color, {target: {value: "#f00"}}); fireEvent.click(view.getByRole("button", {name: "Apply"}));
   expect(session.snapshot().borderStyle).toEqual({color: "#ff0000", width: 3, lineStyle: "double"});
   expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toBe(before.history);

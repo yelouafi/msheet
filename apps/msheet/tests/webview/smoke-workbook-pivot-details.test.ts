@@ -2,7 +2,7 @@ import {expect, test} from "bun:test";
 import {resolve} from "node:path";
 import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir, ROOT_DIR} from "./harness";
 
-test("Show Details creates retained source rows with undo, redo and saved reload", async () => {
+test("Show details creates retained source rows with undo, redo and saved reload", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   const formula = `document.querySelector('textarea[aria-label="Formula bar"]')?.value`;
@@ -39,7 +39,7 @@ test("Show Details creates retained source rows with undo, redo and saved reload
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
       grid.dispatchEvent(new KeyboardEvent('keydown', {key: 'ContextMenu', bubbles: true, cancelable: true}));})()`);
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-context-pivot.showDetails"]')`, "true");
-    expect(await view.evaluate(`document.querySelector('[data-testid="workbook-context-pivot.showDetails"]').textContent`)).toBe("Show Details");
+    expect(await view.evaluate(`document.querySelector('[data-testid="workbook-context-pivot.showDetails"]').textContent`)).toBe("Show details");
     await view.evaluate(`document.querySelector('[data-testid="workbook-context-pivot.showDetails"]').scrollIntoView({block:'nearest'})`);
     expect(await view.evaluate(`document.querySelector('[data-testid="workbook-context-pivot.showDetails"]').disabled`)).toBe(false);
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-details-menu.png', import.meta.url), await view.screenshot({format: "png"}));

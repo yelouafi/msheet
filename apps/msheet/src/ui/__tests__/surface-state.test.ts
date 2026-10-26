@@ -153,7 +153,7 @@ describe("modal slot", () => {
     expect(applySurfaceAction(table, surfaceOpens.goToButton()).rejected).toBe("modalOpen");
   });
 
-  it("opens data validation in place of Go To, Fill Series or Settings and closes Find", () => {
+  it("opens data validation in place of Go to, Fill Series or Settings and closes Find", () => {
     for (const id of ["goTo", "series", "settings"] as const) {
       const state = run({type: "openCard", card: {kind: "find", args: {mode: "find"}}}, {type: "openModal", modal: {id}});
       expect(state.modal).toEqual({id});
@@ -165,7 +165,7 @@ describe("modal slot", () => {
     expect(applySurfaceAction(run({type: "openModal", modal: {id: "namedRanges"}}), surfaceOpens.dataValidationButton()).rejected).toBe("modalOpen");
   });
 
-  it("closes Find when Go To opens and keeps it next to other modals", () => {
+  it("closes Find when Go to opens and keeps it next to other modals", () => {
     const find = run({type: "openCard", card: {kind: "find", args: {mode: "replace"}}});
     expect(surfaceReducer(find, surfaceOpens.goToShortcut())).toMatchObject({modal: {id: "goTo"}, card: undefined});
     expect(surfaceReducer(find, surfaceOpens.goToButton())).toMatchObject({modal: {id: "goTo"}, card: undefined});
@@ -234,7 +234,7 @@ describe("collapsed modal (picking strip)", () => {
 });
 
 describe("floating card", () => {
-  it("Find shortcuts replace Go To and Fill Series but not other modals", () => {
+  it("Find shortcuts replace Go to and Fill Series but not other modals", () => {
     for (const id of ["goTo", "series"] as const) {
       expect(run({type: "openModal", modal: {id}}, surfaceOpens.findShortcut("find"))).toMatchObject({modal: undefined, card: {kind: "find", args: {mode: "find"}}});
     }
@@ -242,7 +242,7 @@ describe("floating card", () => {
       .toMatchObject({modal: {id: "namedRanges"}, card: {kind: "find", args: {mode: "replace"}}});
   });
 
-  it("Find buttons replace Go To only", () => {
+  it("Find buttons replace Go to only", () => {
     expect(run({type: "openModal", modal: {id: "goTo"}}, surfaceOpens.findButton("replace"))).toMatchObject({modal: undefined, card: {args: {mode: "replace"}}});
     expect(run({type: "openModal", modal: {id: "series"}}, surfaceOpens.findButton("find"))).toMatchObject({modal: {id: "series"}, card: {args: {mode: "find"}}});
   });

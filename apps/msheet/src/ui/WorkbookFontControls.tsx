@@ -4,7 +4,7 @@ import {FontSizeInput} from "./controls/FontSizeInput";
 import {ToolbarAdaptiveGroup} from "./WorkbookToolbar";
 import type {getWorkbookToolbarFormattingReadModel, WorkbookSession} from "./spreadsheet-ui-session";
 
-const CompactGroup = ({children}: {children: ReactNode}) => <ToolbarAdaptiveGroup priority="compact">{children}</ToolbarAdaptiveGroup>;
+const CompactGroup = ({children}: {children: ReactNode}) => <ToolbarAdaptiveGroup priority="compact" continues>{children}</ToolbarAdaptiveGroup>;
 
 /** The toolbar's font family and size: the shared format controls over the selection's formatting read model. */
 export function WorkbookFontControls({model, onCommand}: {
@@ -13,7 +13,7 @@ export function WorkbookFontControls({model, onCommand}: {
 }) {
   const rules = model.fontSizeRules;
   return <>
-    <ToolbarAdaptiveGroup priority="compact">
+    <ToolbarAdaptiveGroup priority="compact" continues>
       <FontFamilyPicker value={model.activeCellFormat?.fontFamily} disabled={!model.enabled}
         onChange={fontFamily => onCommand({kind: "session.formatSelection", format: {fontFamily: fontFamily ?? null}})} />
     </ToolbarAdaptiveGroup>

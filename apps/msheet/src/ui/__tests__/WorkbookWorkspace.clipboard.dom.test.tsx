@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {appMenuItem, contextSubmenu} from "./workbook-toolbar-test-helpers";
+import {appMenuItem, contextSubmenu, runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -206,8 +206,8 @@ describe("current workspace clipboard, painting and filter commands", () => {
       "workbook-table-filter-condition-0-operator",
     ) as HTMLSelectElement;
     const productOperatorLabels = [...productOperator.options].map((option) => option.textContent);
-    expect(productOperatorLabels).toContain("Begins With");
-    expect(productOperatorLabels).not.toContain("Greater Than");
+    expect(productOperatorLabels).toContain("Begins with");
+    expect(productOperatorLabels).not.toContain("Greater than");
 
     await user.keyboard("{Escape}");
     await waitFor(() => {
@@ -222,9 +222,9 @@ describe("current workspace clipboard, painting and filter commands", () => {
       "workbook-table-filter-condition-0-operator",
     ) as HTMLSelectElement;
     const amountOperatorLabels = [...amountOperator.options].map((option) => option.textContent);
-    expect(amountOperatorLabels).toContain("Greater Than");
+    expect(amountOperatorLabels).toContain("Greater than");
     expect(amountOperatorLabels).toContain("Blanks");
-    expect(amountOperatorLabels).not.toContain("Begins With");
+    expect(amountOperatorLabels).not.toContain("Begins with");
 
     await user.selectOptions(amountOperator, "greaterThan");
     const amountValueInput = within(amountDialog).getByTestId("workbook-table-filter-condition-0-value") as HTMLInputElement;
@@ -279,7 +279,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     await user.click(within(filterDialog).getByTestId("workbook-table-filter-mode-values"));
     expect(within(filterDialog).queryByTestId("workbook-table-filter-color-bgColor-1")).toBeNull();
     await user.click(within(filterDialog).getByTestId("workbook-table-filter-mode-color"));
-    const textColors = within(filterDialog).getByRole("group", {name: "Text Color"});
+    const textColors = within(filterDialog).getByRole("group", {name: "Text color"});
     expect(within(textColors).getAllByRole("radio")).toHaveLength(1);
     expect(within(textColors).getByRole("radio", {name: "Automatic"})).toBeTruthy();
     await user.click(within(filterDialog).getByRole("radio", {name: "#34a853"}));
@@ -757,7 +757,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     await user.click(within(container).getByTestId("workbook-table-filter-0"));
     filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
-    await user.click(within(filterDialog).getByRole("button", { name: "Clear Filter" }));
+    await user.click(within(filterDialog).getByRole("button", { name: "Clear filter" }));
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -1230,7 +1230,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     });
 
     const before = session.snapshot().workbook.document(), undoDepth = session.snapshot().history.undoDepth;
-    const formatPainter = within(container).getByTitle("Format Painter");
+    const formatPainter = within(container).getByTitle("Format painter");
     expect(formatPainter.getAttribute("data-testid")).toBe("workbook-format-painter");
     await user.click(formatPainter);
 
@@ -1272,7 +1272,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
       within(finder).getByTestId("command-finder-input"),
       "format painter",
     );
-    const finderCommand = within(finder).getByRole("option", { name: /^Format Painter/ });
+    const finderCommand = within(finder).getByRole("option", { name: /^Format painter/ });
     expect(finderCommand.getAttribute("data-command-id")).toBe("format-painter");
     await user.click(finderCommand);
     expect(session.snapshot().formatPainter).not.toBeNull();
@@ -1382,8 +1382,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     });
   });
 
-  it("creates and clears filters from the toolbar toggle using the current region", async () => {
-    const user = userEvent.setup();
+  it("creates and clears filters from the Data menu using the current region", async () => {
     mockGridLayout();
     const { container } = mount();
 
@@ -1399,9 +1398,10 @@ describe("current workspace clipboard, painting and filter commands", () => {
       setSelection({ row: 2, col: 1 }, { row: 2, col: 1 });
     });
 
-    const createButton = within(container).getByRole("button", {name: "Create filter"});
-    expect(createButton.getAttribute("aria-pressed")).toBe("false");
-    await user.click(createButton);
+    // The filter command has no toolbar slot; the Data menu shows Create or Clear for the current state.
+    expect(appMenuItem(container, "create-filter").dataset.commandId).toBe("create-filter");
+    fireEvent.keyDown(document, {key: "Escape"});
+    runAppMenuCommand(container, "create-filter");
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -1414,10 +1414,8 @@ describe("current workspace clipboard, painting and filter commands", () => {
     });
 
     const filtered = session.snapshot().workbook.document();
-    const clearButton = within(container).getByRole("button", {name: "Clear filter"});
-    expect(clearButton.getAttribute("aria-pressed")).toBe("true");
-    expect(clearButton.className).toContain("bg-accent/15");
-    await user.click(clearButton);
+    expect(container.querySelector('[data-command-id="create-filter"]')).toBeNull();
+    runAppMenuCommand(container, "clear-filter");
 
     await waitFor(() => {
       const sheet = getActiveSheet();

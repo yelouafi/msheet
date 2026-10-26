@@ -23,7 +23,7 @@ it("formats the selected range and updates pressed state across undo", async () 
   fireEvent.click(view.getByRole("button", {name: "Bold (Ctrl+B)"}));
   await waitFor(() => expect(view.getByRole("button", {name: "Bold (Ctrl+B)"}).getAttribute("aria-pressed")).toBe("true"));
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format?.bold).toBe(true);
-  fireEvent.click(view.getByRole("button", {name: "Align Center"}));
+  fireEvent.click(view.getByRole("button", {name: "Align center"}));
   await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format?.align).toBe("center"));
   fireEvent.click(view.getByRole("button", {name: "Text wrapping"}));
   fireEvent.click(view.getByRole("menuitemradio", {name: "Wrap"}));
@@ -74,13 +74,13 @@ it("applies and clears borders on the selected range with undo", async () => {
   borders.focus();
   fireEvent.keyDown(borders, {key: "ArrowDown"});
   expect(document.activeElement).toBe(view.getAllByRole("menuitem")[0]);
-  fireEvent.click(view.getByRole("menuitem", {name: "Outside Borders"}));
+  fireEvent.click(view.getByRole("menuitem", {name: "Outside borders"}));
   await waitFor(() => expect(Object.keys(session.snapshot().workbook.sheet("sheet-1").borderEdges ?? {}).length).toBeGreaterThan(0));
   const edges = session.snapshot().workbook.sheet("sheet-1").borderEdges;
   fireEvent.click(borders);
   fireEvent.keyDown(borders, {key: "ArrowUp"});
-  expect(document.activeElement).toBe(view.getByRole("menuitem", {name: "No Borders"}));
-  fireEvent.click(view.getByRole("menuitem", {name: "No Borders"}));
+  expect(document.activeElement).toBe(view.getByRole("menuitem", {name: "No borders"}));
+  fireEvent.click(view.getByRole("menuitem", {name: "No borders"}));
   await waitFor(() => expect(Object.keys(session.snapshot().workbook.sheet("sheet-1").borderEdges ?? {})).toHaveLength(0));
   await act(async () => {await session.undo();}); expect(session.snapshot().workbook.sheet("sheet-1").borderEdges).toEqual(edges);
   expect(borders.getAttribute("aria-expanded")).toBe("false"); view.unmount(); session.dispose();

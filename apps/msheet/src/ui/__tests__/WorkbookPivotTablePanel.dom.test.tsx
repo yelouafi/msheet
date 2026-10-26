@@ -27,8 +27,8 @@ function openSection(root: HTMLElement) {
 }
 /** Opens a value field's settings popover from its chip. */
 function openValueSettings(view: ReturnType<typeof render>, label: string) {
-  fireEvent.click(view.getByRole("button", {name: `Value Field Settings for ${label}`}));
-  return within(view.getByRole("dialog", {name: `Value Field Settings for ${label}`}));
+  fireEvent.click(view.getByRole("button", {name: `Value field settings for ${label}`}));
+  return within(view.getByRole("dialog", {name: `Value field settings for ${label}`}));
 }
 it("edits, refreshes, deletes and restores a PivotTable through the replacement workspace", async () => {
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});

@@ -25,11 +25,16 @@ React owns visibility, focus and transient drafts.
 ## Shell layout
 
 Top to bottom, fixed: identity header (title, save state) → menu bar → one
-toolbar row → formula bar → message area → grid with the inspector rail on the
-right → sheet tabs → status bar.
+toolbar row → formula bar → grid with the inspector rail on the right → sheet
+tabs → status bar. The message area floats over the grid's top edge, centered
+and at most about 640px wide, like Sheets' notices (owner 2026-10-23): it never
+pushes or resizes the grid, takes pointer events only on its own box and never
+takes focus when it appears. It may cover the top rows or the cell editor while
+shown; every notice can be dismissed.
 
 - Save state ("Saved locally", save failures) lives in the identity header, not
-  on its own row.
+  on its own row. The header offers Retry save only while the save failure
+  banner (which carries Retry) waits behind another notice.
 - Banners share one message area. Priority: save failure > errors > validation
   feedback > file warnings > information. A save failure stays visible until a
   retry succeeds (`/CLAUDE.md`). The area collapses when empty; no feature adds
@@ -45,6 +50,13 @@ right → sheet tabs → status bar.
 - The overflow ("More tools") contains only toolbar groups that collapsed at the
   current width, in the same order. It is never a home for commands that have no
   toolbar slot; those live in menus and the command finder.
+- Groups collapse one at a time from the measured free width (lower-priority
+  groups first, rightmost first), only as far as needed for the rest to fit.
+- Menu and command finder labels end with "…" when the command needs more input
+  before anything happens (Excel's rule): dialogs, file pickers, the Find card,
+  print preview, and panels that create nothing until edited. Popovers and
+  submenus whose items apply on click get none, nor does a command that acts
+  immediately (Insert chart).
 - File, print, protection, named ranges, fill, hyperlink and similar commands
   are menu commands, not toolbar buttons.
 

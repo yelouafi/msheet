@@ -33,14 +33,22 @@ const inside = (coord: CellCoord, range: CellRange) => {
 };
 const validCoord = (value: CellCoord | undefined) => !!value && [value.row, value.col].every(n => Number.isSafeInteger(n) && n >= 0);
 
-export function getWorkbookTextToColumnsAvailability(snapshot: WorkbookSessionSnapshot): boolean {
-  if (snapshot.editing || snapshot.selection.ranges.length !== 1) return false;
+/** Why Text to Columns cannot start from the selection, with the codes its dialog reports; null when it can. */
+export function getWorkbookTextToColumnsDisabledReason(snapshot: WorkbookSessionSnapshot):
+  Extract<WorkbookTextToColumnsError, "editing" | "invalidSelection" | "multipleColumns" | "sourceTooLarge" | "mergedCells" | "emptySource"> | null {
+  if (snapshot.editing) return "editing";
+  if (snapshot.selection.ranges.length !== 1) return "invalidSelection";
   const range = snapshot.selection.ranges[0], bounds = normalizeBounds(range);
-  if (bounds.topLeft.col !== bounds.bottomRight.col || bounds.bottomRight.row - bounds.topLeft.row + 1 > MAX_ROWS) return false;
+  if (bounds.topLeft.col !== bounds.bottomRight.col) return "multipleColumns";
+  if (bounds.bottomRight.row - bounds.topLeft.row + 1 > MAX_ROWS) return "sourceTooLarge";
   const sheet = snapshot.workbook.sheet(snapshot.activeSheetId);
-  if (Object.values(sheet.merges).some(merge => doBoundsIntersect(bounds, normalizeBounds(merge)))) return false;
-  try {return snapshot.workbook.cells(sheet.id, range).some(entry => hasContent(entry.cell));}
-  catch (error) {if (error instanceof CalculationLimitError) return false; throw error;}
+  if (Object.values(sheet.merges).some(merge => doBoundsIntersect(bounds, normalizeBounds(merge)))) return "mergedCells";
+  try {return snapshot.workbook.cells(sheet.id, range).some(entry => hasContent(entry.cell)) ? null : "emptySource";}
+  catch (error) {if (error instanceof CalculationLimitError) return "sourceTooLarge"; throw error;}
+}
+
+export function getWorkbookTextToColumnsAvailability(snapshot: WorkbookSessionSnapshot): boolean {
+  return getWorkbookTextToColumnsDisabledReason(snapshot) === null;
 }
 
 function plan(snapshot: WorkbookSessionSnapshot, source: WorkbookTextToColumnsCommand["source"], input: WorkbookTextToColumnsInput) {

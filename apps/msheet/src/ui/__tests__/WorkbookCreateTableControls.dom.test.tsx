@@ -47,4 +47,4 @@ it("submits once and ignores completion after Escape", async () => {
   await waitFor(() => expect(focus).toHaveBeenCalledTimes(1));
   view.unmount(); real.dispose();
 });
-// The workspace opens Create Table in its one modal slot (WorkbookWorkspace.surfaces.dom.test.tsx).
+// The workspace opens Create table in its one modal slot (WorkbookWorkspace.surfaces.dom.test.tsx).

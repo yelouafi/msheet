@@ -57,22 +57,22 @@ describe("current workspace number formats and settings", () => {
 
     const before = session.snapshot();
     fireEvent.keyDown(grid, { key: "t", ctrlKey: true });
-    expect(within(document.body).getByRole("dialog", { name: "Create Table" })).toBeTruthy();
+    expect(within(document.body).getByRole("dialog", { name: "Create table" })).toBeTruthy();
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await waitFor(() => {
-      expect(within(document.body).queryByRole("dialog", { name: "Create Table" })).toBeNull();
+      expect(within(document.body).queryByRole("dialog", { name: "Create table" })).toBeNull();
       expect(grid).toBe(document.activeElement);
     });
 
     fireEvent.keyDown(grid, { key: "F5" });
-    expect(within(document.body).getByRole("dialog", { name: "Go To" })).toBeTruthy();
+    expect(within(document.body).getByRole("dialog", { name: "Go to" })).toBeTruthy();
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await waitFor(() => {
-      expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
+      expect(within(document.body).queryByRole("dialog", { name: "Go to" })).toBeNull();
       expect(grid).toBe(document.activeElement);
     });
 
-    await user.click(within(document.body).getByRole("button", { name: "Settings" }));
+    runAppMenuCommand(document.body, "settings");
     expect(within(document.body).getByRole("dialog", { name: "Global settings" })).toBeTruthy();
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await waitFor(() => {
@@ -161,7 +161,7 @@ describe("current workspace number formats and settings", () => {
     const user = userEvent.setup();
     const { container } = mount();
 
-    await user.click(within(container).getByRole("button", { name: "Settings" }));
+    runAppMenuCommand(container, "settings"); await act(async () => {});
     const dialog = within(container).getByRole("dialog", { name: "Global settings" });
     const currencyInput = within(dialog).getByLabelText("Default currency") as HTMLInputElement;
     const thousandsInput = within(dialog).getByLabelText("Thousands separator") as HTMLInputElement;
@@ -171,7 +171,7 @@ describe("current workspace number formats and settings", () => {
     expect(thousandsInput.value).toBe("");
     expect(thousandsInput.placeholder).toBe("Auto (currently space)");
 
-    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await user.click(within(container).getByRole("button", { name: "Number format: Automatic" }));
 
     const menuItems = within(container).getAllByRole("menuitemradio");
@@ -273,7 +273,7 @@ describe("current workspace number formats and settings", () => {
     });
 
     clickCell(container, 0, 0);
-    await user.click(within(container).getByRole("button", { name: "Settings" }));
+    runAppMenuCommand(container, "settings"); await act(async () => {});
 
     const dialog = within(container).getByRole("dialog", { name: "Global settings" });
     await user.selectOptions(within(dialog).getByLabelText("Locale"), "fr-FR");
@@ -329,7 +329,7 @@ describe("current workspace number formats and settings", () => {
     });
 
     clickCell(container, 0, 0);
-    await user.click(within(container).getByRole("button", { name: "Settings" }));
+    runAppMenuCommand(container, "settings"); await act(async () => {});
 
     const dialog = within(container).getByRole("dialog", { name: "Global settings" });
     await user.selectOptions(within(dialog).getByLabelText("Locale"), "fr-FR");
@@ -364,12 +364,12 @@ describe("current workspace number formats and settings", () => {
     const { container } = mount();
     const before = session.snapshot().workbook.document(), undoDepth = session.snapshot().history.undoDepth;
 
-    expect(within(container).getByRole("button", { name: "Settings" })).toBeTruthy();
+    expect(within(container).queryByRole("button", { name: "Settings", hidden: true })).toBeNull();
     await user.click(within(container).getByRole("menuitem", {name: "Edit"}));
     expect(within(container).getByRole("menuitem", {name: /Copy/})).toBeTruthy();
     fireEvent.keyDown(document, {key: "Escape"});
 
-    await user.click(within(container).getByRole("button", { name: "Settings" }));
+    runAppMenuCommand(container, "settings"); await act(async () => {});
 
     let dialog = within(container).getByRole("dialog", { name: "Global settings" });
     await user.selectOptions(within(dialog).getByLabelText("Display language"), "fr");
@@ -382,7 +382,7 @@ describe("current workspace number formats and settings", () => {
 
     await waitFor(() => {
       expect(displayLanguage).toBe("fr");
-      expect(within(container).getByRole("button", { name: "Paramètres" })).toBeTruthy();
+      expect(within(container).getByRole("menuitem", { name: "Fichier" })).toBeTruthy();
 
       expect(within(container).getByLabelText("Police")).toBeTruthy();
       expect(within(container).getByRole("button", { name: "Format numérique : Automatique" })).toBeTruthy();
@@ -394,7 +394,7 @@ describe("current workspace number formats and settings", () => {
     await user.click(within(container).getByRole("menuitem", {name: "Édition"}));
     expect(within(container).getByRole("menuitem", {name: /Copier/})).toBeTruthy();
     fireEvent.keyDown(document, {key: "Escape"});
-    expect(runAppMenuCommand(container, "text-style-options").textContent).toBe("Style du texte et des cellules…");
+    expect(runAppMenuCommand(container, "text-style-options").textContent).toBe("Style du texte et des cellules");
     const textStyle = within(container).getByRole("dialog", {name: "Style du texte et des cellules"});
     expect(within(textStyle).getByLabelText("Police (Personnalisé)")).toBeTruthy();
     fireEvent.keyDown(within(textStyle).getByLabelText("Police (Personnalisé)"), {key: "Escape"});
@@ -410,7 +410,7 @@ describe("current workspace number formats and settings", () => {
     expect(mergeMenu.getByRole("menuitem", { name: "Fusionner verticalement" })).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
 
-    await user.click(within(container).getByRole("button", { name: "Paramètres" }));
+    runAppMenuCommand(container, "settings"); await act(async () => {});
     dialog = within(container).getByRole("dialog", { name: "Paramètres globaux" });
     expect(within(dialog).getByLabelText("Langue d'affichage")).toBeTruthy();
     expect(within(dialog).getByLabelText("Langue des fonctions")).toBeTruthy();

@@ -56,7 +56,7 @@ test("replacement ordinary editing infers table formulas and grows rows through 
     await waitForExpression(view, `!!document.querySelector('[data-testid="find-query-input"]')`, "true");
     await fill('[data-testid="find-query-input"]', "~*3");
     await fill('[data-testid="find-replacement-input"]', "*4");
-    await view.evaluate(`Array.from(document.querySelector('[role="dialog"]').querySelectorAll('button')).find(button => button.textContent === 'Replace All').click()`);
+    await view.evaluate(`Array.from(document.querySelector('[role="dialog"]').querySelectorAll('button')).find(button => button.textContent === 'Replace all').click()`);
     await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, "=A7*4");
     await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `!document.querySelector('[role="dialog"]')`, "true");

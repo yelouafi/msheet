@@ -35,7 +35,7 @@ it("routes file shortcuts through the File menu's host commands and ignores edit
   expect(onNewWorkbook).toHaveBeenCalledTimes(2); expect(fileClick).toHaveBeenCalledOnce(); expect(onSaveCopy).toHaveBeenCalledOnce();
   expect(view.queryByTestId("print-preview")).toBeNull();
   await act(async () => {session.cancelEdit();});
-  fireEvent.click(view.getByRole("button", {name: "Find"}));
+  runAppMenuCommand(view.container, "find");
   press("n"); expect(onNewWorkbook).toHaveBeenCalledTimes(2);
   fireEvent.keyDown(view.getByTestId("find-query-input"), {key: "Escape"});
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());

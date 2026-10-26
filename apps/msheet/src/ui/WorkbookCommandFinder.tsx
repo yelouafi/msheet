@@ -1,4 +1,5 @@
 import {AppMenuBarContent, type AppMenuCommand} from "./AppMenuBarContent";
+import {APP_MENU_SURFACE_COMMANDS, appMenuLabel} from "./app-menu-schema";
 import {getUiStrings} from "./ui-messages";
 import {useMemo, useEffect, useRef, useState, useSyncExternalStore} from "react";
 import {getWorkbookCommandCatalogReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
@@ -88,12 +89,18 @@ export function WorkbookCommandFinder({session, controller, open, onClose, hostC
   };
   // Menu and finder shortcut labels come from the shortcut tables (one chord per command).
   const commands = catalog ? [...getWorkbookCommandFinderItems(catalog.items, displayLanguage), ...hostCommands.map(({run: _run, ...item}) => item)]
-    .map(item => {const shortcut = getWorkbookShortcutLabel(item.id, platform); return shortcut ? {...item, shortcut} : item;}) : [];
+    .map(item => {
+      // The finder ends a label with "…" exactly as the menu bar does (`opensSurface`).
+      const shortcut = getWorkbookShortcutLabel(item.id, platform), label = appMenuLabel(item.label, APP_MENU_SURFACE_COMMANDS.has(item.id));
+      return shortcut ? {...item, label, shortcut} : {...item, label};
+    }) : [];
   const menuCommands: AppMenuCommand[] = commands.map(command => {
     const semantic = catalog?.items.find(item => item.id === command.id);
     const host = hostCommands.find(item => item.id === command.id);
     const radioGroup = command.id.startsWith("format-number-") ? "number-format"
-      : command.id.startsWith("format-font-size-") ? "font-size" : host?.radioGroup;
+      : command.id.startsWith("format-font-size-") ? "font-size" : command.id.startsWith("wrap-") ? "wrap"
+      : ["align-left", "align-center", "align-right"].includes(command.id) ? "horizontal-align"
+      : ["align-top", "align-middle", "align-bottom"].includes(command.id) ? "vertical-align" : host?.radioGroup;
     return {...command, checked: semantic?.active ?? host?.checked, radioGroup,
       run: () => {returnFocusToSheet(); void execute(command.id);}};
   });

@@ -1,4 +1,4 @@
-import {CloseIcon, MoveDownIcon, MoveUpIcon} from "./icons";
+import {MoveDownIcon, MoveUpIcon} from "./icons";
 import { useCallback, useId, useMemo, useRef, useState } from "react";
 import type {
   NamedRangeErrorCode,
@@ -7,7 +7,7 @@ import type {
 import { ReferenceField } from "./controls/ReferenceField";
 import { useReferencePickField, type ReferencePicker } from "./controls/use-reference-pick-field";
 import { ModalDialog, type ModalDialogHandle } from "./kit/ModalDialog";
-import { Button, IconButton } from "./kit/Button";
+import { Button } from "./kit/Button";
 import { Field } from "./kit/Field";
 import { Select, TextInput } from "./kit/inputs";
 import { useSessionSubmit } from "./kit/use-session-submit";
@@ -268,7 +268,6 @@ export function NamedRangeManagerView({onClose, returnFocusToGrid, t, picker, mo
       label={t("namedRanges.dialogLabel")}
       title={rangePicking ? t("namedRanges.pickReference") : t("namedRanges.title")}
       description={rangePicking ? t("namedRanges.pickingHint") : t("namedRanges.description")}
-      headerAction={<IconButton label={t("namedRanges.close")} onClick={close}><CloseIcon /></IconButton>}
       collapsed={rangePicking}
       busy={busy}
       initialFocusRef={nameInputRef}
@@ -464,7 +463,7 @@ export function NamedRangeManagerView({onClose, returnFocusToGrid, t, picker, mo
                   >{t("namedRanges.goTo")}</Button>
                 </>
               ) : null}
-              <Button onClick={close}>{t("namedRanges.cancel")}</Button>
+              <Button data-testid="named-range-close" onClick={close}>{t("namedRanges.cancel")}</Button>
               <Button
                 type="submit"
                 variant="primary"

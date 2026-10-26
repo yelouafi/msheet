@@ -206,12 +206,12 @@ export {getWorkbookNamedRangeManagerReadModel} from "@msheet/session/runtime";
 
 export {getWorkbookRemoveDuplicatesReadModel, type WorkbookRemoveDuplicatesCommand, type WorkbookRemoveDuplicatesInput} from "@msheet/session/runtime";
 
-export {getWorkbookObjectDuplicationReadModel} from "@msheet/session/runtime";
+export {getWorkbookObjectDuplicationReadModel, getWorkbookObjectDuplicationDisabledReason} from "@msheet/session/runtime";
 
 export {getWorkbookDelimitedTextExportReadModel, WORKBOOK_DELIMITED_TEXT_MAX_LENGTH, WORKBOOK_DELIMITED_TEXT_MAX_FIELDS} from "@msheet/session/runtime";
 export {getWorkbookDelimitedTextImportPreview, type WorkbookRowImportOptions} from "@msheet/session/runtime";
 
-export {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsReadModel, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsCommand, type WorkbookTextToColumnsError} from "@msheet/session/runtime";
+export {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsDisabledReason, getWorkbookTextToColumnsReadModel, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsCommand, type WorkbookTextToColumnsError} from "@msheet/session/runtime";
 
 export {getWorkbookCommandCatalogReadModel, type WorkbookCommandCatalogItem} from "@msheet/session/runtime";
 

@@ -101,6 +101,12 @@ import {
   IconTextSize,
   IconTextWrap,
   IconTextWrapDisabled,
+  IconSpacingHorizontal,
+  IconTableMinus,
+  IconExternalLink,
+  IconUnlink,
+  IconLock,
+  IconListTree,
   IconTrash,
   IconTypography,
   IconX,
@@ -194,9 +200,9 @@ export const PasteColumnWidthsIcon = /* @__PURE__ */ toolbarIcon(IconColumns);
 
 export const TextToColumnsIcon = PasteColumnWidthsIcon;
 
-export const TrimWhitespaceIcon = /* @__PURE__ */ toolbarIcon(IconEraser);
+export const TrimWhitespaceIcon = /* @__PURE__ */ toolbarIcon(IconSpacingHorizontal);
 
-export const ClearContentIcon = TrimWhitespaceIcon;
+export const ClearContentIcon = /* @__PURE__ */ toolbarIcon(IconEraser);
 
 export const HideIcon = /* @__PURE__ */ toolbarIcon(IconEyeOff);
 
@@ -437,6 +443,7 @@ export const SeparatorHorizontalIcon = /* @__PURE__ */ toolbarIcon(IconSeparator
 export const SparklesIcon = /* @__PURE__ */ toolbarIcon(IconSparkles);
 export const TableColumnIcon = /* @__PURE__ */ toolbarIcon(IconTableColumn);
 export const TablePlusIcon = /* @__PURE__ */ toolbarIcon(IconTablePlus);
+export const TableMinusIcon = /* @__PURE__ */ toolbarIcon(IconTableMinus);
 export const TableRowIcon = /* @__PURE__ */ toolbarIcon(IconTableRow);
 export const TagIcon = /* @__PURE__ */ toolbarIcon(IconTag);
 export const TargetArrowIcon = /* @__PURE__ */ toolbarIcon(IconTargetArrow);
@@ -448,6 +455,10 @@ export const ZoomResetIcon = /* @__PURE__ */ toolbarIcon(IconZoomReset);
 export const PaletteIcon = /* @__PURE__ */ toolbarIcon(IconPalette);
 export const RemoveDuplicatesIcon = /* @__PURE__ */ toolbarIcon(IconCopyOff);
 export const LinkIcon = /* @__PURE__ */ toolbarIcon(IconLink);
+export const ExternalLinkIcon = /* @__PURE__ */ toolbarIcon(IconExternalLink);
+export const UnlinkIcon = /* @__PURE__ */ toolbarIcon(IconUnlink);
+export const LockIcon = /* @__PURE__ */ toolbarIcon(IconLock);
+export const OutlineIcon = /* @__PURE__ */ toolbarIcon(IconListTree);
 export const SortIcon = /* @__PURE__ */ toolbarIcon(IconArrowsSort, COMPACT_ICON_SIZE);
 export const SumIcon = /* @__PURE__ */ toolbarIcon(IconSum);
 export const SheetListIcon = /* @__PURE__ */ toolbarIcon(IconMenu2);

@@ -47,6 +47,7 @@ export function WorkbookMoveCopySheetDialog({session, sheetId, displayLanguage, 
     </Field>
     <Checkbox className="my-3" label={t("sheet.createCopy")} checked={effectiveCopy} disabled={busy || !model?.canMove}
       onChange={event => {setCopy(event.target.checked); setError(undefined);}} />
+    {model && !model.canMove ? <p className="mb-3 text-caption text-fg-muted" data-testid="sheet-move-copy-only-copy">{t("sheet.moveCopyOnlyCopy")}</p> : null}
     {error || !model ? <InlineError className="my-2">{error ?? t("sheet.moveCopyFailed")}</InlineError> : null}
   </ModalDialog>;
 }

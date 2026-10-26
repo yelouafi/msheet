@@ -50,11 +50,11 @@ type GalleryDialog = "form" | "confirmation" | "picking";
 
 function DialogDemo({kind, onClose}: {kind: GalleryDialog; onClose: () => void}) {
   const dialog = useRef<ModalDialogHandle>(null), [name, setName] = useState("Sales");
-  if (kind === "confirmation") return <ModalDialog ref={dialog} title="Delete worksheet?" dismissOnBackdrop onClose={onClose}
+  if (kind === "confirmation") return <ModalDialog ref={dialog} title="Delete sheet?" dismissOnBackdrop onClose={onClose}
     footer={<><Button onClick={() => dialog.current?.close()}>Cancel</Button><Button variant="danger" onClick={() => dialog.current?.close()}>Delete sheet</Button></>}>
     <p className="my-3">Delete "Budget"? This can be undone.</p>
   </ModalDialog>;
-  return <ModalDialog ref={dialog} title={kind === "picking" ? "Create Table (picking)" : "Create Table"} description="Applies to A1:F340"
+  return <ModalDialog ref={dialog} title={kind === "picking" ? "Create table (picking)" : "Create table"} description="Applies to A1:F340"
     collapsed={kind === "picking"} onClose={onClose} onSubmit={() => dialog.current?.close()}
     footer={<><Button onClick={() => dialog.current?.close()}>Cancel</Button><Button type="submit" variant="primary">OK</Button></>}>
     <Field className="mt-4" label="Name" hint="Hint line"><TextInput value={name} onChange={event => setName(event.target.value)} /></Field>

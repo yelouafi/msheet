@@ -6,7 +6,7 @@ import {openWorkbookBrowser} from "./workbook-browser";
 import {runMenuCommand} from "./workbook-test-controls";
 
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
-const goTo = 'form[aria-label="Go To"]', special = 'form[aria-label="Go To Special"]';
+const goTo = 'form[aria-label="Go to"]', special = 'form[aria-label="Go to special"]';
 const nameBox = '[data-testid="active-cell-label"]';
 const sheetId = "sheet-1";
 const writes = (entries: readonly (readonly [number, number, string])[]): WorkbookCommand => ({kind: "cells.write", sheetId,
@@ -16,13 +16,13 @@ async function fixture(view: Bun.WebView, origin: string, commands: readonly Wor
   const runtime = createWorkbookRuntime({...options, rows: 40, cols: 12}, error => {throw error;});
   let bytes: Uint8Array;
   try {
-    await runtime.execute({kind: "workbook.setSettings", settings: {workbookName: "Go To fixture"}});
+    await runtime.execute({kind: "workbook.setSettings", settings: {workbookName: "Go to fixture"}});
     for (const command of commands) expect((await runtime.execute(command)).status).not.toBe("rejected");
     bytes = (await new RuntimeMsheetFormatAdapter(options).export(runtime.snapshot().document())).bytes;
   } finally {runtime.dispose();}
   await view.evaluate(`(() => {const data = new DataTransfer(); data.items.add(new File([new Uint8Array(${JSON.stringify([...bytes])})], 'GoTo.msheet'));
     const input = document.querySelector('[data-testid="workbook-open-file"]'); input.files = data.files; input.dispatchEvent(new Event('change', {bubbles: true}));})()`);
-  await ui.wait(`document.querySelector('[data-testid="workbook-name"]')?.textContent`, "Go To fixture");
+  await ui.wait(`document.querySelector('[data-testid="workbook-name"]')?.textContent`, "Go to fixture");
   await ui.saved(); return ui;
 }
 async function clickText(view: Bun.WebView, text: string, root = "document") {
@@ -137,12 +137,12 @@ export async function exerciseGoToVisible(view: Bun.WebView, origin: string) {
 }
 
 export const goToScenarios = [
-  ["navigates references and named ranges from Go To", exerciseGoToReferences],
-  ["shows Go To errors without moving the current selection", exerciseGoToErrors],
-  ["keeps unsupported Go To Special entries disabled", exerciseGoToAvailability],
-  ["selects current region and last cell from Go To Special", exerciseGoToRegion],
-  ["selects blanks, constants, and formulas from Go To Special", exerciseGoToPredicates],
-  ["selects coalesced data-validation ranges from Go To Special", exerciseGoToValidation],
-  ["filters Go To Special constants and formulas by value type", exerciseGoToValueTypes],
-  ["selects visible cells only from Go To Special", exerciseGoToVisible],
+  ["navigates references and named ranges from Go to", exerciseGoToReferences],
+  ["shows Go to errors without moving the current selection", exerciseGoToErrors],
+  ["keeps unsupported Go to special entries disabled", exerciseGoToAvailability],
+  ["selects current region and last cell from Go to special", exerciseGoToRegion],
+  ["selects blanks, constants, and formulas from Go to special", exerciseGoToPredicates],
+  ["selects coalesced data-validation ranges from Go to special", exerciseGoToValidation],
+  ["filters Go to special constants and formulas by value type", exerciseGoToValueTypes],
+  ["selects visible cells only from Go to special", exerciseGoToVisible],
 ] as const;

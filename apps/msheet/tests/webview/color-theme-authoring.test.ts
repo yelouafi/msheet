@@ -154,7 +154,7 @@ for (const width of [1280, 900]) test(`theme authoring and native/XLSX continuat
         // Border options open from Format > Border options.
         await runMenuCommand(view, "border-style-options");
       }
-      const label = role === "font" ? "Text color" : role === "fill" ? "Background color" : "Border Color";
+      const label = role === "font" ? "Text color" : role === "fill" ? "Background color" : "Border color";
       const trigger = `button[aria-label="${label}"]`;
       await ensureVisible(trigger); await view.click(trigger); await ui.wait(`!!document.querySelector('[role="menu"] [data-color-key]')`);
       await screenshot(`${role}-picker-${rawTint ? "tint" : "plain"}-${rgb ? "rgb" : "theme"}`);
@@ -174,7 +174,7 @@ for (const width of [1280, 900]) test(`theme authoring and native/XLSX continuat
         await view.press("Escape");
         await ensureVisible('button[aria-label="Borders"][aria-haspopup="menu"]'); await view.click('button[aria-label="Borders"][aria-haspopup="menu"]');
         // The ordinary preset is the mutation, not merely choosing a preference.
-        await clickText('[role="menuitem"]', "Outside Borders");
+        await clickText('[role="menuitem"]', "Outside borders");
       }
       await ui.saved();
     };
@@ -306,7 +306,7 @@ for (const width of [1280, 900]) test(`theme authoring and native/XLSX continuat
     expect(await ui.document()).toEqual(final);
     expect(await view.evaluate(readActiveLibraryBytes)).toEqual(beforeLanguageBytes);
     // Actual protected UI, with no edits to a user's workbook/profile.
-    await command("protect-sheet", "Protect Sheet"); await view.click('[data-testid="protection-apply"]'); await ui.wait(`!document.querySelector('[role="dialog"]')`); await ui.saved();
+    await command("protect-sheet", "Protect sheet"); await view.click('[data-testid="protection-apply"]'); await ui.wait(`!document.querySelector('[role="dialog"]')`); await ui.saved();
     await ensureVisible('button[aria-label="Text color"]');
     expect(await view.evaluate(`document.querySelector('button[aria-label="Text color"]').matches(':disabled')`)).toBe(true);
     await screenshot("protected-disabled");

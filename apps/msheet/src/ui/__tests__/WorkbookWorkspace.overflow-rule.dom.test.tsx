@@ -45,7 +45,7 @@ const dialogNames = () => within(document.body).queryAllByRole("dialog").map(dia
 /** Lets a menu or finder command settle before the next user action (they run one at a time). */
 const settle = () => act(async () => {});
 
-it("runs File New, Open, Save a Copy, Download XLSX and Print, and finder Insert chart, with the overflow closed", async () => {
+it("runs File New, Open, Save a copy, Download XLSX and Print, and finder Insert chart, with the overflow closed", async () => {
   const host = await mount();
   try {
     const {container} = host.view;
@@ -89,10 +89,10 @@ const shortcuts: Shortcut[] = [
   ["Alt+=", {key: "=", altKey: true, code: "Equal"}, host => expect(host.session.snapshot().editing?.input).toBe("=SUM(B2:B3)")],
   ["Ctrl+F", {key: "f", ctrlKey: true}, () => expect(dialogNames()).toEqual(["Find"])],
   ["Ctrl+H", {key: "h", ctrlKey: true}, () => expect(dialogNames()).toEqual(["Replace"])],
-  ["Ctrl+G", {key: "g", ctrlKey: true}, () => expect(dialogNames()).toEqual(["Go To"])],
-  ["F5", {key: "F5"}, () => expect(dialogNames()).toEqual(["Go To"])],
+  ["Ctrl+G", {key: "g", ctrlKey: true}, () => expect(dialogNames()).toEqual(["Go to"])],
+  ["F5", {key: "F5"}, () => expect(dialogNames()).toEqual(["Go to"])],
   ["Ctrl+K", {key: "k", ctrlKey: true}, () => expect(dialogNames()).toEqual(["Insert link"])],
-  ["Ctrl+T", {key: "t", ctrlKey: true}, () => expect(dialogNames()).toEqual(["Create Table"])],
+  ["Ctrl+T", {key: "t", ctrlKey: true}, () => expect(dialogNames()).toEqual(["Create table"])],
 ];
 it.each(shortcuts)("keeps the %s shortcut with the overflow closed", async (_name, key, check) => {
   const host = await mount(session => {if (key.code === "Equal") session.goTo("B4");});
@@ -126,18 +126,18 @@ const inventory: InventoryEntry[] = [
   ["Workbooks", "File", "file-workbooks"],
   ["New workbook", "File", "file-new-workbook"],
   ["Open workbook", "File", "file-open-workbook"],
-  ["Save a Copy", "File", "file-save-copy"],
+  ["Save a copy", "File", "file-save-copy"],
   ["Download XLSX", "File > Download", "file-download-xlsx"],
   ["CSV/TSV menu: Import", "File", "file-import-delimited"],
   ["CSV/TSV menu: Export CSV", "File > Download", "file-export-csv"],
   ["CSV/TSV menu: Export TSV", "File > Download", "file-export-tsv"],
   ["Print settings", "File", "print"],
-  ["Protect Sheet", "Format > Protection", "protect-sheet"],
-  ["Unprotect Sheet", "Format > Protection", "unprotect-sheet", protect],
+  ["Protect sheet", "Format > Protection", "protect-sheet"],
+  ["Unprotect sheet", "Format > Protection", "unprotect-sheet", protect],
   ["Cell locking", "Format > Protection", "cell-locking"],
   ["View options: Normal", "View > View mode", "view-normal"],
-  ["View options: Page Layout", "View > View mode", "view-page-layout"],
-  ["View options: Page Break Preview", "View > View mode", "view-page-break-preview"],
+  ["View options: Page layout", "View > View mode", "view-page-layout"],
+  ["View options: Page break preview", "View > View mode", "view-page-break-preview"],
   ["View options: Formula bar", "View > Show", "view-formula-bar"],
   ["View options: Show formulas", "View > Show", "view-formulas"],
   ["View options: Headings", "View > Show", "view-headings"],
@@ -146,13 +146,13 @@ const inventory: InventoryEntry[] = [
   ["View options: Zoom in", "View > Zoom", "zoom-in"],
   ["View options: Zoom out", "View > Zoom", "zoom-out"],
   ["Replace", "Edit > Find and select", "replace"],
-  ["Go To", "Edit > Find and select", "go-to"],
-  ["Named Range Manager", "Data", "named-range-manager"],
+  ["Go to", "Edit > Find and select", "go-to"],
+  ["Named range manager", "Data", "named-range-manager"],
   ["Insert link", "Insert", "insert-hyperlink"],
   ["Open link", "Insert", "activate-hyperlink", session => session.execute({kind: "cells.annotate", sheetId,
     writes: [{row: 0, col: 0, hyperlink: {kind: "external", target: "https://example.com"}}]}).then(() => session.goTo("A1"))],
   ["Data validation", "Data", "data-validation"],
-  ["PivotTable fields", "Data", "pivot-field-list", async session => {
+  ["PivotTable fields", "Insert", "pivot-field-list", async session => {
     await session.execute({kind: "pivot.create", name: "Report", sheetId, anchor: {row: 5, col: 5},
       source: {kind: "range", sheetId, range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}, fieldIds: ["name", "value"], refreshPolicy: "manual"},
       definition: {rowFieldIds: ["name"], columnFieldIds: [], filters: [], measures: [{id: "value", sourceFieldId: "value", caption: "Value", summarizeBy: "sum"}]}});
@@ -237,10 +237,10 @@ it("opens Border options from the Format menu below the toolbar and returns focu
     const before = host.session.snapshot();
     runAppMenuCommand(host.view.container, "border-style-options");
     const dialog = within(document.body).getByRole("dialog", {name: "Border options"});
-    fireEvent.change(within(dialog).getByRole("combobox", {name: "Border Thickness"}), {target: {value: "double"}});
+    fireEvent.change(within(dialog).getByRole("combobox", {name: "Border thickness"}), {target: {value: "double"}});
     expect(host.session.snapshot().borderStyle).toMatchObject({width: 3, lineStyle: "double"});
     expect(host.session.snapshot().workbook).toBe(before.workbook);
-    fireEvent.keyDown(within(dialog).getByRole("combobox", {name: "Border Thickness"}), {key: "Escape"});
+    fireEvent.keyDown(within(dialog).getByRole("combobox", {name: "Border thickness"}), {key: "Escape"});
     expect(within(document.body).queryByRole("dialog", {name: "Border options"})).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(within(host.view.container).getByTestId("workbook-grid")));
   } finally {await host.dispose();}

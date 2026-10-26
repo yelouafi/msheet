@@ -21,10 +21,12 @@ export const MessageAreaSlotContext = createContext<MessageAreaSlot | null>(null
  * The one message area under the formula bar: shows the highest-priority notice (or the one the user cycled to with
  * "+N more") and collapses when empty. Information notices time out, paused while the area is hovered or focused.
  */
-export function WorkbookMessageArea({items, displayLanguage, returnFocus}: {
+export function WorkbookMessageArea({items, displayLanguage, returnFocus, onVisibleChange}: {
   items: readonly MessageAreaItem[]; displayLanguage?: DisplayLanguageSetting;
   /** Called after a banner is dismissed (the dismiss button unmounts with it): the workspace returns focus to the grid. */
   returnFocus?: () => void;
+  /** Called with the id of the notice shown (null when the area collapses) whenever it changes. */
+  onVisibleChange?: (id: string | null) => void;
 }) {
   const {t} = getUiStrings(displayLanguage);
   // When each notice was first shown: orders a tier by recency and starts an information notice's timeout.
@@ -41,6 +43,8 @@ export function WorkbookMessageArea({items, displayLanguage, returnFocus}: {
     return {...item, postedAt};
   });
   const {visible, queued, nextExpiry} = selectMessageAreaEntry(entries, now, currentId);
+  const visibleId = visible?.id ?? null;
+  useEffect(() => {onVisibleChange?.(visibleId);}, [visibleId, onVisibleChange]);
   useEffect(() => {
     if (nextExpiry === null || pausedAt.current !== null) return;
     const timer = setTimeout(refresh, Math.max(0, nextExpiry - Date.now()));

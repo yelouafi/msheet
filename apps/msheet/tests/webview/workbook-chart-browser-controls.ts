@@ -1,6 +1,6 @@
 import {expect} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
-import {runMenuCommand} from "./workbook-test-controls";
+import {clickButtonOrMenuCommand, runMenuCommand} from "./workbook-test-controls";
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 
 export function createChartBrowserControls(view: Bun.WebView, ui: Browser) {
@@ -9,6 +9,7 @@ export function createChartBrowserControls(view: Bun.WebView, ui: Browser) {
     return `${letters}${row + 1}`;
   };
   const clickButtonByLabel = async (_view: Bun.WebView, label: string) => {
+    if (await clickButtonOrMenuCommand(view, label)) return;
     await view.evaluate(`(() => {const button = Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === ${JSON.stringify(label)} || button.textContent.trim() === ${JSON.stringify(label)});
       if (!button || button.disabled) throw Error('Missing enabled button ' + ${JSON.stringify(label)}); button.click();})()`);
   };
