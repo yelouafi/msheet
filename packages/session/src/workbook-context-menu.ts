@@ -14,6 +14,7 @@ import {expandBoundsToMergedRegions, resolveMergeAnchor} from "@msheet/core/merg
 import {ownData} from "@msheet/core/owned-data";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 import {getWorkbookStructuralReadModel} from "./workbook-splice-selection";
+import {getWholeAxisSelection} from "./workbook-selection-axes";
 import {getWorkbookToolbarClearReadModel} from "./workbook-toolbar-clear";
 import {getWorkbookToolbarFillReadModel} from "./workbook-toolbar-fill";
 import {getWorkbookToolbarFilterReadModel} from "./workbook-toolbar-filter";
@@ -41,9 +42,7 @@ export function resolveWorkbookContextMenuSelection(snapshot: WorkbookSessionSna
   if (!["cell", "row", "column", "all", "selection"].includes(target.kind)) throw new RangeError("Unknown context menu target.");
   const sameSheet = sheetId === snapshot.activeSheetId;
   const selectionKind = (): WorkbookContextMenuKind => {
-    const bounds = snapshot.selection.ranges.map(normalizeBounds);
-    const rows = bounds.every(range => range.topLeft.col === 0 && range.bottomRight.col === sheet.columns - 1);
-    const columns = bounds.every(range => range.topLeft.row === 0 && range.bottomRight.row === sheet.rows - 1);
+    const {rows, columns} = getWholeAxisSelection(snapshot.selection.ranges, sheet);
     return rows && columns ? "all" : rows ? "row" : columns ? "column" : "cell";
   };
   if (target.kind === "selection") {

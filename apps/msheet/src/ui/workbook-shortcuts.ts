@@ -23,6 +23,9 @@ export const WORKSPACE_SHORTCUTS: readonly WorkspaceShortcutBinding[] = [
   {commandId: "go-to", context: "workspace", listener: "workspace", chords: [{key: "g", primary: true}, {key: "F5"}]},
   {commandId: "insert-hyperlink", context: "workspace", listener: "workspace", chords: [{key: "k", primary: true}]},
   {commandId: "create-table", context: "workspace", listener: "workspace", chords: [{key: "t", primary: true}]},
+  // Excel's Ctrl++ (Shift+= on US layouts reports "+") and Ctrl+-.
+  {commandId: "insert-cells", context: "workspace", listener: "workspace", chords: [{key: "=", primary: true, shift: true}, {key: "+", primary: true, shift: true}]},
+  {commandId: "delete-cells", context: "workspace", listener: "workspace", chords: [{key: "-", primary: true}]},
 ];
 
 /** Every shortcut the app shows: interaction's grid keys and the app's host commands. */

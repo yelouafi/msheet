@@ -571,7 +571,7 @@ describe("current workspace command entry points", () => {
     });
 
     const cellsMenu = openAppSubmenu(container, "Insert", "Cells");
-    const insertCells = within(cellsMenu).getByRole("menuitem", { name: "Insert cells…" });
+    const insertCells = within(cellsMenu).getByRole("menuitem", { name: /^Insert cells…/ });
     expect(insertCells.getAttribute("data-command-id")).toBe("insert-cells");
     await user.click(insertCells);
 
@@ -735,7 +735,7 @@ describe("current workspace command entry points", () => {
     const before = session.snapshot();
 
     const cellsMenu = openAppSubmenu(container, "Insert", "Cells");
-    const insertCells = within(cellsMenu).getByRole("menuitem", { name: "Insert cells…" });
+    const insertCells = within(cellsMenu).getByRole("menuitem", { name: /^Insert cells…/ });
     expect((insertCells as HTMLButtonElement).disabled).toBe(false);
 
     await user.click(insertCells);
@@ -747,7 +747,7 @@ describe("current workspace command entry points", () => {
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     const deleteMenu = openAppSubmenu(container, "Edit", "Delete");
-    const deleteCells = within(deleteMenu).getByRole("menuitem", { name: "Delete cells…" });
+    const deleteCells = within(deleteMenu).getByRole("menuitem", { name: /^Delete cells…/ });
     expect((deleteCells as HTMLButtonElement).disabled).toBe(false);
 
     fireEvent.keyDown(document, { key: "/", altKey: true });
@@ -796,11 +796,11 @@ describe("current workspace command entry points", () => {
 
     const cellsMenu = openAppSubmenu(container, "Insert", "Cells");
     expect((within(cellsMenu).getByRole("menuitem", {
-      name: "Insert cells…",
+      name: /^Insert cells…/,
     }) as HTMLButtonElement).disabled).toBe(true);
     const deleteMenu = openAppSubmenu(container, "Edit", "Delete");
     expect((within(deleteMenu).getByRole("menuitem", {
-      name: "Delete cells…",
+      name: /^Delete cells…/,
     }) as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.keyDown(document, { key: "Escape" });

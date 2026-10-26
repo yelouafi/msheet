@@ -25,7 +25,9 @@ export function getWorkbookToolbarFillReadModel(snapshot: WorkbookSessionSnapsho
       ? bounds.bottomRight.row > bounds.topLeft.row : bounds.bottomRight.col > bounds.topLeft.col),
     command: {kind: "session.fillSelection" as const, options: {kind: "copy" as const, direction}},
   }));
-  const defaultDirection = bounds.bottomRight.row > bounds.topLeft.row ? "down" as const : "right" as const;
+  // Excel's Series dialog fills by rows unless the selection is taller than wide (probe, Excel 16.114 Mac, 2026-10-22:
+  // 3x5 and 3x3 by rows, 6x1 by columns). The step stays 1: Excel infers it only under Trend, which this dialog lacks.
+  const defaultDirection = bounds.bottomRight.row - bounds.topLeft.row > bounds.bottomRight.col - bounds.topLeft.col ? "down" as const : "right" as const;
   const enabled = directions.some(direction => direction.enabled);
   const source = enabled ? snapshot.workbook.cell(snapshot.activeSheetId, bounds.topLeft) : undefined;
   const defaultSeriesType = source?.source?.kind === "temporal" && source.source.temporalKind !== "time" ? "date" as const

@@ -242,7 +242,17 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const openPrint = () => dispatchSurface({type: "openFullscreen", fullscreen: {kind: "print"}});
   const runIfEnabled = (command: {enabled: boolean; run(): void}) => () => {if (command.enabled) command.run(); return command.enabled;};
   const openIfEnabled = (enabled: () => boolean, open: () => void) => () => {const run = enabled(); if (run) open(); return run;};
+  // Insert/Delete cells: the session answers whether to run its whole-row/column option at once or ask in the dialog.
+  const runCellShift = (mode: "insert" | "delete") => {
+    const model = getWorkbookCellShiftDialogReadModel(session.snapshot(), mode);
+    if (!model.enabled) return false;
+    if (model.answer.kind === "direct") {const command = model.answer.option.command; run(() => session.execute(command));}
+    else openModal({id: "cellShift", args: {mode}});
+    return true;
+  };
   shortcutRuns.current = {
+    "insert-cells": () => runCellShift("insert"),
+    "delete-cells": () => runCellShift("delete"),
     "command-finder": () => {finderButton.current?.click(); return true;},
     "formula-suggestion-sum": () => workspaceSession.current.startFormulaSuggestion("sum"),
     ...onNewWorkbook ? {"file-new-workbook": runIfEnabled(newWorkbook)} : {},
@@ -307,7 +317,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("go-to", "edit", "goTo.title", editable, () => dispatchSurface(surfaceOpens.goToButton()));
     add("fill-series", "edit", "fill.series", model.series.enabled, () => openModal({id: "series"}));
     for (const mode of ["insert", "delete"] as const) add(`${mode}-cells`, mode === "insert" ? "insert" : "edit",
-      mode === "insert" ? "cellShift.insertCells" : "cellShift.deleteCells", getWorkbookCellShiftDialogReadModel(snapshot, mode).enabled, () => openModal({id: "cellShift", args: {mode}}));
+      mode === "insert" ? "cellShift.insertCells" : "cellShift.deleteCells", getWorkbookCellShiftDialogReadModel(snapshot, mode).enabled, () => {runCellShift(mode);});
     const pasteSpecial = getWorkbookPasteSpecialReadModel(snapshot);
     add("paste-special", "edit", "pasteSpecial.title", pasteSpecial.enabled, () => openModal({id: "pasteSpecial"}),
       reasonKey("paste-special", pasteSpecial.disabledReason));

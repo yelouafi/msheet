@@ -1005,8 +1005,10 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         let next = target.selection;
         if (executing.structuralSelection) {
           const sheet = commit.after.sheet(target.activeSheetId);
-          const bounds = expandBoundsToMergedRegions(sheet, normalizeBounds(next.ranges[0]));
-          next = {activeCell: resolveMergeAnchor(sheet, next.activeCell), ranges: [{start: bounds.topLeft, end: bounds.bottomRight}]};
+          next = {activeCell: resolveMergeAnchor(sheet, next.activeCell), ranges: next.ranges.map(range => {
+            const bounds = expandBoundsToMergedRegions(sheet, normalizeBounds(range));
+            return {start: bounds.topLeft, end: bounds.bottomRight};
+          })};
         }
         selection = selectWorkbookSessionRange(commit.after.sheets, target.activeSheetId, next);
         if (executing.structuralSelection?.command.kind === "session.spliceSelection") {

@@ -5,6 +5,7 @@ import type {SelectionState, CellRange} from "@msheet/core/types";
 import type {WorkbookPasteSpecialOptions, WorkbookSnapshot} from "@msheet/workbook-runtime";
 import type {WorkbookClipboardSource, WorkbookClipboardReadModel} from "./workbook-clipboard";
 import {WORKBOOK_TEXT_PASTE_MAX_FIELDS} from "./workbook-text-paste";
+import {getWholeAxisSelection} from "./workbook-selection-axes";
 
 /** Selection tiling and completion are session semantics. Cut captures are used
  * as copy-time data; Paste Special never gains source-deletion authority. */
@@ -35,8 +36,7 @@ function resolvePasteTarget(workbook: WorkbookSnapshot, model: WorkbookClipboard
   if (options.mode !== "column-width" && selection.ranges.length === 1) {
     const bounds = normalizeBounds(selection.ranges[0]);
     const targetRows = bounds.bottomRight.row - bounds.topLeft.row + 1, targetCols = bounds.bottomRight.col - bounds.topLeft.col + 1;
-    const wholeRows = bounds.topLeft.col === 0 && bounds.bottomRight.col === sheet.columns - 1;
-    const wholeColumns = bounds.topLeft.row === 0 && bounds.bottomRight.row === sheet.rows - 1;
+    const {rows: wholeRows, columns: wholeColumns} = getWholeAxisSelection([bounds], sheet);
     if (!wholeRows && !wholeColumns && targetRows >= rows && targetCols >= cols && targetRows % rows === 0 && targetCols % cols === 0)
       targetRange = {start: {...bounds.topLeft}, end: {...bounds.bottomRight}};
   }

@@ -13,6 +13,7 @@ import {
 import {coalesceSelectionRanges} from "@msheet/core/selection";
 import {SpreadsheetError} from "@msheet/core/errors";
 import {formatCellDisplay} from "./cell-display";
+import {getWholeAxisSelection} from "./workbook-selection-axes";
 import {stringifyTSV} from "./clipboard-text";
 import {WORKBOOK_TEXT_PASTE_MAX_FIELDS, WORKBOOK_TEXT_COPY_MAX_LENGTH} from "./workbook-text-paste";
 export interface WorkbookClipboardReadModel {
@@ -130,8 +131,7 @@ export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source
     const bounds = normalizeBounds(selection.ranges[0]);
     const rows = bounds.bottomRight.row - bounds.topLeft.row + 1;
     const cols = bounds.bottomRight.col - bounds.topLeft.col + 1;
-    const wholeRows = bounds.topLeft.col === 0 && bounds.bottomRight.col === sheet.columns - 1;
-    const wholeColumns = bounds.topLeft.row === 0 && bounds.bottomRight.row === sheet.rows - 1;
+    const {rows: wholeRows, columns: wholeColumns} = getWholeAxisSelection([bounds], sheet);
     if (!wholeRows && !wholeColumns && rows >= model.rows && cols >= model.cols
       && rows % model.rows === 0 && cols % model.cols === 0 && (rows > model.rows || cols > model.cols)) {
       if (rows > WORKBOOK_TEXT_PASTE_MAX_FIELDS / cols)
