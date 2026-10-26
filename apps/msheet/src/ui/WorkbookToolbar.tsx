@@ -2,7 +2,7 @@ import {createContext, useCallback, useContext, useEffect, useId, useLayoutEffec
 import {createPortal} from "react-dom";
 import {handleToolbarKeyDown} from "./toolbar-keyboard";
 import {POPUP_SURFACE_SELECTOR} from "./kit/Popover";
-import {useToolbarCollapse, type ToolbarCollapsibleGroup} from "./use-toolbar-layout-mode";
+import {useToolbarCollapse, type ToolbarCollapsibleGroup, type ToolbarGroupPriority} from "./use-toolbar-layout-mode";
 import {MoreIcon} from "./icons";
 import {ToolButton, ToolbarOverflowGroup} from "./toolbar-primitives";
 
@@ -23,7 +23,7 @@ export function ToolbarFloatingContent({children}: {children: ReactNode}) {
  * keeping its place in the order. The overflow holds nothing else (docs/ui-shell.md, "Toolbar").
  */
 export function ToolbarAdaptiveGroup({children, priority = "full", label, continues = false}: {
-  children: ReactNode; priority?: "full" | "compact"; label?: string;
+  children: ReactNode; priority?: ToolbarGroupPriority; label?: string;
   /**
    * In the overflow, the group stays on the previous group's line (the same toolbar section) when that group is there
    * too, instead of starting a section.

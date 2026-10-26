@@ -50,15 +50,25 @@ shown; every notice can be dismissed.
 - The overflow ("More tools") contains only toolbar groups that collapsed at the
   current width, in the same order. It is never a home for commands that have no
   toolbar slot; those live in menus and the command finder.
+- Order, left to right: history and clipboard, number format and font, text and
+  cell style, alignment and wrap, the Insert group, then Σ (AutoSum). Find
+  (magnifier) and the command finder (its own icon) sit at the right edge and
+  never collapse.
+- The Insert group holds Insert link, Insert chart and the filter toggle (Create
+  filter / Clear filter, pressed while the sheet has a filter), as in Sheets
+  (owner 2026-10-26). Each button runs the same command as its menu item.
 - Groups collapse one at a time from the measured free width (lower-priority
   groups first, rightmost first), only as far as needed for the rest to fit.
+  Collapse order: the number format shortcuts ($ % and decimals), then the
+  Insert group, then the core formatting groups (Σ, alignment, color and
+  borders, text style, font size and family, clipboard).
 - Menu and command finder labels end with "…" when the command needs more input
   before anything happens (Excel's rule): dialogs, file pickers, the Find card,
   print preview, and panels that create nothing until edited. Popovers and
   submenus whose items apply on click get none, nor does a command that acts
   immediately (Insert chart).
-- File, print, protection, named ranges, fill, hyperlink and similar commands
-  are menu commands, not toolbar buttons.
+- File, print, protection, named ranges, fill and similar commands are menu
+  commands, not toolbar buttons.
 
 ## Which surface a task gets
 

@@ -9,7 +9,8 @@ for (const [name, width, exercise] of [...shellTabScenarios, ...shellGridScenari
   await exercise(view, server.origin);
 }, 30_000);
 
-for (const [width, layout] of [[1920, "full"], [1440, "full"], [800, "collapsed"], [480, "collapsed"]] as const) test(`compiled shell: restored toolbar fits ${width}px and shows only collapsed groups in its overflow`, async () => {
+// At 1440 only the number format shortcuts collapse (they go first, before the Insert group; owner 2026-10-26).
+for (const [width, layout] of [[1920, "full"], [1600, "full"], [1440, "currency"], [800, "collapsed"], [480, "collapsed"]] as const) test(`compiled shell: restored toolbar fits ${width}px and shows only collapsed groups in its overflow`, async () => {
   await using view = new Bun.WebView({width, height: 600, dataStore: "ephemeral"});
   const {openWorkbookBrowser} = await import("./workbook-browser");
   const ui = await openWorkbookBrowser(view, server.origin);
@@ -20,6 +21,16 @@ for (const [width, layout] of [[1920, "full"], [1440, "full"], [800, "collapsed"
   const overflowControls = `document.querySelectorAll('[data-testid="workbook-command-toolbar-overflow"] :is(button, select, input)').length`;
   const ungrouped = `Array.from(document.querySelectorAll('[data-testid="workbook-command-toolbar-overflow"] :is(button, select, input)')).filter(control => !control.closest('[data-toolbar-group]')).length`;
   expect(await view.evaluate(ungrouped)).toBe(0);
+  // Find stays on the right edge, inside the viewport, at every width; the Insert group (link, chart, filter) collapses
+  // only after the number format shortcuts.
+  const place = (name: string) => view.evaluate(`(() => {const b = document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label="${name}"]'), r = b?.getBoundingClientRect();
+    return !b ? "missing" : b.closest('[data-testid="workbook-command-toolbar-overflow"]') ? "overflow" : r.width > 0 && r.left >= 0 && r.right <= innerWidth ? "row" : "hidden";})()`);
+  expect(await place("Find")).toBe("row");
+  expect(await view.evaluate(`(() => {const find = document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label="Find"]').getBoundingClientRect();
+    return Array.from(document.querySelectorAll('[data-testid="workbook-command-toolbar-content"] :is(button, select, input)')).every(control => control.getBoundingClientRect().right <= find.left);})()`)).toBe(true);
+  for (const name of ["Insert link", "Insert chart", "Create filter"]) expect([name, await place(name)]).toEqual([name, layout === "collapsed" ? "overflow" : "row"]);
+  const collapsedGroups = `JSON.stringify(Array.from(document.querySelectorAll('[data-testid="workbook-command-toolbar-overflow"] [data-toolbar-group]')).map(group => group.querySelector('button, select, input')?.getAttribute('aria-label')))`;
+  if (layout === "currency") expect(await view.evaluate(collapsedGroups)).toBe('["Currency format"]');
   if (layout === "full") {
     expect(await view.evaluate(`document.querySelector('[data-testid="workbook-command-toolbar-more"]').hidden`)).toBe(true);
     expect(await view.evaluate(overflowControls)).toBe(0);

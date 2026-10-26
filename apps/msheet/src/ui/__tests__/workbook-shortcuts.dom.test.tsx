@@ -53,7 +53,7 @@ function menuShortcutLabels(container: HTMLElement) {
 it("binds each chord once per context across both tables, and only to catalog or host commands", async () => {
   expect(ALL_WORKBOOK_SHORTCUTS.map(binding => binding.commandId)).toEqual([
     "undo", "redo", "cut", "copy", "paste", "format-bold", "format-italic", "format-underline", "fill-down", "fill-right", "clear-content",
-    "command-finder", "file-new-workbook", "file-open-workbook", "file-save-copy", "print", "formula-suggestion-sum",
+    "create-filter", "command-finder", "file-new-workbook", "file-open-workbook", "file-save-copy", "print", "formula-suggestion-sum",
     "find", "replace", "go-to", "insert-hyperlink", "create-table",
   ]);
   const clashes: string[] = [];
@@ -68,7 +68,7 @@ it("binds each chord once per context across both tables, and only to catalog or
   const chords = ALL_WORKBOOK_SHORTCUTS.flatMap(binding => binding.chords);
   const probes: KeyInput[] = chords.flatMap(chord => chords.filter(other => !!other.primary === !!chord.primary && !!other.alt === !!chord.alt && !!other.shift === !!chord.shift)
     .map(other => ({key: chord.key, code: other.code ?? chord.code, ctrl: chord.primary, alt: chord.alt, shift: chord.shift})));
-  expect(probes).toHaveLength(346);
+  expect(probes).toHaveLength(353);
   const ambiguous = probes.filter(probe => {
     const matching = (kind: "key" | "code") => ALL_WORKBOOK_SHORTCUTS.filter(binding => binding.chords.some(chord => matchKeyChord(chord, probe) === kind)).length;
     return matching("key") > 1 || matching("key") === 0 && matching("code") > 1;
@@ -76,7 +76,7 @@ it("binds each chord once per context across both tables, and only to catalog or
   expect(ambiguous).toEqual([]);
   expect(findShortcut(ALL_WORKBOOK_SHORTCUTS, {key: "/", code: "Equal", alt: true})?.commandId).toBe("command-finder");
   expect(findShortcut(ALL_WORKBOOK_SHORTCUTS, {key: "=", code: "Slash", alt: true})?.commandId).toBe("formula-suggestion-sum");
-  expect(new Set(ALL_WORKBOOK_SHORTCUTS.flatMap(binding => binding.chords.flatMap(getKeyChordIdentities))).size).toBe(28);
+  expect(new Set(ALL_WORKBOOK_SHORTCUTS.flatMap(binding => binding.chords.flatMap(getKeyChordIdentities))).size).toBe(29);
 
   const host = await mount();
   try {
@@ -106,7 +106,7 @@ it("shows each bound command's table chord in the menu bar, with ⌘ symbols on 
     expect(labels).toEqual([
       ["undo", "Ctrl+Z"], ["redo", "Ctrl+Y"], ["cut", "Ctrl+X"], ["copy", "Ctrl+C"], ["paste", "Ctrl+V"],
       ["format-bold", "Ctrl+B"], ["format-italic", "Ctrl+I"], ["format-underline", "Ctrl+U"], ["fill-down", "Ctrl+D"], ["fill-right", "Ctrl+R"],
-      ["clear-content", "Delete"], ["file-new-workbook", "Ctrl+N"], ["file-open-workbook", "Ctrl+O"], ["file-save-copy", "Ctrl+Shift+S"],
+      ["clear-content", "Delete"], ["create-filter", "Ctrl+Shift+L"], ["file-new-workbook", "Ctrl+N"], ["file-open-workbook", "Ctrl+O"], ["file-save-copy", "Ctrl+Shift+S"],
       ["print", "Ctrl+P"], ["formula-suggestion-sum", "Alt+="], ["find", "Ctrl+F"], ["replace", "Ctrl+H"], ["go-to", "Ctrl+G"],
       ["insert-hyperlink", "Ctrl+K"], ["create-table", "Ctrl+T"],
     ]);

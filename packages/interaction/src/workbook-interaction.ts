@@ -2,7 +2,7 @@ import {areBoundsEqual, normalizeBounds} from "@msheet/core/bounds";
 import type { Immutable } from "@msheet/core/owned-data";
 import type { CellRange, SelectionState } from "@msheet/core/types";
 import type { WorkbookSession, WorkbookNavigationDirection, WorkbookClipboardReadModel } from "@msheet/session/runtime";
-import { getWorkbookHyperlinkDestination, getWorkbookClipboardTextReadModel, getWorkbookCheckboxReadModel } from "@msheet/session/runtime";
+import { getWorkbookHyperlinkDestination, getWorkbookClipboardTextReadModel, getWorkbookCheckboxReadModel, getWorkbookToolbarFilterReadModel } from "@msheet/session/runtime";
 import type { KeyboardTarget, KeyInput, EditorSurface } from "./input-types";
 import { findShortcut, WORKBOOK_GRID_SHORTCUTS } from "./keyboard-shortcuts";
 import { resolveReferencePickKey } from "./reference-pick-keys";
@@ -330,6 +330,11 @@ export class WorkbookInteractionController {
       if (style) return this.session.execute({kind: "session.toggleTextStyle", style});
       if (command === "fill-down" || command === "fill-right")
         return this.session.fillSelection({kind: "copy", direction: command === "fill-down" ? "down" : "right"});
+      if (command === "create-filter") {
+        // The same toggle as the filter menu items and toolbar button: create, or clear the sheet's filters.
+        const filter = getWorkbookToolbarFilterReadModel(this.session.snapshot()).primary;
+        return filter.enabled && filter.command ? this.session.execute(filter.command) : null;
+      }
       return null;
     }
     const directions: Record<string, WorkbookNavigationDirection> = {

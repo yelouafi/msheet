@@ -1066,6 +1066,7 @@ export type UiMessageKey =
   | "toolbar.exportTsv"
   | "toolbar.find"
   | "toolbar.insertChart"
+  | "toolbar.insertLink"
   | "toolbar.insertPivotTable"
   | "formulaSuggestions.autoSum"
   | "formulaSuggestions.average"

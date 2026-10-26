@@ -30,6 +30,7 @@ export function ToolButton({
   onKeyDown,
   hidden,
   shortcut,
+  description,
 }: {
   children: ReactNode;
   onClick: () => void;
@@ -48,6 +49,8 @@ export function ToolButton({
   hidden?: boolean;
   /** A shortcut label shown in the tooltip only; the accessible name stays the bare title. */
   shortcut?: string;
+  /** A second tooltip line (e.g. why the command is disabled), also exposed as the accessible description. */
+  description?: string;
 }) {
   return (
     <button
@@ -64,8 +67,9 @@ export function ToolButton({
             : "hover:bg-surface-active active:bg-border-strong"
       } ${className ?? ""}`}
       onClick={onClick}
-      title={shortcut ? `${title} (${shortcut})` : title}
+      title={(shortcut ? `${title} (${shortcut})` : title) + (description ? `\n${description}` : "")}
       aria-label={title}
+      aria-description={description}
       aria-pressed={pressed ?? (active === undefined ? undefined : active)}
       aria-controls={ariaControls}
       aria-expanded={ariaExpanded}

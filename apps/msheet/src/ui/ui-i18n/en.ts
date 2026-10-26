@@ -1061,6 +1061,7 @@ export const EN_UI_MESSAGES = {
     "toolbar.exportTsv": "Export TSV",
     "toolbar.find": "Find",
     "toolbar.insertChart": "Insert chart",
+    "toolbar.insertLink": "Insert link",
     "toolbar.insertPivotTable": "Insert PivotTable",
     "formulaSuggestions.autoSum": "AutoSum",
     "formulaSuggestions.average": "Average",

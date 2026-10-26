@@ -45,6 +45,8 @@ export const WORKBOOK_GRID_SHORTCUTS: readonly ShortcutBinding[] = [
   {commandId: "fill-down", context: "grid", chords: [{key: "d", primary: true}]},
   {commandId: "fill-right", context: "grid", chords: [{key: "r", primary: true}]},
   {commandId: "clear-content", context: "grid", chords: [{key: "Delete"}, {key: "Backspace"}]},
+  // Excel's filter toggle: creates the filter, or clears the sheet's filters when it has some (`clear-filter`).
+  {commandId: "create-filter", context: "grid", chords: [{key: "l", primary: true, shift: true}]},
 ];
 
 /** Keys owned by an active reference pick (`resolveReferencePickKey`); they win over every other use of the key. */

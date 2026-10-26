@@ -14,7 +14,7 @@ import {WorkbookLibraryDialog, type WorkbookLibraryControls} from "./WorkbookLib
 import {ToolbarAdaptiveGroup} from "./WorkbookToolbar";
 import {ToolButton, Separator} from "./toolbar-primitives";
 import {runWorkbookContextClipboard} from "./workbook-context-clipboard";
-import {SearchIcon, UndoIcon, RedoIcon, CopyIcon, CutIcon, PasteIcon, FormatPainterIcon, CloseIcon} from "./icons";
+import {SearchIcon, UndoIcon, RedoIcon, CopyIcon, CutIcon, PasteIcon, FormatPainterIcon, CloseIcon, LinkIcon, ChartIcon, FilterIcon, CommandFinderIcon} from "./icons";
 import {WorkbookCellShiftDialog} from "./WorkbookCellShiftDialog";
 import {getWorkbookFormatPainterReadModel, getWorkbookCellShiftDialogReadModel} from "./spreadsheet-ui-session";
 import {getWorkbookCommandFinderKeywords, getWorkbookDisabledReasonKey} from "./workbook-command-finder-items";
@@ -36,7 +36,7 @@ import {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsDisabledRe
 import {WorkbookNamedRangeManagerDialog} from "./WorkbookNamedRangeManagerDialog";
 import {WorkbookPrintPreview} from "./WorkbookPrintPreview";
 import {WorkbookHyperlinkDialog} from "./WorkbookHyperlinkDialog";
-import {getWorkbookHyperlinkReadModel, getWorkbookToolbarBordersReadModel, getWorkbookToolbarFormattingReadModel, getWorkbookToolbarTableReadModel, getWorkbookOutlineReadModel} from "./spreadsheet-ui-session";
+import {getWorkbookToolbarFilterReadModel, getWorkbookHyperlinkReadModel, getWorkbookToolbarBordersReadModel, getWorkbookToolbarFormattingReadModel, getWorkbookToolbarTableReadModel, getWorkbookOutlineReadModel} from "./spreadsheet-ui-session";
 import {WorkbookSlicerEditorPanel} from "./WorkbookSlicerEditorPanel";
 import {getWorkbookSelectedSlicerId} from "./spreadsheet-ui-session";
 import {WorkbookCreatePivotDialog} from "./WorkbookCreatePivotDialog";
@@ -49,7 +49,7 @@ import {WorkbookConditionalFormatPanel} from "./WorkbookConditionalFormatPanel";
 import {WorkbookSettingsDialog} from "./WorkbookSettingsDialog";
 import {WorkbookGoToDialog} from "./WorkbookGoToDialog";
 import {WorkbookFileWarnings, hasWorkbookFileWarnings, type WorkbookFileNotice} from "./WorkbookFileWarnings";
-import {useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent} from "react";
+import {useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from "react";
 import {blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type SurfaceModal, type SurfacePanelKind} from "./surface-state";
 import {findShortcut, type KeyInput, type WorkbookInteractionController, type WorkbookInteractionResult} from "@msheet/interaction";
 import {WORKSPACE_SHORTCUTS, getWorkbookShortcutLabel} from "./workbook-shortcuts";
@@ -353,6 +353,24 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("remove-split-panes", "view", "view.removeSplit", viewModel.splitPreference.horizontalRatio !== null || viewModel.splitPreference.verticalRatio !== null,
       () => {view.removeSplit(session.snapshot().activeSheetId);});
   }
+  // Toolbar buttons for menu commands run the menu's own host command or session command (docs/ui-shell.md, "Ownership").
+  const hostButton = (id: string, label: UiMessageKey, icon: ReactNode) => {
+    const command = hostCommands.find(item => item.id === id);
+    return command ? <ToolButton commandId={id} title={t(label)} shortcut={getWorkbookShortcutLabel(id)} disabled={!command.enabled} onClick={() => {
+      focusSheet();
+      try {void Promise.resolve(command.run()).catch(onError);} catch (error) {onError(error);}
+    }}>{icon}</ToolButton> : null;
+  };
+  const filter = getWorkbookToolbarFilterReadModel(snapshot).primary, filterId = filter.active ? "clear-filter" : "create-filter";
+  const insertTools = <>
+    {hostButton("insert-hyperlink", "toolbar.insertLink", <LinkIcon />)}
+    {hostButton("insert-chart", "toolbar.insertChart", <ChartIcon />)}
+    {/* One toggle chord for both states (Excel's Ctrl+Shift+L), bound as create-filter. */}
+    <ToolButton testId="workbook-toolbar-filter" commandId={filterId} title={t(filter.active ? "contextMenu.clearFilter" : "contextMenu.createFilter")}
+      shortcut={getWorkbookShortcutLabel("create-filter")}
+      active={filter.active} disabled={!filter.enabled} description={filter.disabledReason ? t(getWorkbookDisabledReasonKey(filterId, filter.disabledReason)) : undefined}
+      onClick={() => {const command = getWorkbookToolbarFilterReadModel(session.snapshot()).primary.command; if (command) run(() => session.execute(command));}}><FilterIcon /></ToolButton>
+  </>;
   // The message area's notices; it shows the highest-priority one (message-area.ts).
   // Dismissing any of them returns focus to the grid (WorkbookMessageArea `returnFocus`).
   const messageItems: MessageAreaItem[] = [];
@@ -394,7 +412,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       hostCommands={hostCommands} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToSheet={focusSheet} />
     <WorkbookFormattingToolbar session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid}
       onOpenConditionalFormat={() => {dispatchSurface({type: "openConditionalFormat"}); focusGrid();}}
-      trailing={<ToolButton testId="workbook-command-finder-open" buttonRef={finderButton} title={t("commandFinder.open")} onClick={() => dispatchSurface({type: "openFinder"})}><SearchIcon /></ToolButton>}
+      insertTools={insertTools}
+      trailing={<>{hostButton("find", "toolbar.find", <SearchIcon />)}<ToolButton testId="workbook-command-finder-open" buttonRef={finderButton} title={t("commandFinder.open")} onClick={() => dispatchSurface({type: "openFinder"})}><CommandFinderIcon /></ToolButton></>}
       leading={<>
         <ToolButton title={t("toolbar.undo")} shortcut={getWorkbookShortcutLabel("undo")} disabled={snapshot.history.undoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "undo"}))}><UndoIcon /></ToolButton>
         <ToolButton title={t("toolbar.redo")} shortcut={getWorkbookShortcutLabel("redo")} disabled={snapshot.history.redoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "redo"}))}><RedoIcon /></ToolButton>

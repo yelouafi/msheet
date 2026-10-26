@@ -29,8 +29,7 @@ export async function openPivotValueSettings(view: Bun.WebView, measureId: strin
  * a test asking for that button runs the menu bar command instead.
  */
 export const MENU_ONLY_TOOLBAR_COMMANDS: Readonly<Record<string, string>> = {
-  "Insert chart": "insert-chart", "Create PivotTable": "insert-pivot-table", "Create table": "create-table", "Settings": "settings",
-  "Find": "find", "Create filter": "create-filter", "Clear filter": "clear-filter", "Trim whitespace": "trim-whitespace",
+  "Create PivotTable": "insert-pivot-table", "Create table": "create-table", "Settings": "settings", "Trim whitespace": "trim-whitespace",
   "Text to columns": "text-to-columns", "Remove duplicates": "remove-duplicates",
 };
 

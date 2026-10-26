@@ -26,8 +26,10 @@ const verticalLabels = {top: "toolbar.alignTop", middle: "toolbar.alignMiddle", 
 const formatLabels = {currency: "toolbar.currencyFormat", percent: "toolbar.percentFormat", decreaseDecimalPlaces: "toolbar.decreaseDecimalPlaces", increaseDecimalPlaces: "toolbar.increaseDecimalPlaces"} as const;
 
 /** Presentation over semantic formatting descriptors; session owns the selection. */
-export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, onError, returnFocusToGrid, onOpenConditionalFormat, leading, trailing}: {
+export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, onError, returnFocusToGrid, onOpenConditionalFormat, leading, trailing, insertTools}: {
   leading?: ReactNode; trailing?: ReactNode;
+  /** The Insert group (link, chart, filter): after the format groups and before Σ, as in Sheets; it collapses before them. */
+  insertTools?: ReactNode;
   session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onOpenConditionalFormat?: () => void;
   onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void; returnFocusToGrid: () => void;
 }) {
@@ -49,7 +51,8 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
       <div className="flex items-center gap-1">
         <div role="group" aria-label={t("toolbar.group.numberFont")} className="flex items-center gap-1">
         <WorkbookNumberFormatControls snapshot={snapshot} model={model} displayLanguage={displayLanguage} onCommand={run} />
-        <ToolbarAdaptiveGroup>{model.displayFormatShortcuts.map(option => commandButton(option.id, formatLabels[option.id], option,
+        {/* The number format shortcuts collapse first, before the Insert group (owner, 2026-10-26). */}
+        <ToolbarAdaptiveGroup priority="optional">{model.displayFormatShortcuts.map(option => commandButton(option.id, formatLabels[option.id], option,
           option.id === "currency" ? model.resolvedCurrencySymbol : option.id === "percent" ? <PercentageIcon /> : <DecimalPlacesIcon direction={option.id === "decreaseDecimalPlaces" ? "decrease" : "increase"} />))}</ToolbarAdaptiveGroup>
         <WorkbookFontControls model={model} onCommand={run} />
         </div>
@@ -72,6 +75,9 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
           </WorkbookToolbarMenu>
           <WrapPicker value={model.currentWrapStyle} disabled={!model.enabled}
             onChange={wrapStyle => {const option = model.wrapStyles.find(candidate => candidate.wrapStyle === wrapStyle); if (option) run(option.command);}} />
+        </ToolbarAdaptiveGroup>
+        {insertTools ? <ToolbarAdaptiveGroup label={t("toolbar.group.dataInsert")}><Separator />{insertTools}</ToolbarAdaptiveGroup> : null}
+        <ToolbarAdaptiveGroup priority="compact">
           <Separator />
     <FormulaSuggestionPicker displayLanguage={displayLanguage}
       commands={getWorkbookFormulaSuggestionsReadModel(snapshot).options.map(option => ({id: `formula-suggestion-${option.function}`,

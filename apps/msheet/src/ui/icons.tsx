@@ -87,6 +87,7 @@ import {
   IconRowInsertTop,
   IconRowRemove,
   IconSearch,
+  IconListSearch,
   IconSeparatorHorizontal,
   IconSettings,
   IconSortAZ,
@@ -243,6 +244,9 @@ export const DelimitedTextExportIcon = /* @__PURE__ */ toolbarIcon(IconFileDownl
 export function SearchIcon() {
   return <TablerToolbarIcon icon={IconSearch} size={15} className="text-fg-muted" />;
 }
+
+/** The command finder ("Search commands"); Find keeps the magnifier. */
+export const CommandFinderIcon = /* @__PURE__ */ toolbarIcon(IconListSearch);
 
 export const SortAscendingIcon = /* @__PURE__ */ toolbarIcon(IconSortAZ);
 

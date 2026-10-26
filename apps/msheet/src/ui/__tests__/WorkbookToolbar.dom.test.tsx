@@ -3,6 +3,7 @@ import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library
 import {afterEach, expect, it, vi} from "vitest";
 import userEvent from "@testing-library/user-event";
 import {createWorkbookSession} from "@msheet/session/runtime";
+import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {ToolbarAdaptiveGroup, WorkbookToolbar} from "../WorkbookToolbar";
@@ -11,11 +12,14 @@ vi.mock("../../store/spreadsheet-store", () => {throw new Error("Responsive tool
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear();});
 
 /**
- * The workspace toolbar with 300px of fixed controls and nine 100px collapsible groups (1200px in all): copy..paste,
- * the currency/percent/decimal shortcuts ("full" priority), font family, the two font size steps, underline,
- * strikethrough, the color/conditional format/borders group and alignment.
+ * The workspace toolbar with 300px of fixed controls and eleven 100px collapsible groups (1400px in all): copy..paste,
+ * the currency/percent/decimal shortcuts ("optional" priority), font family, the two font size steps, underline,
+ * strikethrough, the color/conditional format/borders group, alignment, Insert (link, chart, filter; "full" priority)
+ * and AutoSum.
  */
 async function mount() {
+  // A test may mount several workspaces in turn: each gets its own layout mocks.
+  vi.restoreAllMocks(); vi.unstubAllGlobals();
   const layout = mockToolbarLayout({width: 2000});
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
@@ -24,7 +28,7 @@ async function mount() {
   const saveCopy = vi.fn(async () => {throw Error("download failed");});
   const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" onError={vi.fn()} onSaveCopy={saveCopy}
     onDisplayLanguageChange={() => {}} viewport={{width: 800, height: 400, scrollLeft: 0, scrollTop: 0}} />);
-  return {view, session, saveCopy, resize: layout.resize,
+  return {view, session, controller, saveCopy, resize: layout.resize,
     dispose() {view.unmount(); controller.dispose(); session.dispose(); expect(layout.callbacks.size).toBe(0);}};
 }
 /** The first control's name of each group in the overflow panel, in panel order. */
@@ -40,18 +44,22 @@ it("collapses groups one at a time from the measured free width, lowest priority
     // Wide: every group fits, so there is no overflow to open.
     expect([toolbar.dataset.layoutMode, more.hidden, overflow.hidden]).toEqual(["full", true, true]);
     expect(overflow.querySelectorAll("button, select, input")).toHaveLength(0);
-    // 1150px less the trigger holds all but one 100px group: the "full" priority shortcuts go first.
-    host.resize(1150);
+    // 1350px less the trigger holds all but one 100px group: the "optional" number format shortcuts go first.
+    host.resize(1350);
     expect([toolbar.dataset.layoutMode, more.hidden]).toEqual(["compact", false]);
     fireEvent.click(more); expect(overflow.hidden).toBe(false);
     expect(overflowGroups(overflow)).toEqual(["Currency format"]);
+    // 1250px: then the "full" priority Insert group, still before any core formatting group.
+    host.resize(1250);
+    expect(overflowGroups(overflow)).toEqual(["Currency format", "Insert link"]);
     // 760px: then the rightmost "compact" groups, only as many as needed; copy, font family and size stay inline.
     host.resize(760);
-    expect(overflowGroups(overflow)).toEqual(["Currency format", "Underline (Ctrl+U)", "Strikethrough", "Text color", "Align left"]);
+    expect(overflowGroups(overflow)).toEqual(["Currency format", "Underline (Ctrl+U)", "Strikethrough", "Text color", "Align left",
+      "Insert link", "AutoSum (Alt+=)"]);
     expect(controls.getByTestId("workbook-command-toolbar-content").querySelectorAll("[data-toolbar-group]")).toHaveLength(4);
     expect(controls.getByRole("button", {name: "Search commands"})).toBeTruthy();
     host.resize(300); expect(toolbar.dataset.layoutMode).toBe("condensed");
-    expect(overflowGroups(overflow)).toHaveLength(9);
+    expect(overflowGroups(overflow)).toHaveLength(11);
     // Back to wide: the overflow closes and its trigger hides.
     host.resize(2000);
     expect([toolbar.dataset.layoutMode, more.hidden, more.getAttribute("aria-expanded"), overflow.hidden]).toEqual(["full", true, "false", true]);
@@ -63,7 +71,7 @@ it("keeps commands with no toolbar slot out of the toolbar and its overflow at e
   const host = await mount();
   try {
     const toolbar = host.view.getByTestId("workbook-command-toolbar");
-    const names = ["Create filter", "Trim whitespace", "Remove duplicates", "Text to columns", "Create table", "Insert chart", "Create PivotTable", "Find", "Settings"];
+    const names = ["Trim whitespace", "Remove duplicates", "Text to columns", "Create table", "Create PivotTable", "Settings"];
     for (const width of [2000, 760, 300]) {
       host.resize(width);
       for (const name of names) expect([width, name, within(toolbar).queryByRole("button", {name, hidden: true})]).toEqual([width, name, null]);
@@ -71,7 +79,7 @@ it("keeps commands with no toolbar slot out of the toolbar and its overflow at e
     // File, protection, view and other menu commands are not toolbar controls either.
     for (const name of ["Save a copy", "Print settings", "Protect sheet", "Border options", "Fill series…", "Go to"])
       expect(within(toolbar).queryByRole("button", {name, hidden: true})).toBeNull();
-    for (const id of ["create-filter", "trim-whitespace", "remove-duplicates", "text-to-columns", "create-table", "insert-chart", "insert-pivot-table", "find", "settings"]) {
+    for (const id of ["trim-whitespace", "remove-duplicates", "text-to-columns", "create-table", "insert-pivot-table", "settings"]) {
       expect(appMenuItem(host.view.container, id).dataset.commandId).toBe(id);
       fireEvent.keyDown(document, {key: "Escape"});
     }
@@ -93,13 +101,17 @@ it("divides the overflow by toolbar section, showing no divider above the first,
       return [group.querySelector("button, select, input")?.getAttribute("aria-label"), divider?.hasAttribute("data-overflow-divider") === true && !divider.hidden];
     });
     expect(sections()).toEqual([["Copy", false], ["Currency format", true], ["Font family", false], ["Decrease font size", false],
-      ["Increase font size", false], ["Underline (Ctrl+U)", true], ["Strikethrough", false], ["Text color", false], ["Align left", true]]);
+      ["Increase font size", false], ["Underline (Ctrl+U)", true], ["Strikethrough", false], ["Text color", false], ["Align left", true],
+      ["Insert link", true], ["AutoSum (Alt+=)", true]]);
     expect(overflow.querySelectorAll("[data-toolbar-group] .w-px")).toHaveLength(0);
     expect(toolbar.querySelector("[data-testid=workbook-command-toolbar-content] .w-px")).not.toBeNull();
     // A group that continues a section starts one when the group it continues stays in the row.
     host.resize(760);
-    expect(sections()).toEqual([["Currency format", false], ["Underline (Ctrl+U)", true], ["Strikethrough", false], ["Text color", false], ["Align left", true]]);
-    host.resize(1150);
+    expect(sections()).toEqual([["Currency format", false], ["Underline (Ctrl+U)", true], ["Strikethrough", false], ["Text color", false], ["Align left", true],
+      ["Insert link", true], ["AutoSum (Alt+=)", true]]);
+    host.resize(1250);
+    expect(sections()).toEqual([["Currency format", false], ["Insert link", true]]);
+    host.resize(1350);
     expect(sections()).toEqual([["Currency format", false]]);
   } finally {host.dispose();}
 });
@@ -184,6 +196,92 @@ it("collapses only the groups the free width requires, lower priority first, so 
   view.unmount();
 });
 
+it.each([2000, 1250])("disables Link, Chart and Find while a cell is being edited, and they do nothing (%ipx)", async width => {
+  const host = await mount();
+  try {
+    host.resize(width);
+    const toolbar = within(host.view.getByTestId("workbook-command-toolbar"));
+    if (width === 1250) fireEvent.click(toolbar.getByTestId("workbook-command-toolbar-more"));
+    const inOverflow = (name: string) => !!toolbar.getByRole("button", {name}).closest('[data-testid="workbook-command-toolbar-overflow"]');
+    expect(["Insert link", "Insert chart", "Find"].map(inOverflow)).toEqual(width === 1250 ? [true, true, false] : [false, false, false]);
+    await act(async () => {await host.controller.dispatch({kind: "beginEdit"});});
+    expect(host.session.snapshot().editing).not.toBeNull();
+    const before = host.session.snapshot().workbook.document();
+    for (const name of ["Insert link", "Insert chart", "Find"]) {
+      const button = toolbar.getByRole("button", {name}) as HTMLButtonElement;
+      expect([name, button.disabled]).toEqual([name, true]);
+      fireEvent.click(button);
+    }
+    await act(async () => {});
+    expect(host.view.queryAllByRole("dialog")).toHaveLength(0);
+    expect(host.session.snapshot().workbook.document().sheetObjects).toEqual(before.sheetObjects);
+    expect(Object.keys(host.session.snapshot().workbook.document().sheetObjects)).toHaveLength(0);
+  } finally {host.dispose();}
+});
+
+it("disables Link and Chart on a protected sheet, as their menu items are, and keeps Find available", async () => {
+  const host = await mount();
+  try {
+    await act(async () => {await host.session.execute({kind: "sheet.protect", sheetId: host.session.snapshot().activeSheetId,
+      definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});});
+    const toolbar = within(host.view.getByTestId("workbook-command-toolbar"));
+    const states = ["Insert link", "Insert chart", "Find"].map(name => [name, (toolbar.getByRole("button", {name}) as HTMLButtonElement).disabled]);
+    expect(states).toEqual([["Insert link", true], ["Insert chart", true], ["Find", false]]);
+    const menu = [["insert-hyperlink", "Insert link"], ["insert-chart", "Insert chart"], ["find", "Find"]].map(([id, name]) => {
+      const disabled = (appMenuItem(host.view.container, id!) as HTMLButtonElement).disabled; fireEvent.keyDown(document, {key: "Escape"}); return [name, disabled];
+    });
+    expect(menu).toEqual(states);
+  } finally {host.dispose();}
+});
+
+it("brings the number format shortcuts and the Insert group back inline when the toolbar widens again", async () => {
+  const host = await mount();
+  try {
+    const toolbar = host.view.getByTestId("workbook-command-toolbar"), controls = within(toolbar);
+    const content = controls.getByTestId("workbook-command-toolbar-content"), more = controls.getByTestId("workbook-command-toolbar-more");
+    host.resize(1250);
+    expect(overflowGroups(controls.getByTestId("workbook-command-toolbar-overflow"))).toEqual(["Currency format", "Insert link"]);
+    // 1700px holds the 1400px of groups and 300px of fixed controls exactly once the trigger hides.
+    for (const width of [1700, 2000]) {
+      host.resize(1250); host.resize(width);
+      expect([width, toolbar.dataset.layoutMode, more.hidden]).toEqual([width, "full", true]);
+      expect(within(content).getAllByRole("button", {name: /^(Currency format|Insert link|Insert chart|Create filter)$/}).map(button => button.getAttribute("aria-label")))
+        .toEqual(["Currency format", "Insert link", "Insert chart", "Create filter"]);
+      expect(overflowGroups(controls.getByTestId("workbook-command-toolbar-overflow"))).toEqual([]);
+    }
+  } finally {host.dispose();}
+});
+
+it("collapses an optional group before a full one even when the optional group is further left", () => {
+  // 100px fixed and four 100px groups in a 350px row (318px beside the trigger): two groups go, the optional one
+  // first, then the rightmost full one.
+  mockToolbarLayout({width: 350, fixed: 100});
+  const view = render(<WorkbookToolbar label="Tools" moreLabel="More tools" testId="tools" primary={<>
+    <button type="button">Always</button>
+    <ToolbarAdaptiveGroup priority="compact"><button type="button">Compact</button></ToolbarAdaptiveGroup>
+    <ToolbarAdaptiveGroup><button type="button">Full</button></ToolbarAdaptiveGroup>
+    <ToolbarAdaptiveGroup priority="optional"><button type="button">Optional</button></ToolbarAdaptiveGroup>
+    <ToolbarAdaptiveGroup><button type="button">Full right</button></ToolbarAdaptiveGroup>
+  </>} />);
+  const names = (testId: string) => Array.from(view.getByTestId(testId).querySelectorAll("button")).map(button => button.textContent);
+  expect(names("tools-overflow")).toEqual(["Optional", "Full right"]);
+  expect(names("tools-content")).toEqual(["Always", "Compact", "Full"]);
+  view.unmount();
+});
+
+it("collapses only the optional group when that is enough, wherever it sits", () => {
+  // 400px of content in a 380px row: removing any one 100px group is enough, and it is the optional one.
+  mockToolbarLayout({width: 380, fixed: 100});
+  const view = render(<WorkbookToolbar label="Tools" moreLabel="More tools" testId="tools" primary={<>
+    <button type="button">Always</button>
+    <ToolbarAdaptiveGroup><button type="button">Full</button></ToolbarAdaptiveGroup>
+    <ToolbarAdaptiveGroup priority="optional"><button type="button">Optional</button></ToolbarAdaptiveGroup>
+    <ToolbarAdaptiveGroup><button type="button">Full right</button></ToolbarAdaptiveGroup>
+  </>} />);
+  expect(Array.from(view.getByTestId("tools-overflow").querySelectorAll("button")).map(button => button.textContent)).toEqual(["Optional"]);
+  view.unmount();
+});
+
 it("widens back to the full layout once the row fits it without the hidden More tools trigger", () => {
   const layout = mockToolbarLayout({width: 2000, fixed: 1800});
   const view = render(<WorkbookToolbar label="Tools" moreLabel="More tools" testId="tools" primary={<>
@@ -206,6 +304,123 @@ it("keeps an act-wrapped resize stable: measuring twice at one width changes not
     const overflow = host.view.getByTestId("workbook-command-toolbar-overflow"), before = overflowGroups(overflow);
     host.resize(760); act(() => {});
     expect(overflowGroups(overflow)).toEqual(before);
-    expect(before).toHaveLength(5);
+    expect(before).toHaveLength(7);
+  } finally {host.dispose();}
+});
+
+const activeSheet = (session: Awaited<ReturnType<typeof mount>>["session"]) => session.snapshot().workbook.sheet(session.snapshot().activeSheetId);
+/** A1:B2, the pasted data's region. */
+const DATA_RANGE = {start: {row: 0, col: 0}, end: {row: 1, col: 1}};
+
+it("places the Insert group after the format groups and before AutoSum, and keeps Find on the right edge at every width", async () => {
+  const host = await mount();
+  try {
+    const toolbar = host.view.getByTestId("workbook-command-toolbar"), controls = within(toolbar);
+    const content = controls.getByTestId("workbook-command-toolbar-content");
+    expect(toolbar.dataset.layoutMode).toBe("full");
+    const group = within(content).getByRole("group", {name: "Data and insert"});
+    const buttons = Array.from(group.querySelectorAll("button"));
+    expect(buttons.map(button => [button.getAttribute("aria-label"), button.title, button.dataset.commandId, button.disabled])).toEqual([
+      ["Insert link", "Insert link (Ctrl+K)", "insert-hyperlink", false], ["Insert chart", "Insert chart", "insert-chart", false],
+      ["Create filter", "Create filter (Ctrl+Shift+L)", "create-filter", false]]);
+    // Toolbar order: alignment, then Insert, then AutoSum.
+    const order = Array.from(content.querySelectorAll("button")).map(button => button.getAttribute("aria-label"));
+    const at = (name: string) => order.indexOf(name);
+    expect([at("Align left") > -1, at("Align left") < at("Insert link"), at("Create filter") < at("AutoSum (Alt+=)")]).toEqual([true, true, true]);
+    for (const width of [2000, 760, 300]) {
+      host.resize(width);
+      const find = controls.getByRole("button", {name: "Find"});
+      expect([width, find.title, find.dataset.commandId, content.contains(find), find.closest("[hidden]"),
+        find.nextElementSibling?.getAttribute("aria-label")]).toEqual([width, "Find (Ctrl+F)", "find", false, null, "Search commands"]);
+    }
+    // Find keeps the magnifier; the command finder has its own icon.
+    const icon = (name: string) => controls.getByRole("button", {name}).querySelector("svg")?.getAttribute("class");
+    expect([icon("Find"), icon("Search commands")]).toEqual([expect.stringContaining("tabler-icon-search"), expect.stringContaining("tabler-icon-list-search")]);
+    expect(icon("Find")).not.toContain("list-search");
+  } finally {host.dispose();}
+});
+
+it("shows the Insert group as its own overflow section once it collapses, with working buttons", async () => {
+  const host = await mount();
+  try {
+    host.resize(1250);
+    const toolbar = within(host.view.getByTestId("workbook-command-toolbar"));
+    expect(within(toolbar.getByTestId("workbook-command-toolbar-content")).queryByRole("button", {name: "Insert chart"})).toBeNull();
+    fireEvent.click(toolbar.getByTestId("workbook-command-toolbar-more"));
+    const sections = within(toolbar.getByTestId("workbook-command-toolbar-overflow")).getAllByRole("group", {name: "Data and insert"});
+    expect(sections).toHaveLength(1);
+    expect(Array.from(sections[0]!.querySelectorAll("button")).map(button => button.getAttribute("aria-label"))).toEqual(["Insert link", "Insert chart", "Create filter"]);
+    fireEvent.click(within(sections[0]!).getByRole("button", {name: "Create filter"}));
+    await waitFor(() => expect(activeSheet(host.session).filters.default?.range).toEqual(DATA_RANGE));
+  } finally {host.dispose();}
+});
+
+it("runs the same command from each Insert button and Find as from its menu item", async () => {
+  // Link and Find open the same surfaces as the Insert > Link and Edit > Find menu items.
+  for (const [name, id, dialog] of [["Insert link", "insert-hyperlink", "Insert link"], ["Find", "find", "Find"]] as const) {
+    for (const via of ["toolbar", "menu"] as const) {
+      const host = await mount();
+      try {
+        expect(host.view.queryByRole("dialog", {name: dialog})).toBeNull();
+        if (via === "toolbar") fireEvent.click(within(host.view.getByTestId("workbook-command-toolbar")).getByRole("button", {name}));
+        else runAppMenuCommand(host.view.container, id);
+        expect([via, id, (await host.view.findAllByRole("dialog", {name: dialog})).length]).toEqual([via, id, 1]);
+      } finally {host.dispose();}
+    }
+  }
+  // Chart and filter produce the same sheet objects and filters from the toolbar as from the menu (the rest of the
+  // document carries per-session evaluation seeds).
+  const charts: unknown[] = [], filters: unknown[] = [];
+  for (const via of ["toolbar", "menu"] as const) {
+    let host = await mount();
+    try {
+      if (via === "toolbar") fireEvent.click(within(host.view.getByTestId("workbook-command-toolbar")).getByRole("button", {name: "Insert chart"}));
+      else runAppMenuCommand(host.view.container, "insert-chart");
+      await waitFor(() => expect(Object.keys(host.session.snapshot().workbook.document().sheetObjects)).toHaveLength(1));
+      charts.push(host.session.snapshot().workbook.document().sheetObjects);
+    } finally {host.dispose();}
+    host = await mount();
+    try {
+      const toolbar = within(host.view.getByTestId("workbook-command-toolbar"));
+      if (via === "toolbar") fireEvent.click(toolbar.getByRole("button", {name: "Create filter"}));
+      else runAppMenuCommand(host.view.container, "create-filter");
+      await waitFor(() => expect(activeSheet(host.session).filters.default?.range).toEqual(DATA_RANGE));
+      filters.push(activeSheet(host.session).filters);
+      // With a filter on the sheet, the button is pressed and runs Clear filter.
+      const pressed = toolbar.getByRole("button", {name: "Clear filter"});
+      expect([pressed.getAttribute("aria-pressed"), pressed.dataset.commandId, pressed.title]).toEqual(["true", "clear-filter", "Clear filter (Ctrl+Shift+L)"]);
+      if (via === "toolbar") fireEvent.click(pressed);
+      else runAppMenuCommand(host.view.container, "clear-filter");
+      await waitFor(() => expect(Object.keys(activeSheet(host.session).filters)).toEqual([]));
+      expect(toolbar.getByRole("button", {name: "Create filter"}).getAttribute("aria-pressed")).toBe("false");
+    } finally {host.dispose();}
+  }
+  expect(charts).toHaveLength(2); expect(charts[0]).toEqual(charts[1]);
+  expect(filters).toHaveLength(2); expect(filters[0]).toEqual(filters[1]);
+});
+
+it("disables Create filter with the session's reason in its tooltip and accessible description", async () => {
+  const host = await mount();
+  try {
+    // An empty cell has no data region to filter.
+    act(() => host.session.select(host.session.snapshot().activeSheetId, {activeCell: {row: 9, col: 6}, ranges: [{start: {row: 9, col: 6}, end: {row: 9, col: 6}}]}));
+    const filter = within(host.view.getByTestId("workbook-command-toolbar")).getByRole("button", {name: "Create filter"}) as HTMLButtonElement;
+    expect([filter.disabled, filter.title, filter.getAttribute("aria-description")]).toEqual([true,
+      "Create filter (Ctrl+Shift+L)\nSelect a range with a header row and data.", "Select a range with a header row and data."]);
+    expect(appMenuItem(host.view.container, "create-filter").title).toBe("Select a range with a header row and data.");
+  } finally {host.dispose();}
+});
+
+it("toggles the filter with Ctrl+Shift+L in the grid as the toolbar button does, and the button follows", async () => {
+  const host = await mount();
+  try {
+    const grid = host.view.getByTestId("workbook-grid"), toolbar = within(host.view.getByTestId("workbook-command-toolbar"));
+    fireEvent.keyDown(grid, {key: "L", ctrlKey: true, shiftKey: true});
+    await waitFor(() => expect(activeSheet(host.session).filters.default?.range).toEqual(DATA_RANGE));
+    expect(Object.keys(activeSheet(host.session).filters)).toEqual(["default"]);
+    expect(toolbar.getByRole("button", {name: "Clear filter"}).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(grid, {key: "l", metaKey: true, shiftKey: true});
+    await waitFor(() => expect(activeSheet(host.session).filters).toEqual({}));
+    expect(toolbar.getByRole("button", {name: "Create filter"}).getAttribute("aria-pressed")).toBe("false");
   } finally {host.dispose();}
 });

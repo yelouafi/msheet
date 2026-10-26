@@ -2,9 +2,14 @@ import {useCallback, useLayoutEffect, useRef, useState, type RefObject} from "re
 
 export type ToolbarLayoutMode = "full" | "compact" | "condensed";
 
-/** A collapsible toolbar group: `full` groups move to the overflow before `compact` ones, each rightmost first. */
+/**
+ * A collapsible toolbar group: `optional` groups move to the overflow first, then `full` ones, then `compact` ones, each
+ * rightmost first.
+ */
+export type ToolbarGroupPriority = "optional" | "full" | "compact";
+const PRIORITY_ORDER: Readonly<Record<ToolbarGroupPriority, number>> = {optional: 0, full: 1, compact: 2};
 export interface ToolbarCollapsibleGroup {
-  readonly priority: "full" | "compact";
+  readonly priority: ToolbarGroupPriority;
   /** The group's inline element while it is in the toolbar row, else null. */
   readonly element: () => HTMLElement | null;
   /** A node at the group's place in the toolbar (ordering only). */
@@ -16,8 +21,8 @@ const OVERFLOW_TOLERANCE = 1;
 const DEFAULT_TRIGGER_ROOM = 32;
 
 /**
- * Which groups collapse into the overflow, from the measured free width: groups leave the row one at a time (all
- * `full` groups, then `compact` ones, each rightmost first) only until the rest fits beside the overflow trigger. Each
+ * Which groups collapse into the overflow, from the measured free width: groups leave the row one at a time (by
+ * priority, `optional` first and `compact` last, each rightmost first) only until the rest fits beside the overflow trigger. Each
  * group's width is remembered from when it was last inline, so widening the toolbar brings groups back as soon as
  * they fit again.
  */
@@ -50,11 +55,15 @@ export function useToolbarCollapse(
       const row = content.parentElement;
       triggerRoom.current = trigger.offsetWidth + (row ? parseFloat(getComputedStyle(row).columnGap) || 0 : 0);
     }
-    // The row without any collapsible group, and the width available with the trigger hidden.
-    const fixed = content.scrollWidth - inlineWidth;
+    // The row without any collapsible group, and the width available with the trigger hidden. The row's own width is
+    // its children's: `scrollWidth` also counts the unused room of the flexible content box, which would read as fixed
+    // content and keep groups collapsed after widening.
+    const children = Array.from(content.children);
+    const intrinsic = children.reduce((sum, child) => sum + child.getBoundingClientRect().width, 0) + gap * Math.max(0, children.length - 1);
+    const fixed = intrinsic - inlineWidth;
     const available = visibleWidth + (current.size > 0 ? triggerRoom.current : 0);
     const order = [...groups].sort(([, a], [, b]) => {
-      if (a.priority !== b.priority) return a.priority === "full" ? -1 : 1;
+      if (a.priority !== b.priority) return PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
       const am = a.marker(), bm = b.marker();
       return am && bm ? (am.compareDocumentPosition(bm) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : -1) : 0;
     });

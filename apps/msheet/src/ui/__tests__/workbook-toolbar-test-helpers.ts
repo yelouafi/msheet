@@ -4,7 +4,8 @@ import {APP_MENU_DEFINITIONS, type AppMenuNode} from "../app-menu-schema";
 
 /**
  * Lays out jsdom toolbars: a toolbar row's content is `width` px wide (less 32px while its More tools trigger shows),
- * each collapsible group in the row takes `groupWidth(group)` px (default 100) and everything else `fixed` px.
+ * each collapsible group in the row takes `groupWidth(group)` px (default 100) and everything else `fixed` px. As in a
+ * browser, the content box's `scrollWidth` is at least its client width; its child holds the row's intrinsic width.
  */
 export function mockToolbarLayout({width, fixed = 300, groupWidth = () => 100}: {
   width: number; fixed?: number; groupWidth?: (group: Element) => number;
@@ -22,17 +23,20 @@ export function mockToolbarLayout({width, fixed = 300, groupWidth = () => 100}: 
     return this.dataset.testid?.endsWith("-more") && !this.hidden ? 32 : 0;
   });
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function(this: HTMLElement) {
-    return isContent(this) ? current - (trigger(this)?.hidden === false ? 32 : 0) : 0;
+    return isContent(this) ? clientWidth(this) : 0;
   });
+  const intrinsic = (content: HTMLElement) => fixed + Array.from(content.querySelectorAll("[data-toolbar-group]")).reduce((sum, group) => sum + groupWidth(group), 0);
+  const clientWidth = (content: HTMLElement) => current - (trigger(content)?.hidden === false ? 32 : 0);
   vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function(this: HTMLElement) {
-    if (!isContent(this)) return 0;
-    return fixed + Array.from(this.querySelectorAll("[data-toolbar-group]")).reduce((sum, group) => sum + groupWidth(group), 0);
+    return isContent(this) ? Math.max(clientWidth(this), intrinsic(this)) : 0;
   });
   const rect = HTMLElement.prototype.getBoundingClientRect;
+  const box = (width: number) => {const r = {x: 0, y: 0, top: 0, left: 0, bottom: 26, right: width, width, height: 26}; return {...r, toJSON: () => r} as DOMRect;};
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function(this: HTMLElement) {
+    const parent = this.parentElement;
+    if (parent && isContent(parent)) return box(intrinsic(parent));
     if (!this.hasAttribute("data-toolbar-group") || !this.closest('[data-testid$="-content"]')) return rect.call(this);
-    const groupRect = {x: 0, y: 0, top: 0, left: 0, bottom: 26, right: groupWidth(this), width: groupWidth(this), height: 26};
-    return {...groupRect, toJSON: () => groupRect} as DOMRect;
+    return box(groupWidth(this));
   });
   return {resize(next: number) {act(() => {current = next; for (const callback of [...callbacks]) callback();});}, callbacks};
 }

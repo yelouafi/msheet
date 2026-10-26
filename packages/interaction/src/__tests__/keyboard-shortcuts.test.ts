@@ -1,5 +1,6 @@
 import {afterEach, beforeEach, expect, it} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
+import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
 import {
   WORKBOOK_GRID_SHORTCUTS, WorkbookInteractionController, findShortcut, formatKeyChord, getKeyChordIdentities, getShortcutLabel,
   matchKeyChord, matchesKeyChord, shortcutContextsOverlap,
@@ -69,8 +70,9 @@ it("labels each grid command with its first chord: redo shows Ctrl+Y", () => {
   expect(WORKBOOK_GRID_SHORTCUTS.map(binding => [binding.commandId, getShortcutLabel(WORKBOOK_GRID_SHORTCUTS, binding.commandId, "other")])).toEqual([
     ["undo", "Ctrl+Z"], ["redo", "Ctrl+Y"], ["cut", "Ctrl+X"], ["copy", "Ctrl+C"], ["paste", "Ctrl+V"],
     ["format-bold", "Ctrl+B"], ["format-italic", "Ctrl+I"], ["format-underline", "Ctrl+U"],
-    ["fill-down", "Ctrl+D"], ["fill-right", "Ctrl+R"], ["clear-content", "Delete"],
+    ["fill-down", "Ctrl+D"], ["fill-right", "Ctrl+R"], ["clear-content", "Delete"], ["create-filter", "Ctrl+Shift+L"],
   ]);
+  expect(getShortcutLabel(WORKBOOK_GRID_SHORTCUTS, "create-filter", "mac")).toBe("⇧⌘L");
   expect(getShortcutLabel(WORKBOOK_GRID_SHORTCUTS, "redo", "mac")).toBe("⌘Y");
   expect(getShortcutLabel(WORKBOOK_GRID_SHORTCUTS, "fill-up", "other")).toBeUndefined();
 });
@@ -111,6 +113,53 @@ it("ignores grid chords during IME composition", async () => {
   expect(controller.handleGridKey({key: "a", composing: true})).toBeNull();
   expect(input()).toBe("1");
   expect(session.snapshot().editing).toBeNull();
+});
+
+it.each([
+  ["Ctrl+Shift+L", {ctrl: true}], ["Cmd+Shift+L", {meta: true}],
+] as const)("toggles the filter with %s: creates it on the data region, then clears it", async (_name, modifier) => {
+  await session.pasteText("Name\tValue\nA\t10");
+  session.select(sheetId, {activeCell: cell, ranges: [{start: cell, end: cell}]});
+  const filters = () => session.snapshot().workbook.sheet(sheetId).filters;
+  expect(await controller.handleGridKey({key: "L", shift: true, ...modifier})).toMatchObject({status: "committed"});
+  expect(Object.keys(filters())).toEqual(["default"]);
+  expect(filters().default?.range).toEqual({start: {row: 0, col: 0}, end: {row: 1, col: 1}});
+  expect(await controller.handleGridKey({key: "l", shift: true, ...modifier})).toMatchObject({status: "committed"});
+  expect(filters()).toEqual({});
+  // Without Shift, or while editing, the chord is not the filter toggle.
+  expect(controller.handleGridKey({key: "l", ...modifier})).toBeNull();
+  await controller.dispatch({kind: "beginEdit"}); expect(session.snapshot().editing).not.toBeNull();
+  expect(controller.handleGridKey({key: "l", shift: true, ...modifier})).toBeNull();
+  expect(filters()).toEqual({});
+});
+
+it("leaves Ctrl+Shift+L to the host when there is no region to filter or the sheet is protected", async () => {
+  session.select(sheetId, {activeCell: {row: 5, col: 5}, ranges: [{start: {row: 5, col: 5}, end: {row: 5, col: 5}}]});
+  expect(controller.handleGridKey({key: "l", shift: true, ctrl: true})).toBeNull();
+  expect(session.snapshot().workbook.sheet(sheetId).filters).toEqual({});
+  // A protected sheet has a region but no filter command available.
+  session.select(sheetId, {activeCell: cell, ranges: [{start: cell, end: cell}]});
+  await session.pasteText("Name\tValue\nA\t10");
+  session.select(sheetId, {activeCell: cell, ranges: [{start: cell, end: cell}]});
+  await session.execute({kind: "sheet.protect", sheetId, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
+  expect(session.snapshot().workbook.sheet(sheetId).protection).toBeTruthy();
+  expect(controller.handleGridKey({key: "l", shift: true, ctrl: true})).toBeNull();
+  expect(session.snapshot().workbook.sheet(sheetId).filters).toEqual({});
+});
+
+it("leaves Ctrl+Shift+L and Cmd+Shift+L to the host on a protected sheet that already has a filter", async () => {
+  await session.pasteText("Name\tValue\nA\t10");
+  session.select(sheetId, {activeCell: cell, ranges: [{start: cell, end: cell}]});
+  await controller.handleGridKey({key: "l", shift: true, ctrl: true});
+  expect(Object.keys(session.snapshot().workbook.sheet(sheetId).filters)).toEqual(["default"]);
+  await session.execute({kind: "sheet.protect", sheetId, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
+  const before = session.snapshot();
+  expect(before.workbook.sheet(sheetId).protection).toBeTruthy();
+  for (const modifier of [{ctrl: true}, {meta: true}]) expect(controller.handleGridKey({key: "l", shift: true, ...modifier})).toBeNull();
+  await Promise.resolve();
+  expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+  expect(session.snapshot().history).toEqual(before.history);
+  expect(Object.keys(session.snapshot().workbook.sheet(sheetId).filters)).toEqual(["default"]);
 });
 
 it("clears with Delete, Backspace and Shift+Delete as before", async () => {
