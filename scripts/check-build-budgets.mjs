@@ -77,11 +77,14 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // gzip with feature slices remaining; the plan ends by reporting final numbers
 // to the owner for approval rather than forcing a return to the base. Owner
 // raised the before-grid gzip allowance from +10 kB to +16 kB on 2026-10-26
-// after slice 11c left 704 B of headroom with slices 12-15 remaining.
+// after slice 11c left 704 B of headroom with slices 12-15 remaining. Owner
+// raised the largest-chunk raw/gzip and total raw JS allowances on 2026-10-26
+// (+16 kB -> +28 kB raw, +6 kB -> +10 kB gzip) after slice 12 left 1.7 kB raw
+// in msheet-runtime with session/core work for slices 13-15 remaining.
 const UI_CLEANUP_ALLOWANCE = Object.freeze({
-  largestJavaScriptBytes: 16_000,
-  largestJavaScriptGzipBytes: 6_000,
-  totalJavaScriptBytes: 16_000,
+  largestJavaScriptBytes: 28_000,
+  largestJavaScriptGzipBytes: 10_000,
+  totalJavaScriptBytes: 28_000,
   beforeGridUsableJavaScriptGzipBytes: 16_000,
   totalJavaScriptGzipBytes: 0,
   largestCssBytes: 6_000,
