@@ -252,3 +252,23 @@ it("creates, reopens and clears a real rule with exact undo", async () => {
     expect(session.snapshot().workbook.document()).toEqual(before);
   } finally {await dispose();}
 });
+
+it("gives Escape to the command finder opened over an active source pick, keeping the pick, its preview and the draft", async () => {
+  const {session, view, inPanel, open, kind, dispose} = await setup();
+  try {
+    await open();
+    fireEvent.change(kind(), {target: {value: "range"}});
+    fireEvent.click(inPanel().getByTestId("data-validation-source-range-pick"));
+    act(() => session.select(sheetId, range(1, 4, 3, 4)));
+    const source = () => inPanel().getByTestId("data-validation-source-range") as HTMLInputElement;
+    expect(source().value).toBe("E2:E4");
+    fireEvent.click(view.getByTestId("workbook-command-finder-open"));
+    await act(() => new Promise<void>(done => requestAnimationFrame(() => done())));
+    fireEvent.keyDown(view.getByTestId("command-finder-input"), {key: "Escape"});
+    expect(view.queryByRole("dialog", {name: "Command finder"})).toBeNull();
+    expect(source().getAttribute("data-picking")).toBe("true");
+    expect(session.snapshot().referencePick).not.toBeNull();
+    expect(source().value).toBe("E2:E4");
+    expect(kind().value).toBe("range");
+  } finally {await dispose();}
+});

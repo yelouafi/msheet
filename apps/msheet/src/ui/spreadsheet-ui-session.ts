@@ -204,7 +204,7 @@ export {getWorkbookTrimWhitespaceReadModel} from "@msheet/session/runtime";
 
 export {getWorkbookCellShiftReadModel, type WorkbookCellShiftSelectionCommand} from "@msheet/session/runtime";
 
-export {getWorkbookNamedRangeManagerReadModel} from "@msheet/session/runtime";
+export {getWorkbookNamedRangeManagerReadModel, getWorkbookNamedRangeSelectionReference} from "@msheet/session/runtime";
 
 export {getWorkbookRemoveDuplicatesReadModel, type WorkbookRemoveDuplicatesCommand, type WorkbookRemoveDuplicatesInput} from "@msheet/session/runtime";
 
@@ -234,7 +234,7 @@ export {getWorkbookPivotReportFilterHeaders, getWorkbookPivotReportFilterMenu, i
 
 export type {HyperlinkAuthoringDraft, HyperlinkErrorCode, HyperlinkTargetKind, WorkbookHyperlinkReadModel} from "@msheet/session/runtime";
 
-export type {NamedRangeCommand, NamedRangeErrorCode, NamedRangeItemReadModel} from "@msheet/session/runtime";
+export type {NamedRangeCommand, NamedRangeErrorCode, NamedRangeItemReadModel, NamedRangeListFilter, NamedRangeListSort} from "@msheet/session/runtime";
 
 export type {WorkbookConditionalFormatReferenceDraft} from "@msheet/session/runtime";
 

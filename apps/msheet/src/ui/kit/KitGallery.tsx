@@ -108,6 +108,7 @@ const swatches = ["#ffffff", "#d7e3fc", "#fce8e6", "#4285f4", "#ea4335", "#0f9d5
 function Panels() {
   const [tab, setTab] = useState<"setup" | "customize">("setup"), [title, setTitle] = useState("Sales by month"), [field, setField] = useState<string>("sales");
   const [swatch, setSwatch] = useState<string | undefined>("#4285f4");
+  const [names, setNames] = useState<{value: readonly string[]; active?: string}>({value: ["east", "north"], active: "north"});
   const titleField = useCommitField({value: title, format: text => text, parse: text => text.trim() ? {ok: true, value: text} : {ok: false, error: "Enter a title"},
     commit: (text: string) => setTitle(text), failureMessage: "Could not apply"});
   return <div data-testid="kit-panel-demos" className="flex flex-col gap-3 p-4">
@@ -119,6 +120,8 @@ function Panels() {
           <Field label="Chart title" error={titleField.error}><TextInput {...titleField.inputProps} /></Field>
           <ListBox label="Fields" value={field} onChange={setField}
             options={[{value: "region", label: "Region"}, {value: "units", label: "Units", disabled: true}, {value: "sales", label: "Sales"}]} />
+          <ListBox multiple label="Names (multi-select)" value={names.value} active={names.active} onChange={(value, active) => setNames({value, active})}
+            options={[{value: "east", label: "East"}, {value: "west", label: "West"}, {value: "north", label: "North"}, {value: "table", label: "Table1", disabled: true}]} />
           <SwatchGrid colors={swatches} selected={swatch} onSelect={setSwatch} label={color => `Color ${color}`} none={{label: "No color"}} />
           <PanelSection title="Layout and style" collapsible defaultOpen><span className="text-control text-fg-muted">Section content</span></PanelSection>
           <PanelSection title="Group Sales" summary="0 to 30 by 10" collapsible><span>Hidden content</span></PanelSection>

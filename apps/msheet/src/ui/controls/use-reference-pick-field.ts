@@ -1,4 +1,6 @@
-import {useCallback, useEffect, useMemo, useRef, useSyncExternalStore} from "react";
+import {useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore} from "react";
+import {FocusScopeDepth} from "../kit/use-focus-scope";
+import {BLOCKING_DIALOG_SELECTOR} from "../kit/ModalDialog";
 import {resolveReferencePickKey} from "@msheet/interaction";
 import {getWorkbookReferencePickReadModel, type WorkbookReferencePickCommitResult, type WorkbookReferencePickMode,
   type WorkbookReferencePickSheetPolicy, type WorkbookReferencePickStyle, type WorkbookSession} from "../spreadsheet-ui-session";
@@ -28,7 +30,10 @@ export interface ReferencePickFieldOptions {
   style?: WorkbookReferencePickStyle;
   /** The picked reference: `result.value` is the field's new text. The field may commit it asynchronously. */
   onCommit(result: ReferencePickCommit): void;
-  /** False while a surface above the field's own owns the keyboard (the command finder). */
+  /**
+   * False while a surface above the field's own owns the keyboard (the command finder). Without it, a field outside any
+   * focus scope yields to any open dialog.
+   */
   isTopmost?(): boolean;
 }
 
@@ -58,6 +63,11 @@ export function useReferencePickField(options: ReferencePickFieldOptions): Refer
   const {picker, targetId} = options;
   const latest = useRef(options);
   latest.current = options;
+  // A field inside a focus scope (a modal) asks that scope (`isTopmost`); a field outside any (an inspector panel) gives
+  // its keys and grid gestures to any dialog opened above it, such as the command finder.
+  const scoped = useRef(false);
+  scoped.current = useContext(FocusScopeDepth) > 0;
+  const isTopmost = () => latest.current.isTopmost ? latest.current.isTopmost() : scoped.current || !document.querySelector(BLOCKING_DIALOG_SELECTOR);
   const snapshot = useSyncExternalStore(picker.subscribe, picker.snapshot);
   const model = snapshot.referencePick?.targetId === targetId ? getWorkbookReferencePickReadModel(snapshot) : null;
   const input = useRef<HTMLInputElement | null>(null);
@@ -105,7 +115,7 @@ export function useReferencePickField(options: ReferencePickFieldOptions): Refer
     if (!picking) return undefined;
     const handleKeyDown = (event: KeyboardEvent) => {
       // keyCode 229: an IME is composing (the grid and the command finder ignore it too).
-      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || latest.current.isTopmost?.() === false) return;
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || !isTopmost()) return;
       const intent = resolveReferencePickKey(latest.current.picker.snapshot(), {key: event.key, code: event.code, shift: event.shiftKey,
         ctrl: event.ctrlKey, meta: event.metaKey, alt: event.altKey, composing: event.isComposing});
       if (intent?.targetId !== targetId) return;
@@ -132,7 +142,7 @@ export function useReferencePickField(options: ReferencePickFieldOptions): Refer
       const {picker} = latest.current, element = input.current;
       if (picker.snapshot().referencePick?.targetId === targetId) {picker.markReferencePickGesture(); return;}
       if (!element || document.activeElement !== element || element.readOnly || element.disabled
-        || latest.current.isTopmost?.() === false) return;
+        || !isTopmost()) return;
       field.rememberCaret(element);
       field.begin();
       picker.markReferencePickGesture();

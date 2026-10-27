@@ -72,7 +72,7 @@ it.each(cases.flatMap(([name, ...rest]) => (["cancel", "escape"] as const).map(h
     } finally {await act(async () => {view.unmount(); controller.dispose(); session.dispose();});}
   });
 
-// Settings, text to columns, color themes, CSV import, the workbook library, data validation, the named range manager
+// Settings, text to columns, color themes, CSV import, the workbook library, data validation
 // and Go to return focus to the grid. Menu commands return focus to the sheet before they open a dialog, so a dialog
 // opened from the menu bar (the library from File > Workbooks) also returns it there.
 const emptyLibrary = {activeId: "active", list: async () => [], open: async () => {}, rename: async () => {}, duplicate: async () => {},
@@ -87,7 +87,6 @@ const returnCases: ReturnCase[] = [
   ["color themes", "Workbook color themes", "Cancel", "grid", () => {openFromFinder("color themes", "Workbook color themes"); return undefined;}],
   ["CSV import", "Import CSV/TSV", "Cancel", "grid", view => {fireEvent.change(view.getByTestId("delimited-text-file-input"), {target: {files: [csvFile]}}); return undefined;}],
   ["library", "Workbooks", "Close", "grid", view => {runAppMenuCommand(view.container, "file-workbooks"); return undefined;}],
-  ["named range manager", "Named range manager", "Close", "grid", view => {runAppMenuCommand(view.container, "named-range-manager"); return undefined;}],
   ["go to", "Go to", "Cancel", "grid", view => {runAppMenuCommand(view.container, "go-to"); return undefined;}],
 ];
 

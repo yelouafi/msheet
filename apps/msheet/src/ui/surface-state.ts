@@ -18,9 +18,9 @@ export type SurfaceModal =
   | {id: "note"; args: {mode: "view" | "edit"}}
   | {id: "delimitedImport"; args: {name: string; text: string; delimiter: DelimitedTextDelimiter; rows: string[][]; request: number}}
   | {id: "createTable" | "pasteSpecial" | "removeDuplicates" | "textToColumns" | "pivotCreation" | "settings"
-    | "library" | "hyperlink" | "namedRanges" | "goTo" | "series" | "colorTheme"};
+    | "library" | "hyperlink" | "goTo" | "series" | "colorTheme"};
 export type SurfaceModalId = SurfaceModal["id"];
-export type SurfacePanelKind = "conditionalFormat" | "dataValidation" | "chart" | "pivotTable" | "slicer" | "table";
+export type SurfacePanelKind = "conditionalFormat" | "dataValidation" | "namedRanges" | "chart" | "pivotTable" | "slicer" | "table";
 export interface SurfacePanel {
   kind: SurfacePanelKind;
   targetId?: string;
@@ -69,6 +69,8 @@ export type SurfaceAction =
   /** Data validation for the selection captured now: each open is a new target (`targetId`), so it replaces a clean data
    * validation panel and waits behind a dirty one like any other switch. */
   | {type: "openDataValidation"; targetId: string}
+  /** The named-range manager; already open, it stays as it is. */
+  | {type: "openNamedRanges"}
   | {type: "toggleConditionalFormat"}
   /** The table design panel for one table (Data > Table > Table options); never opened from the selection. */
   | {type: "openTableDesign"; tableId: string}
@@ -158,11 +160,15 @@ function panelForSelection({chartId, pivotId, slicerId}: InspectorSelection): Su
   return undefined;
 }
 
+/** Panels not opened from an object selection (ranges and names). */
+const workbookPanel = (panel: SurfacePanel | undefined) =>
+  panel?.kind === "conditionalFormat" || panel?.kind === "dataValidation" || panel?.kind === "namedRanges";
+
 function closePanel(state: SurfaceState): SurfaceState {
   const panel = state.panel;
   if (!panel) return state;
-  // Range panels (not opened from an object selection) hand the rail back to the selected object's panel.
-  if (panel.kind === "conditionalFormat" || panel.kind === "dataValidation") return withPanel(state, panelForSelection(state.selection));
+  // They hand the rail back to the selected object's panel.
+  if (workbookPanel(panel)) return withPanel(state, panelForSelection(state.selection));
   if (panel.kind === "slicer" && panel.thenPivotId) return withPanel(state, {kind: "pivotTable", targetId: panel.thenPivotId});
   return withPanel(state, undefined);
 }
@@ -211,12 +217,14 @@ export function surfaceReducer(state: SurfaceState, action: SurfaceAction): Surf
       return withPanel(state, {kind: "conditionalFormat"});
     case "openDataValidation":
       return withPanel(state, {kind: "dataValidation", targetId: action.targetId});
+    case "openNamedRanges":
+      return withPanel(state, {kind: "namedRanges"});
     case "toggleConditionalFormat":
       return state.panel?.kind === "conditionalFormat" ? closePanel(state) : withPanel(state, {kind: "conditionalFormat"});
     case "openTableDesign":
       return withPanel(state, {kind: "table", targetId: action.tableId});
     case "openPivotFields": {
-      const base = state.panel?.kind === "conditionalFormat" || state.panel?.kind === "dataValidation" ? closePanel(state) : state;
+      const base = workbookPanel(state.panel) ? closePanel(state) : state;
       return withPanel(base, base.panel?.kind === "slicer" ? {kind: "slicer", targetId: base.panel.targetId, thenPivotId: action.pivotId}
         : {kind: "pivotTable", targetId: action.pivotId});
     }

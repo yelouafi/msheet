@@ -212,7 +212,7 @@ export {getWorkbookTrimWhitespaceReadModel, type WorkbookTrimWhitespaceCommand} 
 
 export {getWorkbookCellShiftReadModel, type WorkbookCellShiftSelectionCommand, type WorkbookCellShiftAvailabilityReadModel} from "./workbook-cell-shift-selection";
 
-export {getWorkbookNamedRangeManagerReadModel} from "./workbook-named-range-manager";
+export {getWorkbookNamedRangeManagerReadModel, getWorkbookNamedRangeSelectionReference} from "./workbook-named-range-manager";
 
 export type {WorkbookNamedRangeCommandResult} from "./workbook-named-range-command";
 
@@ -258,7 +258,7 @@ export {getWorkbookReferencePickReadModel, type WorkbookReferencePickCommitResul
   type WorkbookReferencePickReadModel, type WorkbookReferencePickRequest, type WorkbookReferencePickSheetPolicy, type WorkbookReferencePickState,
   type WorkbookReferencePickStyle} from "./workbook-reference-pick";
 
-export type {NamedRangeCommand, NamedRangeErrorCode, NamedRangeItemReadModel} from "./named-range-types";
+export type {NamedRangeCommand, NamedRangeErrorCode, NamedRangeItemReadModel, NamedRangeListFilter, NamedRangeListSort, NamedRangeListView} from "./named-range-types";
 
 export type { ConditionalFormatRuleCommand, ConditionalFormatPanelFormatSettings, ConditionalFormatPanelReadModel, ConditionalFormatPivotScopeReadModel, ConditionalFormatRulesMenuAvailability } from "./conditional-format-types";
 

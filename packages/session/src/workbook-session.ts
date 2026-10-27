@@ -17,7 +17,7 @@ import {captureWorkbookFormulaFunctionPacks, type WorkbookFormulaFunctionPacks} 
 import {MAX_WORKBOOK_DUPLICATE_CLEANUP_CELLS, type WorkbookRemoveDuplicatesCommand} from "./workbook-remove-duplicates";
 import {prepareWorkbookNamedRangeCommand, type WorkbookNamedRangeCommandResult} from "./workbook-named-range-command";
 import type {NamedRangeCommand} from "./named-range-types";
-import {formatWorkbookNamedRangeReference} from "./workbook-named-range-manager";
+import {formatWorkbookNamedRangeReference} from "./workbook-named-range-reference";
 import {prepareWorkbookCellShiftSelection, getWorkbookCellShiftReadModel, type WorkbookCellShiftSelectionCommand, type WorkbookCellShiftAvailabilityReadModel} from "./workbook-cell-shift-selection";
 import {type WorkbookTrimWhitespaceCommand} from "./workbook-trim-whitespace";
 import {resolveWorkbookContextMenuSelection, getWorkbookContextMenuReadModel, type WorkbookContextMenuTarget, type WorkbookContextMenuReadModel} from "./workbook-context-menu";

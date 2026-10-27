@@ -8,7 +8,7 @@ import {resolveFormulaDialect} from "@msheet/formula/dialect";
 import type {WorkbookSnapshot} from "@msheet/workbook-runtime";
 import {formatCellRange} from "./conditional-format-ranges";
 import {startConditionalFormulaReferenceEdit} from "./conditional-format-formulas";
-import {formatWorkbookNamedRangeReference} from "./workbook-named-range-manager";
+import {formatWorkbookNamedRangeReference} from "./workbook-named-range-reference";
 import {sameWorkbookSessionSelection, type WorkbookSessionSelection} from "./workbook-session-selection";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 

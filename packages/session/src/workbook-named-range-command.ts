@@ -4,7 +4,7 @@ import {ownData, type Immutable} from "@msheet/core/owned-data";
 import type {NamedRangeCommand} from "./named-range-types";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 import {resolveWorkbookReferenceInput} from "./workbook-reference-input";
-import {formatWorkbookNamedRangeReference} from "./workbook-named-range-manager";
+import {formatWorkbookNamedRangeReference} from "./workbook-named-range-reference";
 
 type NameMutation = Extract<SingleWorkbookCommand, {kind: `name.${string}` | "table.rename"}>;
 

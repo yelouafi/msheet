@@ -183,3 +183,76 @@ describe("ListBox", () => {
     expect(selected(view)).toEqual(["Date"]);
   });
 });
+
+describe("ListBox multi-select", () => {
+  type Field = "region" | "units" | "sales" | "date" | "cost";
+  function Fields({initial = []}: {initial?: Field[]}) {
+    const [state, setState] = useState<{value: readonly Field[]; active?: Field}>({value: initial, active: initial[0]});
+    return <ListBox<Field> multiple label="Fields" value={state.value} active={state.active} onChange={(value, active) => setState({value, active})}
+      options={[{value: "region", label: "Region"}, {value: "units", label: "Units", disabled: true}, {value: "sales", label: "Sales"},
+        {value: "date", label: "Date"}, {value: "cost", label: "Cost"}]} />;
+  }
+  const selected = (view: ReturnType<typeof render>) => view.getAllByRole("option").filter(option => option.getAttribute("aria-selected") === "true").map(option => option.textContent);
+  const option = (view: ReturnType<typeof render>, name: string) => view.getByRole("option", {name});
+
+  it("is aria-multiselectable only when opted in, with one tab stop on the active option", () => {
+    const view = render(<Fields initial={["sales", "date"]} />);
+    expect(view.getByRole("listbox").getAttribute("aria-multiselectable")).toBe("true");
+    expect(view.getAllByRole("option").map(item => item.tabIndex)).toEqual([-1, -1, 0, -1, -1]);
+    expect(selected(view)).toEqual(["Sales", "Date"]);
+    view.unmount();
+    const single = render(<ListBox label="One" value="a" onChange={() => {}} options={[{value: "a", label: "A"}]} />);
+    expect(single.getByRole("listbox").hasAttribute("aria-multiselectable")).toBe(false);
+  });
+
+  it("selects one option by click, a range by Shift+click and toggles by Ctrl or Cmd+click, skipping disabled options", () => {
+    const view = render(<Fields />);
+    fireEvent.click(option(view, "Region"));
+    expect(selected(view)).toEqual(["Region"]);
+    fireEvent.click(option(view, "Date"), {shiftKey: true});
+    expect(selected(view)).toEqual(["Region", "Sales", "Date"]);
+    expect(document.activeElement).toBe(option(view, "Date"));
+    fireEvent.click(option(view, "Sales"), {ctrlKey: true});
+    expect(selected(view)).toEqual(["Region", "Date"]);
+    fireEvent.click(option(view, "Cost"), {metaKey: true});
+    expect(selected(view)).toEqual(["Region", "Date", "Cost"]);
+    // The toggled option is the new anchor.
+    fireEvent.click(option(view, "Sales"), {shiftKey: true});
+    expect(selected(view)).toEqual(["Sales", "Date", "Cost"]);
+    fireEvent.click(option(view, "Units"), {ctrlKey: true});
+    expect(selected(view)).toEqual(["Sales", "Date", "Cost"]);
+    fireEvent.click(option(view, "Date"));
+    expect(selected(view)).toEqual(["Date"]);
+  });
+
+  it("moves a single selection with arrows, extends with Shift+arrows, toggles with Ctrl+Space and selects all with Ctrl+A", () => {
+    const view = render(<Fields initial={["region"]} />);
+    const list = view.getByRole("listbox");
+    fireEvent.keyDown(list, {key: "ArrowDown"});
+    expect(selected(view)).toEqual(["Sales"]);
+    fireEvent.keyDown(list, {key: "ArrowDown", shiftKey: true});
+    fireEvent.keyDown(list, {key: "ArrowDown", shiftKey: true});
+    expect(selected(view)).toEqual(["Sales", "Date", "Cost"]);
+    expect(document.activeElement).toBe(option(view, "Cost"));
+    fireEvent.keyDown(list, {key: "ArrowUp", shiftKey: true});
+    expect(selected(view)).toEqual(["Sales", "Date"]);
+    fireEvent.keyDown(list, {key: " ", ctrlKey: true});
+    expect(selected(view)).toEqual(["Sales"]);
+    fireEvent.keyDown(list, {key: " ", metaKey: true});
+    expect(selected(view)).toEqual(["Sales", "Date"]);
+    fireEvent.keyDown(list, {key: "Home"});
+    expect(selected(view)).toEqual(["Region"]);
+    fireEvent.keyDown(list, {key: "a", ctrlKey: true});
+    expect(selected(view)).toEqual(["Region", "Sales", "Date", "Cost"]);
+  });
+
+  it("extends from the initially active option before anything was chosen", () => {
+    const keys = render(<Fields initial={["sales"]} />);
+    fireEvent.keyDown(keys.getByRole("listbox"), {key: "ArrowDown", shiftKey: true});
+    expect(selected(keys)).toEqual(["Sales", "Date"]);
+    keys.unmount();
+    const pointer = render(<Fields initial={["sales"]} />);
+    fireEvent.click(option(pointer, "Cost"), {shiftKey: true});
+    expect(selected(pointer)).toEqual(["Sales", "Date", "Cost"]);
+  });
+});

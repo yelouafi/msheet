@@ -174,7 +174,14 @@ describe("current workspace named range manager", () => {
     expect(session.snapshot().history).toEqual(before.history);
   });
 
-  it("shares the named-range manager across Data, command finder, dialog commands, and history", async () => {
+  const openManager = async (container: HTMLElement, user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Named range manager…" }));
+    return within(document.body).findByRole("complementary", { name: "Named range manager" });
+  };
+  const idle = (panel: HTMLElement) => waitFor(() => expect(within(panel).getByTestId("named-range-panel-form").querySelector("fieldset")?.disabled).toBe(false));
+
+  it("shares the named-range manager across Data, command finder, panel commands, and history", async () => {
     const user = userEvent.setup();
     const { container } = mount();
     const sheetId = session.snapshot().activeSheetId;
@@ -188,20 +195,18 @@ describe("current workspace named range manager", () => {
     expect(managerCommand.getAttribute("data-command-id")).toBe("named-range-manager");
     await user.click(managerCommand);
 
-    let dialog = within(document.body).getByRole("dialog", { name: "Named range manager" });
-    const nameInput = within(dialog).getByTestId("named-range-name") as HTMLInputElement;
-    const referenceInput = within(dialog).getByTestId("named-range-reference") as HTMLInputElement;
-    const scopeInput = within(dialog).getByTestId("named-range-scope") as HTMLSelectElement;
-    const commentInput = within(dialog).getByTestId("named-range-comment") as HTMLTextAreaElement;
+    const panel = await within(document.body).findByRole("complementary", { name: "Named range manager" });
+    expect(within(document.body).queryAllByRole("dialog")).toHaveLength(0);
+    const nameInput = within(panel).getByTestId("named-range-name") as HTMLInputElement;
+    const referenceInput = within(panel).getByTestId("named-range-reference") as HTMLInputElement;
+    const scopeInput = within(panel).getByTestId("named-range-scope") as HTMLSelectElement;
+    const commentInput = within(panel).getByTestId("named-range-comment") as HTMLTextAreaElement;
     expect(referenceInput.value).toBe("='Sheet1'!$B$2:$C$3");
     expect(scopeInput.disabled).toBe(false);
     await user.type(nameInput, "LocalBlock");
     await user.type(commentInput, "Planning block");
-    await user.selectOptions(
-      within(dialog).getByTestId("named-range-scope"),
-      `worksheet:${sheetId}`,
-    );
-    await user.click(within(dialog).getByTestId("named-range-save"));
+    await user.selectOptions(scopeInput, `worksheet:${sheetId}`);
+    await user.click(within(panel).getByTestId("named-range-save"));
 
     await waitFor(() => {
       expect(getWorkbookNamedRangeManagerReadModel(session.snapshot()).items[0]).toMatchObject({
@@ -210,13 +215,14 @@ describe("current workspace named range manager", () => {
         scope: { kind: "worksheet", sheetId },
         comment: "Planning block",
       });
-      expect(within(dialog).getByText("LocalBlock")).toBeTruthy();
-      expect(scopeInput.disabled).toBe(true);
+      expect(within(panel).getAllByTestId("named-range-row").map(row => row.textContent)).toEqual(["LocalBlock='Sheet1'!$B$2:$C$3Sheet1"]);
+      expect((within(panel).getByTestId("named-range-scope") as HTMLSelectElement).disabled).toBe(true);
     });
 
-    await user.clear(referenceInput);
-    await user.type(referenceInput, "='Sheet1'!$D$4");
-    await user.click(within(dialog).getByTestId("named-range-save"));
+    const savedReference = within(panel).getByTestId("named-range-reference") as HTMLInputElement;
+    await user.clear(savedReference);
+    await user.type(savedReference, "='Sheet1'!$D$4");
+    await user.click(within(panel).getByTestId("named-range-save"));
     await waitFor(() => {
       expect(getWorkbookNamedRangeManagerReadModel(session.snapshot()).items[0]?.reference)
         .toBe("='Sheet1'!$D$4");
@@ -225,15 +231,15 @@ describe("current workspace named range manager", () => {
     act(() => { session.copySelection(); });
     const copiedBeforeNavigation = session.snapshot().clipboard;
     expect(session.snapshot().clipboardOverlayVisible).toBe(true);
-    await user.click(within(dialog).getByTestId("named-range-navigate"));
+    await user.click(within(panel).getByTestId("named-range-navigate"));
     await waitFor(() => {
       expect(session.snapshot().clipboardOverlayVisible).toBe(false);
       expect(session.snapshot().clipboard).toBe(copiedBeforeNavigation);
-      expect(session.snapshot().selection.activeCell)
-        .toEqual({ row: 3, col: 3 });
-      expect(within(document.body).queryByRole("dialog", { name: "Named range manager" }))
-        .toBeNull();
+      expect(session.snapshot().selection.activeCell).toEqual({ row: 3, col: 3 });
+      expect(document.activeElement).toBe(within(container).getByTestId("workbook-grid"));
     });
+    // A panel: Go to keeps it open beside the grid.
+    expect(within(document.body).getByRole("complementary", { name: "Named range manager" })).toBe(panel);
 
     fireEvent.keyDown(document, { key: "/", altKey: true });
     const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
@@ -241,9 +247,9 @@ describe("current workspace named range manager", () => {
     const finderCommand = within(finder).getByRole("option", { name: /Named range manager/ });
     expect(finderCommand.getAttribute("data-command-id")).toBe("named-range-manager");
     await user.click(finderCommand);
-    dialog = within(document.body).getByRole("dialog", { name: "Named range manager" });
-    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
-    expect(getWorkbookNamedRangeManagerReadModel(session.snapshot()).items).toEqual([]);
+    expect(within(document.body).getByRole("complementary", { name: "Named range manager" })).toBe(panel);
+    await user.click(within(panel).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(getWorkbookNamedRangeManagerReadModel(session.snapshot()).items).toEqual([]));
 
     await act(async () => {await session.undo();});
     expect(getWorkbookNamedRangeManagerReadModel(session.snapshot()).items[0]?.name)
@@ -252,7 +258,7 @@ describe("current workspace named range manager", () => {
     expect(getWorkbookNamedRangeManagerReadModel(session.snapshot()).items).toEqual([]);
   });
 
-  it("audits, filters, sorts, and batch-deletes defined and table names", async () => {
+  it("audits, filters, sorts and deletes defined and table names", async () => {
     const user = userEvent.setup();
     const { container } = mount();
     const sheetId = session.snapshot().activeSheetId;
@@ -264,62 +270,50 @@ describe("current workspace named range manager", () => {
       await execute({kind: "name.setRange", sheetId, name: "SecondName", start: {row: 1, col: 0}, end: {row: 1, col: 0}});
     });
 
-    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", {
-      name: "Named range manager…",
-    }));
-    const dialog = within(document.body).getByRole("dialog", { name: "Named range manager" });
-    const filter = within(dialog).getByTestId("named-range-filter");
+    const panel = await openManager(container, user);
+    const rows = () => within(panel).getAllByTestId("named-range-row").map(row => row.firstElementChild?.textContent);
+    expect(rows()).toEqual(["FirstName", "SalesTable", "SecondName", "TaxRate"]);
+    const filter = within(panel).getByTestId("named-range-filter");
 
     await user.selectOptions(filter, "tables");
-    expect(within(dialog).getAllByTestId("named-range-row")).toHaveLength(1);
-    await user.click(within(dialog).getByTestId("named-range-row"));
-    expect(within(dialog).getByText(
+    expect(rows()).toEqual(["SalesTable"]);
+    await user.click(within(panel).getByRole("option", {name: /SalesTable/}));
+    expect(within(panel).getByText(
       "You can rename this table here; its range is managed from the table tools.",
     )).toBeTruthy();
-    expect((within(dialog).getByTestId("named-range-value") as HTMLInputElement).value)
-      .toBe("{...}");
-    expect((within(dialog).getByTestId("named-range-name") as HTMLInputElement).disabled)
-      .toBe(false);
-    expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).disabled)
-      .toBe(true);
-    await user.clear(within(dialog).getByTestId("named-range-name"));
-    await user.type(within(dialog).getByTestId("named-range-name"), "RevenueTable");
-    await user.click(within(dialog).getByTestId("named-range-save"));
-    expect(Object.values(session.snapshot().workbook.tables).find(table => table.name === "RevenueTable")?.name).toBe("RevenueTable");
-    // Workbook publication precedes completion of the dialog's async save.
-    // Wait for the real control to become interactive before changing its filter.
-    await waitFor(() => expect(filter.closest("fieldset")?.disabled).toBe(false));
+    expect((within(panel).getByTestId("named-range-value") as HTMLInputElement).value).toBe("{...}");
+    expect((within(panel).getByTestId("named-range-name") as HTMLInputElement).disabled).toBe(false);
+    expect((within(panel).getByTestId("named-range-reference") as HTMLInputElement).disabled).toBe(true);
+    await user.clear(within(panel).getByTestId("named-range-name"));
+    await user.type(within(panel).getByTestId("named-range-name"), "RevenueTable");
+    await user.click(within(panel).getByTestId("named-range-save"));
+    await waitFor(() => expect(Object.values(session.snapshot().workbook.tables).map(table => table.name)).toEqual(["RevenueTable"]));
+    await idle(panel);
 
     await user.selectOptions(filter, "defined");
-    const rows = within(dialog).getAllByTestId("named-range-row");
-    const taxRow = rows.find((row) => row.textContent?.includes("TaxRate"));
-    expect(taxRow).toBeTruthy();
-    await user.click(taxRow!);
-    expect((within(dialog).getByTestId("named-range-value") as HTMLInputElement).value).toBe("0.2");
-    expect((within(dialog).getByTestId("named-range-comment") as HTMLTextAreaElement).value)
-      .toBe("FY26 planning rate");
-    await user.click(within(dialog).getByRole("button", { name: "Value" }));
+    expect(rows()).toEqual(["FirstName", "SecondName", "TaxRate"]);
+    await user.click(within(panel).getByRole("option", {name: /TaxRate/}));
+    expect((within(panel).getByTestId("named-range-value") as HTMLInputElement).value).toBe("0.2");
+    expect((within(panel).getByTestId("named-range-comment") as HTMLTextAreaElement).value).toBe("FY26 planning rate");
+    // Sorting comes from the session read model: by value, then descending.
+    await user.selectOptions(within(panel).getByTestId("named-range-sort"), "value");
+    expect(rows()).toEqual(["TaxRate", "SecondName", "FirstName"]);
+    await user.click(within(panel).getByRole("button", {name: "Sort descending"}));
+    expect(within(panel).getByRole("button", {name: "Sort descending"}).getAttribute("aria-pressed")).toBe("true");
+    expect(rows()).toEqual(["FirstName", "SecondName", "TaxRate"]);
 
-    const definedRows = within(dialog).getAllByTestId("named-range-row");
-    const firstRow = definedRows.find((row) => row.textContent?.includes("FirstName"));
-    const secondRow = definedRows.find((row) => row.textContent?.includes("SecondName"));
-    await user.click(firstRow!);
-    const firstCheckbox = within(firstRow!.parentElement!).getByRole("checkbox");
-    await user.click(firstCheckbox);
-    expect((within(dialog).getByRole("button", { name: "Delete" }) as HTMLButtonElement).disabled)
-      .toBe(true);
-    expect(session.snapshot().workbook.namedRanges[getNamedRangeStorageKey("FirstName")]).toBeTruthy();
-    await user.click(firstCheckbox);
-    await user.click(within(secondRow!.parentElement!).getByRole("checkbox"));
+    await user.click(within(panel).getByRole("option", {name: /SecondName/}));
     const beforeDelete = session.snapshot().workbook.document(), undoDepth = session.snapshot().history.undoDepth;
-    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
-    expect(session.snapshot().workbook.namedRanges[getNamedRangeStorageKey("FirstName")]).toBeUndefined();
-    expect(session.snapshot().workbook.namedRanges[getNamedRangeStorageKey("SecondName")]).toBeUndefined();
+    await user.click(within(panel).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(session.snapshot().workbook.namedRanges[getNamedRangeStorageKey("SecondName")]).toBeUndefined());
+    expect(session.snapshot().workbook.namedRanges[getNamedRangeStorageKey("FirstName")]).toBeTruthy();
+    // The next name in the list is shown.
+    await waitFor(() => expect((within(panel).getByTestId("named-range-name") as HTMLInputElement).value).toBe("TaxRate"));
     const afterDelete = session.snapshot().workbook.document();
     expect(session.snapshot().history.undoDepth).toBe(undoDepth + 1);
     await act(async () => {await session.undo();});
     expect(session.snapshot().workbook.document()).toEqual(beforeDelete);
+    expect(rows()).toEqual(["FirstName", "SecondName", "TaxRate"]);
     await act(async () => {await session.redo();});
     expect(session.snapshot().workbook.document()).toEqual(afterDelete);
   });
@@ -337,104 +331,74 @@ describe("current workspace named range manager", () => {
     });
 
     const before = session.snapshot().workbook.document(), undoDepth = session.snapshot().history.undoDepth;
-    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", {
-      name: "Named range manager…",
-    }));
-
-    const dialog = within(document.body).getByRole("dialog", { name: "Named range manager" });
-    await user.click(within(dialog).getByTestId("named-range-reference-pick"));
-    expect(within(dialog).getByTestId("named-range-reference").getAttribute("data-picking"))
-      .toBe("true");
-    expect(within(dialog).getByText(
-      "Select a cell or range on any sheet, then choose OK.",
-    )).toBeTruthy();
+    const panel = await openManager(container, user);
+    const reference = () => within(panel).getByTestId("named-range-reference") as HTMLInputElement;
+    await user.click(within(panel).getByTestId("named-range-reference-pick"));
+    expect(reference().getAttribute("data-picking")).toBe("true");
 
     await act(async () => {
       setActiveSheet(sourceSheetId);
       setSelection({ row: 3, col: 3 }, { row: 4, col: 4 });
     });
-    await waitFor(() => {
-      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
-        .toBe("='Sheet2'!$D$4:$E$5");
-    });
+    await waitFor(() => expect(reference().value).toBe("='Sheet2'!$D$4:$E$5"));
     await act(async () => {
       setActiveSheet(originalSheetId);
       setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
     });
-    await waitFor(() => {
-      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
-        .toBe("='Sheet1'!$B$2:$C$3");
-    });
+    await waitFor(() => expect(reference().value).toBe("='Sheet1'!$B$2:$C$3"));
     await act(async () => {
       setActiveSheet(sourceSheetId);
       setSelection({ row: 3, col: 3 }, { row: 4, col: 4 });
     });
-    await waitFor(() => {
-      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
-        .toBe("='Sheet2'!$D$4:$E$5");
-    });
+    await waitFor(() => expect(reference().value).toBe("='Sheet2'!$D$4:$E$5"));
     fireEvent.mouseUp(document.body);
-    expect(within(dialog).getByTestId("named-range-reference").getAttribute("data-picking"))
-      .toBe("true");
+    expect(reference().getAttribute("data-picking")).toBe("true");
     expect(session.snapshot().activeSheetId).toBe(sourceSheetId);
 
-    await user.click(within(dialog).getByTestId("named-range-reference-done"));
-
+    await user.click(within(panel).getByTestId("named-range-reference-done"));
     await waitFor(() => {
-      expect(within(dialog).getByTestId("named-range-reference").getAttribute("data-picking"))
-        .toBe("false");
-      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
-        .toBe("='Sheet2'!$D$4:$E$5");
+      expect(reference().getAttribute("data-picking")).toBe("false");
+      expect(reference().value).toBe("='Sheet2'!$D$4:$E$5");
       expect(session.snapshot().activeSheetId).toBe(originalSheetId);
-      expect(session.snapshot().selection.activeCell)
-        .toEqual({ row: 1, col: 1 });
+      expect(session.snapshot().selection.activeCell).toEqual({ row: 1, col: 1 });
     });
 
-    await user.click(within(dialog).getByTestId("named-range-reference-pick"));
+    await user.click(within(panel).getByTestId("named-range-reference-pick"));
     await act(async () => {
       setActiveSheet(sourceSheetId);
       setSelection({ row: 5, col: 5 }, { row: 6, col: 6 });
     });
+    await waitFor(() => expect(reference().value).toBe("='Sheet2'!$F$6:$G$7"));
+    await user.click(within(panel).getByTestId("named-range-reference-cancel"));
     await waitFor(() => {
-      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
-        .toBe("='Sheet2'!$F$6:$G$7");
-    });
-    await user.click(within(dialog).getByTestId("named-range-reference-cancel"));
-    await waitFor(() => {
-      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
-        .toBe("='Sheet2'!$D$4:$E$5");
+      expect(reference().value).toBe("='Sheet2'!$D$4:$E$5");
       expect(session.snapshot().activeSheetId).toBe(originalSheetId);
-      expect(session.snapshot().selection.activeCell)
-        .toEqual({ row: 1, col: 1 });
+      expect(session.snapshot().selection.activeCell).toEqual({ row: 1, col: 1 });
     });
 
-    await user.click(within(dialog).getByTestId("named-range-reference-pick"));
+    await user.click(within(panel).getByTestId("named-range-reference-pick"));
     await act(async () => {
       setActiveSheet(sourceSheetId);
       setSelection({ row: 7, col: 7 }, { row: 7, col: 7 });
     });
-    await waitFor(() => {
-      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
-        .toBe("='Sheet2'!$H$8");
-    });
+    await waitFor(() => expect(reference().value).toBe("='Sheet2'!$H$8"));
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => {
-      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
-        .toBe("='Sheet2'!$D$4:$E$5");
+      expect(reference().value).toBe("='Sheet2'!$D$4:$E$5");
       expect(session.snapshot().activeSheetId).toBe(originalSheetId);
-      expect(session.snapshot().selection.activeCell)
-        .toEqual({ row: 1, col: 1 });
+      expect(session.snapshot().selection.activeCell).toEqual({ row: 1, col: 1 });
     });
+    // The pick's Escape belongs to the pick: the panel and its draft stay.
+    expect(within(document.body).getByRole("complementary", { name: "Named range manager" })).toBe(panel);
 
     expect(session.snapshot().workbook.document()).toEqual(before);
     expect(session.snapshot().history.undoDepth).toBe(undoDepth);
-    await user.type(within(dialog).getByTestId("named-range-name"), "PickedBlock");
-    await user.click(within(dialog).getByTestId("named-range-save"));
-    expect(getWorkbookNamedRangeManagerReadModel(session.snapshot()).items[0]).toMatchObject({
+    await user.type(within(panel).getByTestId("named-range-name"), "PickedBlock");
+    await user.click(within(panel).getByTestId("named-range-save"));
+    await waitFor(() => expect(getWorkbookNamedRangeManagerReadModel(session.snapshot()).items[0]).toMatchObject({
       name: "PickedBlock",
       reference: "='Sheet2'!$D$4:$E$5",
-    });
+    }));
   });
 
   it("restores the pre-pick selection when the named-range manager unmounts", async () => {
@@ -449,12 +413,8 @@ describe("current workspace named range manager", () => {
       setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
     });
 
-    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", {
-      name: "Named range manager…",
-    }));
-    const dialog = within(document.body).getByRole("dialog", { name: "Named range manager" });
-    await user.click(within(dialog).getByTestId("named-range-reference-pick"));
+    const panel = await openManager(container, user);
+    await user.click(within(panel).getByTestId("named-range-reference-pick"));
     await act(async () => {
       setActiveSheet(sourceSheetId);
       setSelection({ row: 4, col: 4 }, { row: 5, col: 5 });
@@ -476,23 +436,19 @@ describe("current workspace named range manager", () => {
   it("renders named-range validation errors in the active display language", async () => {
     const user = userEvent.setup();
     const { container } = mount();
-
-    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", {
-      name: "Named range manager…",
-    }));
-    const dialog = within(document.body).getByRole("dialog", { name: "Named range manager" });
+    const panel = await openManager(container, user);
 
     act(() => setDisplayLanguage("fr"));
-    await user.type(within(dialog).getByTestId("named-range-name"), "RC");
-    await user.click(within(dialog).getByTestId("named-range-save"));
+    await user.type(within(panel).getByTestId("named-range-name"), "RC");
+    await user.click(within(panel).getByTestId("named-range-save"));
 
     await waitFor(() => {
-      expect(within(dialog).getByTestId("named-range-error").textContent)
+      expect(within(panel).getByTestId("named-range-error").textContent)
         .toContain("Utilisez un nom commençant par une lettre");
-      expect(within(dialog).getByTestId("named-range-name").getAttribute("aria-invalid"))
+      expect(within(panel).getByTestId("named-range-name").getAttribute("aria-invalid"))
         .toBe("true");
     });
+    expect(session.snapshot().workbook.namedRanges).toEqual({});
   });
 
   it("keeps generated named ranges inspectable while disabling mutation controls", async () => {
@@ -515,18 +471,14 @@ describe("current workspace named range manager", () => {
       expect(await session.commitNameBoxValue("PivotReport")).toMatchObject({ok: true, mode: "defineNamedRange"});
     });
 
-    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", {
-      name: "Named range manager…",
-    }));
-    const dialog = within(document.body).getByRole("dialog", { name: "Named range manager" });
-    const nameInput = within(dialog).getByTestId("named-range-name") as HTMLInputElement;
-    const scopeInput = within(dialog).getByTestId("named-range-scope") as HTMLSelectElement;
-    const referenceInput = within(dialog).getByTestId("named-range-reference") as HTMLInputElement;
-    const referencePickButton = within(dialog).getByTestId("named-range-reference-pick") as HTMLButtonElement;
-    const deleteButton = within(dialog).getByRole("button", { name: "Delete" }) as HTMLButtonElement;
-    const saveButton = within(dialog).getByTestId("named-range-save") as HTMLButtonElement;
-    const navigateButton = within(dialog).getByTestId("named-range-navigate") as HTMLButtonElement;
+    const panel = await openManager(container, user);
+    const nameInput = within(panel).getByTestId("named-range-name") as HTMLInputElement;
+    const scopeInput = within(panel).getByTestId("named-range-scope") as HTMLSelectElement;
+    const referenceInput = within(panel).getByTestId("named-range-reference") as HTMLInputElement;
+    const referencePickButton = within(panel).getByTestId("named-range-reference-pick") as HTMLButtonElement;
+    const deleteButton = within(panel).getByRole("button", { name: "Delete" }) as HTMLButtonElement;
+    const saveButton = within(panel).getByTestId("named-range-save") as HTMLButtonElement;
+    const navigateButton = within(panel).getByTestId("named-range-navigate") as HTMLButtonElement;
 
     expect(nameInput.value).toBe("PivotReport");
     expect(nameInput.disabled).toBe(true);
@@ -539,10 +491,8 @@ describe("current workspace named range manager", () => {
     expect(deleteButton.disabled).toBe(true);
     expect(saveButton.disabled).toBe(true);
     expect(navigateButton.disabled).toBe(false);
-    expect(within(dialog).getByText(
+    expect(within(panel).getByText(
       "This name is managed by a generated report and cannot be edited here.",
     )).toBeTruthy();
   });
-
-
 });

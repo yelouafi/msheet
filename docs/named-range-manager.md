@@ -1,75 +1,58 @@
-# Named-Range Manager acceptance criteria
+# Named-range manager
 
-## Ownership and vocabulary
+The named-range manager is a Draft + Save inspector panel ([ui-shell.md](ui-shell.md)). Data > Named range manager…
+and the command finder open it (command id `named-range-manager`); it shows beside the grid and never blocks it.
 
-- The durable definition belongs to `packages/workbook`; scope, target sheet, bounds, and generated-source ownership survive snapshots and persistence.
-- `packages/session` owns the manager read model, validation results, and serializable create/update/delete/navigation command descriptors.
-- React owns only modal visibility, focus, and transient form drafts. It does not parse references, decide collisions, mutate the engine directly, or derive named-range meaning.
-- A name's **scope worksheet** controls where it is visible. Its **target worksheet** is the worksheet containing the referenced cells. These may be different worksheets.
+## Ownership
 
-## Create, edit, and delete
+- `packages/workbook-runtime` owns the durable definitions (name, scope, target sheet and bounds or formula, comment,
+  generated-source ownership), their rebase through structural edits, and their persistence.
+- `packages/session` owns the manager read model (`getWorkbookNamedRangeManagerReadModel`): every name with its scope,
+  absolute `Refers to`, value, error state and what may be edited, removed or navigated; the list filter and sort the
+  panel asks for; and the default `Refers to` of a new name. It also validates and runs every change
+  (`dispatchNamedRangeCommand`) with stable error codes.
+- The app owns the panel: which name is shown, the filter and sort choice, focus, and the draft. It never parses
+  references, decides collisions or derives name meaning.
+- A name's **scope** sheet is where it is visible; its **target** sheet holds the cells it refers to. They may differ.
 
-- Data > Named Range Manager and the command finder open the same dialog command.
-- New starts a draft from the current single selection, using an absolute, sheet-qualified reference.
-- Save creates one durable definition and immediately shows it in the sorted manager list.
-- Selecting a user-owned definition hydrates its exact name, scope, and reference. Save may change any of those fields atomically from the user's perspective.
-- Delete removes the selected user-owned definition. Formula text is not rewritten on deletion; recalculation reports an unresolved-name error where no fallback definition exists.
-- A generated definition (for example, a PivotTable-result consumer) remains inspectable and navigable but its edit, save, and delete controls are disabled.
-- Re-submitting an unchanged valid definition succeeds as a no-op and does not corrupt history.
+## Panel
 
-## Workbook versus worksheet scope
+- A list of names (kit ListBox) with filter (all, errors, no errors, worksheet or workbook scope, defined names, table
+  names) and sort (name, value, scope, `Refers to`, comment; ascending or descending), then an editor for one name.
+- The editor shows the selected name, or a new one. New starts from the current selection as an absolute,
+  sheet-qualified reference; when the panel opens on an empty list, the first new name refers to the selection when the
+  command ran (captured before the lazy panel loads).
+- Delete removes the shown name (one history entry; undo restores it). The list is multi-select (Shift and Ctrl/Cmd
+  with click or arrows, Ctrl/Cmd+Space, Ctrl/Cmd+A): with more than one name selected the editor gives way to
+  "Delete N names", one `deleteNamedRanges` command and one history entry. Table and generated names stay; the session
+  rejects a batch that includes them, so the panel leaves them out. Go to range selects the name's rectangle and
+  returns focus to the grid; the panel stays open. Generated names (PivotTable results) can be inspected and navigated
+  but not edited or deleted; a table name can be renamed only.
 
-- Workbook-scoped names are visible from every worksheet.
-- Worksheet-scoped names are visible only while resolving formulas, Go To targets, validation sources, and formula assistance for that scope worksheet.
-- Name matching is case-insensitive within a scope.
-- A worksheet name may have the same spelling as a workbook name and shadows it on that worksheet.
-- Two different worksheets may each define the same local name.
-- Renaming a local name rewrites references only on its scope worksheet. Renaming a workbook name skips worksheets where a local name shadows it.
-- Removing a worksheet removes both definitions that target its cells and definitions scoped to that worksheet.
+## Draft + Save
 
-## Name and reference validation
+- The draft holds only the fields the user changed. Unchanged fields always show the published definition, so
+  structural edits, undo and other changes are re-resolved in place.
+- Save dispatches one command and adds one history entry; an unchanged definition adds none. Cancel discards the draft
+  and closes the panel; Escape in the form reverts the draft.
+- While the draft is dirty, choosing another name, New, closing the panel or any rail switch waits: Save or Revert lets
+  it proceed (the panel's dirty tracking).
 
-- Names are trimmed, 1–255 characters, begin with a Unicode letter or underscore, and then contain only letters, digits, underscores, periods, or letters supported by the identifier grammar.
-- Names reject whitespace, punctuation outside that grammar, `TRUE`, `FALSE`, bare `R`/`C`, A1 references, and R1C1 references.
-- A name cannot duplicate another name in the same scope, ignoring case, or collide with a table name.
-- References accept one in-grid A1 cell or rectangular range, optionally absolute and sheet-qualified. The manager also accepts a leading `=`.
-- Empty references, unknown worksheets, named-range-to-named-range indirection, malformed references, whole-row/whole-column references, and out-of-grid references are rejected without mutation.
-- Validation returns stable semantic error codes; localized message selection stays in the app.
+## Revision rule
 
-## Reference inspection and navigation
+- Save sends the workbook revision the draft was edited on, and the session checks it when the command executes, so a
+  command queued before Save cannot slip in under it.
+- On a mismatch Save is rejected: the draft is kept, a notice in the message area asks to check `Refers to`, and the
+  panel shows the re-resolved definition. The next Save is checked against the revision now shown.
 
-- Every list row shows the name, semantic scope, and an absolute sheet-qualified `Refers to` value.
-- Names are sorted case-insensitively, with the workbook definition before same-spelling worksheet definitions.
-- Go to range selects the full referenced rectangle, activates its target worksheet, dismisses the dialog, and restores grid focus.
-- Inspection and navigation remain available for generated definitions.
+## Scope and validation
 
-## Formula/reference updates after structural edits
-
-- Inserting or deleting rows/columns and shifting cells transforms named-range bounds through the existing workbook structural transaction.
-- An insertion inside or on the expanding edge grows the definition consistently with formula-reference behavior.
-- A partial deletion contracts or moves the definition; deletion of its entire target removes the definition.
-- Formula text using a name remains a name across structural edits; recalculation and dependency tracking resolve the transformed target.
-- Name renames update cell formulas, conditional-format formulas, data-validation formulas/list sources, table formulas, and chart named-range sources only where the old scoped definition resolved.
-
-## Undo/redo and persistence
-
-- Create, update (including rename/scope/reference changes), and delete each contribute one session document-history entry.
-- Undo restores the complete prior definition and dependent formula text; redo reapplies the command.
-- Rejected commands and valid no-ops do not add a history entry.
-- Native/browser persisted state retains scope metadata and target bounds. Legacy definitions without scope load as workbook-scoped.
-- Hydration rebuilds canonical storage keys, ignores orphaned worksheet scopes/targets, and recalculates formulas with local-before-workbook resolution.
-- Autosave serialization keeps named ranges in the existing chunked top-level record path.
-
-## Shared menu, command-finder, and dialog commands
-
-- The Data menu and command finder share command id `named-range-manager`, enablement, label, keywords, and runner from the central spreadsheet command registry.
-- Dialog mutations dispatch `createNamedRange`, `updateNamedRange`, `deleteNamedRange`, and `navigateToNamedRange` descriptors to `SpreadsheetSession.namedRanges`.
-- Dialog code never reaches into `SpreadsheetEngine` or Zustand to perform spreadsheet mutations.
-- Menu/finder commands are disabled while cell editing is active and do not open over another modal.
-
-## DOM and Bun.WebView coverage
-
-- jsdom covers opening from Data and command finder with the shared command id, initial selection reference, create/edit/delete validation, scope selection, navigation, and undo/redo-visible state.
-- Stable hooks include `named-range-manager-layer`, `named-range-row`, `named-range-new`, `named-range-name`, `named-range-scope`, `named-range-reference`, `named-range-save`, `named-range-error`, and `named-range-navigate`.
-- Bun.WebView covers a real-browser flow that opens through the Data menu, creates a worksheet-scoped name, edits its reference, navigates to it, and observes the session selection.
-- Browser failures capture a screenshot under `.tmp/`; automated headless package and DOM tests remain the primary safety net.
+- Workbook names are visible on every sheet; a worksheet name only on its scope sheet, where it shadows a workbook name
+  of the same spelling. Matching ignores case. Scope cannot change after creation.
+- Names are 1–255 characters, start with a letter or underscore, and are not `TRUE`, `FALSE`, `R`, `C`, or an A1 or
+  R1C1 reference. A name cannot repeat another in its scope or a table name.
+- `Refers to` takes one in-grid cell or rectangle, optionally absolute and sheet-qualified with a leading `=`, or a
+  formula. Whole rows or columns, unknown sheets and malformed references are rejected without mutation.
+- Renaming rewrites formulas, conditional-format and validation formulas, table formulas and chart sources only where
+  the old scoped name resolved.
+- Deleting a worksheet removes the names scoped to it; a workbook name that targeted it becomes `=#REF!`.

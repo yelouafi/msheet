@@ -155,7 +155,7 @@ describe("modal slot", () => {
 
   it("opens data validation as an inspector panel beside any modal and the Find card", () => {
     const open = (targetId: string): SurfaceAction => ({type: "openDataValidation", targetId});
-    for (const id of ["goTo", "series", "settings", "namedRanges"] as const) {
+    for (const id of ["goTo", "series", "settings", "createTable"] as const) {
       const state = run({type: "openCard", card: {kind: "find", args: {mode: "find"}}}, {type: "openModal", modal: {id}});
       const next = applySurfaceAction(state, open("selection-1"));
       expect(next.rejected).toBeUndefined();
@@ -170,6 +170,21 @@ describe("modal slot", () => {
     expect(panelOf(surfaceReducer(held, {type: "closePanel", kind: "dataValidation", discard: true}))).toEqual({kind: "chart", targetId: "chart-1"});
     expect(panelOf(run(select({pivotId: "pivot-1"}), open("selection-1"), {type: "closeTop"}))).toEqual({kind: "pivotTable", targetId: "pivot-1"});
     expect(panelOf(run(open("selection-1"), {type: "openPivotFields", pivotId: "pivot-1"}))).toEqual({kind: "pivotTable", targetId: "pivot-1"});
+  });
+
+  it("opens the named-range manager as an inspector panel that a dirty draft holds, and hands the rail back on close", () => {
+    const open: SurfaceAction = {type: "openNamedRanges"};
+    const beside = applySurfaceAction(run({type: "openModal", modal: {id: "goTo"}}), open);
+    expect(beside.rejected).toBeUndefined();
+    expect(beside.state).toMatchObject({modal: {id: "goTo"}, panel: {kind: "namedRanges", collapsed: false}});
+    // Opening it again while it is shown keeps the same panel state.
+    const shown = run(open);
+    expect(surfaceReducer(shown, open)).toBe(shown);
+    const held = run(select({chartId: "chart-1"}), open, {type: "setPanelDirty", kind: "namedRanges", dirty: true}, {type: "openDataValidation", targetId: "selection-1"});
+    expect(held.panel).toMatchObject({kind: "namedRanges", dirty: true, pendingExit: {next: {kind: "dataValidation", targetId: "selection-1"}}});
+    expect(panelOf(surfaceReducer(held, {type: "setPanelDirty", kind: "namedRanges", dirty: false}))).toEqual({kind: "dataValidation", targetId: "selection-1"});
+    expect(panelOf(run(select({chartId: "chart-1"}), open, {type: "closePanel", kind: "namedRanges"}))).toEqual({kind: "chart", targetId: "chart-1"});
+    expect(panelOf(run(open, {type: "openPivotFields", pivotId: "pivot-1"}))).toEqual({kind: "pivotTable", targetId: "pivot-1"});
   });
 
   it("closes Find when Go to opens and keeps it next to other modals", () => {
@@ -245,8 +260,8 @@ describe("floating card", () => {
     for (const id of ["goTo", "series"] as const) {
       expect(run({type: "openModal", modal: {id}}, surfaceOpens.findShortcut("find"))).toMatchObject({modal: undefined, card: {kind: "find", args: {mode: "find"}}});
     }
-    expect(run({type: "openModal", modal: {id: "namedRanges"}}, surfaceOpens.findShortcut("replace")))
-      .toMatchObject({modal: {id: "namedRanges"}, card: {kind: "find", args: {mode: "replace"}}});
+    expect(run({type: "openModal", modal: {id: "createTable"}}, surfaceOpens.findShortcut("replace")))
+      .toMatchObject({modal: {id: "createTable"}, card: {kind: "find", args: {mode: "replace"}}});
   });
 
   it("Find buttons replace Go to only", () => {
@@ -309,8 +324,8 @@ describe("workspace shortcut guard", () => {
     // A panel never blocks them: its own inputs keep their keys.
     expect(blocksWorkspaceShortcuts(run({type: "openDataValidation", targetId: "selection-1"}))).toBe(false);
     const open: SurfaceModal[] = [{id: "createTable"}, {id: "pasteSpecial"}, {id: "removeDuplicates"}, {id: "textToColumns"}, {id: "pivotCreation"},
-      {id: "library"}, {id: "namedRanges"}, {id: "goTo"}, {id: "series"}, {id: "cellShift", args: {mode: "insert"}}];
-    expect(open.map(modal => blocksWorkspaceShortcuts(run({type: "openModal", modal})))).toEqual([false, false, false, false, false, false, false, false, false, false]);
+      {id: "library"}, {id: "goTo"}, {id: "series"}, {id: "cellShift", args: {mode: "insert"}}];
+    expect(open.map(modal => blocksWorkspaceShortcuts(run({type: "openModal", modal})))).toEqual([false, false, false, false, false, false, false, false, false]);
     expect(blocksWorkspaceShortcuts(run(surfaceOpens.findShortcut("find"), {type: "openFinder"}))).toBe(false);
   });
 });

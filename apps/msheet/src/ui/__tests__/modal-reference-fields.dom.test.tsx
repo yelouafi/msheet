@@ -156,21 +156,22 @@ it("Create table: a pick on another sheet is rejected inline and keeps picking (
   } finally {dispose();}
 });
 
-it("the named-range manager collapses through the workspace's surface state while picking", async () => {
+it("the named-range manager picks Refers to from the grid in its panel, with no modal to collapse", async () => {
   const session = await workbook(), {view, grid, dispose} = workspace(session);
   try {
     runAppMenuCommand(view.container, "named-range-manager");
-    const dialog = view.getByRole("dialog", {name: "Named range manager"});
-    await nextFrame();
-    fireEvent.click(within(dialog).getByTestId("named-range-new"));
-    fireEvent.click(within(dialog).getByTestId("named-range-reference-pick"));
+    const panel = await view.findByRole("complementary", {name: "Named range manager"});
+    const reference = () => within(panel).getByTestId("named-range-reference") as HTMLInputElement;
+    const before = reference().value;
+    fireEvent.click(within(panel).getByTestId("named-range-reference-pick"));
     select(session, "sheet-1", range(0, 0, 1, 0));
-    expect(dialog.getAttribute("data-collapsed")).toBe("true");
+    expect(view.queryAllByRole("dialog")).toHaveLength(0);
+    expect(reference().getAttribute("data-picking")).toBe("true");
+    expect(reference().value).toBe("='Sheet1'!$A$1:$A$2");
     key("Escape", grid);
-    expect(dialog.hasAttribute("data-collapsed")).toBe(false);
     expect(session.snapshot()).toMatchObject({selection: prior, referencePick: null});
-    key("Escape", dialog);
-    expect(view.queryByRole("dialog")).toBeNull();
+    expect(reference().value).toBe(before);
+    expect(view.getByRole("complementary", {name: "Named range manager"})).toBe(panel);
   } finally {dispose();}
 });
 

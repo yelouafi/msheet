@@ -348,61 +348,59 @@ it("opens the new session's own chart panel when both sessions select the same c
   }
 });
 
-it("opens Find and Replace from the grid while the named-range manager is picking, keeping its draft", async () => {
+// A creation modal collapsed to its picking strip (Create table) stays usable alongside Find, Replace and the finder.
+const nextFrame = () => act(() => new Promise<void>(done => requestAnimationFrame(() => done())));
+async function pickingCreateTable(view: RenderResult) {
+  runAppMenuCommand(view.container, "create-table");
+  const dialog = view.getByRole("dialog", {name: "Create table"});
+  await nextFrame();
+  const headers = within(dialog).getByRole("checkbox", {name: "My table has headers"}) as HTMLInputElement;
+  expect(headers.checked).toBe(true);
+  fireEvent.click(headers);
+  fireEvent.click(within(dialog).getByTestId("workbook-create-table-range-pick"));
+  expect(within(dialog).getByTestId("workbook-create-table-range").getAttribute("data-picking")).toBe("true");
+  return {dialog, headers};
+}
+const headersDraft = (dialog: HTMLElement) => (within(dialog).getByRole("checkbox", {name: "My table has headers"}) as HTMLInputElement).checked;
+
+it("opens Find and Replace from the grid while Create table is picking, keeping its draft", async () => {
   mockCanvas();
   const {session, controller} = await workbook();
   const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
   try {
-    runAppMenuCommand(view.container, "named-range-manager");
-    const manager = view.getByRole("dialog", {name: "Named range manager"});
-    fireEvent.click(within(manager).getByTestId("named-range-new"));
-    const name = within(manager).getByTestId("named-range-name") as HTMLInputElement;
-    fireEvent.change(name, {target: {value: "Draft_Name"}});
-    fireEvent.click(within(manager).getByTestId("named-range-reference-pick"));
-    expect(within(manager).getByTestId("named-range-reference").getAttribute("data-picking")).toBe("true");
+    const {dialog, headers} = await pickingCreateTable(view);
     const grid = view.getByTestId("workbook-grid");
     grid.focus();
     for (const [key, label] of [["f", "Find"], ["h", "Replace"]] as const) {
       fireEvent.keyDown(grid, {key, ctrlKey: true});
-      expect(dialogNames(view)).toEqual([label, "Named range manager"].sort());
-      expect(within(manager).getByTestId("named-range-reference").getAttribute("data-picking")).toBe("true");
+      expect(dialogNames(view)).toEqual([label, "Create table"].sort());
+      expect(within(dialog).getByTestId("workbook-create-table-range").getAttribute("data-picking")).toBe("true");
     }
-    // The picking layout hides the form; finishing the pick shows the draft unchanged.
-    expect(name.isConnected).toBe(false);
-    fireEvent.click(within(manager).getByTestId("named-range-reference-done"));
-    await waitFor(() => expect(within(manager).getByTestId("named-range-reference").getAttribute("data-picking")).toBe("false"));
-    expect((within(manager).getByTestId("named-range-name") as HTMLInputElement).value).toBe("Draft_Name");
-    expect(dialogNames(view)).toEqual(["Named range manager", "Replace"]);
+    // The picking strip hides the rest of the form; finishing the pick shows the draft unchanged.
+    expect(headers.isConnected).toBe(false);
+    fireEvent.click(within(dialog).getByTestId("workbook-create-table-range-pick"));
+    await waitFor(() => expect(within(dialog).getByTestId("workbook-create-table-range").getAttribute("data-picking")).toBe("false"));
+    expect(headersDraft(dialog)).toBe(false);
+    expect(dialogNames(view)).toEqual(["Create table", "Replace"]);
   } finally {await dispose(view, session, controller);}
 });
 
-const nextFrame = () => act(() => new Promise<void>(done => requestAnimationFrame(() => done())));
-async function pickingManager(view: RenderResult) {
-  runAppMenuCommand(view.container, "named-range-manager");
-  const manager = view.getByRole("dialog", {name: "Named range manager"});
-  fireEvent.click(within(manager).getByTestId("named-range-new"));
-  fireEvent.change(within(manager).getByTestId("named-range-name"), {target: {value: "Draft_Name"}});
-  fireEvent.click(within(manager).getByTestId("named-range-reference-pick"));
-  expect(within(manager).getByTestId("named-range-reference").getAttribute("data-picking")).toBe("true");
-  return manager;
-}
-
-it("ranks the named-range manager above a Find card opened while it was picking, once the pick ends", async () => {
+it("ranks Create table above a Find card opened while it was picking, once the pick ends", async () => {
   mockCanvas();
   const {session, controller} = await workbook();
   const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
   try {
-    const manager = await pickingManager(view);
+    const {dialog} = await pickingCreateTable(view);
     const grid = view.getByTestId("workbook-grid");
     grid.focus(); fireEvent.keyDown(grid, {key: "f", ctrlKey: true});
     fireEvent.change(view.getByTestId("find-query-input"), {target: {value: "Jan"}});
-    fireEvent.click(within(manager).getByTestId("named-range-reference-done"));
-    await waitFor(() => expect(within(manager).getByTestId("named-range-reference").getAttribute("data-picking")).toBe("false"));
+    fireEvent.click(within(dialog).getByTestId("workbook-create-table-range-pick"));
+    await waitFor(() => expect(within(dialog).getByTestId("workbook-create-table-range").getAttribute("data-picking")).toBe("false"));
     await nextFrame();
-    const save = within(manager).getByTestId("named-range-save");
-    save.focus();
-    expect(fireEvent.keyDown(save, {key: "Tab"})).toBe(false);
-    expect(manager.contains(document.activeElement)).toBe(true);
+    const ok = within(dialog).getByRole("button", {name: "OK"});
+    ok.focus();
+    expect(fireEvent.keyDown(ok, {key: "Tab"})).toBe(false);
+    expect(dialog.contains(document.activeElement)).toBe(true);
     fireEvent.keyDown(document.activeElement!, {key: "Escape"});
     expect(dialogNames(view)).toEqual(["Find"]);
     expect((view.getByTestId("find-query-input") as HTMLInputElement).value).toBe("Jan");
@@ -414,19 +412,19 @@ it("gives Escape to the command finder opened over an active pick, keeping the p
   const {session, controller} = await workbook();
   const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
   try {
-    const manager = await pickingManager(view);
-    const reference = () => (within(manager).getByTestId("named-range-reference") as HTMLInputElement).value;
+    const {dialog} = await pickingCreateTable(view);
+    const reference = () => (within(dialog).getByTestId("workbook-create-table-range") as HTMLInputElement).value;
     const before = reference();
     fireEvent.click(view.getByTestId("workbook-command-finder-open"));
     await nextFrame();
     const finderInput = view.getByTestId("command-finder-input");
     expect(document.activeElement).toBe(finderInput);
     fireEvent.keyDown(finderInput, {key: "Escape"});
-    expect(dialogNames(view)).toEqual(["Named range manager"]);
-    expect(within(manager).getByTestId("named-range-reference").getAttribute("data-picking")).toBe("true");
+    expect(dialogNames(view)).toEqual(["Create table"]);
+    expect(within(dialog).getByTestId("workbook-create-table-range").getAttribute("data-picking")).toBe("true");
     expect(reference()).toBe(before);
-    fireEvent.click(within(manager).getByTestId("named-range-reference-done"));
-    expect((within(manager).getByTestId("named-range-name") as HTMLInputElement).value).toBe("Draft_Name");
+    fireEvent.click(within(dialog).getByTestId("workbook-create-table-range-pick"));
+    expect(headersDraft(dialog)).toBe(false);
   } finally {await dispose(view, session, controller);}
 });
 

@@ -12,7 +12,7 @@ import {announceReferencePickGesture, useReferencePickField, type ReferencePickF
 import {ChartEditorPanelView} from "../ChartEditorPanelView";
 import {DataValidationPanelView, type DataValidationPanelViewProps} from "../DataValidationPanelView";
 import type {ChartEditorActions} from "../chart-editor-contract";
-import {WorkbookNamedRangeManagerDialog} from "../WorkbookNamedRangeManagerDialog";
+import {WorkbookNamedRangePanel} from "../WorkbookNamedRangePanel";
 
 const sessions: WorkbookSession[] = [];
 afterEach(() => {cleanup(); for (const session of sessions.splice(0)) session.dispose();});
@@ -336,7 +336,7 @@ it("data validation custom formula: focus then a grid click picks; Enter commits
 
 it("named range Refers to: focus then a grid click picks in the defined-name form", async () => {
   const session = await workbook();
-  const view = render(<WorkbookNamedRangeManagerDialog session={session} displayLanguage="en" onClose={vi.fn()} returnFocusToGrid={vi.fn()} />);
+  const view = render(<WorkbookNamedRangePanel session={session} displayLanguage="en" onClose={vi.fn()} onCancel={vi.fn()} onCollapse={vi.fn()} onNotice={vi.fn()} returnFocusToGrid={vi.fn()} />);
   await nextFrame();
   const grid = render(<Grid session={session} sheetId="sheet-2" cells={range(2, 2, 3, 3)} />).getByTestId("workbook-grid");
   const input = () => view.getByTestId("named-range-reference") as HTMLInputElement;
@@ -346,5 +346,5 @@ it("named range Refers to: focus then a grid click picks in the defined-name for
   fireEvent.keyDown(document.body, {key: "Enter"});
   expect(input().value).toBe("='Data 2'!$C$3:$D$4");
   expect(session.snapshot()).toMatchObject({activeSheetId: "sheet-1", selection: prior, referencePick: null});
-  expect(view.getByRole("dialog", {name: "Named range manager"})).toBeTruthy();
+  expect(view.getByRole("complementary", {name: "Named range manager"})).toBeTruthy();
 });

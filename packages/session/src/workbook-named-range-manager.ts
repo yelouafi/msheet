@@ -1,22 +1,34 @@
 import {normalizeBounds} from "@msheet/core/bounds";
-import {colToLetter} from "@msheet/core/cell-address";
 import {SpreadsheetError} from "@msheet/core/errors";
 import {getNamedRangeScope} from "@msheet/core/named-ranges";
-import {ownData} from "@msheet/core/owned-data";
-import type {CellCoord} from "@msheet/core/types";
+import {ownData, type Immutable} from "@msheet/core/owned-data";
+import type {SelectionState} from "@msheet/core/types";
 import {formatCellDisplayValue} from "@msheet/formula/display-format";
 import {CalculationLimitError} from "@msheet/workbook-runtime";
-import type {NamedRangeItemReadModel} from "./named-range-types";
+import type {NamedRangeItemReadModel, NamedRangeListView} from "./named-range-types";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
+import {formatWorkbookNamedRangeReference} from "./workbook-named-range-reference";
 
-export function formatWorkbookNamedRangeReference(sheet: string, start: Readonly<CellCoord>, end: Readonly<CellCoord>) {
-  const label = (cell: Readonly<CellCoord>) => `$${colToLetter(cell.col)}$${cell.row + 1}`;
-  const first = label(start), last = label(end);
-  return `='${sheet.replace(/'/g, "''")}'!${first}${first === last ? "" : `:${last}`}`;
+/**
+ * The defined-name form of one rectangular selection on `sheetId` (the default "Refers to" of a new name), or "" when
+ * that sheet is gone or the selection is not one rectangle.
+ */
+export function getWorkbookNamedRangeSelectionReference(snapshot: WorkbookSessionSnapshot, sheetId: string, selection: Immutable<SelectionState>) {
+  const sheet = snapshot.workbook.sheets.find(candidate => candidate.id === sheetId);
+  if (!sheet || selection.ranges.length !== 1) return "";
+  const bounds = normalizeBounds(selection.ranges[0]);
+  return formatWorkbookNamedRangeReference(sheet.name, bounds.topLeft, bounds.bottomRight);
 }
 
-/** Spreadsheet meaning for the manager; drafts, sorting and filtering stay UI-side. */
-export function getWorkbookNamedRangeManagerReadModel(snapshot: WorkbookSessionSnapshot) {
+const listKey = (item: NamedRangeItemReadModel, sort: NonNullable<NamedRangeListView["sort"]>) => sort === "scope"
+  ? item.scope.kind === "workbook" ? "" : item.scopeSheetName ?? "" : item[sort];
+
+/**
+ * Spreadsheet meaning for the manager: every name (`items`: by name, a workbook name before same-spelling worksheet
+ * names) and the list `view` asks for (`visibleItems`: filtered, then sorted by one column, ties in `items` order).
+ * Drafts stay UI-side.
+ */
+export function getWorkbookNamedRangeManagerReadModel(snapshot: WorkbookSessionSnapshot, view: NamedRangeListView = {}) {
   const {workbook, activeSheetId, selection} = snapshot, settings = workbook.settings;
   const sheets = workbook.sheets.map(({id, name}) => ({id, name}));
   const byId = new Map(sheets.map(sheet => [sheet.id, sheet]));
@@ -63,8 +75,14 @@ export function getWorkbookNamedRangeManagerReadModel(snapshot: WorkbookSessionS
   }
   items.sort((a, b) => a.name.localeCompare(b.name, undefined, {sensitivity: "base"})
     || (a.scope.kind === b.scope.kind ? 0 : a.scope.kind === "workbook" ? -1 : 1) || a.id.localeCompare(b.id));
-  const active = byId.get(activeSheetId), range = selection.ranges.length === 1 ? selection.ranges[0] : undefined;
-  const bounds = range ? normalizeBounds(range) : undefined;
-  return ownData({revision: workbook.revision, activeSheetId, sheets, items, enabled: !snapshot.editing,
-    selectionReference: active && bounds ? formatWorkbookNamedRangeReference(active.name, bounds.topLeft, bounds.bottomRight) : ""});
+  const {filter = "all", sort = "name", descending = false} = view;
+  const visibleItems = items.filter(item => filter === "errors" ? item.hasError : filter === "noErrors" ? !item.hasError
+    : filter === "worksheet" || filter === "workbook" ? item.scope.kind === filter
+    : filter === "defined" ? item.kind === "definedName" : filter === "tables" ? item.kind === "tableName" : true)
+    .sort((left, right) => {
+      const compared = listKey(left, sort).localeCompare(listKey(right, sort), undefined, {numeric: true, sensitivity: "base"});
+      return descending ? -compared : compared;
+    });
+  return ownData({revision: workbook.revision, activeSheetId, sheets, items, visibleItems, enabled: !snapshot.editing,
+    selectionReference: getWorkbookNamedRangeSelectionReference(snapshot, activeSheetId, selection)});
 }

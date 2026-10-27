@@ -431,7 +431,7 @@ export {getWorkbookTrimWhitespaceReadModel, type WorkbookTrimWhitespaceCommand} 
 
 export {getWorkbookCellShiftReadModel, type WorkbookCellShiftSelectionCommand} from "./workbook-cell-shift-selection";
 
-export {getWorkbookNamedRangeManagerReadModel} from "./workbook-named-range-manager";
+export {getWorkbookNamedRangeManagerReadModel, getWorkbookNamedRangeSelectionReference} from "./workbook-named-range-manager";
 
 export type {WorkbookNamedRangeCommandResult} from "./workbook-named-range-command";
 

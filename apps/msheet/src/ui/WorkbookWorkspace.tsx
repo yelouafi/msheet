@@ -33,7 +33,6 @@ import {WorkbookOutlinePopover} from "./WorkbookOutlineControls";
 import {useWorkbookOpenFile, useWorkbookSaveCopy} from "./workbook-file-commands";
 import {WorkbookRemoveDuplicatesDialog} from "./WorkbookRemoveDuplicatesDialog";
 import {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsDisabledReason, getWorkbookObjectDuplicationReadModel, getWorkbookObjectDuplicationDisabledReason} from "./spreadsheet-ui-session";
-import {WorkbookNamedRangeManagerDialog} from "./WorkbookNamedRangeManagerDialog";
 import {WorkbookPrintPreview} from "./WorkbookPrintPreview";
 import {WorkbookHyperlinkDialog} from "./WorkbookHyperlinkDialog";
 import {getWorkbookToolbarFilterReadModel, getWorkbookHyperlinkReadModel, getWorkbookToolbarBordersReadModel, getWorkbookToolbarFormattingReadModel, getWorkbookToolbarTableReadModel, getWorkbookOutlineReadModel} from "./spreadsheet-ui-session";
@@ -68,12 +67,14 @@ import {BLOCKING_DIALOG_SELECTOR, DIALOG_SURFACE_SELECTOR, ModalPickSurface} fro
 import {SurfaceModalHostProvider, type SurfaceModalHost} from "./surface-modal-host";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
+import type {NamedRangeCapture} from "./WorkbookNamedRangePanel";
 
 import type {WorkbookPersistenceState} from "../browser-persistence/workbook-session-persistence";
 import type {WorkbookPositionBinding} from "../browser-persistence/workbook-position";
 
-// Loaded on first use: the data validation panel is not needed before the grid is usable.
+// Loaded on first use: the data validation and named-range panels are not needed before the grid is usable.
 const WorkbookDataValidationPanel = lazy(() => import("./WorkbookDataValidationPanel").then(module => ({default: module.WorkbookDataValidationPanel})));
+const WorkbookNamedRangePanel = lazy(() => import("./WorkbookNamedRangePanel").then(module => ({default: module.WorkbookNamedRangePanel})));
 /** A popover opened by a menu command, anchored below the toolbar (it has no toolbar trigger). */
 type CommandPopover = {kind: "borderStyle"} | {kind: "textStyle"} | {kind: "outline"; axis: "row" | "column"};
 const noFileOperation = async () => {};
@@ -154,6 +155,13 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     }
   }, [session, shownCapture, waitingCapture]);
   useEffect(() => () => {for (const capture of dataValidationCaptures.current.values()) capture.tracker.dispose(); dataValidationCaptures.current.clear();}, []);
+  // "Named range manager…" captures the selection when it runs (before the lazy panel loads): the first new name refers to it.
+  const [namedRangeCapture, setNamedRangeCapture] = useState<NamedRangeCapture>();
+  const openNamedRanges = useCallback(() => {
+    const current = session.snapshot();
+    setNamedRangeCapture({sheetId: current.activeSheetId, selection: current.selection});
+    dispatchSurface({type: "openNamedRanges"});
+  }, [session]);
   // One line after an object panel lost its target while holding a draft (the draft is discarded, nothing dispatched),
   // or after a panel's notice (a stale data validation save). Data validation keeps its draft on a lost target (#REF!).
   const [panelNotice, setPanelNotice] = useState<{text: string; id: number}>();
@@ -362,7 +370,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("remove-duplicates", "data", "toolbar.removeDuplicates", editable, () => openModal({id: "removeDuplicates"}));
     add("text-to-columns", "data", "textToColumns.title", getWorkbookTextToColumnsAvailability(snapshot), () => openModal({id: "textToColumns"}),
       reasonKey("text-to-columns", getWorkbookTextToColumnsDisabledReason(snapshot)));
-    add("named-range-manager", "data", "namedRanges.title", editable, () => openModal({id: "namedRanges"}));
+    add("named-range-manager", "data", "namedRanges.title", editable, openNamedRanges);
     add("data-validation", "data", "dataValidation.title", getWorkbookDataValidationReadModel(snapshot).enabled, openDataValidation);
     add("table-options", "data", "menu.tableOptions", editable && tableOptions.enabled && !!activeTable,
       () => {if (activeTable) dispatchSurface({type: "openTableDesign", tableId: activeTable.id});});
@@ -489,7 +497,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       <CommitFieldScopeProvider value={panelScope}>
       <div className="relative h-full w-full" onKeyDown={handlePanelKeyDown}
         data-testid={panel.kind === "conditionalFormat" ? "workbook-conditional-format-panel" : panel.kind === "chart" ? "workbook-chart-editor-panel"
-          : panel.kind === "dataValidation" ? "workbook-data-validation-panel" : undefined}>
+          : panel.kind === "dataValidation" ? "workbook-data-validation-panel" : panel.kind === "namedRanges" ? "workbook-named-range-panel" : undefined}>
       {panel.kind === "conditionalFormat" ? <WorkbookConditionalFormatPanel session={session} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "conditionalFormat"}); focusGrid();}} onTargetLost={() => panelTargetLost("conditionalFormat")}
         onCollapse={collapseInspector} onError={onError} />
@@ -497,6 +505,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         capture={panel.targetId ? dataValidationCaptures.current.get(panel.targetId)?.tracker : undefined} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "dataValidation"}); focusGrid();}}
         onCancel={() => {dispatchSurface({type: "closePanel", kind: "dataValidation", discard: true}); focusGrid();}}
+        onCollapse={collapseInspector} returnFocusToGrid={focusGrid}
+        onNotice={text => setPanelNotice({text, id: ++noticeIds.current})} /></Suspense>
+      : panel.kind === "namedRanges" ? <Suspense fallback={null}><WorkbookNamedRangePanel session={session} capture={namedRangeCapture}
+        displayLanguage={displayLanguage} onClose={() => {dispatchSurface({type: "closePanel", kind: "namedRanges"}); focusGrid();}}
+        onCancel={() => {dispatchSurface({type: "closePanel", kind: "namedRanges", discard: true}); focusGrid();}}
         onCollapse={collapseInspector} returnFocusToGrid={focusGrid}
         onNotice={text => setPanelNotice({text, id: ++noticeIds.current})} /></Suspense>
       : panel.kind === "slicer" && panel.targetId ? <WorkbookSlicerEditorPanel session={session} objectId={panel.targetId} displayLanguage={displayLanguage}
@@ -532,7 +545,6 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {modal?.id === "hyperlink" ? <WorkbookHyperlinkDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("hyperlink")} returnFocusToGrid={focusGrid} /> : null}
     {modal?.id === "removeDuplicates" ? <WorkbookRemoveDuplicatesDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("removeDuplicates")} returnFocusToGrid={focusGrid} /> : null}
     {modal?.id === "textToColumns" ? <WorkbookTextToColumnsDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("textToColumns")} returnFocusToGrid={focusGrid} /> : null}
-    {modal?.id === "namedRanges" ? <WorkbookNamedRangeManagerDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("namedRanges")} returnFocusToGrid={focusGrid} /> : null}
     {modal?.id === "goTo" ? <WorkbookGoToDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("goTo")} returnFocusToGrid={focusGrid} /> : null}
     {card?.kind === "find" ? <WorkbookFindDialog session={session} initialMode={card.args.mode} displayLanguage={displayLanguage} onClose={() => dispatchSurface({type: "closeCard"})} returnFocusToGrid={focusGrid} /> : null}
     {modal?.id === "series" ? <WorkbookFillSeriesDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("series")} returnFocusToGrid={focusGrid} onOutcome={outcome} onError={onError} /> : null}
