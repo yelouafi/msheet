@@ -31,12 +31,13 @@ export function WorkbookPivotAreaItem({area, item, model, session, owner, run, f
 }) {
   const {t} = getUiStrings(displayLanguage), pivotId = model.pivotId;
   const [menu, setMenu] = useState(false), [editor, setEditor] = useState<"sort" | "grouping" | "settings" | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  const button = useRef<HTMLButtonElement>(null), root = useRef<HTMLDivElement>(null);
   /**
    * A menu action may move or remove this item (and its menu button). Focus follows the field once the command settles
    * and the panel re-renders: to its options button in the destination area after a move, to the same button after
    * Move up/down, and to its checkbox in the field list after Remove (the field list row always exists, unlike a
-   * neighbouring item).
+   * neighbouring item). An entry that opens an inline editor which focused itself as it mounted (numeric grouping)
+   * keeps that focus: the menu returns focus on the next frame, after the editor took it.
    */
   const action = useRef<{done: Promise<unknown>; panel: HTMLElement | null; target(panel: HTMLElement): HTMLElement | null | undefined} | null>(null);
   const act = (command: WorkbookPivotEditorCommand | null, target: (panel: HTMLElement) => HTMLElement | null | undefined) => {
@@ -50,7 +51,11 @@ export function WorkbookPivotAreaItem({area, item, model, session, owner, run, f
   const returnFocus = () => {
     const pending = action.current, panel = pending?.panel;
     action.current = null;
-    if (!pending || !panel) {button.current?.focus(); return;}
+    if (!pending || !panel) {
+      const focused = document.activeElement;
+      if (focused && focused !== button.current && root.current?.contains(focused)) return;
+      button.current?.focus(); return;
+    }
     void pending.done.then(() => new Promise(resolve => requestAnimationFrame(resolve))).then(() => {
       const target = pending.target(panel) ?? (button.current?.isConnected ? button.current : null);
       target?.focus();
@@ -67,7 +72,7 @@ export function WorkbookPivotAreaItem({area, item, model, session, owner, run, f
   const sortIds = axisFields.map(field => `workbook-pivot-axis-presentation-${field.id}`).join(" ");
   const groupingIds = [item.manualGroupingAvailable && `workbook-pivot-manual-grouping-${item.fieldId}`, item.numericGrouping && `workbook-pivot-numeric-grouping-${item.fieldId}`,
     item.dateGrouping && `workbook-pivot-date-grouping-${item.fieldId}`].filter(Boolean).join(" ");
-  return <div className="flex min-w-0 flex-col gap-1 rounded-control bg-surface-muted" data-testid={`workbook-pivot-item-${item.id}`} data-pivot-drop-item={item.id} data-pivot-field={item.fieldId}
+  return <div ref={root} className="flex min-w-0 flex-col gap-1 rounded-control bg-surface-muted" data-testid={`workbook-pivot-item-${item.id}`} data-pivot-drop-item={item.id} data-pivot-field={item.fieldId}
     data-pivot-editors={`${sortIds} ${groupingIds}`.trim() || undefined}>
     <div className="flex min-w-0 items-center">
       <IconButton size="sm" className="cursor-grab touch-none" label={`${t("pivotTable.moveTo")} ${item.name}`} data-testid={`pivot-drag-item-${item.id}`} onPointerDown={onDragStart}><DragHandleIcon /></IconButton>

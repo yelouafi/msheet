@@ -350,6 +350,23 @@ it("applies, clears and undoes numeric grouping through the field panel", async 
   await act(async () => {await session.undo();});
   expect((controls.getByRole("textbox", {name: "By"}) as HTMLInputElement).value).toBe("10"); session.dispose();
 });
+it("keeps focus in an item editor opened from the options menu once the menu has closed", async () => {
+  const session = await fixture();
+  await session.execute({kind: "session.editPivotField", pivotId: "pivot-1", sheetId: "sheet-1", expectedRevision: session.snapshot().workbook.revision,
+    edit: {kind: "add", area: "rows", fieldId: "sales"}});
+  const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
+  const options = (name: string) => within(view.getByTestId("workbook-pivot-area-rows")).getByRole("button", {name: `Options for ${name}`});
+  // Grouping focuses its first bound as it opens; the menu's return focus (next frame) must not take it back.
+  const grouping = within(openPivotItemEditor(view.container, "workbook-pivot-numeric-grouping-sales"));
+  await act(async () => {await nextFrames();});
+  expect(document.activeElement).toBe(grouping.getByRole("textbox", {name: "Starting at"}));
+  // An editor that does not take focus (sort and subtotals) leaves it on the item's options button.
+  openPivotItemEditor(view.container, "workbook-pivot-axis-presentation-month");
+  await act(async () => {await nextFrames();});
+  expect(view.getByTestId("workbook-pivot-axis-presentation-month")).toBeTruthy();
+  expect(document.activeElement).toBe(options("Month"));
+  view.unmount(); session.dispose();
+});
 it("creates, renames and removes a manual member group from the panel", async () => {
   const session = await fixture(), view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />);
   const controls = openSection(openPivotItemEditor(view.container, "workbook-pivot-manual-grouping-month"));
