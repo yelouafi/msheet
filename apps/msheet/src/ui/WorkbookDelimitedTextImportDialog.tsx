@@ -27,7 +27,7 @@ export function WorkbookDelimitedTextImportDialog({name, rows, delimiter, onDeli
   if (typed.rows !== rows) {setTyped({rows, types: Array(preview.columnCount).fill("automatic")}); setOffset(0);}
   const columnTypes = typed.types, setColumnTypes = (update: (previous: ("automatic" | "text")[]) => ("automatic" | "text")[]) =>
     setTyped(current => ({...current, types: update(current.types)}));
-  return <ModalDialog ref={dialog} testId="delimited-import-dialog" size="2xl" fillHeight busy={busy} title={t("delimitedImport.title")}
+  return <ModalDialog ref={dialog} testId="delimited-import-dialog" size="xl" fillHeight busy={busy} title={t("delimitedImport.title")}
     initialFocusRef={importButton} canClose={() => !busy} onClose={onCancel}
     onReturnFocus={() => document.querySelector<HTMLElement>('[data-testid="workbook-grid"]')?.focus()}
     footer={<>
@@ -41,7 +41,7 @@ export function WorkbookDelimitedTextImportDialog({name, rows, delimiter, onDeli
     <p className="my-3 text-control text-fg-secondary">{t("delimitedImport.explanation")}</p>
     <fieldset disabled={busy} className="min-h-0 min-w-0">
       <div className="flex h-full min-h-0 min-w-0 flex-col gap-3">
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <span className="text-control">{t("delimitedImport.preview", {rows: preview.rowCount, columns: preview.columnCount})}</span>
           <label className="flex items-center gap-2 text-control">{t("textToColumns.delimiter")}
             <Select data-testid="delimited-import-delimiter" value={delimiter}
@@ -49,8 +49,6 @@ export function WorkbookDelimitedTextImportDialog({name, rows, delimiter, onDeli
               {DELIMITERS.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
             </Select>
           </label>
-          <Button size="sm" data-testid="delimited-import-all-text" disabled={!preview.columnCount}
-            onClick={() => setColumnTypes(() => Array(preview.columnCount).fill("text"))}>{t("delimitedImport.allText")}</Button>
         </div>
         {preview.columnCount ? <div tabIndex={0} role="region" aria-label={t("delimitedImport.rawPreview")}
           className="min-h-0 min-w-0 flex-1 overflow-auto rounded-control border border-border">
@@ -78,8 +76,13 @@ export function WorkbookDelimitedTextImportDialog({name, rows, delimiter, onDeli
           <Button size="sm" data-testid="delimited-import-next" disabled={preview.end === preview.columnCount}
             onClick={() => setOffset(preview.end)}>{t("delimitedImport.next")}</Button>
         </div> : null}
-        <Checkbox className="shrink-0" data-testid="delimited-import-formulas" label={t("delimitedImport.formulas")}
-          checked={importFormulas} onChange={event => setImportFormulas(event.target.checked)} />
+        {/* Column typing choices for the whole file. */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+          <Checkbox data-testid="delimited-import-formulas" label={t("delimitedImport.formulas")}
+            checked={importFormulas} onChange={event => setImportFormulas(event.target.checked)} />
+          <Button size="sm" data-testid="delimited-import-all-text" disabled={!preview.columnCount}
+            onClick={() => setColumnTypes(() => Array(preview.columnCount).fill("text"))}>{t("delimitedImport.allText")}</Button>
+        </div>
       </div>
     </fieldset>
     {error ? <InlineError className="mt-3 text-control">{error}</InlineError> : null}

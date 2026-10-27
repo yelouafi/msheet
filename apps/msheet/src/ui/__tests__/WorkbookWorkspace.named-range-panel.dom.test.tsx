@@ -46,7 +46,7 @@ it("opens from the Data menu beside the grid with the list, the first name in th
     await open();
     expect(view.queryAllByRole("dialog")).toHaveLength(0);
     expect(listed().map(item => item.textContent)).toEqual(["Amount='Sheet1'!$A$1Workbook", "Price='Sheet1'!$C$1Workbook"]);
-    expect(target()).toBe("Amount · Workbook");
+    expect(target()).toBe("Amount · Scope: Workbook");
     expect(field("name").value).toBe("Amount");
     expect(field("reference").value).toBe("='Sheet1'!$A$1");
     expect((inPanel().getByTestId("named-range-value") as HTMLInputElement).value).toBe("4");
@@ -60,7 +60,7 @@ it("selects a name, saves an edit in one history step, then Cancel discards a dr
   try {
     await open();
     fireEvent.click(option("Price"));
-    expect(target()).toBe("Price · Workbook");
+    expect(target()).toBe("Price · Scope: Workbook");
     expect(option("Price").getAttribute("aria-selected")).toBe("true");
     const undoDepth = session.snapshot().history.undoDepth;
     fireEvent.change(field("comment"), {target: {value: "Unit price"}});
@@ -87,17 +87,17 @@ it("blocks choosing another name or a rail switch while dirty: Revert lets the c
     fireEvent.change(field("comment"), {target: {value: "Draft"}});
     fireEvent.click(option("Price"));
     await waitFor(() => expect(view.getByTestId("panel-draft-blocked").textContent).toBe("Save or revert to continue.Revert"));
-    expect(target()).toBe("Amount · Workbook");
+    expect(target()).toBe("Amount · Scope: Workbook");
     expect(field("comment").value).toBe("Draft");
     fireEvent.click(within(view.getByTestId("panel-draft-blocked")).getByRole("button", {name: "Revert"}));
-    await waitFor(() => expect(target()).toBe("Price · Workbook"));
+    await waitFor(() => expect(target()).toBe("Price · Scope: Workbook"));
     expect(field("comment").value).toBe("");
     expect(view.queryByTestId("panel-draft-blocked")).toBeNull();
     // New waits the same way.
     fireEvent.change(field("comment"), {target: {value: "Price draft"}});
     fireEvent.click(inPanel().getByTestId("named-range-new"));
     await waitFor(() => expect(view.getByTestId("panel-draft-blocked")).toBeTruthy());
-    expect(target()).toBe("Price · Workbook");
+    expect(target()).toBe("Price · Scope: Workbook");
     // Data validation waits behind the draft; Save commits it and the switch proceeds.
     runAppMenuCommand(view.container, "data-validation");
     expect(panel()).not.toBeNull();
@@ -126,7 +126,7 @@ it("creates a new name from the current selection, focusing its name, and then e
     fireEvent.change(field("scope"), {target: {value: `worksheet:${sheetId}`}});
     fireEvent.click(save());
     await waitFor(() => expect(names()[key("Block", {kind: "worksheet", sheetId})]).toMatchObject({start: {row: 4, col: 1}, end: {row: 5, col: 2}}));
-    await waitFor(() => expect(target()).toBe("Block · Sheet1"));
+    await waitFor(() => expect(target()).toBe("Block · Scope: Sheet1"));
     expect(option("Block").getAttribute("aria-selected")).toBe("true");
     expect(field("scope").disabled).toBe(true);
     expect(listed()).toHaveLength(3);
@@ -216,11 +216,11 @@ it("renames a name that a formula uses, and undo restores both", async () => {
     fireEvent.click(save());
     await waitFor(() => expect(Object.keys(names()).sort()).toEqual([key("Price"), key("Total")]));
     expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 1})).toMatchObject({input: "=Total*2", value: {kind: "number", value: 8}});
-    await waitFor(() => expect(target()).toBe("Total · Workbook"));
+    await waitFor(() => expect(target()).toBe("Total · Scope: Workbook"));
     await act(async () => {await session.undo();});
     expect(session.snapshot().workbook.document()).toEqual(before);
     // The renamed name is gone again: the clean editor shows the first name.
-    await waitFor(() => expect(target()).toBe("Amount · Workbook"));
+    await waitFor(() => expect(target()).toBe("Amount · Scope: Workbook"));
   } finally {await dispose();}
 });
 
@@ -239,6 +239,9 @@ it("selects several names by pointer and keyboard and deletes the removable ones
     expect(selectedNames()).toEqual(["Amount", "Price", "Sales"]);
     expect(target()).toBe("3 names selected");
     expect(inPanel().queryByTestId("named-range-editor")).toBeNull();
+    // Nothing to save while several names are selected: the Save/Cancel footer is gone.
+    expect(inPanel().queryByTestId("named-range-save")).toBeNull();
+    expect(inPanel().queryByTestId("named-range-cancel")).toBeNull();
     expect(inPanel().getByTestId("named-range-batch").textContent).toContain("Table names and generated names are not deleted.");
     expect(inPanel().getByTestId("named-range-delete-batch").textContent).toBe("Delete 2 names");
     fireEvent.click(option("Price"), {ctrlKey: true});
@@ -249,6 +252,7 @@ it("selects several names by pointer and keyboard and deletes the removable ones
     fireEvent.keyDown(list, {key: "Home"});
     expect(selectedNames()).toEqual(["Amount"]);
     expect(field("name").value).toBe("Amount");
+    expect(inPanel().getByTestId("named-range-save")).toBeTruthy();
     fireEvent.keyDown(list, {key: "ArrowDown", shiftKey: true});
     fireEvent.keyDown(list, {key: "ArrowDown", shiftKey: true});
     fireEvent.keyDown(list, {key: "ArrowDown", shiftKey: true});
@@ -263,7 +267,7 @@ it("selects several names by pointer and keyboard and deletes the removable ones
     await waitFor(() => expect(Object.keys(names())).toEqual([]));
     // The table name stays and is shown next.
     expect(Object.values(session.snapshot().workbook.tables).map(table => table.name)).toEqual(["Sales"]);
-    await waitFor(() => expect(target()).toBe("Sales · Workbook"));
+    await waitFor(() => expect(target()).toBe("Sales · Scope: Workbook"));
     expect(listed().map(item => item.textContent?.split("=")[0])).toEqual(["Sales"]);
     expect(session.snapshot().history.undoDepth).toBe(undoDepth + 1);
     await act(async () => {await session.undo();});
@@ -280,7 +284,7 @@ it("blocks a multi-selection while the draft is dirty, like a single choice", as
     fireEvent.change(field("comment"), {target: {value: "Draft"}});
     fireEvent.click(option("Price"), {shiftKey: true});
     await waitFor(() => expect(view.getByTestId("panel-draft-blocked")).toBeTruthy());
-    expect(target()).toBe("Amount · Workbook");
+    expect(target()).toBe("Amount · Scope: Workbook");
     expect(inPanel().queryByTestId("named-range-batch")).toBeNull();
     fireEvent.click(within(view.getByTestId("panel-draft-blocked")).getByRole("button", {name: "Revert"}));
     await waitFor(() => expect(target()).toBe("2 names selected"));
@@ -348,7 +352,7 @@ for (const how of ["Save", "Revert"] as const) {
       await waitFor(() => expect(view.getByTestId("panel-draft-blocked")).toBeTruthy());
       // The selection moves before the draft is resolved; New keeps the one it was clicked on.
       act(() => session.select(sheetId, {activeCell: {row: 9, col: 4}, ranges: [{start: {row: 9, col: 4}, end: {row: 9, col: 4}}]}));
-      expect(target()).toBe("Amount · Workbook");
+      expect(target()).toBe("Amount · Scope: Workbook");
       if (how === "Save") fireEvent.click(save());
       else fireEvent.click(within(view.getByTestId("panel-draft-blocked")).getByRole("button", {name: "Revert"}));
       await waitFor(() => expect(target()).toBe("New name"));

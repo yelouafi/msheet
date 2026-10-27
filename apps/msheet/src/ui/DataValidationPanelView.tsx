@@ -100,6 +100,7 @@ export function DataValidationPanelView({displayLanguage, viewModel, picker, act
   const setError = useCallback((message: string | null) => {setErrorState(message); submission.setError(undefined);}, [submission]);
   const published = draftOf(viewModel);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
   const value = draft ?? published;
   // An explicit "Any value" over captured cells that have validation clears them, even when the active cell has none
   // (the session answers whether the target has any coverage).
@@ -223,7 +224,10 @@ export function DataValidationPanelView({displayLanguage, viewModel, picker, act
   const target = viewModel.targetLost ? appliesTo : t("inspector.target", {name: appliesTo, sheet: viewModel.targetSheetName});
 
   return <UiLanguageProvider displayLanguage={displayLanguage}>
-    <PanelShell label={title} title={title} target={target} blockedMessage={t("inspector.draftBlockedSave")} busy={submission.busy}
+    <PanelShell label={title} title={title} target={target}
+      targetAction={<Button size="sm" data-testid="data-validation-use-selection" disabled={picking || submission.busy}
+        onClick={recapture}>{t("dataValidation.useSelection")}</Button>}
+      targetHint={viewModel.targetLost ? t("dataValidation.targetLostHint") : undefined} blockedMessage={t("inspector.draftBlockedSave")} busy={submission.busy}
       onClose={onClose} onCollapse={onCollapse}>
       <form ref={formRef} data-testid="data-validation-panel-form" className="flex min-h-0 flex-1 flex-col"
         onKeyDown={(event: KeyboardEvent<HTMLFormElement>) => {
@@ -233,10 +237,6 @@ export function DataValidationPanelView({displayLanguage, viewModel, picker, act
         }}
         onSubmit={event => {event.preventDefault(); void save();}}>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-          <div className="flex justify-end">
-            <Button size="sm" variant="ghost" data-testid="data-validation-use-selection" disabled={picking || submission.busy}
-              onClick={recapture}>{t("dataValidation.useSelection")}</Button>
-          </div>
           <fieldset disabled={!viewModel.enabled || submission.busy} className="flex min-w-0 flex-col gap-3 border-0 p-0">
             <Field label={t("dataValidation.source")}>
               <Select ref={kindRef} data-testid="data-validation-source-kind" className="w-full" value={value.kind}
@@ -292,8 +292,10 @@ export function DataValidationPanelView({displayLanguage, viewModel, picker, act
             {value.kind !== "any" ? <>
               <Checkbox data-testid="data-validation-allow-blank" label={t("dataValidation.allowBlank")} checked={value.allowBlank}
                 onChange={event => update({allowBlank: event.target.checked})} />
+              {/* The summary stands in for the collapsed fields; the open section shows them. */}
               <PanelSection collapsible title={t("dataValidation.moreOptions")} testId="data-validation-more-options"
-                summary={t(`dataValidation.behavior.${value.invalidBehavior}`)}>
+                open={moreOptionsOpen} onOpenChange={setMoreOptionsOpen}
+                summary={moreOptionsOpen ? undefined : t(`dataValidation.behavior.${value.invalidBehavior}`)}>
                 <Field label={t("dataValidation.invalidBehavior")}>
                   <Select data-testid="data-validation-invalid-behavior" className="w-full" value={value.invalidBehavior}
                     onChange={event => update({invalidBehavior: event.target.value as Draft["invalidBehavior"]})}>

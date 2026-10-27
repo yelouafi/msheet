@@ -80,13 +80,13 @@ it("ignores an import that settles after a session switch while the new session'
     fireEvent.click(view.getByTestId("delimited-import-apply"));
     view.rerender(<WorkbookDelimitedTextControls session={second} displayLanguage="en" />);
     fireEvent.change(view.getByTestId("delimited-text-file-input"), {target: {files: [file("b.csv", "3,4")]}});
-    await waitFor(() => expect(view.getByText("b")).toBeTruthy());
+    await waitFor(() => expect(view.getByText("b.csv")).toBeTruthy());
     fireEvent.change(view.getByTestId("delimited-import-column-0"), {target: {value: "text"}});
     const before = second.snapshot();
     await act(async () => {settle();});
     await waitFor(() => expect(first.snapshot().workbook.sheets).toHaveLength(2));
     expect(view.getAllByRole("dialog")).toHaveLength(1);
-    expect(view.getByText("b")).toBeTruthy();
+    expect(view.getByText("b.csv")).toBeTruthy();
     expect((view.getByTestId("delimited-import-column-0") as HTMLSelectElement).value).toBe("text");
     expect((view.getByTestId("delimited-import-column-1") as HTMLSelectElement).value).toBe("automatic");
     expect((view.getByTestId("delimited-import-apply") as HTMLButtonElement).disabled).toBe(false);

@@ -18,6 +18,8 @@ it("reaches the labeled raw preview by Tab and Shift-Tab without changing workbo
     fireEvent.change(view.getByTestId("delimited-text-file-input"), {target: {files: [file("wide.csv", "00001,+441234560000,12345678901234500")]}});
     await waitFor(() => expect(document.activeElement).toBe(view.getByRole("button", {name: "Import"})));
     await user.click(view.getByTestId("delimited-import-all-text"));
+    // The Delimiter select heads the preview; Tab moves from it into the preview region.
+    act(() => view.getByTestId("delimited-import-delimiter").focus());
     await user.tab();
     const table = view.getByRole("table", {name: "Raw file preview"});
     expect(document.activeElement).toBe(table.parentElement);
@@ -29,7 +31,7 @@ it("reaches the labeled raw preview by Tab and Shift-Tab without changing workbo
     await user.tab({shift: true});
     expect(document.activeElement).toBe(table.parentElement);
     await user.tab({shift: true});
-    expect(document.activeElement).toBe(view.getByTestId("delimited-import-all-text"));
+    expect(document.activeElement).toBe(view.getByTestId("delimited-import-delimiter"));
     expect(session.snapshot()).toBe(before);
   } finally {view.unmount(); session.dispose();}
 });
@@ -136,12 +138,12 @@ it("cancels without history and ignores obsolete reads or drafts after file repl
     let finish!: (text: string) => void;
     fireEvent.change(input, {target: {files: [{...file("old.csv", ""), text: () => new Promise<string>(resolve => {finish = resolve;})}]}});
     fireEvent.change(input, {target: {files: [file("new.csv", "00123")]}});
-    await waitFor(() => expect(view.getByText("new")).toBeTruthy());
+    await waitFor(() => expect(view.getByText("new.csv")).toBeTruthy());
     await act(async () => {finish("obsolete");});
     expect(view.queryByText("obsolete")).toBeNull();
     fireEvent.click(view.getByTestId("delimited-import-all-text"));
     fireEvent.change(input, {target: {files: [file("replacement.csv", "12.5")]}});
-    await waitFor(() => expect(view.getByText("replacement")).toBeTruthy());
+    await waitFor(() => expect(view.getByText("replacement.csv")).toBeTruthy());
     expect((view.getByTestId("delimited-import-column-0") as HTMLSelectElement).value).toBe("automatic");
     await waitFor(() => expect(document.activeElement).toBe(view.getByRole("button", {name: "Import"})));
     await user.keyboard("{Escape}");

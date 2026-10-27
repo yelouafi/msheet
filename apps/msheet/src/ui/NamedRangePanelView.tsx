@@ -203,7 +203,10 @@ export function NamedRangePanelView({displayLanguage, viewModel, listView, onLis
   const counted = (key: "namedRanges.selectedCount" | "namedRanges.deleteCount", count: number) =>
     t(new Intl.PluralRules(language).select(count) === "one" ? `${key}One` : key, {count});
   const targetLine = multiple ? counted("namedRanges.selectedCount", batch.length)
-    : selected ? t("inspector.target", {name: selected.name, sheet: scopeLabel(selected)}) : t("namedRanges.new");
+    : selected ? t("inspector.target", {name: selected.name, sheet: t("namedRanges.scopeTarget", {scope: scopeLabel(selected)})})
+    : t("namedRanges.new");
+  // The read model summarizes a range or array value as "{...}": the field shows a placeholder for it instead.
+  const shownValue = selected?.valueUnavailable ? t("namedRanges.valueUnavailable") : selected?.value === "{...}" ? "" : selected?.value ?? "";
   const textAreaClass = "min-h-16 w-full resize-y rounded-control border border-border-strong bg-surface px-2 py-2 text-control text-fg outline-none focus:border-accent focus:ring-2 focus:ring-focus/20 disabled:bg-surface-muted";
 
   return <UiLanguageProvider displayLanguage={displayLanguage}>
@@ -216,7 +219,9 @@ export function NamedRangePanelView({displayLanguage, viewModel, listView, onLis
           event.preventDefault(); event.stopPropagation(); revert();
         }}
         onSubmit={event => {event.preventDefault(); void save();}}>
-        <fieldset disabled={busy || !viewModel.enabled} className="m-0 flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto border-0 p-3">
+        {/* The body scrolls in a plain div: a scrolling fieldset drops its bottom padding and clips the last row. */}
+        <div data-testid="named-range-panel-body" className="min-h-0 flex-1 overflow-y-auto">
+        <fieldset disabled={busy || !viewModel.enabled} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-3">
           <div className="flex min-w-0 items-center gap-2">
             <Select data-testid="named-range-filter" className="min-w-0 flex-1" value={listView.filter} aria-label={t("namedRanges.filter")}
               onChange={event => onListViewChange({...listView, filter: event.target.value as NamedRangeListFilter})}>
@@ -248,9 +253,14 @@ export function NamedRangePanelView({displayLanguage, viewModel, listView, onLis
             <p className="text-control text-fg">{counted("namedRanges.selectedCount", batch.length)}</p>
             {removableIds.length < batch.length ? <p className="text-caption text-fg-muted">{t("namedRanges.batchKept")}</p> : null}
             {errorText ? <InlineError data-testid="named-range-error">{errorText}</InlineError> : null}
-            <div><Button variant="danger" data-testid="named-range-delete-batch" disabled={!removableIds.length || dirty}
+            <div><Button size="sm" variant="danger-subtle" data-testid="named-range-delete-batch" disabled={!removableIds.length || dirty}
               onClick={() => void removeBatch()}>{counted("namedRanges.deleteCount", removableIds.length)}</Button></div>
           </div> : <div className="flex min-w-0 flex-col gap-3 border-t border-border pt-3" data-testid="named-range-editor">
+            {/* The name's actions lead the editor, so they stay in view above the fields. */}
+            {selected ? <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="danger-subtle" disabled={!selected.removable || dirty} onClick={() => void remove()}>{t("namedRanges.delete")}</Button>
+              <Button size="sm" data-testid="named-range-navigate" disabled={!selected.navigable} onClick={() => void navigate()}>{t("namedRanges.goTo")}</Button>
+            </div> : null}
             <Field label={t("namedRanges.name")}>
               <TextInput ref={nameRef} data-testid="named-range-name" className="w-full" value={value.name} disabled={!editable}
                 aria-invalid={shownError !== null && NAME_ERRORS.has(shownError)} onChange={event => update({name: event.target.value})} />
@@ -269,8 +279,8 @@ export function NamedRangePanelView({displayLanguage, viewModel, listView, onLis
               // The picking field shows the live reference; typing resumes once the pick ends.
               readOnly={referencePick.picking} value={value.reference} onValueChange={reference => update({reference})} />
             <Field label={t("namedRanges.value")}>
-              <TextInput data-testid="named-range-value" className="w-full" readOnly
-                value={selected?.valueUnavailable ? t("namedRanges.valueUnavailable") : selected?.value ?? ""} />
+              <TextInput data-testid="named-range-value" className="w-full" readOnly value={shownValue}
+                placeholder={selected?.value === "{...}" ? t("namedRanges.valueMultiple") : undefined} />
             </Field>
             <Field label={t("namedRanges.comment")}>
               <textarea data-testid="named-range-comment" className={textAreaClass} value={value.comment} disabled={!definitionEditable}
@@ -280,16 +290,14 @@ export function NamedRangePanelView({displayLanguage, viewModel, listView, onLis
               ? <p className="rounded-control bg-warning-subtle px-3 py-2 text-control text-warning">
                 {t(selected.managedBy === "table" ? "namedRanges.tableHint" : "namedRanges.generatedHint")}</p> : null}
             {errorText ? <InlineError data-testid="named-range-error">{errorText}</InlineError> : null}
-            {selected ? <div className="flex flex-wrap gap-2">
-              <Button disabled={!selected.removable || dirty} onClick={() => void remove()}>{t("namedRanges.delete")}</Button>
-              <Button data-testid="named-range-navigate" disabled={!selected.navigable} onClick={() => void navigate()}>{t("namedRanges.goTo")}</Button>
-            </div> : null}
           </div>}
         </fieldset>
-        <div className="flex shrink-0 justify-end gap-2 border-t border-border px-3 py-2">
+        </div>
+        {/* Several selected names have nothing to save: the batch delete is the only action. */}
+        {multiple ? null : <div className="flex shrink-0 justify-end gap-2 border-t border-border px-3 py-2">
           <Button variant="ghost" data-testid="named-range-cancel" onClick={onCancel}>{t("namedRanges.cancel")}</Button>
           <Button type="submit" variant="primary" data-testid="named-range-save" disabled={!canSave || busy}>{t("namedRanges.save")}</Button>
-        </div>
+        </div>}
       </form>
     </PanelShell>
   </UiLanguageProvider>;

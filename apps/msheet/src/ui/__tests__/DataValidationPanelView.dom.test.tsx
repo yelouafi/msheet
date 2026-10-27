@@ -133,6 +133,8 @@ it("keeps the invalid behavior and messages under one closed More options disclo
   expect(view.queryByTestId("data-validation-input-message")).toBeNull();
   expect((view.getByTestId("data-validation-allow-blank") as HTMLInputElement).checked).toBe(false);
   fireEvent.click(more);
+  // The open section shows the fields themselves; the collapsed summary line goes away.
+  expect(more.textContent).toBe("More options");
   expect((view.getByTestId("data-validation-input-message") as HTMLInputElement).value).toBe("Tick it");
   expect((view.getByTestId("data-validation-invalid-behavior") as HTMLSelectElement).value).toBe("warn");
   fireEvent.change(view.getByTestId("data-validation-error-message"), {target: {value: "Only ticks"}});
@@ -146,6 +148,7 @@ it("keeps the draft of a lost target as #REF! and saves nothing until it is reso
   const props = makeProps({targetLost: true, selectionRangeText: "#REF!", targetSheetName: ""});
   const view = render(<DataValidationPanelView {...props} />);
   expect(view.getByTestId("panel-target").textContent).toBe("Applies to #REF!");
+  expect(view.getByTestId("panel-target-hint").textContent).toBe("Select cells, then choose Use current selection.");
   fireEvent.change(kind(view), {target: {value: "checkbox"}});
   expect(save(view).disabled).toBe(true);
   fireEvent.submit(view.getByTestId("data-validation-panel-form"));
@@ -153,6 +156,7 @@ it("keeps the draft of a lost target as #REF! and saves nothing until it is reso
   expect((view.getByRole("button", {name: "Use current selection"}) as HTMLButtonElement).disabled).toBe(false);
   view.rerender(<DataValidationPanelView {...props} viewModel={{...props.viewModel, targetLost: false, selectionRangeText: "A1", targetSheetName: "Sheet1"}} />);
   expect(view.getByTestId("panel-target").textContent).toBe("Applies to A1 · Sheet1");
+  expect(view.queryByTestId("panel-target-hint")).toBeNull();
   expect(kind(view).value).toBe("checkbox");
   expect(save(view).disabled).toBe(false);
 });

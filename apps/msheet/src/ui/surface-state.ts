@@ -16,7 +16,7 @@ export type SurfaceModal =
   | {id: "mergeConfirmation"; args: {command: WorkbookConfirmedMergeCommand; origin: "toolbar" | "finder"}}
   | {id: "protection"; args: {mode: "sheet" | "cells"}}
   | {id: "note"; args: {mode: "view" | "edit"}}
-  | {id: "delimitedImport"; args: {name: string; text: string; delimiter: DelimitedTextDelimiter; rows: string[][]; request: number}}
+  | {id: "delimitedImport"; args: {name: string; fileName: string; text: string; delimiter: DelimitedTextDelimiter; rows: string[][]; request: number}}
   | {id: "createTable" | "pasteSpecial" | "removeDuplicates" | "textToColumns" | "pivotCreation" | "settings"
     | "library" | "hyperlink" | "goTo" | "series" | "colorTheme"};
 export type SurfaceModalId = SurfaceModal["id"];

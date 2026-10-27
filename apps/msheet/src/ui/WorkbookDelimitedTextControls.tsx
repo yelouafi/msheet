@@ -26,7 +26,7 @@ export function useWorkbookDelimitedTextControls(session: WorkbookSession, displ
   const [resplit, setResplit] = useState<{request: number; delimiter: DelimitedTextDelimiter; rows: string[][]} | null>(null);
   const opened = host.modal?.id === "delimitedImport" ? host.modal.args : null;
   const preview = opened && resplit?.request === opened.request ? {...opened, ...resplit} : opened;
-  const setPreview = (next: {name: string; text: string; delimiter: DelimitedTextDelimiter; rows: string[][]; request: number} | null) => {
+  const setPreview = (next: {name: string; fileName: string; text: string; delimiter: DelimitedTextDelimiter; rows: string[][]; request: number} | null) => {
     if (next) latestHost.current.open({id: "delimitedImport", args: next});
     else latestHost.current.close("delimitedImport");
   };
@@ -51,8 +51,8 @@ export function useWorkbookDelimitedTextControls(session: WorkbookSession, displ
       const body = text.replace(/^\uFEFF/, ""), delimiter = sniffDelimiter(body)
         ?? (/\.tsv$/i.test(file.name) || file.type === "text/tab-separated-values" ? "\t" : ",");
       const rows = parse(body, delimiter);
-      const name = (file.name.split(/[\\/]/).pop() ?? "").replace(/\.(csv|tsv)$/i, "");
-      setPreview({name, text: body, delimiter, rows, request});
+      const fileName = file.name.split(/[\\/]/).pop() ?? "", name = fileName.replace(/\.(csv|tsv)$/i, "");
+      setPreview({name, fileName, text: body, delimiter, rows, request});
     } catch (cause) {
       if (generation.current === request) setError(parseError(cause));
     } finally {
@@ -121,7 +121,7 @@ export function WorkbookDelimitedTextControlsView({controls, displayLanguage}: {
   controls: ReturnType<typeof useWorkbookDelimitedTextControls>; displayLanguage?: DisplayLanguageSetting;
 }) {
   return <>{controls.fileInput}
-    {controls.preview ? <ToolbarFloatingContent><WorkbookDelimitedTextImportDialog key={controls.preview.request} name={controls.preview.name} rows={controls.preview.rows}
+    {controls.preview ? <ToolbarFloatingContent><WorkbookDelimitedTextImportDialog key={controls.preview.request} name={controls.preview.fileName} rows={controls.preview.rows}
       delimiter={controls.preview.delimiter} onDelimiterChange={controls.changeDelimiter} busy={controls.busy} error={controls.error} onImport={options => {void controls.applyImport(options);}} onCancel={controls.cancelImport} displayLanguage={displayLanguage} /></ToolbarFloatingContent> : null}</>;
 }
 

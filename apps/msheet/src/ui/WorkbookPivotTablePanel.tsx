@@ -104,8 +104,14 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
   if (unavailable) return null;
   const title = t("pivotTable.fieldListTitle");
   const sheetName = model ? snapshot.workbook.sheets.find(sheet => sheet.id === model!.sheetId)?.name ?? model.sheetId : "";
+  // The target line names the report (its identity while the name field holds a draft) and its source data; a report
+  // without a resolvable source range shows its sheet instead.
+  const sourceSheet = model?.sourceSettings.range ? snapshot.workbook.sheets.find(sheet => sheet.id === model!.sourceSettings.sheetId)?.name : undefined;
+  const target = !model ? undefined : sourceSheet ? t("pivotTable.sourceTarget", {name: model.report.name, range:
+    `${/^[A-Za-z_][A-Za-z0-9_.]*$/.test(sourceSheet) ? sourceSheet : `'${sourceSheet.replace(/'/g, "''")}'`}!${model.sourceSettings.range}`})
+    : t("inspector.target", {name: model.report.name, sheet: sheetName});
   return <UiLanguageProvider displayLanguage={displayLanguage}><PanelShell label={title} title={title} testId="workbook-pivot-panel" busy={pending === owner}
-    target={model ? t("inspector.target", {name: model.report.name, sheet: sheetName}) : undefined} onClose={onClose} onCollapse={onCollapse}
+    target={target} onClose={onClose} onCollapse={onCollapse}
     alerts={readFailed ? <InlineError className="px-3 py-2">{t("pivotTable.error.fieldUpdateFailed")}</InlineError>
       : failure?.owner === owner ? <InlineError className="px-3 py-2">{t(failure.key, {label: failure.label ?? ""})}</InlineError> : null}>
     <div ref={drag.panel as RefObject<HTMLDivElement | null>} className="flex min-h-0 flex-1 flex-col">

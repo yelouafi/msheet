@@ -46,7 +46,7 @@ describe("pivot panel drafts", () => {
       fireEvent.change(pivotName(), {target: {value: "Renamed"}});
       act(() => {session.select(sheetId, cell(20, 5));});
       await waitFor(() => expect(pivotName().value).toBe("Second"));
-      expect(view.getByTestId("panel-target").textContent).toBe("Second · Sheet1");
+      expect(view.getByTestId("panel-target").textContent).toBe("Second · Source: Sheet1!A1:B3");
       expect([report("pivot-1")?.name, report("pivot-2")?.name]).toEqual(["Renamed", "Second"]);
       expect(depth()).toBe(before + 1);
     } finally {await dispose();}
@@ -74,7 +74,7 @@ describe("pivot panel drafts", () => {
       act(() => {session.select(sheetId, cell(20, 5));});
       await waitFor(() => expect(view.getByTestId("panel-draft-blocked")).toBeTruthy());
       expect(pivotName().value).toBe("");
-      expect(view.getByTestId("panel-target").textContent).toBe("First · Sheet1");
+      expect(view.getByTestId("panel-target").textContent).toBe("First · Source: Sheet1!A1:B3");
       expect(session.snapshot().workbook.document()).toEqual(document);
       fireEvent.click(within(view.getByTestId("panel-draft-blocked")).getByRole("button", {name: "Revert"}));
       await waitFor(() => expect(pivotName().value).toBe("Second"));

@@ -37,7 +37,7 @@ it("presents generated numeric PivotTable values in the formula bar without auth
   const english = runtime.snapshot();
   expect(english.cellEditorInput(sheetId, {row: 6, col: 6})).toBe("12.5");
   expect(english.cell(sheetId, {row: 6, col: 6})?.input).toBe("");
-  expect(english.cellEditorInput(sheetId, {row: 6, col: 5})).toBe("'East");
+  expect(english.cellEditorInput(sheetId, {row: 6, col: 5})).toBe("East");
   await runtime.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR", decimalSeparator: ",", thousandsSeparator: " "}});
   const french = runtime.snapshot(), beforeRead = french.document();
   expect(french.cellEditorInput(sheetId, {row: 6, col: 6})).toBe("12,5");
@@ -46,14 +46,35 @@ it("presents generated numeric PivotTable values in the formula bar without auth
   runtime.dispose();
 });
 
+it("escapes generated text in the formula bar only when it would otherwise parse as a number, boolean or formula", async () => {
+  const runtime = createWorkbookRuntime({rows: 30, cols: 15}, () => {});
+  await runtime.execute({kind: "cells.write", sheetId, writes: [
+    {row: 0, col: 0, input: "Channel"}, {row: 0, col: 1, input: "Sales"},
+    {row: 1, col: 0, input: "'123"}, {row: 1, col: 1, input: "1"},
+    {row: 2, col: 0, input: "'=x"}, {row: 2, col: 1, input: "2"},
+    {row: 3, col: 0, input: "'TRUE"}, {row: 3, col: 1, input: "3"},
+    {row: 4, col: 0, input: "Web"}, {row: 4, col: 1, input: "4"},
+  ]});
+  expect((await runtime.execute({kind: "pivot.create", name: "Report", sheetId, anchor: {row: 10, col: 5},
+    source: {kind: "range", sheetId, range: {start: {row: 0, col: 0}, end: {row: 4, col: 1}}, fieldIds: ["channel", "sales"], refreshPolicy: "manual"},
+    definition: {rowFieldIds: ["channel"], columnFieldIds: [], filters: [], measures: [{id: "sales", sourceFieldId: "sales", caption: "Sales", summarizeBy: "sum"}]}})).status).toBe("committed");
+  const snapshot = runtime.snapshot();
+  const labels = [11, 12, 13, 14].map((row) => [snapshot.cell(sheetId, {row, col: 5})?.value, snapshot.cellEditorInput(sheetId, {row, col: 5})]);
+  expect(labels).toHaveLength(4);
+  expect(labels).toEqual(expect.arrayContaining([["123", "'123"], ["=x", "'=x"], ["TRUE", "'TRUE"], ["Web", "Web"]]));
+  runtime.dispose();
+});
+
 it("presents spill-child values without replacing their anchor formula or authoring input", async () => {
   const runtime = createWorkbookRuntime({rows: 20, cols: 10}, () => {});
-  await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: '={1.5,2.5;TRUE,"=text"}'}]});
+  await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: '={1.5,2.5;TRUE,"=text";"plain","7"}'}]});
   const english = runtime.snapshot(), before = english.document();
-  expect(english.cellEditorInput(sheetId, {row: 0, col: 0})).toBe('={1.5,2.5;TRUE,"=text"}');
+  expect(english.cellEditorInput(sheetId, {row: 0, col: 0})).toBe('={1.5,2.5;TRUE,"=text";"plain","7"}');
   expect(english.cellEditorInput(sheetId, {row: 0, col: 1})).toBe("2.5");
   expect(english.cellEditorInput(sheetId, {row: 1, col: 0})).toBe("TRUE");
   expect(english.cellEditorInput(sheetId, {row: 1, col: 1})).toBe("'=text");
+  expect(english.cellEditorInput(sheetId, {row: 2, col: 0})).toBe("plain");
+  expect(english.cellEditorInput(sheetId, {row: 2, col: 1})).toBe("'7");
   expect(english.cell(sheetId, {row: 0, col: 1})?.input).toBe("");
   expect(english.document()).toEqual(before);
   await runtime.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR", functionLanguage: "fr", decimalSeparator: ",", thousandsSeparator: " "}});

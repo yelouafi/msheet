@@ -27,8 +27,10 @@ export type IconButtonProps = Omit<ComponentProps<"button">, "aria-label" | "tit
   label: string; variant?: "secondary" | "ghost"; size?: ButtonSize;
 };
 
-/** Icon-only button with a required accessible name and a `title` tooltip. `className` is for layout only. */
+/** Icon-only button with a required accessible name and a `title` tooltip; with `aria-pressed` it is a toggle that shows
+ * its pressed state. `className` is for layout only. */
 export function IconButton({label, variant = "ghost", size = "md", type = "button", className, ...props}: IconButtonProps) {
   return <button type={type} aria-label={label} title={label}
-    className={cx(base, variants[variant], size === "sm" ? "size-control-sm" : "size-control", className)} {...props} />;
+    className={cx(base, variants[variant], "aria-pressed:bg-accent-subtle aria-pressed:text-accent",
+      size === "sm" ? "size-control-sm" : "size-control", className)} {...props} />;
 }

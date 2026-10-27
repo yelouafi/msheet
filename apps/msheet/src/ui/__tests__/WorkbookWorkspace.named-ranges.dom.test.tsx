@@ -281,7 +281,9 @@ describe("current workspace named range manager", () => {
     expect(within(panel).getByText(
       "You can rename this table here; its range is managed from the table tools.",
     )).toBeTruthy();
-    expect((within(panel).getByTestId("named-range-value") as HTMLInputElement).value).toBe("{...}");
+    // A range value has no scalar preview: the field is empty with a placeholder, not "{...}".
+    expect((within(panel).getByTestId("named-range-value") as HTMLInputElement).value).toBe("");
+    expect((within(panel).getByTestId("named-range-value") as HTMLInputElement).placeholder).toBe("Multiple cells");
     expect((within(panel).getByTestId("named-range-name") as HTMLInputElement).disabled).toBe(false);
     expect((within(panel).getByTestId("named-range-reference") as HTMLInputElement).disabled).toBe(true);
     await user.clear(within(panel).getByTestId("named-range-name"));

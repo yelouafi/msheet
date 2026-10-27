@@ -89,7 +89,7 @@ export function ConditionalFormatRulesList({
           <p className="text-control text-fg">{t("conditionalFormat.clearAllRulesConfirm")}</p>
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="ghost" onClick={onCancelClearAll}>{t("conditionalFormat.cancel")}</Button>
-            <Button size="sm" variant="danger" onClick={onConfirmClearAll}>{t("conditionalFormat.clearAllConfirmAction")}</Button>
+            <Button size="sm" variant="danger-subtle" onClick={onConfirmClearAll}>{t("conditionalFormat.clearAllConfirmAction")}</Button>
           </div>
         </div>
       ) : null}

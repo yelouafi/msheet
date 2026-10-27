@@ -24,6 +24,8 @@ export function readCellEditorInput(cell: CellData | undefined, settings: Immuta
     }
     if (isError(cell.value)) return cell.value.toString();
     if (typeof cell.value === "boolean") cell = {...cell, source: {kind: "boolean"}};
+    // Escape generated text only when typing it back would not yield the same text.
+    if (typeof cell.value === "string") cell = {...cell, input: cell.value};
   }
   if (cell && cell.source?.kind !== "formula" && typeof cell.value === "string") {
     budget.charge("maxExpressionSteps", cell.value.length);

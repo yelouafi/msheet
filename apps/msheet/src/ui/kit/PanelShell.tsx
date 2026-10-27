@@ -86,13 +86,17 @@ function BlockedDraftLine({scope, message}: {scope: CommitFieldScope | null; mes
  * tabs and alerts, then a scrolling body. While a requested switch waits on a draft that cannot commit, it shows that
  * with a Revert button (from the enclosing commit-field scope).
  */
-export function PanelShell({label, title, subtitle, target, status, actions, tabs, alerts, busy, testId, blockedMessage, onCollapse, onClose, children}: {
+export function PanelShell({label, title, subtitle, target, targetAction, targetHint, status, actions, tabs, alerts, busy, testId, blockedMessage, onCollapse, onClose, children}: {
   /** Accessible name of the panel landmark. */
   label: string;
   title: ReactNode;
   subtitle?: ReactNode;
   /** The captured target line: what the panel edits, independent of the grid selection. */
   target?: ReactNode;
+  /** A control at the end of the target line (e.g. re-capture the target). */
+  targetAction?: ReactNode;
+  /** One helper line under the target line (e.g. how to recover a lost target). */
+  targetHint?: ReactNode;
   status?: ReactNode;
   actions?: ReactNode;
   tabs?: ReactNode;
@@ -109,7 +113,13 @@ export function PanelShell({label, title, subtitle, target, status, actions, tab
   return <aside role="complementary" aria-label={label} aria-busy={busy} data-testid={testId}
     className="absolute inset-0 z-(--layer-rail) flex h-full w-full min-w-0 flex-col border-l border-border-strong bg-surface">
     <PanelHeader title={title} subtitle={subtitle} status={status} actions={actions} onCollapse={onCollapse} onClose={onClose} />
-    {target ? <p className="shrink-0 truncate border-b border-border px-3 py-1.5 text-caption text-fg-muted" data-testid="panel-target">{target}</p> : null}
+    {target ? <div className="flex shrink-0 flex-col gap-1 border-b border-border px-3 py-1.5">
+      <div className="flex min-w-0 items-center gap-2">
+        <p className="min-w-0 flex-1 truncate text-caption text-fg-muted" data-testid="panel-target">{target}</p>
+        {targetAction}
+      </div>
+      {targetHint ? <p className="text-caption text-warning" data-testid="panel-target-hint">{targetHint}</p> : null}
+    </div> : null}
     <BlockedDraftLine scope={scope} message={blockedMessage} />
     {alerts}
     {tabs}
