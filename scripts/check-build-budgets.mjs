@@ -66,39 +66,23 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // Owner decision, 2026-10-20: ship passwordless worksheet-protection authoring.
 // Measured raw JS: 3,789,363 -> 3,804,510 B (+15,147 B). Raise only total raw
 // JS by the explicitly approved 15,147 B; all other ceilings stay unchanged.
-// Owner decision, 2026-10-21: temporary allowance for the UI shell cleanup
-// (docs/roadmap.md "UI shell cleanup"), while token classes and the raw classes
-// they replace coexist. Base ceilings below stay as measured on 2026-10-21; each
-// slice reports its delta against them. The allowance is removed by the end of
-// the plan, when the build must fit the base ceilings again (or the owner
-// approves the final numbers). Owner raised it the same day after slices 2-3
-// used 3,876 B raw JS and 2,722 B CSS of the first allowance. Owner raised the
-// gzip allowances on 2026-10-22 after slice 9a reached +3.2 kB before-grid
-// gzip with feature slices remaining; the plan ends by reporting final numbers
-// to the owner for approval rather than forcing a return to the base. Owner
-// raised the before-grid gzip allowance from +10 kB to +16 kB on 2026-10-26
-// after slice 11c left 704 B of headroom with slices 12-15 remaining. Owner
-// raised the largest-chunk raw/gzip and total raw JS allowances on 2026-10-26
-// (+16 kB -> +28 kB raw, +6 kB -> +10 kB gzip) after slice 12 left 1.7 kB raw
-// in msheet-runtime with session/core work for slices 13-15 remaining.
-const UI_CLEANUP_ALLOWANCE = Object.freeze({
-  largestJavaScriptBytes: 28_000,
-  largestJavaScriptGzipBytes: 10_000,
-  totalJavaScriptBytes: 28_000,
-  beforeGridUsableJavaScriptGzipBytes: 16_000,
-  totalJavaScriptGzipBytes: 0,
-  largestCssBytes: 6_000,
-});
-const BASE_BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_510_233,
-  largestJavaScriptGzipBytes: 403_113,
-  totalJavaScriptBytes: 3_843_487,
-  beforeGridUsableJavaScriptGzipBytes: 823_786,
+// Owner decision, 2026-10-27: close the UI shell cleanup (docs/roadmap.md
+// "UI shell cleanup", 2026-10-21 to 2026-10-27). Its temporary allowance is
+// removed and the owner approved the final numbers as the new base. Raise
+// only the four exceeded ceilings to exactly the measured values:
+// - before-grid gzip: 823,786 -> 837,139 B (+13,353);
+// - largest JS raw: 1,510,233 -> 1,536,053 B (+25,820);
+// - largest JS gzip: 403,113 -> 411,619 B (+8,506);
+// - total raw JS: 3,843,487 -> 3,847,217 B (+3,730).
+// Total JS gzip and largest CSS stayed under their ceilings and are unchanged.
+const BUDGETS = Object.freeze({
+  largestJavaScriptBytes: 1_536_053,
+  largestJavaScriptGzipBytes: 411_619,
+  totalJavaScriptBytes: 3_847_217,
+  beforeGridUsableJavaScriptGzipBytes: 837_139,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 60_083,
 });
-const BUDGETS = Object.freeze(Object.fromEntries(Object.entries(BASE_BUDGETS)
-  .map(([name, bytes]) => [name, bytes + UI_CLEANUP_ALLOWANCE[name]])));
 
 function formatBytes(bytes) {
   return `${(bytes / 1_000).toFixed(1)} kB`;

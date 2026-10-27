@@ -143,6 +143,9 @@ shares the tab's memory limit). Order:
 
 ## UI shell cleanup (owner 2026-10-21)
 
+**Done 2026-10-27** (owner sign-off on both screenshot passes). Follow-ups are
+listed at the end of this section.
+
 Bring the chrome in line with [ui-shell.md](ui-shell.md). Each slice is one
 reviewed T2 change (slice 1 is T1); slices 1-10 change no visible design
 except where a slice says so. Each migration slice lowers the `check:ui`
@@ -184,10 +187,21 @@ baseline. The owner approves this list before slice 1.
     panels; [named-range-manager.md](named-range-manager.md) is rewritten in the
     same commit.
 
-The owner approved a temporary bundle allowance for this plan
-(`UI_CLEANUP_ALLOWANCE` in scripts/check-build-budgets.mjs). Each slice reports
-its delta against the base ceilings; the plan ends by removing the allowance
-and reporting the final numbers to the owner for approval (owner, 2026-10-22).
+A temporary bundle allowance covered the plan. On 2026-10-27 the owner approved
+the final measured numbers as the new base and the allowance was removed
+(scripts/check-build-budgets.mjs).
+
+Follow-ups:
+- win back before-grid bytes by lazy-loading rarely used dialogs;
+- a session `valueKind` on the named-range read model, so the panel stops
+  matching the `{...}` string;
+- retire the pivot insertion `"automatic"` placement kept for test fixtures;
+- the filter toolbar button's pressed state is per sheet, not per region;
+- Text to Columns allows another sheet as the destination, which Excel
+  rejects (kept);
+- chart pie categoryStyles have the same retargeting bug as the series that
+  were fixed;
+- font sizes have no half points.
 
 Separate features, not part of this cleanup: double-click drill-down on pivot
 values (T3: creates a sheet), data validation "apply to all cells with the same
