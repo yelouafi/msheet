@@ -1,5 +1,5 @@
 import type { RectBounds } from "@msheet/core/bounds";
-import type { GridLayoutMetrics } from "@msheet/grid-layout";
+import type { GridLayoutMetrics, GridWindow } from "@msheet/grid-layout";
 import type {
   CanvasCell,
   CanvasCellTextClipRect,
@@ -23,6 +23,7 @@ export interface CanvasOverflowTextClipRectInput {
   resolveCell: (row: number, col: number) => CanvasOverflowClipCellModel;
   textAlign: CanvasCell["textAlign"];
   wrapStyle: CanvasCellWrapStyle;
+  window?: GridWindow;
 }
 
 export interface CanvasOverflowTextClipRectForReaderInput<TReadModel>
@@ -44,6 +45,7 @@ export function getCanvasOverflowTextClipRect({
   resolveCell,
   textAlign,
   wrapStyle,
+  window,
 }: CanvasOverflowTextClipRectInput): CanvasCellTextClipRect {
   if (wrapStyle !== "overflow") {
     return {
@@ -53,6 +55,10 @@ export function getCanvasOverflowTextClipRect({
   }
 
   const totalCols = Math.max(0, layout.columnBoundaries.length - 1);
+  // Cover everything paintable in the pane. Always inspect the immediate
+  // neighbor: left expansion also controls right-aligned overflow painting.
+  const colEnd = Math.min(totalCols - 1, Math.max(window?.colEnd ?? totalCols - 1, bounds.bottomRight.col + 1));
+  const colStart = Math.max(0, Math.min(window?.colStart ?? 0, bounds.topLeft.col - 1));
   let clipLeft = rect.left;
   let clipRight = rect.left + rect.width;
 
@@ -70,14 +76,14 @@ export function getCanvasOverflowTextClipRect({
   };
 
   if (textAlign !== "right") {
-    for (let col = bounds.bottomRight.col + 1; col < totalCols; col++) {
+    for (let col = bounds.bottomRight.col + 1; col <= colEnd; col++) {
       if (isBlocked(col)) break;
       clipRight = layout.columnBoundaries[col + 1] ?? clipRight;
     }
   }
 
   if (textAlign !== "left") {
-    for (let col = bounds.topLeft.col - 1; col >= 0; col--) {
+    for (let col = bounds.topLeft.col - 1; col >= colStart; col--) {
       if (isBlocked(col)) break;
       clipLeft = layout.columnBoundaries[col] ?? clipLeft;
     }

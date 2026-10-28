@@ -69,7 +69,7 @@ export interface BuildCanvasCellModelsInput {
 
 export interface CanvasCellSourceProvider<TReadModel extends { bounds: RectBounds }> {
   cacheScope?: object;
-  createSource: (model: TReadModel, rect: LayoutRect) => CanvasCellModelSource | null;
+  createSource: (model: TReadModel, rect: LayoutRect, window?: GridWindow) => CanvasCellModelSource | null;
   getReadModels: (bounds: RectBounds) => readonly TReadModel[];
   renderKey?: unknown;
 }
@@ -133,6 +133,7 @@ export interface CanvasCellSourceProviderTextClipInput<
   context: TReadContext;
   model: TReadModel;
   rect: LayoutRect;
+  window?: GridWindow;
   resolveCellReadModel: (row: number, col: number) => TReadModel;
 }
 
@@ -220,7 +221,7 @@ export function createCanvasCellSourceProvider<
 
   return {
     ...(cacheScope ? { cacheScope } : {}),
-    createSource: (model, rect) => {
+    createSource: (model, rect, window) => {
       const displayText = resolveDisplayText(model);
       return createCanvasCellModelSource({
         bounds: model.bounds,
@@ -240,6 +241,7 @@ export function createCanvasCellSourceProvider<
             context,
             model,
             rect,
+            window,
             resolveCellReadModel,
           }),
         textColorOverride: resolveTextColorOverride(model),
@@ -268,7 +270,7 @@ export function buildCanvasCellModelsForWindow<TReadModel extends { bounds: Rect
     const rect = getBoundsLayoutRect(layout, bounds);
     if (!rect || rect.width <= 0 || rect.height <= 0) continue;
 
-    const source = createSource(model, rect);
+    const source = createSource(model, rect, window);
     if (source) sources.push(source);
   }
 

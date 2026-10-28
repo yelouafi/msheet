@@ -29,6 +29,9 @@ import { createSheetCanvasPaintCaches } from "../sheet-canvas";
 import { NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL } from "../page-layout-view-model";
 import { createWorkbookSession } from "@msheet/session";
 import { createWorkbookGridFrame } from "../workbook-grid-frame";
+import { buildWorkbookCanvasCells } from "../workbook-canvas-cell-source";
+import { createWorkbookGridWindowInput } from "../workbook-grid-window";
+import { drawCellText } from "../sheet-canvas-cell-paint";
 
 type CanvasOperation =
   | { type: "beginPath" }
@@ -58,6 +61,57 @@ function createLayout() {
 }
 
 describe("grid viewport canvas renderer", () => {
+  it.each([
+    { textAlign: "right" as const, anchorX: 596 },
+    { textAlign: "center" as const, anchorX: 550 },
+  ])("keeps $textAlign overflow paint alignment at the pane window start", async ({ textAlign, anchorX }) => {
+    const session = createWorkbookSession({ rows: 1, cols: 20 }, error => { throw error; });
+    try {
+      expect((await session.execute({ kind: "workbook.batch", commands: [
+        { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 5, input: "Long overflowing heading" }] },
+        { kind: "cells.format", sheetId: "sheet-1", writes: [{ row: 0, col: 5, format: { align: textAlign } }] },
+      ] })).status).toBe("committed");
+      const snapshot = session.snapshot();
+      const { layout } = createWorkbookGridWindowInput(snapshot);
+      const cells = buildWorkbookCanvasCells(snapshot, layout, { rowStart: 0, rowEnd: 0, colStart: 5, colEnd: 8 });
+      expect(cells).toHaveLength(4);
+      const ctx = new FakeCanvasContext();
+      const caches = createSheetCanvasPaintCaches();
+      drawCellText(ctx, caches.textLayout, caches.fontMetrics, caches.textWidths, cells[0], 0, 0);
+      expect(ctx.textAlign).toBe(textAlign);
+      const text = ctx.operations.filter(operation => operation.type === "fillText");
+      expect(text).toHaveLength(1);
+      expect(text[0]).toMatchObject({ text: "Long overflowing heading", x: anchorX });
+    } finally { session.dispose(); }
+  });
+
+  it("repaints overflow reaching an exposed foreground strip beyond the owning cell", async () => {
+    const session = createWorkbookSession({ rows: 1, cols: 20 }, error => { throw error; });
+    try {
+      const heading = "A heading long enough to reach the pane edge";
+      expect((await session.execute({ kind: "cells.write", sheetId: "sheet-1",
+        writes: [{ row: 0, col: 0, input: heading }],
+      })).status).toBe("committed");
+      const snapshot = session.snapshot();
+      const createModel = (scrollLeft: number) => {
+        const { frame, foregroundCacheKey } = createWorkbookGridFrame(snapshot,
+          { width: 260, height: 48, scrollLeft, scrollTop: 0 },
+          { chrome, overscan: { x: 0, y: 0 } });
+        return createGridViewportCanvasModel({ frameModel: frame, foregroundCacheKey });
+      };
+      const visible = createCanvasHarness();
+      const overlay = createCanvasHarness();
+      const surface = createGridViewportCanvasSurfaceController({ canvas: visible.canvas, overlayCanvas: overlay.canvas });
+      surface.paint({ model: createModel(0), paintCacheKey: "font-1" });
+      visible.ctx.operations.length = 0;
+      surface.paint({ model: createModel(10), paintCacheKey: "font-1" });
+      expect(visible.ctx.operations.filter(operation => operation.type === "drawImage")).toHaveLength(1);
+      const text = visible.ctx.operations.filter(operation => operation.type === "fillText" && operation.text === heading);
+      expect(text).toHaveLength(1);
+      expect(text[0]).toMatchObject({ text: heading, x: -6 });
+    } finally { session.dispose(); }
+  });
+
   it("paints replacement draft highlights in both independently scrolled split panes", () => {
     const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
     session.beginEdit("=B2:C3");
