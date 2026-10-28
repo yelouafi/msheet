@@ -4,7 +4,7 @@ import {TokenType} from "@msheet/formula/tokens";
 import type {ParsedXlsxWorkbook} from "./xlsx-codec";
 
 /** Visit only formula-bearing fields on the detached format bridge. */
-export function mapRuntimeXlsxFormulas(document:ParsedXlsxWorkbook["document"],rewrite:(input:string)=>string):void {
+export function* planMapRuntimeXlsxFormulas(document:ParsedXlsxWorkbook["document"],rewrite:(input:string)=>string):Generator<void, void, unknown> {
   function rules(value:unknown):void {
     if(!value || typeof value!=="object")return;
     for(const [key,child] of Object.entries(value)) {
@@ -12,8 +12,13 @@ export function mapRuntimeXlsxFormulas(document:ParsedXlsxWorkbook["document"],r
       else rules(child);
     }
   }
+  let work = 0;
   for(const sheet of Object.values(document.sheets)) {
-    for(const cell of Object.values(sheet.cells))if(cell.source?.kind==="formula")cell.input=rewrite(cell.input);
+    yield;
+    for(const cell of Object.values(sheet.cells)) {
+      if (++work % 1024 === 0) yield;
+      if(cell.source?.kind==="formula")cell.input=rewrite(cell.input);
+    }
     rules(sheet.conditionalFormats);rules(sheet.dataValidationRules);
   }
   for(const table of Object.values(document.tables??{}))for(const column of table.columns) {
@@ -51,4 +56,9 @@ export function renameXlsxSheetReferences(input: string, oldName: string, newNam
     }
     return cursor ? result + expression.slice(cursor) : expression;
   });
+}
+
+export function mapRuntimeXlsxFormulas(...args: Parameters<typeof planMapRuntimeXlsxFormulas>): void {
+  const plan = planMapRuntimeXlsxFormulas(...args);
+  while (!plan.next().done) { /* Synchronous driver of the same mapping. */ }
 }

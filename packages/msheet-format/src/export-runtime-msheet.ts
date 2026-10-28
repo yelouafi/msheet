@@ -1,7 +1,7 @@
 import {isCommittedWorkbookDocument, validateWorkbookDocumentReader} from "@msheet/workbook-runtime/validation";
-import type {WorkbookDocumentReader} from "@msheet/workbook-runtime";
+import type {WorkbookOpenCheckpoints, WorkbookDocumentReader} from "@msheet/workbook-runtime";
 import type {RuntimeMsheetAdapterOptions, RuntimeWorkbookDocument} from "./runtime-msheet-adapter";
-import {encodeNativeDocumentV5, encodeNativeDocumentReader} from "./native-document-v5";
+import {encodeNativeDocumentV5, planEncodeNativeDocumentReader} from "./native-document-v5";
 import {NativeWorkbookFormatError, NATIVE_WORKBOOK_MAX_FILE_BYTES, NATIVE_WORKBOOK_MAX_DOCUMENT_BYTES, checkNativeByteLimit, encodeNativeWorkbookEnvelope} from "./native-envelope";
 import {gzipNativeBytes} from "./native-compression";
 export {NATIVE_WORKBOOK_MAX_FILE_BYTES, NATIVE_WORKBOOK_MAX_DOCUMENT_BYTES} from "./native-envelope";
@@ -16,8 +16,25 @@ export async function encodeRuntimeMsheetFile(document: RuntimeWorkbookDocument,
 }
 
 /** Same transport for a complete, version-pinned runtime record reader. */
-export async function encodeRuntimeMsheetReader(reader: WorkbookDocumentReader, maxFileBytes = NATIVE_WORKBOOK_MAX_FILE_BYTES, maxDocumentBytes = NATIVE_WORKBOOK_MAX_DOCUMENT_BYTES): Promise<Uint8Array> {
-  return encodeFile(reader, encodeNativeDocumentReader, maxFileBytes, maxDocumentBytes);
+export async function encodeRuntimeMsheetReader(reader: WorkbookDocumentReader, maxFileBytes = NATIVE_WORKBOOK_MAX_FILE_BYTES, maxDocumentBytes = NATIVE_WORKBOOK_MAX_DOCUMENT_BYTES, checkpoints?: WorkbookOpenCheckpoints): Promise<Uint8Array> {
+  checkNativeByteLimit(maxFileBytes, "file"); checkNativeByteLimit(maxDocumentBytes, "document");
+  checkpoints?.onProgress?.("encodeNative");
+  if (checkpoints?.yieldControl) await checkpoints.yieldControl();
+  const plan = planEncodeNativeDocumentReader(reader);
+  let wire;
+  try {
+    let step = plan.next();
+    while (!step.done) {if (checkpoints?.yieldControl) await checkpoints.yieldControl(); step = plan.next();}
+    wire = step.value;
+  } finally {plan.return(undefined as never);}
+  checkpoints?.onProgress?.("serializeNative");
+  if (checkpoints?.yieldControl) await checkpoints.yieldControl();
+  const json = encodeNativeWorkbookEnvelope(wire, RUNTIME_NATIVE_WORKBOOK_VERSION, maxDocumentBytes);
+  checkpoints?.onProgress?.("gzipNative");
+  if (checkpoints?.yieldControl) await checkpoints.yieldControl();
+  const bytes = await gzipNativeBytes(json, maxFileBytes);
+  if (checkpoints?.yieldControl) await checkpoints.yieldControl();
+  return bytes;
 }
 
 async function encodeFile<T>(input: T, encode: (input: T) => unknown, maxFileBytes: number, maxDocumentBytes: number): Promise<Uint8Array> {

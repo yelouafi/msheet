@@ -6,7 +6,7 @@ import { CalculationLimitError, type CalculationBudget, type CalculationLimits }
 import { readDocumentRecord } from "../model/document-record";
 import { decodeDocumentValueFields, documentValueFromFields } from "../model/document-value";
 import type { CalculatedCell } from "../model/workbook";
-import { prepareDocumentCellRecords } from "./document-cell-records";
+import { planDocumentCellRecords } from "./document-cell-records";
 
 function decodeResult(input: unknown, builder: CellStoreBuilder<CalculatedCell>, row: number, col: number): void {
   const record = readDocumentRecord(input, ["value", "spill", "hyperlinkTarget"]), fields = decodeDocumentValueFields(record.value);
@@ -48,9 +48,9 @@ function decodeResult(input: unknown, builder: CellStoreBuilder<CalculatedCell>,
  * as claims that the loader itself hardens (see planSavedSpillClaims): a
  * rectangle that is incomplete, overlapping or outside the worksheet is a
  * counted disagreement there, not an undecodable file. */
-export function prepareDocumentCalculatedCells(input: unknown, grid: {readonly rows: number; readonly cols: number},
+export function* planDocumentCalculatedCells(input: unknown, grid: {readonly rows: number; readonly cols: number},
   limits: CalculationLimits, budget: CalculationBudget, options: {readonly topology?: "validate" | "claims"} = {}) {
-  const cells = prepareDocumentCellRecords<CalculatedCell>(input, grid, {write: decodeResult}, budget);
+  const cells = yield* planDocumentCellRecords<CalculatedCell>(input, grid, {write: decodeResult}, budget);
   if (options.topology === "claims") return ownData(cells);
   const children = new Map<string, number>();
   for (const [row, col, cell] of storedCells<CalculatedCell>(cells)) {
@@ -84,4 +84,10 @@ export function prepareDocumentCalculatedCells(input: unknown, grid: {readonly r
     }
   }
   return ownData(cells);
+}
+
+export function prepareDocumentCalculatedCells(...args: Parameters<typeof planDocumentCalculatedCells>) {
+  const plan = planDocumentCalculatedCells(...args);
+  let step = plan.next(); while (!step.done) step = plan.next();
+  return step.value;
 }

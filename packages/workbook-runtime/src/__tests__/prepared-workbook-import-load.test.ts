@@ -57,5 +57,53 @@ it("rejects an import whose recalculated results disagree with its strict recons
     const input = {authored, retainedPivots: {}, evaluation: results.evaluation};
     expect(prepareWorkbookImportLoad(input, {...unstable, resultAgreement: "recompute"})).toMatchObject({status: "rejected", code: "invalidDocument"});
     expect(importWorkbookRuntime(input, unstable, onError)).toMatchObject({status: "rejected", code: "invalidDocument"});
+    await expect(prepareWorkbookImportLoad(input, {...unstable, resultAgreement: "recompute"}, {async yieldControl() {}}))
+      .resolves.toMatchObject({status: "rejected", code: "invalidDocument"});
+  } finally {source.dispose();}
+});
+
+it("yielded multi-sheet import matches synchronous preparation and publishes the same strict results", async () => {
+  const source = createWorkbookRuntime({...options, rows: 2100, cols: 3}, onError);
+  try {
+    expect((await source.execute({kind: "sheet.create", name: "Second"})).status).toBe("committed");
+    expect((await source.execute({kind: "cells.write", sheetId: "sheet-1", writes:
+      Array.from({length: 2050}, (_, row) => ({row, col: 0, input: "=3+4"}))})).status).toBe("committed");
+    const {results: _results, ...authored} = source.snapshot().document();
+    const input = {authored, retainedPivots: {}, evaluation: {time: 1000, randomSeed: 42}};
+    const before = source.snapshot(), phases: string[] = [], yielded: string[] = [];
+    let phase = "";
+    const sync = prepareWorkbookImportLoad(input, options);
+    const asyncLoad = await prepareWorkbookImportLoad(input, options, {
+      onProgress(value) {phase = value; phases.push(value);}, async yieldControl() {yielded.push(phase);},
+    });
+    if (sync.status !== "prepared" || asyncLoad.status !== "prepared") throw Error("Expected preparation");
+    expect(phases).toEqual(["decodeAuthored", "formulaCalculation", "exportDocument", "reconstructResults", "formulaCalculation", "reconstructResults"]);
+    expect([...new Set(yielded)]).toEqual(["decodeAuthored", "formulaCalculation", "exportDocument", "reconstructResults"]);
+    expect(yielded.filter(value => value === "decodeAuthored").length).toBeGreaterThan(2);
+    expect(asyncLoad.report).toEqual(sync.report);
+    expect(preparedWorkbookLoadDocument(asyncLoad.prepared)).toEqual(preparedWorkbookLoadDocument(sync.prepared));
+    const loaded = loadPreparedWorkbookRuntime(asyncLoad.prepared, {}, onError);
+    if (loaded.status !== "loaded") throw Error(loaded.message);
+    try {
+      expect(loaded.runtime.snapshot().document().sheetOrder).toEqual(["sheet-1", "sheet-2"]);
+      expect(loaded.runtime.snapshot().document().results.cells["sheet-1"]).toHaveLength(2050);
+      expect(loaded.runtime.snapshot().cell("sheet-1", {row: 2049, col: 0})?.value).toEqual({kind: "number", value: 7});
+    } finally {loaded.runtime.dispose();}
+    expect(source.snapshot()).toBe(before);
+  } finally {source.dispose();}
+});
+
+it.each(["decodeAuthored", "formulaCalculation", "exportDocument", "reconstructResults"])("propagates cancellation from %s without changing the source or yielding a capability", async target => {
+  class Cancelled extends Error {}
+  const source = createWorkbookRuntime(options, onError);
+  try {
+    const before = source.snapshot(), {results: _results, ...authored} = before.document();
+    const input = {authored, retainedPivots: {}, evaluation: {time: 1000, randomSeed: 42}}, error = new Cancelled("cancel");
+    let phase = "", complete: unknown = null;
+    await expect(prepareWorkbookImportLoad(input, options, {onProgress(value) {phase = value;}, async yieldControl() {
+      if (phase === target) throw error;
+    }}).then(value => {complete = value;})).rejects.toBe(error);
+    expect(complete).toBeNull(); expect(source.snapshot()).toBe(before);
+    expect(prepareWorkbookImportLoad(input, options).status).toBe("prepared");
   } finally {source.dispose();}
 });

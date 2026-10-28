@@ -109,13 +109,16 @@ export function lowerLegacyCellFormula(input: string): string | null {
 
 /** Cell-only pass: names, validation/CF and Pivot cache expressions have their
  * own evaluation contracts. Cached values play no part in choosing semantics. */
-export function mapRuntimeXlsxLegacyCells(raw: DecodedXlsxCoreWorkbook, mapped: ParsedXlsxWorkbook["document"], warnings: WarningBag): void {
-  raw.workbook.sheets.forEach((sheet, index) => {
+export function* planMapRuntimeXlsxLegacyCells(raw: DecodedXlsxCoreWorkbook, mapped: ParsedXlsxWorkbook["document"], warnings: WarningBag): Generator<void, void, unknown> {
+  let work = 0;
+  for (const [index, sheet] of raw.workbook.sheets.entries()) {
+    yield;
     const target = mapped.sheets[mapped.sheetOrder[index]];
     let count = 0;
     const examples: string[] = [];
     const changed: {row: number; col: number}[] = [];
     for (const cell of sheet.cells) {
+      if (++work % 1024 === 0) yield;
       if (cell.formula?.kind !== "ordinary") continue; // Shared formulas are already expanded by the decoder.
       const authored = target.cells[cellKey(cell.row, cell.col)];
       if (authored?.source?.kind !== "formula") continue;
@@ -137,5 +140,10 @@ export function mapRuntimeXlsxLegacyCells(raw: DecodedXlsxCoreWorkbook, mapped: 
           || column.totalFormula && table.showTotals && cell.row === table.range.end.row))) templates.push(`${table.name}[${column.name}]`);
     });
     if (templates.length) warnings.add("tables-and-filters", `Legacy implicit-intersection cells were normalized in ${templates.length} table formula column(s) (for example ${templates.slice(0, 3).join(", ")}); table formula templates were retained unchanged. Filling or expanding these columns remains unverified.`, sheet.name);
-  });
+  }
+}
+
+export function mapRuntimeXlsxLegacyCells(...args: Parameters<typeof planMapRuntimeXlsxLegacyCells>): void {
+  const plan = planMapRuntimeXlsxLegacyCells(...args);
+  while (!plan.next().done) { /* Synchronous driver of the same mapping. */ }
 }

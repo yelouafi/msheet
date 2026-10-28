@@ -1094,7 +1094,7 @@ function parseWorksheetTabColor(
   });
 }
 
-function parseWorksheetPart(
+function* parseWorksheetPart(
   bytes: Uint8Array,
   name: string,
   visibility: XlsxCoreSheetVisibility,
@@ -1103,7 +1103,7 @@ function parseWorksheetPart(
   dynamicArrayMetadataIndexes: ReadonlySet<number>,
   theme: SpreadsheetMlTheme | undefined,
   warnings: WarningBag,
-): ParsedWorksheetPart {
+): Generator<void, ParsedWorksheetPart, unknown> {
   const cells: XlsxCoreCellRecord[] = [];
   const merges: XlsxCoreMergeRecord[] = [];
   const columns: XlsxCoreColumnDimensionRecord[] = [];
@@ -1132,7 +1132,9 @@ function parseWorksheetPart(
   let capture: "formula" | "value" | "inline" | null = null;
   let capturedText = "";
 
+  let work = 0;
   for (const token of tokenizeXml(bytes)) {
+    if (++work % 4096 === 0) yield;
     if (token.type === "text" || token.type === "cdata") {
       if (currentCell && capture) capturedText += token.value;
       continue;
@@ -1769,7 +1771,7 @@ function addWorksheetRelationshipWarnings(
   }
 }
 
-export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbook {
+export function* planDecodeXlsxCoreWorkbook(pkg: OoxmlPackage): Generator<void, DecodedXlsxCoreWorkbook, unknown> {
   const warnings = new WarningBag();
   let graph: ReturnType<typeof readOoxmlPackageGraph>;
   try {
@@ -2014,7 +2016,8 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       warnings,
       descriptor.name,
     );
-    const parsedWorksheet = parseWorksheetPart(
+    yield;
+    const parsedWorksheet = yield* parseWorksheetPart(
       bytes,
       descriptor.name,
       descriptor.visibility,
@@ -2024,6 +2027,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       theme,
       warnings,
     );
+    yield;
     const conditionalFormats = parseSpreadsheetMlConditionalFormats(
       bytes,
       differentialStyles.length,
@@ -2031,6 +2035,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       descriptor.name,
       theme,
     );
+    yield;
     const dataValidations = parseSpreadsheetMlDataValidations(
       bytes,
       warnings,
@@ -2469,4 +2474,10 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     ...(styleMetadata.automaticFontStyleIndexes?.length ? {automaticFontStyleIndexes: styleMetadata.automaticFontStyleIndexes} : {}),
     warnings: warnings.values(),
   };
+}
+
+export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbook {
+  const plan = planDecodeXlsxCoreWorkbook(pkg);
+  let step = plan.next(); while (!step.done) step = plan.next();
+  return step.value;
 }

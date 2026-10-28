@@ -3,6 +3,7 @@ export {
   writeXlsx,
   type DecodedXlsxWorkbook,
   type XlsxWorkbook,
+  type XlsxReadCheckpoints,
 } from "./xlsx";
 export {
   XlsxWorkbookFormatError,

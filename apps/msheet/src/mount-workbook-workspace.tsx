@@ -6,8 +6,10 @@ import type {WorkbookFileNotice} from "./ui/WorkbookFileWarnings";
 import {downloadBytes} from "./workbook-file-download";
 import {StrictMode} from "react";
 import type {Root} from "react-dom/client";
+import {flushSync} from "react-dom";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
+import {WorkbookWorkspaceFrame} from "./ui/WorkbookWorkspaceFrame";
 import {WorkbookWorkspace} from "./ui/WorkbookWorkspace";
 import {IndexedDbWorkbookLibrary} from "./browser-persistence/workbook-library";
 import {openWorkbookLibraryHost} from "./browser-persistence/workbook-library-host";
@@ -73,7 +75,8 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
   };
   const openFile = async (file: File) => {
     const diagnostics = await host.import(file);
-    if (disposed || diagnostics === null) return;
+    if (disposed) return;
+    if (diagnostics === null) {fileNotice = {fileName: file.name, operation: "cancel", diagnostics: []}; render(); return;}
     fileNotice = {fileName: file.name, operation: "open", diagnostics}; render();
   };
   const render = () => {
@@ -83,12 +86,12 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
       controller = new WorkbookInteractionController(session, report);
       generation++; fileNotice = undefined;
     }
-    root.render(<StrictMode><div className="h-screen overflow-hidden print:h-auto print:overflow-visible" inert={host.busy} aria-busy={host.busy}>
+    root.render(<StrictMode><WorkbookWorkspaceFrame busy={host.busy} progress={host.progress} onCancel={host.cancelOpen} displayLanguage={displayLanguage}>
       <WorkbookWorkspace position={host.position} workbookName={name()} workbookId={host.entry.id} onNewWorkbook={() => host.create()}
         library={{activeId: host.entry.id, list: host.list, open: id => host.open(id), rename: host.rename,
           duplicate: host.duplicate, remove: host.remove, download: id => download("msheet", id), reloadSaved: host.reloadSaved, saveAsNew: host.saveAsNew}}
         displayLanguage={displayLanguage} onDisplayLanguageChange={language => {displayLanguage = language; savePersistedDisplayLanguage(language); render();}}
-        key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={host.busy ? "saving" : host.state}
+        key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={host.busy && !host.opening ? "saving" : host.state}
         onRetrySave={() => host.retry()} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice}
         unopenableNotice={host.unopenable ? {
           name: host.unopenable.entry.name ?? host.unopenable.entry.fileName?.replace(/\.(msheet|xlsx)$/i, ""),
@@ -96,10 +99,15 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
           const stored = host.unopenable;
           if (stored) void download("msheet", stored.entry.id).catch(report);
         } : undefined} : undefined} onError={report} />
-    </div></StrictMode>);
+    </WorkbookWorkspaceFrame></StrictMode>);
   };
-  // Save publications can arrive during React events or preparation tasks.
-  const stop = host.subscribe(() => queueMicrotask(render));
+  // Leave React event/effect stacks before rendering. Lock transitions must
+  // commit in this microtask, before the host can resume into file I/O.
+  let wasBusy = host.busy;
+  const stop = host.subscribe(() => {
+    const lockChanged = wasBusy !== host.busy; wasBusy = host.busy;
+    queueMicrotask(() => {if (lockChanged) flushSync(render); else render();});
+  });
   const beforeUnload = (event: BeforeUnloadEvent) => {
     host.flushPosition();
     if (host.busy || host.state === "saving" || host.state === "error" || session.snapshot().pendingCommandCount > 0) {event.preventDefault(); event.returnValue = "";}

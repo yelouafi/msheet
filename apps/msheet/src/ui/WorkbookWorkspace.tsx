@@ -110,8 +110,10 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   // operation (Save a Copy, a lossless download) does not remove the earlier warnings.
   const [seenFileNotice, setSeenFileNotice] = useState(fileNotice);
   const [fileWarnings, setFileWarnings] = useState(() => hasWorkbookFileWarnings(fileNotice) ? {notice: fileNotice, id: 0} : undefined);
+  const [openCancelled, setOpenCancelled] = useState<number>();
   if (fileNotice !== seenFileNotice) {
     setSeenFileNotice(fileNotice);
+    if (fileNotice?.operation === "cancel") setOpenCancelled(++noticeIds.current);
     if (hasWorkbookFileWarnings(fileNotice)) setFileWarnings({notice: fileNotice, id: ++noticeIds.current});
   }
   // The save failure appears on "error" and stays through a retry until the host confirms "saved" (message-area.ts).
@@ -194,6 +196,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
       if (event.defaultPrevented || snapshot.editing) return;
+      // `inert` does not stop document listeners: a locked workspace (a file is opening) takes no shortcuts.
+      if (root.current?.closest("[inert]")) return;
       const binding = findShortcut(DOCUMENT_SHORTCUTS, toKeyInput(event));
       if (!binding) return;
       if (root.current?.querySelector(`${BLOCKING_DIALOG_SELECTOR}, [data-testid="print-preview"]`)) return;
@@ -422,6 +426,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   for (const notice of [onOpenFile ? openFile.notice : null, saveCopy.notice, downloadXlsx.notice, delimitedText.notice]) if (notice) messageItems.push(notice);
   if (snapshot.validationFeedback) messageItems.push({id: `validation:${snapshot.validationFeedback.id}`, tier: "validation", render: () =>
     <WorkbookValidationFeedback session={session} displayLanguage={displayLanguage} />});
+  if (openCancelled !== undefined) messageItems.push({id: `open-cancelled:${openCancelled}`, tier: "info", render: () =>
+    <MessageBanner tone="info" role="status" testId="workbook-open-cancelled" dismissLabel={t("feedback.dismiss")}
+      onDismiss={() => setOpenCancelled(undefined)}>{t("fileOpen.cancelled")}</MessageBanner>});
   if (fileWarnings) messageItems.push({id: `file-warnings:${fileWarnings.id}`, tier: "warning", render: () =>
     <WorkbookFileWarnings notice={fileWarnings.notice} displayLanguage={displayLanguage} onDismiss={() => setFileWarnings(undefined)} />});
   if (unopenableNotice) messageItems.push({id: `unopenable:${unopenableNotice.name ?? ""}:${unopenableNotice.reason}`, tier: "warning", render: () =>

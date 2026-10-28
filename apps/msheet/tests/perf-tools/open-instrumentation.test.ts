@@ -15,6 +15,12 @@ describe("bench-only opening instrumentation", () => {
 
   it("matches every real preparation and phase boundary without instrumenting unrelated modules", () => {
     expect(openPhaseFunctions).toHaveLength(16);
+    expect(openPhaseFunctions.map(([, name]) => name)).toEqual([
+      "planWorkbookDocument", "planWorkbookImport", "planDecodeDocumentAuthored", "planReconstructDocumentResults",
+      "planDocumentFormulaCalculation", "planWorkbookCandidate", "planExportWorkbookDocument", "validateWorkbookDocument",
+      "gunzipNativeBytes", "decodeNativeDocumentV5", "encodeRuntimeMsheetFile", "encodeRuntimeMsheetReader",
+      "prepareRuntimeXlsxWorkbook", "planMapDecodedXlsxWorkbook", "planMapRuntimeXlsxFormulas", "compareFormulaResults",
+    ]);
     const root = resolve(import.meta.dirname, "../../../..");
     const transformed = openPhaseFunctions.map(([suffix]) => {
       const file = resolve(root, "packages", suffix);
@@ -44,12 +50,12 @@ describe("bench-only opening instrumentation", () => {
     let resolve!: (value: string) => void, reject!: (error: Error) => void;
     const pending = new Promise<string>((yes, no) => {resolve = yes; reject = no;});
     const source = `async function open() {let staged;
-      const record = staged = await repository.create(bytes, imported.name, file.name);
+      const record = staged = await repository.create(imported.bytes, imported.name, file.name);
       return record;} return open;`;
     const instrumented = instrumentOpenSource(source, "/apps/msheet/src/browser-persistence/workbook-library-host.ts")!;
     const js = ts.transpileModule(instrumented, {compilerOptions: {target: ts.ScriptTarget.ES2022}}).outputText;
     const open = new Function("globalThis", "repository", "bytes", "imported", "file", js)(
-      {__msheetOpenBench: probe}, {create: () => pending}, new Uint8Array(), {name: null}, {name: "fixture.xlsx"},
+      {__msheetOpenBench: probe}, {create: () => pending}, new Uint8Array(), {name: null, bytes: new Uint8Array()}, {name: "fixture.xlsx"},
     ) as () => Promise<string>;
     const opening = open();
     expect(phases).toEqual([{phase: "repository.create", ended: false}]);

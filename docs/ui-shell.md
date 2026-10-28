@@ -226,6 +226,8 @@ only with tokens.
   NumberInput, Select, Checkbox, RadioGroup, SegmentedControl, InlineError.
 - ListBox (selectable list with keyboard and listbox semantics), EmptyState,
   Section header.
+- Spinner (indeterminate activity, still under reduced motion) and Scrim (the
+  dimming layer over a locked workspace, e.g. while a file opens).
 - ModalDialog (backdrop, focus scope, Escape, footer actions, the backdrop rule
   above), Popover, Menu, PanelShell (header, close, sections, captured-target
   line), SwatchGrid.

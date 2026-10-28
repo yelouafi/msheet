@@ -4,7 +4,8 @@ import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 import {IndexedDbWorkbookLibrary, WorkbookLibraryConflict} from "../workbook-library";
-import {openWorkbookLibraryHost, WorkbookLibrarySaveError, type WorkbookLibraryHost} from "../workbook-library-host";
+import {openWorkbookLibraryHost, WorkbookLibrarySaveError, WorkbookOpenCleanupError, WORKBOOK_OPEN_PHASE_STAGES, type WorkbookLibraryHost} from "../workbook-library-host";
+import {createWorkbookFileFormats} from "../../workbook-file-formats";
 
 const hosts: WorkbookLibraryHost[] = [];
 afterEach(async () => {for (const host of hosts.splice(0)) {host.dispose(); await host.flush();} vi.restoreAllMocks();});
@@ -79,10 +80,13 @@ it("cancels delayed imports on New and rejects imports when the current workbook
   const bytes = (await repository.get(host.entry.id)).document;
   let release!: () => void;
   const file = {name: "Delayed.msheet", size: bytes.length, arrayBuffer: () => new Promise<ArrayBuffer>(resolve => {release = () => resolve(new Uint8Array(bytes).buffer);})} as File;
-  const pending = host.import(file); expect(host.busy).toBe(false);
+  const pending = host.import(file); expect(host.busy).toBe(true);
+  await vi.waitFor(() => expect(release).toBeTypeOf("function"));
   await host.create(); const id = host.entry.id; await paste(host, "New workbook edit");
   release(); expect(await pending).toBeNull(); expect(host.entry.id).toBe(id); expect(await host.list()).toHaveLength(2);
-  const changed = host.import(file); await paste(host, "Another edit"); release();
+  release = undefined!;
+  const changed = host.import(file); await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+  await paste(host, "Another edit"); release();
   await expect(changed).rejects.toMatchObject({code: "workbook-changed"});
   expect(host.entry.id).toBe(id); expect(await host.list()).toHaveLength(2);
 });
@@ -150,4 +154,136 @@ it("rejects corrupt IndexedDB documents without overwriting them", async () => {
   await expect(repository.get(record.entry.id)).rejects.toThrow("The saved workbook is missing or invalid.");
   expect(await storedDocument(factory, record.entry.id)).toEqual({unexpected: true});
   expect(await repository.list()).toHaveLength(1);
+});
+
+it.each(["reading", "decodeNative", "decodeAuthored", "reconstructResults", "encodeNative", "serializeNative", "gzipNative", "saving"])("cancel at %s preserves the session, entry, active pointer and library, then unlocks", async target => {
+  const {host, repository} = await fixture();
+  await paste(host, "Keep this workbook"); await host.flush();
+  const session = host.session, snapshot = session.snapshot(), entry = host.entry, entries = await host.list();
+  const stored = await repository.get(entry.id);
+  const stop = host.subscribe(() => {if (host.progress?.phase === target) host.cancelOpen();});
+  try {
+    const result = await host.import({name: "Cancel.msheet", size: stored.document.length, arrayBuffer: async () => stored.document.buffer} as File);
+    expect(result).toBeNull(); expect(host.busy).toBe(false); expect(host.progress).toBeNull();
+    expect(host.session).toBe(session); expect(session.snapshot()).toBe(snapshot); expect(host.entry).toBe(entry);
+    expect(await host.list()).toEqual(entries); expect(await host.list()).toHaveLength(1);
+    expect(await repository.get(entry.id)).toEqual(stored); expect(await repository.active()).toBe(entry.id);
+  } finally {stop();}
+});
+
+it.each(["record", "active"])("cancel after saving the %s rolls back staging before unlocking", async stage => {
+  const {host, repository} = await fixture(), session = host.session, entry = host.entry, entries = await host.list();
+  const stored = await repository.get(entry.id), snapshot = session.snapshot();
+  if (stage === "record") {
+    const create = repository.create.bind(repository);
+    vi.spyOn(repository, "create").mockImplementationOnce(async (...args) => {const record = await create(...args); host.cancelOpen(); return record;});
+  } else {
+    const setActive = repository.setActive.bind(repository);
+    vi.spyOn(repository, "setActive").mockImplementationOnce(async id => {await setActive(id); host.cancelOpen();});
+  }
+  expect(await host.import({name: "Cancel.msheet", size: stored.document.length, arrayBuffer: async () => stored.document.buffer} as File)).toBeNull();
+  expect(host.busy).toBe(false); expect(host.progress).toBeNull(); expect(host.session).toBe(session); expect(host.entry).toBe(entry);
+  expect(session.snapshot()).toBe(snapshot); expect(await host.list()).toEqual(entries); expect(await host.list()).toHaveLength(1);
+  expect(await repository.active()).toBe(entry.id); expect(await repository.get(entry.id)).toEqual(stored);
+});
+
+it("publishes native open phases in order and holds the lock throughout read, preparation, saving and adoption", async () => {
+  const {host, repository} = await fixture(), old = host.entry.id, stored = await repository.get(old);
+  const phases: string[] = [];
+  const stop = host.subscribe(() => {
+    if (host.progress && phases.at(-1) !== host.progress.phase) {
+      expect(host.busy).toBe(true); expect(host.progress.fileName).toBe("Progress.msheet"); phases.push(host.progress.phase);
+    }
+  });
+  try {
+    expect(await host.import({name: "Progress.msheet", size: stored.document.length, arrayBuffer: async () => {
+      expect(host.busy).toBe(true); expect(host.progress).toEqual({fileName: "Progress.msheet", phase: "reading", stage: "reading"});
+      return stored.document.buffer;
+    }} as File)).toEqual([]);
+    expect(phases).toEqual(["reading", "decodeNative", "decodeAuthored", "reconstructResults", "formulaCalculation", "reconstructResults", "encodeNative", "serializeNative", "gzipNative", "saving"]);
+    expect(host.busy).toBe(false); expect(host.progress).toBeNull(); expect(host.entry.id).not.toBe(old); expect(await host.list()).toHaveLength(2);
+  } finally {stop();}
+});
+
+it("checks Cancel again after a suspended preparation checkpoint and never adopts its result", async () => {
+  let release!: () => void;
+  const {host, repository} = await fixture(undefined, {yieldControl: async () => {
+    if (host.progress?.phase === "decodeAuthored") await new Promise<void>(resolve => {release = resolve;});
+  }});
+  const session = host.session, before = session.snapshot(), entry = host.entry, stored = await repository.get(entry.id), entries = await host.list();
+  const pending = host.import({name: "Suspended.msheet", size: stored.document.length, arrayBuffer: async () => stored.document.buffer} as File);
+  await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+  expect(host.busy).toBe(true); host.cancelOpen(); release();
+  expect(await pending).toBeNull(); expect(host.busy).toBe(false); expect(host.progress).toBeNull();
+  expect(host.session).toBe(session); expect(session.snapshot()).toBe(before); expect(host.entry).toBe(entry);
+  expect(await host.list()).toEqual(entries); expect(await host.list()).toHaveLength(1); expect(await repository.get(entry.id)).toEqual(stored);
+});
+
+it("Open cancels a pending file read before switching to the selected library workbook", async () => {
+  const {host, repository} = await fixture(), first = host.entry.id;
+  await paste(host, "First"); await host.create(); const second = host.entry.id;
+  const stored = await repository.get(second), entries = await host.list();
+  let release!: (bytes: ArrayBuffer) => void;
+  const pending = host.import({name: "Delayed.msheet", size: stored.document.length,
+    arrayBuffer: () => new Promise<ArrayBuffer>(resolve => {release = resolve;})} as File);
+  await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+  expect(host.busy).toBe(true); await host.open(first);
+  expect(await pending).toBeNull(); expect(host.busy).toBe(false); expect(host.progress).toBeNull(); expect(host.entry.id).toBe(first);
+  expect(host.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("First");
+  expect(await host.list()).toEqual(entries); expect(await host.list()).toHaveLength(2); expect(await repository.active()).toBe(first);
+  release(new Uint8Array(stored.document).buffer);
+});
+
+it.each(["msheet", "xlsx"] as const)("classifies every %s open phase into a coarse stage published with the progress", async format => {
+  const {host, repository} = await fixture();
+  await paste(host, "7\t=A1*2\nx\t=SUM(A1:B1)"); await host.flush();
+  const document = host.session.snapshot().workbook.document();
+  const bytes = format === "xlsx" ? (await (await createWorkbookFileFormats({})("xlsx")).export(document)).bytes : (await repository.get(host.entry.id)).document;
+  const seen: {phase: string; stage: string}[] = [];
+  const stop = host.subscribe(() => {
+    const progress = host.progress;
+    if (progress && seen.at(-1)?.phase !== progress.phase) seen.push({phase: progress.phase, stage: progress.stage});
+  });
+  try {
+    await host.import({name: `Phases.${format}`, size: bytes.length, arrayBuffer: async () => new Uint8Array(bytes).buffer} as File);
+  } finally {stop();}
+  expect(seen.length).toBeGreaterThan(5);
+  for (const {phase, stage} of seen) {
+    expect(Object.keys(WORKBOOK_OPEN_PHASE_STAGES)).toContain(phase);
+    expect(stage).toBe(WORKBOOK_OPEN_PHASE_STAGES[phase]);
+  }
+  expect([...new Set(seen.map(item => item.stage))]).toEqual(["reading", "preparing", "calculating", "saving"]);
+});
+
+it("retries a transiently failing removal of the staged record after Cancel, leaving one entry", async () => {
+  const {host, repository, errors} = await fixture(), session = host.session, entry = host.entry, entries = await host.list();
+  const stored = await repository.get(entry.id);
+  const create = repository.create.bind(repository);
+  vi.spyOn(repository, "create").mockImplementationOnce(async (...args) => {const record = await create(...args); host.cancelOpen(); return record;});
+  const remove = repository.remove.bind(repository);
+  vi.spyOn(repository, "remove").mockRejectedValueOnce(new Error("transient")).mockImplementation(remove);
+  expect(await host.import({name: "Cancel.msheet", size: stored.document.length, arrayBuffer: async () => stored.document.buffer} as File)).toBeNull();
+  expect(errors).toHaveBeenCalledTimes(1);
+  expect(host.busy).toBe(false); expect(host.session).toBe(session); expect(host.entry).toBe(entry);
+  expect(await host.list()).toEqual(entries); expect(await host.list()).toHaveLength(1);
+});
+
+it("reports a Cancel whose staged record cannot be removed, naming the entry, and unlocks", async () => {
+  const {host, repository} = await fixture(), session = host.session, entry = host.entry;
+  const stored = await repository.get(entry.id);
+  const create = repository.create.bind(repository);
+  vi.spyOn(repository, "create").mockImplementationOnce(async (...args) => {const record = await create(...args); host.cancelOpen(); return record;});
+  const remove = repository.remove.bind(repository);
+  vi.spyOn(repository, "remove").mockRejectedValue(new Error("storage unavailable"));
+  const failure = await host.import({name: "Cancel.msheet", size: stored.document.length, arrayBuffer: async () => stored.document.buffer} as File).catch(error => error);
+  expect(failure).toBeInstanceOf(WorkbookOpenCleanupError);
+  const entries = await host.list();
+  expect(entries).toHaveLength(2);
+  expect(entries.map(item => item.id)).toContain((failure as WorkbookOpenCleanupError).entryId);
+  expect((failure as WorkbookOpenCleanupError).entryId).not.toBe(entry.id);
+  expect(host.busy).toBe(false); expect(host.progress).toBeNull(); expect(host.session).toBe(session); expect(host.entry).toBe(entry);
+  // The entry stays removable once storage recovers.
+  vi.mocked(repository.remove).mockImplementation(remove);
+  await host.remove((failure as WorkbookOpenCleanupError).entryId);
+  expect(await host.list()).toHaveLength(1);
 });

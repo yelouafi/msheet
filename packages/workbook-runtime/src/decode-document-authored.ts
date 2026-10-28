@@ -9,7 +9,7 @@ import { decodeDocumentNames } from "./features/document-names";
 import { decodeDocumentTables } from "./features/document-tables";
 import { decodeDocumentPivotSources } from "./features/document-pivot-sources";
 import { decodeDocumentPivots } from "./features/document-pivots";
-import { decodeDocumentSheets } from "./decode-document-sheets";
+import { planDecodeDocumentSheets } from "./decode-document-sheets";
 import { decodeDocumentObjects } from "./decode-document-objects";
 import { validateDocumentSlicerFilters } from "./features/document-slicer-filters";
 import { reconcileDocumentTableContent, validateDocumentTableContent } from "./features/document-table-content";
@@ -22,10 +22,10 @@ export const documentAuthoredFields = Object.freeze({sheets: true, sheetOrder: t
 /** Private authored loading stage. Catalogs are decoded in ownership order;
  * features receive only their explicit dependencies. Calculation reconstruction
  * and remaining cross-owner consistency checks must precede publication. */
-export function decodeDocumentAuthored(input: unknown, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend, reconcileTables?: unknown, allowPages = false) {
+export function* planDecodeDocumentAuthored(input: unknown, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend, reconcileTables?: unknown, allowPages = false) {
   const value = readDocumentRecord(input, Object.keys(documentAuthoredFields));
   const metadata = decodeDocumentWorkbookMetadata(value.settings, value.defaultGrid, value.customColors, budget);
-  const decodedSheets = decodeDocumentSheets(value.sheets, value.sheetOrder, metadata.settings.workbookName, budget, allowPages);
+  const decodedSheets = yield* planDecodeDocumentSheets(value.sheets, value.sheetOrder, metadata.settings.workbookName, budget, allowPages);
   let {sheets} = decodedSheets;
   const {sheetOrder, nextBorderOrder} = decodedSheets;
   for (const sheet of Object.values(sheets)) validateDocumentValidationSources(sheet.dataValidationRules ?? [], sheets, budget);
@@ -44,4 +44,10 @@ export function decodeDocumentAuthored(input: unknown, budget: CalculationBudget
     ...(value.defaultTextColor === undefined ? {} : {defaultTextColor: normalizeColorSpec(value.defaultTextColor)}), sheets, sheetOrder, namedRanges,
     tables, pivotSources, pivotTables, sheetObjects});
   return ownData({document, nextBorderOrder});
+}
+
+export function decodeDocumentAuthored(...args: Parameters<typeof planDecodeDocumentAuthored>) {
+  const plan = planDecodeDocumentAuthored(...args);
+  let step = plan.next(); while (!step.done) step = plan.next();
+  return step.value;
 }

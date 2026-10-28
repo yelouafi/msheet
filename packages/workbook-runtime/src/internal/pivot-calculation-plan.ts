@@ -70,3 +70,16 @@ export function startPivotCalculationPlan<Result>(plan: PivotCalculationPlan<Res
   })();
   return Object.freeze({result, cancel() {cancelled = true; active?.cancel();}});
 }
+
+/** Batch fine-grained plan steps by work, while always yielding at phase boundaries. */
+export async function runWorkbookOpenPlan<Result>(create: (progress: (phase: string) => void) => PivotCalculationPlan<Result>,
+  checkpoints: import("../preparation-scheduler").WorkbookOpenCheckpoints): Promise<Result> {
+  let phaseChanged = false, work = 0;
+  const plan = create(phase => {phaseChanged = true; checkpoints.onProgress?.(phase);});
+  return startPivotCalculationPlan(plan, undefined, undefined, undefined, () => {
+    if (phaseChanged || ++work % 128 === 0) {
+      phaseChanged = false;
+      return checkpoints.yieldControl?.();
+    }
+  }).result;
+}

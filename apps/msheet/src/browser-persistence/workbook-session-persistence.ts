@@ -2,7 +2,7 @@ import {createWorkbookSession, loadWorkbookSession, loadPreparedWorkbookSession,
 import {RuntimeMsheetFormatAdapter, type RuntimeMsheetAdapterOptions, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 import type {BrowserPersistenceBackend} from "./backend";
 import type {PivotComputationExecutor} from "@msheet/pivot";
-import {captureWorkbookFormulaFunctionPacks, captureWorkbookNumericBackend, type PreparedWorkbookLoad, type WorkbookPreparationScheduler, type WorkbookRuntimeOptions} from "@msheet/workbook-runtime";
+import {captureWorkbookFormulaFunctionPacks, captureWorkbookNumericBackend, type WorkbookOpenCheckpoints, type PreparedWorkbookLoad, type WorkbookPreparationScheduler, type WorkbookRuntimeOptions} from "@msheet/workbook-runtime";
 
 export type WorkbookPersistenceState = "idle" | "saving" | "saved" | "error";
 
@@ -65,17 +65,17 @@ export function createWorkbookSessionPersistence(options: Omit<WorkbookPersisten
       const input = raw === null ? undefined : {prepared: (await adapter.prepareImport(raw)).prepared};
       return connect(backend, onState, openSession(input, navigation), raw !== null);
     },
-    prepareNativeImport: (bytes: Uint8Array) => prepareImport("msheet", bytes),
-    prepareXlsxImport: (bytes: Uint8Array) => prepareImport("xlsx", bytes),
+    prepareNativeImport: (bytes: Uint8Array, checkpoints?: WorkbookOpenCheckpoints) => prepareImport("msheet", bytes, checkpoints),
+    prepareXlsxImport: (bytes: Uint8Array, checkpoints?: WorkbookOpenCheckpoints) => prepareImport("xlsx", bytes, checkpoints),
   });
 
-  async function prepareImport(format: "msheet" | "xlsx", bytes: Uint8Array) {
+  async function prepareImport(format: "msheet" | "xlsx", bytes: Uint8Array, checkpoints?: WorkbookOpenCheckpoints) {
     // XLSX preparation must use this persistence owner's captured environment,
     // never a file-format factory captured independently by the app.
     const importer = format === "msheet" ? adapter
       : new (await import("@msheet/workbook-xlsx/runtime")).RuntimeWorkbookXlsxAdapter(runtime);
-    const load = await importer.prepareImport(bytes);
-    const canonical = await adapter.exportPrepared(load.prepared);
+    const load = await importer.prepareImport(bytes, checkpoints);
+    const canonical = await adapter.exportPrepared(load.prepared, checkpoints);
     let consumed = false;
     return Object.freeze({bytes: canonical.bytes, name: load.settings.workbookName ?? null, diagnostics: load.diagnostics,
       open(backend: BrowserPersistenceBackend, onState: WorkbookPersistenceOptions["onState"], navigation?: unknown) {

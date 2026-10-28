@@ -1,4 +1,4 @@
-import {mapRuntimeXlsxFormulas,mapFormulaExpression} from "./runtime-xlsx-formulas";
+import {planMapRuntimeXlsxFormulas,mapFormulaExpression} from "./runtime-xlsx-formulas";
 import {normalizeSpreadsheetFormula} from "@msheet/xlsx";
 import {compareFormulaResults} from "./runtime-xlsx-formula-results";
 import {isError} from "@msheet/core/errors";
@@ -6,12 +6,12 @@ import {ownData} from "@msheet/core/owned-data";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import {cellKey, parseKey} from "@msheet/core/cell-address";
 import type {CellData} from "@msheet/core/types";
-import {captureWorkbookFormulaFunctionPacks, createWorkbookRuntime, prepareWorkbookImportLoad, preparedWorkbookLoadReader, preparedWorkbookLoadDocument, type WorkbookDocument, type WorkbookImportDocument, type WorkbookLoadOptions} from "@msheet/workbook-runtime";
+import {captureWorkbookFormulaFunctionPacks, createWorkbookRuntime, prepareWorkbookImportLoad, preparedWorkbookLoadReader, preparedWorkbookLoadDocument, type WorkbookDocument, type WorkbookImportDocument, type WorkbookLoadOptions, type WorkbookOpenCheckpoints} from "@msheet/workbook-runtime";
 import {readXlsx, XlsxWorkbookFormatError} from "@msheet/xlsx";
-import {mapDecodedXlsxWorkbook} from "./xlsx-codec";
+import {planMapDecodedXlsxWorkbook} from "./xlsx-codec";
 import {mapRuntimeXlsxPivotCaptures} from "./runtime-xlsx-pivot-captures";
 import {WarningBag} from "./xlsx-codec-shared";
-import {mapRuntimeXlsxLegacyCells} from "./runtime-xlsx-legacy-formulas";
+import {planMapRuntimeXlsxLegacyCells} from "./runtime-xlsx-legacy-formulas";
 
 type AuthoredCell = WorkbookDocument["sheets"][string]["cells"][number]["data"];
 function authoredCell(cell: CellData): AuthoredCell {
@@ -32,6 +32,7 @@ export async function prepareRuntimeXlsxWorkbook(
   bytes: ArrayBuffer | Uint8Array,
   options: WorkbookLoadOptions = {},
   evaluation: WorkbookImportDocument["evaluation"] = {time: Date.now(), randomSeed: Math.floor(Math.random() * 4294967296)},
+  checkpoints?: WorkbookOpenCheckpoints,
 ) {
   // This function is also a public entry point independent of the adapter.
   // Own its calculation environment before the first asynchronous boundary.
@@ -41,26 +42,42 @@ export async function prepareRuntimeXlsxWorkbook(
     capturedFormulaFunctionPacks: options.capturedFormulaFunctionPacks ?? (options.formulaFunctionPacks === undefined ? undefined : captureWorkbookFormulaFunctionPacks(options.formulaFunctionPacks)),
     formulaFunctionPacks: undefined};
   evaluation = {...evaluation};
-  const raw = await readXlsx(bytes);
-  const decoded = mapDecodedXlsxWorkbook(raw);
+  const raw = await readXlsx(bytes, checkpoints);
+  const phase = async (name: string) => {checkpoints?.onProgress?.(name); if (checkpoints?.yieldControl) await checkpoints.yieldControl();};
+  const run = async <T>(plan: Generator<void, T, unknown>): Promise<T> => {
+    try {
+      let step = plan.next();
+      while (!step.done) {if (checkpoints?.yieldControl) await checkpoints.yieldControl(); step = plan.next();}
+      return step.value;
+    } finally {plan.return(undefined as T);}
+  };
+  await phase("mapDecodedXlsxWorkbook");
+  const decoded = await run(planMapDecodedXlsxWorkbook(raw));
   const mapped = decoded.document;
-  mapRuntimeXlsxFormulas(mapped,input=>mapFormulaExpression(input,expression=>normalizeSpreadsheetFormula(expression,{canonicalLocalCalls:true})));
+  await phase("formulaMapping");
+  await run(planMapRuntimeXlsxFormulas(mapped,input=>mapFormulaExpression(input,expression=>normalizeSpreadsheetFormula(expression,{canonicalLocalCalls:true}))));
   const defaultRuntime = createWorkbookRuntime(options, () => {});
   const defaults = defaultRuntime.snapshot().document();
   defaultRuntime.dispose();
   const warnings = new WarningBag();
   warnings.addAll(decoded.warnings);
-  mapRuntimeXlsxLegacyCells(raw, mapped, warnings);
+  await run(planMapRuntimeXlsxLegacyCells(raw, mapped, warnings));
   const capturedPivotSources = mapRuntimeXlsxPivotCaptures(raw.workbook, mapped, warnings);
   const defaultGrid = {rows: mapped.config?.rows ?? defaults.defaultGrid.rows, cols: mapped.config?.cols ?? defaults.defaultGrid.cols};
-  const sheets = Object.fromEntries(mapped.sheetOrder.map(id => {
+  await phase("mapAuthoredCells");
+  const sheets: Record<string, Omit<WorkbookDocument["sheets"][string], "cells"> & {cells: {row: number; col: number; data: AuthoredCell}[]}> = {};
+  for (const id of mapped.sheetOrder) {
     const {cells, filters, filteredRows: _filtered, ...sheet} = mapped.sheets[id];
-    return [id, {...sheet, gridRows: sheet.gridRows ?? defaultGrid.rows, gridCols: sheet.gridCols ?? defaultGrid.cols,
-      cells: Object.entries(cells).map(([key, cell]) => ({...parseKey(key), data: authoredCell(cell)}))
-        .sort((a, b) => a.row - b.row || a.col - b.col),
-      ...(filters ? {filters: {default: {...filters, hasHeaders: true, hasTotals: false}}} : {}),
-    }];
-  }));
+    const records: {row: number; col: number; data: AuthoredCell}[] = [];
+    for (const [key, cell] of Object.entries(cells)) {
+      records.push({...parseKey(key), data: authoredCell(cell)});
+      if (records.length % 1024 === 0 && checkpoints?.yieldControl) await checkpoints.yieldControl();
+    }
+    sheets[id] = {...sheet, gridRows: sheet.gridRows ?? defaultGrid.rows, gridCols: sheet.gridCols ?? defaultGrid.cols,
+      cells: records.sort((a, b) => a.row - b.row || a.col - b.col),
+      ...(filters ? {filters: {default: {...filters, hasHeaders: true, hasTotals: false}}} : {})};
+    if (checkpoints?.yieldControl) await checkpoints.yieldControl();
+  }
   const pivotTables = Object.fromEntries(Object.entries(mapped.pivotTables ?? {}).map(([id, persisted]) => {
     const {resultRevision: _revision, definition: {schemaVersion: _schema, ...definition}, ...owner} = persisted;
     return [id, {...owner, definition}];
@@ -87,7 +104,7 @@ export async function prepareRuntimeXlsxWorkbook(
   // the finite decoded hidden rows. Restored visibility can change a formula
   // used by another filter, so a single correction pass is insufficient.
   for (;;) {
-    const imported = prepareWorkbookImportLoad(source, options);
+    const imported = checkpoints ? await prepareWorkbookImportLoad(source, options, checkpoints) : prepareWorkbookImportLoad(source, options);
     if (imported.status !== "prepared") throw new XlsxWorkbookFormatError("invalid-file", imported.message);
     const reader = preparedWorkbookLoadReader(imported.prepared);
     const document = reader.document;

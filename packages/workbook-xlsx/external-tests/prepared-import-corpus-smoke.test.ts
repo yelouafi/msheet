@@ -11,6 +11,10 @@ afterEach(() => {vi.restoreAllMocks();});
 async function roundtrip(bytes: Uint8Array) {
   const adapter = new RuntimeWorkbookXlsxAdapter(options), native = new RuntimeMsheetFormatAdapter({...options, resultAgreement: "strict"});
   const prepared = await adapter.prepareImport(bytes), document = preparedWorkbookLoadDocument(prepared.prepared);
+  const yielded = await adapter.prepareImport(bytes, {async yieldControl() {}});
+  expect(preparedWorkbookLoadDocument(yielded.prepared)).toEqual(document);
+  expect(yielded.diagnostics).toEqual(prepared.diagnostics);
+  expect(yielded.report).toEqual(prepared.report);
   const encoded = await native.exportPrepared(prepared.prepared), restored = await native.prepareImport(encoded.bytes);
   expect(encoded.diagnostics).toEqual([]);
   expect(restored.diagnostics).toEqual([]);

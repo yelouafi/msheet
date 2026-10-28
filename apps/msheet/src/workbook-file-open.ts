@@ -2,6 +2,10 @@ import {createWorkbookFileFormats, workbookFileFormat, type WorkbookFileDiagnost
 import type {WorkbookSession} from "@msheet/session";
 import type {RuntimeMsheetAdapterOptions, RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 
+export class WorkbookOpenCancelledError extends Error {
+  constructor() {super("Workbook opening was cancelled."); this.name = "WorkbookOpenCancelledError";}
+}
+
 export class WorkbookFileOpenError extends Error {
   constructor(readonly code: "workbook-changed" | "file-too-large", message: string) {super(message); this.name = "WorkbookFileOpenError";}
 }

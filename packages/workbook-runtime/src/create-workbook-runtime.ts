@@ -1,3 +1,4 @@
+import type {WorkbookOpenCheckpoints} from "./preparation-scheduler";
 import type {WorkbookRowHeightResolver} from "./row-height-resolver";
 import { WorkbookRuntime as RuntimeImplementation, type WorkbookRuntimeOptions, type WorkbookLoadOptions, type WorkbookCommit, type WorkbookCommandOutcome, type WorkbookCommandSubmission } from "./WorkbookRuntime";
 import type { CommandRejection } from "./command-rejection";
@@ -63,15 +64,20 @@ export function loadWorkbookRuntime(document: unknown, options: WorkbookLoadOpti
 
 /** Validate a WorkbookDocument or discriminated WorkbookRecalculationInput and calculate once, retaining the sealed state for a later new
  * runtime. The host environment and limits are captured by this preparation. */
-export function prepareWorkbookLoad(document: unknown, options: WorkbookLoadOptions): WorkbookLoadPreparationOutcome {
-  const prepared = RuntimeImplementation.prepareLoad(document, options);
-  return Object.freeze(prepared);
+export function prepareWorkbookLoad(document: unknown, options: WorkbookLoadOptions): WorkbookLoadPreparationOutcome;
+export function prepareWorkbookLoad(document: unknown, options: WorkbookLoadOptions, checkpoints: WorkbookOpenCheckpoints): Promise<WorkbookLoadPreparationOutcome>;
+export function prepareWorkbookLoad(document: unknown, options: WorkbookLoadOptions, checkpoints?: WorkbookOpenCheckpoints) {
+  return checkpoints ? RuntimeImplementation.prepareOpenLoad(document, options, checkpoints, false).then(Object.freeze)
+    : Object.freeze(RuntimeImplementation.prepareLoad(document, options));
 }
 
 /** Calculate adapter-authored inputs and verify strict native reconstruction,
  * retaining the same one-use load capability and captured semantic settings. */
-export function prepareWorkbookImportLoad(document: unknown, options: WorkbookLoadOptions): WorkbookLoadPreparationOutcome {
-  return Object.freeze(RuntimeImplementation.prepareImportLoad(document, options));
+export function prepareWorkbookImportLoad(document: unknown, options: WorkbookLoadOptions): WorkbookLoadPreparationOutcome;
+export function prepareWorkbookImportLoad(document: unknown, options: WorkbookLoadOptions, checkpoints: WorkbookOpenCheckpoints): Promise<WorkbookLoadPreparationOutcome>;
+export function prepareWorkbookImportLoad(document: unknown, options: WorkbookLoadOptions, checkpoints?: WorkbookOpenCheckpoints) {
+  return checkpoints ? RuntimeImplementation.prepareOpenLoad(document, options, checkpoints, true).then(Object.freeze)
+    : Object.freeze(RuntimeImplementation.prepareImportLoad(document, options));
 }
 
 /** Materialize canonical data for serialization before transferring the load.

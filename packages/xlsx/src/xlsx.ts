@@ -5,7 +5,7 @@ import {
   readOoxmlArchive,
   writeOoxmlArchive,
 } from "@msheet/ooxml";
-import { decodeXlsxCoreWorkbook } from "./spreadsheetml-reader";
+import { planDecodeXlsxCoreWorkbook } from "./spreadsheetml-reader";
 import { encodeXlsxCoreWorkbook } from "./spreadsheetml-writer";
 import type {
   DecodedXlsxCoreWorkbook,
@@ -47,15 +47,36 @@ function mapFormatError(cause: unknown): XlsxWorkbookFormatError {
   return new XlsxWorkbookFormatError("invalid-file", "The XLSX workbook could not be read.");
 }
 
+export interface XlsxReadCheckpoints {
+  readonly yieldControl?: () => Promise<void>;
+  readonly onProgress?: (phase: string) => void;
+}
+
 /** Reads an XLSX archive into the format-native, application-independent model. */
 export async function readXlsx(
   input: ArrayBuffer | Uint8Array,
+  checkpoints: XlsxReadCheckpoints = {},
 ): Promise<DecodedXlsxWorkbook> {
+  // Callback failures (including typed cancellation) are host outcomes, not
+  // malformed files. Run checkpoints outside the format-error mapping.
+  checkpoints.onProgress?.("xlsxUnzip");
+  let checkpointFailure: unknown;
+  const pause = checkpoints.yieldControl ? async () => {
+    try {await checkpoints.yieldControl!();} catch (error) {checkpointFailure = error; throw error;}
+  } : undefined;
+  let pkg;
+  try {pkg = await readOoxmlArchive(input, undefined, pause);}
+  catch (cause) {if (cause === checkpointFailure) throw cause; throw mapFormatError(cause);}
+  checkpoints.onProgress?.("xlsxParse");
+  const plan = planDecodeXlsxCoreWorkbook(pkg);
   try {
-    return decodeXlsxCoreWorkbook(await readOoxmlArchive(input));
-  } catch (cause) {
-    throw mapFormatError(cause);
-  }
+    for (;;) {
+      let step;
+      try {step = plan.next();} catch (cause) {throw mapFormatError(cause);}
+      if (step.done) return step.value;
+      if (checkpoints.yieldControl) await checkpoints.yieldControl();
+    }
+  } finally {plan.return(undefined as never);}
 }
 
 /** Writes the format-native model as an XLSX archive. */

@@ -1,3 +1,5 @@
+import {runWorkbookOpenPlan} from "./internal/pivot-calculation-plan";
+import type {WorkbookOpenCheckpoints} from "./preparation-scheduler";
 import {prepareResolvedRowHeights} from "./prepare-resolved-row-heights";
 import type {WorkbookRowHeightResolver} from "./row-height-resolver";
 import {WorksheetCopyOriginStore} from "./internal/worksheet-copy-origins";
@@ -21,8 +23,8 @@ import { prepareWorkbookCommand } from "./prepare-command";
 import type { PivotComputationExecutor } from "@msheet/pivot";
 import { createFormulaEnvironment, sameFormulaEnvironment, readEnvironmentNumeric, bindFormulaEnvironmentNumeric } from "./formula-environment";
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
-import { prepareWorkbookImport } from "./prepare-workbook-import";
-import { prepareWorkbookDocument, startWorkbookDocumentPreparation } from "./prepare-workbook-document";
+import { prepareWorkbookImport, planWorkbookImport } from "./prepare-workbook-import";
+import { prepareWorkbookDocument, planWorkbookDocument, startWorkbookDocumentPreparation } from "./prepare-workbook-document";
 import {ownData, type Immutable} from "./internal/owned-data";
 import {exportWorkbookDocument} from "./export-workbook-document";
 import {createWorkbookDocumentReader} from "./workbook-document-reader";
@@ -189,6 +191,10 @@ export class WorkbookRuntime {
     const limits = resolveCalculationLimits(options.calculationLimits);
     const registry = createWorkbookFormulaEnvironment(options);
     const prepared = prepareWorkbookDocument(input, registry, limits, readResultAgreement(options), true);
+    return WorkbookRuntime.sealPreparedLoad(prepared, registry, limits);
+  }
+
+  private static sealPreparedLoad(prepared: ReturnType<typeof prepareWorkbookDocument>, registry: ReturnType<typeof createWorkbookFormulaEnvironment>, limits: CalculationLimits): WorkbookLoadPreparationOutcome {
     if (prepared.status === "rejected") return prepared;
     if (prepared.status !== "prepared") throw new Error("Document loading did not produce a complete state.");
     const handle = Object.freeze({}) as PreparedWorkbookLoad;
@@ -236,11 +242,15 @@ export class WorkbookRuntime {
     const limits = resolveCalculationLimits(options.calculationLimits);
     const registry = createWorkbookFormulaEnvironment(options);
     const prepared = prepareWorkbookImport(input, registry, limits);
-    if (prepared.status === "rejected") return prepared;
-    if (prepared.status !== "prepared") throw new Error("Document import did not produce a complete state.");
-    const handle = Object.freeze({}) as PreparedWorkbookLoad;
-    preparedLoads.set(handle, {state: prepared.state, registry, limits, report: prepared.report});
-    return Object.freeze({status: "prepared", prepared: handle, settings: prepared.state.document.settings, report: prepared.report});
+    return WorkbookRuntime.sealPreparedLoad(prepared, registry, limits);
+  }
+
+  static async prepareOpenLoad(input: unknown, options: WorkbookLoadOptions, checkpoints: WorkbookOpenCheckpoints, imported: boolean): Promise<WorkbookLoadPreparationOutcome> {
+    const limits = resolveCalculationLimits(options.calculationLimits);
+    const registry = createWorkbookFormulaEnvironment(options);
+    const prepared = await runWorkbookOpenPlan(progress => imported ? planWorkbookImport(input, registry, limits, progress)
+      : planWorkbookDocument(input, registry, limits, readResultAgreement(options), true, progress), checkpoints);
+    return WorkbookRuntime.sealPreparedLoad(prepared, registry, limits);
   }
 
   static fromImport(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {

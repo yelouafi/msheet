@@ -5,20 +5,20 @@ import {installOpenBenchmark} from "./open-probe";
 // Build-time instrumentation only. No hooks, counters or new exports in runtime.
 export const openPhaseFunctions = [
   ["workbook-runtime/src/prepare-workbook-document.ts", "planWorkbookDocument", "documentPreparation"],
-  ["workbook-runtime/src/prepare-workbook-import.ts", "prepareWorkbookImport", "importPreparation"],
-  ["workbook-runtime/src/decode-document-authored.ts", "decodeDocumentAuthored", "decodeAuthored"],
+  ["workbook-runtime/src/prepare-workbook-import.ts", "planWorkbookImport", "importPreparation"],
+  ["workbook-runtime/src/decode-document-authored.ts", "planDecodeDocumentAuthored", "decodeAuthored"],
   ["workbook-runtime/src/reconstruct-document-results.ts", "planReconstructDocumentResults", "reconstructResults"],
   ["workbook-runtime/src/prepare-document-formula-calculation.ts", "planDocumentFormulaCalculation", "formulaCalculation"],
   ["workbook-runtime/src/prepare-workbook-candidate.ts", "planWorkbookCandidate", "pivotsAndFilters"],
-  ["workbook-runtime/src/export-workbook-document.ts", "exportWorkbookDocument", "exportDocument"],
+  ["workbook-runtime/src/export-workbook-document.ts", "planExportWorkbookDocument", "exportDocument"],
   ["workbook-runtime/src/validate-workbook-document.ts", "validateWorkbookDocument", "validation"],
   ["msheet-format/src/native-compression.ts", "gunzipNativeBytes", "gunzip"],
   ["msheet-format/src/native-document-v5.ts", "decodeNativeDocumentV5", "decodeNative"],
   ["msheet-format/src/export-runtime-msheet.ts", "encodeRuntimeMsheetFile", "serializeAndGzip"],
   ["msheet-format/src/export-runtime-msheet.ts", "encodeRuntimeMsheetReader", "serializeAndGzip"],
   ["workbook-xlsx/src/runtime-xlsx-import.ts", "prepareRuntimeXlsxWorkbook", "xlsxImport"],
-  ["workbook-xlsx/src/xlsx-codec.ts", "mapDecodedXlsxWorkbook", "mapDecodedXlsxWorkbook"],
-  ["workbook-xlsx/src/runtime-xlsx-formulas.ts", "mapRuntimeXlsxFormulas", "mapRuntimeXlsxFormulas"],
+  ["workbook-xlsx/src/xlsx-codec.ts", "planMapDecodedXlsxWorkbook", "mapDecodedXlsxWorkbook"],
+  ["workbook-xlsx/src/runtime-xlsx-formulas.ts", "planMapRuntimeXlsxFormulas", "mapRuntimeXlsxFormulas"],
   ["workbook-xlsx/src/runtime-xlsx-formula-results.ts", "compareFormulaResults", "compareFormulaResults"],
 ] as const;
 
@@ -64,12 +64,12 @@ export function instrumentOpenSource(source: string, id: string): string | undef
     return source;
   }
   if (id.endsWith("/packages/workbook-xlsx/src/runtime-xlsx-import.ts")) {
-    source = replaceOnce(source, "  const raw = await readXlsx(bytes);",
-      '  const __xlsxRead = globalThis.__msheetOpenBench.begin("xlsxUnzipAndParse");\n  const raw = await readXlsx(bytes);\n  globalThis.__msheetOpenBench.end(__xlsxRead);');
+    source = replaceOnce(source, "  const raw = await readXlsx(bytes, checkpoints);",
+      '  const __xlsxRead = globalThis.__msheetOpenBench.begin("xlsxUnzipAndParse");\n  const raw = await readXlsx(bytes, checkpoints);\n  globalThis.__msheetOpenBench.end(__xlsxRead);');
   }
   if (id.endsWith("/apps/msheet/src/browser-persistence/workbook-library-host.ts")) {
-    source = replaceOnce(source, "const record = staged = await repository.create(bytes, imported.name, file.name);",
-      'let record; const __create = globalThis.__msheetOpenBench.begin("repository.create"); try {record = staged = await repository.create(bytes, imported.name, file.name);} finally {globalThis.__msheetOpenBench.end(__create);}');
+    source = replaceOnce(source, "const record = staged = await repository.create(imported.bytes, imported.name, file.name);",
+      'let record; const __create = globalThis.__msheetOpenBench.begin("repository.create"); try {record = staged = await repository.create(imported.bytes, imported.name, file.name);} finally {globalThis.__msheetOpenBench.end(__create);}');
     return source;
   }
   if (id.endsWith("/packages/workbook-runtime/src/features/calculation.ts")) {

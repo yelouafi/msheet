@@ -46,8 +46,8 @@ export function encodeNativeDocumentV5(document: ReturnType<WorkbookSnapshot["do
       ? [{row: cell.row, col: cell.col, data: {height: cell.data.spill.height, width: cell.data.spill.width}}] : [])]));
   // Full-document callers already have materialized authored graphs. Prepared
   // readers below project the actual packed payload without this packing step.
-  return encodeDocument(document, id => packAuthoredCellPages(recordStream(sheets[id].cells, true) as unknown as Iterable<WorkbookDocumentCell>), spillClaims,
-    (a, b) => compareCoordinates(a, b));
+  return finishEncoding(planEncodeDocument(document, id => packAuthoredCellPages(recordStream(sheets[id].cells, true) as unknown as Iterable<WorkbookDocumentCell>), spillClaims,
+    (a, b) => compareCoordinates(a, b)));
 }
 function compareRadixKeys(left: number, right: number): number {
   if (left === right) return 0;
@@ -60,26 +60,31 @@ function compareRadixKeys(left: number, right: number): number {
 const compareCoordinates = (a: {row: number; col: number}, b: {row: number; col: number}) => compareRadixKeys(a.row, b.row) || compareRadixKeys(a.col, b.col);
 
 export function encodeNativeDocumentReader(reader: WorkbookDocumentReader) {
-  return encodeDocument(reader.document, reader.authoredPages, reader.spillClaims, reader.compareCoordinates);
+  return finishEncoding(planEncodeNativeDocumentReader(reader));
 }
-function encodeDocument(document: WorkbookDocumentRecords, pages: (id: string) => AuthoredCellPages,
+function* planEncodeDocument(document: WorkbookDocumentRecords, pages: (id: string) => AuthoredCellPages,
   spillClaims: Readonly<Record<string, Iterable<{row: number; col: number; data: {height: number; width: number}}>>>, compare: WorkbookDocumentReader["compareCoordinates"]) {
   const {sheets, results, ...workbook} = document;
   const {cells: _cells, pivots: _pivots, formulaEvaluations: _evaluations, ...metadata} = results;
   assertJson(workbook); assertJson(metadata);
   const encodedSheets: Record<string, unknown> = Object.create(null), encodedEvaluations: Record<string, unknown> = Object.create(null);
   for (const [id, sheet] of Object.entries(sheets)) {
+    yield;
     if (!Object.hasOwn(spillClaims, id) || !Object.hasOwn(results.formulaEvaluations, id)) invalidWire("Native sheet is missing replay columns.");
     const {cells: _cells, ...metadata} = sheet; assertJson(metadata);
     const authoredPages = pages(id); assertJson(authoredPages);
     encodedSheets[id] = {...canonicalMetadata(metadata), cells: authoredPages};
   }
   for (const [id, cells] of Object.entries(results.formulaEvaluations)) {
+    yield;
     if (!Object.hasOwn(sheets, id)) invalidWire("Native evaluations have no sheet.");
     const evaluations = checkedEvaluations((encodedSheets[id] as {cells: AuthoredCellPages}).cells, recordStream(cells), compare);
     const pairs = new InternTable<Record<string, unknown>>(), runs: number[] = [], indices: number[] = [];
     let previous: RecordCell | undefined;
-    for (const cell of evaluations) {appendRun(runs, cell, previous); previous = cell; indices.push(pairs.add(cell.data));}
+    for (const cell of evaluations) {
+      appendRun(runs, cell, previous); previous = cell; indices.push(pairs.add(cell.data));
+      if (indices.length % 1024 === 0) yield;
+    }
     encodedEvaluations[id] = {runs, pairs: pairs.entries, indices};
   }
   const pivots = Object.fromEntries(Object.entries(results.pivots ?? {}).map(([id, pivot]) => [id, {
@@ -118,4 +123,12 @@ export function decodeNativeDocumentV5(input: unknown): WorkbookRecalculationInp
   const {formulaEvaluations: _evaluations, ...metadata} = results;
   return {kind: "authored-recalculation", authored: {...fresh(workbook), sheets},
     replay: {...fresh(metadata), formulaEvaluations}} as unknown as WorkbookRecalculationInput;
+}
+
+export function* planEncodeNativeDocumentReader(reader: WorkbookDocumentReader) {
+  return yield* planEncodeDocument(reader.document, reader.authoredPages, reader.spillClaims, reader.compareCoordinates);
+}
+function finishEncoding<T>(plan: Generator<void, T, unknown>): T {
+  let step = plan.next(); while (!step.done) step = plan.next();
+  return step.value;
 }

@@ -1,5 +1,6 @@
 import {useRef, useState, type ReactNode} from "react";
 import {Button, IconButton, type ButtonVariant} from "./Button";
+import {Spinner} from "./Spinner";
 import {Checkbox} from "./Checkbox";
 import {Field} from "./Field";
 import {InlineError} from "./InlineError";
@@ -36,6 +37,7 @@ function StateRow({state}: {state: KitGalleryState}) {
     {variants.map(variant => <Button key={variant} variant={variant} disabled={disabled}>{variant}</Button>)}
     <Button size="sm" disabled={disabled}>small</Button>
     <IconButton label="Copy" disabled={disabled}><CopyIcon /></IconButton>
+    <span className="text-fg-secondary"><Spinner /></span>
     <Field label="Text" hint="Hint line" error={error}><TextInput autoFocus={focus} disabled={disabled} defaultValue="Sales" /></Field>
     <Field label="Number" error={error}><NumberInput disabled={disabled} defaultValue="1.5" /></Field>
     <Field label="Select" error={error}><Select disabled={disabled} defaultValue="b"><option value="a">Alpha</option><option value="b">Beta</option></Select></Field>

@@ -1,7 +1,7 @@
 import {captureWorkbookFormulaFunctionPacks, preparedWorkbookLoadDocument} from "@msheet/workbook-runtime";
 import type {WorkbookFormatAdapter} from "@msheet/workbook-io";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
-import type {WorkbookLoadOptions, WorkbookSnapshot} from "@msheet/workbook-runtime";
+import type {WorkbookLoadOptions, WorkbookSnapshot, WorkbookOpenCheckpoints} from "@msheet/workbook-runtime";
 import {XLSX_WORKBOOK_EXTENSION, XLSX_WORKBOOK_MIME_TYPE} from "@msheet/xlsx";
 import type {WorkbookXlsxDiagnostic} from "./workbook-xlsx-adapter";
 import {prepareRuntimeXlsxWorkbook} from "./runtime-xlsx-import";
@@ -19,8 +19,8 @@ export class RuntimeWorkbookXlsxAdapter implements WorkbookFormatAdapter<ReturnT
     const imported = await this.prepareImport(bytes);
     return {document: preparedWorkbookLoadDocument(imported.prepared), diagnostics: imported.diagnostics};
   }
-  async prepareImport(bytes: Uint8Array) {
-    const {warnings, ...imported} = await prepareRuntimeXlsxWorkbook(bytes, this.#options);
+  async prepareImport(bytes: Uint8Array, checkpoints?: WorkbookOpenCheckpoints) {
+    const {warnings, ...imported} = await prepareRuntimeXlsxWorkbook(bytes, this.#options, undefined, checkpoints);
     return Object.freeze({...imported, diagnostics: warnings.map(warning => ({severity: "warning" as const, ...warning}))});
   }
   async export(document: ReturnType<WorkbookSnapshot["document"]>) {

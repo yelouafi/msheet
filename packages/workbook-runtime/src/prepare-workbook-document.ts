@@ -2,7 +2,7 @@ import {readEnvironmentNumeric} from "./formula-environment";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { CalculationLimitError, createLoadBudget, type CalculationLimits } from "./model/calculation-limits";
 import { readDocumentRecord } from "./model/document-record";
-import { decodeDocumentAuthored, documentAuthoredFields } from "./decode-document-authored";
+import { planDecodeDocumentAuthored, documentAuthoredFields } from "./decode-document-authored";
 import { planReconstructDocumentResults } from "./reconstruct-document-results";
 import { runPivotCalculationPlan, startPivotCalculationPlan } from "./internal/pivot-calculation-plan";
 import type { WorkbookPreparationScheduler } from "./preparation-scheduler";
@@ -18,17 +18,17 @@ import type { WorkbookResultAgreement } from "./load-report";
  * ownership and agreement checks are bounded by the stored byte size. Each
  * formula (and each format read) is rebuilt as its own single computation under
  * the full per-command limits, so anything an edit admitted loads again. */
-function* planWorkbookDocument(input: unknown, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits,
-  agreement: WorkbookResultAgreement, allowRecalculationInput: boolean) {
+export function* planWorkbookDocument(input: unknown, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits,
+  agreement: WorkbookResultAgreement, allowRecalculationInput: boolean, onProgress?: (phase: string) => void) {
   const budget = createLoadBudget(limits);
   try {
     const replay = allowRecalculationInput && !!input && typeof input === "object" && Object.getOwnPropertyDescriptor(input, "kind")?.value === "authored-recalculation";
     const value = readDocumentRecord(input, replay ? ["kind", "authored", "replay"] : [...Object.keys(documentAuthoredFields), "results"]);
     const {results, ...authored} = value;
-    yield;
-    const decoded = decodeDocumentAuthored(replay ? value.authored : authored, budget, readEnvironmentNumeric(registry), undefined, replay);
-    yield;
-    return yield* planReconstructDocumentResults(decoded, replay ? value.replay : results, registry, limits, budget, agreement, replay);
+    onProgress?.("decodeAuthored"); yield;
+    const decoded = yield* planDecodeDocumentAuthored(replay ? value.authored : authored, budget, readEnvironmentNumeric(registry), undefined, replay);
+    onProgress?.("reconstructResults"); yield;
+    return yield* planReconstructDocumentResults(decoded, replay ? value.replay : results, registry, limits, budget, agreement, replay, onProgress);
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected" as const, code: "calculationLimit", message: error.message};
     if (error instanceof TypeError) return {status: "rejected" as const, code: "invalidDocument", message: error.message};

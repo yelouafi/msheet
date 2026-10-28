@@ -7,7 +7,7 @@ import { readDocumentRecord } from "./model/document-record";
 import { documentSheetFields } from "./model/document-sheet-fields";
 import type { AuthoredSheet } from "./model/workbook";
 import { decodeDocumentSheetHeaders } from "./features/document-sheet-headers";
-import { prepareDocumentAuthoredCells } from "./features/document-authored-cells";
+import { planDocumentAuthoredCells } from "./features/document-authored-cells";
 import { decodeDocumentBorders } from "./features/document-borders";
 import { decodeDocumentAxisMap, decodeDocumentMerges } from "./features/document-sheet-geometry";
 import { decodeDocumentOutline } from "./features/document-outline";
@@ -21,22 +21,23 @@ import { decodeDocumentPrintSettings } from "./features/document-print-settings"
  * sheets only after every payload succeeds under one budget. Cross-workbook
  * references and authored/calculated/generated ownership are validated later,
  * before any runtime construction or publication. */
-export function decodeDocumentSheets(input: unknown, order: unknown, workbookName: string | null, budget: CalculationBudget, allowPages = false) {
+export function* planDecodeDocumentSheets(input: unknown, order: unknown, workbookName: string | null, budget: CalculationBudget, allowPages = false) {
   const catalog = decodeDocumentSheetHeaders(input, order, workbookName, budget);
   const sheets: Record<string, Immutable<AuthoredSheet>> = Object.create(null);
   let nextBorderOrder = 1;
   for (const id of catalog.sheetOrder) {
+    yield;
     const descriptor = Object.getOwnPropertyDescriptor(input, id);
     if (!descriptor || !("value" in descriptor)) throw new TypeError("Invalid document sheet entry.");
     const source = readDocumentRecord(descriptor.value, documentSheetFields), header = catalog.sheets[id];
     const grid = {rows: header.gridRows, cols: header.gridCols};
     let cells;
     if (allowPages && !Array.isArray(source.cells)) {
-      const plan = planAuthoredCellPages(source.cells, grid, budget);
-      let step = plan.next(); while (!step.done) step = plan.next(); cells = step.value;
-    } else cells = prepareDocumentAuthoredCells(source.cells, grid, budget);
-    let commentCount = 0;
+      cells = yield* planAuthoredCellPages(source.cells, grid, budget);
+    } else cells = yield* planDocumentAuthoredCells(source.cells, grid, budget);
+    let commentCount = 0, work = 0;
     for (const [, , read] of storedCellFieldsInRange(cells, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
+      if (++work % 1024 === 0) yield;
       budget.charge("maxCellReads", 1);
       commentCount += (read(["commentThread", "comments", "length"]) as number | undefined) ?? 0;
       if (commentCount > MAX_THREADED_COMMENTS_PER_SHEET) throw new TypeError("Document exceeds worksheet comment limit.");
@@ -59,4 +60,10 @@ export function decodeDocumentSheets(input: unknown, order: unknown, workbookNam
     });
   }
   return ownData({sheets, sheetOrder: catalog.sheetOrder, nextBorderOrder});
+}
+
+export function decodeDocumentSheets(...args: Parameters<typeof planDecodeDocumentSheets>) {
+  const plan = planDecodeDocumentSheets(...args);
+  let step = plan.next(); while (!step.done) step = plan.next();
+  return step.value;
 }

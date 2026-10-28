@@ -1,5 +1,5 @@
 import {captureWorkbookFormulaFunctionPacks} from "@msheet/workbook-runtime";
-import { preparedWorkbookLoadDocument, type WorkbookLoadOptions, type WorkbookSnapshot } from "@msheet/workbook-runtime";
+import { preparedWorkbookLoadDocument, type WorkbookOpenCheckpoints, type WorkbookLoadOptions, type WorkbookSnapshot } from "@msheet/workbook-runtime";
 import {prepareWorkbookLoad, preparedWorkbookLoadReader, type PreparedWorkbookLoad} from "@msheet/workbook-runtime";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import type { WorkbookFormatAdapter, WorkbookFormatDiagnostic } from "@msheet/workbook-io";
@@ -38,10 +38,13 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
       capturedFormulaFunctionPacks: options.capturedFormulaFunctionPacks ?? (options.formulaFunctionPacks === undefined ? undefined : captureWorkbookFormulaFunctionPacks(options.formulaFunctionPacks))};
   }
 
-  async #decode(bytes: Uint8Array) {
+  async #decode(bytes: Uint8Array, checkpoints?: WorkbookOpenCheckpoints) {
+    checkpoints?.onProgress?.("decodeNative");
+    if (checkpoints?.yieldControl) await checkpoints.yieldControl();
     if (!(bytes instanceof Uint8Array)) throw new NativeWorkbookFormatError("invalid-envelope", "Expected a native workbook byte buffer.");
     if (bytes.byteLength > this.#maxFileBytes) throw new NativeWorkbookFormatError("too-large", "Native workbook exceeds the file byte limit.");
     const json = await gunzipNativeBytes(bytes, this.#maxDocumentBytes);
+    if (checkpoints?.yieldControl) await checkpoints.yieldControl();
     let envelope: unknown;
     try {envelope = JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(json));}
     catch {throw new NativeWorkbookFormatError("invalid-json", "The workbook file is not valid UTF-8 JSON.");}
@@ -64,8 +67,9 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
 
   /** Prepare a native open once. Adoption carries this captured environment;
    * ordinary document-based import/export retain their existing contracts. */
-  async prepareImport(bytes: Uint8Array) {
-    const prepared = prepareWorkbookLoad(await this.#decode(bytes), this.#options);
+  async prepareImport(bytes: Uint8Array, checkpoints?: WorkbookOpenCheckpoints) {
+    const input = await this.#decode(bytes, checkpoints);
+    const prepared = checkpoints ? await prepareWorkbookLoad(input, this.#options, checkpoints) : prepareWorkbookLoad(input, this.#options);
     if (prepared.status !== "prepared") {
       if (prepared.code === "invalidDocument") throw new NativeWorkbookFormatError("invalid-document", prepared.message);
       throw Object.assign(new Error(prepared.message), {code: prepared.code});
@@ -75,8 +79,8 @@ export class RuntimeMsheetFormatAdapter implements WorkbookFormatAdapter<Runtime
 
   /** Canonical serialization of a fully reconstructed load, before adoption.
    * No second semantic preparation and no retained expanded document. */
-  async exportPrepared(prepared: PreparedWorkbookLoad) {
-    return {bytes: await encodeRuntimeMsheetReader(preparedWorkbookLoadReader(prepared), this.#maxFileBytes, this.#maxDocumentBytes), diagnostics: []};
+  async exportPrepared(prepared: PreparedWorkbookLoad, checkpoints?: WorkbookOpenCheckpoints) {
+    return {bytes: await encodeRuntimeMsheetReader(preparedWorkbookLoadReader(prepared), this.#maxFileBytes, this.#maxDocumentBytes, checkpoints), diagnostics: []};
   }
 
   async export(document: RuntimeWorkbookDocument) {

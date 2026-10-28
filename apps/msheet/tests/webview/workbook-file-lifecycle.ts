@@ -106,7 +106,8 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   expect(await view.evaluate(`window.__lifecycleDownloads[2].name`)).toBe("Lifecycle-roundtrip.msheet");
   await newWorkbook(); await saveCopy(4);
   expect(await view.evaluate(`window.__lifecycleDownloads[3].name`)).toBe("Untitled spreadsheet.msheet");
-  // An already selected file can finish reading after the user starts over.
+  // A slow open locks the workspace (owner, 2026-10-28): Escape cancels it, and
+  // a read that finishes after the cancel must not replace the new workbook.
   await view.evaluate(`(() => {
     const read = File.prototype.arrayBuffer;
     File.prototype.arrayBuffer = function() {
@@ -118,6 +119,9 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
     input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));
   })()`);
   await wait(`typeof window.__releaseLifecycleOpen === 'function'`);
+  await wait(`!!document.querySelector('[data-testid="workbook-workspace"]')?.closest('[inert]')`);
+  await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))`);
+  await wait(`!document.querySelector('[data-testid="workbook-workspace"]')?.closest('[inert]')`);
   await newWorkbook(); await paste("New workbook edit"); await inputAt("A1", "New workbook edit");
   await view.evaluate(`(async () => {await window.__releaseLifecycleOpen(); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));})()`);
   await inputAt("A1", "New workbook edit"); await saved(); await saveCopy(5);

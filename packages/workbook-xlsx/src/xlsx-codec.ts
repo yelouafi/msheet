@@ -1,4 +1,4 @@
-import {mapRuntimeXlsxFormulas, renameXlsxSheetReferences} from "./runtime-xlsx-formulas";
+import {planMapRuntimeXlsxFormulas, renameXlsxSheetReferences} from "./runtime-xlsx-formulas";
 import {fixedPivotStyle} from "./xlsx-pivot-style";
 import type {XlsxCoreConcreteStyleRecord} from "@msheet/xlsx";
 import {fixedTableStyle} from "./xlsx-table-style";
@@ -257,20 +257,22 @@ function applyCoreHyperlinksToState(
   }
 }
 
-function coreWorksheetToWorksheet(
+function* coreWorksheetToWorksheet(
   source: XlsxCoreWorksheetRecord,
   sheetId: string,
   warnings: WarningBag,
   styles: readonly XlsxCoreStyleRecord[],
   differentialStyles: readonly XlsxCoreConcreteStyleRecord[],
   dateSystem: XlsxCoreDateSystem,
-): Worksheet {
+): Generator<void, Worksheet, unknown> {
   const tabColor = normalizeDocumentColor(source.tabColor);
   const cells: Record<string, CellData> = {};
   let maxRow = 0;
   let maxCol = 0;
   const borderRecords: Array<readonly [XlsxCoreCellRecord, XlsxCoreBorderRecord | undefined]> = [];
+  let work = 0;
   for (const cell of source.cells) {
+    if (++work % 1024 === 0) yield;
     const style = styles[cell.styleIndex ?? 0] ?? {};
     const data = coreCellToCellData(cell, warnings, source.name, style, dateSystem);
     if (data) cells[cellKey(cell.row, cell.col)] = data;
@@ -398,6 +400,7 @@ function coreWorksheetToWorksheet(
       : {}),
   };
   for (const cell of source.cells) {
+    if (++work % 1024 === 0) yield;
     const formula = cell.formula;
     if (formula?.kind !== "array" && formula?.kind !== "dynamic-array") continue;
     if (!formula.reference) {
@@ -744,17 +747,18 @@ function coreDefinedNamesToState(
   return namedRanges;
 }
 
-function coreWorkbookToState(
+function* coreWorkbookToState(
   source: XlsxCoreWorkbookRecord,
   warnings: WarningBag,
-): XlsxBridgeDocument {
+): Generator<void, XlsxBridgeDocument, unknown> {
   const sheets: Record<string, Worksheet> = {};
   const sheetOrder: string[] = [];
   let rows = DEFAULT_ROWS;
   let cols = DEFAULT_COLS;
-  source.sheets.forEach((sheet, index) => {
+  for (const [index, sheet] of source.sheets.entries()) {
+    yield;
     const sheetId = `sheet-${index + 1}`;
-    const mapped = coreWorksheetToWorksheet(
+    const mapped = yield* coreWorksheetToWorksheet(
       sheet,
       sheetId,
       warnings,
@@ -766,7 +770,7 @@ function coreWorkbookToState(
     sheetOrder.push(sheetId);
     rows = Math.max(rows, mapped.gridRows ?? DEFAULT_ROWS);
     cols = Math.max(cols, mapped.gridCols ?? DEFAULT_COLS);
-  });
+  }
   const namedRanges = coreDefinedNamesToState(
     source.definedNames ?? [],
     sheets,
@@ -1381,10 +1385,10 @@ export async function parseXlsxWorkbook(
 }
 
 /** Shared bridge mapping for callers that also consume format-level caches. */
-export function mapDecodedXlsxWorkbook(decoded: Awaited<ReturnType<typeof readXlsx>>): ParsedXlsxWorkbook {
+export function* planMapDecodedXlsxWorkbook(decoded: Awaited<ReturnType<typeof readXlsx>>): Generator<void, ParsedXlsxWorkbook, unknown> {
   const warnings = new WarningBag();
   warnings.addAll(decoded.warnings);
-  const document = coreWorkbookToState(decoded.workbook, warnings);
+  const document = yield* coreWorkbookToState(decoded.workbook, warnings);
   applyImportedAutomaticFontColors(decoded, document, warnings);
   // Resolve format references against their original names first; IDs then keep
   // those bindings stable while the runtime receives acceptable sheet names.
@@ -1407,7 +1411,7 @@ export function mapDecodedXlsxWorkbook(decoded: Awaited<ReturnType<typeof readXl
     occupiedNames.add(renamed);
     retainedNames.add(renamed);
     sheet.name = renamed;
-    mapRuntimeXlsxFormulas(document, formula => renameXlsxSheetReferences(formula, original, renamed));
+    yield* planMapRuntimeXlsxFormulas(document, formula => renameXlsxSheetReferences(formula, original, renamed));
     warnings.add("unsupported-content", `Worksheet ${JSON.stringify(original)} was renamed to ${JSON.stringify(renamed)} because its decoded name is not accepted by the runtime.`, renamed);
   }
   return {
@@ -1427,4 +1431,10 @@ export async function serializeXlsxWorkbook(
     bytes: await writeXlsx(workbook, warning => warnings.addAll([warning])),
     warnings: warnings.values(),
   };
+}
+
+export function mapDecodedXlsxWorkbook(decoded: Awaited<ReturnType<typeof readXlsx>>): ParsedXlsxWorkbook {
+  const plan = planMapDecodedXlsxWorkbook(decoded);
+  let step = plan.next(); while (!step.done) step = plan.next();
+  return step.value;
 }

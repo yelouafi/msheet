@@ -1,4 +1,4 @@
-import {prepareDocumentCellRecords} from "./features/document-cell-records";
+import {planDocumentCellRecords} from "./features/document-cell-records";
 import {decodeAutomaticRows} from "./automatic-row-heights";
 import {readEnvironmentNumeric} from "./formula-environment";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -9,8 +9,8 @@ import { formulaLimitLedger, type CalculationBudget, type CalculationLimits } fr
 import { CALCULATION_SEMANTICS_VERSION } from "./model/calculation-semantics";
 import { readDocumentRecord } from "./model/document-record";
 import { decodeDocumentEvaluation } from "./model/document-evaluation";
-import { prepareDocumentCalculatedCells } from "./features/document-calculated-cells";
-import { decodeDocumentFormulaEvaluations } from "./features/document-formula-evaluations";
+import { planDocumentCalculatedCells } from "./features/document-calculated-cells";
+import { planDocumentFormulaEvaluations } from "./features/document-formula-evaluations";
 import { decodeDocumentFilteredRows } from "./features/document-filtered-rows";
 import { reconstructDocumentPivots } from "./reconstruct-document-pivots";
 import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
@@ -46,7 +46,7 @@ export function reconstructDocumentResults(...args: Parameters<typeof planRecons
 export function* planReconstructDocumentResults(authored: Immutable<Pick<WorkbookState, "document"> &
   (Pick<WorkbookState, "identities"> | {nextBorderOrder: number})>, input: unknown,
   registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget,
-  agreement: WorkbookResultAgreement = "strict", inputsOnly = false):
+  agreement: WorkbookResultAgreement = "strict", inputsOnly = false, onProgress?: (phase: string) => void):
   PivotCalculationPlan<{status: "rejected"; code: string; message: string} | {status: "unchanged"} | {status: "prepared"; state: Immutable<WorkbookState>; report: WorkbookLoadReport}> {
   const data = readDocumentRecord(input, ["evaluation", "formulaEvaluations", inputsOnly ? "spillClaims" : "cells", "pivots", "filteredRows", "automaticRows"]);
   const {calculationSemantics: savedSemantics, ...evaluation} = decodeDocumentEvaluation(data.evaluation), document = authored.document, ids = Object.keys(document.sheets);
@@ -68,15 +68,15 @@ export function* planReconstructDocumentResults(authored: Immutable<Pick<Workboo
     yield;
     const sheet = document.sheets[id], grid = {rows: sheet.gridRows, cols: sheet.gridCols};
     if (inputsOnly) {
-      replayClaims[id] = prepareDocumentCellRecords(savedCells[id].value, grid, input => {
+      replayClaims[id] = yield* planDocumentCellRecords(savedCells[id].value, grid, input => {
         const claim = readDocumentRecord(input, ["height", "width"]);
         if (![claim.height, claim.width].every(value => typeof value === "number" && Number.isSafeInteger(value) && value > 0))
           throw new TypeError("Invalid spill claim dimensions.");
         return {height: claim.height as number, width: claim.width as number};
       }, budget);
       cells[id] = null;
-    } else cells[id] = prepareDocumentCalculatedCells(savedCells[id].value, grid, limits, budget, {topology: "claims"});
-    formulaEvaluations[id] = decodeDocumentFormulaEvaluations(savedEvaluations[id].value, sheet.cells, grid, budget);
+    } else cells[id] = yield* planDocumentCalculatedCells(savedCells[id].value, grid, limits, budget, {topology: "claims"});
+    formulaEvaluations[id] = yield* planDocumentFormulaEvaluations(savedEvaluations[id].value, sheet.cells, grid, budget);
   }
   const filteredRows = decodeDocumentFilteredRows(data.filteredRows, document.sheets, budget);
   const {pivots, generated, disagreeing} = reconstructDocumentPivots({results: data.pivots, owners: document.pivotTables, sources: document.pivotSources,
@@ -87,6 +87,7 @@ export function* planReconstructDocumentResults(authored: Immutable<Pick<Workboo
   const automaticRows = decodeAutomaticRows(data.automaticRows, document.sheets, budget);
   const saved = ownData({document, identities, evaluation, ...(automaticRows.length ? {automaticRows} : {}), calculation: {tableDefinitions: document.tables, cells, formulaEvaluations,
     programs: {}, dependencies: {}, readIndex: {}, volatileFormulas: {}, spillAnchors: {}, filteredRows, pivots, generated}});
+  onProgress?.("formulaCalculation"); yield;
   const calculated = yield* planDocumentFormulaCalculation(saved, registry, limits, budget, saved.calculation.formulaEvaluations, inputsOnly ? replayClaims : undefined);
   if (calculated.status !== "prepared") return calculated;
   // The saved state is the base of the settle loop, as a published version is the base of a command:
@@ -99,6 +100,7 @@ export function* planReconstructDocumentResults(authored: Immutable<Pick<Workboo
   if (settled.status !== "prepared") return settled;
   const state = advanceDisagreeingManualRevisions(ownData(settled.state), budget);
 
+  onProgress?.("reconstructResults"); yield;
   const ledger = formulaLimitLedger(budget);
   let changedCells = 0, changedFilterRows = 0;
   const samples: WorkbookLoadReport["samples"][number][] = [];

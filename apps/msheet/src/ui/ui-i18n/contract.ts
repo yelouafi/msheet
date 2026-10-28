@@ -1,4 +1,13 @@
 export type UiMessageKey =
+  | "fileOpen.opening"
+  | "fileOpen.progress"
+  | "fileOpen.cancelled"
+  | "fileOpen.reading"
+  | "fileOpen.preparing"
+  | "fileOpen.calculating"
+  | "fileOpen.saving"
+  | "fileOpen.cancel"
+
   | "colorPicker.theme"
   | "colorPicker.hyperlink"
   | "colorPicker.rgb"

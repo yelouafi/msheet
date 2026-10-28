@@ -80,3 +80,64 @@ it("preserves native envelope, schema and byte-limit failures for prepared impor
   if (loaded.status !== "loaded") throw Error(loaded.message);
   loaded.runtime.dispose();
 });
+
+it("yielded native preparation and encode/gzip preserve canonical bytes and propagate cancellation", async () => {
+  const source = createWorkbookRuntime({}, onError);
+  try {
+    expect((await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=3+4"}]})).status).toBe("committed");
+    const adapter = new RuntimeMsheetFormatAdapter({}), bytes = (await adapter.export(source.snapshot().document())).bytes;
+    const sync = await adapter.prepareImport(bytes), phases: string[] = [], pauses: string[] = [];
+    let phase = "";
+    const checkpoints = {onProgress(value: string) {phase = value; phases.push(value);}, async yieldControl() {pauses.push(phase);}};
+    const yielded = await adapter.prepareImport(bytes, checkpoints);
+    const encoded = await adapter.exportPrepared(yielded.prepared, checkpoints);
+    expect(yielded.report).toEqual(sync.report); expect(yielded.diagnostics).toEqual([]);
+    expect(await readNativeTestFile(encoded.bytes)).toBe(await readNativeTestFile((await adapter.exportPrepared(sync.prepared)).bytes));
+    expect(phases).toEqual(["decodeNative", "decodeAuthored", "reconstructResults", "formulaCalculation", "reconstructResults", "encodeNative", "serializeNative", "gzipNative"]);
+    expect([...new Set(pauses)]).toEqual(["decodeNative", "decodeAuthored", "reconstructResults", "formulaCalculation", "encodeNative", "serializeNative", "gzipNative"]);
+    for (const target of ["encodeNative", "serializeNative", "gzipNative"]) {
+      const cancelled = new Error("Cancelled");
+      await expect(adapter.exportPrepared(sync.prepared, {onProgress(value) {phase = value;}, async yieldControl() {if (phase === target) throw cancelled;}})).rejects.toBe(cancelled);
+    }
+    const loaded = loadPreparedWorkbookRuntime(yielded.prepared, {}, onError);
+    if (loaded.status !== "loaded") throw Error(loaded.message);
+    try {expect(loaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "number", value: 7});}
+    finally {loaded.runtime.dispose();}
+  } finally {source.dispose();}
+});
+
+it("native export yields every 1,024 formula evaluations; cancelling at an interior checkpoint adopts nothing and a retry serializes", async () => {
+  const adapter = new RuntimeMsheetFormatAdapter({});
+  const encodePauses = async (formulas: number, cancelAt = 0) => {
+    const source = createWorkbookRuntime({rows: 3000, cols: 2}, onError);
+    try {
+      const writes = Array.from({length: formulas}, (_, row) => ({row, col: 0, input: "=3+4"}));
+      expect((await source.execute({kind: "cells.write", sheetId: "sheet-1", writes})).status).toBe("committed");
+      const document = source.snapshot().document(), bytes = (await adapter.export(document)).bytes;
+      const load = await adapter.prepareImport(bytes);
+      let phase = "", pauses = 0;
+      const cancelled = new Error("Cancelled");
+      const attempt = adapter.exportPrepared(load.prepared, {onProgress(value) {phase = value;}, async yieldControl() {
+        if (phase !== "encodeNative") return;
+        if (++pauses === cancelAt) throw cancelled;
+      }});
+      if (cancelAt) {
+        await expect(attempt).rejects.toBe(cancelled);
+        // Nothing was published or consumed: the same preparation still serializes canonically, and still loads once.
+        const retry = await adapter.exportPrepared(load.prepared);
+        expect(await readNativeTestFile(retry.bytes)).toBe(await readNativeTestFile(bytes));
+        const loaded = loadPreparedWorkbookRuntime(load.prepared, {}, onError);
+        if (loaded.status !== "loaded") throw Error(loaded.message);
+        try {
+          expect(loaded.runtime.snapshot().cell("sheet-1", {row: formulas - 1, col: 0})?.value).toEqual({kind: "number", value: 7});
+          expect(loaded.runtime.snapshot().cell("sheet-1", {row: formulas, col: 0})).toBeUndefined();
+        } finally {loaded.runtime.dispose();}
+      } else await attempt;
+      return pauses;
+    } finally {source.dispose();}
+  };
+  const small = await encodePauses(1), large = await encodePauses(2500);
+  // 2,500 evaluations cross the 1,024 and 2,048 record checkpoints.
+  expect(large - small).toBe(2);
+  await encodePauses(2500, large);
+});
