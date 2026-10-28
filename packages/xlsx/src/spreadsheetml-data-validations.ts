@@ -1,3 +1,4 @@
+import {readXstringAttribute, readXstringText} from "./spreadsheetml-xstring";
 import {tokenizeXml} from "./spreadsheetml-xml";
 import { colToLetter, labelToCoord } from "./spreadsheet-primitives";
 import {
@@ -88,9 +89,7 @@ function isFrame(
 }
 
 function attribute(token: XmlStartElementToken, localName: string): string | undefined {
-  return token.attributes.find((candidate) => (
-    candidate.name.localName === localName && candidate.name.namespaceUri === null
-  ))?.value;
+  return readXstringAttribute(token, localName);
 }
 
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
@@ -278,10 +277,11 @@ export function parseSpreadsheetMlDataValidations(
     }
     if (token.type === "end-element") {
       const ended = stack.pop();
+      if (capture && ended?.localName === "f" && ended.namespaceUri === XM_NAMESPACE) captureText = readXstringText(ended, captureText);
       if (capture && ended?.localName === capture) {
         if (!currentRule) invalidFile("A data-validation value appears outside a rule.");
         if (capture === "sqref") currentRule.ranges = parseRanges(captureText);
-        else currentRule[capture] = captureText;
+        else currentRule[capture] = readXstringText(ended, captureText);
         capture = null;
         captureText = "";
       } else if (

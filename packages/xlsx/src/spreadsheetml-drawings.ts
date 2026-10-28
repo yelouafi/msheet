@@ -1,6 +1,6 @@
+import {writeXstringXml as writeXml} from "./spreadsheetml-xstring";
 import {tokenizeXml} from "./spreadsheetml-xml";
 import {
-  writeXml,
   type XmlElementNode,
   type XmlStartElementToken,
   type XmlWriteAttribute,

@@ -8,6 +8,15 @@ Use `workbookXlsxAdapter` for the generic byte-oriented adapter contract, or
 warnings are needed directly. This package owns application compatibility
 decisions; neither workbook nor session depends on it.
 
+ST_Xstring decoding belongs to the standalone XLSX codec. The adapter retains
+decoded value characters and owns runtime name compatibility: rejected sheet
+names receive deterministic underscore substitutions and collision suffixes,
+with formula references rewritten after resolving format references to sheet
+IDs. Invalid decoded defined names, table/column names and empty Pivot names
+are skipped with warnings. The workbook remains loadable. Standalone export
+warnings for replacements in ordinary XML fields are also returned as adapter
+diagnostics.
+
 Its tests focus on mapping supported records, intentional approximation/loss,
 diagnostic translation, and a small set of externally-authored end-to-end
 fixtures. XLSX package validity and broad vendor-corpus coverage belong to

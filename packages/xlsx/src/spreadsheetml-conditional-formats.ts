@@ -1,3 +1,4 @@
+import {readXstringAttribute, readXstringText} from "./spreadsheetml-xstring";
 import {tokenizeXml} from "./spreadsheetml-xml";
 import { colToLetter, labelToCoord } from "./spreadsheet-primitives";
 import {
@@ -138,9 +139,7 @@ function isParent(frame: ElementFrame | undefined, localName: string): boolean {
 }
 
 function attribute(token: XmlStartElementToken, localName: string): string | undefined {
-  return token.attributes.find((candidate) => (
-    candidate.name.localName === localName && candidate.name.namespaceUri === null
-  ))?.value;
+  return readXstringAttribute(token, localName);
 }
 
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
@@ -761,7 +760,7 @@ function parseX14DataBarExtensions(
         && ended.namespaceUri === XM_NAMESPACE
       ) {
         if (!currentValue) invalidFile("An x14 data-bar formula is outside a value object.");
-        currentValue.value = captureText;
+        currentValue.value = readXstringText(ended, captureText);
         capture = null;
         captureText = "";
       } else if (
@@ -1004,7 +1003,7 @@ export function parseSpreadsheetMlConditionalFormats(
     if (token.type === "end-element") {
       const ended = stack.pop();
       if (isParent(ended, "formula") && formulaText !== null && currentRule) {
-        currentRule.formulas.push(formulaText);
+        currentRule.formulas.push(readXstringText(ended, formulaText));
         formulaText = null;
       } else if (
         ended?.localName === "id"

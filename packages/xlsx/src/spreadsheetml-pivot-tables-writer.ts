@@ -1,5 +1,5 @@
+import {writeXstringXml as writeXml} from "./spreadsheetml-xstring";
 import {
-  writeXml,
   type XmlElementNode,
   type XmlWriteAttribute,
   type XmlWriteNode,

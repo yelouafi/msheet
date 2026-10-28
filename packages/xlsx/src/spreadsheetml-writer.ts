@@ -1,3 +1,4 @@
+import {writeXstringAttribute, xstringUnsupportedFields, writeXstringXml as writeXml} from "./spreadsheetml-xstring";
 import {pivotNameKey} from "./spreadsheetml-pivot-tables";
 import {writeSpreadsheetMlTheme} from "./spreadsheetml-theme-writer";
 import {
@@ -17,7 +18,6 @@ import {
   relationshipPartNameForSource,
   writeContentTypes,
   writeRelationships,
-  writeXml,
   type OoxmlPackage,
   type XmlElementNode,
   type XmlWriteAttribute,
@@ -63,7 +63,7 @@ import {
   writeSpreadsheetMlPivotCacheRecords,
   writeSpreadsheetMlPivotTableDefinition,
 } from "./spreadsheetml-pivot-tables-writer";
-import { XlsxWorkbookFormatError } from "./xlsx-workbook";
+import { XlsxWorkbookFormatError, type XlsxWarning } from "./xlsx-workbook";
 import { validateXlsxCoreWorkbookModel } from "./xlsx-model-validation";
 
 const SPREADSHEETML_NAMESPACE =
@@ -392,6 +392,16 @@ function assertSheetName(name: string, seenNames: Set<string>): void {
   const folded = name.normalize("NFC").toLowerCase();
   if (seenNames.has(folded)) invalidFile("Worksheet names must be unique ignoring case.");
   seenNames.add(folded);
+}
+
+// Validate Excel's identifier syntax without rejecting characters that are
+// represented through ST_Xstring. This is a validation view only; the original
+// name reaches the field writer unchanged, and the adapter owns runtime policy.
+function nameForValidation(value: string): string {
+  return [...value].map(character => {
+    const point = character.codePointAt(0)!;
+    return point < 0x20 || point === 0xfffe || point === 0xffff || point >= 0xd800 && point <= 0xdfff ? "_" : character;
+  }).join("");
 }
 
 function assertText(value: string): void {
@@ -743,7 +753,8 @@ function writeTable(table: XlsxCoreTableRecord, differentialStyleCount: number):
   if (!Number.isInteger(table.id) || table.id < 1 || table.id > MAX_UNSIGNED_INT) {
     invalidFile("A table id must be a positive unsigned integer.");
   }
-  if (!isValidSpreadsheetTableName(table.name) || table.name !== table.name.trim()) {
+  const validationName = nameForValidation(table.name);
+  if (!isValidSpreadsheetTableName(validationName) || validationName !== validationName.trim()) {
     invalidFile(`A table has an invalid name: ${JSON.stringify(table.name)}.`);
   }
   const rangeReference = mergeReference(table.range);
@@ -769,7 +780,8 @@ function writeTable(table: XlsxCoreTableRecord, differentialStyleCount: number):
     ) {
       invalidFile(`Table ${JSON.stringify(table.name)} has an invalid or duplicate column id.`);
     }
-    if (!column.name || column.name !== column.name.trim()) {
+    const validationName = nameForValidation(column.name);
+    if (!validationName || validationName !== validationName.trim()) {
       invalidFile(`Table ${JSON.stringify(table.name)} has an invalid column name.`);
     }
     const normalizedName = column.name.normalize("NFC").toLowerCase();
@@ -1039,7 +1051,8 @@ function writeDefinedNames(
   if (definedNames.length === 0) return undefined;
   const seen = new Set<string>();
   const nodes = definedNames.map((definedName) => {
-    if (!isValidNamedRangeName(definedName.name) || definedName.name !== definedName.name.trim()) {
+    const validationName = nameForValidation(definedName.name);
+    if (!isValidNamedRangeName(validationName) || validationName !== validationName.trim()) {
       invalidFile(`A workbook defined name is invalid: ${JSON.stringify(definedName.name)}.`);
     }
     if (
@@ -1099,7 +1112,13 @@ function writeSharedStrings(table: SharedStringTable): Uint8Array {
   ]))));
 }
 
-export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlPackage {
+export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord, onWarning?: (warning: XlsxWarning) => void): OoxmlPackage {
+  const reportedFields = new Set<string>();
+  function reportField(kind: string, sheetName?: string): void {
+    if (reportedFields.has(kind)) return;
+    reportedFields.add(kind);
+    onWarning?.({code: "unsupported-content", message: `Replaced forbidden XML characters in ${kind} with U+FFFD during export.`, ...(sheetName === undefined ? {} : {sheetName})});
+  }
   validateXlsxCoreWorkbookModel(workbook);
   if (workbook.sheets.length === 0) {
     throw new XlsxWorkbookFormatError(
@@ -1151,7 +1170,8 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       return [{
         recordIndex,
         relationshipId: `rId${relationshipIndex}`,
-        target: record.externalTarget,
+        target: writeXstringAttribute({localName: "Relationship", namespaceUri: "http://schemas.openxmlformats.org/package/2006/relationships"},
+          {name: {localName: "Target"}, value: record.externalTarget}, kind => reportField(kind, sheet.name)).value,
       } satisfies HyperlinkRelationshipAssignment];
     });
   });
@@ -1647,6 +1667,24 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       ? [["xl/metadata.xml", writeDynamicArrayMetadata()] as const]
       : []),
   ];
+  const sheetByPart = new Map<string, string>();
+  workbook.sheets.forEach((sheet, index) => {
+    sheetByPart.set(`xl/worksheets/sheet${index + 1}.xml`, sheet.name);
+    for (const table of tableAssignmentsBySheet[index] ?? []) sheetByPart.set(table.partName, sheet.name);
+    const note = noteAssignmentsBySheet[index];
+    if (note) {sheetByPart.set(note.commentsPartName, sheet.name); sheetByPart.set(note.vmlPartName, sheet.name);}
+    const threaded = threadedCommentAssignmentsBySheet[index];
+    if (threaded) sheetByPart.set(threaded.partName, sheet.name);
+    const drawing = drawingAssignmentsBySheet[index];
+    if (drawing) {
+      sheetByPart.set(drawing.partName, sheet.name);
+      for (const chart of drawing.charts) sheetByPart.set(chart.partName, sheet.name);
+    }
+    for (const pivot of pivotTableAssignmentsBySheet[index] ?? []) sheetByPart.set(pivot.partName, sheet.name);
+  });
+  for (const [partName, bytes] of parts) {
+    for (const kind of xstringUnsupportedFields(bytes)) reportField(kind, sheetByPart.get(partName));
+  }
   const pkg = createOoxmlPackage(parts);
   readOoxmlPackageGraph(pkg);
   return pkg;

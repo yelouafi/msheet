@@ -1,10 +1,10 @@
+import {readXstringAttribute, readXstringText} from "./spreadsheetml-xstring";
 import {tokenizeXml, forbiddenCharacterReplacementCount} from "./spreadsheetml-xml";
 import type {ColorSpec} from "@msheet/color";
 import type {XlsxCoreConcreteStyleRecord, XlsxCoreCustomTableStyleRecord} from "./xlsx-core-records";
 import {spreadsheetMlColorTheme} from "./spreadsheetml-theme";
 import {parseSpreadsheetMlCustomTableStyles} from "./spreadsheetml-styles";
 import {
-  isValidXlsxTableName as isValidSpreadsheetTableName,
   labelToCoord,
   normalizeXlsxTimestamp,
   translateXlsxFormulaReferences as translateFormulaReferences,
@@ -238,10 +238,7 @@ function attribute(
   localName: string,
   namespaceUri: string | null = null,
 ): string | undefined {
-  return token.attributes.find((candidate) => (
-    candidate.name.localName === localName
-    && candidate.name.namespaceUri === namespaceUri
-  ))?.value;
+  return readXstringAttribute(token, localName, namespaceUri);
 }
 
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
@@ -551,7 +548,7 @@ function parseWorkbookPart(bytes: Uint8Array, warnings: WarningBag): ParsedWorkb
       const ended = elementStack.pop();
       if (isSpreadsheetParent(ended, "definedName")) {
         if (!currentDefinedName) invalidFile("A workbook defined name is malformed.");
-        const expression = currentDefinedName.expression.trim();
+        const expression = readXstringText(ended, currentDefinedName.expression).trim();
         if (!expression) invalidFile("A workbook defined name has no expression.");
         if (expression.length > MAX_XLSX_DEFINED_NAME_EXPRESSION_LENGTH) {
           invalidFile("A workbook defined-name expression exceeds Excel's supported length.");
@@ -617,7 +614,7 @@ function parseWorkbookPart(bytes: Uint8Array, warnings: WarningBag): ParsedWorkb
         if (definedNamesSeen) invalidFile("The workbook contains duplicate defined-name collections.");
         definedNamesSeen = true;
       } else if (isSpreadsheetParent(parent, "definedNames") && token.name.localName === "definedName") {
-        const name = attribute(token, "name")?.trim();
+        const name = attribute(token, "name");
         if (!name || name.length > MAX_XLSX_DEFINED_NAME_LENGTH) {
           invalidFile("A workbook defined name has an invalid name length.");
         }
@@ -724,15 +721,20 @@ function parseSharedStrings(bytes: Uint8Array): SharedStringEntry[] {
   let currentText: string | null = null;
   let currentRichText = false;
   let captureText = false;
+  let elementText = "";
 
   for (const token of tokenizeXml(bytes)) {
     if (token.type === "text" || token.type === "cdata") {
-      if (captureText && currentText !== null) currentText += token.value;
+      if (captureText && currentText !== null) elementText += token.value;
       continue;
     }
     if (token.type === "end-element") {
       const ended = stack.pop();
-      if (isSpreadsheetParent(ended, "t")) captureText = false;
+      if (isSpreadsheetParent(ended, "t") && captureText) {
+        currentText += readXstringText(ended, elementText);
+        elementText = "";
+        captureText = false;
+      }
       if (isSpreadsheetParent(ended, "si")) {
         strings.push({ text: currentText ?? "", richText: currentRichText });
         currentText = null;
@@ -1128,12 +1130,11 @@ function parseWorksheetPart(
   let nextColumn = 0;
   let currentCell: MutableCell | null = null;
   let capture: "formula" | "value" | "inline" | null = null;
+  let capturedText = "";
 
   for (const token of tokenizeXml(bytes)) {
     if (token.type === "text" || token.type === "cdata") {
-      if (currentCell && capture === "formula") currentCell.formulaText += token.value;
-      if (currentCell && capture === "value") currentCell.valueText += token.value;
-      if (currentCell && capture === "inline") currentCell.inlineText += token.value;
+      if (currentCell && capture) capturedText += token.value;
       continue;
     }
     if (token.type === "end-element") {
@@ -1143,7 +1144,14 @@ function parseWorksheetPart(
         isSpreadsheetParent(ended, "f")
         || isSpreadsheetParent(ended, "v")
         || isSpreadsheetParent(ended, "t")
-      ) capture = null;
+      ) {
+        const value = readXstringText(ended, capturedText);
+        if (currentCell && capture === "formula") currentCell.formulaText += value;
+        if (currentCell && capture === "value") currentCell.valueText += value;
+        if (currentCell && capture === "inline") currentCell.inlineText += value;
+        capturedText = "";
+        capture = null;
+      }
       if (isSpreadsheetParent(ended, "c") && currentCell) {
         const record = finishCell(
           currentCell,
@@ -1478,7 +1486,11 @@ function parseTablePart(
       if (
         isSpreadsheetParent(ended, "calculatedColumnFormula")
         || isSpreadsheetParent(ended, "totalsRowFormula")
-      ) capture = null;
+      ) {
+        if (currentColumn && capture === "calculated") currentColumn.calculatedFormula = readXstringText(ended, currentColumn.calculatedFormula);
+        if (currentColumn && capture === "total") currentColumn.totalFormula = readXstringText(ended, currentColumn.totalFormula);
+        capture = null;
+      }
       if (isSpreadsheetParent(ended, "tableColumn") && currentColumn) {
         const calculatedFormula = currentColumn.calculatedFormula.trim();
         const totalFormula = currentColumn.totalFormula.trim();
@@ -1529,9 +1541,9 @@ function parseTablePart(
         minimum: 1,
         maximum: MAX_UNSIGNED_INT,
       });
-      const programmaticName = attribute(token, "name")?.trim();
-      const displayName = attribute(token, "displayName")?.trim();
-      if (!programmaticName || !displayName || !isValidSpreadsheetTableName(displayName)) {
+      const programmaticName = attribute(token, "name");
+      const displayName = attribute(token, "displayName");
+      if (!programmaticName || !displayName || programmaticName.length > 255 || displayName.length > 255) {
         invalidFile("A SpreadsheetML table has an invalid name.");
       }
       if (programmaticName !== displayName) {
@@ -1611,7 +1623,7 @@ function parseTablePart(
           minimum: 1,
           maximum: MAX_UNSIGNED_INT,
         });
-        const columnName = attribute(token, "name")?.trim();
+        const columnName = attribute(token, "name");
         if (id === undefined || !columnName) invalidFile("A table column is missing its id or name.");
         const normalizedColumnName = columnName.normalize("NFC").toLowerCase();
         if (seenColumnIds.has(id) || seenColumnNames.has(normalizedColumnName)) {

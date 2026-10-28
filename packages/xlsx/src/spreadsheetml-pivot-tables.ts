@@ -1,3 +1,4 @@
+import {readXstringAttribute} from "./spreadsheetml-xstring";
 import {tokenizeXml} from "./spreadsheetml-xml";
 import { labelToCoord } from "./spreadsheet-primitives";
 import {
@@ -141,9 +142,7 @@ function isParent(frame: ElementFrame | undefined, localName: string): boolean {
 }
 
 function attribute(token: XmlStartElementToken, localName: string): string | undefined {
-  return token.attributes.find((candidate) => (
-    candidate.name.localName === localName && candidate.name.namespaceUri === null
-  ))?.value;
+  return readXstringAttribute(token, localName);
 }
 
 function relationshipAttribute(token: XmlStartElementToken, localName: string): string | undefined {
@@ -412,7 +411,7 @@ export function parseSpreadsheetMlPivotCacheDefinition(
         });
       } else if (localName === "cacheField" && isParent(parent, "cacheFields")) {
         if (currentField) invalidFile("PivotCache fields cannot be nested.");
-        const fieldName = attribute(token, "name")?.trim();
+        const fieldName = attribute(token, "name");
         if (!fieldName) invalidFile("A PivotCache field is missing its name.");
         currentField = {
           name: fieldName,
@@ -864,7 +863,7 @@ export function parseSpreadsheetMlPivotTableDefinition(
       ) invalidFile("A PivotTable definition part has an invalid root element.");
       rootSeen = true;
       name = attribute(token, "name") ?? "";
-      if (!name.trim() || name.length > 255) invalidFile("A PivotTable has an invalid name.");
+      if (!name || name.length > 255) invalidFile("A PivotTable has an invalid name.");
       cacheId = parseInteger(attribute(token, "cacheId"), "A PivotTable cache id", {
         minimum: 0,
         maximum: MAX_UNSIGNED_INT,

@@ -321,6 +321,10 @@ export function coreTablesToState(
     const stateSheet = sheetId ? sheets[sheetId] : undefined;
     if (!sheetId || !stateSheet) return;
     (sheet.tables ?? []).forEach((table, tableIndex) => {
+      if (!isValidSpreadsheetTableName(table.name) || table.columns.some(column => !column.name.trim())) {
+        warnings.add("tables-and-filters", `Table ${JSON.stringify(table.name)} has an invalid decoded name or column name and was not imported.`, sheet.name);
+        return;
+      }
       const id = `xlsx-table-${sheetIndex + 1}-${tableIndex + 1}`;
       const filter = table.autoFilter
         ? coreAutoFilterToState(

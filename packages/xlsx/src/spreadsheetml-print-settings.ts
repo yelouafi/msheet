@@ -1,3 +1,4 @@
+import {readXstringAttribute, readXstringText} from "./spreadsheetml-xstring";
 import {tokenizeXml} from "./spreadsheetml-xml";
 import { colToLetter, labelToCoord } from "./spreadsheet-primitives";
 import type {
@@ -94,9 +95,7 @@ function isParent(frame: ElementFrame | undefined, localName: string): boolean {
 }
 
 function attribute(token: XmlStartElementToken, localName: string): string | undefined {
-  return token.attributes.find((candidate) => (
-    candidate.name.localName === localName && candidate.name.namespaceUri === null
-  ))?.value;
+  return readXstringAttribute(token, localName);
 }
 
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
@@ -315,6 +314,8 @@ export function parseSpreadsheetMlPrintSettings(
     if (token.type === "end-element") {
       const ended = stack.pop();
       if (isParent(ended, "oddHeader") || isParent(ended, "oddFooter")) {
+        if (captureHeaderFooter === "oddHeader") oddHeader = readXstringText(ended, oddHeader);
+        if (captureHeaderFooter === "oddFooter") oddFooter = readXstringText(ended, oddFooter);
         captureHeaderFooter = null;
       }
       continue;

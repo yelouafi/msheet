@@ -12,6 +12,30 @@ The package uses `Uint8Array`, `ArrayBuffer`, and plain TypeScript records. It
 has no React, DOM, canvas, state-management, or formula-engine dependency. Its
 only package-format dependency is the schema-neutral `@msheet/ooxml` layer.
 
+## Escaped SpreadsheetML strings
+
+`spreadsheetml-xstring.ts` owns the shared read/write ST_Xstring field registry,
+checked against ECMA-376 `sml.xsd` and `dml-chart.xsd`, and the
+[MS-XLSX validation](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/89029dfc-1ca8-4ff9-afe0-46f9454d09c6)
+and [formula](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/8e937c5e-8b74-4f10-bdf8-1d75faf211b9)
+extensions. Each text element is decoded after joining its text, CDATA and
+entities, before concatenating rich-text runs. Encoding preserves CR, controls,
+lone surrogates and literal escape spellings. Raw forbidden XML input retains
+the parser's U+FFFD tolerance.
+
+The registry classifies schema fields; supported feature records still determine
+what metadata is retained. For example, even/first-page headers, named cell
+styles and presentation-only Pivot captions retain their existing import losses.
+DrawingML text, threaded comments, relationship targets, custom style definition
+names and Pivot style names use their ordinary XML string semantics.
+
+Writers replace XML-forbidden characters in ordinary XML fields with U+FFFD.
+`writeXlsx(workbook, onWarning)` and `encodeXlsxCoreWorkbook(workbook, onWarning)`
+report one `unsupported-content` warning per affected field kind, with its sheet
+when known. Part writers retain these diagnostics with their output bytes until
+the package writer can attach sheet ownership. This policy is local to XLSX;
+the generic OOXML writer remains strict.
+
 ## Why `@msheet/xlsx`?
 
 - **Application independent.** Read and write XLSX files without adopting an

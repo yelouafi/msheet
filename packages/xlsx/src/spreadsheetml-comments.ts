@@ -1,8 +1,9 @@
+import {writeXstringXml as writeXml} from "./spreadsheetml-xstring";
+import {readXstringAttribute, readXstringText} from "./spreadsheetml-xstring";
 import {tokenizeXml} from "./spreadsheetml-xml";
 import { colToLetter, labelToCoord } from "./spreadsheet-primitives";
 import {
   XML_NAMESPACE_URI,
-  writeXml,
   type XmlElementNode,
   type XmlStartElementToken,
   type XmlWriteAttribute,
@@ -57,9 +58,7 @@ function isParent(frame: ElementFrame | undefined, localName: string): boolean {
 }
 
 function attribute(token: XmlStartElementToken, localName: string): string | undefined {
-  return token.attributes.find((candidate) => (
-    candidate.name.localName === localName && candidate.name.namespaceUri === null
-  ))?.value;
+  return readXstringAttribute(token, localName);
 }
 
 function parseUnsignedInteger(value: string | undefined, label: string): number {
@@ -101,21 +100,26 @@ export function parseSpreadsheetMlComments(
   let currentAuthor: string | null = null;
   let currentComment: MutableComment | null = null;
   let captureCommentText = false;
+  let commentElementText = "";
 
   for (const token of tokenizeXml(bytes)) {
     if (token.type === "text" || token.type === "cdata") {
       if (currentAuthor !== null) currentAuthor += token.value;
-      if (captureCommentText && currentComment) currentComment.text += token.value;
+      if (captureCommentText && currentComment) commentElementText += token.value;
       continue;
     }
     if (token.type === "end-element") {
       const ended = stack.pop();
-      if (isParent(ended, "t")) captureCommentText = false;
+      if (isParent(ended, "t") && captureCommentText) {
+        if (currentComment) currentComment.text += readXstringText(ended, commentElementText);
+        commentElementText = "";
+        captureCommentText = false;
+      }
       if (isParent(ended, "author")) {
         if (currentAuthor === null || currentAuthor.trim().length === 0) {
           invalidFile("A SpreadsheetML comment author is empty.");
         }
-        authors.push(currentAuthor);
+        authors.push(readXstringText(ended, currentAuthor));
         currentAuthor = null;
       }
       if (isParent(ended, "comment")) {

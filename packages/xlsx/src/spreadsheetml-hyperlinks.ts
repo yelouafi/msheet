@@ -1,3 +1,4 @@
+import {readXstringAttribute} from "./spreadsheetml-xstring";
 import {tokenizeXml} from "./spreadsheetml-xml";
 import { colToLetter, labelToCoord } from "./spreadsheet-primitives";
 import {
@@ -59,10 +60,7 @@ function attribute(
   localName: string,
   namespace: string | null = null,
 ): string | undefined {
-  return token.attributes.find((candidate) => (
-    candidate.name.localName === localName
-    && candidate.name.namespaceUri === namespace
-  ))?.value;
+  return readXstringAttribute(token, localName, namespace);
 }
 
 function relationshipKind(type: string): string {

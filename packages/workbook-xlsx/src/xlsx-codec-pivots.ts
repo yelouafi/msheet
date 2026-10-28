@@ -154,6 +154,10 @@ export function corePivotsToState(
     const sheet = sheetId ? sheets[sheetId] : undefined;
     if (!sheetId || !sheet) return;
     (sourceSheet.pivotTables ?? []).forEach((pivot, pivotIndex) => {
+      if (!pivot.name.trim()) {
+        warnings.add("pivot-tables", `PivotTable ${JSON.stringify(pivot.name)} has an invalid decoded name and was not imported.`, sourceSheet.name);
+        return;
+      }
       const cache = cachesById.get(pivot.cacheId);
       const sourceId = `xlsx-pivot-source-${pivot.cacheId}`;
       const fieldIds = fieldIdsByCacheId.get(pivot.cacheId);

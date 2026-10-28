@@ -1,3 +1,5 @@
+import {renameSheetRefsInFormula} from "@msheet/formula-language";
+import {mapRuntimeXlsxFormulas} from "./runtime-xlsx-formulas";
 import {fixedPivotStyle} from "./xlsx-pivot-style";
 import type {XlsxCoreConcreteStyleRecord} from "@msheet/xlsx";
 import {fixedTableStyle} from "./xlsx-table-style";
@@ -1375,6 +1377,24 @@ export function mapDecodedXlsxWorkbook(decoded: Awaited<ReturnType<typeof readXl
   warnings.addAll(decoded.warnings);
   const document = coreWorkbookToState(decoded.workbook, warnings);
   applyImportedAutomaticFontColors(decoded, document, warnings);
+  // Resolve format references against their original names first; IDs then keep
+  // those bindings stable while the runtime receives acceptable sheet names.
+  const occupiedNames = new Set(Object.values(document.sheets).map(sheet => sheet.name.toUpperCase()));
+  for (const sheet of Object.values(document.sheets)) {
+    if (sheet.name.trim() && sheet.name.length <= 31 && !/[\\/?:*\[\]\x00-\x1f]/.test(sheet.name)
+      && !sheet.name.startsWith("'") && !sheet.name.endsWith("'")) continue;
+    const original = sheet.name;
+    const stem = (original.trim() ? original : "Sheet").replace(/[\\/?:*\[\]\x00-\x1f]/g, "_").replace(/^'|'$/g, "_").slice(0, 31) || "Sheet";
+    let renamed = stem, suffix = 1;
+    while (occupiedNames.has(renamed.toUpperCase())) {
+      const ending = `_${suffix++}`;
+      renamed = stem.slice(0, 31 - ending.length) + ending;
+    }
+    occupiedNames.add(renamed.toUpperCase());
+    sheet.name = renamed;
+    mapRuntimeXlsxFormulas(document, formula => renameSheetRefsInFormula(formula, original, renamed, {decimalSeparator: "."}));
+    warnings.add("unsupported-content", `Worksheet ${JSON.stringify(original)} was renamed to ${JSON.stringify(renamed)} because its decoded name is not accepted by the runtime.`, renamed);
+  }
   return {
     document,
     state: document,
@@ -1389,7 +1409,7 @@ export async function serializeXlsxWorkbook(
   const warnings = new WarningBag();
   const workbook = stateToCoreWorkbook(state, warnings, pivotCaptures);
   return {
-    bytes: await writeXlsx(workbook),
+    bytes: await writeXlsx(workbook, warning => warnings.addAll([warning])),
     warnings: warnings.values(),
   };
 }

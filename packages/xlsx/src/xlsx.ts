@@ -11,7 +11,7 @@ import type {
   DecodedXlsxCoreWorkbook,
   XlsxCoreWorkbookRecord,
 } from "./xlsx-core-records";
-import { XlsxWorkbookFormatError } from "./xlsx-workbook";
+import { XlsxWorkbookFormatError, type XlsxWarning } from "./xlsx-workbook";
 
 export type XlsxWorkbook = XlsxCoreWorkbookRecord;
 export type DecodedXlsxWorkbook = DecodedXlsxCoreWorkbook;
@@ -59,9 +59,9 @@ export async function readXlsx(
 }
 
 /** Writes the format-native model as an XLSX archive. */
-export async function writeXlsx(workbook: XlsxWorkbook): Promise<Uint8Array> {
+export async function writeXlsx(workbook: XlsxWorkbook, onWarning?: (warning: XlsxWarning) => void): Promise<Uint8Array> {
   try {
-    return await writeOoxmlArchive(encodeXlsxCoreWorkbook(workbook));
+    return await writeOoxmlArchive(encodeXlsxCoreWorkbook(workbook, onWarning));
   } catch (cause) {
     throw mapFormatError(cause);
   }
