@@ -68,6 +68,12 @@ export function prepareWorkbookLoad(document: unknown, options: WorkbookLoadOpti
   return Object.freeze(prepared);
 }
 
+/** Calculate adapter-authored inputs and verify strict native reconstruction,
+ * retaining the same one-use load capability and captured semantic settings. */
+export function prepareWorkbookImportLoad(document: unknown, options: WorkbookLoadOptions): WorkbookLoadPreparationOutcome {
+  return Object.freeze(RuntimeImplementation.prepareImportLoad(document, options));
+}
+
 /** Materialize canonical data for serialization before transferring the load.
  * The returned document is not retained by the preparation. */
 export function preparedWorkbookLoadDocument(prepared: PreparedWorkbookLoad) {

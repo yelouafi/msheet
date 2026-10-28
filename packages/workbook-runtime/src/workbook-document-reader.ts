@@ -1,3 +1,4 @@
+import {readVolatileDependentFormulas} from "./read-volatile-dependent-formulas";
 import {projectAuthoredCellPages, type AuthoredCellPages} from "./authored-cell-pages";
 import type {WorkbookDocument, WorkbookDocumentCell, WorkbookDocumentResultCell, WorkbookDocumentSheet} from "./workbook-document";
 import type {AuthoredCell, WorkbookState} from "./model/workbook";
@@ -19,6 +20,8 @@ export interface WorkbookDocumentRecords extends Omit<Immutable<WorkbookDocument
  * is independently immutable; iterating retains no expanded-cell cache. */
 export interface WorkbookDocumentReader {
   readonly document: WorkbookDocumentRecords;
+  /** Volatile formulas and their calculated dependents, for cache diagnostics. */
+  readonly volatileDependentFormulas: () => readonly {readonly sheetId: string; readonly row: number; readonly col: number}[];
   /** Detached data-only authored projection, without per-cell graph reads. */
   readonly authoredPages: (sheetId: string) => AuthoredCellPages;
   /** Anchor extents from the sealed calculation index; no calculated values are read. */
@@ -46,7 +49,7 @@ export function createWorkbookDocumentReader(state: Immutable<WorkbookState>): W
   while (!step.done) step = plan.next();
   const spillClaims = Object.fromEntries(state.document.sheetOrder.map(id => [id, records(state.calculation.spillAnchors[id] ?? null)]));
   const authoredPages = authoredPageProjection(Object.fromEntries(state.document.sheetOrder.map(id => [id, state.document.sheets[id].cells])));
-  return Object.freeze({document: step.value, authoredPages, spillClaims: Object.freeze(spillClaims), compareCoordinates});
+  return Object.freeze({document: step.value, volatileDependentFormulas: () => readVolatileDependentFormulas(state), authoredPages, spillClaims: Object.freeze(spillClaims), compareCoordinates});
 }
 
 // This closure owns only authored roots, never a WorkbookState/derived stores.

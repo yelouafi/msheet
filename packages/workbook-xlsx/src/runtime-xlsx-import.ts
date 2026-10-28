@@ -6,7 +6,7 @@ import {ownData} from "@msheet/core/owned-data";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import {cellKey, parseKey} from "@msheet/core/cell-address";
 import type {CellData} from "@msheet/core/types";
-import {captureWorkbookFormulaFunctionPacks, createWorkbookRuntime, importWorkbookRuntime, type WorkbookDocument, type WorkbookImportDocument, type WorkbookLoadOptions} from "@msheet/workbook-runtime";
+import {captureWorkbookFormulaFunctionPacks, createWorkbookRuntime, prepareWorkbookImportLoad, preparedWorkbookLoadReader, preparedWorkbookLoadDocument, type WorkbookDocument, type WorkbookImportDocument, type WorkbookLoadOptions} from "@msheet/workbook-runtime";
 import {readXlsx, XlsxWorkbookFormatError} from "@msheet/xlsx";
 import {mapDecodedXlsxWorkbook} from "./xlsx-codec";
 import {mapRuntimeXlsxPivotCaptures} from "./runtime-xlsx-pivot-captures";
@@ -28,7 +28,7 @@ function authoredCell(cell: CellData): AuthoredCell {
 /** Maps the established XLSX feature codec's data into a freshly calculated
  * runtime document. XLSX cached cells are not trusted as runtime semantic results.
  * Compatibility warnings from the feature codec are retained. */
-export async function parseRuntimeXlsxWorkbook(
+export async function prepareRuntimeXlsxWorkbook(
   bytes: ArrayBuffer | Uint8Array,
   options: WorkbookLoadOptions = {},
   evaluation: WorkbookImportDocument["evaluation"] = {time: Date.now(), randomSeed: Math.floor(Math.random() * 4294967296)},
@@ -87,31 +87,34 @@ export async function parseRuntimeXlsxWorkbook(
   // the finite decoded hidden rows. Restored visibility can change a formula
   // used by another filter, so a single correction pass is insufficient.
   for (;;) {
-    const imported = importWorkbookRuntime(source, options, () => {});
-    if (imported.status !== "loaded") throw new XlsxWorkbookFormatError("invalid-file", imported.message);
-    try {
-      const snapshot = imported.runtime.snapshot();
-      const document = snapshot.document();
-      let restoredManualRows = false;
-      // XLSX has one hidden flag for both manual and filter visibility. Rows
-      // marked hidden that pass the reconstructed filters must remain manually
-      // hidden. Use calculated values, never potentially stale formula caches.
-      for (const id of mapped.sheetOrder) {
-        const manual = {...sheets[id].hiddenRows};
-        for (const [row, hidden] of Object.entries(mapped.sheets[id].filteredRows ?? {})) {
-          if (hidden && !manual[Number(row)] && !document.results.filteredRows[id]?.[Number(row)]) {
-            manual[Number(row)] = true; restoredManualRows = true;
-          }
+    const imported = prepareWorkbookImportLoad(source, options);
+    if (imported.status !== "prepared") throw new XlsxWorkbookFormatError("invalid-file", imported.message);
+    const reader = preparedWorkbookLoadReader(imported.prepared);
+    const document = reader.document;
+    let restoredManualRows = false;
+    // XLSX has one hidden flag for both manual and filter visibility. Rows
+    // marked hidden that pass the reconstructed filters must remain manually
+    // hidden. Use calculated values, never potentially stale formula caches.
+    for (const id of mapped.sheetOrder) {
+      const manual = {...sheets[id].hiddenRows};
+      for (const [row, hidden] of Object.entries(mapped.sheets[id].filteredRows ?? {})) {
+        if (hidden && !manual[Number(row)] && !document.results.filteredRows[id]?.[Number(row)]) {
+          manual[Number(row)] = true; restoredManualRows = true;
         }
-        sheets[id] = {...sheets[id], hiddenRows: manual};
       }
-      if (!restoredManualRows) {
-        compareFormulaResults(raw, snapshot, warnings);
-        return {document, warnings: warnings.values()};
-      }
-      // Recalculate from corrected authored input before inspecting dependent
-      // filters or publishing. Reuse the same clock/random and Pivot inputs.
+      sheets[id] = {...sheets[id], hiddenRows: manual};
     }
-    finally {imported.runtime.dispose();}
+    if (!restoredManualRows) {
+      compareFormulaResults(raw, reader, warnings);
+      return {...imported, warnings: warnings.values()};
+    }
+    // Recalculate from corrected authored input before inspecting dependent
+    // filters or publishing. Reuse the same clock/random and Pivot inputs.
   }
+}
+
+/** Document compatibility entry point over the sole prepared import path. */
+export async function parseRuntimeXlsxWorkbook(...args: Parameters<typeof prepareRuntimeXlsxWorkbook>) {
+  const imported = await prepareRuntimeXlsxWorkbook(...args);
+  return {document: preparedWorkbookLoadDocument(imported.prepared), warnings: imported.warnings};
 }

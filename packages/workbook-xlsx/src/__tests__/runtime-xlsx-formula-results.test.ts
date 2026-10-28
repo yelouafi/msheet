@@ -1,6 +1,6 @@
 import {expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
-import {loadWorkbookRuntime, type WorkbookLoadOptions} from "@msheet/workbook-runtime";
+import {loadWorkbookRuntime, prepareWorkbookLoad, preparedWorkbookLoadReader, type WorkbookLoadOptions} from "@msheet/workbook-runtime";
 import {readXlsx} from "@msheet/xlsx";
 import {compareFormulaResults} from "../runtime-xlsx-formula-results";
 import {WarningBag} from "../xlsx-codec-shared";
@@ -161,9 +161,11 @@ it("excludes GETTING_DATA at the raw-cache comparison boundary", async () => {
   if (loaded.status !== "loaded") throw new Error(loaded.message);
   try {
     const warnings = new WarningBag();
+    const prepared = prepareWorkbookLoad(imported.document, options);
+    if (prepared.status !== "prepared") throw Error(prepared.message);
     compareFormulaResults({...raw, workbook: {...raw.workbook, sheets: [{...raw.workbook.sheets[0], cells: [
       {row: 0, col: 0, formula: {kind: "ordinary", expression: "1"}, value: {kind: "error", value: "#GETTING_DATA"}},
-    ]}]}}, loaded.runtime.snapshot(), warnings);
+    ]}]}}, preparedWorkbookLoadReader(prepared.prepared), warnings);
     expect(warnings.values()).toEqual([]);
     expect(loaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "number", value: 1});
   } finally {loaded.runtime.dispose();}

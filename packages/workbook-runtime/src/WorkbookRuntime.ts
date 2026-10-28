@@ -232,13 +232,20 @@ export class WorkbookRuntime {
     return Object.freeze({result, cancel() {cancelled = true; preparation.cancel();}});
   }
 
-  static fromImport(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
+  static prepareImportLoad(input: unknown, options: WorkbookLoadOptions): WorkbookLoadPreparationOutcome {
     const limits = resolveCalculationLimits(options.calculationLimits);
     const registry = createWorkbookFormulaEnvironment(options);
     const prepared = prepareWorkbookImport(input, registry, limits);
     if (prepared.status === "rejected") return prepared;
     if (prepared.status !== "prepared") throw new Error("Document import did not produce a complete state.");
-    return {status: "loaded" as const, report: prepared.report, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
+    const handle = Object.freeze({}) as PreparedWorkbookLoad;
+    preparedLoads.set(handle, {state: prepared.state, registry, limits, report: prepared.report});
+    return Object.freeze({status: "prepared", prepared: handle, settings: prepared.state.document.settings, report: prepared.report});
+  }
+
+  static fromImport(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
+    const prepared = WorkbookRuntime.prepareImportLoad(input, options);
+    return prepared.status === "rejected" ? prepared : WorkbookRuntime.fromPreparedLoad(prepared.prepared, options, onListenerError);
   }
 
   /** Internal development inspection; excluded from the eventual public facade. */

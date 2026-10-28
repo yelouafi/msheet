@@ -14,16 +14,18 @@ describe("bench-only opening instrumentation", () => {
   });
 
   it("matches every real preparation and phase boundary without instrumenting unrelated modules", () => {
-    expect(openPhaseFunctions).toHaveLength(13);
+    expect(openPhaseFunctions).toHaveLength(16);
     const root = resolve(import.meta.dirname, "../../../..");
     const transformed = openPhaseFunctions.map(([suffix]) => {
       const file = resolve(root, "packages", suffix);
       return instrumentOpenSource(readFileSync(file, "utf8"), file);
     });
-    expect(transformed).toHaveLength(13);
+    expect(transformed).toHaveLength(16);
     for (const source of transformed) expect(source).toContain("finally {globalThis.__msheetOpenBench.end(__openSpan);}");
     const adapter = resolve(root, "packages/msheet-format/src/runtime-msheet-adapter.ts");
     expect(instrumentOpenSource(readFileSync(adapter, "utf8"), adapter)).toContain('begin("parseNativeJson")');
+    const host = resolve(root, "apps/msheet/src/browser-persistence/workbook-library-host.ts");
+    expect(instrumentOpenSource(readFileSync(host, "utf8"), host)).toContain('begin("repository.create")');
     const calculation = resolve(root, "packages/workbook-runtime/src/features/calculation.ts");
     const source = instrumentOpenSource(readFileSync(calculation, "utf8"), calculation)!;
     expect(source).toContain('begin("dependencyIndex")');
@@ -33,6 +35,27 @@ describe("bench-only opening instrumentation", () => {
     expect(source).toContain('begin("formulaEvaluation")');
     expect(instrumentOpenSource("export const x = 1;", "/packages/core/src/index.ts")).toBeUndefined();
     expect(() => instrumentOpenSource("export const x = 1;", "/packages/workbook-runtime/src/prepare-workbook-document.ts")).toThrow("Missing open benchmark function: planWorkbookDocument");
+  });
+
+  it.each(["resolve", "reject"] as const)("times repository.create until it settles on %s", async outcome => {
+    const phases: {phase: string; ended: boolean}[] = [];
+    const probe = {begin(phase: string) {const span = {phase, ended: false}; phases.push(span); return span;},
+      end(span: {ended: boolean}) {span.ended = true;}};
+    let resolve!: (value: string) => void, reject!: (error: Error) => void;
+    const pending = new Promise<string>((yes, no) => {resolve = yes; reject = no;});
+    const source = `async function open() {let staged;
+      const record = staged = await repository.create(bytes, imported.name, file.name);
+      return record;} return open;`;
+    const instrumented = instrumentOpenSource(source, "/apps/msheet/src/browser-persistence/workbook-library-host.ts")!;
+    const js = ts.transpileModule(instrumented, {compilerOptions: {target: ts.ScriptTarget.ES2022}}).outputText;
+    const open = new Function("globalThis", "repository", "bytes", "imported", "file", js)(
+      {__msheetOpenBench: probe}, {create: () => pending}, new Uint8Array(), {name: null}, {name: "fixture.xlsx"},
+    ) as () => Promise<string>;
+    const opening = open();
+    expect(phases).toEqual([{phase: "repository.create", ended: false}]);
+    if (outcome === "resolve") {resolve("stored fixture"); expect(await opening).toBe("stored fixture");}
+    else {reject(Error("Storage failed")); await expect(opening).rejects.toThrow("Storage failed");}
+    expect(phases).toEqual([{phase: "repository.create", ended: true}]);
   });
 
   it("separates ordering from evaluation while including argument construction and suspended work", () => {

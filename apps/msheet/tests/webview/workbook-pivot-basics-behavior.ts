@@ -130,7 +130,7 @@ export async function exercisePivotConditionalScope(view: Bun.WebView, origin: s
   const report = Object.values((await ui.document()).pivotTables)[0]!, measure = report.definition.measures[0]!;
   expect(await view.evaluate(`document.querySelector('input[aria-label="Apply to range"]').disabled`)).toBe(true);
   expect(await view.evaluate(`document.querySelector('[data-testid="conditional-format-apply-scope"]').selectedOptions[0].textContent.trim()`))
-    .toBe(`All cells showing ${measure.caption} values in ${report.name}`);
+    .toBe(`All cells showing ${measure.caption} values in ${(await ui.document()).sheets[report.sheetId]!.name}!${report.name}`);
   const before = await ui.document(); await ui.button("Add rule");
   const scope = {kind:"pivotTableValues",pivotTableId:report.id,measureId:measure.id};
   const covered = () => ui.read(snapshot => {

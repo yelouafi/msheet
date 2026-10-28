@@ -62,7 +62,7 @@ export function prepareWorkbookImport(input: unknown, registry: FormulaFunctionR
     const settled = prepareWorkbookCandidate(candidate, ownData(initialized.state), registry, limits, new Date(evaluation.time), budget);
     if (settled.status !== "prepared") return settled;
     const state = ownData(settled.state), exported = exportWorkbookDocument(state, budget);
-    return reconstructDocumentResults({document: state.document, identities: state.identities}, exported.results, registry, limits, budget);
+    return reconstructDocumentResults({document: state.document, identities: state.identities}, exported.results, registry, limits, budget, "strict");
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected" as const, code: "calculationLimit", message: error.message};
     if (error instanceof TypeError) return {status: "rejected" as const, code: "invalidDocument", message: error.message};

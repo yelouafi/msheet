@@ -16,7 +16,10 @@ export const openPhaseFunctions = [
   ["msheet-format/src/native-document-v5.ts", "decodeNativeDocumentV5", "decodeNative"],
   ["msheet-format/src/export-runtime-msheet.ts", "encodeRuntimeMsheetFile", "serializeAndGzip"],
   ["msheet-format/src/export-runtime-msheet.ts", "encodeRuntimeMsheetReader", "serializeAndGzip"],
-  ["workbook-xlsx/src/runtime-xlsx-import.ts", "parseRuntimeXlsxWorkbook", "xlsxImport"],
+  ["workbook-xlsx/src/runtime-xlsx-import.ts", "prepareRuntimeXlsxWorkbook", "xlsxImport"],
+  ["workbook-xlsx/src/xlsx-codec.ts", "mapDecodedXlsxWorkbook", "mapDecodedXlsxWorkbook"],
+  ["workbook-xlsx/src/runtime-xlsx-formulas.ts", "mapRuntimeXlsxFormulas", "mapRuntimeXlsxFormulas"],
+  ["workbook-xlsx/src/runtime-xlsx-formula-results.ts", "compareFormulaResults", "compareFormulaResults"],
 ] as const;
 
 function replaceOnce(source: string, anchor: string, replacement: string) {
@@ -63,6 +66,11 @@ export function instrumentOpenSource(source: string, id: string): string | undef
   if (id.endsWith("/packages/workbook-xlsx/src/runtime-xlsx-import.ts")) {
     source = replaceOnce(source, "  const raw = await readXlsx(bytes);",
       '  const __xlsxRead = globalThis.__msheetOpenBench.begin("xlsxUnzipAndParse");\n  const raw = await readXlsx(bytes);\n  globalThis.__msheetOpenBench.end(__xlsxRead);');
+  }
+  if (id.endsWith("/apps/msheet/src/browser-persistence/workbook-library-host.ts")) {
+    source = replaceOnce(source, "const record = staged = await repository.create(bytes, imported.name, file.name);",
+      'let record; const __create = globalThis.__msheetOpenBench.begin("repository.create"); try {record = staged = await repository.create(bytes, imported.name, file.name);} finally {globalThis.__msheetOpenBench.end(__create);}');
+    return source;
   }
   if (id.endsWith("/packages/workbook-runtime/src/features/calculation.ts")) {
     // Coarse existing boundaries, never a per-cell hook. These spans nest inside

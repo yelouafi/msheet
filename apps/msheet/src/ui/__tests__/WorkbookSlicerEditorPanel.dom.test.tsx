@@ -47,7 +47,7 @@ it("renames on blur and shows the restored name after undo", async () => {
   expect(nameInput(view).value).toBe("Totals");
   await act(async () => {await session.undo();});
   expect(session.snapshot().workbook.object("object-1")).toEqual(prior);
-  expect(nameInput(view).value).toBe("Amounts");
+  await waitFor(() => expect(nameInput(view).value).toBe("Amounts"));
   session.dispose();
 });
 

@@ -24,7 +24,7 @@ export async function exercisePivotComprehensive(view: Bun.WebView, origin: stri
   expect(await view.evaluate(`document.querySelectorAll('[data-testid="pivot-table-outline-frame"]').length`)).toBe(1);
   expect(await view.evaluate(`!!document.querySelector('${header}') && document.querySelector('${panel}').textContent.includes('Sum of Sales')`)).toBe(true);
   expect(await view.evaluate(`Array.from(document.querySelectorAll('[data-testid^="pivot-drag-"]')).every(node => {const r=node.getBoundingClientRect(); return r.width >= 24 && r.height >= 24})`)).toBe(true);
-  await ui.goTo("C2"); await ui.value("20"); await ui.goTo("A1"); await ui.value("'Region");
+  await ui.goTo("C2"); await ui.value("20"); await ui.goTo("A1"); await ui.value("Region"); // generated pivot header: no apostrophe (cfc6ad78)
   const openDetails = (selector: string) => ui.section(selector);
   await openDetails('[data-testid="workbook-pivot-presentation"]');
   await ui.select('[data-testid="workbook-pivot-grand-totals"]', 'off');

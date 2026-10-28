@@ -1,5 +1,5 @@
 import {cellKey, coordToLabel, labelToCoord, sheetCellKey} from "@msheet/core/cell-address";
-import type {WorkbookSnapshot} from "@msheet/workbook-runtime";
+import type {WorkbookDocumentReader} from "@msheet/workbook-runtime";
 import type {DecodedXlsxWorkbook, XlsxCoreCellValue} from "@msheet/xlsx";
 import {hasExternalDefinedNameReference} from "./defined-name-external-reference";
 import {cellValueToCore, coreCellToCellData} from "./xlsx-codec-cells-styles";
@@ -22,7 +22,7 @@ function equalResults(cached: XlsxCoreCellValue, computed: XlsxCoreCellValue | u
 }
 
 /** Comparison is diagnostic only, over the final calculated import snapshot. */
-export function compareFormulaResults(raw: DecodedXlsxWorkbook, snapshot: WorkbookSnapshot, warnings: WarningBag): void {
+export function compareFormulaResults(raw: DecodedXlsxWorkbook, reader: WorkbookDocumentReader, warnings: WarningBag): void {
   const workbook = raw.workbook;
   // The reader emits this typed code from externalReferences/externalLink
   // relationships, before semantic mapping. Never inspect diagnostic wording.
@@ -30,15 +30,16 @@ export function compareFormulaResults(raw: DecodedXlsxWorkbook, snapshot: Workbo
   const externalExpressions = workbook.definedNames?.some(name => hasExternalDefinedNameReference(name.expression))
     || workbook.sheets.some(sheet => sheet.cells.some(cell => cell.formula?.expression && hasExternalDefinedNameReference(cell.formula.expression)));
   if (workbook.fullCalculationOnLoad || workbook.calculationMode === "manual" || externalParts || externalExpressions) return;
-  const volatile = new Set(snapshot.volatileDependentFormulas().map(cell => sheetCellKey(cell.sheetId, cell.row, cell.col)));
+  const volatile = new Set(reader.volatileDependentFormulas().map(cell => sheetCellKey(cell.sheetId, cell.row, cell.col)));
   for (const [index, sheet] of workbook.sheets.entries()) {
-    const sheetId = snapshot.sheets[index].id;
+    const sheetId = reader.document.sheetOrder[index];
     const cells = new Map(sheet.cells.map(cell => [cellKey(cell.row, cell.col), cell]));
+    const calculated = new Map([...reader.document.results.cells[sheetId]].map(cell => [cellKey(cell.row, cell.col), cell.data]));
     const differences: {row: number; col: number}[] = [];
     for (const anchor of sheet.cells) {
       if (!anchor.formula?.expression || anchor.formula.kind === "data-table"
         || volatile.has(sheetCellKey(sheetId, anchor.row, anchor.col))) continue;
-      const computed = snapshot.cell(sheetId, anchor);
+      const computed = calculated.get(cellKey(anchor.row, anchor.col));
       const spill = computed?.spill?.kind === "anchor" ? computed.spill : undefined;
       const fileRange = anchor.formula.reference?.split(":").map(label => labelToCoord(label.replaceAll("$", ""))!);
       const fileStart = fileRange?.[0] ?? anchor, fileEnd = fileRange?.[1] ?? fileStart;
@@ -59,7 +60,7 @@ export function compareFormulaResults(raw: DecodedXlsxWorkbook, snapshot: Workbo
             ? cellValueToCore(coreCellToCellData(fileCell!, warnings, sheet.name,
               workbook.styles[fileCell!.styleIndex ?? 0] ?? {}, workbook.dateSystem)?.value ?? null)!
             : cached!;
-          const value = snapshot.cell(sheetId, {row, col})?.value ?? null;
+          const value = calculated.get(cellKey(row, col))?.value ?? null;
           if (!equalResults(comparableCache, cellValueToCore(value))) {differs = true; break;}
         }
       }

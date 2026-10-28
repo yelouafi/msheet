@@ -65,19 +65,26 @@ export function createWorkbookSessionPersistence(options: Omit<WorkbookPersisten
       const input = raw === null ? undefined : {prepared: (await adapter.prepareImport(raw)).prepared};
       return connect(backend, onState, openSession(input, navigation), raw !== null);
     },
-    async prepareNativeImport(bytes: Uint8Array) {
-      const load = await adapter.prepareImport(bytes);
-      const canonical = await adapter.exportPrepared(load.prepared);
-      let consumed = false;
-      return Object.freeze({bytes: canonical.bytes, name: load.settings.workbookName ?? null, diagnostics: load.diagnostics,
-        open(backend: BrowserPersistenceBackend, onState: WorkbookPersistenceOptions["onState"], navigation?: unknown) {
-          if (consumed) throw new TypeError("Prepared native import has already been opened.");
-          consumed = true;
-          return connect(backend, onState, openSession({prepared: load.prepared}, navigation), true);
-        },
-      });
-    },
+    prepareNativeImport: (bytes: Uint8Array) => prepareImport("msheet", bytes),
+    prepareXlsxImport: (bytes: Uint8Array) => prepareImport("xlsx", bytes),
   });
+
+  async function prepareImport(format: "msheet" | "xlsx", bytes: Uint8Array) {
+    // XLSX preparation must use this persistence owner's captured environment,
+    // never a file-format factory captured independently by the app.
+    const importer = format === "msheet" ? adapter
+      : new (await import("@msheet/workbook-xlsx/runtime")).RuntimeWorkbookXlsxAdapter(runtime);
+    const load = await importer.prepareImport(bytes);
+    const canonical = await adapter.exportPrepared(load.prepared);
+    let consumed = false;
+    return Object.freeze({bytes: canonical.bytes, name: load.settings.workbookName ?? null, diagnostics: load.diagnostics,
+      open(backend: BrowserPersistenceBackend, onState: WorkbookPersistenceOptions["onState"], navigation?: unknown) {
+        if (consumed) throw new TypeError(`Prepared ${format === "msheet" ? "native" : "XLSX"} import has already been opened.`);
+        consumed = true;
+        return connect(backend, onState, openSession({prepared: load.prepared}, navigation), true);
+      },
+    });
+  }
 
   function connect(backend: BrowserPersistenceBackend, onState: WorkbookPersistenceOptions["onState"], initial: ReturnType<typeof openSession>, hasStored: boolean) {
     let owned = initial;

@@ -1,0 +1,61 @@
+import {expect, it} from "vitest";
+import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
+import {createWorkbookRuntime, importWorkbookRuntime, prepareWorkbookImportLoad, preparedWorkbookLoadDocument,
+  preparedWorkbookLoadReader, loadPreparedWorkbookRuntime, type WorkbookCommand} from "../index";
+
+const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
+const onError = (error: unknown) => {throw error;};
+it("prepares and adopts the same import as importWorkbookRuntime, including volatile closure, spills, names and filters", async () => {
+  const source = createWorkbookRuntime({...options, rows: 20, cols: 10}, onError);
+  try {
+    for (const command of [
+      {kind: "cells.write", sheetId: "sheet-1", writes: [
+        {row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "3"}, {row: 2, col: 0, input: "9"},
+        {row: 0, col: 2, input: "=SEQUENCE(2)"}, {row: 0, col: 4, input: "=NOW()"},
+        {row: 1, col: 4, input: "=E1+1"}, {row: 2, col: 4, input: "=RAND()"},
+        {row: 4, col: 0, input: "=SUBTOTAL(109,A2:A3)"},
+      ]},
+      {kind: "name.setFormula", sheetId: "sheet-1", name: "AmountTotal", scope: {kind: "workbook"}, baseCell: {row: 0, col: 0}, refersTo: "=SUM(A2:A3)"},
+      {kind: "filter.set", target: {kind: "range", sheetId: "sheet-1"}, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}},
+        hasHeaders: true, criteria: {0: {type: "greaterThan", value: 5}}},
+    ] satisfies WorkbookCommand[]) expect((await source.execute(command)).status).toBe("committed");
+    const {results, ...authored} = source.snapshot().document();
+    const input = {authored, retainedPivots: {}, evaluation: {time: 1000, randomSeed: 42}};
+    const prepared = prepareWorkbookImportLoad(input, options), imported = importWorkbookRuntime(input, options, onError);
+    if (prepared.status !== "prepared" || imported.status !== "loaded") throw Error("Expected import");
+    const reader = preparedWorkbookLoadReader(prepared.prepared), document = preparedWorkbookLoadDocument(prepared.prepared);
+    expect(document.sheetOrder).toEqual(["sheet-1"]);
+    expect(document.results.filteredRows).toEqual({"sheet-1": {1: true}});
+    expect(document.results.cells["sheet-1"]).toHaveLength(9);
+    expect(document.results.cells["sheet-1"]).toContainEqual({row: 4, col: 0, data: {value: {kind: "number", value: 9}}});
+    expect(reader.volatileDependentFormulas()).toEqual([
+      {sheetId: "sheet-1", row: 0, col: 4}, {sheetId: "sheet-1", row: 1, col: 4}, {sheetId: "sheet-1", row: 2, col: 4},
+    ]);
+    const adopted = loadPreparedWorkbookRuntime(prepared.prepared, {}, onError);
+    if (adopted.status !== "loaded") throw Error(adopted.message);
+    try {
+      expect(adopted.runtime.snapshot().document()).toEqual(imported.runtime.snapshot().document());
+      expect(adopted.runtime.snapshot().document()).toEqual(document);
+      expect(adopted.runtime.snapshot().revision).toBe(0);
+      expect(adopted.report).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 0, samples: [], semanticsChanged: false, savedSemantics: 4});
+      expect(() => loadPreparedWorkbookRuntime(prepared.prepared, {}, onError)).toThrow("unused prepared workbook load");
+      expect(() => preparedWorkbookLoadDocument(prepared.prepared)).toThrow("unused prepared workbook load");
+      expect(reader.volatileDependentFormulas()).toHaveLength(3);
+      expect(Object.keys(results.pivots)).toEqual([]);
+    } finally {adopted.runtime.dispose(); imported.runtime.dispose();}
+  } finally {source.dispose();}
+});
+
+it("rejects an import whose recalculated results disagree with its strict reconstruction, even with recompute requested", async () => {
+  let value = 0;
+  const unstable = {formulaFunctionPacks: [{functions: [{id: "unstable", canonicalName: "UNSTABLE", category: "test",
+    impl: () => ({kind: "number" as const, value: ++value})}]}]};
+  const source = createWorkbookRuntime(unstable, onError);
+  try {
+    expect((await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=UNSTABLE()"}]})).status).toBe("committed");
+    const {results, ...authored} = source.snapshot().document();
+    const input = {authored, retainedPivots: {}, evaluation: results.evaluation};
+    expect(prepareWorkbookImportLoad(input, {...unstable, resultAgreement: "recompute"})).toMatchObject({status: "rejected", code: "invalidDocument"});
+    expect(importWorkbookRuntime(input, unstable, onError)).toMatchObject({status: "rejected", code: "invalidDocument"});
+  } finally {source.dispose();}
+});

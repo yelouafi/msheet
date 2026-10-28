@@ -2,7 +2,7 @@ import {createWorkbookSession, loadPreparedWorkbookSession} from "@msheet/sessio
 import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 import {createWorkbookSessionPersistence, type openPersistedWorkbookSession, type WorkbookPersistenceState} from "./workbook-session-persistence";
 import {createLibraryPersistenceBackend, WorkbookLibraryConflict, type StoredWorkbook, type WorkbookLibraryEntry, type WorkbookLibraryRepository} from "./workbook-library";
-import {readWorkbookFile, readWorkbookFileBytes, WorkbookFileOpenError} from "../workbook-file-open";
+import {readWorkbookFileBytes, WorkbookFileOpenError} from "../workbook-file-open";
 import {workbookFileFormat} from "../workbook-file-formats";
 import {createWorkbookPosition, readWorkbookPosition, removeWorkbookPosition, type WorkbookPositionBinding, type WorkbookPositionStorage} from "./workbook-position";
 
@@ -119,20 +119,20 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
       };
       try {
         // File reads do not lock the workspace; New/Open can cancel a slow read.
-        const native = workbookFileFormat(file) === "msheet"
-          ? await persistence.prepareNativeImport(await readWorkbookFileBytes(file, options.runtime)) : undefined;
-        const imported = native ? undefined : await readWorkbookFile(file, options.runtime);
+        const bytes = await readWorkbookFileBytes(file, options.runtime);
+        const imported = workbookFileFormat(file) === "msheet"
+          ? await persistence.prepareNativeImport(bytes) : await persistence.prepareXlsxImport(bytes);
         if (disposed || request !== importRequest) return null;
         return await operate(async () => {
           if (request !== importRequest) return null;
           validate();
-          const bytes = native?.bytes ?? await serialize(imported!.document);
+          const bytes = imported.bytes;
           validate();
-          const record = staged = await repository.create(bytes, native ? native.name : imported!.document.settings.workbookName ?? null, file.name);
+          const record = staged = await repository.create(bytes, imported.name, file.name);
           validate();
-          const next = await prepare(record, native ? async (backend, onState, navigation) => native.open(backend, onState, navigation) : persistence.open);
+          const next = await prepare(record, async (backend, onState, navigation) => imported.open(backend, onState, navigation));
           await adoptPrepared(next, validate);
-          return native?.diagnostics ?? imported!.diagnostics;
+          return imported.diagnostics;
         });
       } catch (error) {
         if (staged && current.entry.id !== staged.entry.id) {
