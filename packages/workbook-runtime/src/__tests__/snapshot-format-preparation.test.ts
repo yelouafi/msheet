@@ -117,6 +117,44 @@ it("replays construction totals before cumulative read allocation on every call"
   }
 });
 
+it("replays binding construction expression steps on both format calls", async () => {
+  const {runtime, bound} = await bindingFixture();
+  const view = withRules(runtime, [bound], {maxExpressionSteps: 28});
+  // Construction uses 21 steps; the read needs another 8, including on cache reuse.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    expect(() => view.format(sheetId, coord)).toThrow(new CalculationLimitError("maxExpressionSteps"));
+  }
+});
+
+it("keeps region allocation charged with cold and populated format preparation caches", () => {
+  const runtime = new WorkbookRuntime({}, () => {});
+  const view = snapshot(runtime, {maxMaterializedCells: 2});
+  const range = {start: coord, end: {row: 1, col: 0}};
+  // The two region entries fit alone, but preparing the blank sheet costs one more.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    expect(() => view.formats(sheetId, range)).toThrow(new CalculationLimitError("maxMaterializedCells"));
+  }
+  expect(view.format(sheetId, coord)).toEqual(plain);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    expect(() => view.formats(sheetId, range)).toThrow(new CalculationLimitError("maxMaterializedCells"));
+  }
+  expect(view.format(sheetId, coord)).toEqual(plain);
+  expect(runtime.read().revision).toBe(0);
+});
+
+it("discards failed format construction so a single-cell read can recover", async () => {
+  const runtime = new WorkbookRuntime({}, () => {});
+  await commit(runtime, {kind: "sheet.create", name: "Second"});
+  const view = snapshot(runtime, {maxMaterializedCells: 4});
+  expect(view.sheets.map(sheet => sheet.id)).toEqual(["sheet-1", "sheet-2"]);
+  // Three region entries leave room for the first sheet, but not the second.
+  expect(() => view.formats(sheetId, {start: coord, end: {row: 2, col: 0}}))
+    .toThrow(new CalculationLimitError("maxMaterializedCells"));
+  expect(view.format(sheetId, coord)).toEqual(plain);
+  expect(view.format("sheet-2", coord)).toEqual(plain);
+  expect(runtime.read().revision).toBe(1);
+});
+
 it("uses fresh budgets for binding resolves and repeats read-time limit failures", async () => {
   const {runtime, bound} = await bindingFixture();
   const fitting = withRules(runtime, [bound], {maxCellReads: 4});
