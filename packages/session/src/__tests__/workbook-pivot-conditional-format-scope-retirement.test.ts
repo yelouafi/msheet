@@ -19,7 +19,7 @@ it("authors a conditional-format rule from the selected Pivot measure scope with
       const report = session.snapshot().workbook.pivotEditor("pivot-1")!.report;
       const measure = report.definition.measures.find(measure => measure.sourceFieldId === "field-3")!;
       const option = editor.readPanel()?.pivotScopeOption;
-      expect(option).toEqual({measureCaption: "Sum of Sales", pivotTableName: "Sales report", scope: {kind: "pivotTableValues", pivotTableId: report.id, measureId: measure.id}});
+      expect(option).toEqual({measureCaption: "Sum of Sales", pivotTableName: "Report!Sales report", scope: {kind: "pivotTableValues", pivotTableId: report.id, measureId: measure.id}});
       expect(await editor.dispatchRuleCommand({kind: "addGreaterThanConditionalFormatRule", value: 25, format: {bgColor: "#ffcccc"}, scope: option!.scope})).toBe(true);
       const rule = session.snapshot().workbook.sheet("sheet-2").conditionalFormats![0];
       expect(rule.scope).toEqual(option!.scope);

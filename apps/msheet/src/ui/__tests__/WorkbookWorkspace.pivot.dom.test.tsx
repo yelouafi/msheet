@@ -912,13 +912,13 @@ describe("current workspace Pivot interactions", () => {
     await waitFor(() => expect(session.snapshot().workbook.pivotReports()).toHaveLength(2));
     const after = session.snapshot().workbook.document();
     const copy = Object.values(after.pivotTables).find(report => report.id !== original.id)!;
-    expect(copy).toMatchObject({name: "PivotTable 2", sourceId: original.sourceId, sheetId: original.sheetId, anchor: {row: 5, col: 0}});
+    expect(copy).toMatchObject({name: "PivotTable2", sourceId: original.sourceId, sheetId: original.sheetId, anchor: {row: 5, col: 0}});
     expect(after.pivotTables[original.id]).toEqual(original);
     expect(Object.keys(after.pivotSources)).toEqual([original.sourceId]);
     expect(unwrapCellValue(getCellData(original.sheetId, 6, 2)?.value ?? null)).toBe(20);
     expect(unwrapCellValue(getCellData(sourceSheetId, 1, 2)?.value ?? null)).toBe(25);
     // The report name now shows in the panel's captured-target line ("name · sheet") instead of a subtitle.
-    expect(within(panel).getByTestId("panel-target").textContent?.startsWith("PivotTable 2 · ")).toBe(true);
+    expect(within(panel).getByTestId("panel-target").textContent?.startsWith("PivotTable2 · ")).toBe(true);
     expect(session.snapshot().selection.activeCell).toEqual(copy.anchor);
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
     await act(async () => {await session.undo();});

@@ -35,7 +35,7 @@ it("copies local shared Pivot sources once and preserves external source ownersh
   expect(runtime.read().state).toBe(before);
   expect(prepareWorkbookSheetCopyIdentities(before, "sheet-1", budget())).toEqual(plan);
   const owners = prepareWorkbookSheetCopyOwners(before, "sheet-1", budget());
-  expect(owners.names.pivots).toEqual({"pivot-1": "Report0_2", "pivot-2": "Report1_2", "pivot-3": "Shared_2"});
+  expect(owners.names.pivots).toEqual({"pivot-1": "Report0", "pivot-2": "Report1", "pivot-3": "Shared"});
   expect(owners.bindings.pivotIds).toEqual(plan.mapping.pivots);
   expect(owners.bindings.target.id).toBe(plan.mapping.sheets["sheet-1"]);
   const sourceCopy = copySheetPivotSource(before.document.pivotSources["pivot-source-1"]!, owners.mapping, budget());
@@ -47,7 +47,7 @@ it("copies local shared Pivot sources once and preserves external source ownersh
   const local = pivots.reports[owners.mapping.pivots["pivot-1"]!]!;
   const external = pivots.reports[owners.mapping.pivots["pivot-2"]!]!;
   const shared = pivots.reports[owners.mapping.pivots["pivot-3"]!]!;
-  expect(local).toMatchObject({name: "Report0_2", sheetId: owners.bindings.target.id,
+  expect(local).toMatchObject({name: "Report0", sheetId: owners.bindings.target.id,
     sourceId: owners.mapping.pivotSources["pivot-source-1"], definition: {measures: [{id: "sum", sourceFieldId: owners.mapping.pivotFields.amount}]}});
   expect(shared.sourceId).toBe(local.sourceId);
   expect(shared.definition.measures[0]!.sourceFieldId).toBe(local.definition.measures[0]!.sourceFieldId);

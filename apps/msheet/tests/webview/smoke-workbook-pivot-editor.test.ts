@@ -166,7 +166,7 @@ test("creates a PivotTable from the toolbar and restores it after reload", async
     await view.navigate(origin + "/");
     await waitForExpression(view, `Array.from(document.querySelectorAll('button')).some(button => button.textContent === 'Pivot 1')`, "true");
     await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Pivot 1').click()`);
-    await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-name"]')?.value === 'PivotTable 1' && document.querySelector('[data-testid="workbook-pivot-area-values"]')?.textContent.includes('Sum of Sales')`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-name"]')?.value === 'PivotTable1' && document.querySelector('[data-testid="workbook-pivot-area-values"]')?.textContent.includes('Sum of Sales')`, "true");
   } catch (error) {await captureFailure(view, "workbook-pivot-create"); throw error;}
 }, 30_000);
 
@@ -373,10 +373,10 @@ test("duplicates a report through the panel and persists both reports", async ()
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'F2'); input.dispatchEvent(new Event('input', {bubbles: true}));
       input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));})()`);
     await openPanelSection(view, '[data-testid="workbook-pivot-placement"]');
-    await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-placement"] input')?.value === 'F2' && document.querySelector('[data-testid="workbook-pivot-name"]')?.value === 'PivotTable 1'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-placement"] input')?.value === 'F2' && document.querySelector('[data-testid="workbook-pivot-name"]')?.value === 'PivotTable1'`, "true");
     const ui = await openWorkbookBrowser(view,origin), saved = await ui.document();
     expect(Object.values(saved.pivotTables).map(report=>({name:report.name,anchor:report.anchor}))).toEqual([
-      {name:'Report',anchor:{row:0,col:0}},{name:'PivotTable 1',anchor:{row:1,col:5}},
+      {name:'Report',anchor:{row:0,col:0}},{name:'PivotTable1',anchor:{row:1,col:5}},
     ]);
     expect(Object.keys(saved.pivotSources)).toHaveLength(1);
   } catch (error) {await captureFailure(view, "workbook-pivot-duplicate"); throw error;}

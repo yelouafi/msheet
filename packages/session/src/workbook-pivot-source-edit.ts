@@ -9,7 +9,7 @@ export function readWorkbookPivotSourceSettings(snapshot: WorkbookSessionSnapsho
   const source = data.source, table = source.kind === "table" ? snapshot.workbook.tables[source.tableId] : null;
   const sheetId = source.kind === "table" ? table?.sheetId ?? data.report.sheetId : source.sheetId;
   const range = source.kind === "table" ? table?.range : source.kind === "range" ? source.range : source.dataRange;
-  const reports = snapshot.workbook.pivotReports().filter(report => report.sourceId === source.id).map(report => ({id: report.id, name: report.name, sheetId: report.sheetId}));
+  const reports = snapshot.workbook.pivotReports().filter(report => report.sourceId === source.id).map(report => ({id: report.id, name: report.name, label: `${snapshot.workbook.sheets.find(sheet => sheet.id === report.sheetId)!.name}!${report.name}`, sheetId: report.sheetId}));
   const editable = enabled && reports.every(report => {
     const protection = snapshot.workbook.sheet(report.sheetId).protection;
     return !protection || protection.permissions.pivotTables;

@@ -27,7 +27,7 @@ export function* planPivotCreation(commandBase: Immutable<WorkbookState>, candid
   limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<PivotCreationPreparation> {
   const reject = (code: string, message: string) => ({status: "rejected" as const, code, message});
   const document = candidate.document;
-  const named = preparePivotName(command.name, Object.values(document.pivotTables).map(pivot => pivot.name));
+  const named = preparePivotName(command.name, command.sheetId, Object.values(document.pivotTables));
   if (named.status === "rejected") return named;
   const name = named.name;
   if (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId)) return reject("missingDestinationSheet", "The destination sheet does not exist.");

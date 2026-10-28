@@ -1,3 +1,4 @@
+import {pivotNameKey} from "@msheet/core";
 import {ownData} from "@msheet/core/owned-data";
 import {normalizeBounds} from "@msheet/core/bounds";
 import {coordToLabel} from "@msheet/core/cell-address";
@@ -34,9 +35,9 @@ export function canInsertWorkbookPivot(snapshot: WorkbookSessionSnapshot) {
 /** What a report is created with whatever its source: the revision, names and destinations. */
 function deriveDraft(snapshot: WorkbookSessionSnapshot) {
   const workbook = snapshot.workbook;
-  const reportNames = new Set(workbook.pivotReports().map(report => report.name.toUpperCase()));
-  let index = 1; while (reportNames.has("PIVOTTABLE " + index)) index++;
-  const name = "PivotTable " + index;
+  const reportNames = new Set(workbook.pivotReports().map(report => pivotNameKey(report.name)));
+  let index = 1; while (reportNames.has("PIVOTTABLE" + index)) index++;
+  const name = "PivotTable" + index;
   const sheetNames = new Set(workbook.sheets.map(sheet => sheet.name.toUpperCase()));
   if (workbook.settings.workbookName) sheetNames.add(workbook.settings.workbookName.toUpperCase());
   index = 1; while (sheetNames.has("PIVOT " + index)) index++;

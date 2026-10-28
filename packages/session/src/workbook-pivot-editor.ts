@@ -1,3 +1,4 @@
+import {pivotNameKey} from "@msheet/core";
 import {getWorkbookNumberFormatSettings} from "./workbook-format-options";
 import {
   readWorkbookPivotSourceSettings,
@@ -147,9 +148,9 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId?: string) {
     const protection = workbook.sheet(sibling.sheetId).protection;
     return !protection || protection.permissions.pivotTables;
   });
-  const usedNames = new Set(reports.map(report => report.name.toUpperCase()));
-  let duplicateNumber = 1; while (usedNames.has(`PIVOTTABLE ${duplicateNumber}`)) duplicateNumber++;
-  const duplicateName = `PivotTable ${duplicateNumber}`;
+  const usedNames = new Set(reports.map(report => pivotNameKey(report.name)));
+  let duplicateNumber = 1; while (usedNames.has(`PIVOTTABLE${duplicateNumber}`)) duplicateNumber++;
+  const duplicateName = `PivotTable${duplicateNumber}`;
   const extent = data.retained?.range, sheet = workbook.sheet(report.sheetId);
   const duplicateAnchor = extent ? [{row: extent.end.row + 2, col: extent.start.col}, {row: extent.start.row, col: extent.end.col + 2}]
     .find(anchor => anchor.row + extent.end.row - extent.start.row < sheet.rows

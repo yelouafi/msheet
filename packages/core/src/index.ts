@@ -20,3 +20,4 @@ export * from "./threaded-comments";
 export * from "./types";
 export * from "./worksheet-filters";
 export * from "./worksheet-outline";
+export * from "./pivot-name";

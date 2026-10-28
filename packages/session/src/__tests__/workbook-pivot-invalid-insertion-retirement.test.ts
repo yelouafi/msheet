@@ -28,7 +28,7 @@ it("rejects invalid placement, disjoint selection and empty sources without cons
       try {
         if (owner === session) expect(canInsertWorkbookPivot(captured)).toBe(false);
         // A blank selection still drafts (its dialog can pick a source), but without one nothing is created.
-        expect(unavailable.read()).toMatchObject(owner === session ? {enabled: false, code, draft: null} : {enabled: false, code, draft: {name: "PivotTable 1"}});
+        expect(unavailable.read()).toMatchObject(owner === session ? {enabled: false, code, draft: null} : {enabled: false, code, draft: {name: "PivotTable1"}});
         expect(await unavailable.submit(draft)).toMatchObject({status: "rejected", code: owner === session ? "invalidPivotInsertion" : "invalidPivotSource"});
         expect(owner.snapshot().workbook).toBe(captured.workbook);
         expect(owner.snapshot().workbook.document()).toEqual(captured.workbook.document());

@@ -1,3 +1,4 @@
+import {tokenizeXml} from "./spreadsheetml-xml";
 import { colToLetter, labelToCoord } from "./spreadsheet-primitives";
 import type {
   XlsxCoreDefinedNameRecord,
@@ -12,7 +13,6 @@ import type {
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
 import {
-  tokenizeXml,
   type XmlElementNode,
   type XmlStartElementToken,
   type XmlWriteAttribute,

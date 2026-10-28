@@ -1,6 +1,6 @@
+import {tokenizeXml} from "./spreadsheetml-xml";
 import {applyTint, COLOR_THEME_SLOTS, type ColorSpec, type ColorTheme} from "@msheet/color";
 import {
-  tokenizeXml,
   type XmlStartElementToken,
 } from "@msheet/ooxml";
 import {

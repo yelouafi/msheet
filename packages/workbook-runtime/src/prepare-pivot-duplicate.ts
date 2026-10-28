@@ -20,7 +20,7 @@ export function *planPivotDuplicate(candidate: Immutable<WorkbookState>, command
   if (!command.anchor || ![command.anchor.row, command.anchor.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER)) return reject("invalidPivotAnchor", "Expected a valid report anchor.");
   const original = document.pivotTables[command.pivotId], retained = candidate.calculation.pivots[command.pivotId];
   if (!retained) return reject("missingPivotResult", "The PivotTable has no retained result to duplicate.");
-  const named = preparePivotName(command.name, Object.values(document.pivotTables).map(pivot => pivot.name)); if (named.status === "rejected") return named;
+  const named = preparePivotName(command.name, command.sheetId, Object.values(document.pivotTables)); if (named.status === "rejected") return named;
   const next = candidate.identities.nextPivot, id = `pivot-${next}`;
   if (!Number.isSafeInteger(next + 1)) return reject("identityLimit", "PivotTable identity space exhausted.");
   if (Object.hasOwn(document.pivotTables, id)) throw new Error("Pivot allocator invariant violated.");

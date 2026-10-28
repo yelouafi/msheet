@@ -1,7 +1,7 @@
+import {tokenizeXml} from "./spreadsheetml-xml";
 import {colorSpecKey, normalizeColorSpec, COLOR_THEME_SLOTS, type ColorSpec} from "@msheet/color";
 import type {XlsxCoreConcreteStyleRecord, XlsxCoreCustomTableStyleRecord} from "./xlsx-core-records";
 import {
-  tokenizeXml,
   writeXml,
   type XmlElementNode,
   type XmlStartElementToken,

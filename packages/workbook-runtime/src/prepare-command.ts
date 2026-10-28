@@ -705,7 +705,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       if (typeof command.pivotId !== "string" || !Object.hasOwn(document.pivotTables, command.pivotId))
         return {status: "rejected", code: "missingPivot", message: "The PivotTable does not exist."};
       const pivot = document.pivotTables[command.pivotId];
-      const named = preparePivotName(command.name, Object.values(document.pivotTables).filter(other => other.id !== pivot.id).map(other => other.name));
+      const named = preparePivotName(command.name, pivot.sheetId, Object.values(document.pivotTables).filter(other => other.id !== pivot.id));
       if (named.status === "rejected") return named;
       if (named.name === pivot.name) return {status: "unchanged"};
       return {status: "prepared", state: {...base.state, document: {...document,

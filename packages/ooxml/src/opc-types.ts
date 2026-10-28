@@ -74,7 +74,13 @@ export interface OoxmlRelationshipSet {
   readonly relationships: readonly OoxmlRelationship[];
 }
 
+export interface OoxmlIgnoredRelationship {
+  readonly sourcePartName: string | null;
+  readonly missingAttributes: readonly string[];
+}
+
 export interface OoxmlPackageGraph {
+  readonly ignoredRelationships: readonly OoxmlIgnoredRelationship[];
   readonly contentTypes: OoxmlContentTypeRegistry;
   readonly contentTypeByPart: ReadonlyMap<string, string>;
   readonly relationshipsBySource: ReadonlyMap<string | null, OoxmlRelationshipSet>;

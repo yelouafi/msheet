@@ -1,3 +1,4 @@
+import {pivotNameKey} from "@msheet/core";
 import {chartSourceLineIdentity, chartSourceLineMatchesPoints} from "@msheet/workbook-runtime";
 import {createPivotGeneratedRegion, resolvePivotChartData} from "@msheet/pivot";
 import { normalizeChartSpec } from "@msheet/core/charts";
@@ -136,19 +137,15 @@ export function coreChartsToState(
   warnings: WarningBag,
 ): Record<string, ChartSheetObject> {
   const result: Record<string, ChartSheetObject> = {};
-  const normalizedPivotName = (value: string) => value.normalize("NFC").toLocaleLowerCase();
   source.sheets.forEach((sheet, sheetIndex) => {
     const sheetId = sheetOrder[sheetIndex];
     if (!sheetId) return;
     (sheet.charts ?? []).forEach((chart, chartIndex) => {
       const pivotTable = chart.pivotSource
         ? Object.values(pivotTables).find((candidate) => (
-            normalizedPivotName(candidate.name)
-              === normalizedPivotName(chart.pivotSource!.pivotTableName)
-            && (
-              chart.pivotSource!.sheetIndex === undefined
-              || candidate.sheetId === sheetOrder[chart.pivotSource!.sheetIndex]
-            )
+            pivotNameKey(candidate.name)
+              === pivotNameKey(chart.pivotSource!.pivotTableName)
+            && candidate.sheetId === sheetOrder[chart.pivotSource!.sheetIndex ?? sheetIndex]
           ))
         : undefined;
       if (chart.pivotSource && !pivotTable) {

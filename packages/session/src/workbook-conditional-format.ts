@@ -30,7 +30,7 @@ export function getWorkbookConditionalFormatReadModel(snapshot: WorkbookSessionS
   };
   return ownData({
     sheetId, enabled, ranges, rangeSeparator, selectionRangeText: formatConditionalFormatRanges(ranges, rangeSeparator),
-    pivotScopeOption: workbook.conditionalFormatPivotScope({sheetId, cell: selection.activeCell}),
+    pivotScopeOption: getWorkbookConditionalFormatPivotScopeReadModel(snapshot, {sheetId, cell: selection.activeCell}),
     customColors: workbook.customColors, formatSettings: workbook.settings,
     rules: rules.map((rule, index) => ({
       rule, intersectsSelection: intersects(rule), rangeText: formatConditionalFormatRanges(rule.ranges, rangeSeparator),
@@ -65,4 +65,13 @@ export function createWorkbookConditionalFormatCommand(snapshot: WorkbookSession
 export function getWorkbookConditionalFormatFormulaReadModel(snapshot: WorkbookSessionSnapshot, input: string,
   source: "authored" | "draft" = "draft") {
   return snapshot.workbook.conditionalFormatFormulaInput(input, source);
+}
+
+/** Cross-sheet labels belong to the session presentation model. */
+export function getWorkbookConditionalFormatPivotScopeReadModel(snapshot: WorkbookSessionSnapshot, query: Parameters<WorkbookSessionSnapshot["workbook"]["conditionalFormatPivotScope"]>[0]) {
+  const scope = snapshot.workbook.conditionalFormatPivotScope(query);
+  if (!scope) return null;
+  const pivot = snapshot.workbook.pivotReports().find(pivot => pivot.id === scope.scope.pivotTableId)!;
+  const sheet = snapshot.workbook.sheets.find(sheet => sheet.id === pivot.sheetId)!;
+  return ownData({...scope, pivotTableName: `${sheet.name}!${scope.pivotTableName}`});
 }

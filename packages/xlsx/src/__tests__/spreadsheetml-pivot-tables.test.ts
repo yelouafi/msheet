@@ -1,3 +1,4 @@
+import {parseSpreadsheetMlPivotCacheDefinition} from "../spreadsheetml-pivot-tables";
 import {
   createOoxmlPackage,
   type OoxmlPackage,
@@ -293,4 +294,76 @@ describe("SpreadsheetML PivotTable codec", () => {
     expect(() => decodeXlsxCoreWorkbook(createOoxmlPackage(invalidReference)))
       .toThrowError(/invalid field reference/i);
   });
+});
+
+it("accepts the same PivotTable name on different sheets", () => {
+  const parts = new Map(pivotPackage().parts);
+  parts.set("xl/worksheets/_rels/sheet1.xml.rels", encoder.encode(`<Relationships xmlns="${PACKAGE_REL_NS}"><Relationship Id="pivot" Type="${REL_NS}/pivotTable" Target="../pivotTables/pivotTable2.xml"/></Relationships>`));
+  parts.set("xl/pivotTables/pivotTable2.xml", parts.get("xl/pivotTables/pivotTable1.xml")!);
+  parts.set("xl/pivotTables/_rels/pivotTable2.xml.rels", parts.get("xl/pivotTables/_rels/pivotTable1.xml.rels")!);
+  replaceXml(parts, "[Content_Types].xml", xml => xml.replace('</Types>', '<Override PartName="/xl/pivotTables/pivotTable2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml"/></Types>'));
+  const decoded = decodeXlsxCoreWorkbook(createOoxmlPackage(parts));
+  expect(decoded.workbook.sheets.map(s => s.pivotTables?.map(p => p.name))).toEqual([["Sales Pivot"], ["Sales Pivot"]]);
+});
+
+it.each([["Sales Pivot", "sales pivot", "sales pivot1"], ["Sales Pivot", "Sales Pivot", "Sales Pivot1"], ["Café", "Cafe\u0301", "Cafe\u03011"], ["Pivot", "Pivot ", "Pivot1"], ["straße", "STRASSE", "STRASSE1"],
+  ["A".repeat(254) + "9", "a".repeat(254) + "9", "a".repeat(253) + "10"]])("repairs same-sheet shared-key duplicate PivotTable names %s / %s", (first, name, expected) => {
+  const parts = new Map(pivotPackage().parts);
+  replaceXml(parts, "xl/pivotTables/pivotTable1.xml", xml => xml.replace('name="Sales Pivot"', `name="${first}"`));
+  replaceXml(parts, "xl/worksheets/_rels/sheet2.xml.rels", xml => xml.replace('</Relationships>', `<Relationship Id="pivot2" Type="${REL_NS}/pivotTable" Target="../pivotTables/pivotTable2.xml"/></Relationships>`));
+  parts.set("xl/pivotTables/pivotTable2.xml", encoder.encode(decoder.decode(parts.get("xl/pivotTables/pivotTable1.xml")).replace(`name="${first}"`, `name="${name}"`)));
+  parts.set("xl/pivotTables/_rels/pivotTable2.xml.rels", parts.get("xl/pivotTables/_rels/pivotTable1.xml.rels")!);
+  replaceXml(parts, "[Content_Types].xml", xml => xml.replace('</Types>', '<Override PartName="/xl/pivotTables/pivotTable2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml"/></Types>'));
+  const decoded = decodeXlsxCoreWorkbook(createOoxmlPackage(parts));
+  expect(decoded.workbook.sheets[1].pivotTables?.map(pivot => pivot.name)).toEqual([first, expected]);
+  expect(decoded.warnings.filter(warning => warning.message.startsWith("Renamed PivotTable"))).toEqual([
+    {code: "pivot-tables", sheetName: "Pivot", message: `Renamed PivotTable ${JSON.stringify(name)} to ${JSON.stringify(expected)} on sheet "Pivot" to keep names unique.`},
+  ]);
+});
+
+it("writes per-sheet duplicate PivotTable names without changing them", () => {
+  const source = decodeXlsxCoreWorkbook(pivotPackage()).workbook;
+  const pivot = source.sheets[1].pivotTables![0];
+  const workbook = {...source, sheets: source.sheets.map(sheet => ({...sheet, pivotTables: [{...pivot, name: "PivotTable1"}]}))};
+  const decoded = decodeXlsxCoreWorkbook(encodeXlsxCoreWorkbook(workbook));
+  expect(decoded.workbook.sheets.map(sheet => sheet.pivotTables?.map(pivot => pivot.name))).toEqual([["PivotTable1"], ["PivotTable1"]]);
+});
+
+it.each(["pivottable1", " PivotTable1 ", "PIVOTTABLE1"])("rejects writing same-sheet shared-key duplicate %s", name => {
+  const source = decodeXlsxCoreWorkbook(pivotPackage()).workbook;
+  const pivot = source.sheets[1].pivotTables![0];
+  const workbook = {...source, sheets: source.sheets.map((sheet, index) => index === 0 ? sheet : {...sheet,
+    pivotTables: [{...pivot, name: "PivotTable1"}, {...pivot, name}]})};
+  expect(() => encodeXlsxCoreWorkbook(workbook)).toThrowError("PivotTable names must be non-empty and unique per sheet.");
+});
+
+it("reads optional pivot collection counts from their actual children", () => {
+  const parts = new Map(pivotPackage().parts);
+  for (const part of ["xl/pivotCache/pivotCacheDefinition1.xml", "xl/pivotCache/pivotCacheRecords1.xml", "xl/pivotTables/pivotTable1.xml"])
+    replaceXml(parts, part, xml => xml.replace(/ count="[0-9]+"/g, ""));
+  const decoded = decodeXlsxCoreWorkbook(createOoxmlPackage(parts));
+  expect(decoded.workbook.pivotCaches).toHaveLength(1);
+  expect(decoded.workbook.pivotCaches![0].fields.map(field => [field.name, field.sharedItems.length])).toEqual([
+    ["Region", 2], ["Quarter", 2], ["Channel", 2], ["Sales", 0],
+  ]);
+  expect(decoded.workbook.pivotCaches![0].records).toHaveLength(4);
+  expect(decoded.workbook.sheets[1].pivotTables).toHaveLength(1);
+  expect(decoded.workbook.sheets[1].pivotTables![0]).toMatchObject({fieldCount: 4, dataFieldCount: 1, rowFieldIndexes: [0], columnFieldIndexes: [1], reportFieldIndexes: [2]});
+});
+
+it.each([
+  ["xl/pivotCache/pivotCacheDefinition1.xml", "sharedItems", "A PivotCache field contains duplicate shared-items collections."],
+  ["xl/pivotTables/pivotTable1.xml", "items", "A PivotTable field contains duplicate item collections."],
+  ["xl/pivotTables/pivotTable1.xml", "pivotFields", "A PivotTable contains duplicate field collections."],
+])("keeps duplicate %s %s collections invalid when count is omitted", (part, tag, message) => {
+  const parts = new Map(pivotPackage().parts);
+  replaceXml(parts, part, xml => xml.replace(/ count="[0-9]+"/g, "").replace(`</${tag}>`, `</${tag}><${tag}/>`));
+  expect(() => decodeXlsxCoreWorkbook(createOoxmlPackage(parts))).toThrowError(message);
+});
+
+it("reads grouping mappings and items without optional counts", () => {
+  const xml = `<pivotCacheDefinition xmlns="${MAIN_NS}"><cacheSource type="worksheet"><worksheetSource sheet="Data" ref="A1:A3"/></cacheSource><cacheFields><cacheField name="Amount"><sharedItems><n v="10"/><n v="20"/></sharedItems><fieldGroup base="0"><discretePr><x v="0"/><x v="0"/></discretePr><groupItems><s v="Group"/></groupItems></fieldGroup></cacheField></cacheFields></pivotCacheDefinition>`;
+  const parsed = parseSpreadsheetMlPivotCacheDefinition(encoder.encode(xml), 1, ["Data"], {add: () => {}});
+  expect(parsed.fields).toEqual([{name: "Amount", sharedItems: [{value: {kind: "number", value: 10}}, {value: {kind: "number", value: 20}}],
+    grouping: {baseFieldIndex: 0, discreteItemIndexes: [0, 0], groupItems: [{value: {kind: "string", value: "Group"}}]}}]);
 });

@@ -1,3 +1,4 @@
+import {preparePivotName} from "./features/pivot-name";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import { prepareNameGridGrowth } from "./features/name-grid-growth";
 import { createPivotGeneratedRegion } from "@msheet/pivot";
@@ -28,6 +29,12 @@ export function *planPivotMovement(candidate: Immutable<WorkbookState>, command:
     pivots[pivotId] = ownData({...pivot, sheetId, anchor}); changed.push(pivotId);
   }
   if (!changed.length) return {status: "unchanged"};
+  // Validate final destinations together so multi-report swaps remain atomic.
+  for (const id of changed) {
+    const pivot = pivots[id];
+    const named = preparePivotName(pivot.name, pivot.sheetId, Object.values(pivots).filter(other => other.id !== id));
+    if (named.status === "rejected") return named;
+  }
   const regions = Object.values(pivots).flatMap(pivot => {
     const layout = candidate.calculation.pivots[pivot.id]?.layout;
     return layout?.width && layout.height ? [{id: pivot.id, ...createPivotGeneratedRegion(pivot.sheetId, pivot.anchor, layout)}] : [];

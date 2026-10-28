@@ -13,6 +13,7 @@ import {
   type XmlResolvedName,
   type XmlStartElementToken,
   type XmlToken,
+  type XmlTokenizeOptions,
 } from "./xml-types";
 import { createUtf8Encoder, decodeText } from "./text-encoding";
 
@@ -187,11 +188,11 @@ class XmlTokenizer {
   private tokenCount = 0;
   private rootSeen = false;
 
-  constructor(decoded: DecodedXml, limits: ResolvedOoxmlXmlLimits) {
+  constructor(decoded: DecodedXml, limits: ResolvedOoxmlXmlLimits, private readonly options: XmlTokenizeOptions) {
     this.source = decoded.source.replace(/\r\n?/g, "\n");
     this.detectedEncoding = decoded.encoding;
     this.limits = limits;
-    this.assertValidCharacters();
+    if (!options.replaceForbiddenCharacters) this.validateCharacters(this.source, 0);
   }
 
   *tokens(): Generator<XmlToken> {
@@ -244,14 +245,22 @@ class XmlTokenizer {
     }
   }
 
-  private assertValidCharacters(): void {
-    for (let offset = 0; offset < this.source.length;) {
-      const codePoint = this.source.codePointAt(offset);
-      if (codePoint === undefined || !isValidXmlCodePoint(codePoint)) {
-        this.fail("invalid-xml", "The XML part contains a forbidden character.", offset);
+  private validateCharacters(value: string, start: number, replace = false): string {
+    let output = "";
+    let cursor = 0;
+    for (let offset = 0; offset < value.length;) {
+      const codePoint = value.codePointAt(offset)!;
+      if (!isValidXmlCodePoint(codePoint)) {
+        if (!replace || !this.options.replaceForbiddenCharacters) {
+          this.fail("invalid-xml", "The XML part contains a forbidden character.", start + offset);
+        }
+        output += value.slice(cursor, offset) + "\uFFFD";
+        cursor = offset + 1;
+        this.options.onForbiddenCharacterReplacement?.();
       }
       offset += codePoint > 0xffff ? 2 : 1;
     }
+    return cursor === 0 ? value : output + value.slice(cursor);
   }
 
   private countToken<T extends XmlToken>(token: T): T {
@@ -350,6 +359,7 @@ class XmlTokenizer {
       this.fail("invalid-xml", "The sequence ]]> is only valid at the end of CDATA.", start);
     }
     if (this.stack.length === 0) {
+      this.validateCharacters(raw, start);
       if (raw.trim().length > 0) {
         this.fail("invalid-xml", "Text is not allowed outside the root element.", start);
       }
@@ -362,7 +372,7 @@ class XmlTokenizer {
     const start = this.position;
     const end = this.source.indexOf("-->", start + 4);
     if (end === -1) this.fail("invalid-xml", "The XML comment is not closed.", start);
-    const value = this.source.slice(start + 4, end);
+    const value = this.validateCharacters(this.source.slice(start + 4, end), start + 4);
     if (value.includes("--") || value.endsWith("-")) {
       this.fail("invalid-xml", "XML comments cannot contain -- or end with a hyphen.", start);
     }
@@ -377,7 +387,7 @@ class XmlTokenizer {
     }
     const end = this.source.indexOf("]]>", start + 9);
     if (end === -1) this.fail("invalid-xml", "The CDATA section is not closed.", start);
-    const value = this.source.slice(start + 9, end);
+    const value = this.validateCharacters(this.source.slice(start + 9, end), start + 9, true);
     this.position = end + 3;
     return value;
   }
@@ -397,7 +407,7 @@ class XmlTokenizer {
       this.fail("invalid-xml", "Processing-instruction data must follow whitespace.", start);
     }
     this.skipWhitespace();
-    const data = this.source.slice(this.position, end);
+    const data = this.validateCharacters(this.source.slice(this.position, end), this.position);
     this.position = end + 2;
     return { type: "processing-instruction", target, data };
   }
@@ -625,7 +635,9 @@ class XmlTokenizer {
     const start = this.position;
     const end = this.source.indexOf(quote, start);
     if (end === -1) this.fail("invalid-xml", "A quoted XML value is not closed.", start);
-    const value = this.source.slice(start, end);
+    const value = attribute
+      ? this.source.slice(start, end)
+      : this.validateCharacters(this.source.slice(start, end), start);
     if (value.includes("<") || (!attribute && value.includes("&"))) {
       this.fail("invalid-xml", "The quoted XML value contains forbidden markup.", start);
     }
@@ -639,7 +651,7 @@ class XmlTokenizer {
     while (cursor < raw.length) {
       const ampersand = raw.indexOf("&", cursor);
       const literalEnd = ampersand === -1 ? raw.length : ampersand;
-      const literal = raw.slice(cursor, literalEnd);
+      const literal = this.validateCharacters(raw.slice(cursor, literalEnd), offset + cursor, true);
       output += attribute ? literal.replace(/[\t\n]/g, " ") : literal;
       if (ampersand === -1) break;
 
@@ -664,6 +676,9 @@ class XmlTokenizer {
             const codePoint = Number.parseInt(digits, hexadecimal ? 16 : 10);
             if (isValidXmlCodePoint(codePoint)) {
               replacement = String.fromCodePoint(codePoint);
+            } else if (this.options.replaceForbiddenCharacters) {
+              replacement = "\uFFFD";
+              this.options.onForbiddenCharacterReplacement?.();
             }
           } else if (!hexadecimal && !decimal) {
             this.fail(
@@ -712,8 +727,9 @@ class XmlTokenizer {
 export function tokenizeXml(
   input: string | ArrayBuffer | Uint8Array,
   limits?: OoxmlXmlLimits,
+  options: XmlTokenizeOptions = {},
 ): Iterable<XmlToken> {
   const resolvedLimits = resolveOoxmlXmlLimits(limits);
   const decoded = decodeXml(input, resolvedLimits);
-  return new XmlTokenizer(decoded, resolvedLimits).tokens();
+  return new XmlTokenizer(decoded, resolvedLimits, options).tokens();
 }

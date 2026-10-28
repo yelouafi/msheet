@@ -1,5 +1,5 @@
+import {tokenizeXml} from "./spreadsheetml-xml";
 import {
-  tokenizeXml,
   writeXml,
   type XmlElementNode,
   type XmlStartElementToken,

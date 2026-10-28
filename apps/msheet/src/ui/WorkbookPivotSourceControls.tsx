@@ -21,7 +21,7 @@ export function WorkbookPivotSourceControls({settings, pivotId, owner, picker, o
   const pick = useReferencePickField({picker, targetId: `pivotSource:${pivotId}`, mode: "range", allowMultiple: false, sheetPolicy: "any",
     ownerSheetId: current.sheetId, onCommit: result => setDraft({...current, sheetId: result.sheetId, range: formatCellRange(result.ranges[0])})});
   return <PanelSection title={t("pivotTable.changeSourceTitle")} collapsible testId="workbook-pivot-source">
-    {settings.reports.length > 1 ? <p className="text-caption text-fg-muted">{t("pivotTable.sharedSourceReports", {reports: settings.reports.filter(report => report.id !== pivotId).map(report => report.name).join(", ")})}</p> : null}
+    {settings.reports.length > 1 ? <p className="text-caption text-fg-muted">{t("pivotTable.sharedSourceReports", {reports: settings.reports.filter(report => report.id !== pivotId).map(report => report.label).join(", ")})}</p> : null}
     <Checkbox checked={settings.automatic} disabled={!settings.refreshCommand}
       onChange={() => void onCommand(settings.refreshCommand)} label={t("pivotTable.refreshAutomatically")} />
     <form className="flex flex-col gap-2" onSubmit={event => {event.preventDefault(); if (current.target && !pick.picking) {

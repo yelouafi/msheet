@@ -1,6 +1,6 @@
 import {expect, it} from "vitest";
 import {createWorkbookSession} from "../workbook-session";
-import {getWorkbookConditionalFormatReadModel, createWorkbookConditionalFormatCommand} from "../workbook-conditional-format";
+import {getWorkbookConditionalFormatReadModel, getWorkbookConditionalFormatPivotScopeReadModel, createWorkbookConditionalFormatCommand} from "../workbook-conditional-format";
 
 it.each(["rows", "cells"] as const)("projects the Pivot formula template after inserting %s and preserves its reference program on a style edit", async operation => {
   const session = createWorkbookSession({rows: 30, cols: 10}, () => {}), sheetId = "sheet-2";
@@ -17,6 +17,8 @@ it.each(["rows", "cells"] as const)("projects the Pivot formula template after i
       definition: {rowFieldIds: ["group"], columnFieldIds: [], filters: [], grandTotalMode: "off",
         measures: [{id: "sum", sourceFieldId: "amount", caption: "Sum", summarizeBy: "sum"}]},
     })).status).toBe("committed");
+    expect(getWorkbookConditionalFormatPivotScopeReadModel(session.snapshot(), {kind: "pivotTableValues", pivotTableId: "pivot-1", measureId: "sum"}))
+      .toEqual({pivotTableName: "Report!Sales", measureCaption: "Sum", scope: {kind: "pivotTableValues", pivotTableId: "pivot-1", measureId: "sum"}});
     expect((await session.execute({kind: "conditionalFormat.create", sheetId, definition: {ranges: [],
       scope: {kind: "pivotTableValues", pivotTableId: "pivot-1", measureId: "sum"},
       condition: {type: "formula", formula: "=B2>5"}, format: {bold: true},

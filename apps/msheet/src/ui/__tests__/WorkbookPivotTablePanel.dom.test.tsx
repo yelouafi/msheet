@@ -410,7 +410,7 @@ it("changes a shared source through the panel and restores it with undo", async 
     .flatMap((row, r) => row.map((input, col) => ({row: r, col: col + 9, input})))});
   await session.execute({kind: "pivot.duplicate", pivotId: "pivot-1", name: "Linked", sheetId: "sheet-1", anchor: {row: 12, col: 5}});
   const view = render(<WorkbookPivotTablePanel session={session} pivotId="pivot-1" onClose={() => {}} />), controls = openSection(view.getByTestId("workbook-pivot-source"));
-  expect(controls.getByText("Source changes also update: Linked")).toBeTruthy();
+  expect(controls.getByText("Source changes also update: Sheet1!Linked")).toBeTruthy();
   fireEvent.change(controls.getByRole("textbox", {name: "Source range"}), {target: {value: "J1:K3"}});
   fireEvent.submit(controls.getByRole("button", {name: "Apply"}).closest("form")!);
   await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 6, col: 6})?.value).toEqual({kind: "number", value: 50}));

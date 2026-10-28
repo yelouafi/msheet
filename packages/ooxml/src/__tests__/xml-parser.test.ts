@@ -166,3 +166,25 @@ describe("OOXML XML tokenizer", () => {
     );
   });
 });
+
+
+it("replaces forbidden value characters and numeric references only when enabled and reports their count", () => {
+  let replacements = 0;
+  const tokens = [...tokenizeXml('<root value="a\u0002&#2;">b\u0002&#x2;<![CDATA[c\u0002]]></root>', undefined, {
+    replaceForbiddenCharacters: true,
+    onForbiddenCharacterReplacement: () => {replacements += 1;},
+  })];
+  expect(tokens).toHaveLength(4);
+  expect(tokens[0]).toMatchObject({attributes: [{value: "a\uFFFD\uFFFD"}]});
+  expect(tokens[1]).toEqual({type: "text", value: "b\uFFFD\uFFFD"});
+  expect(tokens[2]).toEqual({type: "cdata", value: "c\uFFFD"});
+  expect(replacements).toBe(5);
+});
+
+it.each(['<\u0002root/>', '<root a\u0002="x"/>', '<root><!--a\u0002--></root>', '<root><?p a\u0002?></root>', '<root/>\u0002'])("keeps forbidden markup fatal with tolerance enabled: %s", xml => {
+  expect(() => [...tokenizeXml(xml, undefined, {replaceForbiddenCharacters: true})]).toThrowError(expect.objectContaining({code: "invalid-xml"}));
+});
+
+it("rejects raw forbidden text by default", () => {
+  expect(() => [...tokenizeXml('<root>a\u0002</root>')]).toThrowError("The XML part contains a forbidden character.");
+});

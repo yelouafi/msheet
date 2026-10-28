@@ -1,3 +1,4 @@
+import {getWorkbookConditionalFormatPivotScopeReadModel} from "./workbook-conditional-format";
 import {reconcileWorkbookSessionSelection, sameWorkbookSessionSelection, type WorkbookSessionSelection} from "./workbook-session-selection";
 import {isFormulaReferenceInput} from "@msheet/formula-language";
 import type {WorkbookCommand} from "@msheet/workbook-runtime";
@@ -76,7 +77,7 @@ export function createWorkbookConditionalFormatEditor(session: WorkbookSession) 
     formatRanges: (ranges: readonly Readonly<CellRange>[], separator: string = read()?.rangeSeparator ?? ",") => formatConditionalFormatRanges(ranges, separator),
     parseRangeText: (text: string) => {const ranges = parseWorkbookConditionalFormatRanges(captured(), text); return ranges ? mutableRanges(ranges) : null;},
     rulesIntersectRanges: conditionalFormatRulesIntersectRanges,
-    getPivotScopeReadModel: (scope: ConditionalFormatPivotScope) => captured().workbook.conditionalFormatPivotScope(scope),
+    getPivotScopeReadModel: (scope: ConditionalFormatPivotScope) => getWorkbookConditionalFormatPivotScopeReadModel(captured(), scope),
     isFormulaOperandInput: isFormulaReferenceInput,
     isValidFormulaOperandInput: (value: string) => isFormulaReferenceInput(value) && captured().workbook.conditionalFormatFormulaInput(value).canonical !== null,
     normalizeFormulaInputForUi: (value: string) => captured().workbook.conditionalFormatFormulaInput(value).canonical,

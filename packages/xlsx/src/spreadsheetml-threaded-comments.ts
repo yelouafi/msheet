@@ -1,3 +1,4 @@
+import {tokenizeXml} from "./spreadsheetml-xml";
 import {
   colToLetter,
   labelToCoord,
@@ -9,7 +10,6 @@ import {
   normalizeXlsxUuid as normalizeThreadedCommentUuid,
 } from "./spreadsheet-primitives";
 import {
-  tokenizeXml,
   writeXml,
   type XmlElementNode,
   type XmlStartElementToken,

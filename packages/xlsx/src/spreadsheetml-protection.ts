@@ -1,3 +1,4 @@
+import {tokenizeXml} from "./spreadsheetml-xml";
 import { colToLetter, labelToCoord } from "./spreadsheet-primitives";
 import type {
   XlsxCoreEditableRange as WorksheetEditableRange,
@@ -7,7 +8,6 @@ import type {
   XlsxCoreProtectionVerifier as WorksheetProtectionVerifier,
 } from "./xlsx-core-records";
 import {
-  tokenizeXml,
   type XmlElementNode,
   type XmlStartElementToken,
   type XmlWriteAttribute,

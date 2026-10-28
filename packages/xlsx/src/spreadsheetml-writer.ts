@@ -1,3 +1,4 @@
+import {pivotNameKey} from "./spreadsheetml-pivot-tables";
 import {writeSpreadsheetMlTheme} from "./spreadsheetml-theme-writer";
 import {
   colToLetter,
@@ -1310,8 +1311,8 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
     pivotCacheAssignments.map((assignment) => [assignment.cache.cacheId, assignment]),
   );
   let nextPivotTablePart = 1;
-  const pivotTableNames = new Set<string>();
   const pivotTableAssignmentsBySheet = workbook.sheets.map((sheet, sheetIndex) => {
+    const pivotTableNames = new Set<string>();
     const relationshipIndex = (tableAssignmentsBySheet[sheetIndex]?.length ?? 0)
       + (hyperlinkAssignmentsBySheet[sheetIndex]?.length ?? 0)
       + (noteAssignmentsBySheet[sheetIndex] ? 2 : 0)
@@ -1322,9 +1323,9 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       if (!cache) {
         invalidFile(`PivotTable ${JSON.stringify(pivotTable.name)} targets a missing PivotCache.`);
       }
-      const normalizedName = pivotTable.name.normalize("NFC").toLowerCase();
+      const normalizedName = pivotNameKey(pivotTable.name);
       if (!pivotTable.name.trim() || pivotTableNames.has(normalizedName)) {
-        invalidFile("PivotTable names must be non-empty and unique across the workbook.");
+        invalidFile("PivotTable names must be non-empty and unique per sheet.");
       }
       pivotTableNames.add(normalizedName);
       return {

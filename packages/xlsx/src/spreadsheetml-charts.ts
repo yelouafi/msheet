@@ -1,6 +1,6 @@
+import {tokenizeXml} from "./spreadsheetml-xml";
 import { colToLetter, labelToCoord } from "./spreadsheet-primitives";
 import {
-  tokenizeXml,
   writeXml,
   type XmlElementNode,
   type XmlStartElementToken,

@@ -1,3 +1,4 @@
+import {tokenizeXml, forbiddenCharacterReplacementCount} from "./spreadsheetml-xml";
 import type {ColorSpec} from "@msheet/color";
 import type {XlsxCoreConcreteStyleRecord, XlsxCoreCustomTableStyleRecord} from "./xlsx-core-records";
 import {spreadsheetMlColorTheme} from "./spreadsheetml-theme";
@@ -10,7 +11,7 @@ import {
 } from "./spreadsheet-primitives";
 import {
   readOoxmlPackageGraph,
-  tokenizeXml,
+  relationshipPartNameForSource,
   type OoxmlPackage,
   type XmlStartElementToken,
 } from "@msheet/ooxml";
@@ -66,6 +67,7 @@ import {
   parseSpreadsheetMlPivotCacheRecords,
   parseSpreadsheetMlPivotTableDefinition,
   type ParsedSpreadsheetMlPivotCache,
+  pivotNameKey,
 } from "./spreadsheetml-pivot-tables";
 import { parseDynamicArrayMetadata } from "./spreadsheetml-metadata";
 import {
@@ -194,6 +196,10 @@ class WarningBag {
         ...(sheetName ? { sheetName } : {}),
       });
     }
+  }
+
+  addPartWarning(partName: string, message: string, sheetName?: string): void {
+    this.warnings.set(`part:${partName}:${message}`, {code: "unsupported-content", message, ...(sheetName ? {sheetName} : {})});
   }
 
   values(): XlsxCompatibilityWarning[] {
@@ -1880,65 +1886,85 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   const pivotCaches: ParsedSpreadsheetMlPivotCache[] = [];
   const pivotCacheByTarget = new Map<string, ParsedSpreadsheetMlPivotCache>();
   const referencedPivotCacheRelationshipIds = new Set<string>();
+  // Resolve usage from PivotTable-owned relationships before parsing caches.
+  // Malformed unused cache payloads can be skipped without losing a report.
+  const pivotCacheTargets = new Set<string>();
+  for (const sheet of parsedWorkbook.sheets) {
+    const sheetTarget = relationshipById.get(sheet.relationshipId)?.resolvedTarget?.partName;
+    const sheetRelationships = sheetTarget ? graph.relationshipsBySource.get(sheetTarget)?.relationships ?? [] : [];
+    for (const pivotRelationship of sheetRelationships) {
+      if (relationshipKind(pivotRelationship.type) !== "pivotTable" || !pivotRelationship.resolvedTarget) continue;
+      for (const relationship of graph.relationshipsBySource.get(pivotRelationship.resolvedTarget.partName)?.relationships ?? []) {
+        if (relationshipKind(relationship.type) === "pivotCacheDefinition" && relationship.resolvedTarget)
+          pivotCacheTargets.add(relationship.resolvedTarget.partName);
+      }
+    }
+  }
   for (const descriptor of parsedWorkbook.pivotCaches) {
     const relationship = relationshipById.get(descriptor.relationshipId);
-    if (
-      !relationship
-      || relationshipKind(relationship.type) !== "pivotCacheDefinition"
-      || relationship.targetMode !== "internal"
-      || !relationship.resolvedTarget
-      || relationship.resolvedTarget.fragment !== null
-    ) invalidFile(`PivotCache ${descriptor.cacheId} has an invalid relationship.`);
     referencedPivotCacheRelationshipIds.add(descriptor.relationshipId);
-    const target = relationship.resolvedTarget.partName;
-    if (pivotCacheByTarget.has(target)) {
-      invalidFile("Multiple workbook PivotCaches target the same definition part.");
-    }
-    const cacheBytes = pkg.parts.get(target);
-    if (!cacheBytes) invalidFile(`PivotCache ${descriptor.cacheId} is missing its definition part.`);
-    let parsedCache = parseSpreadsheetMlPivotCacheDefinition(
-      cacheBytes,
-      descriptor.cacheId,
-      parsedWorkbook.sheets.map((sheet) => sheet.name),
-      warnings,
-    );
-    const cacheRelationships = graph.relationshipsBySource.get(target)?.relationships ?? [];
-    const recordRelationships = cacheRelationships.filter((candidate) => (
-      relationshipKind(candidate.type) === "pivotCacheRecords"
-    ));
-    if (parsedCache.recordsRelationshipId) {
-      const recordsRelationship = cacheRelationships.find((candidate) => (
-        candidate.id === parsedCache.recordsRelationshipId
+    const isReferenced = !!relationship?.resolvedTarget && pivotCacheTargets.has(relationship.resolvedTarget.partName);
+    try {
+      if (
+        !relationship
+        || relationshipKind(relationship.type) !== "pivotCacheDefinition"
+        || relationship.targetMode !== "internal"
+        || !relationship.resolvedTarget
+        || relationship.resolvedTarget.fragment !== null
+      ) invalidFile(`PivotCache ${descriptor.cacheId} has an invalid relationship.`);
+      const target = relationship.resolvedTarget.partName;
+      if (pivotCacheByTarget.has(target)) {
+        invalidFile("Multiple workbook PivotCaches target the same definition part.");
+      }
+      const cacheBytes = pkg.parts.get(target);
+      if (!cacheBytes) invalidFile(`PivotCache ${descriptor.cacheId} is missing its definition part.`);
+      let parsedCache = parseSpreadsheetMlPivotCacheDefinition(
+        cacheBytes,
+        descriptor.cacheId,
+        parsedWorkbook.sheets.map((sheet) => sheet.name),
+        warnings,
+      );
+      const cacheRelationships = graph.relationshipsBySource.get(target)?.relationships ?? [];
+      const recordRelationships = cacheRelationships.filter((candidate) => (
+        relationshipKind(candidate.type) === "pivotCacheRecords"
       ));
-      if (
-        !recordsRelationship
-        || relationshipKind(recordsRelationship.type) !== "pivotCacheRecords"
-        || recordsRelationship.targetMode !== "internal"
-        || !recordsRelationship.resolvedTarget
-        || recordsRelationship.resolvedTarget.fragment !== null
-      ) invalidFile(`PivotCache ${descriptor.cacheId} has an invalid records relationship.`);
-      if (
-        recordRelationships.length !== 1
-        || recordRelationships[0]?.id !== parsedCache.recordsRelationshipId
-      ) invalidFile(`PivotCache ${descriptor.cacheId} has an unreferenced records relationship.`);
-      const recordsBytes = pkg.parts.get(recordsRelationship.resolvedTarget.partName);
-      if (!recordsBytes) invalidFile(`PivotCache ${descriptor.cacheId} is missing its records part.`);
-      const records = parseSpreadsheetMlPivotCacheRecords(recordsBytes, parsedCache);
-      parsedCache = {...parsedCache, records};
-      if (
-        parsedCache.declaredRecordCount !== undefined
-        && parsedCache.declaredRecordCount !== records.length
-      ) invalidFile(`PivotCache ${descriptor.cacheId} has inconsistent record counts.`);
-    } else if (recordRelationships.length > 0) {
-      invalidFile(`PivotCache ${descriptor.cacheId} has an unreferenced records relationship.`);
+      if (parsedCache.recordsRelationshipId) {
+        const recordsRelationship = cacheRelationships.find((candidate) => (
+          candidate.id === parsedCache.recordsRelationshipId
+        ));
+        if (
+          !recordsRelationship
+          || relationshipKind(recordsRelationship.type) !== "pivotCacheRecords"
+          || recordsRelationship.targetMode !== "internal"
+          || !recordsRelationship.resolvedTarget
+          || recordsRelationship.resolvedTarget.fragment !== null
+        ) invalidFile(`PivotCache ${descriptor.cacheId} has an invalid records relationship.`);
+        if (
+          recordRelationships.length !== 1
+          || recordRelationships[0]?.id !== parsedCache.recordsRelationshipId
+        ) invalidFile(`PivotCache ${descriptor.cacheId} has an unreferenced records relationship.`);
+        const recordsBytes = pkg.parts.get(recordsRelationship.resolvedTarget.partName);
+        if (!recordsBytes) invalidFile(`PivotCache ${descriptor.cacheId} is missing its records part.`);
+        const records = parseSpreadsheetMlPivotCacheRecords(recordsBytes, parsedCache);
+        parsedCache = {...parsedCache, records};
+        if (
+          parsedCache.declaredRecordCount !== undefined
+          && parsedCache.declaredRecordCount !== records.length
+        ) invalidFile(`PivotCache ${descriptor.cacheId} has inconsistent record counts.`);
+      } else if (recordRelationships.length > 0) {
+        invalidFile(`PivotCache ${descriptor.cacheId} has an unreferenced records relationship.`);
+      }
+      pivotCaches.push(parsedCache);
+      pivotCacheByTarget.set(target, parsedCache);
+    } catch (error) {
+      if (isReferenced) throw error;
+      warnings.add("pivot-tables", `Skipped orphan PivotCache ${descriptor.cacheId}; no PivotTable references it.`);
     }
-    pivotCaches.push(parsedCache);
-    pivotCacheByTarget.set(target, parsedCache);
   }
   if (workbookRelationships.relationships.some((candidate) => (
     relationshipKind(candidate.type) === "pivotCacheDefinition"
     && !referencedPivotCacheRelationshipIds.has(candidate.id)
-  ))) invalidFile("The workbook has an unreferenced PivotCache definition relationship.");
+  ))) warnings.add("pivot-tables", "Skipped an orphan PivotCache definition relationship; no workbook cache references it.");
 
   const sheets: XlsxCoreWorksheetRecord[] = [];
   const usedTargets = new Set<string>();
@@ -1951,7 +1977,6 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   const usedChartTargets = new Set<string>();
   const usedLegacyDrawingTargets = new Set<string>();
   const usedPivotTableTargets = new Set<string>();
-  const usedPivotTableNames = new Set<string>();
   const usedTableIds = new Set<number>();
   const usedTableNames = new Set(
     parsedWorkbook.definedNames.map((definedName) => definedName.name.normalize("NFC").toLowerCase()),
@@ -2329,13 +2354,26 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
         if (!cache || cache.cacheId !== pivot.cacheId) {
           invalidFile(`PivotTable ${JSON.stringify(pivot.name)} references a mismatched PivotCache.`);
         }
-        const normalizedName = pivot.name.normalize("NFC").toLowerCase();
-        if (usedPivotTableNames.has(normalizedName)) {
-          invalidFile("PivotTable names must be unique across the workbook.");
-        }
-        usedPivotTableNames.add(normalizedName);
         return pivot;
       });
+    const reservedPivotNames = new Set(pivotTables.map(pivot => pivotNameKey(pivot.name)));
+    const occupiedPivotNames = new Set<string>();
+    for (const [index, pivot] of pivotTables.entries()) {
+      let name = pivot.name;
+      if (occupiedPivotNames.has(pivotNameKey(pivot.name))) {
+        const original = pivot.name;
+        const base = original.trim().replace(/[0-9]+$/, "");
+        let ordinal = BigInt(/[0-9]+$/.exec(original.trim())?.[0] ?? 0) + 1n;
+        // Excel limits PivotTable names to 255 characters; shorten the base, not the ordinal.
+        const candidate = () => `${base.slice(0, Math.max(0, 255 - String(ordinal).length))}${ordinal}`;
+        while (reservedPivotNames.has(pivotNameKey(candidate()))) ordinal++;
+        name = candidate();
+        pivotTables[index] = {...pivot, name};
+        reservedPivotNames.add(pivotNameKey(name));
+        warnings.add("pivot-tables", `Renamed PivotTable ${JSON.stringify(original)} to ${JSON.stringify(name)} on sheet ${JSON.stringify(descriptor.name)} to keep names unique.`, descriptor.name);
+      }
+      occupiedPivotNames.add(pivotNameKey(name));
+    }
     sheets.push({
       ...parsedWorksheet.worksheet,
       ...(tables.length > 0 ? { tables } : {}),
@@ -2350,6 +2388,38 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       ...(printSettings ? { printSettings } : {}),
       ...(protection ? { protection } : {}),
     });
+  }
+
+  // Attribute diagnostics to a worksheet through its owned parts, including
+  // PivotTable -> PivotCache links. Shared parts use the first owning sheet.
+  const sheetNameByPart = new Map<string, string>();
+  for (const descriptor of parsedWorkbook.sheets) {
+    const root = relationshipById.get(descriptor.relationshipId)?.resolvedTarget?.partName;
+    const pending = root ? [root] : [];
+    while (pending.length > 0) {
+      const partName = pending.pop()!;
+      if (sheetNameByPart.has(partName)) continue;
+      sheetNameByPart.set(partName, descriptor.name);
+      for (const relationship of graph.relationshipsBySource.get(partName)?.relationships ?? []) {
+        if (relationship.resolvedTarget && relationship.resolvedTarget.fragment === null) {
+          pending.push(relationship.resolvedTarget.partName);
+        }
+      }
+    }
+  }
+  for (const ignored of graph.ignoredRelationships) {
+    const partName = relationshipPartNameForSource(ignored.sourcePartName);
+    warnings.addPartWarning(partName,
+      `Ignored a relationship in ${JSON.stringify(partName)} missing ${ignored.missingAttributes.join(", ")}.`,
+      ignored.sourcePartName === null ? undefined : sheetNameByPart.get(ignored.sourcePartName));
+  }
+  for (const [partName, bytes] of pkg.parts) {
+    const count = forbiddenCharacterReplacementCount(bytes);
+    if (count === 0) continue;
+    const pivotCache = graph.contentTypeByPart.get(partName)?.includes("pivotCache");
+    warnings.addPartWarning(partName,
+      `Replaced ${count} forbidden XML character(s) in ${JSON.stringify(partName)} with U+FFFD${pivotCache ? "; matching pivot items may be affected" : ""}.`,
+      sheetNameByPart.get(partName));
   }
 
   const withPrintDefinedNames = applySpreadsheetMlPrintDefinedNames(

@@ -1,7 +1,7 @@
 import {expect, it} from "vitest";
 import {createWorkbookSession} from "../workbook-session";
 import {createWorkbookPivotInsertion} from "../workbook-pivot-insertion";
-import {getWorkbookActivePivotReport} from "../workbook-pivot-editor";
+import {getWorkbookActivePivotReport, getWorkbookPivotEditorReadModel} from "../workbook-pivot-editor";
 async function fixture() {
   const session = createWorkbookSession({rows: 30, cols: 15}, () => {});
   await session.pasteText("Month\tSales\nJan\t10\nFeb\t20");
@@ -19,7 +19,7 @@ it("creates and selects an automatic report with exact workbook and selection un
   await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
   expect(session.snapshot().activeSheetId).toBe("sheet-1"); expect(session.snapshot().selection).toEqual(before.selection);
   await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
-  expect(session.snapshot().activeSheetId).toBe("sheet-2"); insertion.dispose(); session.dispose();
+  expect(session.snapshot().activeSheetId).toBe("sheet-2"); session.dispose();
 });
 it("keeps an initially empty report selectable at its authored anchor", async () => {
   const session = await fixture(), insertion = createWorkbookPivotInsertion(session);
@@ -27,7 +27,7 @@ it("keeps an initially empty report selectable at its authored anchor", async ()
   expect(session.snapshot().selection.activeCell).toEqual({row: 7, col: 5});
   expect(getWorkbookActivePivotReport(session.snapshot())?.id).toBe("pivot-1");
   expect(session.snapshot().workbook.pivotEditor("pivot-1")!.report.definition.measures).toEqual([]);
-  insertion.dispose(); session.dispose();
+  session.dispose();
 });
 it("captures the original source and rejects stale, disposed and invalid destination submissions", async () => {
   const session = await fixture(), insertion = createWorkbookPivotInsertion(session), before = session.snapshot().workbook;
@@ -52,7 +52,7 @@ it("uses the active table source and does not steal navigation while creation is
   session.select("sheet-1", {activeCell: {row: 12, col: 0}, ranges: [{start: {row: 12, col: 0}, end: {row: 12, col: 0}}]});
   expect((await pending).status).toBe("committed");
   expect(session.snapshot().activeSheetId).toBe("sheet-1"); expect(session.snapshot().selection.activeCell.row).toBe(12);
-  insertion.dispose(); session.dispose();
+  session.dispose();
 });
 it("uses a typed or picked source (on any sheet) instead of the captured one, and keeps the captured source when the label is unchanged", async () => {
   const session = await fixture();
@@ -92,13 +92,13 @@ it("drafts a report from a blank cell: no captured source, but a provided source
   const session = await fixture();
   session.select("sheet-1", {activeCell: {row: 10, col: 10}, ranges: [{start: {row: 10, col: 10}, end: {row: 10, col: 10}}]});
   const insertion = createWorkbookPivotInsertion(session), model = insertion.read();
-  expect(model).toMatchObject({enabled: false, code: "emptySource", draft: {sourceSheetId: "sheet-1", name: "PivotTable 1", newSheetName: "Pivot 1"}});
+  expect(model).toMatchObject({enabled: false, code: "emptySource", draft: {sourceSheetId: "sheet-1", name: "PivotTable1", newSheetName: "Pivot 1"}});
   const history = session.snapshot().history;
   for (const source of [undefined, "", "K11"])
-    expect(await insertion.submit({name: "PivotTable 1", initialFieldPlacement: "automatic", ...(source === undefined ? {} : {source}),
+    expect(await insertion.submit({name: "PivotTable1", initialFieldPlacement: "automatic", ...(source === undefined ? {} : {source}),
       destination: {kind: "newSheet", name: "Pivot 1"}})).toMatchObject({status: "rejected", code: "invalidPivotSource"});
   expect(session.snapshot().history).toEqual(history);
-  expect((await insertion.submit({name: "PivotTable 1", initialFieldPlacement: "automatic", source: "A1:B3",
+  expect((await insertion.submit({name: "PivotTable1", initialFieldPlacement: "automatic", source: "A1:B3",
     destination: {kind: "existingSheet", sheetId: "sheet-1", anchor: "F8"}})).status).toBe("committed");
   expect(session.snapshot().workbook.pivotEditor("pivot-1")!.source).toMatchObject({kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}});
   insertion.dispose();
@@ -106,4 +106,21 @@ it("drafts a report from a blank cell: no captured source, but a provided source
   session.beginEdit();
   expect(createWorkbookPivotInsertion(session).read()).toEqual({enabled: false, code: "invalidSelection", draft: null});
   session.dispose();
+});
+
+it("uses PivotTable1-style defaults while reserving names across the whole workbook", async () => {
+  const session = await fixture();
+  const insertion = createWorkbookPivotInsertion(session);
+  try {
+    const first = insertion.read();
+    expect(first).toMatchObject({enabled: true, name: "PivotTable1"});
+    expect((await session.execute({kind: "sheet.create", name: "Report"})).status).toBe("committed");
+    expect((await session.execute({kind: "pivot.create", name: "PivotTable1", sheetId: "sheet-2", anchor: {row: 0, col: 0},
+      source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}, fieldIds: ["month", "sales"]},
+      definition: {rowFieldIds: [], columnFieldIds: [], filters: [], measures: [{id: "sum", sourceFieldId: "sales", caption: "Sales", summarizeBy: "sum"}]}})).status).toBe("committed");
+    expect(createWorkbookPivotInsertion(session).read()).toMatchObject({enabled: true, name: "PivotTable2"});
+    expect(getWorkbookPivotEditorReadModel(session.snapshot(), "pivot-1")?.duplicateName).toBe("PivotTable2");
+    const report = getWorkbookActivePivotReport(session.snapshot());
+    expect(report).toBeNull();
+  } finally {session.dispose();}
 });

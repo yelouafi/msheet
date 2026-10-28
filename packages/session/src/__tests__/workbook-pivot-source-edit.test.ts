@@ -17,7 +17,7 @@ it("changes shared sources by header identity and refreshes all consumers atomic
   const {session, read, command} = await fixture();
   expect((await session.execute({kind: "pivot.duplicate", pivotId: "pivot-1", name: "Copy", sheetId: "sheet-1", anchor: {row: 8, col: 10}})).status).toBe("committed");
   const before = session.snapshot().workbook.document(), stale = command("E1:G3");
-  expect(read().sourceSettings.reports.map(report => report.name)).toEqual(["Regions", "Copy"]);
+  expect(read().sourceSettings.reports.map(report => report.label)).toEqual(["Sheet1!Regions", "Sheet1!Copy"]);
   expect((await session.execute(command("E1:G3"))).status).toBe("committed");
   expect(read().source).toMatchObject({kind: "range", fieldIds: ["sales", "region", "pivot-source-1:field:1"]});
   for (const col of [5, 11]) expect(session.snapshot().workbook.cell("sheet-1", {row: 9, col})?.value).toEqual({kind: "number", value: 50});
@@ -48,4 +48,13 @@ it("toggles automatic source refresh and restores its policy through undo", asyn
   expect((await session.execute(read().sourceSettings.refreshCommand!)).status).toBe("committed");
   expect(read().sourceSettings.automatic).toBe(false);
   await session.undo(); expect(read().sourceSettings.automatic).toBe(true); session.dispose();
+});
+
+it("qualifies equal pivot names from different sheets in shared-source lists", async () => {
+  const {session, read} = await fixture();
+  try {
+    expect((await session.execute({kind: "sheet.create", name: "Other"})).status).toBe("committed");
+    expect((await session.execute({kind: "pivot.duplicate", pivotId: "pivot-1", name: "Regions", sheetId: "sheet-2", anchor: {row: 0, col: 0}})).status).toBe("committed");
+    expect(read().sourceSettings.reports.map(report => report.label)).toEqual(["Sheet1!Regions", "Other!Regions"]);
+  } finally {session.dispose();}
 });
