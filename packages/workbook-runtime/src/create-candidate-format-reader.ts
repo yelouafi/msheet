@@ -22,28 +22,9 @@ import { ownData, type Immutable } from "./internal/owned-data";
 import { CalculationLimitError, DEFAULT_CALCULATION_LIMITS, type CalculationBudget, type CalculationLimits, type CumulativeCalculationLimit } from "./model/calculation-limits";
 import type { WorkbookState } from "./model/workbook";
 
-/** Internal root read composition over one owned candidate. This reader is not
- * installed on a mutable kernel. Root finalization lends features only a scoped
- * read callback and recreates this reader for every settled candidate. */
-export function createCandidateFormatReader(input: Immutable<WorkbookState>, registry: FormulaFunctionRegistryReadView,
-  now: Date, outerBudget: CalculationBudget, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS,
-  /** Set when every read is its own computation with its own limits (the colour filter): a statistic built by one read
-   * then charges the same again when a later read reuses it, so whether a read fits never depends on which read came
-   * first. Reads of one region share one computation, and one statistic build, instead. */
-  separateComputations = false) {
-  // Totals of what was charged, so that a conditional-format statistic can be charged again where it is reused.
-  const totals = new Map<CumulativeCalculationLimit, number>();
-  const budget: CalculationBudget = {remaining: limit => outerBudget.remaining(limit), charge(limit, amount) {
-    outerBudget.charge(limit, amount);
-    totals.set(limit, (totals.get(limit) ?? 0) + amount);
-  }};
-  const recordCharges = () => {
-    const before = new Map(totals);
-    return () => {
-      const spent = [...totals].map(([limit, total]): [CumulativeCalculationLimit, number] => [limit, total - (before.get(limit) ?? 0)]).filter(([, amount]) => amount > 0);
-      return () => { for (const [limit, amount] of spent) budget.charge(limit, amount); };
-    };
-  };
+/** Budget-free preparation for one immutable workbook. Readers retain only a
+ * delegating budget when this data is cached by a snapshot. */
+function prepareCandidateFormatData(input: Immutable<WorkbookState>, registry: FormulaFunctionRegistryReadView, budget: CalculationBudget) {
   const state = ownData(input), sheets: Record<string, DeepReadonly<Worksheet>> = Object.create(null);
   const formulaEntries: Immutable<RuleFormulaBindingEntry>[] = [];
   const pivotReaders = new Map<string, Map<string, ReturnType<typeof createPivotRuleFormulaReader>>>();
@@ -80,6 +61,82 @@ export function createCandidateFormatReader(input: Immutable<WorkbookState>, reg
       conditionalFormats: prepareConditionalFormatRules(detachData<ConditionalFormatRule[]>(rules), {functionRegistry: registry})};
   }
   const formulaBindings = createRuleFormulaBindingReader(formulaEntries, budget, registry);
+  const tables = Object.values(state.document.tables);
+  for (const table of tables) budget.charge("maxMaterializedCells", 1 + table.columns.length);
+  const capturedTables = detachData<Record<string, SpreadsheetTable>>(state.document.tables);
+  return {state, sheets, formulaEntries, pivotReaders, formulaBindings, tables, capturedTables};
+}
+type PreparedFormatData = ReturnType<typeof prepareCandidateFormatData>;
+type CandidateFormatReader = ReturnType<typeof createCandidateFormatReader>;
+
+/** Internal root read composition over one owned candidate. This reader is not
+ * installed on a mutable kernel. Root finalization lends features only a scoped
+ * read callback and recreates this reader for every settled candidate. */
+export function createCandidateFormatReader(input: Immutable<WorkbookState>, registry: FormulaFunctionRegistryReadView,
+  now: Date, outerBudget: CalculationBudget, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS,
+  /** Set when every read is its own computation with its own limits (the colour filter): a statistic built by one read
+   * then charges the same again when a later read reuses it, so whether a read fits never depends on which read came
+   * first. Reads of one region share one computation, and one statistic build, instead. */
+  separateComputations = false) {
+  return createFormatReader(budget => prepareCandidateFormatData(input, registry, budget), registry, now, outerBudget, limits, separateComputations);
+}
+
+/** Snapshot-local lazy preparation. Formula readers capture the delegate, never
+ * a previous computation's budget. Failed construction leaves nothing cached. */
+export function createSnapshotFormatReader(input: Immutable<WorkbookState>, registry: FormulaFunctionRegistryReadView,
+  now: Date, limits: CalculationLimits) {
+  let target: CalculationBudget | undefined;
+  let constructionCharges: Map<CumulativeCalculationLimit, number> | undefined;
+  const delegate: CalculationBudget = {
+    remaining: limit => {
+      if (!target) throw new Error("Format reader has no active computation.");
+      return target.remaining(limit);
+    },
+    charge(limit, amount) {
+      if (!target) throw new Error("Format reader has no active computation.");
+      target.charge(limit, amount);
+      if (constructionCharges) constructionCharges.set(limit, (constructionCharges.get(limit) ?? 0) + amount);
+    },
+  };
+  let built: {data: PreparedFormatData; charges: Map<CumulativeCalculationLimit, number>} | undefined;
+  return <T>(outerBudget: CalculationBudget, read: (reader: CandidateFormatReader) => T): T => {
+    const previous = target;
+    try {
+      const reader = createFormatReader(budget => {
+        target = budget;
+        if (built) {
+          for (const [limit, amount] of built.charges) budget.charge(limit, amount);
+          return built.data;
+        }
+        const charges = new Map<CumulativeCalculationLimit, number>();
+        constructionCharges = charges;
+        try {
+          const data = prepareCandidateFormatData(input, registry, delegate);
+          built = {data, charges};
+          return data;
+        } finally {constructionCharges = undefined;}
+      }, registry, now, outerBudget, limits);
+      return read(reader);
+    } finally {target = previous;}
+  };
+}
+
+function createFormatReader(prepare: (budget: CalculationBudget) => PreparedFormatData, registry: FormulaFunctionRegistryReadView,
+  now: Date, outerBudget: CalculationBudget, limits: CalculationLimits, separateComputations = false) {
+  // Totals of what was charged, so that a conditional-format statistic can be charged again where it is reused.
+  const totals = new Map<CumulativeCalculationLimit, number>();
+  const budget: CalculationBudget = {remaining: limit => outerBudget.remaining(limit), charge(limit, amount) {
+    outerBudget.charge(limit, amount);
+    totals.set(limit, (totals.get(limit) ?? 0) + amount);
+  }};
+  const recordCharges = () => {
+    const before = new Map(totals);
+    return () => {
+      const spent = [...totals].map(([limit, total]): [CumulativeCalculationLimit, number] => [limit, total - (before.get(limit) ?? 0)]).filter(([, amount]) => amount > 0);
+      return () => { for (const [limit, amount] of spent) budget.charge(limit, amount); };
+    };
+  };
+  const {state, sheets, formulaEntries, pivotReaders, formulaBindings, tables, capturedTables} = prepare(budget);
   const resolveFormula: NonNullable<ConditionalFormatEvaluationOptions["resolveFormula"]> = owner => {
     const pivot = pivotReaders.get(owner.sheetId)?.get(owner.ruleId);
     return pivot ? owner.evaluation === "ruleThreshold" ? pivot.resolveThreshold(owner.formula) : pivot.resolve(owner.formula, owner.cell)
@@ -99,9 +156,6 @@ export function createCandidateFormatReader(input: Immutable<WorkbookState>, reg
   const settings = state.document.settings;
   const maxArrayCells = limits.maxArrayCells;
   let allocationFailure: CalculationLimitError | undefined;
-  const tables = Object.values(state.document.tables);
-  for (const table of tables) budget.charge("maxMaterializedCells", 1 + table.columns.length);
-  const capturedTables = detachData<Record<string, SpreadsheetTable>>(state.document.tables);
   const resolveTableReference = (reference: DeepReadonly<StructuredReferenceNode>, owner: {readonly sheetId: string; readonly cell: CellCoord}) => {
     budget.charge("maxDependencyEdges", 1 + tables.length);
     const resolved = resolveStructuredReferenceBounds(detachData<StructuredReferenceNode>(reference),

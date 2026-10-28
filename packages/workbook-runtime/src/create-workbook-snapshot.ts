@@ -51,7 +51,7 @@ import type { CellCoord, CellRange, NamedRange, Worksheet } from "@msheet/core/t
 import type { AuthoredTable as SpreadsheetTable } from "./model/workbook";
 import { readFormulaReferences, type WorkbookFormulaReferences } from "./read-formula-references";
 import { readCandidateCell, readCandidateDomainCell } from "./features/candidate-cell";
-import { createCandidateFormatReader } from "./create-candidate-format-reader";
+import { createSnapshotFormatReader } from "./create-candidate-format-reader";
 import { exportWorkbookDocument, planExportWorkbookDocument } from "./export-workbook-document";
 import {markCommittedWorkbookDocument} from "./internal/committed-document";
 import type { WorkbookDocument } from "./workbook-document";
@@ -229,6 +229,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
   // Share repeated toolbar queries without retaining unbounded navigation history.
   const mergeInspections = new Map<string, Immutable<WorkbookMergeOptions>>();
   const currentRegions = new Map<string, Readonly<CellRange> | null>();
+  const withFormatReader = createSnapshotFormatReader(state, registry, new Date(state.evaluation.time), limits);
   const cellViews = new Map<string, ReturnType<typeof createWeakValueCache<string, WorkbookCellSnapshot>>>();
   function requireSheet(sheetId: string) {
     if (!Object.hasOwn(state.document.sheets, sheetId)) throw new RangeError("Snapshot worksheet does not exist.");
@@ -538,16 +539,17 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     },
     format(sheetId: string, coord: Readonly<CellCoord>) {
       validateCoordinate(sheetId, coord);
-      return createCandidateFormatReader(state, registry, new Date(state.evaluation.time), createCalculationBudget(limits), limits).read(sheetId, coord);
+      return withFormatReader(createCalculationBudget(limits), reader => reader.read(sheetId, coord));
     },
     formats(sheetId: string, range: Immutable<CellRange>) {
       const {top, bottom, left, right, budget} = prepareRegionRead(sheetId, range);
-      const reader = createCandidateFormatReader(state, registry, new Date(state.evaluation.time), budget, limits);
-      const entries: WorkbookCellFormatEntry[] = [];
-      for (let row = top; row <= bottom; row++) for (let col = left; col <= right; col++) {
-        entries.push({row, col, ...reader.read(sheetId, {row, col})});
-      }
-      return ownData(entries);
+      return withFormatReader(budget, reader => {
+        const entries: WorkbookCellFormatEntry[] = [];
+        for (let row = top; row <= bottom; row++) for (let col = left; col <= right; col++) {
+          entries.push({row, col, ...reader.read(sheetId, {row, col})});
+        }
+        return ownData(entries);
+      });
     },
     sheet(sheetId: string): WorkbookSheetDetails {
       const sheet = requireSheet(sheetId);
