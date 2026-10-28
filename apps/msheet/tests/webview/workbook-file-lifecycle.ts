@@ -120,6 +120,7 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   })()`);
   await wait(`typeof window.__releaseLifecycleOpen === 'function'`);
   await wait(`!!document.querySelector('[data-testid="workbook-workspace"]')?.closest('[inert]')`);
+  await wait(`!!document.querySelector('button[aria-keyshortcuts="Escape"]')`);
   await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))`);
   await wait(`!document.querySelector('[data-testid="workbook-workspace"]')?.closest('[inert]')`);
   await newWorkbook(); await paste("New workbook edit"); await inputAt("A1", "New workbook edit");
