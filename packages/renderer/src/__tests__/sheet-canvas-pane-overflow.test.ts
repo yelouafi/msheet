@@ -5,7 +5,7 @@ import {
   createCanvasCellSourceProvider,
   type CanvasCellSourceReadModel,
 } from "../sheet-canvas-cell-model";
-import { getCanvasOverflowTextClipRectForReader } from "../sheet-canvas-overflow-clip";
+import { getCanvasOverflowTextClipRect, getCanvasOverflowTextClipRectForReader } from "../sheet-canvas-overflow-clip";
 import { createWorkbookSession } from "@msheet/session";
 import { createWorkbookGridFrame } from "../workbook-grid-frame";
 import { presentationColor } from "../presentation-color";
@@ -60,6 +60,41 @@ function buildCells(
 }
 
 describe("pane-bounded overflow clipping", () => {
+  it.each([
+    { textAlign: "left" as const, blocker: -1, clip: { left: 100, width: 200 } },
+    { textAlign: "right" as const, blocker: -1, clip: { left: 0, width: 200 } },
+    { textAlign: "center" as const, blocker: -1, clip: { left: 0, width: 300 } },
+    { textAlign: "left" as const, blocker: 4, clip: { left: 100, width: 100 } },
+    { textAlign: "right" as const, blocker: 2, clip: { left: 100, width: 100 } },
+  ])("examines the nearest positive-width $textAlign neighbours while respecting zero-width blocker $blocker", ({ textAlign, blocker, clip }) => {
+    expect(getCanvasOverflowTextClipRect({
+      bounds: { topLeft: { row: 0, col: 3 }, bottomRight: { row: 0, col: 3 } },
+      layout: { columnBoundaries: [0, 100, 100, 100, 200, 200, 200, 300], rowBoundaries: [0, 24], width: 300, height: 24 },
+      rect: { left: 100, width: 100 },
+      window: { rowStart: 0, rowEnd: 0, colStart: 3, colEnd: 3 },
+      textAlign, wrapStyle: "overflow",
+      resolveCell: (_row, col) => ({
+        backgroundColor: null, isMerged: false,
+        displayText: col === blocker ? "Hidden content still blocks" : "",
+        isBlank: col !== blocker,
+      }),
+    })).toEqual(clip);
+  });
+
+  it("stops at the sheet edges when every neighbour has zero width", () => {
+    expect(getCanvasOverflowTextClipRect({
+      bounds: { topLeft: { row: 0, col: 2 }, bottomRight: { row: 0, col: 2 } },
+      layout: { columnBoundaries: [0, 0, 0, 100, 100, 100], rowBoundaries: [0, 24], width: 100, height: 24 },
+      rect: { left: 0, width: 100 },
+      window: { rowStart: 0, rowEnd: 0, colStart: 2, colEnd: 2 },
+      textAlign: "center", wrapStyle: "overflow",
+      resolveCell: (_row, col) => {
+        if (col < 0 || col > 4) throw new Error("Read beyond the sheet edge");
+        return { backgroundColor: null, isMerged: false, displayText: "", isBlank: true };
+      },
+    })).toEqual({ left: 0, width: 100 });
+  });
+
   it("bounds formatted-blank neighbor reads by the window on a 16384-column sheet", () => {
     const { cells, reads } = buildCells(0, "left", {
       rowStart: 0, rowEnd: 0, colStart: 0, colEnd: 7,

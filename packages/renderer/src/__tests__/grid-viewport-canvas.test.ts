@@ -62,9 +62,9 @@ function createLayout() {
 
 describe("grid viewport canvas renderer", () => {
   it.each([
-    { textAlign: "right" as const, anchorX: 596 },
-    { textAlign: "center" as const, anchorX: 550 },
-  ])("keeps $textAlign overflow paint alignment at the pane window start", async ({ textAlign, anchorX }) => {
+    { textAlign: "right" as const, anchorX: 596, clipWidth: 100 },
+    { textAlign: "center" as const, anchorX: 550, clipWidth: 400 },
+  ])("keeps $textAlign overflow paint alignment at the pane window start", async ({ textAlign, anchorX, clipWidth }) => {
     const session = createWorkbookSession({ rows: 1, cols: 20 }, error => { throw error; });
     try {
       expect((await session.execute({ kind: "workbook.batch", commands: [
@@ -82,6 +82,76 @@ describe("grid viewport canvas renderer", () => {
       const text = ctx.operations.filter(operation => operation.type === "fillText");
       expect(text).toHaveLength(1);
       expect(text[0]).toMatchObject({ text: "Long overflowing heading", x: anchorX });
+      expect(ctx.operations.filter(operation => operation.type === "rect")).toEqual([
+        { type: "rect", x: 500, y: 0, width: clipWidth, height: 24 },
+      ]);
+      expect(ctx.operations.slice(1, 4).map(operation => operation.type)).toEqual(["beginPath", "rect", "clip"]);
+    } finally { session.dispose(); }
+  });
+
+  it.each([
+    { hidden: [4], scrollLeft: 640, clipLeft: 300, cellCount: 19 },
+    { hidden: [3, 4], scrollLeft: 540, clipLeft: 200, cellCount: 18 },
+  ])("keeps right overflow alignment past hidden neighbours $hidden at the frame window start", async ({ hidden, scrollLeft, clipLeft, cellCount }) => {
+    const session = createWorkbookSession({ rows: 1, cols: 20 }, error => { throw error; });
+    try {
+      const heading = "A long right-aligned heading that overflows the five hundred pixel cell and reaches into its neighbours";
+      expect((await session.execute({ kind: "workbook.batch", commands: [
+        { kind: "sheet.setAxisVisibility", sheetId: "sheet-1", axis: "column", writes: hidden.map(index => ({ index, hidden: true })) },
+        { kind: "sheet.setDimensions", sheetId: "sheet-1", axis: "column", writes: [{ index: 5, size: 500 }] },
+        { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 5, input: heading }] },
+        { kind: "cells.format", sheetId: "sheet-1", writes: [{ row: 0, col: 5, format: { align: "right" } }] },
+      ] })).status).toBe("committed");
+      const snapshot = session.snapshot();
+      const { frame } = createWorkbookGridFrame(snapshot,
+        { width: 260, height: 48, scrollLeft, scrollTop: 0 }, { chrome });
+      expect(frame.cellPanes).toHaveLength(1);
+      expect(frame.cellPanes[0].pane.window.colStart).toBe(5);
+      const cells = frame.cellPanes[0].cells.filter(cell => cell.displayValue === heading);
+      expect(cells).toHaveLength(1);
+      expect(cells[0].textClipRect).toEqual({ left: clipLeft, width: 600 });
+      const unbounded = buildWorkbookCanvasCells(snapshot, frame.layout,
+        { rowStart: 0, rowEnd: 0, colStart: 0, colEnd: 19 });
+      expect(unbounded).toHaveLength(cellCount);
+      const unboundedHeading = unbounded.filter(cell => cell.displayValue === heading);
+      expect(unboundedHeading).toHaveLength(1);
+      for (const cell of [cells[0], unboundedHeading[0]]) {
+        const ctx = new FakeCanvasContext();
+        const caches = createSheetCanvasPaintCaches();
+        drawCellText(ctx, caches.textLayout, caches.fontMetrics, caches.textWidths, cell, scrollLeft, 0);
+        expect(ctx.textAlign).toBe("right");
+        const text = ctx.operations.filter(operation => operation.type === "fillText");
+        expect(text).toHaveLength(1);
+        expect(text[0]).toMatchObject({ text: heading, x: 256 });
+      }
+    } finally { session.dispose(); }
+  });
+
+  it("keeps the merged anchor's left overflow clip and right paint anchor outside the window", async () => {
+    const session = createWorkbookSession({ rows: 1, cols: 20 }, error => { throw error; });
+    try {
+      const heading = "A long right-aligned heading that overflows the merged cell from D1 through G1";
+      expect((await session.execute({ kind: "workbook.batch", commands: [
+        { kind: "cells.merge", sheetId: "sheet-1", range: { start: { row: 0, col: 3 }, end: { row: 0, col: 6 } }, mode: "all", coveredContent: "reject" },
+        { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 3, input: heading }] },
+        { kind: "cells.format", sheetId: "sheet-1", writes: [{ row: 0, col: 3, format: { align: "right" } }] },
+      ] })).status).toBe("committed");
+      const snapshot = session.snapshot();
+      const { layout } = createWorkbookGridWindowInput(snapshot);
+      const cells = buildWorkbookCanvasCells(snapshot, layout, { rowStart: 0, rowEnd: 0, colStart: 5, colEnd: 8 });
+      expect(cells).toHaveLength(3);
+      expect(cells[0]).toMatchObject({
+        displayValue: heading, textAlign: "right",
+        rect: { left: 300, top: 0, width: 400, height: 24 },
+        textClipRect: { left: 200, width: 500 },
+      });
+      const ctx = new FakeCanvasContext();
+      const caches = createSheetCanvasPaintCaches();
+      drawCellText(ctx, caches.textLayout, caches.fontMetrics, caches.textWidths, cells[0], 0, 0);
+      expect(ctx.textAlign).toBe("right");
+      const text = ctx.operations.filter(operation => operation.type === "fillText");
+      expect(text).toHaveLength(1);
+      expect(text[0]).toMatchObject({ text: heading, x: 696 });
     } finally { session.dispose(); }
   });
 
