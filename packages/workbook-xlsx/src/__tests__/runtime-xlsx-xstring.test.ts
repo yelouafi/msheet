@@ -137,3 +137,131 @@ it("publishes standalone non-Xstring export warnings through the adapter and pre
     expect(reimported.diagnostics).toEqual([]);
   } finally {loaded.runtime.dispose();}
 });
+
+it("renames decoded table columns colliding at runtime and keeps cells through export and reload", async () => {
+  const base = workbook();
+  const source: XlsxCoreWorkbookRecord = {...base, sheets: [{...base.sheets[0]!,
+    cells: [{row: 0, col: 0, value: {kind: "string", value: "Header"}}, {row: 0, col: 1, value: {kind: "string", value: "\rHeader"}},
+      {row: 1, col: 0, value: {kind: "number", value: 10}}, {row: 1, col: 1, value: {kind: "number", value: 20}}],
+    tables: [{id: 1, name: "DataTable", hasHeaders: true, showTotals: false, showFilterButtons: false,
+      range: {start: {row: 0, col: 0}, end: {row: 1, col: 1}}, columns: [{id: 1, name: "Header"}, {id: 2, name: "\rHeader"}],
+      style: {firstColumn: false, lastColumn: false, bandedRows: false, bandedColumns: false}}],
+  }]};
+  const adapter = new RuntimeWorkbookXlsxAdapter({});
+  const imported = await parseRuntimeXlsxWorkbook(await writeXlsx(source), {}, {time: 1000, randomSeed: 42});
+  expect(Object.keys(imported.document.tables)).toEqual(["xlsx-table-1-1"]);
+  expect(imported.document.tables["xlsx-table-1-1"].columns.map(column => column.name)).toEqual(["Header", "Header_1"]);
+  expect(imported.warnings).toEqual([{code: "tables-and-filters", sheetName: "Data", message: 'Table "DataTable" column "\\rHeader" was renamed to "Header_1" to keep names unique at runtime and on export.'}]);
+  const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
+  expect(loaded.status).toBe("loaded");
+  if (loaded.status !== "loaded") throw new Error(loaded.message);
+  try {
+    expect(loaded.runtime.snapshot().cell("sheet-1", {row: 1, col: 0})?.value).toEqual({kind: "number", value: 10});
+    expect(loaded.runtime.snapshot().cell("sheet-1", {row: 1, col: 1})?.value).toEqual({kind: "number", value: 20});
+    const exported = await adapter.export(loaded.runtime.snapshot().document());
+    const reimported = await adapter.import(exported.bytes);
+    expect(Object.values(reimported.document.tables)).toHaveLength(1);
+    expect(Object.values(reimported.document.tables)[0].columns.map(column => column.name)).toEqual(["Header", "Header_1"]);
+    expect(reimported.document.results.cells["sheet-1"]).toHaveLength(4);
+    expect(reimported.document.results.cells["sheet-1"][3].data.value).toEqual({kind: "number", value: 20});
+  } finally {loaded.runtime.dispose();}
+});
+
+it("reserves NFC sheet names during repair and retains formula references through export and reimport", async () => {
+  const base = workbook();
+  const source: XlsxCoreWorkbookRecord = {...base, sheets: [
+    {...base.sheets[0]!, name: "e\u0301\u0001", cells: [{row: 0, col: 0, value: {kind: "number", value: 7}}]},
+    {...base.sheets[0]!, name: "é_", cells: [{row: 0, col: 0, formula: {kind: "ordinary", expression: "'e\u0301\u0001'!A1"}, value: {kind: "number", value: 7}}]},
+  ]};
+  const imported = await parseRuntimeXlsxWorkbook(await writeXlsx(source), {}, {time: 1000, randomSeed: 42});
+  expect(imported.document.sheetOrder).toEqual(["sheet-1", "sheet-2"]);
+  expect(imported.document.sheets["sheet-1"].name).toBe("e\u0301__1");
+  expect(imported.document.sheets["sheet-2"].name).toBe("é_");
+  expect(imported.warnings).toEqual([{code: "unsupported-content", sheetName: "e\u0301__1", message: 'Worksheet "é\\u0001" was renamed to "é__1" because its decoded name is not accepted by the runtime.'}]);
+  const adapter = new RuntimeWorkbookXlsxAdapter({});
+  const exported = await adapter.export(imported.document);
+  const reimported = await adapter.import(exported.bytes);
+  expect(reimported.document.sheetOrder).toHaveLength(2);
+  expect(reimported.document.sheets["sheet-2"].cells).toHaveLength(1);
+  expect(reimported.document.sheets["sheet-2"].cells[0].data.content).toEqual({kind: "formula", formula: "='é__1'!A1"});
+  expect(reimported.document.results.cells["sheet-2"]).toHaveLength(1);
+  expect(reimported.document.results.cells["sheet-2"][0].data.value).toEqual({kind: "number", value: 7});
+  const loaded = loadWorkbookRuntime(reimported.document, {}, error => {throw error;});
+  expect(loaded.status).toBe("loaded");
+  if (loaded.status === "loaded") loaded.runtime.dispose();
+});
+
+it.each(["sheet", "defined name", "table"])("handles %s names that collide only under runtime case folding", async kind => {
+  const base = workbook();
+  const source: XlsxCoreWorkbookRecord = {...base,
+    definedNames: kind === "defined name" ? [{name: "Nß", expression: "1"}, {name: "NSS", expression: "2"}] : [],
+    sheets: kind === "sheet" ? [{...base.sheets[0]!, name: "ß"}, {...base.sheets[0]!, name: "SS"}]
+      : [{...base.sheets[0]!, tables: kind === "table" ? ["Tß", "TSS"].map((name, index) => ({id: index + 1, name,
+        range: {start: {row: index * 3, col: 0}, end: {row: index * 3 + 1, col: 0}}, hasHeaders: true, showTotals: false, showFilterButtons: false,
+        columns: [{id: 1, name: "Header"}], style: {firstColumn: false, lastColumn: false, bandedRows: false, bandedColumns: false}})) : []}],
+  };
+  const imported = await parseRuntimeXlsxWorkbook(await writeXlsx(source));
+  if (kind === "sheet") {
+    expect(imported.document.sheetOrder).toEqual(["sheet-1", "sheet-2"]);
+    expect(imported.document.sheets["sheet-2"].name).toBe("SS_1");
+    expect(imported.warnings).toEqual([{code: "unsupported-content", sheetName: "SS_1", message: 'Worksheet "SS" was renamed to "SS_1" because its decoded name is not accepted by the runtime.'}]);
+  } else if (kind === "defined name") {
+    expect(Object.values(imported.document.namedRanges).map(name => name.name)).toEqual(["Nß"]);
+    expect(imported.warnings).toEqual([{code: "named-ranges", message: 'Defined name "NSS" conflicts with another name at runtime or on export and was not imported.'}]);
+  } else {
+    expect(Object.values(imported.document.tables).map(table => table.name)).toEqual(["Tß"]);
+    expect(imported.warnings).toEqual([{code: "tables-and-filters", sheetName: "Data", message: 'Table "TSS" conflicts with another name at runtime or on export and was not imported.'}]);
+  }
+  const adapter = new RuntimeWorkbookXlsxAdapter({});
+  const reimported = await adapter.import((await adapter.export(imported.document)).bytes);
+  expect(reimported.document.sheetOrder).toHaveLength(kind === "sheet" ? 2 : 1);
+  expect(Object.values(reimported.document.namedRanges)).toHaveLength(kind === "defined name" ? 1 : 0);
+  expect(Object.values(reimported.document.tables)).toHaveLength(kind === "table" ? 1 : 0);
+});
+
+it("preserves decoded defined-name comment boundary characters through adapter export", async () => {
+  const source = {...workbook(), definedNames: [{name: "Named", expression: "1", comment: "\r\u0001Comment\u0001\r"}]};
+  const adapter = new RuntimeWorkbookXlsxAdapter({});
+  const imported = await adapter.import(await writeXlsx(source));
+  expect(Object.values(imported.document.namedRanges)).toHaveLength(1);
+  expect(Object.values(imported.document.namedRanges)[0].comment).toBe("\r\u0001Comment\u0001\r");
+  const second = await adapter.import((await adapter.export(imported.document)).bytes);
+  expect(Object.values(second.document.namedRanges)).toHaveLength(1);
+  expect(Object.values(second.document.namedRanges)[0].comment).toBe("\r\u0001Comment\u0001\r");
+});
+
+it("checks table names against imported defined names using both boundary comparisons", async () => {
+  const base = workbook();
+  const source: XlsxCoreWorkbookRecord = {...base, definedNames: [{name: "Nß", expression: "1"}], sheets: [{...base.sheets[0]!,
+    cells: [{row: 0, col: 0, value: {kind: "string", value: "Header"}}, {row: 1, col: 0, value: {kind: "number", value: 10}}],
+    tables: [{id: 1, name: "NSS", hasHeaders: true, showTotals: false, showFilterButtons: false,
+      range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, columns: [{id: 1, name: "Header"}],
+      style: {firstColumn: false, lastColumn: false, bandedRows: false, bandedColumns: false}}],
+  }]};
+  const imported = await parseRuntimeXlsxWorkbook(await writeXlsx(source));
+  expect(imported.document.tables).toEqual({});
+  expect(Object.values(imported.document.namedRanges).map(name => name.name)).toEqual(["Nß"]);
+  expect(imported.document.results.cells["sheet-1"]).toHaveLength(2);
+  expect(imported.document.results.cells["sheet-1"][1].data.value).toEqual({kind: "number", value: 10});
+  expect(imported.warnings).toEqual([{code: "tables-and-filters", sheetName: "Data", message: 'Table "NSS" conflicts with another name at runtime or on export and was not imported.'}]);
+});
+
+it("keeps distinct XLSX sheet bindings when repairing a runtime case-fold collision", async () => {
+  const base = workbook();
+  const source: XlsxCoreWorkbookRecord = {...base, sheets: [
+    {...base.sheets[0]!, name: "ß", cells: [{row: 0, col: 0, value: {kind: "number", value: 2}}]},
+    {...base.sheets[0]!, name: "SS", cells: [{row: 0, col: 0, value: {kind: "number", value: 9}}]},
+    {...base.sheets[0]!, name: "Refs", cells: [{row: 0, col: 0, formula: {kind: "ordinary", expression: "'ß'!A1+SS!A1"}, value: {kind: "number", value: 11}}]},
+  ]};
+  const imported = await parseRuntimeXlsxWorkbook(await writeXlsx(source));
+  expect(imported.document.sheetOrder).toEqual(["sheet-1", "sheet-2", "sheet-3"]);
+  expect(imported.document.sheets["sheet-3"].cells).toHaveLength(1);
+  expect(imported.document.sheets["sheet-3"].cells[0].data.content).toEqual({kind: "formula", formula: "='ß'!A1+SS_1!A1"});
+  expect(imported.document.results.cells["sheet-3"]).toHaveLength(1);
+  expect(imported.document.results.cells["sheet-3"][0].data.value).toEqual({kind: "number", value: 11});
+  const adapter = new RuntimeWorkbookXlsxAdapter({});
+  const second = await adapter.import((await adapter.export(imported.document)).bytes);
+  expect(second.document.sheetOrder).toHaveLength(3);
+  expect(second.document.results.cells["sheet-3"]).toHaveLength(1);
+  expect(second.document.results.cells["sheet-3"][0].data.value).toEqual({kind: "number", value: 11});
+});

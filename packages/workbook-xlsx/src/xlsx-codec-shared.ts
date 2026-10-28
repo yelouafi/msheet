@@ -19,6 +19,27 @@ export const MAX_XLSX_DATA_VALIDATION_TITLE_LENGTH = 32;
 export const MAX_XLSX_DATA_VALIDATION_PROMPT_LENGTH = 255;
 export const MAX_XLSX_DATA_VALIDATION_ERROR_LENGTH = 225;
 
+/** A repaired name must be distinct at both boundaries. Neither case fold is
+ * sufficient alone (for example, uppercasing merges ß/SS; NFC merges é/é).
+ */
+export class XlsxNameSet {
+  private readonly runtimeNames = new Set<string>();
+  private readonly exportNames = new Set<string>();
+
+  constructor(names: Iterable<string> = [], private readonly runtimeKey = (name: string) => name.trim().toUpperCase()) {
+    for (const name of names) this.add(name);
+  }
+
+  has(name: string): boolean {
+    return this.runtimeNames.has(this.runtimeKey(name)) || this.exportNames.has(name.normalize("NFC").toLowerCase());
+  }
+
+  add(name: string): void {
+    this.runtimeNames.add(this.runtimeKey(name));
+    this.exportNames.add(name.normalize("NFC").toLowerCase());
+  }
+}
+
 export class WarningBag {
   private readonly warnings = new Map<string, XlsxCompatibilityWarning>();
 

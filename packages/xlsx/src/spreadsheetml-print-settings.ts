@@ -217,9 +217,8 @@ function parsePaperSize(
 function parseHeaderFooterField(value: string): WorksheetHeaderFooterField | null {
   const fieldKind = HEADER_FOOTER_FIELDS[value];
   if (fieldKind) return { kind: fieldKind } as WorksheetHeaderFooterField;
-  const escaped = value.replace(/&&/g, "\u0000");
-  if (escaped.includes("&")) return null;
-  return { kind: "text", text: escaped.replace(/\u0000/g, "&") };
+  if (value.replace(/&&/g, "").includes("&")) return null;
+  return { kind: "text", text: value.replace(/&&/g, "&") };
 }
 
 function parseHeaderFooterSections(
@@ -233,23 +232,24 @@ function parseHeaderFooterSections(
     center: "",
     right: "",
   };
-  const encoded = value.replace(/&&/g, "\u0000");
-  const markers = [...encoded.matchAll(/&([LCR])/g)];
+  // Consume literal ampersand pairs before recognizing section markers. No
+  // character is reserved as a sentinel: decoded Xstrings can contain any unit.
+  const markers = [...value.matchAll(/&&|&([LCR])/g)].filter(match => match[1]);
   if (markers.length === 0) {
-    raw.center = encoded;
+    raw.center = value;
   } else {
-    if ((markers[0]?.index ?? 0) > 0) raw.center = encoded.slice(0, markers[0]!.index);
+    if ((markers[0]?.index ?? 0) > 0) raw.center = value.slice(0, markers[0]!.index);
     markers.forEach((marker, index) => {
       const key = marker[1] === "L" ? "left" : marker[1] === "R" ? "right" : "center";
       const start = (marker.index ?? 0) + marker[0].length;
-      const end = markers[index + 1]?.index ?? encoded.length;
-      raw[key] = encoded.slice(start, end);
+      const end = markers[index + 1]?.index ?? value.length;
+      raw[key] = value.slice(start, end);
     });
   }
   const result: Partial<Record<"left" | "center" | "right", WorksheetHeaderFooterField>> = {};
   for (const key of ["left", "center", "right"] as const) {
     if (!raw[key]) continue;
-    const field = parseHeaderFooterField(raw[key].replace(/\u0000/g, "&&"));
+    const field = parseHeaderFooterField(raw[key]);
     if (!field) {
       warnings.add(
         "print-settings",

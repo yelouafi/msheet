@@ -1,5 +1,4 @@
-import {renameSheetRefsInFormula} from "@msheet/formula-language";
-import {mapRuntimeXlsxFormulas} from "./runtime-xlsx-formulas";
+import {mapRuntimeXlsxFormulas, renameXlsxSheetReferences} from "./runtime-xlsx-formulas";
 import {fixedPivotStyle} from "./xlsx-pivot-style";
 import type {XlsxCoreConcreteStyleRecord} from "@msheet/xlsx";
 import {fixedTableStyle} from "./xlsx-table-style";
@@ -90,6 +89,7 @@ import {
   MAX_XLSX_NAMED_RANGE_CELLS,
   MAX_XLSX_ROWS,
   WarningBag,
+  XlsxNameSet,
   quoteExcelSheetName,
 } from "./xlsx-codec-shared";
 import {
@@ -666,6 +666,7 @@ function coreDefinedNamesToState(
   warnings: WarningBag,
 ): Record<string, NamedRange> {
   const namedRanges: Record<string, NamedRange> = {};
+  const occupiedByScope = new Map<string, XlsxNameSet>();
   for (const definedName of definedNames) {
     if (definedName.name.toLowerCase().startsWith("_xl")) {
       warnings.add("named-ranges", "Reserved SpreadsheetML defined names are not imported as user names.");
@@ -687,7 +688,15 @@ function coreDefinedNamesToState(
     const scope = localSheetId
       ? { kind: "worksheet" as const, sheetId: localSheetId }
       : { kind: "workbook" as const };
-    const comment = definedName.comment?.trim();
+    const scopeKey = localSheetId ?? "workbook";
+    const occupied = occupiedByScope.get(scopeKey) ?? new XlsxNameSet();
+    if (occupied.has(definedName.name)) {
+      warnings.add("named-ranges", `Defined name ${JSON.stringify(definedName.name)} conflicts with another name at runtime or on export and was not imported.`);
+      continue;
+    }
+    occupied.add(definedName.name);
+    occupiedByScope.set(scopeKey, occupied);
+    const comment = definedName.comment;
     if ((comment?.length ?? 0) > 255) {
       warnings.add("named-ranges", "An overlong defined-name comment was not imported.");
     }
@@ -800,7 +809,7 @@ function coreWorkbookToState(
       );
     }
   });
-  const tables = coreTablesToState(source, sheetOrder, sheets, warnings);
+  const tables = coreTablesToState(source, sheetOrder, sheets, warnings, Object.values(namedRanges).map(name => name.name));
   const pivots = corePivotsToState(source, sheetOrder, sheets, tables, warnings);
   const sheetObjects = {
     ...coreChartsToState(
@@ -1379,20 +1388,26 @@ export function mapDecodedXlsxWorkbook(decoded: Awaited<ReturnType<typeof readXl
   applyImportedAutomaticFontColors(decoded, document, warnings);
   // Resolve format references against their original names first; IDs then keep
   // those bindings stable while the runtime receives acceptable sheet names.
-  const occupiedNames = new Set(Object.values(document.sheets).map(sheet => sheet.name.toUpperCase()));
+  const sheetNameKey = (name: string) => name.toUpperCase();
+  const occupiedNames = new XlsxNameSet(Object.values(document.sheets).map(sheet => sheet.name), sheetNameKey);
+  const retainedNames = new XlsxNameSet([], sheetNameKey);
   for (const sheet of Object.values(document.sheets)) {
     if (sheet.name.trim() && sheet.name.length <= 31 && !/[\\/?:*\[\]\x00-\x1f]/.test(sheet.name)
-      && !sheet.name.startsWith("'") && !sheet.name.endsWith("'")) continue;
+      && !sheet.name.startsWith("'") && !sheet.name.endsWith("'") && !retainedNames.has(sheet.name)) {
+      retainedNames.add(sheet.name);
+      continue;
+    }
     const original = sheet.name;
     const stem = (original.trim() ? original : "Sheet").replace(/[\\/?:*\[\]\x00-\x1f]/g, "_").replace(/^'|'$/g, "_").slice(0, 31) || "Sheet";
     let renamed = stem, suffix = 1;
-    while (occupiedNames.has(renamed.toUpperCase())) {
+    while (occupiedNames.has(renamed)) {
       const ending = `_${suffix++}`;
       renamed = stem.slice(0, 31 - ending.length) + ending;
     }
-    occupiedNames.add(renamed.toUpperCase());
+    occupiedNames.add(renamed);
+    retainedNames.add(renamed);
     sheet.name = renamed;
-    mapRuntimeXlsxFormulas(document, formula => renameSheetRefsInFormula(formula, original, renamed, {decimalSeparator: "."}));
+    mapRuntimeXlsxFormulas(document, formula => renameXlsxSheetReferences(formula, original, renamed));
     warnings.add("unsupported-content", `Worksheet ${JSON.stringify(original)} was renamed to ${JSON.stringify(renamed)} because its decoded name is not accepted by the runtime.`, renamed);
   }
   return {

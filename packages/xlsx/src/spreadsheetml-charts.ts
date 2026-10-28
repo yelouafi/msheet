@@ -1178,7 +1178,7 @@ export function parseSpreadsheetMlChart(
         }
         currentGroup.series.push({
           record: {
-            ...(currentSeries.name?.trim() ? { name: currentSeries.name.trim() } : {}),
+            ...(currentSeries.name !== undefined ? { name: currentSeries.name } : {}),
             ...(currentSeries.nameSource ? { nameSource: currentSeries.nameSource } : {}),
             ...(currentSeries.categorySource ? { categorySource: currentSeries.categorySource } : {}),
             valuesSource: currentSeries.valuesSource,
@@ -1471,7 +1471,7 @@ export function parseSpreadsheetMlChart(
         currentAxis.title ??= {};
       }
       if (currentAxis && localName === "numFmt" && isFrame(parent, currentAxis.elementName)) {
-        const formatCode = plainAttribute(token, "formatCode")?.trim();
+        const formatCode = plainAttribute(token, "formatCode");
         if (formatCode) currentAxis.numberFormat = formatCode;
       }
       if (currentAxis && localName === "majorUnit" && isFrame(parent, currentAxis.elementName)) {
@@ -1536,7 +1536,7 @@ export function parseSpreadsheetMlChart(
             : undefined;
         }
         if (localName === "numFmt") {
-          const formatCode = plainAttribute(token, "formatCode")?.trim();
+          const formatCode = plainAttribute(token, "formatCode");
           if (formatCode) dataLabels.numberFormat = formatCode;
         }
         if (localName === "separator") textCapture = { text: "", target: "separator" };

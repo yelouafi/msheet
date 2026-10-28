@@ -269,3 +269,99 @@ it("exports non-ST_Xstring fields with one warning per kind and retains every ob
   expect(sheet.notes).toEqual([{row: 0, col: 0, author: "Author", text: "Note"}]);
   expect(decoded.warnings).toEqual([]);
 });
+
+it("preserves NUL beside literal ampersands in header and footer text over two round trips", () => {
+  const base = workbook();
+  let source: XlsxCoreWorkbookRecord = {...base, sheets: [{...base.sheets[0]!, printSettings: {
+    orientation: "portrait", paperSize: {kind: "preset", id: "a4"}, margins: {kind: "preset", id: "normal"},
+    scaling: {kind: "actual"}, printGridlines: false, printHeadings: false,
+    headerFooter: {header: {left: {kind: "text", text: "\u0000&\u0000&&\u0000&L"}}, footer: {right: {kind: "text", text: "&&\u0000&\u0000"}}},
+  }}]};
+  for (let round = 0; round < 2; round++) {
+    const decoded = decodeXlsxCoreWorkbook(encodeXlsxCoreWorkbook(source));
+    expect(decoded.warnings).toEqual([]);
+    expect(decoded.workbook.sheets).toHaveLength(1);
+    expect(decoded.workbook.sheets[0]?.printSettings?.headerFooter).toEqual({
+      header: {left: {kind: "text", text: "\u0000&\u0000&&\u0000&L"}}, footer: {right: {kind: "text", text: "&&\u0000&\u0000"}},
+    });
+    source = decoded.workbook;
+  }
+});
+
+function captionWorkbook(): XlsxCoreWorkbookRecord {
+  const base = workbook([{row: 0, col: 0, value: {kind: "string", value: "Amount"}}, {row: 1, col: 0, value: {kind: "number", value: 10}, styleIndex: 1}]);
+  return {...base, styles: [{}, {numberFormat: '"a\rb\u0001_x0041_z"0'}],
+    pivotCaches: [{cacheId: 1, source: {kind: "range", sheetIndex: 0, range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}},
+      refreshOnLoad: false, fields: [{name: "Amount", sharedItems: []}], records: [[{kind: "number", value: 10}]]}],
+    sheets: [{...base.sheets[0]!, pivotTables: [{name: "Report", cacheId: 1, fieldCount: 1, dataFieldCount: 1,
+      location: {start: {row: 4, col: 0}, end: {row: 5, col: 0}}, rowFieldIndexes: [], columnFieldIndexes: [], reportFieldIndexes: [], filters: [],
+      dataFields: [{fieldIndex: 0, name: "\r\u0001Caption\u0001\r", aggregation: "sum"}], grandTotalMode: "off", subtotalFieldIndexes: [], reportLayout: "tabular",
+      showItemsWithNoDataFieldIndexes: [], sort: [], style: {styleId: "none", showRowHeaders: true, showColumnHeaders: true, bandedRows: false, bandedColumns: false}}],
+      charts: [{name: "Chart", type: "column", zIndex: 1, anchor: {row: 8, col: 0, offsetX: 0, offsetY: 0, width: 300, height: 200},
+        showTitle: false, showLegend: false, showCategoryAxis: true, showValueAxis: true, showGridlines: true,
+        series: [{name: "\r\u0001Caption\u0001\r", valuesSource: {sheetIndex: 0, range: {start: {row: 1, col: 0}, end: {row: 1, col: 0}}}}],
+        axes: {primaryValue: {numberFormat: '\r"a\u0001_x0041_z"0\r'}}, dataLabels: {numberFormat: '\r"a\u0001_x0041_z"0\r'},
+      }],
+    }],
+  };
+}
+
+it.each(["pivot caption", "series name", "axis format", "label format"])("preserves boundary CR and controls in %s", target => {
+  const first = encodeXlsxCoreWorkbook(captionWorkbook());
+  const decoded = decodeXlsxCoreWorkbook(first);
+  expect(decoded.warnings).toEqual([]);
+  expect(decoded.workbook.sheets).toHaveLength(1);
+  const sheet = decoded.workbook.sheets[0]!;
+  expect(sheet.pivotTables).toHaveLength(1);
+  if (target === "pivot caption") expect(sheet.pivotTables?.[0]?.dataFields).toEqual([{fieldIndex: 0, name: "\r\u0001Caption\u0001\r", aggregation: "sum", valueCalculation: "normal"}]);
+  expect(sheet.charts).toHaveLength(1);
+  expect(sheet.charts?.[0]?.series).toHaveLength(1);
+  if (target === "series name") expect(sheet.charts?.[0]?.series[0]?.name).toBe("\r\u0001Caption\u0001\r");
+  if (target === "axis format") expect(sheet.charts?.[0]?.axes?.primaryValue?.numberFormat).toBe('\r"a\u0001_x0041_z"0\r');
+  if (target === "label format") expect(sheet.charts?.[0]?.dataLabels?.numberFormat).toBe('\r"a\u0001_x0041_z"0\r');
+  const second = encodeXlsxCoreWorkbook(decoded.workbook);
+  expect(encodeXlsxCoreWorkbook(decodeXlsxCoreWorkbook(second).workbook).parts).toEqual(second.parts);
+});
+
+it.each(["range", "table"] as const)("escapes and retains a pivot worksheetSource %s binding literally", kind => {
+  const base = captionWorkbook();
+  const source: XlsxCoreWorkbookRecord = {...base, pivotCaches: [{...base.pivotCaches![0]!, source: kind === "range"
+    ? {kind: "range", sheetIndex: 0, range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}}
+    : {kind: "table", tableName: "\rT\u0001_x0041_\r"}}], sheets: [{...base.sheets[0]!, name: "S\r\u0001_x0041_", charts: [],
+      tables: [{id: 1, name: "\rT\u0001_x0041_\r", hasHeaders: true, showTotals: false, showFilterButtons: false,
+        range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, columns: [{id: 1, name: "Amount"}],
+        style: {name: "\rStyle\u0001\r", firstColumn: false, lastColumn: false, bandedRows: false, bandedColumns: false}}],
+    }]};
+  const first = encodeXlsxCoreWorkbook(source);
+  const xml = new TextDecoder().decode(first.parts.get("xl/pivotCache/pivotCacheDefinition1.xml"));
+  expect(xml.match(/<worksheetSource[^>]*\/>/g)).toEqual([kind === "range"
+    ? '<worksheetSource ref="A1:A2" sheet="S_x000D__x0001__x005F_x0041_"/>'
+    : '<worksheetSource name="_x000D_T_x0001__x005F_x0041__x000D_"/>']);
+  const decoded = decodeXlsxCoreWorkbook(first);
+  expect(decoded.warnings).toEqual([]);
+  expect(decoded.workbook.pivotCaches).toHaveLength(1);
+  expect(decoded.workbook.pivotCaches?.[0]?.source).toEqual(kind === "range"
+    ? {kind: "range", sheetIndex: 0, range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}}
+    : {kind: "table", tableName: "\rT\u0001_x0041_\r"});
+  expect(decoded.workbook.sheets).toHaveLength(1);
+  expect(decoded.workbook.sheets[0]?.name).toBe("S\r\u0001_x0041_");
+  expect(decoded.workbook.sheets[0]?.tables).toHaveLength(1);
+  expect(decoded.workbook.sheets[0]?.tables?.[0]?.style.name).toBe("\rStyle\u0001\r");
+});
+
+it("escapes numeric chart cache formatCode XML literally", () => {
+  const pkg = encodeXlsxCoreWorkbook(captionWorkbook());
+  const xml = new TextDecoder().decode(pkg.parts.get("xl/charts/chart1.xml"));
+  expect(xml.match(/<c:formatCode>[^<]*<\/c:formatCode>/g)).toEqual(['<c:formatCode>"a_x000D_b_x0001__x005F_x0041_z"0</c:formatCode>']);
+});
+
+it("preserves decoded protection algorithm boundary characters", () => {
+  const base = workbook();
+  const source: XlsxCoreWorkbookRecord = {...base, sheets: [{...base.sheets[0]!, protection: {
+    permissions: {selectLockedCells: true, selectUnlockedCells: true, formatCells: false, formatColumns: false, formatRows: false, insertColumns: false, insertRows: false, insertHyperlinks: false, deleteColumns: false, deleteRows: false, sort: false, autoFilter: false, pivotTables: false, editObjects: false, editScenarios: false},
+    verifier: {kind: "modern", algorithm: "\rSHA-512\u0001\r", hashValue: "AQ==", saltValue: "Ag==", spinCount: 1},
+  }}]};
+  const decoded = decodeXlsxCoreWorkbook(encodeXlsxCoreWorkbook(source));
+  expect(decoded.workbook.sheets).toHaveLength(1);
+  expect(decoded.workbook.sheets[0]?.protection?.verifier).toEqual({kind: "modern", algorithm: "\rSHA-512\u0001\r", hashValue: "AQ==", saltValue: "Ag==", spinCount: 1});
+});

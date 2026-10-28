@@ -380,7 +380,7 @@ export function parseSpreadsheetMlPivotCacheDefinition(
         if (cacheSourceType === "worksheet") {
           const reference = attribute(token, "ref");
           const sheetName = attribute(token, "sheet");
-          const sourceName = attribute(token, "name")?.trim();
+          const sourceName = attribute(token, "name");
           if (sourceName && (reference || sheetName)) {
             invalidFile("A PivotCache worksheet source mixes named and range references.");
           }
@@ -1064,7 +1064,7 @@ export function parseSpreadsheetMlPivotTableDefinition(
           }
           dataFields.push({
             fieldIndex,
-            name: attribute(token, "name")?.trim() || `Value ${dataFields.length + 1}`,
+            name: attribute(token, "name") || `Value ${dataFields.length + 1}`,
             aggregation,
             ...(displayFormat ? { displayFormat } : {}),
             ...(valueCalculation ? { valueCalculation } : { valueCalculation: "normal" }),

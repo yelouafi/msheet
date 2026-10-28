@@ -1665,7 +1665,7 @@ function parseTablePart(
       } else if (token.name.localName === "tableStyleInfo" && isSpreadsheetParent(parent, "table")) {
         if (tableStyleSeen) invalidFile(`Table ${JSON.stringify(tableName)} has duplicate tableStyleInfo elements.`);
         tableStyleSeen = true;
-        const styleName = attribute(token, "name")?.trim();
+        const styleName = attribute(token, "name");
         style = {
           ...(styleName ? { name: styleName } : {}),
           firstColumn: parseBoolean(attribute(token, "showFirstColumn"), false),

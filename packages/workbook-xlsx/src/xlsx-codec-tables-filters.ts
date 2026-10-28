@@ -25,7 +25,7 @@ import {
   type XlsxCoreWorkbookRecord,
 } from "@msheet/xlsx";
 import { CoreDifferentialStyleRegistry } from "./xlsx-codec-cells-styles";
-import { WarningBag } from "./xlsx-codec-shared";
+import { WarningBag, XlsxNameSet } from "./xlsx-codec-shared";
 function inferWorksheetFilterValue(
   raw: string,
   sheet: Worksheet,
@@ -314,8 +314,10 @@ export function coreTablesToState(
   sheetOrder: readonly string[],
   sheets: Record<string, Worksheet>,
   warnings: WarningBag,
+  definedNames: readonly string[] = [],
 ): Record<string, SpreadsheetTable> {
   const result: Record<string, SpreadsheetTable> = {};
+  const occupiedNames = new XlsxNameSet(definedNames);
   source.sheets.forEach((sheet, sheetIndex) => {
     const sheetId = sheetOrder[sheetIndex];
     const stateSheet = sheetId ? sheets[sheetId] : undefined;
@@ -325,6 +327,25 @@ export function coreTablesToState(
         warnings.add("tables-and-filters", `Table ${JSON.stringify(table.name)} has an invalid decoded name or column name and was not imported.`, sheet.name);
         return;
       }
+      if (occupiedNames.has(table.name)) {
+        warnings.add("tables-and-filters", `Table ${JSON.stringify(table.name)} conflicts with another name at runtime or on export and was not imported.`, sheet.name);
+        return;
+      }
+      occupiedNames.add(table.name);
+      const reservedColumns = new XlsxNameSet(table.columns.map(column => column.name));
+      const occupiedColumns = new XlsxNameSet();
+      const columns = table.columns.map((column, index) => {
+        let name = column.name;
+        if (occupiedColumns.has(name)) {
+          const stem = name.trim();
+          let suffix = 1;
+          do {name = `${stem}_${suffix++}`;} while (reservedColumns.has(name));
+          reservedColumns.add(name);
+          warnings.add("tables-and-filters", `Table ${JSON.stringify(table.name)} column ${JSON.stringify(column.name)} was renamed to ${JSON.stringify(name)} to keep names unique at runtime and on export.`, sheet.name);
+        }
+        occupiedColumns.add(name);
+        return coreTableColumnToState({...column, name}, index);
+      });
       const id = `xlsx-table-${sheetIndex + 1}-${tableIndex + 1}`;
       const filter = table.autoFilter
         ? coreAutoFilterToState(
@@ -354,7 +375,7 @@ export function coreTablesToState(
           firstColumn: table.style.firstColumn,
           lastColumn: table.style.lastColumn,
         },
-        columns: table.columns.map(coreTableColumnToState),
+        columns,
         ...(filter && (Object.keys(filter.criteria).length > 0 || filter.sort)
           ? {
               filter: {
