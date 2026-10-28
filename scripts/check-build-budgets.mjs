@@ -75,11 +75,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - largest JS gzip: 403,113 -> 411,619 B (+8,506);
 // - total raw JS: 3,843,487 -> 3,847,217 B (+3,730).
 // Total JS gzip and largest CSS stayed under their ceilings and are unchanged.
+// Owner decision, 2026-10-28: ship real-Excel open compatibility (relationship
+// and forbidden-character tolerance, per-sheet PivotTable names) and the
+// once-per-snapshot format reader that removes multi-second render freezes.
+// Raise only the four exceeded ceilings to exactly the measured values:
+// - largest JS raw: 1,536,053 -> 1,537,530 B (+1,477);
+// - largest JS gzip: 411,619 -> 412,886 B (+1,267);
+// - total raw JS: 3,847,217 -> 3,852,672 B (+5,455);
+// - before-grid gzip: 837,139 -> 838,518 B (+1,379).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_536_053,
-  largestJavaScriptGzipBytes: 411_619,
-  totalJavaScriptBytes: 3_847_217,
-  beforeGridUsableJavaScriptGzipBytes: 837_139,
+  largestJavaScriptBytes: 1_537_530,
+  largestJavaScriptGzipBytes: 412_886,
+  totalJavaScriptBytes: 3_852_672,
+  beforeGridUsableJavaScriptGzipBytes: 838_518,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 60_083,
 });
