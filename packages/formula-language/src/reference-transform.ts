@@ -1,5 +1,5 @@
 import { decodeStructuredReferenceColumn, encodeStructuredReferenceColumn, isStructuredReferenceEscape } from "@msheet/formula/structured-reference-syntax";
-import { colToLetter, letterToCol, isCellCoordinate } from "@msheet/core/cell-address";
+import { colToLetter, letterToCol, isCellCoordinate, MAX_COLS, MAX_ROWS } from "@msheet/core/cell-address";
 import { ErrorType } from "@msheet/core/errors";
 import {doBoundsIntersect, isBoundsContained, normalizeBounds} from "@msheet/core/bounds";
 import type { CellCoord } from "@msheet/core/types";
@@ -8,6 +8,7 @@ import type {
   StructuredReferenceNode,
 } from "@msheet/formula/ast";
 import { tokenize } from "@msheet/formula/tokenizer";
+import { parseAxisRange } from "@msheet/formula/parser";
 import { TokenType } from "@msheet/formula/tokens";
 import { getFormulaInputParts } from "./input";
 import { serializeSheetName } from "./sheet-names";
@@ -41,6 +42,10 @@ export interface FormulaCoordinateRewriteOptions {
     readonly sheetName: string;
     readonly start: {readonly absRow: boolean; readonly absCol: boolean};
     readonly end: {readonly absRow: boolean; readonly absCol: boolean};
+    /** A:A spans every row. Only result columns are used: rows stay whole. */
+    readonly wholeColumns?: boolean;
+    /** 1:1 spans every column. Only result rows are used: columns stay whole. */
+    readonly wholeRows?: boolean;
   }) =>
     {readonly start: Readonly<CellCoord>; readonly end: Readonly<CellCoord>}
     | {readonly areas: readonly {readonly start: Readonly<CellCoord>; readonly end: Readonly<CellCoord>}[]}
@@ -105,8 +110,35 @@ export function rewriteFormulaReferenceCoordinates(input: string, options: Formu
       edits.push({start: token.position, end: token.position + token.value.length, text: formatCellRefToken({...ref, row: coord.row, col: coord.col})});
     }
   };
+  const rewriteAxis = (axisToken: FormulaToken, ref: ParsedAxisRangeToken, owner: FormulaToken, sheetName: string) => {
+    const rows = ref.axis === "row", whole = rows ? MAX_COLS - 1 : MAX_ROWS - 1;
+    const point = (index: number, other: number) => Object.freeze(rows ? {row: index, col: other} : {row: other, col: index});
+    const anchor = (absolute: boolean) => Object.freeze(rows ? {absRow: absolute, absCol: true} : {absRow: true, absCol: absolute});
+    const mapped = options.mapRange(point(ref.start, 0), point(ref.end, whole),
+      Object.freeze({sheetName, start: anchor(ref.absStart), end: anchor(ref.absEnd), ...(rows ? {wholeRows: true} : {wholeColumns: true})}));
+    if (mapped && "areas" in mapped && mapped.areas.length > 1) throw new TypeError("Cannot structurally rewrite a whole-axis reference into a union.");
+    const result = mapped && "areas" in mapped ? mapped.areas[0] ?? null : mapped;
+    const [start, end] = result ? [result.start, result.end].map(coord => rows ? coord.row : coord.col) : [];
+    if (result && ![start, end].every(index => Number.isSafeInteger(index) && index >= 0 && index < Number.MAX_SAFE_INTEGER))
+      throw new TypeError("Invalid rewritten formula coordinate.");
+    const limit = rows ? MAX_ROWS : MAX_COLS;
+    const text = result === null || start >= limit || end >= limit ? ErrorType.REF : formatAxisRangeToken({...ref, start, end});
+    if (text === ErrorType.REF) edits.push({start: owner.position, end: axisToken.position + axisToken.value.length, text});
+    else if (text !== axisToken.value) edits.push({start: axisToken.position, end: axisToken.position + axisToken.value.length, text});
+  };
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
+    const axis = axisRangeAt(tokens, i);
+    if (axis) {
+      const sheet = axis.sheet ?? options.hostSheetName;
+      if (applies(sheet)) {
+        if (tokens[i - 1]?.type === TokenType.Colon || tokens[axis.last + 1]?.type === TokenType.Colon)
+          throw new TypeError("Cannot structurally rewrite an unproven reference range.");
+        rewriteAxis(axis.token, axis.ref, token, sheet);
+      }
+      i = axis.last;
+      continue;
+    }
     const repeated = parseRepeatedQualifiedReferenceRange(tokens, i, options.hostSheetName);
     if (repeated) {
       // A mixed-sheet pair is not one rectangular worksheet reference. Keep
@@ -150,6 +182,22 @@ function parseCellRefToken(token: string): ParsedCellRefToken | null {
     absRow: match[3] === "$",
     row: parseInt(match[4], 10) - 1,
   };
+}
+
+interface ParsedAxisRangeToken {axis: "row" | "col"; absStart: boolean; start: number; absEnd: boolean; end: number}
+/** A whole-column (A:A) or whole-row (1:1) token at `index`, optionally `Sheet!`-qualified. */
+function axisRangeAt(tokens: readonly FormulaToken[], index: number) {
+  const qualified = tokens[index].type === TokenType.Identifier && tokens[index + 1]?.type === TokenType.Exclamation;
+  const token = tokens[qualified ? index + 2 : index];
+  if (token?.type !== TokenType.ColumnRange && token?.type !== TokenType.RowRange) return null;
+  const range = parseAxisRange(token.value), axis = token.type === TokenType.RowRange ? "row" : "col";
+  const ref: ParsedAxisRangeToken = {axis, absStart: range.start[axis === "row" ? "absRow" : "absCol"], start: range.start[axis],
+    absEnd: range.end[axis === "row" ? "absRow" : "absCol"], end: range.end[axis]};
+  return {token, ref, last: qualified ? index + 2 : index, sheet: qualified ? tokens[index].value : undefined};
+}
+function formatAxisRangeToken(ref: ParsedAxisRangeToken): string {
+  const label = (index: number) => ref.axis === "row" ? String(index + 1) : colToLetter(index);
+  return `${ref.absStart ? "$" : ""}${label(ref.start)}:${ref.absEnd ? "$" : ""}${label(ref.end)}`;
 }
 
 function formatCellRefToken(ref: ParsedCellRefToken): string {
@@ -209,6 +257,20 @@ export function translateFormulaReferences(
 
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
+
+    const axis = axisRangeAt(tokens, i);
+    if (axis) {
+      const {token: axisToken, ref} = axis;
+      const offset = ref.axis === "row" ? rowOffset : colOffset, limit = ref.axis === "row" ? MAX_ROWS : MAX_COLS;
+      const start = ref.absStart ? ref.start : ref.start + offset, end = ref.absEnd ? ref.end : ref.end + offset;
+      const valid = [start, end].every(index => index >= 0 && index < limit);
+      const next = valid ? formatAxisRangeToken({...ref, start, end}) : ErrorType.REF;
+      result += body.slice(cursor, valid ? axisToken.position : token.position) + next;
+      cursor = axisToken.position + axisToken.value.length;
+      changed ||= next !== axisToken.value;
+      i = axis.last;
+      continue;
+    }
 
     if (
       token.type === TokenType.Identifier &&
@@ -1198,6 +1260,29 @@ export function hasPartialFormulaRangeReferenceForMove(
   return false;
 }
 
+/** Excel 16.114.1, probed 2026-11-02: when whole columns (or rows) are cut, A:A
+ * inside the cut follows it, one wholly inside the overwritten target is #REF!,
+ * and a same-sheet endpoint inside the cut moves while the range stays ordered.
+ * Callers pass whole-axis geometry as the full worksheet height (or width). */
+function moveAxisRange(ref: ParsedAxisRangeToken, sheetName: string, qualified: boolean, options: MoveFormulaReferenceOptions): string | null {
+  const rows = ref.axis === "row", along = rows ? "row" : "col", across = rows ? "col" : "row";
+  const acrossLimit = rows ? MAX_COLS : MAX_ROWS;
+  const write = (next: ParsedAxisRangeToken, sheet: string) =>
+    (qualified || !areSameSheetNames(sheet, options.outputHostSheetName) ? `${serializeSheetName(sheet)}!` : "") + formatAxisRangeToken(next);
+  const unchanged = () => qualified || areSameSheetNames(sheetName, options.outputHostSheetName) ? null : write(ref, sheetName);
+  if (options.sourceStart[across] !== 0 || options.sourceEnd[across] !== acrossLimit - 1 || options.targetStart[across] !== 0) return unchanged();
+  const first = Math.min(options.sourceStart[along], options.sourceEnd[along]), last = Math.max(options.sourceStart[along], options.sourceEnd[along]);
+  const delta = options.targetStart[along] - first, low = Math.min(ref.start, ref.end), high = Math.max(ref.start, ref.end);
+  const onSource = areSameSheetNames(sheetName, options.sourceSheetName), onTarget = areSameSheetNames(sheetName, options.targetSheetName);
+  if (onSource && low >= first && high <= last) return write({...ref, start: ref.start + delta, end: ref.end + delta}, options.targetSheetName);
+  if (onTarget && low >= first + delta && high <= last + delta) return ErrorType.REF;
+  if (!onSource || !onTarget) return unchanged();
+  const follow = (index: number) => index >= first && index <= last ? index + delta : index;
+  const start = follow(ref.start), end = follow(ref.end);
+  if ((start === ref.start && end === ref.end) || Math.sign(end - start) * Math.sign(ref.end - ref.start) < 0) return unchanged();
+  return write({...ref, start, end}, sheetName);
+}
+
 export function rewriteFormulaReferencesForMove(
   input: string,
   options: MoveFormulaReferenceOptions,
@@ -1227,6 +1312,18 @@ export function rewriteFormulaReferencesForMove(
   for (let i = 0; i < tokens.length; i += 1) {
     const token = tokens[i];
     if (token.type === TokenType.EOF) break;
+
+    const axis = axisRangeAt(tokens, i);
+    if (axis) {
+      const moved = moveAxisRange(axis.ref, axis.sheet ?? options.referenceHostSheetName, axis.sheet !== undefined, options);
+      if (moved !== null) {
+        result += body.slice(cursor, token.position) + moved;
+        cursor = axis.token.position + axis.token.value.length;
+        changed = true;
+      }
+      i = axis.last;
+      continue;
+    }
 
     const repeatedRange = parseRepeatedQualifiedReferenceRange(
       tokens,

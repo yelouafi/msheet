@@ -45,6 +45,8 @@ async function calculationLimitDocument(volatile = false) {
     expect((await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
       {row: 0, col: 0, input: volatile ? "=B1+SUM(C1:C20)" : "7"},
       {row: 0, col: 1, input: volatile ? "=TODAY()" : "3"},
+      // C1:C20 hold values: blank rows past a range's used ones cost nothing.
+      ...Array.from({length: 20}, (_, row) => ({row, col: 2, input: "1"})),
     ]})).status).toBe("committed");
     return (await new RuntimeMsheetFormatAdapter({...packs, calculationLimits: {maxCellReads: 5}})
       .export(source.snapshot().workbook.document())).bytes;
@@ -149,7 +151,7 @@ it("recalculates TODAY() and autosaves an unrelated edit when a calculation-limi
     const saved = await repository.get(record.entry.id);
     expect(saved.entry.version).toBe(2);
     const savedCells = (await new RuntimeMsheetFormatAdapter({...packs, calculationLimits: limits}).import(saved.document)).document.results.cells["sheet-1"];
-    expect(savedCells).toHaveLength(3);
+    expect(savedCells.filter(cell => cell.col !== 2)).toHaveLength(3); // Column C holds the summed values.
     expect(savedCells.find(cell => cell.row === 0 && cell.col === 0)?.data.value).toEqual({kind: "error", type: "#CALC!"});
     expect(savedCells.find(cell => cell.row === 0 && cell.col === 1)?.data.value).toEqual({kind: "number", value: 45293});
     expect(savedCells.find(cell => cell.row === 0 && cell.col === 3)?.data.value).toEqual({kind: "number", value: 5});

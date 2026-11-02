@@ -36,7 +36,7 @@ import { resolveNamedRangeFormulaResult } from "@msheet/formula/grid-runtime";
 import { parse } from "@msheet/formula/parser";
 import {
   getArrayLikeTopLeftValue,
-  createReferenceValue, createDeferredReferenceValue, type FormulaReferenceBounds,
+  createReferenceValue, createDeferredReferenceValue, markBlankTail, type FormulaReferenceBounds,
   isArrayLikeValue,
   materializeFormulaResult,
   type FormulaResult,
@@ -305,20 +305,32 @@ function buildConditionalFormulaEvalContext(
       return !!targetSheet?.hiddenRows?.[row]
         || isWorksheetOutlineIndexHidden(targetSheet?.rowGroups, row);
     },
+    getRangeExtent: options.rangeExtent ? (sheetName: string, startRow: number, startCol: number, endRow: number, endCol: number) => {
+      const targetSheet = findSheet(sheetName);
+      return targetSheet ? runConditionalFormatRead(options, () => options.rangeExtent!(targetSheet.id, startRow, startCol, endRow, endCol)) : endRow;
+    } : undefined,
     getRangeValues(sheetName: string, startRow: number, startCol: number, endRow: number, endCol: number) {
       const targetSheet = findSheet(sheetName);
       if (!targetSheet || startRow < 0 || startCol < 0 || endRow < 0 || endCol < 0) return [];
       const height = endRow - startRow + 1, width = endCol - startCol + 1;
       if (height < 1 || width < 1) return [];
-      if (options.reserveFormulaRange) runConditionalFormatRead(options, () => options.reserveFormulaRange!(height, width));
+      const last = ctx.getRangeExtent?.(sheetName, startRow, startCol, endRow, endCol) ?? endRow;
+      if (options.reserveFormulaRange && last >= startRow) runConditionalFormatRead(options, () => options.reserveFormulaRange!(last - startRow + 1, width));
       const result: CellData["value"][][] = [];
-      for (let row = startRow; row <= endRow; row++) {
+      for (let row = startRow; row <= last; row++) {
         const values: CellData["value"][] = [];
         for (let col = startCol; col <= endCol; col++) {
           const cell = readConditionalFormatCell(targetSheet, row, col, options);
           values.push(cell?.value ?? null);
         }
         result.push(values);
+      }
+      if (last < endRow) {
+        // One shared blank row stands for every row past the extent.
+        const start = result.length;
+        result.length = height;
+        result.fill(Object.freeze(Array.from({ length: width }, () => null)) as CellData["value"][], start);
+        markBlankTail(result, start);
       }
       return result;
     },

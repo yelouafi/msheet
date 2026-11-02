@@ -1,13 +1,23 @@
 import type { CellData } from "../model/cell";
 import { isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
 
-import { readStoredCell, type CellStore } from "../internal/cell-store";
+import { readStoredCell, storedCellCoordinatesInRange, type CellStore } from "../internal/cell-store";
 import { detachData } from "../internal/detach-data";
 import type { Immutable } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 import type { GeneratedCell, GeneratedSheet } from "../model/generated-sheet";
 import type { AuthoredCell, CalculatedCell } from "../model/workbook";
 import { restoreValue } from "../model/value";
+
+/** The last row of the rectangle holding authored, calculated (spills included) or
+ * generated content, or `top - 1`. Every cell below it in the rectangle is blank. */
+export function lastCandidateRow(input: Parameters<typeof readCandidateCell>[0],
+  top: number, left: number, bottom: number, right: number, budget: CalculationBudget): number {
+  let last = top - 1;
+  for (const store of [input.cells, input.calculated, input.generated?.cells ?? null] as CellStore<unknown>[])
+    for (const [row] of storedCellCoordinatesInRange(store, top, left, bottom, right, () => budget.charge("maxCellReads", 1))) last = Math.max(last, row);
+  return last;
+}
 
 /** Read one captured sheet's content layers. Returned domain objects are
  * detached; neither a caller nor a domain evaluator can mutate the candidate.

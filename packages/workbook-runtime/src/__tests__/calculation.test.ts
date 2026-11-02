@@ -193,7 +193,7 @@ describe("calculation ordering and resource limits", () => {
   it.each([
     [{ maxCellReads: 2 }, ["=SUM(A2:A4)", "1", "2", "3"]],
     [{ maxArrayCells: 2 }, ["={1;2;3}"]],
-    [{ maxArrayCells: 2 }, ["=SUM(A2:A4)"]],
+    [{ maxArrayCells: 2 }, ["=SUM(A2:A4)", "1", "2", "3"]],
   ])("commits a command whose formula exceeds a per-formula limit as #CALC!, never partial state: %j", async (calculationLimits, inputs) => {
     const packs = [reference, aggregates];
     const runtime = new WorkbookRuntime({ calculationLimits, formulaFunctionPacks: packs }, () => {});

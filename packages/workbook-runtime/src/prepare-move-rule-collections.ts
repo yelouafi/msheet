@@ -13,7 +13,7 @@ import {prepareMoveConditionalFormats} from "./prepare-move-conditional-formats"
  * The caller supplies settled grid dimensions, then publishes only the complete
  * result alongside the move's other workbook participants. */
 export function prepareMoveRuleCollections(state: Immutable<WorkbookState>,
-  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope},
+  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope; readonly formulaBounds?: Immutable<RectBounds>},
   budget: CalculationBudget, registry: FormulaFunctionRegistryReadView) {
   const formats = prepareMoveConditionalFormats(state, move, state.identities.nextRule, budget, registry);
   const sheets = state.document.sheetOrder.map(id => {

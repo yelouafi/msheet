@@ -17,6 +17,6 @@ it('uses Excel unary precedence while retaining reference endpoints and source s
   });
   expect(parse(tokenize('@A1#:A3'))).toMatchObject({type: 'unaryOp', op: '@', span: {start: 0, end: 7}, operand: {type: 'referenceRange'}});
   expect(parse(tokenize('@@A1:A3'))).toMatchObject({type: 'unaryOp', op: '@', operand: {type: 'unaryOp', op: '@'}});
-  expect(() => parse(tokenize('@A:A'))).toThrow();
+  expect(parse(tokenize('@A:A'))).toMatchObject({type: 'unaryOp', op: '@', operand: {type: 'range', start: {row: 0, col: 0}, end: {row: 1048575, col: 0}}});
   expect(() => parse(tokenize('@'))).toThrow();
 });

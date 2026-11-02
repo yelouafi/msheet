@@ -16,7 +16,7 @@ import {moveCellContent} from "./move-cell-content";
  * and broken owners stay with their dedicated lifecycle participants. */
 export function moveDefinedNames(names: Readonly<Record<string, Immutable<AuthoredName>>>,
   callers: Parameters<typeof moveNameFormulaBindings>[1],
-  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope},
+  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope; readonly formulaBounds?: Immutable<RectBounds>},
   budget: CalculationBudget, registry: FormulaFunctionRegistryReadView) {
   const scope = move.nameScope;
   const targets = moveNameTargets(names, {...move, sourceSheetId: scope.sourceSheetId,
@@ -35,7 +35,7 @@ export function moveDefinedNames(names: Readonly<Record<string, Immutable<Author
     if (!host) throw new TypeError("Missing formula-name definition reference host.");
     const rewritten = moveCellContent({kind: "formula", formula: name.refersTo}, {
       sourceSheetName: scope.sourceSheetName, targetSheetName: scope.targetSheetName,
-      sourceStart: move.bounds.topLeft, sourceEnd: move.bounds.bottomRight, targetStart: move.start,
+      sourceStart: (move.formulaBounds ?? move.bounds).topLeft, sourceEnd: (move.formulaBounds ?? move.bounds).bottomRight, targetStart: move.start,
       referenceHostSheetName: host.name, outputHostSheetName: host.name,
     }, budget);
     if (rewritten.kind !== "formula") throw new TypeError("Formula-name move lost its definition.");

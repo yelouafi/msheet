@@ -15,7 +15,7 @@ import { getSpreadsheetTableCellStyle, resolveSpreadsheetTableCellFormat } from 
 import type { CellCoord, CellRange, ConditionalFormatRule, SpreadsheetTable, Worksheet } from "@msheet/core/types";
 import { resolveStructuredReferenceBounds, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { StructuredReferenceNode } from "@msheet/formula/ast";
-import { readCandidateCell, readCandidateDomainCell } from "./features/candidate-cell";
+import { lastCandidateRow, readCandidateCell, readCandidateDomainCell } from "./features/candidate-cell";
 import { detachData } from "./internal/detach-data";
 import { createEvaluationRandom } from "./internal/evaluation-random";
 import { ownData, type Immutable } from "./internal/owned-data";
@@ -175,6 +175,15 @@ function createFormatReader(prepare: (budget: CalculationBudget) => PreparedForm
   const options = {numeric: readEnvironmentNumeric(registry), sheets, sheetOrder: state.document.sheetOrder, namedRanges: state.document.namedRanges,
     getCellData, resolveNameFormula: nameFormulas.resolve, resolveFormula: formulaEntries.length || pivotReaders.size ? resolveFormula : undefined, resolveTableReference, cache: createConditionalFormatEvaluationCache(), ...(separateComputations ? {recordCharges} : {}), functionRegistry: registry,
     reserveFormulaRange: reserveArray,
+    // A range that could never be read cell by cell (A:A) stops below its last row with content.
+    rangeExtent(sheetId: string, top: number, left: number, bottom: number, right: number) {
+      const width = right - left + 1;
+      if (!(bottom - top + 1 > maxArrayCells / width || bottom - top + 1 > limits.maxCellReads / width)) return bottom;
+      const last = lastCandidateRow({cells: state.document.sheets[sheetId].cells, calculated: state.calculation.cells[sheetId] ?? null,
+        generated: state.calculation.generated[sheetId]}, top, left, bottom, right, budget);
+      budget.charge("maxMaterializedCells", (bottom - last) * width);
+      return last;
+    },
     resources: {step: () => budget.charge("maxExpressionSteps", 1), reserveArray},
     reserveStatistics(ranges: readonly DeepReadonly<CellRange>[]) {
       if (allocationFailure) throw allocationFailure;

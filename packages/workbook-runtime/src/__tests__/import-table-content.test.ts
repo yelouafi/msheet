@@ -57,7 +57,8 @@ it("rejects malformed or duplicate reconciliation identities without invoking li
 it("reconciles a 10,000-row sparse calculated column; the total that reads more than the limit is #CALC! and the export reloads strictly", async () => {
   const input = await fixture(), before = JSON.stringify(input);
   input.authored.tables["table-1"].range.end.row = 10_000;
-  const limited = {...options, calculationLimits: {maxCellReads: 200}};
+  // Blank rows past the column's used extent cost nothing: the limit is below what the used rows cost.
+  const limited = {...options, calculationLimits: {maxCellReads: 16}};
   const result = importWorkbookRuntime({...input, reconcileTables: ["table-1"]}, limited, () => {});
   expect(result.status).toBe("loaded");
   if (result.status !== "loaded") return;

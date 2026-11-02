@@ -52,6 +52,9 @@ export interface ConditionalFormatEvaluationOptions {
   /** Reserve a rectangular formula range before allocating or reading it.
    * Does not cover arrays allocated internally by formula functions. */
   reserveFormulaRange?: (height: number, width: number) => void;
+  /** The last row of a range a host cannot read cell by cell (A:A) that can hold a value;
+   * every row below it is blank. The host charges the rows it stands for. */
+  rangeExtent?: (sheetId: string, top: number, left: number, bottom: number, right: number) => number;
   /** Reserve statistical working sets before scanning any covered cells.
    * Invoked only when the snapshot's rule statistics are not cached. */
   reserveStatistics?: (ranges: readonly DeepReadonly<CellRange>[]) => void;

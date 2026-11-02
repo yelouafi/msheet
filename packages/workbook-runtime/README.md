@@ -131,7 +131,30 @@ final coordinate remains unsupported, and partial-cell shifts retain fixed bound
 Whole-axis explicit A1 references use worksheet hard bounds independently of the
 materialized grid, including historical named/generated programs, chart references
 and internal hyperlink targets. Contained grid owners still use physical bounds.
-Bare whole-column/row formula syntax (`A:A`, `1:1`) remains unsupported.
+Whole-column references (`A:A`, `'Sheet'!$B:C`) span every row: row insertion,
+deletion and cell shifts never change them, while column splices, copy and fill
+move their columns like other references; moving cells leaves them unchanged.
+A read too large to make cell by cell within the limits stops below the last row
+that can hold a value (authored or generated cells, and every spill seen by the
+calculation). Every cell past it is blank: the rows are one shared frozen blank
+row, charged to `maxMaterializedCells`, and the whole rectangle is the recorded
+dependency and spill-staleness read. A missing worksheet reads as `#REF!` cells.
+Computed arrays still need `maxArrayCells` (`=A:A*B:B` is `#CALC!`). Formula
+packs may skip the blank rows only through `EvalContext.getRangeExtent` or
+`blankTailStart`, never for correctness.
+
+Whole rows (`1:1`, `$2:$5`) mirror whole columns: column splices and cell shifts
+never change them; row splices, copy and fill move their rows. They read every
+column densely, so a band wider than `maxArrayCells` (about 61 rows) is `#CALC!`.
+
+Cutting whole columns (rows 0 to the last grid row, pasted to row 0) or whole rows
+rewrites whole-axis references as Excel 16.114.1 did when probed with whole-height
+cut ranges (2026-11-02): a reference inside the cut follows it, one wholly inside
+the overwritten destination becomes `#REF!`, and a same-sheet endpoint inside the
+cut moves while the range stays ordered. That the app's whole-column selection
+matches Excel's whole-column cut is assumed, not probed. The move computes this
+geometry once and gives the same formula geometry to cells, names, tables and
+rule bindings; explicit ranges past the grid are then contained like Excel's.
 
 Internal point maps use the arithmetic keys from `@msheet/core/cell-address`:
 row/column positions occupy 34 bits; adding a worksheet ordinal fits in an exact

@@ -16,6 +16,17 @@ export interface FormulaReferenceValue extends FormulaReferenceBounds {
 }
 
 type ReferenceReader = (bounds: FormulaReferenceBounds) => CellValue[][];
+const blankTails = new WeakMap<object, number>();
+
+/** Hosts mark rows from `start` on as one shared, frozen blank row. */
+export function markBlankTail(values: CellValue[][], start: number): void {
+  blankTails.set(values, start);
+}
+
+/** Optional fast path only: a copied or sliced array loses the mark. */
+export function blankTailStart(values: readonly (readonly CellValue[])[]): number {
+  return blankTails.get(values) ?? values.length;
+}
 // These capabilities live only in an evaluation, never in workbook documents.
 const referenceReaders = new WeakMap<object, ReferenceReader>();
 const deferredMultiAreas = new WeakSet<object>();
@@ -38,6 +49,22 @@ export function createDeferredReferenceValue(bounds: FormulaReferenceBounds, rea
     get values() {return values ??= read(target);}};
   referenceReaders.set(reference, reader);
   return reference;
+}
+
+/** Rows of `reference` up to the host's extent (`EvalContext.getRangeExtent`, which
+ * records the whole rectangle as read); every later row is blank. Without an
+ * extent, or for a reference the host did not create lazily, all rows are read. */
+export function readReferencePrefix(reference: FormulaReferenceValue,
+  getRangeExtent: ((sheet: string, startRow: number, startCol: number, endRow: number, endCol: number) => number) | undefined,
+): CellValue[][] {
+  const read = referenceReaders.get(reference);
+  if (!read || !getRangeExtent) return reference.values;
+  const endRow = reference.startRow + reference.height - 1;
+  const last = getRangeExtent(reference.sheet, reference.startRow, reference.startCol, endRow, reference.startCol + reference.width - 1);
+  if (last >= endRow) return reference.values;
+  // Explicit bounds: spreading the reference would run its full `values` read.
+  return last < reference.startRow ? [] : read({sheet: reference.sheet, startRow: reference.startRow,
+    startCol: reference.startCol, height: last - reference.startRow + 1, width: reference.width});
 }
 
 /** Selection keeps reference identity and does not populate a false full cache. */

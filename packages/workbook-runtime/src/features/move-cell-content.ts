@@ -31,7 +31,7 @@ export function moveCellContent(content: Immutable<CellContent>, options: MoveFo
   // A safe-integer address fits within 64 characters including anchors and
   // punctuation. Quoting a worksheet name can double its length.
   const expansion = 64 + Math.max(...names.map(name => name.length)) * 2;
-  for (const token of tokens) if (token.type === TokenType.CellRef) budget.charge("maxExpressionSteps", expansion);
+  for (const token of tokens) if (token.type === TokenType.CellRef || token.type === TokenType.ColumnRange || token.type === TokenType.RowRange) budget.charge("maxExpressionSteps", expansion);
   if (hasPartialFormulaRangeReferenceForMove(content.formula, options))
     throw new TypeError("Cannot safely update a formula range that partially intersects this move or has unproven geometry. Partial references support only non-overlapping same-sheet edge strips whose destination stays inside the remaining reference; other partial, overlapping or unproven ranges are unsupported.");
   const formula = rewriteFormulaReferencesForMove(content.formula, options);

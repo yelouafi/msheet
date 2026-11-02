@@ -623,6 +623,28 @@ describe("parser", () => {
     expect(parseFormula("Sheet1!Rate")).toMatchObject({ type: "name", name: "Rate", qualifier: "Sheet1" });
   });
 
+  it("parses whole-column references as ranges over every row", () => {
+    expect(parseFormula("$B:A")).toEqual({
+      type: "range", span: { start: 0, end: 4 },
+      start: { row: 0, col: 1, absRow: true, absCol: true, sheet: undefined },
+      end: { row: 1048575, col: 0, absRow: true, absCol: false, sheet: undefined },
+    });
+    expect(parseFormula("SUMIF('Balance N'!A:A,\"35*\",'Balance N'!H:H)")).toMatchObject({
+      type: "call", args: [
+        { type: "range", start: { sheet: "Balance N", col: 0, row: 0 }, end: { sheet: "Balance N", col: 0, row: 1048575 }, span: { start: 6, end: 21 } },
+        { type: "string" }, { type: "range", start: { col: 7 }, end: { col: 7 } }],
+    });
+  });
+
+  it("parses whole-row references as ranges over every column", () => {
+    expect(parseFormula("$3:2")).toEqual({
+      type: "range", span: { start: 0, end: 4 },
+      start: { row: 2, col: 0, absRow: true, absCol: true, sheet: undefined },
+      end: { row: 1, col: 16383, absRow: false, absCol: true, sheet: undefined },
+    });
+    expect(parseFormula("SUM('Q 1'!1:1)")).toMatchObject({ type: "functionCall", args: [{ type: "range", start: { sheet: "Q 1", row: 0 }, end: { row: 0, col: 16383 } }] });
+  });
+
   it("parses quoted cross-sheet ranges", () => {
     const ast = parseFormula("'Input Data'!A1:B10");
     expect(ast.type).toBe("range");

@@ -134,7 +134,7 @@ export function invalidateSheetRefsInFormula(
       qualifier.type !== TokenType.Identifier
       || qualifier.value.trim().toUpperCase() !== sheetKey
       || bang.type !== TokenType.Exclamation
-      || (target.type !== TokenType.CellRef && target.type !== TokenType.Identifier)
+      || (target.type !== TokenType.CellRef && target.type !== TokenType.Identifier && target.type !== TokenType.ColumnRange && target.type !== TokenType.RowRange)
     ) {
       continue;
     }

@@ -37,6 +37,9 @@ export interface EvalContext {
     endRow: number,
     endCol: number,
   ): CellValue[][];
+  /** Last row (at least startRow - 1) that can hold a value: every cell below it in the
+   * rectangle is blank. The whole rectangle counts as read. Absent: no rows are skipped. */
+  getRangeExtent?(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): number;
   /** Resolve a formula anchor to its current spill (or singleton) reference. */
   resolveSpillReference?(sheet: string, row: number, col: number, referenceIntent?: boolean): FormulaResult;
   getCellInput?(sheet: string, row: number, col: number): string | null;

@@ -61,8 +61,10 @@ it("separates formula errors from false results and bounds recursive defined nam
   expect(() => reader(runtime, {maxDynamicDepth: 1}).evaluate("=First", "sheet-1", origin, origin, "r")).toThrow("maxDynamicDepth");
 });
 
-it("propagates swallowed host resource exceptions and keeps failures sticky", () => {
+it("propagates swallowed host resource exceptions and keeps failures sticky", async () => {
   const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {});
+  // The range holds values: blank rows past the used ones cost nothing.
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [0, 1, 2].map(row => ({row, col: 0, input: "1"}))});
   for (const limits of [{maxArrayCells: 2}, {maxCellReads: 1}, {maxExpressionSteps: 1}]) {
     const query = reader(runtime, limits);
     expect(() => query.evaluate("=SUM(A1:A3)", "sheet-1", origin, origin, "r")).toThrow("Calculation limit");

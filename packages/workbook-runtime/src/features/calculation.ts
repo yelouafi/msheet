@@ -33,7 +33,7 @@ import {readEnvironmentNumeric} from "../formula-environment";
 import { evaluateReferenceResult, evaluate, evaluateResult } from "@msheet/formula/evaluator";
 import type { ASTNode, StructuredReferenceNode } from "@msheet/formula/ast";
 import { tokenize } from "@msheet/formula/tokenizer";
-import { formulaValue, formulaResult, createReferenceValue, createDeferredReferenceValue, type FormulaReferenceBounds, isArrayLikeValue, isReferenceValue, toArrayLikeResult } from "@msheet/formula/reference-value";
+import { formulaValue, formulaResult, createReferenceValue, createDeferredReferenceValue, markBlankTail, type FormulaReferenceBounds, isArrayLikeValue, isReferenceValue, toArrayLikeResult } from "@msheet/formula/reference-value";
 import type { FormulaResult, FormulaEvaluationResult } from "@msheet/formula/reference-value";
 import { resolveStructuredReferenceBounds, getFormulaExpression, parse, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { CellEditor, readStoredCell, readUnobservedStoredCell, readStoredCellFields, hasStoredCell, storedCells, storedCellCoordinatesInRange, type CellChange, type CellStore } from "../internal/cell-store";
@@ -230,6 +230,33 @@ export function* planCalculation(input: {
   // A spill that loses is blocked: it shows #SPILL! (not #CYCLE!) even when its formula is circular, because
   // only a spill that is placed has the shape of a circular one and nothing is placed here.
   const { claimWinner } = createSpillClaims(locations, () => claimAliases, releasedClaims);
+  // Tall range reads (A:A) stop below the last row of the range that can hold a value; the
+  // rows past it are blank. Only cells inside the range count, so the result depends on
+  // nothing but the range. Spill rectangles of every pass are kept (an over-approximation),
+  // so a read that missed a spill becomes stale and is redone.
+  const spillExtents: { sheetId: string; top: number; bottom: number; left: number; right: number }[] = [];
+  // Only spills kept from the previous version: recalculated anchors add theirs when placed,
+  // so a load and an edit that end in the same spills read (and charge) the same rows.
+  for (const anchors of [input.previousSpillAnchors, input.claims ?? {}]) for (const [sheetId, store] of Object.entries(anchors))
+    for (const [row, col, spill] of storedCells(store)) if (locations.hasSheet(sheetId) && !selected.dirty.has(locations.key({ sheetId, row, col })))
+      spillExtents.push({ sheetId, top: row, bottom: row + spill.height - 1, left: col, right: col + spill.width - 1 });
+  function lastValueRow(sheetId: string, top: number, left: number, bottom: number, right: number): number {
+    let last = top - 1;
+    const generated = input.generated?.[sheetId];
+    const visit = () => charge("maxCellReads");
+    for (const store of [input.sheets[sheetId].cells, generated?.cells ?? null] as CellStore<unknown>[])
+      for (const [row] of storedCellCoordinatesInRange(store, top, left, bottom, right, visit)) last = Math.max(last, row);
+    const overlap = (rect: { top: number; bottom: number; left: number; right: number }) => {
+      charge("maxDependencyEdges");
+      if (rect.top <= bottom && rect.bottom >= top && rect.left <= right && rect.right >= left) last = Math.max(last, Math.min(rect.bottom, bottom));
+    };
+    for (const region of generated?.regions ?? []) {
+      const bounds = normalizeBounds(region.range);
+      overlap({ top: bounds.topLeft.row, bottom: bounds.bottomRight.row, left: bounds.topLeft.col, right: bounds.bottomRight.col });
+    }
+    for (const spill of spillExtents) if (spill.sheetId === sheetId) overlap(spill);
+    return last;
+  }
   if (input.pivotDataChanged) {
     for (const [sheetId, store] of Object.entries(input.previousDependencies)) for (const [row, col, dependencies] of storedCells<CalculationDependencies>(store)) {
       charge("maxDependencyEdges");
@@ -572,6 +599,7 @@ export function* planCalculation(input: {
       requiredGrid[location.sheetId] = {
         rows: Math.max(previous.rows, location.row + array.height), cols: Math.max(previous.cols, location.col + array.width),
       };
+      spillExtents.push({ sheetId: location.sheetId, top: location.row, bottom: location.row + array.height - 1, left: location.col, right: location.col + array.width - 1 });
     }
 
     // A spill that outranks one already placed takes its cells: the placed one shows #SPILL! and the
@@ -631,28 +659,70 @@ export function* planCalculation(input: {
         values: Array.from({ length: array.height }, () => Array.from({ length: array.width }, cycle)) } as FormulaResult;
     }
 
+    // A read that could never be read cell by cell within the limits (A:A) stops below the last
+    // row that can hold a value. Smaller reads keep their exact cost, whatever the formula spent.
+    function tallRead(height: number, width: number): boolean {
+      return height > input.limits.maxArrayCells / width || height > input.limits.maxCellReads / width;
+    }
+
+    /** Reads to the extent are cell by cell; the rows past it are blank. The whole rectangle is
+     * recorded as read, so a spill placed past the extent later makes the read stale. */
+    function getRangeExtent(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): number {
+      collector()?.rangeFields("values", sheet, startRow, startCol, endRow, endCol);
+      if (![startRow, startCol, endRow, endCol].every(n => Number.isSafeInteger(n) && n >= 0) || endRow < startRow || endCol < startCol) exceed("maxArrayCells");
+      const sheetId = sheetIdsByName.get(sheet.toUpperCase());
+      if (sheetId === undefined || !tallRead(endRow - startRow + 1, endCol - startCol + 1)) return endRow;
+      const bottom = lastValueRow(sheetId, startRow, startCol, endRow, endCol);
+      if (bottom < endRow) finishedRangeReads.push({ sheetId, top: bottom + 1, left: startCol, bottom: endRow, right: endCol, reader: activePath[activePath.length - 1] });
+      return bottom;
+    }
+
     function getRangeValues(sheet: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][] {
       collector()?.rangeFields("values", sheet, startRow, startCol, endRow, endCol);
       const height = endRow - startRow + 1, width = endCol - startCol + 1;
-      if (![startRow, startCol, endRow, endCol].every(n => Number.isSafeInteger(n) && n >= 0)
-        || height < 1 || width < 1 || height > input.limits.maxArrayCells / width) exceed("maxArrayCells");
-      if (height > input.budget.remaining("maxCellReads") / width) exceed("maxCellReads");
-      charge("maxMaterializedCells", height * width);
+      if (![startRow, startCol, endRow, endCol].every(n => Number.isSafeInteger(n) && n >= 0) || height < 1 || width < 1) exceed("maxArrayCells");
+      const sheetId = sheetIdsByName.get(sheet.toUpperCase()), tall = tallRead(height, width);
+      if (tall && sheetId === undefined) {
+        // A missing worksheet is #REF! in every cell, never blank.
+        charge("maxMaterializedCells", height * width);
+        const missing = Object.freeze(Array.from({ length: width }, () => new SpreadsheetError(ErrorType.REF))) as CellValue[];
+        return Array.from({ length: height }, () => missing);
+      }
+      if (!tall) charge("maxMaterializedCells", height * width);
+      const extent = () => tall ? lastValueRow(sheetId!, startRow, startCol, endRow, endCol) : endRow;
+      let lastRow = extent();
       const values: CellValue[][] = [];
-      const sheetId = sheetIdsByName.get(sheet.toUpperCase());
+      // One rectangle for the whole read: cells past the cursor are still to be read, so a spill
+      // that lands there while the extent is read is picked up by the extent check below.
       const active = sheetId === undefined ? undefined : { sheetId, top: startRow, left: startCol, bottom: endRow, right: endCol, cursor: 0, reader: activePath[activePath.length - 1] };
       if (active) activeRangeReads.push(active);
       try {
-        for (let row = startRow; row <= endRow; row++) {
+        for (let row = startRow; row <= lastRow; row++) {
+          if (row === startRow || values.length % 64 === 0) {
+            const rows = lastRow - row + 1;
+            if (values.length + rows > input.limits.maxArrayCells / width) exceed("maxArrayCells");
+            if (rows > input.budget.remaining("maxCellReads") / width) exceed("maxCellReads");
+          }
           const line: CellValue[] = [];
           for (let col = startCol; col <= endCol; col++) {
             if (active) active.cursor = (row - startRow) * width + col - startCol;
             line.push(read(sheet, row, col, false));
           }
           values.push(line);
+          if (row === lastRow && tall) lastRow = Math.max(lastRow, extent());
         }
       } finally { if (active) activeRangeReads.pop(); }
-      if (active) finishedRangeReads.push(active);
+      if (active) { active.cursor = values.length * width; finishedRangeReads.push(active); }
+      if (tall) charge("maxMaterializedCells", values.length * width);
+      const tail = height - values.length;
+      if (tail) {
+        // Consumers may visit every tail cell, so the tail is bounded by the same budget.
+        charge("maxMaterializedCells", tail * width);
+        const blank = Object.freeze(Array.from({ length: width }, () => null)) as CellValue[];
+        const read_ = values.length;
+        for (let row = 0; row < tail; row++) values.push(blank);
+        markBlankTail(values, read_);
+      }
       return values;
     }
 
@@ -730,7 +800,7 @@ export function* planCalculation(input: {
             const cell = readStoredCell<AuthoredCell>(input.sheets[sheetId].cells, row, col);
             return cell.present ? cell.value.content.kind === "formula" ? cell.value.content.formula : cell.value.content.input : null;
           },
-        getRangeValues,
+        getRangeValues, getRangeExtent,
           isRowFiltered(sheet, row) {
             charge("maxCellReads"); charge("maxDependencyEdges");
             collector()?.visibility(sheet, row, "filtered");

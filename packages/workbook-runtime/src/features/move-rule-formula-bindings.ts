@@ -18,12 +18,15 @@ export function moveRuleFormulaBindings(slots: readonly Immutable<RuleFormulaBin
   readonly ranges: readonly Immutable<CellRange>[];
   readonly host: {readonly id: string; readonly name: string; readonly rows: number; readonly cols: number};
   readonly preserveReferenceHost?: boolean;
-}, move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope},
+}, move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope;
+  /** Formula-rewrite geometry: the whole worksheet height (width) for a whole-column (row) cut. */
+  readonly formulaBounds?: Immutable<RectBounds>},
   budget: CalculationBudget, registry: FormulaFunctionRegistryReadView) {
   const relocate = placement.kind === "moved", scope = move.nameScope;
   if (relocate && (placement.host.id !== scope.targetSheetId || placement.host.name !== scope.targetSheetName))
     throw new TypeError("Moved rule placement does not match the destination host.");
-  const step = decodeDocumentFormulaMove({kind: "move", sourceRange: {start: move.bounds.topLeft, end: move.bounds.bottomRight},
+  const formulaBounds = move.formulaBounds ?? move.bounds;
+  const step = decodeDocumentFormulaMove({kind: "move", sourceRange: {start: formulaBounds.topLeft, end: formulaBounds.bottomRight},
     targetStart: move.start, relocate, nameScope: scope,
     ...(placement.preserveReferenceHost === undefined ? {} : {preserveReferenceHost: placement.preserveReferenceHost})}, budget);
   const delta = {row: move.start.row - move.bounds.topLeft.row, col: move.start.col - move.bounds.topLeft.col};

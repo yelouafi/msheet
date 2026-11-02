@@ -91,11 +91,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - largest JS gzip: 412,886 -> 412,895 B (+9);
 // - total raw JS: 3,852,672 -> 3,868,074 B (+15,402);
 // - before-grid gzip: 838,518 -> 839,915 B (+1,397).
+// Owner decision, 2026-11-02: ship whole-column/row references (4c2ea5a5 plus
+// slices C0, C, D, E: Excel blank semantics, lookup fast paths, whole rows and
+// whole-axis cut/paste, whole-column conditional formats and validation). Raise
+// only the four exceeded ceilings to exactly the measured values:
+// - largest JS raw: 1,537,844 -> 1,547,138 B (+9,294);
+// - largest JS gzip: 412,895 -> 415,824 B (+2,929);
+// - total raw JS: 3,868,074 -> 3,880,566 B (+12,492);
+// - before-grid gzip: 839,915 -> 843,604 B (+3,689).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_537_844,
-  largestJavaScriptGzipBytes: 412_895,
-  totalJavaScriptBytes: 3_868_074,
-  beforeGridUsableJavaScriptGzipBytes: 839_915,
+  largestJavaScriptBytes: 1_547_138,
+  largestJavaScriptGzipBytes: 415_824,
+  totalJavaScriptBytes: 3_880_566,
+  beforeGridUsableJavaScriptGzipBytes: 843_604,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 60_083,
 });

@@ -3,7 +3,7 @@ import type { ASTNode } from "./ast";
 import type { CellRef } from "@msheet/core/types";
 import { ErrorType } from "@msheet/core/errors";
 import { Token, TokenType } from "./tokens";
-import { letterToCol } from "@msheet/core/cell-address";
+import { letterToCol, MAX_COLS, MAX_ROWS } from "@msheet/core/cell-address";
 import type { FormulaFunctionRegistryReadView } from "./function-registry";
 import { resolveBooleanLiteral } from "./localization";
 import type {
@@ -479,6 +479,12 @@ export function parse(
       };
     }
 
+    if (token.type === TokenType.ColumnRange || token.type === TokenType.RowRange) {
+      advance();
+      const range = parseAxisRange(token.value);
+      return { ...range, span: { start: token.position, end: token.position + token.value.length } };
+    }
+
     // Cell reference (possibly followed by : for range)
     if (token.type === TokenType.CellRef) {
       advance();
@@ -541,6 +547,11 @@ export function parse(
             errorType: errorToken.value.toUpperCase() as ErrorType,
             span: { start: startPos, end: errorToken.position + errorToken.value.length },
           };
+        }
+        if (peek().type === TokenType.ColumnRange || peek().type === TokenType.RowRange) {
+          const axis = advance();
+          const range = parseAxisRange(axis.value, token.value);
+          return { ...range, span: { start: startPos, end: axis.position + axis.value.length } };
         }
         const cellToken = expect(TokenType.CellRef);
         const ref = parseCellReference(cellToken.value, token.value);
@@ -656,6 +667,17 @@ export function parse(
 }
 
 /** Decode the same token for parsers and prepared template bindings. */
+/** A whole-column (A:A) or whole-row (1:1) reference: a range over every row or column. */
+export function parseAxisRange(value: string, sheet?: string): { type: "range"; start: CellRef; end: CellRef } {
+  const match = value.match(/^(\$?)([A-Z]+|[0-9]+):(\$?)([A-Z]+|[0-9]+)$/i);
+  if (!match) throw new Error(`Invalid axis range: ${value}`);
+  const rows = /[0-9]/.test(match[2]);
+  const endpoint = (abs: string, text: string, other: number): CellRef => rows
+    ? { row: Number(text) - 1, col: other, absRow: abs === "$", absCol: true, sheet }
+    : { col: letterToCol(text.toUpperCase()), row: other, absCol: abs === "$", absRow: true, sheet };
+  return { type: "range", start: endpoint(match[1], match[2], 0), end: endpoint(match[3], match[4], (rows ? MAX_COLS : MAX_ROWS) - 1) };
+}
+
 export function parseCellReference(value: string, sheet?: string): CellRef {
   const match = value.match(/^(\$?)([A-Z]+)(\$?)(\d+)$/i);
   if (!match) throw new Error(`Invalid cell reference: ${value}`);

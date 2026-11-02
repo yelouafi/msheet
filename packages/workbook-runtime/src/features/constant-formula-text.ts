@@ -12,7 +12,9 @@ export function constantFormulaText(formula: string, budget: CalculationBudget) 
   if (expression === null) return false;
   try {
     return tokenize(expression, {decimalSeparator: "."}).every(token => token.type !== TokenType.StructuredReference
-      && (token.type !== TokenType.CellRef || /^\$[A-Z]+\$[0-9]+$/i.test(token.value)));
+      && (token.type !== TokenType.CellRef || /^\$[A-Z]+\$[0-9]+$/i.test(token.value))
+      && (token.type !== TokenType.ColumnRange || /^\$[A-Z]+:\$[A-Z]+$/i.test(token.value))
+      && (token.type !== TokenType.RowRange || /^\$[0-9]+:\$[0-9]+$/.test(token.value)));
   } catch {return false;}
 }
 

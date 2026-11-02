@@ -27,7 +27,7 @@ interface MoveSheetCells {
  * root still owns protection, generated regions, bindings, metadata and commit. */
 export function* planMoveRangeCells(sheets: readonly MoveSheetCells[], sourceSheetId: string, targetSheetId: string,
   bounds: Immutable<RectBounds>, start: Readonly<CellCoord>, budget: CalculationBudget,
-  nameScope: MoveFormulaNameScope, registry: FormulaFunctionRegistryReadView) {
+  nameScope: MoveFormulaNameScope, registry: FormulaFunctionRegistryReadView, formulaBounds?: Immutable<RectBounds>) {
   if (nameScope.sourceSheetId !== sourceSheetId || nameScope.targetSheetId !== targetSheetId)
     throw new TypeError("Cell move name scope does not match the source and destination.");
   let work = 0;
@@ -69,7 +69,7 @@ export function* planMoveRangeCells(sheets: readonly MoveSheetCells[], sourceShe
     const destination = moves ? target : sheet;
     const at = moves ? {row: start.row + row - from.row, col: start.col + col - from.col} : {row, col};
     let content = moveCellContent(cell.content, {sourceSheetName: source.name, targetSheetName: target.name,
-      sourceStart: from, sourceEnd: through, targetStart: start,
+      sourceStart: formulaBounds?.topLeft ?? from, sourceEnd: formulaBounds?.bottomRight ?? through, targetStart: start,
       referenceHostSheetName: sheet.name, outputHostSheetName: destination.name}, budget);
     if (moves && content.kind === "formula" && source.id !== target.id)
       content = {kind: "formula", formula: rewriteMovedFormulaNames(content.formula, nameScope, budget, registry)};

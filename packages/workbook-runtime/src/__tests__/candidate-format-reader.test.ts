@@ -140,14 +140,17 @@ it("preserves the target of a display name that collides with another sheet's in
   }
 });
 
-it("rejects oversized formula ranges before their cells are read and keeps the reader failure terminal", () => {
-  const initial = new WorkbookRuntime({}, () => {}).read().state;
-  const state = withRule(initial, rule({type: "formula", formula: "=SUM(A1:A1000)>0"}));
+it("rejects oversized formula ranges before their cells are read and keeps the reader failure terminal", async () => {
+  // Blank rows past the used ones cost nothing, so the range holds 20 values.
+  const runtime = new WorkbookRuntime({}, () => {});
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: Array.from({length: 20}, (_, row) => ({row, col: 0, input: "1"}))});
+  const state = withRule(runtime.read().state, rule({type: "formula", formula: "=SUM(A1:A1000)>0"}));
   const limits = resolveCalculationLimits({maxArrayCells: 10}), shared = createCalculationBudget(limits);
   const reader = createCandidateFormatReader(state, createFormulaEnvironment([aggregates]), now, shared, limits);
   const readsBefore = shared.remaining("maxCellReads");
   expect(() => reader.read("sheet-1", {row: 0, col: 0})).toThrow("maxArrayCells");
-  expect(readsBefore - shared.remaining("maxCellReads")).toBe(2); // Base cell and rule target, not the 1000-cell range.
+  // The base cell, the rule target and the scan of 20 used rows' stored nodes, never the 1000-cell range.
+  expect(readsBefore - shared.remaining("maxCellReads")).toBeLessThan(200);
   expect(() => reader.read("sheet-1", {row: 10, col: 0})).toThrow("maxArrayCells");
 });
 

@@ -310,7 +310,8 @@ describe("conformity audit: batch 1 aggregates", () => {
       ["averages final-exam scores after excluding incomplete entries", { formula: '=AVERAGEIFS(D2:D5,D2:D5,"<>Incomplete",D2:D5,">80")', grid: averageIfsQuizGrid, expected: 87.5 }],
       ["averages Bellevue homes with at least three bedrooms and a garage", { formula: '=AVERAGEIFS(B2:B7,C2:C7,"Bellevue",D2:D7,">2",E2:E7,"Yes")', grid: averageIfsHousingGrid, expected: 397839 }],
       ["averages Issaquah homes with up to three bedrooms and no garage", { formula: '=AVERAGEIFS(B2:B7,C2:C7,"Issaquah",D2:D7,"<=3",E2:E7,"No")', grid: averageIfsHousingGrid, expected: 230000 }],
-      ["treats blank criteria-range cells as zero", { formula: '=AVERAGEIFS(C1:C3,B1:B3,0)', cells: blankCriteriaRangeCells, expected: 20 }],
+      // Excel 16.114.1, probed 2026-11-02: blank criteria cells are not 0, despite the support page.
+      ["does not treat blank criteria-range cells as zero", { formula: '=AVERAGEIFS(C1:C3,B1:B3,0)', cells: blankCriteriaRangeCells, expected: err(ErrorType.DIV0) }],
       ["treats an omitted criteria argument as zero", { formula: '=AVERAGEIFS(C1:C3,A1:A3,"A",B1:B3,)', grid: [["A", 0, 10], ["A", 1, 20], ["B", 0, 30]], expected: 10 }],
     ]);
   });

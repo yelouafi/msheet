@@ -2,6 +2,7 @@ import {RangeMoveReferenceError} from "./features/move-reference-error";
 import type {ReferenceMoveDocumentFields} from "./reference-move-document-contract";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import {doBoundsIntersect, isCoordInBounds, normalizeBounds} from "@msheet/core/bounds";
+import {MAX_COLS, MAX_ROWS} from "@msheet/core/cell-address";
 import type {CellCoord, CellRange} from "@msheet/core/types";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import type {WorkbookState} from "./model/workbook";
@@ -58,8 +59,13 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
     const sheets = {...document.sheets, [target.id]: {...target, gridRows: rows, gridCols: cols}};
     const hosts = document.sheetOrder.map(id => ({...sheets[id], rows: sheets[id].gridRows, cols: sheets[id].gridCols}));
     const nameScope = createMoveFormulaNameScope(Object.values(document.namedRanges), hosts, source.id, target.id, document.settings.workbookName, budget);
-    const move = {bounds, start, nameScope};
-    const cells = yield* planMoveRangeCells(hosts, source.id, target.id, bounds, start, budget, nameScope, registry);
+    // Whole columns (rows) cut to the top (left) edge: formula rewrites see the whole worksheet height (width).
+    const wholeColumns = bounds.topLeft.row === 0 && bounds.bottomRight.row === source.gridRows - 1 && start.row === 0;
+    const wholeRows = bounds.topLeft.col === 0 && bounds.bottomRight.col === source.gridCols - 1 && start.col === 0;
+    const formulaBounds = {topLeft: {row: wholeColumns ? 0 : bounds.topLeft.row, col: wholeRows ? 0 : bounds.topLeft.col},
+      bottomRight: {row: wholeColumns ? MAX_ROWS - 1 : bounds.bottomRight.row, col: wholeRows ? MAX_COLS - 1 : bounds.bottomRight.col}};
+    const move = {bounds, start, nameScope, formulaBounds};
+    const cells = yield* planMoveRangeCells(hosts, source.id, target.id, bounds, start, budget, nameScope, registry, formulaBounds);
     const changes = new Map(cells.map(change => [change.sheetId, change]));
     const borders = moveRangeBorders({...sourceHost, edges: source.borderEdges}, {...targetHost, edges: target.borderEdges},
       bounds, start, state.identities.nextBorderOrder, budget);
@@ -93,7 +99,7 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
       budget.charge("maxCellReads", 1);
       const table = tables[id], host = sheets[table.sheetId];
       tables[id] = moveTableFormulas(table, host, {sourceSheetName: source.name, targetSheetName: target.name,
-        sourceStart: bounds.topLeft, sourceEnd: bounds.bottomRight, targetStart: start}, changes.get(host.id)?.cells ?? host.cells, budget);
+        sourceStart: formulaBounds.topLeft, sourceEnd: formulaBounds.bottomRight, targetStart: start}, changes.get(host.id)?.cells ?? host.cells, budget);
     }
     const movedDocument = {sheets, namedRanges, sheetObjects, pivotSources, tables} satisfies ReferenceMoveDocumentFields;
     const candidate = ownData({...state, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder},

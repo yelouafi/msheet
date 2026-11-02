@@ -21,6 +21,9 @@ import { parseTemporalInput } from "@msheet/core/temporal";
 import { resolveBooleanLiteral } from "@msheet/formula/localization";
 import {
   createReferenceValue,
+  createDeferredReferenceValue,
+  blankTailStart,
+  readReferencePrefix,
   isArrayValue,
   isMultiAreaReferenceValue,
   materializeFormulaResult,
@@ -50,10 +53,29 @@ interface RangeRef {
 
 interface RangeData {
   ref: RangeRef;
+  /** Rows up to the host's extent; every row past them is blank. */
   values: CellValue[][];
 }
 
+function cellAt(range: RangeData, row: number, col: number): CellValue {
+  return range.values[row]?.[col] ?? null;
+}
+
+/** Rows to visit across aligned ranges: past all their extents every cell is blank. */
+function alignedRows(...ranges: RangeData[]): number {
+  return Math.max(...ranges.map(range => range.values.length));
+}
+
+/** Blank cells past the visited rows count only when every criterion matches blank. */
+function blankTailCount(ref: RangeRef, rows: number, specs: CriteriaSpec[], ctx: AggregateEvalContext): number {
+  const tail = (ref.height - rows) * ref.width;
+  return tail > 0 && specs.every(spec => matchesCriteria(null, spec, ctx)) ? tail : 0;
+}
+
 type AggregateTraversalOptions = {
+  /** The host's blank rows past a reference's extent (A:A): "skip" for visitors that
+   * ignore blank referenced cells, or a counter. Absent, every cell is visited. */
+  blankTail?: "skip" | ((cells: number) => void);
   ignoreErrors?: boolean;
   ignoreFilteredRows?: boolean;
   ignoreHiddenRows?: boolean;
@@ -167,14 +189,10 @@ function resolveReferenceValue(
     const endRow = Math.max(arg.start.row, arg.end.row);
     const startCol = Math.min(arg.start.col, arg.end.col);
     const endCol = Math.max(arg.start.col, arg.end.col);
-    return createReferenceValue({
-      sheet,
-      startRow,
-      startCol,
-      height: (endRow - startRow) + 1,
-      width: (endCol - startCol) + 1,
-      values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol),
-    });
+    // Deferred: range loaders read only to the host's extent; others read on first access.
+    return createDeferredReferenceValue({sheet, startRow, startCol, height: (endRow - startRow) + 1, width: (endCol - startCol) + 1},
+      target => ctx.getRangeValues(target.sheet, target.startRow, target.startCol,
+        target.startRow + target.height - 1, target.startCol + target.width - 1));
   }
 
   if (arg.type === "cellRef") {
@@ -239,7 +257,11 @@ function visitArgumentValues(
         ? resolved.areas
         : [resolved];
       for (const referenceArea of areas) {
-      for (let rowIndex = 0; rowIndex < referenceArea.height; rowIndex += 1) {
+      // Rows past the host's extent are blank: skip or count them without reading.
+      const values = options.blankTail ? readReferencePrefix(referenceArea, ctx.getRangeExtent?.bind(ctx)) : referenceArea.values;
+      const rows = options.blankTail ? Math.min(referenceArea.height, values.length, blankTailStart(values)) : referenceArea.height;
+      if (typeof options.blankTail === "function" && rows < referenceArea.height) options.blankTail((referenceArea.height - rows) * referenceArea.width);
+      for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
         for (let colIndex = 0; colIndex < referenceArea.width; colIndex += 1) {
           if (
             shouldSkipReferencedCell(
@@ -262,7 +284,7 @@ function visitArgumentValues(
           ) {
             continue;
           }
-          const value = referenceArea.values[rowIndex]?.[colIndex] ?? null;
+          const value = values[rowIndex]?.[colIndex] ?? null;
           if (options.ignoreErrors && isError(value)) continue;
           const error = visit(arg, value, {
             fromReference: true,
@@ -349,7 +371,7 @@ function collectNumbersForAggregate(
         numbers.push(numeric);
       }
     }
-  }, options);
+  }, {...options, blankTail: "skip"});
   if (error) return error;
   return numbers;
 }
@@ -388,15 +410,11 @@ function loadRangeDataFromRef(
   ref: RangeRef,
   ctx: AggregateEvalContext,
 ): RangeData {
+  const endRow = ref.startRow + ref.height - 1, endCol = ref.startCol + ref.width - 1;
+  const bottom = ctx.getRangeExtent?.(ref.sheet, ref.startRow, ref.startCol, endRow, endCol) ?? endRow;
   return {
     ref,
-    values: ctx.getRangeValues(
-      ref.sheet,
-      ref.startRow,
-      ref.startCol,
-      ref.startRow + ref.height - 1,
-      ref.startCol + ref.width - 1,
-    ),
+    values: bottom < ref.startRow ? [] : ctx.getRangeValues(ref.sheet, ref.startRow, ref.startCol, bottom, ref.startCol + ref.width - 1),
   };
 }
 
@@ -664,13 +682,11 @@ function matchesCriteria(
   spec: CriteriaSpec,
   ctx: AggregateEvalContext,
 ): boolean {
+  // Excel 16.114.1, probed 2026-11-02: a blank cell matches only "" / "=" and a
+  // "<>" with an operand ("<>x", "<>0"); never "*", 0, "<5" or "<z".
+  if (value === null) return spec.operator === "=" ? spec.rawOperand === "" : spec.operator === "<>" && spec.rawOperand !== "";
   switch (spec.kind) {
     case "number": {
-      // Excel: blank (null) cells in criteria ranges are treated as 0 for
-      // numeric comparisons (documented for AVERAGEIFS, COUNTIFS, etc.).
-      if (value === null) {
-        return compareNumbers(spec.operator, 0, spec.value);
-      }
       const comparableNumber = getComparableNumber(value, ctx);
       if (comparableNumber !== null) {
         return compareNumbers(spec.operator, comparableNumber, spec.value);
@@ -712,7 +728,8 @@ function matchesCriteria(
     case "string": {
       const comparableText = getComparableText(value, ctx);
       if (spec.wildcard) {
-        const matched = spec.wildcard.test(comparableText);
+        // Excel 16.114.1: wildcards match text only; "<>*" matches numbers too.
+        const matched = typeof value === "string" && spec.wildcard.test(comparableText);
         return spec.operator === "=" ? matched : !matched;
       }
       return compareText(spec.operator, comparableText, spec.value);
@@ -748,7 +765,7 @@ function countAggregate(
     count += meta.fromReference
       ? countReferencedValue(value)
       : countArgumentValue(value, ctx);
-  }, options);
+  }, {...options, blankTail: "skip"});
   if (error) return error;
   return ctx.numeric.fromNumber(count);
 }
@@ -762,7 +779,7 @@ function countAAggregate(
   let count = 0;
   const error = visitArgumentValues(args, ctx, evaluate, (_arg, value) => {
     if (value !== null) count += 1;
-  }, options);
+  }, {...options, blankTail: "skip"});
   if (error) return error;
   return ctx.numeric.fromNumber(count);
 }
@@ -1160,7 +1177,7 @@ function countIfAggregate(
   const criteria = evaluate(args[1], ctx);
   const spec = buildCriteriaSpec(criteria, ctx);
 
-  let count = 0;
+  let count = blankTailCount(range.ref, range.values.length, [spec], ctx);
   for (const row of range.values) {
     for (const value of row) {
       if (matchesCriteria(value, spec, ctx)) count += 1;
@@ -1188,10 +1205,11 @@ function sumIfAggregate(
   const spec = buildCriteriaSpec(criteria, ctx);
 
   let total = ctx.numeric.fromNumber(0);
-  for (let row = 0; row < criteriaRange.ref.height; row++) {
+  const rows = alignedRows(criteriaRange, resultRange);
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < criteriaRange.ref.width; col++) {
-      if (!matchesCriteria(criteriaRange.values[row][col], spec, ctx)) continue;
-      const nextTotal = addMatchedValue(total, resultRange.values[row][col], ctx);
+      if (!matchesCriteria(cellAt(criteriaRange, row, col), spec, ctx)) continue;
+      const nextTotal = addMatchedValue(total, cellAt(resultRange, row, col), ctx);
       if (isError(nextTotal)) return nextTotal;
       total = nextTotal;
     }
@@ -1220,10 +1238,11 @@ function averageIfAggregate(
   let total = ctx.numeric.fromNumber(0);
   let count = 0;
 
-  for (let row = 0; row < criteriaRange.ref.height; row++) {
+  const rows = alignedRows(criteriaRange, resultRange);
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < criteriaRange.ref.width; col++) {
-      if (!matchesCriteria(criteriaRange.values[row][col], spec, ctx)) continue;
-      const candidate = resultRange.values[row][col];
+      if (!matchesCriteria(cellAt(criteriaRange, row, col), spec, ctx)) continue;
+      const candidate = cellAt(resultRange, row, col);
       if (isError(candidate)) return candidate;
       if (candidate === null || candidate === "") continue;
 
@@ -1265,11 +1284,12 @@ function countIfsAggregate(
     });
   }
 
-  let count = 0;
-  for (let row = 0; row < range.ref.height; row++) {
+  const rows = alignedRows(range, ...criteriaPairs.map(pair => pair.range));
+  let count = blankTailCount(range.ref, rows, criteriaPairs.map(pair => pair.spec), ctx);
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < range.ref.width; col++) {
       const matchesAll = criteriaPairs.every((pair) =>
-        matchesCriteria(pair.range.values[row][col], pair.spec, ctx)
+        matchesCriteria(cellAt(pair.range, row, col), pair.spec, ctx)
       );
       if (matchesAll) count += 1;
     }
@@ -1302,13 +1322,14 @@ function sumIfsAggregate(
   }
 
   let total = ctx.numeric.fromNumber(0);
-  for (let row = 0; row < sumRange.ref.height; row++) {
+  const rows = alignedRows(sumRange, ...criteriaPairs.map(pair => pair.range));
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < sumRange.ref.width; col++) {
       const matchesAll = criteriaPairs.every((pair) =>
-        matchesCriteria(pair.range.values[row][col], pair.spec, ctx)
+        matchesCriteria(cellAt(pair.range, row, col), pair.spec, ctx)
       );
       if (!matchesAll) continue;
-      const nextTotal = addMatchedValue(total, sumRange.values[row][col], ctx);
+      const nextTotal = addMatchedValue(total, cellAt(sumRange, row, col), ctx);
       if (isError(nextTotal)) return nextTotal;
       total = nextTotal;
     }
@@ -1342,14 +1363,15 @@ function averageIfsAggregate(
 
   let total = ctx.numeric.fromNumber(0);
   let count = 0;
-  for (let row = 0; row < averageRange.ref.height; row++) {
+  const rows = alignedRows(averageRange, ...criteriaPairs.map(pair => pair.range));
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < averageRange.ref.width; col++) {
       const matchesAll = criteriaPairs.every((pair) =>
-        matchesCriteria(pair.range.values[row][col], pair.spec, ctx)
+        matchesCriteria(cellAt(pair.range, row, col), pair.spec, ctx)
       );
       if (!matchesAll) continue;
 
-      const candidate = averageRange.values[row][col];
+      const candidate = cellAt(averageRange, row, col);
       if (isError(candidate)) return candidate;
       if (candidate === null || candidate === "") continue;
 
@@ -1406,7 +1428,7 @@ function averageAAggregate(
       total = ctx.numeric.add(total, numeric);
       count += 1;
     }
-  });
+  }, {blankTail: "skip"});
   if (error) return error;
   if (count === 0) return new SpreadsheetError(ErrorType.DIV0);
   return ctx.numeric.div(total, ctx.numeric.fromNumber(count));
@@ -1443,7 +1465,7 @@ function maxAAggregate(
       numVal = ctx.numeric.toApproxNumber(numeric);
     }
     if (max === null || numVal > max) max = numVal;
-  });
+  }, {blankTail: "skip"});
   if (error) return error;
   return ctx.numeric.fromNumber(max ?? 0);
 }
@@ -1479,7 +1501,7 @@ function minAAggregate(
       numVal = ctx.numeric.toApproxNumber(numeric);
     }
     if (min === null || numVal < min) min = numVal;
-  });
+  }, {blankTail: "skip"});
   if (error) return error;
   return ctx.numeric.fromNumber(min ?? 0);
 }
@@ -1512,13 +1534,14 @@ function maxIfsAggregate(
   }
 
   let max: number | null = null;
-  for (let row = 0; row < maxRange.ref.height; row++) {
+  const rows = alignedRows(maxRange, ...criteriaPairs.map(pair => pair.range));
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < maxRange.ref.width; col++) {
       const matchesAll = criteriaPairs.every((pair) =>
-        matchesCriteria(pair.range.values[row][col], pair.spec, ctx)
+        matchesCriteria(cellAt(pair.range, row, col), pair.spec, ctx)
       );
       if (!matchesAll) continue;
-      const candidate = maxRange.values[row][col];
+      const candidate = cellAt(maxRange, row, col);
       if (candidate === null || candidate === "" || typeof candidate === "string" || typeof candidate === "boolean") continue;
       if (isError(candidate)) continue;
       const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
@@ -1559,13 +1582,14 @@ function minIfsAggregate(
   }
 
   let min: number | null = null;
-  for (let row = 0; row < minRange.ref.height; row++) {
+  const rows = alignedRows(minRange, ...criteriaPairs.map(pair => pair.range));
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < minRange.ref.width; col++) {
       const matchesAll = criteriaPairs.every((pair) =>
-        matchesCriteria(pair.range.values[row][col], pair.spec, ctx)
+        matchesCriteria(cellAt(pair.range, row, col), pair.spec, ctx)
       );
       if (!matchesAll) continue;
-      const candidate = minRange.values[row][col];
+      const candidate = cellAt(minRange, row, col);
       if (candidate === null || candidate === "" || typeof candidate === "string" || typeof candidate === "boolean") continue;
       if (isError(candidate)) continue;
       const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
@@ -1930,7 +1954,7 @@ export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       let count = 0;
       const error = visitArgumentValues(args, ctx, evaluate, (_arg, value) => {
         if (value === null || value === "") count += 1;
-      });
+      }, {blankTail: cells => {count += cells;}});
       if (error) return error;
       return ctx.numeric.fromNumber(count);
     },

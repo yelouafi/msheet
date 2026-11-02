@@ -56,6 +56,8 @@ it("bounds evaluation without poisoning subsequent reads or workbook commands", 
   const runtime = createWorkbookRuntime({rows: 10, cols: 10, calculationLimits: {maxArrayCells: 3}}, () => {});
   expect((await runtime.execute({kind: "name.setRange", name: "Large", sheetId, start: cell, end: {row: 9, col: 9}})).status).toBe("committed");
   expect((await runtime.execute({kind: "name.setFormula", name: "Small", sheetId, baseCell: cell, refersTo: "=5"})).status).toBe("committed");
+  // The named range holds values: blank rows past the used ones cost nothing.
+  expect((await runtime.execute({kind: "cells.write", sheetId, writes: [9].map(row => ({row, col: 9, input: "1"}))})).status).toBe("committed");
   const snapshot = runtime.snapshot();
   expect(() => snapshot.definedNameValue(key("Large"), sheetId, cell)).toThrow("Calculation limit exceeded: maxArrayCells");
   expect(snapshot.definedNameValue(key("Small"), sheetId, cell)).toEqual(numeric(5));

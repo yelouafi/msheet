@@ -9,8 +9,10 @@ it("commits an over-limit cell edit, publishes #CALC! without feedback, and rest
     calculationLimits: {maxCellReads: 5}}, error => errors.push(error));
   const cell = {row: 0, col: 1};
   const write = (input: string) => ({kind: "cells.write" as const, sheetId: "sheet-1", writes: [{...cell, input}]});
+  // A1:A20 hold values: blank rows past a tall read's used extent cost nothing.
+  const data = Array.from({length: 20}, (_, row) => ({row, col: 0, input: "1"}));
   try {
-    expect((await session.execute(write("7"))).status).toBe("committed");
+    expect((await session.execute({...write("7"), writes: [...data, {...cell, input: "7"}]})).status).toBe("committed");
     expect(getWorkbookCellReadModel(session.snapshot(), cell).display.text).toBe("7");
     const published: WorkbookSessionSnapshot[] = [];
     session.subscribe(snapshot => published.push(snapshot));
@@ -42,7 +44,8 @@ it("completes an over-limit editor commit, closes the draft without rejection fe
     calculationLimits: {maxCellReads: 5}}, error => errors.push(error));
   const cell = {row: 0, col: 1};
   try {
-    expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{...cell, input: "7"}]})).status).toBe("committed");
+    const data = Array.from({length: 20}, (_, row) => ({row, col: 0, input: "1"}));
+    expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [...data, {...cell, input: "7"}]})).status).toBe("committed");
     await session.selectCell("sheet-1", cell);
     expect(session.snapshot().selection.activeCell).toEqual(cell);
     session.beginEdit();

@@ -14,7 +14,7 @@ type Rule = Immutable<AuthoredConditionalFormatRule>;
  * must already be reflected in its grid. Scoped owners bypass rectangle clipping
  * entirely, including rules with no current generated cells. */
 export function prepareMoveConditionalFormats(state: Immutable<WorkbookState>,
-  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope},
+  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope; readonly formulaBounds?: Immutable<RectBounds>},
   nextRule: number, budget: CalculationBudget, registry: FormulaFunctionRegistryReadView) {
   const sheets = state.document.sheetOrder.map(id => {
     budget.charge("maxCellReads", 1);
@@ -60,7 +60,7 @@ export function prepareMoveConditionalFormats(state: Immutable<WorkbookState>,
       retained.push(movePivotConditionalFormatRule(original, {report: {id: pivot.id, sheetId: sheet.id, sheetName: sheet.name,
         anchor: pivot.anchor, measureIds: measures.map(measure => measure.id), cells: result?.layout.cells ?? []},
         grid: {rows: sheet.rows, cols: sheet.cols}}, {kind: "move", relocate: false,
-        sourceRange: {start: move.bounds.topLeft, end: move.bounds.bottomRight}, targetStart: move.start, nameScope: move.nameScope}, budget, registry));
+        sourceRange: {start: (move.formulaBounds ?? move.bounds).topLeft, end: (move.formulaBounds ?? move.bounds).bottomRight}, targetStart: move.start, nameScope: move.nameScope}, budget, registry));
     }
     // Incoming source rules follow existing destination precedence. Preserve the
     // original order/priority representation on sheets receiving no new owners.

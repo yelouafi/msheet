@@ -81,6 +81,8 @@ it("allows spreadsheet formula errors but rejects resource exhaustion without pu
   expect((await runtime.execute(write("accepted"))).status).toBe("committed");
   await runtime.execute({kind: "dataValidation.update", sheetId, ruleId: "rule-1", definition: {...definition,
     condition: {kind: "customFormula", formula: "=A1:A3", formulaAnchor: point}}});
+  // The range holds values: blank rows past the used ones cost nothing.
+  await runtime.execute({kind: "cells.write", sheetId, writes: [0, 1, 2].map(row => ({row, col: 0, input: "1"}))});
   const loaded = loadWorkbookRuntime(runtime.snapshot().document(), {calculationLimits: {maxArrayCells: 2}}, () => {});
   if (loaded.status !== "loaded") throw new Error("Expected load");
   const before = loaded.runtime.snapshot(); let publications = 0; loaded.runtime.subscribe(() => publications++);

@@ -61,8 +61,8 @@ describe("volatile formulas that together cost more than the limit", () => {
       expect((await write(loaded.runtime, {row: 0, col: 5, input: "unrelated"})).status).toBe("committed");
       expect([value(loaded.runtime, 0, 1), value(loaded.runtime, 0, 2)]).toEqual([num(600), num(600)]);
       expect(value(loaded.runtime, 0, 5)).toBe("unrelated");
-      // Control: one such formula alone (1,200 reads) costs more than half of the limit it fits in (2,000) but exceeds 1,000, so the limit is really exercised.
-      const tight = loadWorkbookRuntime(JSON.parse(JSON.stringify(document)), {...packs, calculationLimits: {maxCellReads: 1000}, resultAgreement: "recompute"}, error => {throw error;});
+      // Control: one such formula alone (600 reads) fits the limit (2,000) twice over, but exceeds 500, so the limit is really exercised.
+      const tight = loadWorkbookRuntime(JSON.parse(JSON.stringify(document)), {...packs, calculationLimits: {maxCellReads: 500}, resultAgreement: "recompute"}, error => {throw error;});
       if (tight.status !== "loaded") throw new Error("Rejected");
       expect([value(tight.runtime, 0, 1), value(tight.runtime, 0, 2)]).toEqual([expect.objectContaining(CALC), expect.objectContaining(CALC)]);
       tight.runtime.dispose();

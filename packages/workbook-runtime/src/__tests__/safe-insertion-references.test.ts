@@ -48,10 +48,11 @@ it("retains beyond-grid named and cross-sheet references on native reload and co
       {kind: "cells.write" as const, sheetId: "sheet-2", writes: [{row: 0, col: 0, input: "=SUM(Sheet1!A1:A200)"}, {row: 0, col: 1, input: "=Future"}]},
       {kind: "cells.write" as const, sheetId: "sheet-1", writes: [{row: 0, col: 3, input: "=SUM(A:A)"}]},
     ]) expect((await runtime.execute(command)).status).toBe("committed");
-    const unsupported = {kind: "error", type: "#NAME?", message: "Expected RParen but got Colon at position 5"};
-    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 3})?.value).toEqual(unsupported);
+    // A whole column stays whole through row insertion, past the materialized grid.
+    const wholeColumn = {kind: "number", value: 0};
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 3})?.value).toEqual(wholeColumn);
     expect((await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "row", operation: "insert", index: 4, count: 1})).status).toBe("committed");
-    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 3})).toMatchObject({input: "=SUM(A:A)", value: unsupported});
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 3})).toMatchObject({input: "=SUM(A:A)", value: wholeColumn});
     expect(Object.values(runtime.snapshot().document().namedRanges)).toHaveLength(1);
     expect(Object.values(runtime.snapshot().document().namedRanges)[0].refersTo).toBe("=SUM(Sheet1!$A$1:$A$201)");
     expect(runtime.snapshot().cell("sheet-2", {row: 0, col: 0})?.input).toBe("=SUM(Sheet1!A1:A201)");

@@ -5,15 +5,15 @@ import { getNamedRangeScope, getNamedRangeStorageKey } from "@msheet/core/named-
 import {readEnvironmentNumeric} from "./formula-environment";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { isWorksheetOutlineIndexHidden } from "@msheet/core/worksheet-outline";
-import type { CellCoord, SpreadsheetTable } from "@msheet/core/types";
+import type { CellCoord, CellValue, SpreadsheetTable } from "@msheet/core/types";
 import { getFormulaExpression, translateFormulaReferences, parse, resolveStructuredReferenceBounds, serializeDefinedName, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { evaluate, evaluateReferenceResult } from "@msheet/formula/evaluator";
 import { coerceScalarToNumeric, isTruthyValue } from "@msheet/formula/coercion";
-import { type FormulaResult, createReferenceValue, createDeferredReferenceValue, type FormulaReferenceBounds, isReferenceValue, isMultiAreaReferenceValue, isArrayLikeValue, getArrayLikeTopLeftValue, materializeFormulaResult } from "@msheet/formula/reference-value";
+import { type FormulaResult, createReferenceValue, createDeferredReferenceValue, type FormulaReferenceBounds, isReferenceValue, isMultiAreaReferenceValue, isArrayLikeValue, getArrayLikeTopLeftValue, markBlankTail, materializeFormulaResult } from "@msheet/formula/reference-value";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import { readStructuralFormulaBinding, type StructuralFormulaBinding } from "./features/structural-formula-bindings";
-import { readCandidateCell } from "./features/candidate-cell";
+import { lastCandidateRow, readCandidateCell } from "./features/candidate-cell";
 import { resolveStoredName } from "./features/names";
 import { ownData, type Immutable } from "./internal/owned-data";
 import { detachData } from "./internal/detach-data";
@@ -57,15 +57,31 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
         generated: state.calculation.generated[sheet.id]}, row, col, budget);
     });
   }
+  // A read too large to make cell by cell (A:A) stops below its last row with content; the
+  // rest is one shared blank row, charged like the cells it stands for.
+  function getRangeExtent(sheet: string, top: number, left: number, bottom: number, right: number) {
+    const width = right - left + 1, id = ids.get(sheet.toUpperCase());
+    if (id === undefined || !(bottom - top + 1 > limits.maxArrayCells / width || bottom - top + 1 > limits.maxCellReads / width)) return bottom;
+    return guarded(() => lastCandidateRow({cells: sheets[id].cells, calculated: state.calculation.cells[id] ?? null,
+      generated: state.calculation.generated[id]}, top, left, bottom, right, budget));
+  }
   function getRangeValues(sheet: string, top: number, left: number, bottom: number, right: number) {
     if (![top, left, bottom, right].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER))
       return [[new SpreadsheetError(ErrorType.REF)]];
-    reserve(bottom - top + 1, right - left + 1);
-    const rows = [];
-    for (let row = top; row <= bottom; row++) {
+    const last = getRangeExtent(sheet, top, left, bottom, right), width = right - left + 1;
+    if (last >= top) reserve(last - top + 1, width);
+    const rows: CellValue[][] = [];
+    for (let row = top; row <= last; row++) {
       const values = [];
       for (let col = left; col <= right; col++) values.push(read(sheet, row, col)?.value ?? null);
       rows.push(values);
+    }
+    if (last < bottom) {
+      charge("maxMaterializedCells", (bottom - last) * width);
+      const start = rows.length;
+      rows.length = bottom - top + 1;
+      rows.fill(Object.freeze(Array.from({length: width}, () => null)) as CellValue[], start);
+      markBlankTail(rows, start);
     }
     return rows;
   }
@@ -132,7 +148,7 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
             const spill = cell.spill?.kind === "anchor" ? cell.spill : {height: 1, width: 1};
             return referenceFromBounds({sheet, startRow: row, startCol: col, height: spill.height, width: spill.width}, referenceIntent);
           },
-          getCellInput: (sheet, row, col) => read(sheet, row, col)?.input ?? null, getRangeValues,
+          getCellInput: (sheet, row, col) => read(sheet, row, col)?.input ?? null, getRangeValues, getRangeExtent,
           isRowFiltered(sheet, row) {charge("maxCellReads"); const id = ids.get(sheet.toUpperCase()); return id !== undefined && state.calculation.filteredRows[id]?.[row] === true;},
           isRowManuallyHidden(sheet, row) {
             charge("maxCellReads"); const id = ids.get(sheet.toUpperCase());
