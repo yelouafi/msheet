@@ -65,7 +65,7 @@ it("applies the caption live; undo restores the exact prior definition and the f
   await waitFor(() => expect(session.snapshot().workbook.pivotEditor("pivot-1")!.report.definition.measures[0]!.caption).toBe("Revenue"));
   await act(async () => {await session.undo();});
   expect(session.snapshot().workbook.pivotEditor("pivot-1")!.report.definition).toEqual(prior);
-  // The field re-renders from the published snapshot; under a loaded runner that can trail the undo promise.
+  // The field follows the published snapshot, even when the undo lands before the caption commit's promise settles.
   await waitFor(() => expect(caption.value).toBe("Sales"));
   view.unmount(); session.dispose();
 });

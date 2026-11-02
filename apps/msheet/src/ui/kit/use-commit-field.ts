@@ -137,6 +137,9 @@ export function useCommitField<T>(options: CommitFieldOptions<T>): CommitField {
   const [draft, setDraftState] = useState<Draft>({text: null});
   const current = useRef(draft), latest = useRef(options), alive = useRef(false), pending = useRef<Promise<boolean> | null>(null);
   const ref = useRef<HTMLInputElement | null>(null), generation = useRef(0);
+  // The published text a commit in flight started from, and whether a publication moved off it before the commit
+  // settled (the commit itself, then perhaps an undo back to it): the field then follows the published value.
+  const inFlight = useRef<{base: string; moved: boolean} | null>(null);
   latest.current = options;
   const setDraft = useCallback((next: Draft) => {
     if (!alive.current) return;
@@ -162,11 +165,17 @@ export function useCommitField<T>(options: CommitFieldOptions<T>): CommitField {
     try {result = latest.current.commit(parsed.value);} catch (error) {return Promise.resolve(fail(error));}
     // `false` published nothing (unchanged, or the target is gone): show the published value again.
     const settle = (outcome: unknown) => {
-      if (current.current.text === text) setDraft(outcome === false ? {text: null} : {text: null, settled: {text, base}});
+      const moved = flight.moved || format(latest.current.value) !== base;
+      if (current.current.text === text) setDraft(outcome === false || moved ? {text: null} : {text: null, settled: {text, base}});
       return current.current.text === null;
     };
+    const flight = {base, moved: false};
     if (!isThenable(result)) return Promise.resolve(settle(result));
-    const run = Promise.resolve(result).then(settle, fail).finally(() => {if (pending.current === run) pending.current = null;});
+    inFlight.current = flight;
+    const run = Promise.resolve(result).then(settle, fail).finally(() => {
+      if (pending.current === run) pending.current = null;
+      if (inFlight.current === flight) inFlight.current = null;
+    });
     pending.current = run;
     return run;
   }, [setDraft]);
@@ -177,6 +186,7 @@ export function useCommitField<T>(options: CommitFieldOptions<T>): CommitField {
     return () => {alive.current = false; unregister?.();};
   }, [scope, commit, revert]);
   const published = options.format(options.value);
+  if (inFlight.current && inFlight.current.base !== published) inFlight.current.moved = true;
   if (draft.settled && draft.settled.base !== published) {
     const next = {...draft, settled: undefined};
     current.current = next; setDraftState(next);

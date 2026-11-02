@@ -32,6 +32,13 @@ describe("current workspace borders", () => {
     fireEvent.submit(within(root).getByRole("textbox", {name: "Border color"}).closest("form")!);
     await user.selectOptions(within(root).getByLabelText("Border thickness"), label);
   };
+  // The menu dispatches an asynchronous session command: wait for its one history entry before reading the result.
+  const chooseBorderPreset = async (container: HTMLElement, user: ReturnType<typeof userEvent.setup>, name: string) => {
+    const depth = session.snapshot().history.undoDepth;
+    await user.click(within(container).getByRole("button", {name: "Borders"}));
+    await user.click(within(container).getByRole("menuitem", {name}));
+    await waitFor(() => expect(session.snapshot().history.undoDepth).toBe(depth + 1));
+  };
   it("applies border presets from the toolbar", async () => {
     const user = userEvent.setup();
     const { container } = mount();
@@ -39,8 +46,7 @@ describe("current workspace borders", () => {
     clickCell(container, 0, 0);
 
     runAppMenuCommand(container, "border-style-options");
-    await user.click(within(container).getByRole("button", {name: "Borders"}));
-    await user.click(within(container).getByRole("menuitem", {name: "All borders"}));
+    await chooseBorderPreset(container, user, "All borders");
 
     const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
@@ -63,8 +69,7 @@ describe("current workspace borders", () => {
     });
 
     runAppMenuCommand(container, "border-style-options");
-    await user.click(within(container).getByRole("button", {name: "Borders"}));
-    await user.click(within(container).getByRole("menuitem", {name: "Inner horizontal borders"}));
+    await chooseBorderPreset(container, user, "Inner horizontal borders");
 
     const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({ color: "#111827", width: 1 });
@@ -86,8 +91,7 @@ describe("current workspace borders", () => {
       target: { value: "#ff0000" },
     });
     await chooseBorderStroke(container, user, "Thick");
-    await user.click(within(container).getByRole("button", {name: "Borders"}));
-    await user.click(within(container).getByRole("menuitem", {name: "All borders"}));
+    await chooseBorderPreset(container, user, "All borders");
 
     const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
@@ -107,8 +111,7 @@ describe("current workspace borders", () => {
       target: { value: "#ff0000" },
     });
     await chooseBorderStroke(container, user, "Dashed");
-    await user.click(within(container).getByRole("button", {name: "Borders"}));
-    await user.click(within(container).getByRole("menuitem", {name: "All borders"}));
+    await chooseBorderPreset(container, user, "All borders");
 
     const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 1, 1, "top")).toMatchObject({ color: "#ff0000", width: 1, lineStyle: "dashed" });
@@ -134,8 +137,7 @@ describe("current workspace borders", () => {
       target: { value: "#ff0000" },
     });
     await chooseBorderStroke(container, user, "Thick");
-    await user.click(within(container).getByRole("button", {name: "Borders"}));
-    await user.click(within(container).getByRole("menuitem", {name: "Outside borders"}));
+    await chooseBorderPreset(container, user, "Outside borders");
 
     const sheet = getActiveSheet();
     expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toMatchObject({ color: "#ff0000", width: 3, lineStyle: "solid" });
@@ -155,8 +157,7 @@ describe("current workspace borders", () => {
       target: { value: "#ff0000" },
     });
     await chooseBorderStroke(container, user, "Thick");
-    await user.click(within(container).getByRole("button", {name: "Borders"}));
-    await user.click(within(container).getByRole("menuitem", {name: "All borders"}));
+    await chooseBorderPreset(container, user, "All borders");
 
     const redRects = getBorderCanvasFillRects(container).filter((operation) =>
       operation.fillStyle === "#ff0000"

@@ -266,6 +266,23 @@ describe("useCommitField after commit", () => {
     expect(input(view).value).toBe("42");
   });
 
+  it("follows an undo published while the commit was still settling", async () => {
+    let resolve!: (value: unknown) => void;
+    const commit = () => new Promise(done => {resolve = done;});
+    const view = render(<NumberField value={1} commit={commit} />);
+    fireEvent.change(input(view), {target: {value: "42"}});
+    fireEvent.blur(input(view));
+    // The commit publishes, and an undo publishes the prior value again, before the commit's promise settles.
+    view.rerender(<NumberField value={42} commit={commit} />);
+    expect(input(view).value).toBe("42");
+    view.rerender(<NumberField value={1} commit={commit} />);
+    await act(async () => resolve(true));
+    expect(view.getByTestId("field-dirty").textContent).toBe("false");
+    expect(input(view).value).toBe("1");
+    view.rerender(<NumberField value={42} commit={commit} />);
+    expect(input(view).value).toBe("42");
+  });
+
   it("stays clean on the published value when a commit rejects after Escape reverted it", async () => {
     let reject!: (error: Error) => void;
     const view = render(<NumberField value={5} commit={() => new Promise((_resolve, fail) => {reject = fail;})} />);

@@ -58,4 +58,6 @@ it.each(["conditionalFormat", "chart", "pivot", "slicer"] as const)("collapses a
       expect((field as HTMLInputElement).value).toBe("42"); expect(session.snapshot().workbook.document()).toEqual(before);
     }
   } finally {await act(async () => {view.unmount(); controller.dispose(); session.dispose();});}
-});
+  // No waits to fix: each case mounts the full workspace in StrictMode and re-renders it several times (the first case
+  // also re-renders it in French), about 1.1 s of synchronous rendering alone, which exceeds 5 s on a loaded runner.
+}, 20_000);

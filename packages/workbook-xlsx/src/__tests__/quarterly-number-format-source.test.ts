@@ -341,4 +341,6 @@ it("preserves quarterly-report custom format source through runtime edits, stric
     } finally {nativeLoad.runtime.dispose();}
     expect(await sha256(original)).toBe("e9fda8ea7eee1afbb11295492a4c332cafe75fea12c0091416750d6dde2bcad9");
   } finally {loaded.runtime.dispose();}
-});
+  // No waits: a real workbook is imported twice, loaded with strict result agreement three times and exported to native
+  // and XLSX, all synchronous CPU work that runs past 5 s on a loaded runner.
+}, 30_000);

@@ -201,7 +201,13 @@ Follow-ups:
   rejects (kept);
 - chart pie categoryStyles have the same retargeting bug as the series that
   were fixed;
-- font sizes have no half points.
+- font sizes have no half points;
+- flaky: webview smoke-validation-rules "keeps range and named-range
+  validation dropdowns live" fails about 1 in 10 on a cold dev server (empty
+  validation source, missing rule, or an empty dropdown); cause unknown;
+- flaky: workbook-runtime timeouts at 5 s under heavy load (spill-cycle-order,
+  table-resize-sequences, whole-column-references, the legacy-parity files,
+  cell-shift-projection); they pass alone.
 
 Separate features, not part of this cleanup: double-click drill-down on pivot
 values (T3: creates a sheet), data validation "apply to all cells with the same
