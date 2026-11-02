@@ -609,6 +609,20 @@ describe("parser", () => {
     });
   });
 
+  it("parses a sheet-qualified #REF! as an error spanning its qualifier", () => {
+    expect(parseFormula("'Balance N'!#REF!")).toEqual({
+      type: "error", errorType: ErrorType.REF, span: { start: 0, end: 17 },
+    });
+    expect(parseFormula("Sheet1!#ref!")).toEqual({
+      type: "error", errorType: ErrorType.REF, span: { start: 0, end: 12 },
+    });
+    expect(parseFormula("ROUND('Balance N'!#REF!,2)")).toMatchObject({
+      type: "call", args: [{ type: "error", errorType: ErrorType.REF, span: { start: 6, end: 23 } }, { type: "number" }],
+    });
+    expect(parseFormula("Sheet1!A1")).toMatchObject({ type: "cellRef", ref: { sheet: "Sheet1", row: 0, col: 0 } });
+    expect(parseFormula("Sheet1!Rate")).toMatchObject({ type: "name", name: "Rate", qualifier: "Sheet1" });
+  });
+
   it("parses quoted cross-sheet ranges", () => {
     const ast = parseFormula("'Input Data'!A1:B10");
     expect(ast.type).toBe("range");

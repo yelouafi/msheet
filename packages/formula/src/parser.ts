@@ -532,6 +532,16 @@ export function parse(
             },
           };
         }
+        // Excel keeps the qualifier on a deleted reference: 'Sheet'!#REF!.
+        // The span covers the qualifier so text rebuilt from spans keeps it.
+        if (peek().type === TokenType.Error) {
+          const errorToken = advance();
+          return {
+            type: "error",
+            errorType: errorToken.value.toUpperCase() as ErrorType,
+            span: { start: startPos, end: errorToken.position + errorToken.value.length },
+          };
+        }
         const cellToken = expect(TokenType.CellRef);
         const ref = parseCellReference(cellToken.value, token.value);
 

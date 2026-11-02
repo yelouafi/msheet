@@ -15,8 +15,8 @@ type Expression = {text: string; shape: Shape; selectedReference?: boolean};
  * Function parameter coercion metadata is not an Excel IIE argument contract. */
 export function lowerLegacyCellFormula(input: string): string | null {
   const source = input.slice(1);
-  let root: ASTNode;
-  try {root = parse(tokenize(source));} catch {return null;}
+  const root = parseLegacy(source);
+  if (!root) return null;
   function visit(node: ASTNode, context: Context): Expression | null {
     let shape: Shape = "scalar";
     let selectedReference = false;
@@ -107,6 +107,19 @@ export function lowerLegacyCellFormula(input: string): string | null {
   return lowered ? "=" + source.slice(0, root.span.start) + lowered.text + source.slice(root.span.end) : null;
 }
 
+function parseLegacy(source: string): ASTNode | null {
+  try {return parse(tokenize(source));} catch {return null;}
+}
+
+const WHOLE_COLUMNS = /(^|[^\w.$])(\$?[A-Za-z]{1,3}):(\$?[A-Za-z]{1,3})(?![\w.(!])/g;
+/** Diagnostic label only, deleted once the runtime calculates bare A:A. Swaps
+ * those columns for explicit bounds; text in strings cannot cause a parse failure,
+ * and the real parser must accept the result before the label is used. */
+function usesOnlyUnsupportedWholeColumns(source: string): boolean {
+  const text = source.replace(WHOLE_COLUMNS, "$1$2$$1:$3$$1048576");
+  return text !== source && parseLegacy(text) !== null;
+}
+
 /** Cell-only pass: names, validation/CF and Pivot cache expressions have their
  * own evaluation contracts. Cached values play no part in choosing semantics. */
 export function* planMapRuntimeXlsxLegacyCells(raw: DecodedXlsxCoreWorkbook, mapped: ParsedXlsxWorkbook["document"], warnings: WarningBag): Generator<void, void, unknown> {
@@ -114,8 +127,8 @@ export function* planMapRuntimeXlsxLegacyCells(raw: DecodedXlsxCoreWorkbook, map
   for (const [index, sheet] of raw.workbook.sheets.entries()) {
     yield;
     const target = mapped.sheets[mapped.sheetOrder[index]];
-    let count = 0;
-    const examples: string[] = [];
+    let count = 0, wholeColumns = 0, unparsed = 0;
+    const examples: string[] = [], wholeColumnExamples: string[] = [], unparsedExamples: string[] = [];
     const changed: {row: number; col: number}[] = [];
     for (const cell of sheet.cells) {
       if (++work % 1024 === 0) yield;
@@ -128,10 +141,16 @@ export function* planMapRuntimeXlsxLegacyCells(raw: DecodedXlsxCoreWorkbook, map
         authored.input = lowered;
       }
       else {
-        count++;
-        if (examples.length < 3) examples.push(`${colToLetter(cell.col)}${cell.row + 1}`);
+        const label = `${colToLetter(cell.col)}${cell.row + 1}`, source = authored.input.slice(1);
+        // A parse failure is not an implicit-intersection finding.
+        const [group, list] = parseLegacy(source) ? ["count", examples] as const
+          : usesOnlyUnsupportedWholeColumns(source) ? ["wholeColumns", wholeColumnExamples] as const : ["unparsed", unparsedExamples] as const;
+        if (group === "count") count++; else if (group === "wholeColumns") wholeColumns++; else unparsed++;
+        if (list.length < 3) list.push(label);
       }
     }
+    if (wholeColumns) warnings.add("unsupported-content", `${wholeColumns} formula(s) use whole-column references such as A:A, which msheet cannot calculate yet (for example ${wholeColumnExamples.join(", ")}); they and the cells that depend on them show #NAME?. Formulas were retained unchanged.`, sheet.name);
+    if (unparsed) warnings.add("unsupported-content", `${unparsed} formula(s) were not checked for legacy implicit intersection because the import could not parse them (for example ${unparsedExamples.join(", ")}); formulas were retained unchanged.`, sheet.name);
     if (count) warnings.add("unsupported-content", `${count} legacy cell formula(s) use unverified implicit-intersection contexts (for example ${examples.join(", ")}); formulas were retained unchanged and may calculate differently.`, sheet.name);
     const templates: string[] = [];
     for (const table of sheet.tables ?? []) table.columns.forEach((column, index) => {

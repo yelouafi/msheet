@@ -135,6 +135,12 @@ requiring a selected reference also remains outside this import fix because the
 existing eager binary consumer cannot broadcast it correctly. Cache-difference
 warnings remain independent diagnostics, never a source of calculation intent.
 
+A cell formula the import cannot parse is not an implicit-intersection finding.
+Bare whole-column references (`A:A`) are reported in their own per-sheet warning:
+a temporary scanner swaps them for explicit bounds and the real parser must accept
+the result before that label is used. Delete the scanner when the runtime calculates
+`A:A`. Other parse failures get a generic warning. Formula text stays unchanged.
+
 Only cells are translated. Table generation templates, defined names, validation,
 conditional formats and Pivot caches keep their existing contracts. If translated
 cells belong to a calculated/custom-total table column, import warns that its
