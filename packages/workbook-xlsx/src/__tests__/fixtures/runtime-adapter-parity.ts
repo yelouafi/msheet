@@ -25,7 +25,9 @@ const blueLine = {line: {color: "#4285f4"}, marker: {fill: {color: "#4285f4"}, l
 const greenLine = {line: {color: "#34a853"}, marker: {fill: {color: "#34a853"}, line: {color: "#ffffff"}}};
 const blueBubble = {fill: {color: "#4285f4"}, line: {color: "#4285f4"}};
 const greenBubble = {fill: {color: "#34a853"}, line: {color: "#34a853"}};
-type ChartColorDelta = {before: (ChartSeriesStyle | undefined)[]; after: ChartSeriesStyle[]; categories?: ChartSeriesStyle[]};
+// Imported category styles key each data point by its category line: [row, first column, last column].
+type ChartColorDelta = {before: (ChartSeriesStyle | undefined)[]; after: ChartSeriesStyle[]; categories?: (ChartSeriesStyle & {line: [number, number, number]})[]};
+const pieCategories: ChartColorDelta["categories"] = [{...blueFill, line: [1, 0, 1]}, {...greenFill, line: [2, 0, 1]}];
 const chartColorDeltas: Record<string, ChartColorDelta> = {
   "spreadsheetml-pivot-tables.test:274": {before: [undefined], after: [blueFill]},
   "xlsx-codec.test:1296": {before: [undefined, undefined], after: [blueLine, greenLine]},
@@ -44,11 +46,11 @@ const chartColorDeltas: Record<string, ChartColorDelta> = {
     after: [blueFill, {line: {color: "#7c3aed", dash: "dash", width: 2}, marker: {shape: "circle", size: 8, fill: {color: "#7c3aed"}, line: {color: "#ffffff"}}}]},
   "xlsx-codec.test:2622": {before: [undefined], after: [blueLine]},
   "xlsx-codec.test:2636": {before: [undefined], after: [blueLine]},
-  "xlsx-codec.test:2668": {before: [undefined, undefined], after: [blueFill, greenFill], categories: [blueFill, greenFill]},
-  "xlsx-codec.test:2701": {before: [undefined], after: [blueFill], categories: [blueFill, greenFill]},
-  "xlsx-codec.test:2768": {before: [undefined], after: [blueFill], categories: [blueFill, greenFill]},
+  "xlsx-codec.test:2668": {before: [undefined, undefined], after: [blueFill, greenFill], categories: [{...blueFill, line: [1, 0, 2]}, {...greenFill, line: [2, 0, 2]}]},
+  "xlsx-codec.test:2701": {before: [undefined], after: [blueFill], categories: pieCategories},
+  "xlsx-codec.test:2768": {before: [undefined], after: [blueFill], categories: pieCategories},
   "loss:explicit Bubble labels": {before: [undefined], after: [blueBubble]},
-  "loss:extra Pie series": {before: [undefined], after: [blueFill], categories: [blueFill, greenFill]},
+  "loss:extra Pie series": {before: [undefined], after: [blueFill], categories: pieCategories},
 };
 export function expectedChartColorExport(document: Awaited<ReturnType<typeof parseXlsxWorkbook>>["document"], referenceId: string) {
   const delta = chartColorDeltas[referenceId];
@@ -60,7 +62,8 @@ export function expectedChartColorExport(document: Awaited<ReturnType<typeof par
   if (delta.categories) expect(chart.categoryStyles).toBeUndefined();
   return {...document, sheetObjects: {...document.sheetObjects, [object.id]: {...object, chart: {...chart,
     series: chart.series!.map((item, index) => ({...item, style: delta.after[index]})),
-    ...(delta.categories ? {categoryStyles: delta.categories} : {}),
+    ...(delta.categories ? {categoryStyles: delta.categories.map(({line: [row, start, end], ...style}) => ({...style,
+      sourceLine: {sheetId: object.sheetId, range: {start: {row, col: start}, end: {row, col: end}}}}))} : {}),
   }}}};
 }
 

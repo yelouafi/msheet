@@ -18,6 +18,7 @@ import type {
   ChartMarkerShape,
   ChartMarkerStyle,
   ChartRangeReference,
+  ChartCategoryStyle,
   ChartSeriesSpec,
   ChartSeriesStyle,
   ChartSheetObjectSpec,
@@ -389,6 +390,31 @@ export function normalizeChartSeriesStyles(
     : undefined;
 }
 
+/** Line-keyed entries carry their identity; an entry without a style has nothing to keep. */
+export function normalizeChartCategoryStyles(
+  styles: readonly ChartCategoryStyle[] | undefined,
+): ChartCategoryStyle[] | undefined {
+  const kept = styles && Array.from(styles).filter((style) => !style?.sourceLine || normalizeChartSeriesStyle(style));
+  const lines = kept?.map((style) => normalizeChartRangeReference(style?.sourceLine));
+  return normalizeChartSeriesStyles(kept)?.map((style, index) => lines![index] ? { ...style, sourceLine: lines![index] } : style);
+}
+
+/** Positional styles from a resolved `categoryIndex -> categoryStyles index` map, for
+ * consumers that index by category. Line identities are not copied. */
+export function positionChartCategoryStyles<T extends ChartSeriesStyle & { readonly sourceLine?: unknown }>(
+  styles: readonly T[] | undefined,
+  resolved: Iterable<readonly [number, number]>,
+): ChartSeriesStyle[] | undefined {
+  const result: ChartSeriesStyle[] = [];
+  for (const [categoryIndex, presentationIndex] of resolved) {
+    const style = styles?.[presentationIndex];
+    if (!style) continue;
+    const { sourceLine: _line, ...presentation } = style;
+    result[categoryIndex] = presentation;
+  }
+  return result.length > 0 ? Array.from(result, (style) => style ?? {}) : undefined;
+}
+
 export function normalizeChartAxisSpec(
   spec: ChartAxisSpec | undefined,
 ): ChartAxisSpec | undefined {
@@ -556,7 +582,7 @@ export function normalizeChartSpec(
   const type = normalizeChartType(spec?.type);
   const axes = normalizeChartAxesSpec(spec?.axes);
   const categorySource = normalizeChartRangeReference(spec?.categorySource);
-  const categoryStyles = normalizeChartSeriesStyles(spec?.categoryStyles);
+  const categoryStyles = normalizeChartCategoryStyles(spec?.categoryStyles);
   const dataLabelOptions = normalizeChartDataLabelsSpec(spec?.dataLabelOptions);
   const dataOptions = normalizeChartDataOptions(spec?.dataOptions);
   const legend = normalizeChartLegendSpec(spec?.legend);

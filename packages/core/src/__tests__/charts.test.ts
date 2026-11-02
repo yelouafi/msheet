@@ -266,6 +266,14 @@ describe("chart domain normalization", () => {
   });
 });
 
+it("keeps category lines with their style, drops a line with no style, and keeps positional placeholders", () => {
+  const sourceLine = {sheetId: "sheet-1", range: {start: {row: 2, col: 1}, end: {row: 2, col: 0}}};
+  expect(normalizeChartSpec({type: "pie", categoryStyles: [{sourceLine, color: "#ABCDEF"}, {sourceLine}, {}, {fill: {color: "#112233"}}]}).categoryStyles).toEqual([
+    {sourceLine: {sheetId: "sheet-1", range: {start: {row: 2, col: 0}, end: {row: 2, col: 1}}}, color: "#abcdef"}, {}, {fill: {color: "#112233"}},
+  ]);
+  expect(normalizeChartSpec({type: "pie", categoryStyles: [{fill: {color: "#112233"}}, {}, {sourceLine}]}).categoryStyles).toEqual([{fill: {color: "#112233"}}]);
+});
+
 it("normalizes and owns ordinary sourceLine identities alongside presentation", () => {
   const reference = {sheetId: "sheet-1", range: {start: {row: 1, col: 3}, end: {row: 3, col: 3}}};
   const result = normalizeChartSpec({type: "column", series: [{sourceLine: reference, name: " Revenue ", color: "#ABCDEF"}]});

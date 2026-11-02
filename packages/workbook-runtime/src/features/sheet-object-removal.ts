@@ -36,6 +36,10 @@ export function prepareSheetObjectRemoval(input: {
         const chart = detachData<NonNullable<Extract<SheetObject, {kind: "chart"}>["chart"]>>(object.chart);
         if (input.sheetId !== undefined) {
           if (chart.categorySource?.sheetId === input.sheetId) delete chart.categorySource;
+          if (chart.categoryStyles?.some(style => style.sourceLine?.sheetId === input.sheetId)) {
+            chart.categoryStyles = chart.categoryStyles.filter(style => style.sourceLine?.sheetId !== input.sheetId);
+            if (!chart.categoryStyles.length) delete chart.categoryStyles;
+          }
           if (chart.titleOptions?.source?.sheetId === input.sheetId) delete chart.titleOptions.source;
           for (const axis of Object.values(chart.axes ?? {})) if (axis?.title?.source?.sheetId === input.sheetId) delete axis.title.source;
           if (chart.series) chart.series = chart.series.filter(series => series.valuesSource?.sheetId !== input.sheetId && series.sourceLine?.sheetId !== input.sheetId).map(series => {

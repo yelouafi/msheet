@@ -384,11 +384,17 @@ export interface ChartSeriesSpec {
   xValuesSource?: ChartRangeReference;
 }
 
+/** A category style keyed by its category line, or by position when it has none. */
+export interface ChartCategoryStyle extends ChartSeriesStyle {
+  /** The category's cells across the series axis; identifies ordinary source-generated categories. */
+  sourceLine?: ChartRangeReference;
+}
+
 export interface ChartSheetObjectSpec {
   axes?: ChartAxesSpec;
   categorySource?: ChartRangeReference;
   // Per-category colors; drives slice colors on circular (pie/doughnut) charts.
-  categoryStyles?: ChartSeriesStyle[];
+  categoryStyles?: ChartCategoryStyle[];
   dataLabelOptions?: ChartDataLabelsSpec;
   dataLabels?: boolean;
   dataOptions?: ChartDataOptions;

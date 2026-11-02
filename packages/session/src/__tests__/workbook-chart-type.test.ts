@@ -40,7 +40,9 @@ it("retains headerless Bubble layout, blank/hidden samples and category indexes 
   const before = session.snapshot().workbook.document(), original = session.snapshot().workbook.chartData(objectId, "unfiltered")!;
   expect((await session.execute(command(session, "pie"))).status).toBe("committed");
   const pie = session.snapshot().workbook.chartData(objectId, "unfiltered")!;
-  expect(pie.categories).toEqual(original.categories);
+  // Pie categories also carry the line a new slice color would persist.
+  expect(pie.categories.map(({sourceLine: _line, ...category}) => category)).toEqual(original.categories);
+  expect(pie.categories.map(category => category.sourceLine)).toEqual([0, 1, 2].map(row => ({sheetId, range: {start: {row, col: 1}, end: {row, col: 1}}})));
   expect(pie.series[0].points.map(point => point.y)).toEqual(original.series[0].points.map(point => point.y));
   expect(session.snapshot().workbook.chartData(objectId)!.categories.map(category => category.index)).toEqual([1, 2]);
   const object = session.snapshot().workbook.object(objectId)!;

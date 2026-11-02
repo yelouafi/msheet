@@ -383,7 +383,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       return yield* planSlicerDeletion(commandBase, base.state, command.objectIds, registry, limits, now, budget);
     case "chart.create": case "chart.update": case "chart.delete":
     case "image.create": case "image.update": case "image.delete":
-      return prepareVisualObjectEdit(base.state, command, budget);
+      return prepareVisualObjectEdit(base.state, command, budget, limits);
     case "object.duplicate":
       return prepareObjectDuplicate(base.state, command.objectId, budget);
     case "outline.create": case "outline.setCollapsed": case "outline.setCollapsedMany": case "outline.remove":

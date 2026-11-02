@@ -199,8 +199,11 @@ Follow-ups:
 - the filter toolbar button's pressed state is per sheet, not per region;
 - Text to Columns allows another sheet as the destination, which Excel
   rejects (kept);
-- chart pie categoryStyles have the same retargeting bug as the series that
-  were fixed;
+- chart category styles are keyed by category line only on charts with a
+  source; sourceless charts (imports without a reconstructable source, converted
+  tables) and PivotCharts stay positional, so edits inside their explicit vectors or
+  a Pivot reorder can still retarget slice colors; legacy chart-wide
+  `seriesStyles` on inferred series has the same positional shape;
 - font sizes have no half points;
 - flaky: webview smoke-validation-rules "keeps range and named-range
   validation dropdowns live" fails about 1 in 10 on a cold dev server (empty

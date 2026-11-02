@@ -43,6 +43,7 @@ export function prepareWorkbookChartSource(workbook: WorkbookSessionSnapshot["wo
   let chart: Immutable<ChartSheetObjectSpec> = object.chart ?? {};
   const replaceSource = (source: Immutable<ChartDataSource> | null) => {
     const {source: _source, categorySource: _category, series: _series, seriesStyles: _seriesStyles, ...presentation} = chart;
+    // The runtime retires category styles that no longer style a category of the new source.
     chart = {...presentation, ...(source ? {source} : {})};
   };
   switch (command.kind) {

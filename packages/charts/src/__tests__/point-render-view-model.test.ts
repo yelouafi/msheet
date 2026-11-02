@@ -21,6 +21,16 @@ it("preserves independent scatter samples and explicit X coordinates", () => {
   expect(model.series.map(s => s.xValues)).toEqual([[5, 9], [7]]);
 });
 
+it("styles slices by the workbook-resolved category entry, never by authored position", () => {
+  const data: ChartPointRenderData = {chartType: "pie", categories: [{index: 0, text: "A"}, {index: 1, text: "B", presentationIndex: 1}, {index: 3, text: "D", presentationIndex: 0}],
+    series: [{name: "S", chartType: "pie", points: [point(0, 10), point(1, 20), point(3, 40)]}]};
+  const line = {sheetId: "sheet-1", range: {start: {row: 9, col: 0}, end: {row: 9, col: 1}}};
+  // Workbook entries also carry their line identity, which this port ignores.
+  const categoryStyles = [{color: "#123456", sourceLine: line}, {fill: {color: "#abcdef"}, sourceLine: line}, {color: "#999999"}];
+  const model = render({data, fallbackTitle: "Chart", chart: {type: "pie", style: {palette: ["#ff0000", "#00ff00", "#0000ff", "#ffff00"]}, categoryStyles}});
+  expect(model.legendItems.map(item => [item.name, item.color])).toEqual([["A", "#ff0000"], ["B", "#abcdef"], ["D", "#123456"]]);
+});
+
 it("accepts null input and rejects ambiguous category/sample identity", () => {
   expect(render({data: null, fallbackTitle: "Empty"}).status).toBe("empty");
   const data: ChartPointRenderData = {chartType: "line", categories: [{index: 0, text: "A"}], series: [{name: "S", chartType: "line", points: [point(0, 1), point(0, 2)]}]};

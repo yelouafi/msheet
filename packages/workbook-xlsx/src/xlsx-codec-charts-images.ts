@@ -1,12 +1,13 @@
 import {pivotNameKey} from "@msheet/core";
-import {chartSourceLineIdentity, chartSourceLineMatchesPoints} from "@msheet/workbook-runtime";
+import {chartCategoryLineOrientation, chartCategorySourceLine, chartDataCategoryPoints, chartRangeSourceBounds, dedupeChartCategoryLines, chartSourceLineIdentity, chartSourceLineMatchesPoints, resolveChartCategoryStyles} from "@msheet/workbook-runtime";
 import {createPivotGeneratedRegion, resolvePivotChartData} from "@msheet/pivot";
-import { normalizeChartSpec } from "@msheet/core/charts";
+import { normalizeChartSpec, positionChartCategoryStyles } from "@msheet/core/charts";
 import {OFFICE_COLOR_THEME} from "@msheet/core/colors";
 import { cellKey } from "@msheet/core/cell-address";
 import { isNumericValue, numberBackend } from "@msheet/core/numeric";
 import type {
   ChartAxisSpec,
+  ChartCategoryStyle,
   ChartCellReference,
   ChartRangeReference,
   ChartSeriesSpec,
@@ -53,6 +54,70 @@ function coreChartRangeToState(
       end: { ...reference.range.end },
     },
   } : undefined;
+}
+
+/** Each XLSX point index's cells (category label, then every series value), counted
+ * through the workbook's category-point rule: only cells inside the chart source.
+ * Range and table sources have bounds here; a named source arrives as its range. */
+function vectorCategoryPoints(
+  chart: Parameters<typeof chartCategoryLineOrientation>[0],
+  vectors: readonly (ChartRangeReference | undefined)[],
+  tables: XlsxBridgeDocument["tables"] = {},
+) {
+  const table = chart.source?.kind === "table" && Object.hasOwn(tables, chart.source.tableId) ? tables[chart.source.tableId] : undefined;
+  const cells = vectors.map((reference) => reference
+    ? chartRangeCells(reference).map((cell) => ({ ...cell, sheetId: reference.sheetId })) : []);
+  const [labels = [], ...values] = cells;
+  const count = Math.max(0, ...cells.map((vector) => vector.length));
+  return chartDataCategoryPoints({
+    categories: Array.from({ length: count }, (_, index) => ({ index, cell: labels[index] ?? null })),
+    series: values.map((vector) => ({ points: vector.map((cell, index) => ({ index, y: { cell } })) })),
+  }, table ? [{ sheetId: table.sheetId, range: table.range }] : chartRangeSourceBounds(chart.source));
+}
+
+/** XLSX data points are positional. A chart that keys category styles by line gets the
+ * line of the source cells at each point's index; a point whose cells form no line is lost. */
+function coreCategoryStylesToState(
+  styles: readonly (XlsxCoreChartSeriesStyleRecord | undefined)[] | undefined,
+  chart: Parameters<typeof chartCategoryLineOrientation>[0],
+  vectors: readonly (ChartRangeReference | undefined)[],
+  warnings: WarningBag,
+  sheetName: string,
+): ChartCategoryStyle[] | undefined {
+  const orientation = chartCategoryLineOrientation(chart);
+  if (!styles || !orientation) return styles?.map((style) => ({ ...style }));
+  const points = vectorCategoryPoints(chart, vectors);
+  const result: ChartCategoryStyle[] = [];
+  styles.forEach((style, index) => {
+    if (!style || Object.keys(style).length === 0) return;
+    const sourceLine = chartCategorySourceLine(chart, points.get(index) ?? []);
+    if (sourceLine) result.push({ ...style, sourceLine });
+    else warnings.add("charts", "A chart data-point style whose cells do not form one category line was not imported.", sheetName);
+  });
+  const unique = dedupeChartCategoryLines(result, orientation);
+  if (unique.length < result.length) warnings.add("charts", "Chart data-point styles that share one category line were imported once.", sheetName);
+  return unique.length > 0 ? unique : undefined;
+}
+
+/** Export resolves category lines with the workbook's predicate against the exported
+ * point cells, then writes the styles at those point indexes. */
+function stateCategoryStylesToPositional(
+  chart: ChartSheetObject["chart"] & object,
+  series: readonly XlsxCoreChartSeriesRecord[],
+  state: XlsxBridgeDocument,
+  warnings: WarningBag,
+  sheetName: string,
+): ChartCategoryStyle[] | undefined {
+  if (!chart.categoryStyles || !chartCategoryLineOrientation(chart)) return chart.categoryStyles;
+  const points = vectorCategoryPoints(chart, [series[0]?.categorySource, ...series.map((item) => item.valuesSource)].map((reference) => {
+    const sheetId = reference ? state.sheetOrder[reference.sheetIndex] : undefined;
+    return reference && sheetId ? { sheetId, range: reference.range } : undefined;
+  }), state.tables);
+  const resolved = resolveChartCategoryStyles(chart, [...points].map(([index, categoryPoints]) => ({ index, points: categoryPoints })));
+  if (resolved.size < chart.categoryStyles.length) {
+    warnings.add("charts", "A chart category style whose category is not in the exported data was not exported.", sheetName);
+  }
+  return positionChartCategoryStyles(chart.categoryStyles, resolved);
 }
 
 function chartRangeCells(reference: ChartRangeReference): Array<{ col: number; row: number }> {
@@ -222,6 +287,10 @@ export function coreChartsToState(
           ...(candidate.style ? { style: { ...candidate.style } } : {}),
         };
       });
+      const categoryStyles = coreCategoryStylesToState(chart.categoryStyles, {
+        pivotChart: Boolean(pivotTable),
+        source: sourceReference && chart.source ? { kind: "range", ...sourceReference, orientation: chart.source.orientation } : undefined,
+      }, [categorySource, ...series.map((item) => item.valuesSource)], warnings, sheet.name);
       result[id] = {
         id,
         kind: "chart",
@@ -300,9 +369,7 @@ export function coreChartsToState(
                 },
               }
             : {}),
-          ...(chart.categoryStyles
-            ? { categoryStyles: chart.categoryStyles.map((style) => ({ ...style })) }
-            : {}),
+          ...(categoryStyles ? { categoryStyles } : {}),
           ...(chart.chartAreaStyle || chart.plotAreaStyle
             ? {
                 style: {
@@ -637,13 +704,14 @@ function stateChartRecordToCore(
   if (implicitDefaults && (palette.dk1 !== OFFICE_COLOR_THEME.colors.dk1 || palette.lt1 !== OFFICE_COLOR_THEME.colors.lt1)) {
     warnings.add("charts", "Chart text, axis, gridline and background defaults follow the workbook theme in Excel and may differ from msheet.", sheetName);
   }
-  let categoryStyles = chart.categoryStyles?.map(style => mergeChartSeriesStyles(undefined, style, style.color) ?? {});
+  const positionalStyles = stateCategoryStylesToPositional(chart, series, state, warnings, sheetName);
+  let categoryStyles = positionalStyles?.map(style => mergeChartSeriesStyles(undefined, style, style.color) ?? {});
   if (chartType === "pie" || chartType === "doughnut") {
     const length = (reference: XlsxCoreChartRangeReferenceRecord | undefined) => reference
       ? Math.max(Math.abs(reference.range.end.row - reference.range.start.row), Math.abs(reference.range.end.col - reference.range.start.col)) + 1 : 0;
     const count = series.reduce((max, item) => Math.max(max, length(item.categorySource), length(item.valuesSource)), 0);
     categoryStyles = Array.from({length: Math.max(count, categoryStyles?.length ?? 0)}, (_, index) => index < count
-      ? materializeChartColors(categoryStyles?.[index], getChartCategoryColor(chart.categoryStyles, index, chart.style?.palette), chartType)
+      ? materializeChartColors(categoryStyles?.[index], getChartCategoryColor(positionalStyles, index, chart.style?.palette), chartType)
       : categoryStyles![index]);
   }
   return {

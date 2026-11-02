@@ -23,7 +23,7 @@ it("preserves original slice colors, validation, reset and exact history", async
     expect(editor.read()?.categoryItems).toEqual(defaults);
     const before = s.snapshot().workbook.document();
     expect(await editor.commands.setCategoryColor(objectId, 1, "#ABC")).toBe(true);
-    expect(s.snapshot().workbook.object(objectId)?.chart?.categoryStyles).toEqual([{}, {color: "#aabbcc"}]);
+    expect(s.snapshot().workbook.object(objectId)?.chart?.categoryStyles).toEqual([{sourceLine: {sheetId, range: {start: {row: 2, col: 0}, end: {row: 2, col: 1}}}, color: "#aabbcc"}]);
     expect(editor.read()?.categoryItems).toEqual([defaults[0], {...defaults[1], color: "#aabbcc"}]);
     const colored = s.snapshot();
     for (const [categoryIndex, color] of [[5, "#aabbcc"], [0, "not-a-color"]] as const) {
@@ -61,7 +61,7 @@ it.each(["pie", "doughnut"] as const)("keeps original %s category identities thr
     ]);
     const before = s.snapshot().workbook.document();
     expect(await editor.commands.setCategoryColor(objectId, 2, "#123456")).toBe(true);
-    expect(s.snapshot().workbook.object(objectId)?.chart?.categoryStyles).toEqual([{color: "#aa0000"}, {color: "#00aa00"}, {color: "#123456"}]);
+    expect(s.snapshot().workbook.object(objectId)?.chart?.categoryStyles).toEqual([{sourceLine: {sheetId, range: {start: {row: 1, col: 0}, end: {row: 1, col: 1}}}, color: "#aa0000"}, {sourceLine: {sheetId, range: {start: {row: 2, col: 0}, end: {row: 2, col: 1}}}, color: "#00aa00"}, {sourceLine: {sheetId, range: {start: {row: 3, col: 0}, end: {row: 3, col: 1}}}, color: "#123456"}]);
     const after = s.snapshot().workbook.document();
     await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before);
     await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after);

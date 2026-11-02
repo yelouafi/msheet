@@ -63,6 +63,20 @@ for future series and categories is not retained. Series/categories subsequently
 added in Excel may use Excel theme accents. Custom chart palettes retain a
 future-series/category loss diagnostic.
 
+XLSX data-point styles (`c:dPt`) are positional; native category styles are keyed
+by category line (see the workbook-runtime README). Export resolves each line with
+the runtime predicate against the exported point cells, counting only cells inside
+the chart source, and writes it at that point's index. A line whose category is not
+in the exported data (for example, outside the current source) is dropped with a
+warning. Import keys each point's style by the line of its source cells at that
+index (label and every series value). When those cells are not on one line, the
+style is dropped with a warning. In particular, categories and values on different
+rows lose their point colors on import. When several points share one category line
+(for example, a one-cell first Doughnut ring beside a row-oriented ring), only the
+first point's style is imported, with a warning. Export bounds come from the chart's
+range or table source. A named source is exported as its current range. PivotCharts
+and charts without a reconstructable source keep positional styles.
+
 Chart text, axis, gridline and background defaults have no shared canonical color
 read model. They remain Excel defaults, with one warning per chart sheet when
 dk1 or lt1 differs from the Office palette and implicit defaults may be visible.

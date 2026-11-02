@@ -1,4 +1,4 @@
-import {chartSourceLineIdentity, chartSeriesRangeReferenceKeys, detachChartSource} from "../chart-series-source";
+import {chartSourceLineIdentity, chartSeriesRangeReferenceKeys, detachChartSource, chartCategoryLineOrientation, dedupeChartCategoryLines} from "../chart-series-source";
 import type { ChartRangeReference, SheetObject } from "../model/chart";
 import type { ChartCellReference } from "@msheet/core/types";
 import { ownData, type Immutable } from "../internal/owned-data";
@@ -50,6 +50,17 @@ export function prepareChartReferenceProjection(current: Readonly<Record<string,
         if (source) item.nameSource = source; else delete item.nameSource;
         return [item];
       });
+    }
+    const categoryOrientation = chartCategoryLineOrientation(chart);
+    if (chart.categoryStyles && categoryOrientation) {
+      budget.charge("maxMaterializedCells", chart.categoryStyles.length);
+      const styles = dedupeChartCategoryLines(chart.categoryStyles.flatMap(style => {
+        if (!style.sourceLine) return [style];
+        const line = range(style.sourceLine) ?? projection.reanchorLine?.(style.sourceLine, categoryOrientation);
+        if (!line || !chartSourceLineIdentity(line, categoryOrientation)) return [];
+        return [line === style.sourceLine ? style : {...style, sourceLine: line}];
+      }), categoryOrientation);
+      if (styles.length) chart.categoryStyles = styles; else delete chart.categoryStyles;
     }
     if (chart.titleOptions) chart.titleOptions = text(chart.titleOptions);
     if (chart.axes) {

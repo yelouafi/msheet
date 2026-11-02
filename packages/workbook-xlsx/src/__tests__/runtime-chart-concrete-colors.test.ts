@@ -11,6 +11,7 @@ const themeWarning = "Chart text, axis, gridline and background defaults follow 
 const paletteWarning = "Current chart colors are exported as concrete RGB; custom chart palettes for future series and categories are not preserved.";
 const transparencyWarning = "Chart transparency without an explicit component color is not represented by the supported XLSX chart model and was omitted during export.";
 const range = (col: number) => ({sheetId, range: {start: {row: 1, col}, end: {row: 7, col}}});
+const categoryLine = (row: number) => ({sheetId, range: {start: {row, col: 0}, end: {row, col: 1}}});
 const source = (series = 2) => ({kind: "range" as const, sheetId, orientation: "columns" as const, range: {start: {row: 0, col: 0}, end: {row: 7, col: series}}});
 async function commit(runtime: ReturnType<typeof createWorkbookRuntime>, command: WorkbookCommand) {
   const result = await runtime.execute(command);
@@ -82,7 +83,7 @@ it.each(["line", "scatter", "bubble"] as const)("materializes %s component color
 it.each(["pie", "doughnut"] as const)("exports every %s category with concrete cycling colors and preserves authored overrides", async type => {
   const runtime = await fixture();
   try {
-    await chart(runtime, {type, source: source(type === "doughnut" ? 2 : 1), categoryStyles: [{}, {color: "#abcdef"}, {fill: {color: "#123456"}, line: {color: "#654321", width: 2}}]});
+    await chart(runtime, {type, source: source(type === "doughnut" ? 2 : 1), categoryStyles: [{sourceLine: categoryLine(2), color: "#abcdef"}, {sourceLine: categoryLine(3), fill: {color: "#123456"}, line: {color: "#654321", width: 2}}]});
     const exported = await adapter.export(runtime.snapshot().document()), xml = await chartXml(exported.bytes);
     expect(exported.diagnostics).toEqual([]);
     expect(xml).toHaveLength(1);
@@ -148,7 +149,7 @@ it("exports custom chart palette colors while retaining future-series loss and g
 it("materializes custom circular palette colors for every current category without overwriting its authored override", async () => {
   const runtime = await fixture();
   try {
-    await chart(runtime, {type: "doughnut", source: source(1), style: {palette: ["#112233", "#445566"]}, categoryStyles: [{}, {color: "#abcdef"}]});
+    await chart(runtime, {type: "doughnut", source: source(1), style: {palette: ["#112233", "#445566"]}, categoryStyles: [{sourceLine: categoryLine(2), color: "#abcdef"}]});
     const exported = await adapter.export(runtime.snapshot().document()), xml = await chartXml(exported.bytes);
     expect(xml).toHaveLength(1);
     const points = [...xml[0].matchAll(/<c:dPt>([\s\S]*?)<\/c:dPt>/g)].map(match => match[1]);

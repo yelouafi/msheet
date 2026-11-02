@@ -103,6 +103,36 @@ including content-dependent role inference. This is a known gap: bubble ordinals
 are not structural-edit safe. Session type changes across this identity boundary
 convert resolvable entries and drop unresolved entries.
 
+Category styles (pie and doughnut slice colors) follow the same rule across the
+other axis. On a chart with a cell source (range, table or name), Bubble
+included, each entry persists a `sourceLine`: one
+contiguous range on one category-axis coordinate. Array position carries no
+meaning, and the decoder rejects positional entries, `areas`, and duplicate
+coordinates. A category is identified only by its cells inside the chart source:
+its label and its value in each represented series. Category overrides and
+series values authored outside the source never decide it. One predicate
+(`resolveChartCategoryStyles`) maps entries to categories for chart data, the
+renderer, the session editor, table conversion and XLSX. The first authored entry
+wins a category. Pie and Doughnut chart data also expose, per category, the
+`sourceLine` a new style would persist. Structural edits, moves and sheet copies
+transport lines like series lines. Deleting a category's own row or column
+retires its style. A move that splits a line or overwrites its cells drops it. When
+projection lands two lines on one coordinate, the first authored entry keeps it.
+Lines left outside the source by a structural edit (for example, a table or name
+shrink) stay dormant. A `chart.update` that changes the source keeps only lines
+that still style a category of the new source; the runtime applies this rule, not
+the session. Regrowing the range therefore does not revive dropped colors, and a
+former category row that becomes the header row loses its color. An orientation
+flip or a source reset clears all lines. PivotCharts, ordinary charts on a
+PivotTable result, and sourceless charts keep positional styles, as Excel's data
+points do. A Pivot refresh rewrites its output rows, so a line there has no
+identity. Switching between a line-keyed source and one of these clears the
+lines. Detaching the
+source drops lines; table-to-range conversion converts resolved lines to
+positional styles. Excel 16.114 behaves the same way: point colors follow
+their category through row insertion, and a deleted category's color is
+dropped.
+
 ## Loading and published state
 
 `loadWorkbookRuntime(document, options, onListenerError)` validates unknown

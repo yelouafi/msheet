@@ -81,6 +81,6 @@ export type {AuthoredCellPages, AuthoredGraphPage, AuthoredRecordPage} from "./a
 
 export {concreteEffectiveFormat} from "./model/resolved-format";
 
-export {chartUsesSourceIndex, chartSourceLineIdentity, chartSourceLineMatchesPoints, resolveChartSeriesSource} from "./chart-series-source";
+export {chartUsesSourceIndex, chartSourceLineIdentity, chartSourceLineMatchesPoints, resolveChartSeriesSource, chartCategoryLineOrientation, resolveChartCategoryStyles, chartDataCategoryPoints, chartCategorySourceLine, chartRangeSourceBounds, dedupeChartCategoryLines} from "./chart-series-source";
 
 export type {WorkbookOpenCheckpoints} from "./preparation-scheduler";

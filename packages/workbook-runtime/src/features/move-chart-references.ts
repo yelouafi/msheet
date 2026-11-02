@@ -1,5 +1,5 @@
 import {doBoundsIntersect, isBoundsContained, normalizeBounds} from "@msheet/core/bounds";
-import {chartSourceLineIdentity, chartSeriesRangeReferenceKeys} from "../chart-series-source";
+import {chartSourceLineIdentity, chartSeriesRangeReferenceKeys, chartCategoryLineOrientation, dedupeChartCategoryLines} from "../chart-series-source";
 import {RangeMoveReferenceError} from "./move-reference-error";
 import type {RangeMoveReferenceOwner} from "../command-rejection";
 import type {ChartCellReference} from "@msheet/core/types";
@@ -74,6 +74,25 @@ export function moveChartReferences(current: Readonly<Record<string, Immutable<S
         if (series.nameSource) series.nameSource = cell(series.nameSource);
         return [series];
       });
+    }
+    const categoryOrientation = chartCategoryLineOrientation(chart);
+    if (chart.categoryStyles && categoryOrientation) {
+      budget.charge("maxMaterializedCells", chart.categoryStyles.length);
+      const target = {topLeft: move.start, bottomRight: {row: move.start.row + move.bounds.bottomRight.row - move.bounds.topLeft.row,
+        col: move.start.col + move.bounds.bottomRight.col - move.bounds.topLeft.col}};
+      const styles = dedupeChartCategoryLines(chart.categoryStyles.flatMap((style, index) => {
+        if (!style.sourceLine) return [style];
+        // A line split by the move, or one whose cells the move overwrites, is no longer one category.
+        if (style.sourceLine.range) {
+          const bounds = normalizeBounds(style.sourceLine.range);
+          const moved = style.sourceLine.sheetId === move.sourceSheetId && doBoundsIntersect(move.bounds, bounds);
+          if (moved ? !isBoundsContained(move.bounds, bounds) : style.sourceLine.sheetId === move.targetSheetId && doBoundsIntersect(target, bounds)) return [];
+        }
+        const line = range(style.sourceLine, owner(`categoryStyles[${index}].sourceLine`));
+        if (!chartSourceLineIdentity(line, categoryOrientation)) return [];
+        return [line === style.sourceLine ? style : {...style, sourceLine: line}];
+      }), categoryOrientation);
+      if (styles.length) chart.categoryStyles = styles; else delete chart.categoryStyles;
     }
     if (chart.titleOptions) chart.titleOptions = text(chart.titleOptions);
     if (chart.axes) {

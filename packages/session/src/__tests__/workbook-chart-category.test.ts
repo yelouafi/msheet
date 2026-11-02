@@ -9,7 +9,7 @@ async function fixture() {
   await session.execute({kind: "chart.create", definition: {sheetId, name: "Pie", zIndex: 0,
     anchor: {cell: {row: 0, col: 5}, offsetX: 0, offsetY: 0, width: 300, height: 200}, chart: {type: "pie", title: "Keep",
       source: {kind: "range", sheetId, orientation: "columns", range: {start: {row: 0, col: 0}, end: {row: 3, col: 1}}},
-      dataOptions: {includeHiddenRows: false}, categoryStyles: [{}, {fill: {color: "#112233"}, line: {width: 2}}], style: {palette: ["#ff0000", "#00ff00", "#0000ff"]}}}});
+      dataOptions: {includeHiddenRows: false}, categoryStyles: [{sourceLine: {sheetId, range: {start: {row: 2, col: 0}, end: {row: 2, col: 1}}}, fill: {color: "#112233"}, line: {width: 2}}], style: {palette: ["#ff0000", "#00ff00", "#0000ff"]}}}});
   return session;
 }
 const command = (session: ReturnType<typeof createWorkbookSession>, categoryIndex: number, color: string | null) =>
@@ -26,7 +26,7 @@ it("edits a hidden category by its retained index, preserves other styling, and 
   expect(colored.items[1].color).toBe("#abcdef"); expect(model.items[1].color).toBe("#112233");
   const object = session.snapshot().workbook.object(objectId)!;
   expect(object).toMatchObject({name: "Pie", anchor: before.sheetObjects[objectId].anchor,
-    chart: {title: "Keep", categoryStyles: [{}, {fill: {color: "#112233"}, line: {width: 2}, color: "#abcdef"}]}});
+    chart: {title: "Keep", categoryStyles: [{sourceLine: {sheetId, range: {start: {row: 2, col: 0}, end: {row: 2, col: 1}}}, fill: {color: "#112233"}, line: {width: 2}, color: "#abcdef"}]}});
   expect((await session.execute(colored.items[1].resetColorCommand!)).status).toBe("committed");
   expect(getWorkbookChartCategoryReadModel(session.snapshot(), objectId)!.items[1].color).toBe("#112233");
   await session.undo(); await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before); session.dispose();

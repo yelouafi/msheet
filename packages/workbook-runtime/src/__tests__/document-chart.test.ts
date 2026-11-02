@@ -11,7 +11,7 @@ const decode = (input: unknown) => decodeDocumentChart(input, context, budget())
 it("owns a complete authored chart without trimming text or adding defaults", () => {
   const input = {type: "scatter", source: {kind: "range", orientation: "columns", ...range}, categorySource: range,
     series: [{name: " A ", valuesSource: range, xValuesSource: range, nameSource: cell, axisGroup: "secondary"}],
-    categoryStyles: [{fill: {color: "#112233"}}], seriesStyles: [{line: {width: 0.5}}], style: {palette: ["#112233"]},
+    categoryStyles: [{fill: {color: "#112233"}, sourceLine: {sheetId: "s", range: {start: {row: 1, col: 0}, end: {row: 1, col: 1}}}}], seriesStyles: [{line: {width: 0.5}}], style: {palette: ["#112233"]},
     axes: {primaryCategory: {axisType: "date", labelRotation: -90, title: {text: " Dates ", source: cell}},
       primaryValue: {minimum: -1, maximum: 100, majorUnit: 0.5, minorUnit: 0.1, crossesAt: 0, numberFormat: "0.00", reverse: false,
         majorGridlines: {line: {dash: "dot"}}, minorGridlines: {}}, secondaryValue: {logarithmic: true, logBase: 2, position: "right"}},

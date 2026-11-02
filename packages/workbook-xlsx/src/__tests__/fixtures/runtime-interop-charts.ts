@@ -188,7 +188,7 @@ export async function createInteropChartWorkbook() {
                     line: { color: "#78350f", width: 1.5 },
                   },
                 }],
-                categoryStyles: [{ fill: { color: "#ef4444" } }],
+                categoryStyles: [{ fill: { color: "#ef4444" }, sourceLine: {sheetId: chartSheetId, range: {start: {row: 1, col: 0}, end: {row: 1, col: 2}}} }],
                 style: {
                   chartArea: {
                     fill: { color: "#ffffff" },

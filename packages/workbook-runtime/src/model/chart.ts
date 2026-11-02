@@ -14,10 +14,15 @@ export interface ChartSeriesSpec extends Omit<Core.ChartSeriesSpec, "sourceLine"
   xValuesSource?: ChartRangeReference;
   bubbleSizeSource?: ChartRangeReference;
 }
-export interface ChartSheetObjectSpec extends Omit<Core.ChartSheetObjectSpec, "source" | "series" | "categorySource"> {
+/** Ordinary source charts key each style by its category line; other charts by array position. */
+export interface ChartCategoryStyle extends Omit<Core.ChartCategoryStyle, "sourceLine"> {
+  sourceLine?: ChartRangeReference;
+}
+export interface ChartSheetObjectSpec extends Omit<Core.ChartSheetObjectSpec, "source" | "series" | "categorySource" | "categoryStyles"> {
   source?: ChartDataSource;
   series?: ChartSeriesSpec[];
   categorySource?: ChartRangeReference;
+  categoryStyles?: ChartCategoryStyle[];
 }
 export interface ChartSheetObject extends Omit<Core.ChartSheetObject, "chart"> {
   chart?: ChartSheetObjectSpec;

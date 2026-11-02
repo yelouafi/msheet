@@ -14,6 +14,8 @@ import {prepareTablePivotSource} from "./features/table-pivot-source";
 import {prepareTableRangeReferences} from "./features/table-range-references";
 import {prepareFormulaRewrite} from "./features/sheet-references";
 import {readChartSeriesDefinitions} from "./read-chart-series-definitions";
+import {readWorkbookChartData} from "./read-workbook-chart-data";
+import {positionChartCategoryStyles} from "@msheet/core/charts";
 
 /** Build one unpublished conversion candidate. Deletion remains a separate
  * operation: conversions preserve worksheet meaning and dependent owners. */
@@ -60,8 +62,14 @@ export function prepareTableConversion(state: Immutable<WorkbookState>, tableId:
         ...(!spec.name && !spec.nameSource ? inheritedName : {}),
         ...(spec.style || !chart.seriesStyles?.[source.sourceIndex!] ? {} : {style: chart.seriesStyles[source.sourceIndex!]})};
     });
-    const {source: _source, ...rest} = chart;
-    objects[id] = ownData({...object, chart: {...rest, series,
+    // The converted chart is sourceless, so its category styles become positional.
+    const {source: _source, categoryStyles: lineStyles, ...rest} = chart;
+    const resolved = lineStyles?.length ? readWorkbookChartData(state, object.sheetId, {...chart, dataOptions: {...chart.dataOptions,
+      includeFilteredRows: true, includeHiddenRows: true, includeHiddenColumns: true}}, limits, budget)?.categories : undefined;
+    const categoryStyles = positionChartCategoryStyles(lineStyles, (resolved ?? []).flatMap(category =>
+      category.presentationIndex === undefined ? [] : [[category.index, category.presentationIndex] as const]));
+    budget.charge("maxMaterializedCells", categoryStyles?.length ?? 0);
+    objects[id] = ownData({...object, chart: {...rest, series, ...(categoryStyles ? {categoryStyles} : {}),
       ...(!chart.categorySource && definitions.sourceCategorySource ? {categorySource: definitions.sourceCategorySource} : {})}});
   }
   const changes: Record<string, readonly CellChange<AuthoredCell>[]> = {...rewritten.changes};

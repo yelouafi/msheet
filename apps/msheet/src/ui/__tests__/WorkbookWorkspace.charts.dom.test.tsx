@@ -614,9 +614,9 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     await waitFor(() => {
       const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
+      // The Feb style is keyed by Feb's label and value cells, not by its position.
       expect(chart?.categoryStyles).toEqual([
-        {},
-        { color: "#ea4335" },
+        { sourceLine: { sheetId: "sheet-1", range: { start: { row: 2, col: 0 }, end: { row: 2, col: 1 } } }, color: "#ea4335" },
       ]);
       expect(within(container).getByTestId("chart-slice-object-1-1").getAttribute("fill"))
         .toBe("#ea4335");

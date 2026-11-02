@@ -85,6 +85,8 @@ function classifyArtifact(present: boolean, unchanged: boolean): CompatibilityDi
   return unchanged ? "preserved" : "normalized-with-warning";
 }
 
+/** A Doughnut category's line spans its label and both ring values. */
+const doughnutLine = (row: number) => ({range: {start: {row, col: 0}, end: {row, col: 2}}, sheetId: "sheet-1"});
 async function rangeChartFixture(options: {
   readonly categories: readonly string[];
   readonly chart?: Omit<ChartSheetObjectSpec, "source" | "type">;
@@ -195,8 +197,8 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
   expected: {
     details: {
       categoryStyles: [
-        { fill: { color: "#ff0000" } },
-        { fill: { color: "#00ff00" } },
+        { fill: { color: "#ff0000" }, sourceLine: doughnutLine(1) },
+        { fill: { color: "#00ff00" }, sourceLine: doughnutLine(2) },
       ],
       pointStyleNodes: 4,
       seriesCount: 2,
@@ -209,8 +211,8 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
       categories: ["A", "B"],
       chart: {
         categoryStyles: [
-          { fill: { color: "#ff0000" } },
-          { fill: { color: "#00ff00" } },
+          { fill: { color: "#ff0000" }, sourceLine: doughnutLine(1) },
+          { fill: { color: "#00ff00" }, sourceLine: doughnutLine(2) },
         ],
       },
       series: [
@@ -227,8 +229,8 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
     const seriesCount = chart?.series?.length ?? 0;
     const categoryStyles = chart?.categoryStyles ?? [];
     const categoryStylesPreserved = JSON.stringify(categoryStyles) === JSON.stringify([
-      { fill: { color: "#ff0000" } },
-      { fill: { color: "#00ff00" } },
+      { fill: { color: "#ff0000" }, sourceLine: doughnutLine(1) },
+      { fill: { color: "#00ff00" }, sourceLine: doughnutLine(2) },
     ]);
     return {
       details: {
