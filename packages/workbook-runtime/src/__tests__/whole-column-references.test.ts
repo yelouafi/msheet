@@ -212,3 +212,83 @@ it("evaluates whole-column conditional formats and validation rules over the use
       .toEqual(["committed", "committed", "rejected", "committed"]);
   } finally {f.runtime.dispose();}
 });
+
+const calc = expect.objectContaining({type: "#CALC!"});
+const MAX_ROWS = 1048576;
+// Excel 16.114.1, probed 2026-11-02: A1:A3 = a, b, c; B1:B4 = 1, 2, 3, 40.
+it("computes conditional SUMPRODUCT over whole columns like Excel and recalculates below the used rows", async () => {
+  const f = await fixture([..."abc".split("").map((input, row) => ({row, col: 0, input})), ..."1 2 3 40".split(" ").map((input, row) => ({row, col: 1, input})),
+    {row: 0, col: 4, input: '=SUMPRODUCT((A:A="a")*B:B)'}, {row: 1, col: 4, input: '=SUMPRODUCT(--(A1:A5=""))'},
+    {row: 2, col: 4, input: '=SUMPRODUCT(--(A:A=""))'}, {row: 3, col: 4, input: '=SUMPRODUCT((A:A<>"a")*(B:B>1)*B:B)'},
+    {row: 4, col: 4, input: '=SUMPRODUCT(A:A<>"a")'}, {row: 5, col: 4, input: '=SUMPRODUCT(--(A:A<>"a"),B:B)'}]);
+  try {
+    const read = () => [0, 1, 2, 3, 4, 5].map(row => f.value(row, 4));
+    expect(read()).toEqual([number(1), number(2), number(MAX_ROWS - 3), number(2 + 3 + 40), number(0), number(45)]);
+    await f.commit({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 70000, col: 0, input: "a"}, {row: 70000, col: 1, input: "5"}]});
+    expect(read()).toEqual([number(6), number(2), number(MAX_ROWS - 4), number(2 + 3 + 40), number(0), number(45)]);
+    const loaded = loadWorkbookRuntime(f.runtime.snapshot().document(), options, () => {});
+    expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(JSON.stringify(loaded));
+    try {
+      expect([0, 1, 2, 3, 4, 5].map(row => loaded.runtime.snapshot().cell("sheet-1", {row, col: 4})?.value)).toEqual(read());
+    } finally {loaded.runtime.dispose();}
+  } finally {f.runtime.dispose();}
+});
+
+it("counts a spill past the used rows in conditional SUMPRODUCT on load and after an edit", async () => {
+  const f = await fixture([{row: 0, col: 0, input: "=SEQUENCE(2000)"}, {row: 0, col: 2, input: "=SUMPRODUCT((A:A>0)*1)"}]);
+  try {
+    expect(f.value(0, 2)).toEqual(number(2000));
+    const loaded = loadWorkbookRuntime(f.runtime.snapshot().document(), options, () => {});
+    expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(JSON.stringify(loaded));
+    try {expect(loaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 2})?.value).toEqual(number(2000));} finally {loaded.runtime.dispose();}
+    await f.commit({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=SEQUENCE(2500)"}]});
+    expect(f.value(0, 2)).toEqual(number(2500));
+  } finally {f.runtime.dispose();}
+});
+
+it("keeps dense results dense: spills, the array limit, & and @", async () => {
+  const f = await fixture([{row: 0, col: 0, input: "x"}, {row: 2, col: 0, input: "x"}, {row: 4, col: 0, input: "7"},
+    {row: 0, col: 3, input: "=A:A*B:B"}, {row: 0, col: 4, input: '=(A1:A5="")*1'}, {row: 5, col: 5, input: "=@A:A+1"},
+    {row: 4, col: 5, input: "=@A:A+1"}, {row: 0, col: 5, input: '=ROWS(A:A&"s")'}, {row: 1, col: 5, input: "=ROWS(-A:A)"}]);
+  try {
+    // The shared tail row is not a way past maxArrayCells: a million-row result is still too large to spill,
+    // and & builds its array densely. A consumer that only asks for the size never needs the rows.
+    expect([f.value(0, 3), f.value(0, 5), f.value(1, 5)]).toEqual([calc, calc, number(MAX_ROWS)]);
+    expect([0, 1, 2, 3, 4].map(row => f.value(row, 4))).toEqual([0, 1, 0, 1, 0].map(number));
+    expect(f.value(4, 5)).toEqual(number(8));
+    expect(f.value(5, 5)).toEqual(number(1));
+  } finally {f.runtime.dispose();}
+});
+
+it("charges the shared tail rows to maxMaterializedCells: two conditions compute, three do not", async () => {
+  const f = await fixture([{row: 0, col: 0, input: "a"}, {row: 0, col: 1, input: "5"}, {row: 0, col: 2, input: "b"}, {row: 0, col: 3, input: "c"},
+    {row: 0, col: 6, input: '=SUMPRODUCT((A:A="a")*(C:C="b")*B:B)'}, {row: 1, col: 6, input: '=SUMPRODUCT((A:A="a")*(C:C="b")*(D:D="c")*B:B)'}]);
+  try {
+    expect([f.value(0, 6), f.value(1, 6)]).toEqual([number(5), calc]);
+  } finally {f.runtime.dispose();}
+});
+
+it("charges exactly the rows a dense evaluation would", async () => {
+  // Three whole-column steps (read, compare, multiply) of 1,048,576 rows each.
+  const cost = 3 * MAX_ROWS;
+  for (const [limit, expected] of [[cost, number(MAX_ROWS - 3)], [cost - 1, calc]] as const) {
+    const runtime = createWorkbookRuntime({...options, calculationLimits: {maxMaterializedCells: limit}}, () => {});
+    try {
+      await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [..."abc".split("").map((input, row) => ({row, col: 0, input})),
+        {row: 0, col: 2, input: '=SUMPRODUCT((A:A="")*1)'}]});
+      expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 2})?.value).toEqual(expected);
+    } finally {runtime.dispose();}
+  }
+});
+
+it("reads whole-column operands lazily in a compiled shared formula, alone and filled down", async () => {
+  const f = await fixture([{row: 0, col: 0, input: "y"}, {row: 1, col: 0, input: "x"}, {row: 3, col: 0, input: "x"},
+    {row: 0, col: 2, input: '=MATCH(1,(A:A="x")*1,0)'}, {row: 0, col: 3, input: '=MATCH(1,(A:A="x")*1,0)'}]);
+  try {
+    expect([f.value(0, 2), f.value(0, 3)]).toEqual([number(2), number(2)]);
+    await f.commit({kind: "range.fill", sheetId: "sheet-1", range: {start: {row: 0, col: 2}, end: {row: 3, col: 2}}, options: {direction: "down", kind: "copy"}});
+    expect([0, 1, 2, 3].map(row => f.value(row, 2))).toEqual([2, 2, 2, 2].map(number));
+    await f.commit({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 40000, col: 0, input: "x"}, {row: 0, col: 0, input: "x"}]});
+    expect([0, 1, 2, 3].map(row => f.value(row, 2))).toEqual([1, 1, 1, 1].map(number));
+  } finally {f.runtime.dispose();}
+});

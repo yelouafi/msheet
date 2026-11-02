@@ -33,7 +33,7 @@ import {readEnvironmentNumeric} from "../formula-environment";
 import { evaluateReferenceResult, evaluate, evaluateResult } from "@msheet/formula/evaluator";
 import type { ASTNode, StructuredReferenceNode } from "@msheet/formula/ast";
 import { tokenize } from "@msheet/formula/tokenizer";
-import { formulaValue, formulaResult, createReferenceValue, createDeferredReferenceValue, markBlankTail, type FormulaReferenceBounds, isArrayLikeValue, isReferenceValue, toArrayLikeResult } from "@msheet/formula/reference-value";
+import { formulaValue, formulaResult, createReferenceValue, createDeferredReferenceValue, markBlankTail, type FormulaReferenceBounds, isArrayLikeValue, isReferenceValue, isMultiAreaReferenceValue } from "@msheet/formula/reference-value";
 import type { FormulaResult, FormulaEvaluationResult } from "@msheet/formula/reference-value";
 import { resolveStructuredReferenceBounds, getFormulaExpression, parse, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { CellEditor, readStoredCell, readUnobservedStoredCell, readStoredCellFields, hasStoredCell, storedCells, storedCellCoordinatesInRange, type CellChange, type CellStore } from "../internal/cell-store";
@@ -516,7 +516,8 @@ export function* planCalculation(input: {
         }
         return;
       }
-      const array = toArrayLikeResult(result);
+      // Geometry first: a uniform-tail array's dense rows are built only after the limits pass.
+      const array = {height: result.height, width: result.width};
       if (!Number.isSafeInteger(array.height) || array.height < 1 || !Number.isSafeInteger(array.width) || array.width < 1
         || !Number.isSafeInteger(location.row + array.height) || !Number.isSafeInteger(location.col + array.width)) {
         write(location, {value: storeValue(new SpreadsheetError(ErrorType.VALUE))}); return;
@@ -526,8 +527,9 @@ export function* planCalculation(input: {
       const sheet = input.sheets[location.sheetId];
       let values;
       try {
+        const rows = result.values;
         values = Array.from({ length: array.height }, (_, row) => {
-          const source = array.values[row];
+          const source = rows[row];
           if (source !== undefined && !Array.isArray(source)) throw new TypeError("Invalid formula array row.");
           return Array.from({ length: array.width }, (_, col) => storeValue(
             source?.[col] ?? (isReferenceValue(result) ? readEnvironmentNumeric(input.registry).fromNumber(0) : null),
@@ -653,10 +655,10 @@ export function* planCalculation(input: {
     function cycleShaped(value: FormulaResult): FormulaResult {
       const cycle = () => new SpreadsheetError(ErrorType.CYCLE);
       if (!isArrayLikeValue(value)) return cycle();
-      const array = toArrayLikeResult(value);
-      if (!Number.isSafeInteger(array.height) || !Number.isSafeInteger(array.width) || array.height < 1 || array.width < 1) return cycle();
-      return { kind: "array", height: array.height, width: array.width,
-        values: Array.from({ length: array.height }, () => Array.from({ length: array.width }, cycle)) } as FormulaResult;
+      const {height, width} = value;
+      if (!Number.isSafeInteger(height) || !Number.isSafeInteger(width) || height < 1 || width < 1) return cycle();
+      return { kind: "array", height, width,
+        values: Array.from({ length: height }, () => Array.from({ length: width }, cycle)) } as FormulaResult;
     }
 
     // A read that could never be read cell by cell within the limits (A:A) stops below the last
@@ -770,6 +772,7 @@ export function* planCalculation(input: {
                 || height > input.limits.maxArrayCells / width) exceed("maxArrayCells");
               charge("maxMaterializedCells", height * width);
             },
+            reserveTail: (rows, width) => charge("maxMaterializedCells", rows * width),
           },
           getCellValue: read,
           resolveSpillReference(sheet, row, col, referenceIntent = false) {
@@ -937,7 +940,7 @@ export function* planCalculation(input: {
             return;
           }
           if (!isArrayLikeValue(natural)) return;
-          const { height, width } = toArrayLikeResult(natural);
+          const { height, width } = natural;
           if (!Number.isSafeInteger(height) || !Number.isSafeInteger(width) || height < 1 || width < 1 || height * width === 1) return;
           observed.get(key)!.range("occupancy", { sheet: input.sheets[location.sheetId].name, top: location.row, left: location.col,
             bottom: location.row + height - 1, right: location.col + width - 1 });
@@ -1018,7 +1021,8 @@ export function* planCalculation(input: {
           // selected-cell cycles after cycle membership had already been checked.
           try {
             const value = formulaValue(result);
-            if (isArrayLikeValue(value)) void value.values;
+            // Uniform-tail arrays stay undense until the limits have passed.
+            if (isReferenceValue(value) || isMultiAreaReferenceValue(value)) void value.values;
             return result;
           } catch (error) {
             // Only recorded resource failures belong to formula settlement.

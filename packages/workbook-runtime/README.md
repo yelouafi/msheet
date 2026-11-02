@@ -139,9 +139,19 @@ that can hold a value (authored or generated cells, and every spill seen by the
 calculation). Every cell past it is blank: the rows are one shared frozen blank
 row, charged to `maxMaterializedCells`, and the whole rectangle is the recorded
 dependency and spill-staleness read. A missing worksheet reads as `#REF!` cells.
-Computed arrays still need `maxArrayCells` (`=A:A*B:B` is `#CALC!`). Formula
-packs may skip the blank rows only through `EvalContext.getRangeExtent` or
-`blankTailStart`, never for correctness.
+A whole column that is a direct operand of `+ - * / ^`, a comparison, unary
+`+`/`-` or postfix `%` stays lazy (a range read directly by `&` or `@` stays eager): its rows past the extent are
+one shared blank row, and an operator over such operands computes one shared tail
+row instead of a million. The tail rows are charged to `maxMaterializedCells`
+exactly as a dense array would be (`EvalContext.resources.reserveTail`) and are
+exempt from `maxArrayCells`, so by default one formula holds about two whole-column
+conditions (`SUMPRODUCT((A:A="a")*(C:C="b")*B:B)` computes, a third gives `#CALC!`).
+`SUMPRODUCT` charges only the used rows of a plain reference argument. Anything
+that needs the rows (`SUM`, spill placement, an `IF` lift) gets the dense array
+once, and a million-row result still cannot spill (`=A:A*B:B` is `#CALC!`). Function
+lifts such as `IF`, `LET` and names stay eager. Formula packs may skip the blank rows
+only through `EvalContext.getRangeExtent`, `blankTailStart` or `uniformRows`, never
+for correctness.
 
 Whole rows (`1:1`, `$2:$5`) mirror whole columns: column splices and cell shifts
 never change them; row splices, copy and fill move their rows. They read every

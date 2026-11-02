@@ -24,6 +24,7 @@ import {
   createDeferredReferenceValue,
   blankTailStart,
   readReferencePrefix,
+  uniformRows,
   isArrayValue,
   isMultiAreaReferenceValue,
   materializeFormulaResult,
@@ -1757,65 +1758,58 @@ function sumProductAggregate(
 ): CellValue {
   if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE);
 
-  // Resolve each argument to a 2D array of numbers
-  type NumArray = { rows: number; cols: number; data: number[][] };
+  // Each argument as numbers. Rows from `start` on all equal `tail`: a whole column's blank
+  // rows, or a uniform-tail array's last row, converted once.
+  type NumArray = { rows: number; cols: number; data: number[][]; start: number; tail: number[] };
+
+  function toNumber(cell: CellValue): number | SpreadsheetError {
+    if (cell === null || cell === "" || typeof cell === "string" || typeof cell === "boolean") return 0;
+    if (isError(cell)) return cell;
+    const n = coerceScalarToNumeric(cell, ctx.numeric);
+    return isError(n) ? n : ctx.numeric.toApproxNumber(n);
+  }
 
   function resolveToNumArray(arg: ASTNode): NumArray | SpreadsheetError {
     const value = evaluateAggregateArgument(arg, ctx, evaluate);
     if (isError(value)) return value;
+    if (isMultiAreaReferenceValue(value)) return new SpreadsheetError(ErrorType.VALUE);
 
-    if (isReferenceValue(value) || isMultiAreaReferenceValue(value)) {
-      if (isMultiAreaReferenceValue(value)) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-      const data: number[][] = [];
-      for (let r = 0; r < value.height; r++) {
-        const row: number[] = [];
+    if (isReferenceValue(value) || isArrayValue(value)) {
+      // Distinct rows: a uniform array's own, a reference's up to the host's extent, else all.
+      const uniform = uniformRows(value);
+      const values: readonly (readonly CellValue[])[] = uniform ? uniform.rows
+        : isReferenceValue(value) ? readReferencePrefix(value, ctx.getRangeExtent?.bind(ctx)) : value.values;
+      const start = uniform ? uniform.start
+        : Math.min(value.height, values.length, isReferenceValue(value) ? blankTailStart(values) : values.length);
+      const tail = uniform ? uniform.rows[start] : undefined;
+      // Row-major like a full scan: the first error of the prefix, then of the tail row.
+      const convert = (row: readonly CellValue[] | undefined) => {
+        const numbers: number[] = [];
         for (let c = 0; c < value.width; c++) {
-          const cell = value.values[r]?.[c] ?? null;
-          if (cell === null || cell === "" || typeof cell === "string" || typeof cell === "boolean") {
-            row.push(0);
-          } else if (isError(cell)) {
-            return cell;
-          } else {
-            const n = coerceScalarToNumeric(cell, ctx.numeric);
-            if (isError(n)) return n;
-            row.push(ctx.numeric.toApproxNumber(n));
-          }
+          const n = toNumber(row?.[c] ?? null);
+          if (isError(n)) return n;
+          numbers.push(n);
         }
+        return numbers;
+      };
+      const data: number[][] = [];
+      for (let r = 0; r < start; r++) {
+        const row = convert(values[r]);
+        if (isError(row)) return row;
         data.push(row);
       }
-      return { rows: value.height, cols: value.width, data };
+      const tailNumbers = start < value.height ? convert(tail) : [];
+      if (isError(tailNumbers)) return tailNumbers;
+      return { rows: value.height, cols: value.width, data, start, tail: tailNumbers };
     }
 
-    // Non-reference scalar
-    if (isArrayValue(value)) {
-      const data: number[][] = [];
-      for (let r = 0; r < value.height; r++) {
-        const row: number[] = [];
-        for (let c = 0; c < value.width; c++) {
-          const cell = value.values[r]?.[c] ?? null;
-          if (cell === null || cell === "" || typeof cell === "string" || typeof cell === "boolean") {
-            row.push(0);
-          } else if (isError(cell)) {
-            return cell;
-          } else {
-            const n = coerceScalarToNumeric(cell, ctx.numeric);
-            if (isError(n)) return n;
-            row.push(ctx.numeric.toApproxNumber(n));
-          }
-        }
-        data.push(row);
-      }
-      return { rows: value.height, cols: value.width, data };
-    }
     // scalar treated as 1x1
     if (value === null || value === "" || typeof value === "string" || typeof value === "boolean") {
-      return { rows: 1, cols: 1, data: [[0]] };
+      return { rows: 1, cols: 1, data: [[0]], start: 1, tail: [] };
     }
     const n = coerceToNumeric(value, ctx.numeric);
     if (isError(n)) return n;
-    return { rows: 1, cols: 1, data: [[ctx.numeric.toApproxNumber(n)]] };
+    return { rows: 1, cols: 1, data: [[ctx.numeric.toApproxNumber(n)]], start: 1, tail: [] };
   }
 
   const arrays: NumArray[] = [];
@@ -1833,15 +1827,27 @@ function sumProductAggregate(
     }
   }
 
+  const tailStart = Math.max(...arrays.map(arr => arr.start));
   let sum = 0;
-  for (let r = 0; r < rows; r++) {
+  for (let r = 0; r < tailStart; r++) {
     for (let c = 0; c < cols; c++) {
       let product = 1;
       for (const arr of arrays) {
-        product *= arr.data[r][c];
+        product *= r < arr.start ? arr.data[r][c] : arr.tail[c];
       }
       sum += product;
     }
+  }
+  // Every later row has the same products: add them one by one, as a full scan would
+  // (floating-point addition is not associative), unless they are all 0. Integer partial sums
+  // that stay below 2^53 are exact in any order, so those are multiplied.
+  const tailProducts = Array.from({ length: cols }, (_, c) => arrays.reduce((product, arr) => product * arr.tail[c], 1));
+  const tailRows = rows - tailStart;
+  if (tailProducts.some(product => product !== 0)) {
+    const magnitude = Math.abs(sum) + tailRows * tailProducts.reduce((total, product) => total + Math.abs(product), 0);
+    if (Number.isInteger(sum) && tailProducts.every(Number.isInteger) && magnitude <= Number.MAX_SAFE_INTEGER)
+      sum += tailRows * tailProducts.reduce((total, product) => total + product, 0);
+    else for (let r = tailStart; r < rows; r++) for (let c = 0; c < cols; c++) sum += tailProducts[c];
   }
 
   return ctx.numeric.fromNumber(sum);

@@ -27,6 +27,34 @@ export function markBlankTail(values: CellValue[][], start: number): void {
 export function blankTailStart(values: readonly (readonly CellValue[])[]): number {
   return blankTails.get(values) ?? values.length;
 }
+const uniformTails = new WeakMap<object, {readonly rows: readonly (readonly CellValue[])[]; readonly start: number}>();
+
+/** An array whose rows from `start` on are all `rows[start]` (one shared, frozen row).
+ * `rows` holds only the distinct rows, so a whole column costs start + 1 rows; `.values`
+ * is the dense array, built once on first access for consumers that do not know the tail. */
+export function createUniformTailArrayValue(height: number, width: number, rows: readonly (readonly CellValue[])[], start: number): FormulaArrayValue {
+  if (!Number.isSafeInteger(start) || start < 0 || start >= height || rows.length !== start + 1
+    || !rows.every(row => row.length === width)) throw new RangeError("Invalid uniform tail");
+  let values: CellValue[][] | undefined;
+  const array: FormulaArrayValue = {kind: "array", height, width, get values() {
+    if (values === undefined) {
+      const dense = rows.slice() as CellValue[][];
+      dense.length = height;
+      dense.fill(rows[start] as CellValue[], start);
+      if (rows[start].every(cell => cell === null)) markBlankTail(dense, start);
+      values = dense;
+    }
+    return values;
+  }};
+  uniformTails.set(array, {rows, start});
+  return array;
+}
+
+/** The distinct rows of a uniform-tail array, or undefined for any other value. */
+export function uniformRows(value: unknown): {readonly rows: readonly (readonly CellValue[])[]; readonly start: number} | undefined {
+  return typeof value === "object" && value !== null ? uniformTails.get(value) : undefined;
+}
+
 // These capabilities live only in an evaluation, never in workbook documents.
 const referenceReaders = new WeakMap<object, ReferenceReader>();
 const deferredMultiAreas = new WeakSet<object>();
@@ -171,7 +199,7 @@ export function isArrayValue(value: unknown): value is FormulaArrayValue {
     && (value as { kind?: unknown }).kind === "array"
     && typeof (value as { height?: unknown }).height === "number"
     && typeof (value as { width?: unknown }).width === "number"
-    && Array.isArray((value as { values?: unknown }).values)
+    && (uniformTails.has(value) || Array.isArray((value as { values?: unknown }).values))
   );
 }
 

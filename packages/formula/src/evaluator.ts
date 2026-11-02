@@ -14,6 +14,7 @@ import {
   formulaValue, formulaResult, type FormulaEvaluationResult,
   createArrayValue,
   createDeferredReferenceValue, createDeferredMultiAreaReferenceValue, selectReferenceCell,
+  createUniformTailArrayValue, readReferencePrefix,
   type FormulaReferenceBounds,
   createMultiAreaReferenceValue,
   createReferenceValue,
@@ -44,6 +45,28 @@ function createContiguousRange(startRow: number, startCol: number, startSheet: s
   const left = Math.min(startCol, endCol), right = Math.max(startCol, endCol);
   return referenceFromBounds({sheet, startRow: top, startCol: left,
     height: bottom - top + 1, width: right - left + 1}, ctx, deferred);
+}
+
+/** A direct range operand of an operator (never & or @). When the host reports an extent and can
+ * charge tails, rows past it stay one shared blank row; otherwise the eager reference. Same node
+ * charge and exception boundary as evaluate(range). */
+function readOperatorRange(range: (deferred: boolean) => FormulaReferenceValue | SpreadsheetError, ctx: EvalContext): FormulaResult {
+  try {
+    ctx.resources?.step?.();
+    const lazy = ctx.getRangeExtent !== undefined && ctx.resources?.reserveTail !== undefined;
+    const reference = range(lazy);
+    if (!lazy || isError(reference)) return reference;
+    const prefix = readReferencePrefix(reference, ctx.getRangeExtent!.bind(ctx));
+    if (prefix.length >= reference.height) return reference;
+    ctx.resources?.reserveTail?.(reference.height - prefix.length, reference.width);
+    const blank = Object.freeze(Array.from({length: reference.width}, () => null)) as CellValue[];
+    return createUniformTailArrayValue(reference.height, reference.width, [...prefix, blank], prefix.length);
+  } catch {return new SpreadsheetError(ErrorType.VALUE);}
+}
+
+function evaluateOperand(node: ASTNode, ctx: EvalContext): FormulaResult {
+  return node.type === "range" ? readOperatorRange(deferred => createContiguousRange(node.start.row, node.start.col, node.start.sheet,
+    node.end.row, node.end.col, node.end.sheet, ctx, deferred), ctx) : evaluate(node, ctx);
 }
 
 function resolveReferenceEndpoint(
@@ -182,12 +205,12 @@ function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | Form
 
       case "unaryOp": {
         if (node.op === "@") return intersectResult(evaluateReferenceResult(node.operand, ctx), ctx);
-        return evaluateUnaryResult(node.op, evaluate(node.operand, ctx), ctx);
+        return evaluateUnaryResult(node.op, evaluateOperand(node.operand, ctx), ctx);
       }
 
       case "postfixOp": {
         if (node.op === "#") return evaluateSpillReference(node, ctx, false);
-        return evaluatePostfixResult(evaluate(node.operand, ctx), ctx);
+        return evaluatePostfixResult(evaluateOperand(node.operand, ctx), ctx);
       }
 
       case "binaryOp": {
@@ -315,9 +338,9 @@ function evaluateBinaryOp(
   rightNode: ASTNode,
   ctx: EvalContext,
 ): FormulaResult {
-  const left = evaluate(leftNode, ctx);
+  const left = evaluateOperand(leftNode, ctx);
   if (isError(left)) return left;
-  const right = evaluate(rightNode, ctx);
+  const right = evaluateOperand(rightNode, ctx);
   if (isError(right)) return right;
 
   return evaluateBinaryResult(op, left, right, ctx);
@@ -328,14 +351,14 @@ function evaluateUnaryResult(op: string, operand: FormulaResult, ctx: EvalContex
     const num = coerceScalarToNumeric(value, ctx.numeric);
     if (isError(num)) return num;
     return op === "-" ? ctx.numeric.mul(ctx.numeric.fromNumber(-1), num) : num;
-  }, {resources: ctx.resources});
+  }, {resources: ctx.resources, uniformTails: true});
 }
 
 function evaluatePostfixResult(operand: FormulaResult, ctx: EvalContext): FormulaResult {
   return liftUnary(operand, value => {
     const num = coerceScalarToNumeric(value, ctx.numeric);
     return isError(num) ? num : ctx.numeric.div(num, ctx.numeric.fromNumber(100));
-  }, {resources: ctx.resources});
+  }, {resources: ctx.resources, uniformTails: true});
 }
 
 function evaluateBinaryResult(op: string, left: FormulaResult, right: FormulaResult, ctx: EvalContext): FormulaResult {
@@ -386,6 +409,15 @@ function chargedScalarNode(execute: ScalarExecutable): ScalarExecutable {
   };
 }
 
+/** Operator operands read a direct range like the interpreter's evaluateOperand;
+ * readOperatorRange makes the node charge and holds the exception boundary itself. */
+function compileOperand(node: ScalarInstruction): ScalarExecutable {
+  if (node.type !== "range") return compileScalarInstructions(node);
+  return (parameters, ctx) => readOperatorRange(deferred => createContiguousRange(
+    parameters.numbers[parameters.numberStart + node.start.row], parameters.numbers[parameters.numberStart + node.start.col], node.start.sheet,
+    parameters.numbers[parameters.numberStart + node.end.row], parameters.numbers[parameters.numberStart + node.end.col], node.end.sheet, ctx, deferred), ctx);
+}
+
 /** Select the node operation once per shared template. Each executable keeps
  * the interpreter's per-node charge and exception boundary. */
 export function compileScalarInstructions(node: ScalarInstruction): ScalarExecutable {
@@ -404,15 +436,16 @@ export function compileScalarInstructions(node: ScalarInstruction): ScalarExecut
       parameters.numbers[parameters.numberStart + node.start.row], parameters.numbers[parameters.numberStart + node.start.col], node.start.sheet,
       parameters.numbers[parameters.numberStart + node.end.row], parameters.numbers[parameters.numberStart + node.end.col], node.end.sheet, ctx));
     case "unaryOp": {
-      const child = compileScalarInstructions(node.operand);
+      const child = compileOperand(node.operand);
       return chargedScalarNode((parameters, ctx) => evaluateUnaryResult(node.op, child(parameters, ctx), ctx));
     }
     case "postfixOp": {
-      const child = compileScalarInstructions(node.operand);
+      const child = compileOperand(node.operand);
       return chargedScalarNode((parameters, ctx) => evaluatePostfixResult(child(parameters, ctx), ctx));
     }
     case "binaryOp": {
-      const left = compileScalarInstructions(node.left), right = compileScalarInstructions(node.right);
+      const operand = node.op === "&" ? compileScalarInstructions : compileOperand;
+      const left = operand(node.left), right = operand(node.right);
       return chargedScalarNode((parameters, ctx) => {
         const l = left(parameters, ctx);
         if (isError(l)) return l;
@@ -435,7 +468,8 @@ export function compileScalarInstructions(node: ScalarInstruction): ScalarExecut
 }
 
 /** Same operation semantics, node charges, exception boundaries and left-first
- * reads as evaluate(). Scalar describes syntax, not the values references return. */
+ * reads as evaluate(). Scalar describes syntax, not the values references return.
+ * Test oracle for the compiled path only: ranges stay eager here. */
 export function evaluateScalarInstructions(node: ScalarInstruction, parameters: ScalarParameters, ctx: EvalContext): FormulaResult {
   try {
     ctx.resources?.step?.();
@@ -485,7 +519,7 @@ function compareValues(
     left,
     right,
     (leftValue, rightValue) => compareScalarValues(op, leftValue, rightValue, ctx),
-    { resources: ctx.resources },
+    { resources: ctx.resources, uniformTails: true },
   );
 }
 
@@ -535,7 +569,7 @@ function evaluateLiftedBinaryOp(
     left,
     right,
     (leftValue, rightValue) => evaluateScalarBinaryOp(op, leftValue, rightValue, ctx),
-    { resources: ctx.resources },
+    { resources: ctx.resources, uniformTails: true },
   );
 }
 

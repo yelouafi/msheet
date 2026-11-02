@@ -3,7 +3,9 @@ import type { FormulaEvaluationResources } from "./eval-context";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import {
   createArrayValue,
+  createUniformTailArrayValue,
   isArrayLikeValue,
+  uniformRows,
   type FormulaArrayValue,
   type FormulaResult,
 } from "./reference-value";
@@ -21,6 +23,8 @@ export interface ArrayLiftPosition {
 interface LiftOptions {
   resources?: FormulaEvaluationResources;
   propagateErrors?: boolean;
+  /** Operators only: mapCell ignores position, so operands' uniform tails give a uniform tail. */
+  uniformTails?: boolean;
 }
 
 export function resolveArrayLiftShape(
@@ -56,11 +60,38 @@ export function getLiftedElement(
   return value.values[rowIndex]?.[colIndex] ?? null;
 }
 
+/** Element access that reads a uniform-tail array through its distinct rows, never its dense `.values`. */
+function elementReader(value: FormulaResult): (rowIndex: number, colIndex: number) => CellValue {
+  if (!isArrayLikeValue(value)) return () => value;
+  const uniform = uniformRows(value);
+  if (uniform) return (rowIndex, colIndex) => uniform.rows[Math.min(rowIndex, uniform.start)][colIndex] ?? null;
+  return (rowIndex, colIndex) => value.values[rowIndex]?.[colIndex] ?? null;
+}
+
+/** Row from which every row of the lift repeats: scalars repeat from 0, uniform arrays from their start. */
+function liftTailStart(operands: readonly FormulaResult[], shape: ArrayLiftShape, resources: FormulaEvaluationResources | undefined): number {
+  if (!resources?.reserveTail) return shape.height;
+  let start = 0;
+  for (const operand of operands) if (isArrayLikeValue(operand)) start = Math.max(start, uniformRows(operand)?.start ?? shape.height);
+  return start;
+}
+
 export function createLiftedArrayValue(
   shape: ArrayLiftShape,
   getCell: (position: ArrayLiftPosition) => CellValue,
   resources?: FormulaEvaluationResources,
+  tailStart = shape.height,
 ): FormulaArrayValue {
+  if (tailStart < shape.height - 1 && resources?.reserveTail) {
+    // Rows past tailStart are equal: compute one, charge the rest as the dense array would.
+    resources.reserveArray?.(tailStart + 1, shape.width);
+    resources.reserveTail(shape.height - tailStart - 1, shape.width);
+    const rows = Array.from({ length: tailStart + 1 }, (_, rowIndex) => (
+      Array.from({ length: shape.width }, (_, colIndex) => getCell({ rowIndex, colIndex }))
+    ));
+    Object.freeze(rows[tailStart]);
+    return createUniformTailArrayValue(shape.height, shape.width, rows, tailStart);
+  }
   resources?.reserveArray?.(shape.height, shape.width);
   return createArrayValue({
     height: shape.height,
@@ -85,11 +116,12 @@ export function liftUnary(
     return mapCell(value, { rowIndex: 0, colIndex: 0 });
   }
 
+  const at = options.uniformTails ? elementReader(value) : (rowIndex: number, colIndex: number) => getLiftedElement(value, rowIndex, colIndex);
   return createLiftedArrayValue(shape, (position) => {
-    const cell = getLiftedElement(value, position.rowIndex, position.colIndex);
+    const cell = at(position.rowIndex, position.colIndex);
     if (options.propagateErrors !== false && isError(cell)) return cell;
     return mapCell(cell, position);
-  }, options.resources);
+  }, options.resources, options.uniformTails ? liftTailStart([value], shape, options.resources) : undefined);
 }
 
 export function liftBinary(
@@ -116,15 +148,17 @@ export function liftBinary(
     return mapCell(left, right, { rowIndex: 0, colIndex: 0 });
   }
 
+  const leftAt = options.uniformTails ? elementReader(left) : (rowIndex: number, colIndex: number) => getLiftedElement(left, rowIndex, colIndex);
+  const rightAt = options.uniformTails ? elementReader(right) : (rowIndex: number, colIndex: number) => getLiftedElement(right, rowIndex, colIndex);
   return createLiftedArrayValue(shape, (position) => {
-    const leftCell = getLiftedElement(left, position.rowIndex, position.colIndex);
-    const rightCell = getLiftedElement(right, position.rowIndex, position.colIndex);
+    const leftCell = leftAt(position.rowIndex, position.colIndex);
+    const rightCell = rightAt(position.rowIndex, position.colIndex);
     if (options.propagateErrors !== false) {
       if (isError(leftCell)) return leftCell;
       if (isError(rightCell)) return rightCell;
     }
     return mapCell(leftCell, rightCell, position);
-  }, options.resources);
+  }, options.resources, options.uniformTails ? liftTailStart([left, right], shape, options.resources) : undefined);
 }
 
 export function liftTernary(

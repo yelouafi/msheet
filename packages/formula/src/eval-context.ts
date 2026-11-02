@@ -24,6 +24,9 @@ export interface FormulaPivotDataRequest {
 export interface FormulaEvaluationResources {
   step?(): void;
   reserveArray?(height: number, width: number): void;
+  /** Rows that repeat one computed row (a whole column's blank tail), charged but never allocated.
+   * Absent: operators build such arrays cell by cell and read ranges eagerly. */
+  reserveTail?(rows: number, width: number): void;
 }
 
 export interface EvalContext {
