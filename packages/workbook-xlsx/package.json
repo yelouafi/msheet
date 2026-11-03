@@ -11,7 +11,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run src/__tests__ external-tests/*corpus-smoke.test.ts",
+    "test": "vitest run src/__tests__ external-tests/*corpus-smoke.test.ts external-tests/xlsx-cached-diff.test.ts",
+    "diff:xlsx-cached": "bun scripts/xlsx-cached-diff.ts",
     "test:xlsx:external": "vitest run external-tests/xlsx-feature-external-interop.test.ts"
   },
   "dependencies": {
