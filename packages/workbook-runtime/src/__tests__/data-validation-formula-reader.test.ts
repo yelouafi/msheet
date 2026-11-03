@@ -3,6 +3,7 @@ import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggreg
 import {FORMULA_FUNCTION_PACK as reference} from "@msheet/formula-pack-reference";
 import {FORMULA_FUNCTION_PACK as logical} from "@msheet/formula-pack-logical";
 import { FORMULA_FUNCTION_PACK as math } from "@msheet/formula-pack-math";
+import { FORMULA_FUNCTION_PACK as information } from "@msheet/formula-pack-information";
 import { prepareStructuralFormulaBindings } from "../features/structural-formula-bindings";
 import { decodeDocumentFormulaBindings } from "../features/document-formula-binding";
 import { AxisSplice } from "../internal/axis-splice";
@@ -12,7 +13,7 @@ import { createFormulaEnvironment } from "../formula-environment";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { prepareWorkbookCommand } from "../prepare-command";
 
-const registry = createFormulaEnvironment([aggregates, math, logical, reference]);
+const registry = createFormulaEnvironment([aggregates, math, logical, reference, information]);
 const origin = {row: 0, col: 0};
 function reader(runtime: WorkbookRuntime, options = {}) {
   const limits = resolveCalculationLimits(options);
@@ -163,6 +164,7 @@ it("keeps blank validation formula results distinct from cell formula zero", () 
   const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {});
   try {
     const query = reader(runtime);
+    expect(query.evaluate("=ISBLANK(A1)", "sheet-1", origin, origin, "blank")).toEqual({custom: true, operand: 1});
     expect(query.evaluate("=A1", "sheet-1", origin, origin, "blank")).toEqual({custom: false, operand: 0});
     expect(query.evaluate("=IF(FALSE,1,A1)", "sheet-1", origin, origin, "blank")).toEqual({custom: false, operand: 0});
     expect(query.evaluate('=A1=""', "sheet-1", origin, origin, "blank")).toEqual({custom: true, operand: 1});

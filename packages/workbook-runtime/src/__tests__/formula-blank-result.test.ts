@@ -132,23 +132,27 @@ it("restores zero through undo and redo and pastes the formula result as literal
   } finally {runtime.dispose();}
 });
 
-it("keeps malformed scalar undefined as VALUE but fills array nulls, undefined elements and missing rows with backend zero", async () => {
+it("keeps malformed scalar undefined with or without hyperlinks as VALUE but fills array holes with backend zero", async () => {
   const blank = () => null;
+  const missing = () => undefined as unknown as FormulaResult;
   const pack: FormulaFunctionPack = {functions: [
-    {id: "missing", canonicalName: "MISSING", category: "test", impl: () => undefined as unknown as FormulaResult},
+    {id: "missing", canonicalName: "MISSING", category: "test", impl: missing},
     {id: "holes", canonicalName: "HOLES", category: "test", impl: () => ({kind: "array", height: 3, width: 2,
       values: [[null, undefined], undefined, []]} as unknown as FormulaResult)},
     {id: "blanklink", canonicalName: "BLANKLINK", category: "test", impl: blank,
       resultCall: {implementation: blank, execute: () => ({kind: "evaluation", value: null, hyperlinkTargets: [["http://x"]]})}},
+    {id: "missinglink", canonicalName: "MISSINGLINK", category: "test", impl: missing,
+      resultCall: {implementation: missing, execute: () => ({kind: "evaluation", value: missing(), hyperlinkTargets: [["http://x"]]})}},
   ]};
   const customOptions = {formulaFunctionPacks: [pack], numericBackend: {...numberBackend,
     fromNumber: (n: number) => numberBackend.fromNumber(n === 0 ? 17 : n)}};
   const runtime = createWorkbookRuntime(customOptions, error => {throw error;});
   try {
-    await runtime.execute({kind: "cells.write", sheetId, writes: [
+    expect((await runtime.execute({kind: "cells.write", sheetId, writes: [
       {row: 0, col: 6, input: "=MISSING()"}, {row: 2, col: 6, input: "=HOLES()"},
       {row: 0, col: 8, input: "=A1"}, {row: 1, col: 8, input: "=BLANKLINK()"},
-    ]});
+      {row: 2, col: 8, input: "=MISSINGLINK()"},
+    ]})).status).toBe("committed");
     const check = (target: WorkbookRuntime) => {
       expect(value(target, 0, 6)).toEqual({kind: "error", type: "#VALUE!"});
       expect([value(target, 2, 6), value(target, 2, 7), value(target, 3, 6), value(target, 3, 7), value(target, 4, 6), value(target, 4, 7)]).toEqual([
@@ -157,6 +161,8 @@ it("keeps malformed scalar undefined as VALUE but fills array nulls, undefined e
       ]);
       expect(value(target, 0, 8)).toEqual({kind: "number", value: 17});
       expect(target.snapshot().cell(sheetId, {row: 1, col: 8})).toMatchObject({value: {kind: "number", value: 17}, formulaHyperlinkTarget: "http://x"});
+      expect(value(target, 2, 8)).toEqual({kind: "error", type: "#VALUE!"});
+      expect(target.snapshot().cell(sheetId, {row: 2, col: 8})?.formulaHyperlinkTarget).toBeUndefined();
     };
     check(runtime);
     const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(runtime.snapshot().document())), customOptions, error => {throw error;});

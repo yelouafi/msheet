@@ -507,9 +507,12 @@ export function* planCalculation(input: {
         return target!=null&&!isError(value)?{hyperlinkTarget:target}:{};
       };
       if (!isArrayLikeValue(result)) {
+        const fields = storeFormulaScalarFields(result);
         const link=presentation(0,0);
-        if(link.hyperlinkTarget!==undefined){write(location,{value:storeValue(result),...link});return;}
-        const editor = editors.get(location.sheetId)!, fields = storeFormulaScalarFields(result);
+        if(link.hyperlinkTarget!==undefined&&fields[0]!=="error"){
+          write(location,{value:documentValueFromFields(fields),...link});return;
+        }
+        const editor = editors.get(location.sheetId)!;
         if (editor instanceof InitialCalculatedProjection) editor.setScalar(location.row, location.col, fields);
         else {
           const read = readStoredCellFields(input.previousCells[location.sheetId] ?? null, location.row, location.col);
