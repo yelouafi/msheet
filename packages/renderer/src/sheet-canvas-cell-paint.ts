@@ -288,7 +288,9 @@ export function drawCellText(
     cell.rect.width - (SHEET_CELL_PADDING_X * 2) - indentWidth - iconSlotWidth,
   );
   const unclippedLeft = cell.textClipRect.left - scrollLeft;
-  const clipLeft = Math.max(unclippedLeft, left + iconSlotWidth);
+  const clipLeft = iconSlotWidth > 0
+    ? Math.max(unclippedLeft, left + iconSlotWidth)
+    : unclippedLeft;
   const clipRight = cell.textClipRect.left - scrollLeft + cell.textClipRect.width;
 
   ctx.save();

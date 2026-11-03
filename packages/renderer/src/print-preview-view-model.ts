@@ -34,6 +34,8 @@ import {
   type ConditionalFormatIconViewModel,
 } from "./conditional-format-icon";
 
+import { blocksTextOverflow } from "./text-overflow";
+
 export const MM_PER_CSS_PIXEL = 25.4 / 96;
 export const ROW_HEADING_WIDTH_PX = 42;
 export const COLUMN_HEADING_HEIGHT_PX = 24;
@@ -88,6 +90,8 @@ export interface SpreadsheetPrintPreviewHeaderFooterItemViewModel {
 
 export interface SpreadsheetPrintPreviewCellViewModel {
   key: string;
+  hasContent: boolean;
+  hidden: boolean;
   row: number;
   col: number;
   text: string;
@@ -478,6 +482,8 @@ function createCellViewModel(
     key: options.key ?? `${cell.row},${cell.col}`,
     row: cell.row,
     col: cell.col,
+    hasContent: cell.hasContent,
+    hidden,
     text: hidden || format.dataBar?.showValue === false || format.iconSet?.showValue === false
       ? ""
       : options.text ?? cell.text,
@@ -648,6 +654,7 @@ function createMergedCellViewModels(
       row: bounds.topLeft.row,
       col: bounds.topLeft.col,
       text: "",
+      hasContent: false,
       textAlign: "left" as const,
     };
     const anchorVisible = rowPositions.has(bounds.topLeft.row)
@@ -824,6 +831,7 @@ function createPageCellViewModels(
           row: row.index,
           col: column.index,
           text: "",
+          hasContent: false,
           textAlign: "left",
         },
         columnRect.left,
@@ -868,10 +876,13 @@ function resolvePrintCellTextClipGeometry(
     if (isCoordInMerge(sheet, row, col)) return true;
     const neighbor = cellsByCoord.get(`${row},${col}`);
     if (!neighbor) return false;
-    return neighbor.backgroundColor !== "transparent"
-      || neighbor.text !== ""
-      || neighbor.dataBar !== undefined
-      || neighbor.iconSet !== undefined;
+    return blocksTextOverflow({
+      isMerged: neighbor.isMerged,
+      hasContent: neighbor.hasContent,
+      hidden: neighbor.hidden,
+      hasDataBar: neighbor.dataBar !== undefined,
+      hasIconSet: neighbor.iconSet !== undefined,
+    });
   };
 
   return cells.map((cell) => {
@@ -900,12 +911,13 @@ function resolvePrintCellTextClipGeometry(
       }
     }
 
+    const clipLeft = left < cell.leftMm ? left : cell.leftMm + cell.textInsetLeftMm;
     return {
       ...cell,
-      textClipLeftMm: Math.max(left, cell.leftMm + cell.textInsetLeftMm),
+      textClipLeftMm: clipLeft,
       textClipWidthMm: Math.max(
         cell.widthMm - cell.textInsetLeftMm,
-        right - Math.max(left, cell.leftMm + cell.textInsetLeftMm),
+        right - clipLeft,
       ),
     };
   });

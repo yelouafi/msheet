@@ -43,16 +43,17 @@ it("paints replacement values, errors, formatting and merged bounds through canv
   session.dispose();
 });
 
-it("clips overflowing text at formatted neighbors and retains captured editing/display options", async () => {
+it("clips overflowing text at content neighbors and retains captured editing/display options", async () => {
   const session = createWorkbookSession({rows: 4, cols: 5}, () => {});
-  await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "Heading"}, {row: 1, col: 0, input: "=1+2"}]});
-  await session.execute({kind: "cells.format", sheetId, writes: [{row: 0, col: 2, format: {bgColor: "#ff0000"}}]});
+  await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "Heading"}, {row: 1, col: 0, input: "=1+2"}, {row: 0, col: 2, input: '=""'}]});
+  await session.execute({kind: "cells.format", sheetId, writes: [{row: 0, col: 1, format: {bgColor: "#ff0000"}}]});
   const snapshot = session.snapshot(), {layout} = createWorkbookGridWindowInput(snapshot);
   const options = {showFormulas: true}, provider = createWorkbookCanvasCellSource(snapshot, layout, options);
   options.showFormulas = false;
   const models = provider.getReadModels({topLeft: {row: 0, col: 0}, bottomRight: {row: 1, col: 0}});
   const source = provider.createSource(models[0], getBoundsLayoutRect(layout, models[0].bounds)!);
   expect(source?.textClipRect).toEqual({left: 0, width: layout.columnBoundaries[2]});
+  expect(buildWorkbookCanvasCells(snapshot, layout, {rowStart: 0, rowEnd: 0, colStart: 0, colEnd: 2})[1].backgroundColor).toBe("#ff0000");
   expect(provider.createSource(models[1], getBoundsLayoutRect(layout, models[1].bounds)!)?.displayText).toBe("=1+2");
   session.beginEdit();
   const current = buildWorkbookCanvasCells(session.snapshot(), layout, {rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1});
@@ -128,6 +129,14 @@ it("stops neighboring text overflow at an otherwise blank checkbox", async () =>
   const cells = buildWorkbookCanvasCells(snapshot, layout, {rowStart: 0, rowEnd: 0, colStart: 0, colEnd: 3});
   expect(cells[2].checkbox?.state).toBe("blank");
   expect(cells[0].textClipRect).toEqual({left: 0, width: layout.columnBoundaries[2]});
+  expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 2, input: "TRUE"}]})).status).toBe("committed");
+  expect(buildWorkbookCanvasCells(session.snapshot(), layout, {rowStart: 0, rowEnd: 0, colStart: 0, colEnd: 3})[0].textClipRect).toEqual({left: 0, width: 200});
+  await session.selectCell(sheetId, {row: 0, col: 2});
+  session.beginEdit();
+  const editing = buildWorkbookCanvasCells(session.snapshot(), layout, {rowStart: 0, rowEnd: 0, colStart: 0, colEnd: 3});
+  expect(editing).toHaveLength(4);
+  expect(editing[2].checkbox).toBeUndefined();
+  expect(editing[0].textClipRect).toEqual({left: 0, width: 400});
   session.dispose();
 });
 
@@ -135,7 +144,7 @@ it("keeps high and low row cache entries distinct for text overflow and retained
   const low = 1, high = 262145, session = createWorkbookSession({rows: high + 2, cols: 4}, error => {throw error;});
   try {
     expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: low, col: 0, input: "Low heading"}, {row: high, col: 0, input: "High heading"}]})).status).toBe("committed");
-    expect((await session.execute({kind: "cells.format", sheetId, writes: [{row: low, col: 2, format: {bgColor: "#ff0000"}}, {row: high, col: 1, format: {bgColor: "#00ff00"}}]})).status).toBe("committed");
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: low, col: 2, input: '=""'}, {row: high, col: 1, input: '=""'}]})).status).toBe("committed");
     const snapshot = session.snapshot(), {layout} = createWorkbookGridWindowInput(snapshot), provider = createWorkbookCanvasCellSource(snapshot, layout);
     const highModels = provider.getReadModels({topLeft: {row: high, col: 0}, bottomRight: {row: high, col: 2}});
     const lowModels = provider.getReadModels({topLeft: {row: low, col: 0}, bottomRight: {row: low, col: 2}});
@@ -144,7 +153,7 @@ it("keeps high and low row cache entries distinct for text overflow and retained
     const highSource = provider.createSource(highModels[0], highRect), lowSource = provider.createSource(lowModels[0], lowRect);
     expect(highSource).toMatchObject({displayText: "High heading", textClipRect: {left: 0, width: layout.columnBoundaries[1]}});
     expect(lowSource).toMatchObject({displayText: "Low heading", textClipRect: {left: 0, width: layout.columnBoundaries[2]}});
-    expect((await session.execute({kind: "cells.format", sheetId, writes: [{row: high, col: 1, format: {bgColor: null}}]})).status).toBe("committed");
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: high, col: 1, input: ""}]})).status).toBe("committed");
     expect(provider.createSource(highModels[0], highRect)).toEqual(highSource);
     const next = createWorkbookCanvasCellSource(session.snapshot(), layout), nextModels = next.getReadModels({topLeft: {row: high, col: 0}, bottomRight: {row: high, col: 2}});
     expect(next.createSource(nextModels[0], highRect)?.textClipRect).toEqual({left: 0, width: layout.columnBoundaries[4]});
@@ -163,4 +172,34 @@ it("styles calculated links and clears styling when the same label becomes plain
     expect(buildWorkbookCanvasCells(session.snapshot(),layout,window)[0].textColor).not.toBe(DEFAULT_HYPERLINK_TEXT_COLOR);
     expect(buildWorkbookCanvasCells(snapshot,layout,window)[0].underline).toBe(true);
   }finally{session.dispose();}
+});
+
+it("uses stored content for Excel overflow across fills, formatted blanks and hidden headers", async () => {
+  const session = createWorkbookSession({rows: 9, cols: 3}, error => {throw error;});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [
+      ...Array.from({length: 8}, (_, row) => ({row, col: 0, input: "Long heading"})),
+      {row: 1, col: 1, input: '=""'}, {row: 2, col: 1, input: "0"},
+      {row: 3, col: 1, input: "0"}, {row: 6, col: 1, input: "'"},
+      {row: 7, col: 1, input: "Header"}, {row: 8, col: 1, input: "9"},
+    ]})).status).toBe("committed");
+    expect((await session.execute({kind: "cells.format", sheetId, writes: [
+      {row: 0, col: 1, format: {bgColor: "#ffff00"}},
+      {row: 2, col: 1, format: {displayFormat: "#"}},
+      {row: 3, col: 1, format: {displayFormat: ";;;"}},
+      {row: 4, col: 1, format: {displayFormat: "0.00"}},
+      {row: 5, col: 1, format: {displayFormat: "yyyy-mm-dd"}},
+    ]})).status).toBe("committed");
+    expect((await session.execute({kind: "table.create", sheetId, name: "Hidden", start: {row: 7, col: 1}, end: {row: 8, col: 1}})).status).toBe("committed");
+    expect((await session.execute({kind: "table.setStyle", tableId: "table-1", options: {showHeaderRow: false}})).status).toBe("committed");
+    const snapshot = session.snapshot(), {layout} = createWorkbookGridWindowInput(snapshot);
+    const cells = buildWorkbookCanvasCells(snapshot, layout, {rowStart: 0, rowEnd: 7, colStart: 0, colEnd: 2});
+    expect(cells).toHaveLength(24);
+    expect(cells.filter(cell => cell.bounds.topLeft.col === 0).map(cell => cell.textClipRect)).toEqual([
+      {left: 0, width: 300}, {left: 0, width: 100}, {left: 0, width: 100}, {left: 0, width: 100},
+      {left: 0, width: 300}, {left: 0, width: 300}, {left: 0, width: 100}, {left: 0, width: 300},
+    ]);
+    expect(cells[1].backgroundColor).toBe("#ffff00");
+    expect(cells[22].displayValue).toBe("");
+  } finally {session.dispose();}
 });

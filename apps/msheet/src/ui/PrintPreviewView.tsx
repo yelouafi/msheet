@@ -403,6 +403,8 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
           {item.text}
         </div>
       ))}
+      {/* Cell divs must not create stacking contexts: overflow text (zIndex 1)
+          must stack above later cells’ fills. */}
       {page.cells.map((cell) => (
         <div
           key={cell.key}

@@ -8,7 +8,6 @@ import {
 import { getCanvasOverflowTextClipRect, getCanvasOverflowTextClipRectForReader } from "../sheet-canvas-overflow-clip";
 import { createWorkbookSession } from "@msheet/session";
 import { createWorkbookGridFrame } from "../workbook-grid-frame";
-import { presentationColor } from "../presentation-color";
 
 const layout = buildGridLayoutMetrics({
   cols: 16384, rows: 1, defaultColumnWidth: 50, defaultRowHeight: 24,
@@ -36,10 +35,8 @@ function buildCells(
         return {
           ...model,
           bounds: { topLeft: { row: 0, col: neighborCol }, bottomRight: { row: 0, col: neighborCol } },
-          cell: { input: "", value: "", format: {
-            bold: true,
-            ...(blockerCols.includes(neighborCol) ? { bgColor: "#ff0000" } : {}),
-          } },
+          cell: { input: blockerCols.includes(neighborCol) ? '=""' : "",
+            value: blockerCols.includes(neighborCol) ? "" : null, format: {bold: true} },
         };
       },
     },
@@ -50,9 +47,7 @@ function buildCells(
       getCanvasOverflowTextClipRectForReader({
         bounds: cell.bounds, layout, rect, resolveCellReadModel, window: paneWindow,
         textAlign, wrapStyle: "overflow",
-        resolveCellBackgroundColor: neighbor => presentationColor(neighbor.cell?.format?.bgColor) ?? null,
-        resolveCellDisplayText: neighbor => String(neighbor.cell?.value ?? ""),
-        resolveCellIsBlank: neighbor => neighbor.cell?.input === "",
+        resolveCellHasContent: neighbor => neighbor.cell?.value != null,
         resolveCellIsMerged: () => false,
       }),
   });
@@ -74,9 +69,7 @@ describe("pane-bounded overflow clipping", () => {
       window: { rowStart: 0, rowEnd: 0, colStart: 3, colEnd: 3 },
       textAlign, wrapStyle: "overflow",
       resolveCell: (_row, col) => ({
-        backgroundColor: null, isMerged: false,
-        displayText: col === blocker ? "Hidden content still blocks" : "",
-        isBlank: col !== blocker,
+        isMerged: false, hasContent: col === blocker,
       }),
     })).toEqual(clip);
   });
@@ -90,7 +83,7 @@ describe("pane-bounded overflow clipping", () => {
       textAlign: "center", wrapStyle: "overflow",
       resolveCell: (_row, col) => {
         if (col < 0 || col > 4) throw new Error("Read beyond the sheet edge");
-        return { backgroundColor: null, isMerged: false, displayText: "", isBlank: true };
+        return { isMerged: false, hasContent: false };
       },
     })).toEqual({ left: 0, width: 100 });
   });

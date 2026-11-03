@@ -61,9 +61,105 @@ function createLayout() {
 }
 
 describe("grid viewport canvas renderer", () => {
+  it("paints neighbour fills before overflow text on full and incremental frames with an unchanged render key", async () => {
+    const session = createWorkbookSession({rows: 1, cols: 3}, error => {throw error;});
+    try {
+      expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Long heading"}]})).status).toBe("committed");
+      expect((await session.execute({kind: "cells.format", sheetId: "sheet-1", writes: [{row: 0, col: 1, format: {bgColor: "#ffff00"}}]})).status).toBe("committed");
+      const {frame, foregroundCacheKey} = createWorkbookGridFrame(session.snapshot(),
+        {width: 350, height: 48, scrollLeft: 0, scrollTop: 0}, {chrome, overscan: {x: 0, y: 0}});
+      expect(frame.cellPanes).toHaveLength(1);
+      expect(frame.cellPanes[0].cells).toHaveLength(3);
+      expect(frame.cellPanes[0].cells[0].textClipRect).toEqual({left: 0, width: 300});
+      const visible = createCanvasHarness(), overlay = createCanvasHarness();
+      const surface = createGridViewportCanvasSurfaceController({canvas: visible.canvas, overlayCanvas: overlay.canvas});
+      const paints = () => visible.ctx.operations.flatMap(operation =>
+        operation.type === "fillRect" && ["#ffff00", "#00ff00"].includes(String(operation.fillStyle))
+          ? [operation.fillStyle] : operation.type === "fillText" && operation.text === "Long heading" ? [operation.text] : []);
+      surface.paint({model: createGridViewportCanvasModel({frameModel: frame, foregroundCacheKey}), paintCacheKey: "font"});
+      expect(paints()).toEqual(["#ffff00", "Long heading"]);
+      visible.ctx.operations.length = 0;
+      // Exercise the renderer's supported background-only update under its existing content key.
+      const nextFrame = {...frame, cellPanes: frame.cellPanes.map(pane => ({...pane,
+        cells: pane.cells.map(cell => cell.bounds.topLeft.col === 1 ? {...cell, backgroundColor: "#00ff00"} : cell),
+      }))};
+      surface.paint({model: createGridViewportCanvasModel({frameModel: nextFrame, foregroundCacheKey}), paintCacheKey: "font"});
+      expect(paints()).toEqual(["#00ff00", "Long heading"]);
+      expect(visible.ctx.operations.filter(operation => operation.type === "clearRect")).toEqual([]);
+    } finally {session.dispose();}
+  });
+
   it.each([
-    { textAlign: "right" as const, anchorX: 596, clipWidth: 100 },
-    { textAlign: "center" as const, anchorX: 550, clipWidth: 400 },
+    { name: "unfilled left neighbour at HEAD", row: 0, col: 2, textAlign: "right" as const, filled: [], icon: false, clipLeft: 0, clipWidth: 300 },
+    { name: "Excel row 6", row: 5, col: 2, textAlign: "right" as const, filled: [1], icon: false, clipLeft: 0, clipWidth: 300 },
+    { name: "Excel row 7", row: 6, col: 1, textAlign: "center" as const, filled: [0, 2], icon: false, clipLeft: 0, clipWidth: 300 },
+    { name: "icon slot", row: 5, col: 2, textAlign: "right" as const, filled: [1], icon: true, clipLeft: 220, clipWidth: 80 },
+  ])("paints the model overflow clip for $name", async ({ row, col, textAlign, filled, icon, clipLeft, clipWidth }) => {
+    const session = createWorkbookSession({ rows: 7, cols: 3 }, error => { throw error; });
+    try {
+      expect((await session.execute({ kind: "workbook.batch", commands: [
+        { kind: "cells.write", sheetId: "sheet-1", writes: [{ row, col, input: "Long overflowing heading across neighbours" }] },
+        { kind: "cells.format", sheetId: "sheet-1", writes: [
+          { row, col, format: { align: textAlign } },
+          ...filled.map(col => ({ row, col, format: { bgColor: "#ffff00" } })),
+        ] },
+      ] })).status).toBe("committed");
+      const snapshot = session.snapshot();
+      const { layout } = createWorkbookGridWindowInput(snapshot);
+      const cells = buildWorkbookCanvasCells(snapshot, layout, { rowStart: row, rowEnd: row, colStart: 0, colEnd: 2 });
+      expect(cells).toHaveLength(3);
+      const source = cells[col];
+      expect(source.textClipRect).toEqual({ left: 0, width: 300 });
+      const cell = icon ? { ...source, iconSet: { iconSet: "3Arrows" as const, iconIndex: 1 as const, showValue: true } } : source;
+      const ctx = new FakeCanvasContext();
+      const caches = createSheetCanvasPaintCaches();
+      drawCellText(ctx, caches.textLayout, caches.fontMetrics, caches.textWidths, cell, 0, row * 24);
+      expect(ctx.operations.filter(operation => operation.type === "rect")).toEqual([
+        { type: "rect", x: clipLeft, y: 0, width: clipWidth, height: 24 },
+      ]);
+      expect(ctx.operations.filter(operation => operation.type === "fillText")).toHaveLength(1);
+    } finally { session.dispose(); }
+  });
+
+  it("clips repeated incremental overflow painting to the union of cleared neighbour cells", async () => {
+    const session = createWorkbookSession({ rows: 1, cols: 5 }, error => { throw error; });
+    try {
+      expect((await session.execute({ kind: "cells.write", sheetId: "sheet-1", writes: [
+        { row: 0, col: 0, input: "Long heading across several neighbours" },
+      ] })).status).toBe("committed");
+      const { frame, foregroundCacheKey } = createWorkbookGridFrame(session.snapshot(),
+        { width: 550, height: 48, scrollLeft: 0, scrollTop: 0 }, { chrome, overscan: { x: 0, y: 0 } });
+      expect(frame.cellPanes).toHaveLength(1);
+      expect(frame.cellPanes[0].cells).toHaveLength(5);
+      const visible = createCanvasHarness(), overlay = createCanvasHarness();
+      const surface = createGridViewportCanvasSurfaceController({ canvas: visible.canvas, overlayCanvas: overlay.canvas });
+      surface.paint({ model: createGridViewportCanvasModel({ frameModel: frame, foregroundCacheKey }), paintCacheKey: "font" });
+      for (const color of ["#ffff00", "#00ff00", "#ffff00"]) {
+        visible.ctx.operations.length = 0;
+        const nextFrame = { ...frame, cellPanes: frame.cellPanes.map(pane => ({ ...pane,
+          cells: pane.cells.map(cell => [1, 3].includes(cell.bounds.topLeft.col) ? { ...cell, backgroundColor: color } : cell),
+        })) };
+        surface.paint({ model: createGridViewportCanvasModel({ frameModel: nextFrame, foregroundCacheKey }), paintCacheKey: "font" });
+        const clipsAtText = getClipPathsAtText(visible.ctx.operations);
+        expect(clipsAtText).toEqual([[
+          [{ type: "rect", x: 50, y: 24, width: 500, height: 24 }],
+          [
+            { type: "rect", x: 100, y: 0, width: 100, height: 24 },
+            { type: "rect", x: 300, y: 0, width: 100, height: 24 },
+          ],
+          [{ type: "rect", x: 0, y: 0, width: 500, height: 24 }],
+        ]]);
+        expect(visible.ctx.operations.filter(operation => operation.type === "fillRect" && operation.fillStyle === "#fff")).toEqual([
+          { type: "fillRect", fillStyle: "#fff", x: 100, y: 0, width: 100, height: 24 },
+          { type: "fillRect", fillStyle: "#fff", x: 300, y: 0, width: 100, height: 24 },
+        ]);
+      }
+    } finally { session.dispose(); }
+  });
+
+  it.each([
+    { textAlign: "right" as const, anchorX: 596, clipWidth: 200 },
+    { textAlign: "center" as const, anchorX: 550, clipWidth: 500 },
   ])("keeps $textAlign overflow paint alignment at the pane window start", async ({ textAlign, anchorX, clipWidth }) => {
     const session = createWorkbookSession({ rows: 1, cols: 20 }, error => { throw error; });
     try {
@@ -82,8 +178,10 @@ describe("grid viewport canvas renderer", () => {
       const text = ctx.operations.filter(operation => operation.type === "fillText");
       expect(text).toHaveLength(1);
       expect(text[0]).toMatchObject({ text: "Long overflowing heading", x: anchorX });
+      // The model includes one left neighbour beyond the window; pane clipping
+      // limits visible pixels separately. Keep the source-cell text anchor.
       expect(ctx.operations.filter(operation => operation.type === "rect")).toEqual([
-        { type: "rect", x: 500, y: 0, width: clipWidth, height: 24 },
+        { type: "rect", x: 400, y: 0, width: clipWidth, height: 24 },
       ]);
       expect(ctx.operations.slice(1, 4).map(operation => operation.type)).toEqual(["beginPath", "rect", "clip"]);
     } finally { session.dispose(); }
@@ -949,4 +1047,22 @@ class FakeCanvasContext implements GridCanvasContext2D {
   translate(x: number, y: number): void {
     this.operations.push({ type: "translate", x, y });
   }
+}
+
+// Record active clip paths in their operation coordinates, preserving disjoint unions.
+function getClipPathsAtText(operations: readonly CanvasOperation[]) {
+  type RectOperation = Extract<CanvasOperation, { type: "rect" }>;
+  let clips: RectOperation[][] = [];
+  let path: RectOperation[] = [];
+  const stack: RectOperation[][][] = [];
+  const result: RectOperation[][][] = [];
+  for (const operation of operations) {
+    if (operation.type === "save") stack.push(clips.slice());
+    if (operation.type === "restore") clips = stack.pop()!;
+    if (operation.type === "beginPath") path = [];
+    if (operation.type === "rect") path.push(operation);
+    if (operation.type === "clip") clips = [...clips, path.slice()];
+    if (operation.type === "fillText") result.push(clips.slice());
+  }
+  return result;
 }

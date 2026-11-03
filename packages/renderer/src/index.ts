@@ -59,10 +59,11 @@ export interface GridOverflowTextClipRectForReaderInput<TReadModel> {
   bounds: RectBounds;
   layout: GridLayoutMetrics;
   rect: GridOverflowTextClipRect;
-  resolveCellBackgroundColor: (model: TReadModel) => string | null;
   resolveCellDataBar?: (model: TReadModel) => unknown;
-  resolveCellDisplayText: (model: TReadModel) => string;
-  resolveCellIsBlank: (model: TReadModel) => boolean;
+  resolveCellHasContent: (model: TReadModel) => boolean;
+  resolveCellHidden?: (model: TReadModel) => boolean;
+  resolveCellIconSet?: (model: TReadModel) => unknown;
+  resolveCellHasCheckbox?: (model: TReadModel) => boolean;
   resolveCellIsMerged: (model: TReadModel) => boolean;
   resolveCellReadModel: (row: number, col: number) => TReadModel;
   textAlign: GridOverflowTextAlign;

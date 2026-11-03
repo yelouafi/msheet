@@ -5,7 +5,6 @@ import { buildCanvasCellModelsForWindow, createCanvasCellSourceProvider } from "
 import { getCanvasCellWrapStyle } from "./sheet-canvas-cell-style";
 import { getCanvasOverflowTextClipRectForReader } from "./sheet-canvas-overflow-clip";
 import { DEFAULT_HYPERLINK_TEXT_COLOR } from "./hyperlink-style";
-import { getCanvasPivotTableCellStyle } from "./sheet-canvas-pivot-table-style";
 
 export interface WorkbookCanvasCellSourceOptions {
   readonly sheetId?: string;
@@ -66,13 +65,14 @@ export function createWorkbookCanvasCellSource(snapshot: WorkbookSessionSnapshot
     resolveTextColorOverride: model => model.textColor || ((model.cell?.hyperlink || model.cell?.formulaHyperlinkTarget!==undefined) ? DEFAULT_HYPERLINK_TEXT_COLOR : null),
     resolveTextClipRect: ({model, rect, resolveCellReadModel, window}) => getCanvasOverflowTextClipRectForReader({
       bounds: model.bounds, layout, rect, resolveCellReadModel, window, textAlign: model.textAlign, wrapStyle: getCanvasCellWrapStyle(model.cell),
-      resolveCellBackgroundColor: cell => cell.cell?.format?.bgColor ?? getCanvasPivotTableCellStyle(cell.pivotTableStyle)?.backgroundColor ?? null,
       resolveCellDataBar: cell => cell.cell?.format?.dataBar,
       resolveCellIconSet: cell => cell.cell?.format?.iconSet,
-      resolveCellDisplayText: displayText,
-      resolveCellIsBlank: cell => Boolean(cell.checkbox && cell.checkbox.state !== "invalid") || !cell.cell || cell.cell.input === "" && !cell.cell.format?.displayFormat && (cell.cell.value === null || cell.cell.value === ""),
+      // Valid checkboxes block through their visible control, and keep today's
+      // editing suppression. Invalid checkbox cells use their ordinary content.
+      resolveCellHasContent: cell => cell.hasContent && !(cell.checkbox && cell.checkbox.state !== "invalid"),
+      resolveCellHidden: cell => cell.hidden,
       resolveCellIsMerged: cell => cell.isMerged,
-      resolveCellBlocksOverflow: cell => Boolean(cell.checkbox && cell.checkbox.state !== "invalid" && !cell.isEditing && !cell.hidden),
+      resolveCellHasCheckbox: cell => Boolean(cell.checkbox && cell.checkbox.state !== "invalid" && !cell.isEditing && !cell.hidden),
     }),
   });
 }

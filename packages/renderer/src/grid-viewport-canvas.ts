@@ -752,7 +752,7 @@ function paintGridViewportForegroundCanvasIncremental({
         cell,
       ]),
     );
-    const cellsToPaint = cells.filter((cell) => {
+    const backgroundCellsToPaint = cells.filter((cell) => {
       const previousCell = previousCellsByBounds.get(getCanvasCellBoundsKey(cell));
       return (
         !previousCell
@@ -764,7 +764,21 @@ function paintGridViewportForegroundCanvasIncremental({
         ))
       );
     });
-    if (cellsToPaint.length === 0) continue;
+    if (backgroundCellsToPaint.length === 0) continue;
+    // Clearing a neighbour's fill also erases overflow from other row cells.
+    // Repaint their foreground without clearing their backgrounds in turn.
+    const backgroundCells = new Set(backgroundCellsToPaint);
+    const dirtyRects = backgroundCellsToPaint.map(cell => ({
+      left: cell.rect.left - pane.sheetViewport.left + pane.viewportRect.left,
+      top: cell.rect.top - pane.sheetViewport.top + pane.viewportRect.top,
+      width: cell.rect.width, height: cell.rect.height,
+    }));
+    const foregroundCellsToPaint = cells.filter(cell => {
+      if (backgroundCells.has(cell)) return true;
+      if (cell.displayValue === "" || cell.wrapStyle !== "overflow") return false;
+      const foregroundRect = getCanvasCellForegroundViewportRect(cell, pane);
+      return dirtyRects.some(rect => doLayoutRectsIntersect(foregroundRect, rect));
+    });
 
     ctx.save();
     ctx.beginPath();
@@ -779,7 +793,7 @@ function paintGridViewportForegroundCanvasIncremental({
     paintSheetCanvasCellBackgroundsContext(
       ctx,
       layout,
-      cellsToPaint,
+      backgroundCellsToPaint,
       {
         height: pane.viewportRect.height,
         scrollLeft: pane.sheetViewport.left,
@@ -789,9 +803,21 @@ function paintGridViewportForegroundCanvasIncremental({
       pixelRatio,
       showGridlines,
     );
+    // Foreground outside the cleared cells is still on the cached canvas.
+    // Repainting it would darken antialiased text, so clip to the dirty union.
+    ctx.beginPath();
+    for (const rect of dirtyRects) {
+      ctx.rect(
+        rect.left - pane.viewportRect.left,
+        rect.top - pane.viewportRect.top,
+        rect.width,
+        rect.height,
+      );
+    }
+    ctx.clip();
     paintSheetCanvasForegroundContext(
       ctx,
-      cellsToPaint,
+      foregroundCellsToPaint,
       {
         height: pane.viewportRect.height,
         scrollLeft: pane.sheetViewport.left,

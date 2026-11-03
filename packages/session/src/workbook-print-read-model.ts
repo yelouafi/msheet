@@ -81,7 +81,7 @@ export function getWorkbookPrintReadModel(snapshot: WorkbookSessionSnapshot, opt
       if (read.isMerged) {
         if (!mergeHasVisibleAxes({start: read.bounds.topLeft, end: read.bounds.bottomRight}, hiddenRows, sheet.filteredRows, hiddenColumns)) continue;
       } else if (hiddenRows[coord.row] || hiddenColumns[coord.col] || sheet.filteredRows[coord.row]) continue;
-      cells.push({...coord, ...(read.defaultTextColor ? {defaultTextColor: read.defaultTextColor} : {}), text: read.display.text, textAlign: read.textAlign,
+      cells.push({...coord, ...(read.defaultTextColor ? {defaultTextColor: read.defaultTextColor} : {}), text: read.display.text, hasContent: read.hasContent, textAlign: read.textAlign,
         ...(read.cell?.hyperlink ? {hyperlink: true} : {}), ...(read.cell?.format ? {format: read.cell.format} : {}),
         ...(read.pivotTableStyle ? {pivotTableStyle: read.pivotTableStyle} : {})});
     }

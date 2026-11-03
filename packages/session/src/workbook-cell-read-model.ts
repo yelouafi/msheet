@@ -33,7 +33,7 @@ function deriveWorkbookCellContentReadModel(workbook: WorkbookSnapshot, coord: R
   const anchor = bounds.topLeft;
   const {cell, display, textAlign, textColor, defaultTextColor} = deriveWorkbookCellText(workbook, stored, presentation);
   const isAnchor = anchor.row === coord.row && anchor.col === coord.col;
-  return ownData({sheetId, coord: {...coord}, anchor, bounds, cell,
+  return ownData({sheetId, coord: {...coord}, anchor, bounds, cell, hasContent: stored !== undefined && stored.value !== null,
     ...(pivotTableStyle ? {pivotTableStyle} : {}), ...(checkbox ? {checkbox} : {}),
     hidden: presentation.hidden, display, textAlign, textColor, ...(defaultTextColor ? {defaultTextColor} : {}),
     isAnchor, isCovered: !isAnchor,

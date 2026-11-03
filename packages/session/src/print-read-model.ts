@@ -18,6 +18,7 @@ export interface SpreadsheetPrintCellReadModel {
   row: number;
   col: number;
   text: string;
+  hasContent: boolean;
   textAlign: "left" | "center" | "right";
   hyperlink?: boolean;
   format?: ConcreteCellFormat;

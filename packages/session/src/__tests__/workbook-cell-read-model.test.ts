@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createWorkbookSession } from "../workbook-session";
-import { getWorkbookCellReadModel, getWorkbookCellTextReadModel } from "../workbook-cell-read-model";
+import { getWorkbookCellReadModel, getWorkbookCellReadModels, getWorkbookCellTextReadModel } from "../workbook-cell-read-model";
 const sheetId = "sheet-1", cell = {row: 0, col: 0};
 
 it("reads localized calculated values and conditional formatting from the captured version", async () => {
@@ -103,4 +103,39 @@ it("reads candidate text with shared display semantics independently of editing"
   session.beginEdit("draft"); expect(getWorkbookCellTextReadModel(workbook, sheetId, cell)).toEqual(text);
   expect(getWorkbookCellTextReadModel(workbook, sheetId, {row: 0, col: 1})).toMatchObject({isCovered: true, display: text.display, bounds: text.bounds});
   expect(Object.isFrozen(text.cell?.format)).toBe(true); session.dispose();
+});
+
+it("publishes content independently of empty display text and number or date formatting", async () => {
+  const {getWorkbookPrintReadModel} = await import("../workbook-print-read-model");
+  const session = createWorkbookSession({rows: 8, cols: 3}, error => {throw error;});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [
+      {row: 0, col: 0, input: '=""'}, {row: 1, col: 0, input: "0"},
+      {row: 2, col: 0, input: '={1,""}'}, {row: 5, col: 0, input: "'"},
+    ]})).status).toBe("committed");
+    expect((await session.execute({kind: "cells.format", sheetId, writes: [
+      {row: 1, col: 0, format: {displayFormat: ";;;"}},
+      {row: 3, col: 0, format: {displayFormat: "0.00"}},
+      {row: 4, col: 0, format: {displayFormat: "yyyy-mm-dd"}},
+    ]})).status).toBe("committed");
+    const snapshot = session.snapshot();
+    const coords = [{row: 0, col: 0}, {row: 1, col: 0}, {row: 2, col: 1},
+      {row: 3, col: 0}, {row: 4, col: 0}, {row: 5, col: 0}];
+    expect(coords.map(coord => getWorkbookCellReadModel(snapshot, coord)).map(read =>
+      ({hasContent: read.hasContent, text: read.display.text}))).toEqual([
+      {hasContent: true, text: ""}, {hasContent: true, text: ""}, {hasContent: true, text: ""},
+      {hasContent: false, text: ""}, {hasContent: false, text: ""}, {hasContent: true, text: ""},
+    ]);
+    expect(snapshot.workbook.cell(sheetId, {row: 5, col: 0})?.value).toBe("");
+    const batch = getWorkbookCellReadModels(snapshot, {topLeft: {row: 0, col: 0}, bottomRight: {row: 5, col: 1}});
+    expect(batch).toHaveLength(12);
+    expect(batch.map(read => read.hasContent)).toEqual([true, false, true, false, true, true, false, false, false, false, true, false]);
+    const print = getWorkbookPrintReadModel(snapshot);
+    expect(print.sheets).toHaveLength(1);
+    expect(print.sheets[0].cells.map(read => ({row: read.row, col: read.col, hasContent: read.hasContent}))).toEqual([
+      {row: 0, col: 0, hasContent: true}, {row: 1, col: 0, hasContent: true},
+      {row: 2, col: 0, hasContent: true}, {row: 2, col: 1, hasContent: true},
+      {row: 3, col: 0, hasContent: false}, {row: 4, col: 0, hasContent: false}, {row: 5, col: 0, hasContent: true},
+    ]);
+  } finally {session.dispose();}
 });

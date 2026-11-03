@@ -100,8 +100,8 @@ function createReadModel(
       tables: [],
       sheetObjects: [],
       cells: [
-        { row: 0, col: 0, text: "Revenue", textAlign: "left", format: { bold: true, bgColor: "#d1fae5" } },
-        { row: 1, col: 1, text: "100", textAlign: "right" },
+        { row: 0, col: 0, text: "Revenue", hasContent: true, textAlign: "left", format: { bold: true, bgColor: "#d1fae5" } },
+        { row: 1, col: 1, text: "100", hasContent: true, textAlign: "right" },
       ],
     }],
   };
@@ -117,6 +117,91 @@ const baseSettings = {
 } as const;
 
 describe("print preview view model", () => {
+  it("matches Excel overflow rows over fills and stops at empty-display content with literal mm geometry", () => {
+    const model = createReadModel({...baseSettings, printHeadings: false});
+    const sheet = model.sheets[0];
+    sheet.columnWidths = {0: 96, 1: 96, 2: 96};
+    sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 13, col: 2}}];
+    sheet.cells = [
+      ...Array.from({length: 14}, (_, row) => ({row, col: row === 5 ? 2 : row === 6 ? 1 : 0,
+        text: "Long heading", hasContent: true, textAlign: row === 5 ? "right" as const : row === 6 ? "center" as const : "left" as const,
+        ...(row === 8 ? {format: {bgColor: "#ffff00"}} : {})})),
+      ...[0, 5, 6, 7].map(row => ({row, col: row === 6 ? 0 : 1, text: "", hasContent: false, textAlign: "left" as const, format: {bgColor: "#ffff00"}})),
+      {row: 6, col: 2, text: "", hasContent: false, textAlign: "left", format: {bgColor: "#ffff00"}},
+      {row: 7, col: 2, text: "", hasContent: false, textAlign: "left", format: {bgColor: "#ffff00"}},
+      ...[1, 2, 3, 9].map(row => ({row, col: 1, text: "", hasContent: true, textAlign: "left" as const,
+        ...(row === 2 ? {format: {displayFormat: "#"}} : row === 3 ? {format: {displayFormat: ";;;"}} : {})})),
+      {row: 10, col: 1, text: "", hasContent: false, textAlign: "left", format: {displayFormat: "0.00"}},
+      {row: 11, col: 1, text: "", hasContent: false, textAlign: "left", format: {displayFormat: "yyyy-mm-dd"}},
+      {row: 13, col: 1, text: "Hidden header", hasContent: true, textAlign: "left"},
+    ];
+    // Row 5: only a right border. Row 13: table-style fill without a stored cell.
+    sheet.borderEdges = {"v:2:4": {start: {order: 1, style: {color: "#ff0000", lineStyle: "solid", width: 1}}}};
+    sheet.tables = [
+      {id: "fill", name: "Fill", sheetId: "sheet-1", range: {start: {row: 11, col: 1}, end: {row: 12, col: 1}},
+        columns: [{id: "fill-col", name: "Fill", index: 0}], hasHeaders: true, style: {showHeaderRow: true, showFilterButtons: false, bandedRows: true, bandedColumns: false, firstColumn: false, lastColumn: false}},
+      {id: "hidden", name: "Hidden", sheetId: "sheet-1", range: {start: {row: 13, col: 1}, end: {row: 14, col: 1}},
+        columns: [{id: "hidden-col", name: "Hidden", index: 0}], hasHeaders: true, style: {showHeaderRow: false, showFilterButtons: false, bandedRows: false, bandedColumns: false, firstColumn: false, lastColumn: false}},
+    ];
+    const preview = createSpreadsheetPrintPreviewViewModel(model);
+    expect(preview.pages).toHaveLength(1);
+    const cells = preview.pages[0].cells;
+    expect(cells).toHaveLength(28);
+    expect(cells.filter(cell => cell.text === "Long heading").map(cell =>
+      ({left: cell.textClipLeftMm, width: cell.textClipWidthMm}))).toEqual([
+      {left: 17.78, width: 76.19999999999999}, {left: 17.78, width: 25.4},
+      {left: 17.78, width: 25.4}, {left: 17.78, width: 25.4}, {left: 17.78, width: 76.19999999999999},
+      {left: 17.78, width: 76.19999999999999}, {left: 17.78, width: 76.19999999999999},
+      {left: 17.78, width: 76.19999999999999}, {left: 17.78, width: 76.19999999999999},
+      {left: 17.78, width: 25.4}, {left: 17.78, width: 76.19999999999999},
+      {left: 17.78, width: 76.19999999999999}, {left: 17.78, width: 76.19999999999999}, {left: 17.78, width: 76.19999999999999},
+    ]);
+    expect(cells.find(cell => cell.row === 12 && cell.col === 1)).toMatchObject({text: "", backgroundColor: "#eef7fb", structuredStyleKind: "table"});
+    expect(cells.find(cell => cell.row === 13 && cell.col === 1)).toMatchObject({text: "", backgroundColor: "transparent"});
+  });
+
+  it.each([
+    { textAlign: "right" as const, clipWidth: 25.4 },
+    { textAlign: "center" as const, clipWidth: 50.8 },
+  ])("blocks $textAlign print overflow at left-side empty-display content", ({ textAlign, clipWidth }) => {
+    const model = createReadModel({ ...baseSettings, printHeadings: false });
+    const sheet = model.sheets[0];
+    sheet.columnWidths = { 0: 96, 1: 96, 2: 96, 3: 96 };
+    sheet.regions = [{ topLeft: { row: 0, col: 0 }, bottomRight: { row: 0, col: 3 } }];
+    sheet.cells = [
+      { row: 0, col: 2, text: "Long heading overflowing in both directions", hasContent: true, textAlign },
+      { row: 0, col: 1, text: "", hasContent: true, textAlign: "left" },
+    ];
+    const preview = createSpreadsheetPrintPreviewViewModel(model);
+    expect(preview.pages).toHaveLength(1);
+    expect(preview.pages[0].cells).toHaveLength(2);
+    expect(preview.pages[0].cells.filter(cell => cell.col === 2).map(cell =>
+      ({ left: cell.textClipLeftMm, width: cell.textClipWidthMm }))).toEqual([
+      { left: 68.58, width: clipWidth },
+    ]);
+  });
+
+  it.each([
+    { name: "data bar", format: { dataBar: { color: "#2563eb", ratio: 0.5, axisRatio: 0, axisColor: "#111827", direction: "positive" as const, showValue: true } } },
+    { name: "icon set", format: { iconSet: { iconSet: "3Arrows" as const, iconIndex: 1 as const, showValue: true } } },
+  ])("blocks print overflow at a content-free $name neighbour", ({ format }) => {
+    const model = createReadModel({ ...baseSettings, printHeadings: false });
+    const sheet = model.sheets[0];
+    sheet.columnWidths = { 0: 96, 1: 96, 2: 96 };
+    sheet.regions = [{ topLeft: { row: 0, col: 0 }, bottomRight: { row: 0, col: 2 } }];
+    sheet.cells = [
+      { row: 0, col: 0, text: "Long overflowing heading", hasContent: true, textAlign: "left" },
+      { row: 0, col: 1, text: "", hasContent: false, textAlign: "left", format },
+    ];
+    const preview = createSpreadsheetPrintPreviewViewModel(model);
+    expect(preview.pages).toHaveLength(1);
+    expect(preview.pages[0].cells).toHaveLength(2);
+    expect(preview.pages[0].cells.filter(cell => cell.col === 0).map(cell =>
+      ({ left: cell.textClipLeftMm, width: cell.textClipWidthMm }))).toEqual([
+      { left: 17.78, width: 25.4 },
+    ]);
+  });
+
   it.each([false, true])("honors an explicit hyperlink underline override of %s while preserving strikethrough", underline => {
     const readModel = createReadModel(baseSettings);
     readModel.sheets[0]!.cells[1] = {
@@ -345,13 +430,13 @@ describe("print preview view model", () => {
       {
         row: 0,
         col: 0,
-        text: "A long value that would normally overflow",
+        text: "A long value that would normally overflow", hasContent: true,
         textAlign: "left",
       },
       {
         row: 0,
         col: 1,
-        text: "50",
+        text: "50", hasContent: true,
         textAlign: "right",
         format: {
           dataBar: {
@@ -367,7 +452,7 @@ describe("print preview view model", () => {
       {
         row: 1,
         col: 1,
-        text: "-25",
+        text: "-25", hasContent: true,
         textAlign: "right",
         format: {
           dataBar: {
@@ -417,7 +502,7 @@ describe("print preview view model", () => {
     readModel.sheets[0]!.cells = [{
       row: 0,
       col: 0,
-      text: "90",
+      text: "90", hasContent: true,
       textAlign: "right",
       format: {
         iconSet: {
@@ -593,6 +678,8 @@ describe("print preview view model", () => {
       },
     }];
 
+    readModel.sheets[0]!.cells.push({row: 0, col: 1, text: "Qty", hasContent: true, textAlign: "left"});
+
     const page = createSpreadsheetPrintPreviewViewModel(readModel).pages[0]!;
 
     const tableHeader = page.cells.find((cell) => cell.row === 0 && cell.col === 0)!;
@@ -658,19 +745,19 @@ describe("print preview view model", () => {
     });
     readModel.sheets[0]!.columnWidths = { 0: 80, 1: 80, 2: 80, 3: 80 };
     readModel.sheets[0]!.cells = [
-      { row: 0, col: 0, text: "Long overflow value", textAlign: "left" },
-      { row: 0, col: 3, text: "Blocker", textAlign: "left" },
+      { row: 0, col: 0, text: "Long overflow value", hasContent: true, textAlign: "left" },
+      { row: 0, col: 3, text: "Blocker", hasContent: true, textAlign: "left" },
       {
         row: 1,
         col: 0,
-        text: "Long clipped value",
+        text: "Long clipped value", hasContent: true,
         textAlign: "left",
         format: { wrapStyle: "clip" },
       },
       {
         row: 2,
         col: 0,
-        text: "Long wrapped value",
+        text: "Long wrapped value", hasContent: true,
         textAlign: "left",
         format: { wrapStyle: "wrap" },
       },
@@ -702,7 +789,7 @@ describe("print preview view model", () => {
       manualColumnBreaks: [2],
     });
     readModel.sheets[0]!.cells = [
-      { row: 0, col: 0, text: "Long overflow value", textAlign: "left" },
+      { row: 0, col: 0, text: "Long overflow value", hasContent: true, textAlign: "left" },
     ];
 
     const firstPageCell = createSpreadsheetPrintPreviewViewModel(readModel)
