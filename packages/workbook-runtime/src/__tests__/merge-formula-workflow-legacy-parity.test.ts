@@ -11,7 +11,7 @@ it("keeps single-cell refs tied to their original covered cells after merge", as
     await f.commit({kind: "cells.merge", sheetId, range: {start: { row: 0, col: 0 }, end: { row: 1, col: 1 }}, mode: "all", coveredContent: "discard"});
     await f.write(0, 2, "=B1");
 
-    expect((f.value(0, 2) ?? null)).toBeNull();
+    expect((f.value(0, 2) ?? null)).toBe(0);
   } finally {f.runtime.dispose();}
 });
 
@@ -38,7 +38,7 @@ it("recalculates formulas against discarded covered cells when merging", async (
     await f.commit({kind: "cells.merge", sheetId, range: {start: { row: 0, col: 0 }, end: { row: 1, col: 1 }}, mode: "all", coveredContent: "discard"});
 
     expect(f.runtime.snapshot().cell(sheetId, {row: 0, col: 2})?.input).toBe("=B1");
-    expect((f.value(0, 2) ?? null)).toBeNull();
+    expect((f.value(0, 2) ?? null)).toBe(0);
   } finally {f.runtime.dispose();}
 });
 

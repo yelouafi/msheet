@@ -47,7 +47,7 @@ it("retries blocked spills and invalidates readers of newly projected cells", as
   expect(value(runtime, 1)).toEqual({kind: "number", value: 7});
   await write(runtime, 0, 0, "4");
   expect(value(runtime, 0, 1)).toBeNull();
-  expect(value(runtime, 1)).toBeNull();
+  expect(value(runtime, 1)).toEqual({kind: "number", value: 0});
 });
 
 it("matches forced full derivation through a seeded dynamic-reference and spill timeline", async () => {

@@ -79,7 +79,7 @@ it("returns REF before reading invalid reference geometry while preserving lazy 
     expect((await runtime.execute({kind: "cells.write", sheetId, writes: formulas.map((input, row) => ({row, col: 0, input}))})).status).toBe("committed");
     for (let row = 0; row < 10; row++) expect(runtime.snapshot().cell(sheetId, {row, col: 0})?.value, formulas[row]).toEqual({kind: "error", type: "#REF!"});
     for (const row of [10, 11]) expect(runtime.snapshot().cell(sheetId, {row, col: 0})?.value).toEqual({kind: "number", value: 7});
-    for (const row of [12, 13]) expect(runtime.snapshot().cell(sheetId, {row, col: 0})?.value).toBeNull();
+    for (const row of [12, 13]) expect(runtime.snapshot().cell(sheetId, {row, col: 0})?.value).toEqual({kind: "number", value: 0});
     expect(runtime.snapshot().sheets[0]).toMatchObject({rows: 14, columns: 3});
     strictReload(runtime, options);
   } finally {runtime.dispose();}

@@ -121,7 +121,7 @@ it("keeps distant coordinates and cross-sheet spill aliases distinct through ful
     const changed = await runtime.execute({kind: "cells.write", sheetId: "sheet-2", writes: [{row: 0, col: 0, input: "9"}]});
     expect(changed.status).toBe("committed"); if (changed.status !== "committed") throw Error("Expected replacement");
     expect(runtime.snapshot().cell("sheet-2", {row: 0, col: 1})).toBeUndefined();
-    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 1})?.value).toBeNull();
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 1})?.value).toEqual({kind: "number", value: 0});
     const after = runtime.snapshot().document();
     expect((await runtime.restore(changed.commit.history, "undo")).status).toBe("committed"); expect(runtime.snapshot().document()).toEqual(before);
     expect((await runtime.restore(changed.commit.history, "redo")).status).toBe("committed"); expect(runtime.snapshot().document()).toEqual(after);

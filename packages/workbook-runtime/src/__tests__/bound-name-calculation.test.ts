@@ -80,7 +80,7 @@ it("rejects missing caller coverage instead of publishing a formula error", asyn
   expect(runtime.read()).toBe(original);
 });
 
-it("retains a blank named result when the historical target is empty", async () => {
+it("publishes zero for a named cell formula when the historical target is empty", async () => {
   const {candidate} = await fixture(true);
   const sheet = candidate.document.sheets["sheet-2"];
   const editor = new CellEditor<AuthoredCell>(sheet.cells);
@@ -90,7 +90,7 @@ it("retains a blank named result when the historical target is empty", async () 
     [sheet.id]: {...sheet, cells: edit.cells}}}});
   const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, new Date(0), budget());
   if (result.status !== "prepared") throw Error(result.status);
-  expect(value(result.state)).toMatchObject({present: true, value: {value: null}});
+  expect(value(result.state)).toMatchObject({present: true, value: {value: {kind: "number", value: 0}}});
 });
 
 it("orders bound dependencies using the nested name's evaluation sheet as its caller", async () => {

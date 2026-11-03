@@ -37,7 +37,7 @@ describe("cached-value parity", () => {
       formula(8, 'TEXT(1.5,"0.0")', {kind: "string", value: "1,5"}),
       formula(9, "1+1", {kind: "string", value: "2"}),
     ]), options);
-    expect(report).toEqual({totalFormulaCells: 10, compared: 10, skipped: {}, differing: 7, byCategory: {
+    expect(report).toEqual({totalFormulaCells: 10, compared: 10, skipped: {}, differing: 6, byCategory: {
       "number-mismatch": {count: 1, samples: [{sheet: "Parity", cell: "A2", formula: "=1+1",
         excel: {kind: "number", value: 3}, msheet: {kind: "number", value: 2}}]},
       "text-mismatch": {count: 1, samples: [{sheet: "Parity", cell: "A4", formula: '="a"&"b"',
@@ -46,8 +46,6 @@ describe("cached-value parity", () => {
         excel: {kind: "number", value: 5}, msheet: {kind: "error", value: "#DIV/0!"}}]},
       "value-vs-error": {count: 1, samples: [{sheet: "Parity", cell: "A7", formula: "=1+1",
         excel: {kind: "error", value: "#N/A"}, msheet: {kind: "number", value: 2}}]},
-      "blank-vs-zero": {count: 1, samples: [{sheet: "Parity", cell: "A8", formula: "=B9",
-        excel: {kind: "number", value: 0}, msheet: {kind: "blank"}}]},
       "decimal-separator": {count: 1, samples: [{sheet: "Parity", cell: "A9", formula: '=TEXT(1.5,"0.0")',
         excel: {kind: "string", value: "1,5"}, msheet: {kind: "string", value: "1.5"}}]},
       "type-mismatch": {count: 1, samples: [{sheet: "Parity", cell: "A10", formula: "=1+1",
@@ -55,7 +53,7 @@ describe("cached-value parity", () => {
     }});
   });
 
-  it("compares every formula in an all-equal workbook including empty caches and booleans", async () => {
+  it("compares every formula including empty caches and booleans", async () => {
     expect(await compareXlsxCachedResults(await bytes([
       formula(0, "1+1", {kind: "number", value: 2}),
       formula(1, '"a"&"b"', {kind: "string", value: "ab"}),
@@ -64,7 +62,12 @@ describe("cached-value parity", () => {
       formula(4, "B9"),
       formula(5, "TRUE()", {kind: "boolean", value: true}),
       {row: 6, col: 0, value: {kind: "number", value: 123}},
-    ]), options)).toEqual({totalFormulaCells: 6, compared: 6, skipped: {}, differing: 0, byCategory: {}});
+    ]), options)).toEqual({totalFormulaCells: 6, compared: 6, skipped: {}, differing: 2, byCategory: {
+      "type-mismatch": {count: 2, samples: [
+        {sheet: "Parity", cell: "A4", formula: "=B9", excel: {kind: "string", value: ""}, msheet: {kind: "number", value: 0}},
+        {sheet: "Parity", cell: "A5", formula: "=B9", excel: {kind: "blank"}, msheet: {kind: "number", value: 0}},
+      ]},
+    }});
   });
 
   it("uses relative numeric tolerance but exact integers and no absolute near-zero tolerance", async () => {

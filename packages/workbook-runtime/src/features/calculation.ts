@@ -497,7 +497,10 @@ export function* planCalculation(input: {
     }
 
     function project(location: Location, outcome: FormulaResult | FormulaEvaluationResult): void {
-      const evaluated=formulaResult(outcome),result=evaluated.value;
+      const evaluated = formulaResult(outcome);
+      const zero = readEnvironmentNumeric(input.registry).fromNumber(0);
+      // Only published cell results lose blankness; evaluation inputs remain unchanged.
+      const result = evaluated.value === null ? zero : evaluated.value;
       const presentation=(row:number,col:number)=>{
         const target=evaluated.hyperlinkTargets?.[row]?.[col];
         const value=isArrayLikeValue(result)?result.values[row]?.[col]:result;
@@ -532,7 +535,7 @@ export function* planCalculation(input: {
           const source = rows[row];
           if (source !== undefined && !Array.isArray(source)) throw new TypeError("Invalid formula array row.");
           return Array.from({ length: array.width }, (_, col) => storeValue(
-            source?.[col] ?? (isReferenceValue(result) ? readEnvironmentNumeric(input.registry).fromNumber(0) : null),
+            source?.[col] ?? zero,
           ));
         });
       } catch (error) {

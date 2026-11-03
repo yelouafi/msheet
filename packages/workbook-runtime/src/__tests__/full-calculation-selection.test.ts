@@ -108,7 +108,7 @@ it("recalculates named-formula changes, retires disappearing spill children and 
     expect(value(runtime, 1, 2)).toBeNull();
     expect([0, 1, 2].map(row => value(runtime, row, 1))).toEqual(
       [4, 5, 6].map(value => ({kind: "number", value})));
-    expect(value(runtime, 4, 0)).toBeNull();
+    expect(value(runtime, 4, 0)).toEqual({kind: "number", value: 0});
     expect(value(runtime, 4, 1)).toEqual({kind: "number", value: 6});
     strictReload(runtime, options);
     const after = runtime.snapshot().document();
@@ -186,7 +186,7 @@ it("fully orders dense cross-sheet ranges and preserves mixed program slots afte
     expect([7, 8].map(col => value(runtime, 7, col))).toEqual([{kind: "number", value: 99}, {kind: "number", value: 198}]);
     for (const col of [7, 8]) expect(value(runtime, 8, col)).toEqual({kind: "error", type: "#NAME?", message: "Unexpected token '' at position 2"});
     expect(runtime.snapshot().cell("sheet-1", {row: 63, col: 7})).toBeUndefined();
-    expect(value(runtime, 63, 8)).toBeNull();
+    expect(value(runtime, 63, 8)).toEqual({kind: "number", value: 0});
     expect([7, 8].map(col => value(runtime, 64, col))).toEqual([{kind: "number", value: 42}, {kind: "number", value: 43}]);
     const after = runtime.snapshot().document();
     expect(after.results.cells).toEqual(document.results.cells);

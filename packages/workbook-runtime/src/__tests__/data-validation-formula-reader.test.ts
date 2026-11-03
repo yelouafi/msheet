@@ -158,3 +158,14 @@ it("rejects formula-looking imported literal text consistently with cell formula
     } finally {loaded.runtime.dispose();}
   } finally {seed.dispose();}
 });
+
+it("keeps blank validation formula results distinct from cell formula zero", () => {
+  const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {});
+  try {
+    const query = reader(runtime);
+    expect(query.evaluate("=A1", "sheet-1", origin, origin, "blank")).toEqual({custom: false, operand: 0});
+    expect(query.evaluate("=IF(FALSE,1,A1)", "sheet-1", origin, origin, "blank")).toEqual({custom: false, operand: 0});
+    expect(query.evaluate('=A1=""', "sheet-1", origin, origin, "blank")).toEqual({custom: true, operand: 1});
+    expect(runtime.snapshot().cell("sheet-1", origin)).toBeUndefined();
+  } finally {runtime.dispose();}
+});

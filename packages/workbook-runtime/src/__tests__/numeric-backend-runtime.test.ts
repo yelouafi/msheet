@@ -32,7 +32,7 @@ it("captures distinct immutable runtime backends and isolates supplied method re
   } finally {for (const runtime of [first, second, ...defaults]) runtime.dispose();}
 });
 
-it("owns host parser results before publication and preserves null results", async () => {
+it("owns host parser results before publication and normalizes null cell formula results", async () => {
   const retained = {kind: "number" as const, value: 9};
   const parseInput = vi.fn(() => retained);
   const supplied = {...numberBackend, parseInput};
@@ -46,7 +46,7 @@ it("owns host parser results before publication and preserves null results", asy
     expect(value(runtime)).toEqual({kind: "number", value: 9}); expect(runtime.snapshot()).toBe(before);
     expect(listener).not.toHaveBeenCalled(); expect(value(runtime, 1)).toEqual({kind: "number", value: 9});
     const text = createWorkbookRuntime({numericBackend: {...numberBackend, parseInput: () => null}, formulaFunctionPacks: [pack]}, () => {});
-    try {await write(text, "=PARSED()"); expect(value(text)).toBeNull();} finally {text.dispose();}
+    try {await write(text, "=PARSED()"); expect(value(text)).toEqual({kind: "number", value: 0});} finally {text.dispose();}
   } finally {runtime.dispose();}
 });
 
