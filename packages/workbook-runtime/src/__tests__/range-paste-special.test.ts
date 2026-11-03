@@ -9,6 +9,29 @@ const options = {mode: "values" as const, operation: "none" as const, skipBlanks
 const write = (row: number, col: number, input: string): SingleWorkbookCommand => ({kind: "cells.write", sheetId: id, writes: [{row, col, input}]});
 const cell = (runtime: WorkbookRuntime, row: number, col = 0) => readStoredCell(runtime.read().state.document.sheets[id].cells, row, col);
 
+it("pastes formatted formula results as numbers even when display is empty or padded", async () => {
+  const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {});
+  expect((await runtime.execute({kind: 'workbook.batch', commands: [
+    write(0, 0, '=0'), write(1, 0, '=0'), write(2, 0, '=-1.5'),
+    {kind: 'cells.format', sheetId: id, writes: [
+      {row: 0, col: 0, format: {displayFormat: '#'}},
+      {row: 1, col: 0, format: {displayFormat: '0;-0;"-"??'}},
+      {row: 2, col: 0, format: {displayFormat: '??.?'}},
+    ]},
+  ]})).status).toBe('committed');
+  const source = runtime.snapshot().captureRange(id, range(0, 0, 2, 0));
+  expect((await runtime.execute({kind: 'range.pasteSpecial', sources: [source], targetSheetId: id,
+    targetRange: range(5, 0, 7, 0), options})).status).toBe('committed');
+  expect(runtime.snapshot().cells(id, range(5, 0, 7, 0)).map(entry => entry.cell.value)).toEqual([
+    {kind: 'number', value: 0}, {kind: 'number', value: 0}, {kind: 'number', value: -1.5},
+  ]);
+  expect([cell(runtime, 5), cell(runtime, 6), cell(runtime, 7)]).toMatchObject([
+    {present: true, value: {content: {kind: 'literal', input: '0', value: {kind: 'number', value: 0}}}},
+    {present: true, value: {content: {kind: 'literal', input: '0', value: {kind: 'number', value: 0}}}},
+    {present: true, value: {content: {kind: 'literal', input: '-1.5', value: {kind: 'number', value: -1.5}}}},
+  ]);
+});
+
 it("publishes values from captured formulas once and restores exact state through undo/redo", async () => {
   const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {});
   await runtime.execute({kind: "workbook.batch", commands: [write(0, 0, "3"), write(0, 1, "=A1*2"), write(3, 2, "old"),

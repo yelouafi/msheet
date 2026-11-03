@@ -21,7 +21,7 @@ describe("authored cell input preparation", () => {
     const formula = readStoredCell(prepared.cells, 2, 0);
     if (!first.present || !formula.present) throw Error("Missing cells");
     expect(first.value.content).toMatchObject({ kind: "literal", value: { kind: "number", value: 0.125 } });
-    expect(first.value.format?.displayFormat).toBe("0.#%");
+    expect(first.value.format?.displayFormat).toBe("0.0%");
     expect(formula.value.content).toEqual({ kind: "formula", formula: "=A1*2" });
     expect(Object.hasOwn(formula.value, "value")).toBe(false);
   });

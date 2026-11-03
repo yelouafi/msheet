@@ -2,8 +2,17 @@ import { describe, expect, it } from "vitest";
 import { createCellDataFromInput, parseInput } from "../cell-input";
 import type { CellData } from "@msheet/core/types";
 import { SpreadsheetError } from "@msheet/core/errors";
+import { formatCellDisplay } from "@msheet/formula/display-format";
 
 describe("shared cell input semantics", () => {
+  it('displays every typed percent decimal including trailing zeros', () => {
+    const cell = createCellDataFromInput('20.000%', {locale: 'en-US'});
+    expect(cell.value).toEqual({kind: 'number', value: 0.2});
+    expect(cell.source).toEqual({kind: 'number', fractionDigits: 3, isPercent: true});
+    expect(cell.format).toEqual({displayFormat: '0.000%', displayFormatSource: 'auto'});
+    expect(formatCellDisplay(cell, 'en-US')).toEqual({text: '20.000%'});
+  });
+
   // Excel 16.113.3, 2026-10-12: only exact classic error names become errors.
   it.each([
     ["#n/a", "#N/A"], ["#div/0!", "#DIV/0!"], ["#value!", "#VALUE!"],
@@ -41,7 +50,7 @@ describe("shared cell input semantics", () => {
     format.bold = false;
     expect(cell.value).toEqual({ kind: "number", value: 0.125 });
     expect(cell.source).toEqual({ kind: "number", fractionDigits: 1, isPercent: true });
-    expect(cell.format).toMatchObject({ bold: true, displayFormat: "0.#%", displayFormatSource: "auto" });
+    expect(cell.format).toMatchObject({ bold: true, displayFormat: "0.0%", displayFormatSource: "auto" });
   });
 
   it("removes inferred formats but preserves explicit formats when reparsing", () => {

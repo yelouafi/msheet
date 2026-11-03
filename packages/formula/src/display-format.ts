@@ -110,7 +110,7 @@ export function buildInferredPercentDisplayFormat(
     0,
     Math.min(MAX_INFERRED_PERCENT_FRACTION_DIGITS, Math.floor(fractionDigits)),
   );
-  return normalizedDigits > 0 ? `0.${"#".repeat(normalizedDigits)}%` : "0%";
+  return normalizedDigits > 0 ? `0.${"0".repeat(normalizedDigits)}%` : "0%";
 }
 
 function isSimplePercentDisplayFormat(displayFormat: string | undefined): boolean {

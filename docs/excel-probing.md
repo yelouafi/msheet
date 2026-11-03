@@ -105,7 +105,9 @@ Saved Excel XML prefixes local callees (`_xlpm.f(3)`); built-in calls such as
 `SUM(3)` retain precedence and remain unprefixed.
 
 Step kinds: `set`, `clear`, `move` (native cut + paste), `copy`, `bold`,
-`clearFormats`, `rebuild`. Structural edits (insert/delete rows) and sorts are
+`numberFormat` (invariant format code per cell), `clearFormats`, `rebuild`.
+Displayed values follow this Mac's French locale (decimal comma, `.` grouping),
+so convert separators before comparing with en-US oracles. Structural edits (insert/delete rows) and sorts are
 not in the tool yet; add a step kind when a probe needs one.
 
 ## HYPERLINK observations (Excel 16.114, 2026-10-19)

@@ -121,8 +121,9 @@ interface StandardNumberFormat {
   suffix: string;
   scale: number;
   useGrouping: boolean;
-  minFractionDigits: number;
-  maxFractionDigits: number;
+  integerPlaceholders: string;
+  fractionPlaceholders: string;
+  hasDecimalPoint: boolean;
 }
 
 interface ScientificNumberFormat {
@@ -199,8 +200,9 @@ function parseStandardNumberFormat(
     suffix: `${percentSuffix}${trailingSuffix}`,
     scale: (percentSuffix ? 100 : 1) / Math.pow(1000, integerInfo.count + fractionInfo.count),
     useGrouping: integerInfo.core.includes(","),
-    minFractionDigits: [...fractionInfo.core].filter((ch) => ch === "0").length,
-    maxFractionDigits: fractionInfo.core.length,
+    integerPlaceholders: integerInfo.core.replace(/,/g, ""),
+    fractionPlaceholders: fractionInfo.core,
+    hasDecimalPoint: pattern.includes("."),
   };
 }
 
@@ -280,9 +282,27 @@ function parseSimpleNumberFormat(pattern: string): DisplayNumberFormat | null {
   );
 }
 
-function formatRoundedNumber(value: number, fractionDigits: number): string {
-  if (fractionDigits <= 0) return String(Math.trunc(value));
-  return value.toFixed(fractionDigits);
+function formatRoundedNumber(value: number, fractionDigits: number, scale: number): string {
+  if (value === 0 || scale === 0) {
+    return fractionDigits > 0 ? `0.${"0".repeat(fractionDigits)}` : "0";
+  }
+  // Standard formats scale by powers of ten. Move the decimal point in text
+  // so even the largest finite value can be scaled without overflowing a double.
+  const [mantissa, exponent = "0"] = value.toExponential().split("e");
+  const digits = mantissa.replace(".", "").slice(0, GENERAL_PRECISION);
+  const decimalPosition = 1 + Number(exponent) + Math.round(Math.log10(scale));
+  const integerPart = decimalPosition > 0 ? digits.slice(0, decimalPosition).padEnd(decimalPosition, "0") : "0";
+  const fractionPart = decimalPosition > 0 ? digits.slice(decimalPosition) : "0".repeat(-decimalPosition) + digits;
+
+  // Keep Excel's first 15 significant digits, then zeros. Round the resulting
+  // decimal digits half away from zero, including any carry into the integer.
+  let fixedDigits = integerPart + fractionPart.slice(0, fractionDigits).padEnd(fractionDigits, "0");
+  if ((fractionPart[fractionDigits] ?? "0") >= "5") {
+    fixedDigits = String(BigInt(fixedDigits) + 1n).padStart(fixedDigits.length, "0");
+  }
+  return fractionDigits > 0
+    ? `${fixedDigits.slice(0, -fractionDigits)}.${fixedDigits.slice(-fractionDigits)}`
+    : fixedDigits;
 }
 
 function trimOptionalFractionDigits(
@@ -701,29 +721,45 @@ export function formatNumericForDisplay(
     return formatFractionNumber(raw, format, thousandsSeparator);
   }
 
-  const rounded = backend.round(
-    backend.fromNumber(scaled),
-    format.maxFractionDigits,
-  );
-  let [integerPart, fractionPart = ""] = formatRoundedNumber(
-    backend.toApproxNumber(rounded),
-    format.maxFractionDigits,
+  const precision = format.fractionPlaceholders.length;
+  const [rawIntegerPart, rawFractionPart = ""] = formatRoundedNumber(
+    Math.abs(raw),
+    precision,
+    format.scale,
   ).split(".");
 
-  fractionPart = trimOptionalFractionDigits(
-    fractionPart,
-    format.minFractionDigits,
-    format.maxFractionDigits,
-  );
-
-  if (format.useGrouping) {
-    integerPart = groupThousands(integerPart, thousandsSeparator);
+  // Zero has no significant integer digit. Match the other digits from the
+  // right so each missing position retains its own placeholder's role.
+  const integerDigits = rawIntegerPart === "0" ? "" : rawIntegerPart;
+  const overflow = Math.max(0, integerDigits.length - format.integerPlaceholders.length);
+  let integerPart = integerDigits.slice(0, overflow);
+  for (let index = 0; index < format.integerPlaceholders.length; index++) {
+    const digitIndex = integerDigits.length - format.integerPlaceholders.length + index;
+    const placeholder = format.integerPlaceholders[index];
+    integerPart += digitIndex >= 0 ? integerDigits[digitIndex]
+      : placeholder === "0" ? "0" : placeholder === "?" ? " " : "";
   }
 
-  const numberPortion = fractionPart.length > 0
+  const significantFractionLength = rawFractionPart.replace(/0+$/, "").length;
+  let fractionPart = "";
+  for (let index = 0; index < precision; index++) {
+    const placeholder = format.fractionPlaceholders[index];
+    fractionPart += index < significantFractionLength || placeholder === "0"
+      ? rawFractionPart[index] : placeholder === "?" ? " " : "";
+  }
+
+  if (format.useGrouping && thousandsSeparator) {
+    // Group padded zeros along with significant digits. A group boundary in
+    // space padding occupies one space rather than drawing a separator there.
+    integerPart = integerPart.replace(/.(?=(.{3})+$)/g, (digit, _groups, offset: number) =>
+      digit + (digit === " " || integerPart[offset + 1] === " " ? " " : thousandsSeparator));
+  }
+
+  const numberPortion = format.hasDecimalPoint
     ? `${integerPart}${decimalSeparator}${fractionPart}`
     : integerPart;
-  return `${sign}${format.prefix}${numberPortion}${format.suffix}`;
+  const roundedSign = /[1-9]/.test(rawIntegerPart + rawFractionPart) ? sign : "";
+  return `${roundedSign}${format.prefix}${numberPortion}${format.suffix}`;
 }
 
 export { createOwnedNumericBackend } from "./owned-numeric-backend";

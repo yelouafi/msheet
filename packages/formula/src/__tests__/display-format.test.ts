@@ -28,21 +28,24 @@ describe("display format helpers", () => {
     ).toBe("10.12%");
   });
 
-  it("formats inferred percent patterns without fixed trailing zeros", () => {
+  it("formats inferred percent patterns with the typed decimal count", () => {
     const inferredPercent = buildInferredPercentDisplayFormat(3);
+
+    expect(inferredPercent).toBe("0.000%");
+    expect(buildInferredPercentDisplayFormat(0)).toBe("0%");
 
     expect(
       formatCellScalarValue(
         numberBackend.fromNumber(0.2),
         { displayFormat: inferredPercent },
       ),
-    ).toBe("20%");
+    ).toBe("20.000%");
     expect(
       formatCellScalarValue(
         numberBackend.fromNumber(0.205),
         { displayFormat: inferredPercent },
       ),
-    ).toBe("20.5%");
+    ).toBe("20.500%");
     expect(getDisplayFormatLabel(inferredPercent)).toBe("Percent");
   });
 

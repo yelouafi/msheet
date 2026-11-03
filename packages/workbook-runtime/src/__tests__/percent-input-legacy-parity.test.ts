@@ -4,10 +4,10 @@ import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "
 const sheetId = "sheet-1";
 const write = (input: string, col = 0): WorkbookCommand => ({kind: "cells.write", sheetId, writes: [{row: 0, col, input}]});
 
-it("parses percent literals into fractional values and infers optional percent formatting", async () => {
+it("parses percent literals into fractional values and infers fixed percent formatting", async () => {
   await checkCommands([write("20%"), write("20.5%", 1)], runtime => {
     expect(runtime.snapshot().cell(sheetId, {row: 0, col: 0})).toMatchObject({value: {kind: "number", value: 0.2}, format: {displayFormat: "0%", displayFormatSource: "auto"}});
-    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 1})).toMatchObject({value: {kind: "number", value: 0.205}, format: {displayFormat: "0.#%", displayFormatSource: "auto"}});
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 1})).toMatchObject({value: {kind: "number", value: 0.205}, format: {displayFormat: "0.0%", displayFormatSource: "auto"}});
   });
 });
 
