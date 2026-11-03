@@ -72,7 +72,7 @@ test("compiled shell: the lazy surface chunk loads after the grid is usable, and
 
 // WebKit never fetches a module URL whose load failed again (kit/lazy-surface.tsx): after a failure the surface chunk is
 // imported under a new query string, so Retry recovers once the chunk is reachable.
-test("compiled shell: a surface chunk that fails to load shows Retry and Close, and Retry recovers", async () => {
+test("compiled shell: a surface chunk that fails to load shows Close and Retry, and Retry recovers", async () => {
   const file = await surfaceChunk(), dist = new URL("../../dist/", import.meta.url);
   let blocked = true;
   const requests: string[] = [];
@@ -91,11 +91,12 @@ test("compiled shell: a surface chunk that fails to load shows Retry and Close, 
     const {runMenuCommand, waitForSurface} = await import("./workbook-test-controls");
     const ui = await openWorkbookBrowser(view, `http://127.0.0.1:${failing.port}`);
     const error = `document.querySelector('[role="dialog"][data-testid="lazy-surface-error"]')`;
-    const failed = () => ui.wait(`${error}?.querySelector('[role="alert"]')?.textContent`, "Settings could not be loaded. Check your connection and try again.", 10_000);
+    const failed = () => ui.wait(`${error}?.querySelector('[role="alert"]')?.textContent`, "Check your connection and try again.", 10_000);
     const click = (label: string) => view.evaluate(`Array.from(${error}.querySelectorAll('button')).find(button => button.textContent === ${JSON.stringify(label)}).click()`);
     await runMenuCommand(view, "settings");
     await failed();
-    expect(await view.evaluate(`Array.from(${error}.querySelectorAll('button')).map(button => button.textContent).join('|')`)).toBe("Retry|Close");
+    expect(await view.evaluate(`${error}.getAttribute('aria-labelledby') && document.getElementById(${error}.getAttribute('aria-labelledby')).textContent`)).toBe("Couldn’t open Settings");
+    expect(await view.evaluate(`Array.from(${error}.querySelectorAll('button')).map(button => button.textContent).join('|')`)).toBe("Close|Retry");
     await click("Close");
     await ui.wait(`!document.querySelector('[role="dialog"]') && document.activeElement === document.querySelector('[data-testid="workbook-grid"]')`);
     // Still unreachable: the next open fails again, under a new URL.
@@ -107,6 +108,16 @@ test("compiled shell: a surface chunk that fails to load shows Retry and Close, 
     expect(requests.at(-1)).toMatch(/^served\?retry=\d+$/);
     expect(requests.filter(entry => entry.startsWith("blocked")).length).toBeGreaterThanOrEqual(2);
     expect(new Set(requests.map(entry => entry.replace(/^\w+/, ""))).size).toBe(requests.length);
+    // Every other surface uses the module that loaded: another dialog and a panel open without another request.
+    await ui.key("Escape");
+    await ui.wait(`!document.querySelector('[role="dialog"]')`);
+    await runMenuCommand(view, "remove-duplicates");
+    await waitForSurface(view, '[data-testid="workbook-remove-duplicates-dialog"]');
+    await ui.key("Escape");
+    await ui.wait(`!document.querySelector('[role="dialog"]')`);
+    await view.click('[data-testid="workbook-conditional-format-open"]');
+    await waitForSurface(view, '[role="complementary"][aria-label="Conditional formatting"]');
+    expect(requests.filter(entry => entry.startsWith("served"))).toHaveLength(1);
   } finally {failing.stop(true);}
 }, 45_000);
 
@@ -136,7 +147,7 @@ for (const [command, source, name] of [["data-validation", "src/ui/WorkbookDataV
     await runMenuCommand(view, command);
     const error = `document.querySelector('[data-testid="inspector-rail"] [data-testid="lazy-surface-error"]')`;
     await ui.wait(`${error}?.querySelector('[role="alert"]')?.textContent`, `${name} could not be loaded. Check your connection and try again.`, 10_000);
-    expect(await view.evaluate(`Array.from(${error}.querySelectorAll('button')).map(button => button.textContent).join('|')`)).toBe("Retry|Close");
+    expect(await view.evaluate(`Array.from(${error}.querySelectorAll('button')).map(button => button.textContent).join('|')`)).toBe("Retry");
     blocked = false;
     await view.evaluate(`Array.from(${error}.querySelectorAll('button')).find(button => button.textContent === 'Retry').click()`);
     await waitForSurface(view, `[role="complementary"][aria-label="${name}"]`);

@@ -22,11 +22,30 @@ function panelSelection(snapshot: WorkbookSessionSnapshot): WorkbookSessionSelec
   return snapshot.referencePick?.prior ?? snapshot;
 }
 
+/** The worksheet and selection a conditional-format panel works on, captured when the command opening it runs. */
+export interface WorkbookConditionalFormatCapture {
+  readonly sheetId: string;
+  readonly selection: WorkbookSessionSelection["selection"];
+}
+
+/** Captures the panel's worksheet and selection now (the one a reference pick began from while a field picks). */
+export function captureWorkbookConditionalFormatTarget(snapshot: WorkbookSessionSnapshot): WorkbookConditionalFormatCapture {
+  const current = panelSelection(snapshot);
+  return {sheetId: current.activeSheetId, selection: current.selection};
+}
+
 /** A panel retains its rule-owning worksheet while selection visits other sheets
- * for formula-reference picking. Lifetime is controlled by its app host. */
-export function createWorkbookConditionalFormatEditor(session: WorkbookSession) {
-  const sheetId = session.snapshot().activeSheetId;
-  let selection = session.snapshot().selection, disposed = false;
+ * for formula-reference picking. Lifetime is controlled by its app host.
+ *
+ * With `capture` (taken when the opening command ran, which can be earlier than creation when the panel's code loads
+ * lazily or its opening waited for another panel's draft), the captured sheet owns the rules. The starting selection
+ * is the live one when the panel's live sheet is still that sheet (a click there while the panel loaded counts), the
+ * captured one otherwise; both are reconciled with the sheet's bounds when read. Without `capture`, the active sheet
+ * and selection at creation. */
+export function createWorkbookConditionalFormatEditor(session: WorkbookSession, capture?: WorkbookConditionalFormatCapture) {
+  const live = panelSelection(session.snapshot());
+  const sheetId = capture?.sheetId ?? session.snapshot().activeSheetId;
+  let selection = !capture ? session.snapshot().selection : live.activeSheetId === capture.sheetId ? live.selection : capture.selection, disposed = false;
   const unsubscribe = session.subscribe(() => {
     const current = panelSelection(session.snapshot());
     if (current.activeSheetId === sheetId) selection = current.selection;
@@ -61,7 +80,9 @@ export function createWorkbookConditionalFormatEditor(session: WorkbookSession) 
     snapshot: captured,
     dispose: () => {if (disposed) return; disposed = true; unsubscribe(); try {session.setConditionalFormatReference(null);} catch {/* The host may already have disposed its session. */}},
     getActiveSheetId: () => panelSelection(session.snapshot()).activeSheetId,
-    getCurrentSelectionRanges: () => mutableRanges(panelSelection(session.snapshot()).selection.ranges),
+    // The owner sheet's selection (the live one while the panel's sheet is the owner, kept by the subscription above;
+    // the captured one while another sheet is active), so the ranges shown and the ranges a command uses agree.
+    getCurrentSelectionRanges: () => mutableRanges(captured().selection.ranges),
     getCurrentSelectionRangeText: () => read()?.selectionRangeText ?? "",
     getRulesMenuAvailability: () => {const model = read(); return {clearAll: model?.clearAll.enabled ?? false, clearSelected: model?.clearSelected.enabled ?? false};},
     subscribeSelectionRanges: (listener: (ranges: SelectionRange[], sheetId: string) => void) => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {cleanup, fireEvent, render, within} from "@testing-library/react";
+import {cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {useState} from "react";
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "vitest";
@@ -254,8 +254,26 @@ describe("KitGallery", () => {
     const demos = within(view.getByTestId("kit-lazy-surface-demos"));
     const error = await demos.findByTestId("lazy-surface-error");
     expect(demos.getAllByRole("status").map(status => status.textContent)).toEqual(["Loading Chart…"]);
-    expect(within(error).getAllByRole("button").map(button => button.textContent)).toEqual(["Retry", "Close"]);
+    expect(within(error).getAllByRole("button").map(button => button.textContent)).toEqual(["Retry"]);
     expect(demos.getAllByTestId("lazy-surface-frame")).toHaveLength(2);
+  });
+
+  it("opens the modal and full-screen lazy slots, which Cancel and Close dismiss", async () => {
+    const view = render(<KitGallery />);
+    const demos = within(view.getByTestId("kit-lazy-surface-demos"));
+    for (const [open, heading] of [["Modal loading", null], ["Full-screen loading", "Print preview"]] as const) {
+      fireEvent.click(demos.getByRole("button", {name: open}));
+      const frame = await within(document.body).findByTestId("lazy-surface-cancel");
+      expect(within(document.body).getAllByRole("status").some(status => status.textContent === `Loading ${heading ?? "Settings"}…`)).toBe(true);
+      expect(within(frame.closest('[data-testid="lazy-surface-frame"]') as HTMLElement).queryByRole("heading", {level: 2})?.textContent ?? null).toBe(heading);
+      fireEvent.click(frame);
+      expect(within(document.body).queryByTestId("lazy-surface-cancel")).toBeNull();
+    }
+    fireEvent.click(demos.getByRole("button", {name: "Modal failed"}));
+    const failed = await within(document.body).findByRole("dialog", {name: "Couldn’t open Settings"});
+    expect(within(failed).getAllByRole("button").map(button => button.textContent)).toEqual(["Close", "Retry"]);
+    fireEvent.click(within(failed).getByRole("button", {name: "Close"}));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog", {name: "Couldn’t open Settings"})).toBeNull());
   });
 
   it("opens ModalDialog as a form, a confirmation and a picking dialog", () => {

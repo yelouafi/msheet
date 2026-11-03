@@ -3,7 +3,7 @@
  * panel, one floating card, one full-screen view, plus the command finder above everything. Pure; the
  * workspace holds it in a reducer and changes it only through these actions.
  */
-import type {DelimitedTextDelimiter, WorkbookConfirmedMergeCommand} from "./spreadsheet-ui-session";
+import type {DelimitedTextDelimiter, WorkbookConditionalFormatCapture, WorkbookConfirmedMergeCommand} from "./spreadsheet-ui-session";
 
 /**
  * The open modal. Most are rendered by the workspace; `sheetDialog`, `mergeConfirmation` and `delimitedImport` are
@@ -27,6 +27,12 @@ export interface SurfacePanel {
   collapsed: boolean;
   /** Pivot report whose panel replaces this slicer panel when it closes ("PivotTable fields" used over a slicer). */
   thenPivotId?: string;
+  /**
+   * Conditional formatting: the worksheet and selection when the opening command ran. The panel works on them even
+   * when it mounts later (its code loads lazily, or the opening waited behind another panel's dirty draft). Not part
+   * of the panel's identity: opening it again while it is open keeps it as it is.
+   */
+  capture?: WorkbookConditionalFormatCapture;
   /** A field in the panel holds an uncommitted draft (docs/ui-shell.md, "Apply semantics"); absent when clean. */
   dirty?: true;
   /**
@@ -36,7 +42,7 @@ export interface SurfacePanel {
   pendingExit?: {next?: SurfacePanelTarget};
 }
 /** What a panel edits: its kind and captured target. */
-export type SurfacePanelTarget = Pick<SurfacePanel, "kind" | "targetId" | "thenPivotId">;
+export type SurfacePanelTarget = Pick<SurfacePanel, "kind" | "targetId" | "thenPivotId" | "capture">;
 export type SurfaceCard = {kind: "find"; args: {mode: "find" | "replace"}};
 export type SurfaceFullscreen = {kind: "print"};
 /** Object selection last reported by the workspace; inspector panels open when it changes. */
@@ -65,13 +71,14 @@ export type SurfaceAction =
   /** Never rejected; closes the open modal first when its id is in `closeModals`. */
   | {type: "openCard"; card: SurfaceCard; closeModals?: readonly SurfaceModalId[]}
   | {type: "closeCard"}
-  | {type: "openConditionalFormat"}
+  /** `capture`: the worksheet and selection now (session `captureWorkbookConditionalFormatTarget`). */
+  | {type: "openConditionalFormat"; capture: WorkbookConditionalFormatCapture}
   /** Data validation for the selection captured now: each open is a new target (`targetId`), so it replaces a clean data
    * validation panel and waits behind a dirty one like any other switch. */
   | {type: "openDataValidation"; targetId: string}
   /** The named-range manager; already open, it stays as it is. */
   | {type: "openNamedRanges"}
-  | {type: "toggleConditionalFormat"}
+  | {type: "toggleConditionalFormat"; capture: WorkbookConditionalFormatCapture}
   /** The table design panel for one table (Data > Table > Table options); never opened from the selection. */
   | {type: "openTableDesign"; tableId: string}
   /** The "PivotTable fields" command. */
@@ -214,13 +221,13 @@ export function surfaceReducer(state: SurfaceState, action: SurfaceAction): Surf
     case "closeCard":
       return state.card ? {...state, card: undefined} : state;
     case "openConditionalFormat":
-      return withPanel(state, {kind: "conditionalFormat"});
+      return withPanel(state, {kind: "conditionalFormat", capture: action.capture});
     case "openDataValidation":
       return withPanel(state, {kind: "dataValidation", targetId: action.targetId});
     case "openNamedRanges":
       return withPanel(state, {kind: "namedRanges"});
     case "toggleConditionalFormat":
-      return state.panel?.kind === "conditionalFormat" ? closePanel(state) : withPanel(state, {kind: "conditionalFormat"});
+      return state.panel?.kind === "conditionalFormat" ? closePanel(state) : withPanel(state, {kind: "conditionalFormat", capture: action.capture});
     case "openTableDesign":
       return withPanel(state, {kind: "table", targetId: action.tableId});
     case "openPivotFields": {

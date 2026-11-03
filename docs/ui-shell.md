@@ -232,15 +232,21 @@ only with tokens.
   rarely used surface's dynamic import; once loaded it renders synchronously,
   like an eager import, so focus and opener capture do not change.
   `LazySurfaceBoundary` is its slot: while the module loads, a panel shows its
-  frame (header with Collapse and Close) with a Spinner and a status line, and a
-  modal or full-screen view shows a dimming layer with the status line. That
-  layer takes no focus (the surface still finds its opener when it mounts) and
-  swallows keys, paste, cut and drops in the window's capture phase, so nothing
-  reaches the grid or a workspace shortcut; Escape runs the surface's own close
-  action. After a failed load it shows the error with Retry and Close (inline
-  in a panel, a small dialog otherwise; Close returns focus like the surface
-  would). Retry, like the next open, loads again; the loader is told how many
-  loads failed, because WebKit never fetches a module URL whose load failed
+  frame (header with Collapse and Close) with a Spinner and a status line. A
+  modal or full-screen view swallows keys, paste, cut and drops in the window's
+  capture phase from the first moment, so nothing reaches the grid or a
+  workspace shortcut, and holds the pointer with a transparent layer; after
+  150 ms it shows a loading card (a modal) or the view's own frame titled like
+  the view (full-screen), each with the status line and Cancel (Esc), the one
+  control that takes input. Escape and Cancel run the surface's own close
+  action. None of it takes focus, so the surface still finds its opener when it
+  mounts. After a failed load a panel shows the error with a centred Retry (its
+  header keeps Close); a modal or full-screen view shows a small dialog,
+  "Couldn't open {name}", with Close and Retry (Close returns focus like the
+  surface would). After Retry focus moves to the loading line, then into the
+  surface once it mounts. Retry, like the next open, loads again; the loader is
+  told how many loads failed, because WebKit never fetches a module URL whose
+  load failed
   again, even after a reload. Give each surface its own boundary inside its
   rail or modal slot, keyed by its target. The workspace registers its rarely
   used surfaces (dialogs, print preview and the inspector panels) in

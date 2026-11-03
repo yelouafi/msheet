@@ -134,17 +134,27 @@ function Panels() {
   </div>;
 }
 
-/** A lazily loaded panel slot while its module loads (it never does here) and after its load failed. */
+/** Lazily loaded slots while their module loads (it never does here) and after their load failed. */
 const pendingSurface = createLazySurface<object>(() => new Promise(() => {}));
 const failedSurface = createLazySurface<object>(() => Promise.reject(new Error("Gallery: load failed")));
 
 function LazyPanels() {
+  const [overlay, setOverlay] = useState<"modal" | "failed" | "fullscreen" | null>(null);
   return <div data-testid="kit-lazy-surface-demos" className="flex flex-col gap-3 p-4">
     <h2 className="text-control font-semibold text-fg">lazy surfaces</h2>
     <div className="flex flex-wrap gap-4">
       <div className="relative" style={{width: 320, height: 200}}><LazySurfaceBoundary kind="panel" title="Chart" onCollapse={() => {}} onClose={() => {}}><pendingSurface.Component /></LazySurfaceBoundary></div>
       <div className="relative" style={{width: 320, height: 200}}><LazySurfaceBoundary kind="panel" title="Chart" onCollapse={() => {}} onClose={() => {}}><failedSurface.Component /></LazySurfaceBoundary></div>
     </div>
+    {/* Modal and full-screen slots cover the page and swallow input until Cancel or Escape. */}
+    <div className="flex flex-wrap gap-2">
+      <Button onClick={() => setOverlay("modal")}>Modal loading</Button>
+      <Button onClick={() => setOverlay("failed")}>Modal failed</Button>
+      <Button onClick={() => setOverlay("fullscreen")}>Full-screen loading</Button>
+    </div>
+    {overlay === "modal" ? <LazySurfaceBoundary kind="modal" title="Settings" onClose={() => setOverlay(null)}><pendingSurface.Component /></LazySurfaceBoundary> : null}
+    {overlay === "failed" ? <LazySurfaceBoundary kind="modal" title="Settings" onClose={() => setOverlay(null)}><failedSurface.Component /></LazySurfaceBoundary> : null}
+    {overlay === "fullscreen" ? <LazySurfaceBoundary kind="fullscreen" title="Print preview" onClose={() => setOverlay(null)}><pendingSurface.Component /></LazySurfaceBoundary> : null}
   </div>;
 }
 

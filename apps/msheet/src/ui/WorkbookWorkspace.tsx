@@ -34,10 +34,10 @@ import {WorkbookValidationFeedback} from "./WorkbookValidationFeedback";
 import {WorkbookGoToDialog} from "./WorkbookGoToDialog";
 import {WorkbookFileWarnings, hasWorkbookFileWarnings, type WorkbookFileNotice} from "./WorkbookFileWarnings";
 import {useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from "react";
-import {blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type SurfaceModal, type SurfacePanelKind} from "./surface-state";
+import {blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type SurfaceModal, type SurfacePanel, type SurfacePanelKind} from "./surface-state";
 import {findShortcut, type KeyInput, type WorkbookInteractionController, type WorkbookInteractionResult} from "@msheet/interaction";
 import {WORKSPACE_SHORTCUTS, getWorkbookShortcutLabel} from "./workbook-shortcuts";
-import {canInsertWorkbookPivot, getWorkbookActivePivotReport, getWorkbookChartPanelReadModel, getWorkbookDataValidationReadModel, getWorkbookToolbarFillReadModel, type WorkbookRangeTargetTracker, type WorkbookSession} from "./spreadsheet-ui-session";
+import {captureWorkbookConditionalFormatTarget, canInsertWorkbookPivot, getWorkbookActivePivotReport, getWorkbookChartPanelReadModel, getWorkbookDataValidationReadModel, getWorkbookToolbarFillReadModel, type WorkbookRangeTargetTracker, type WorkbookSession} from "./spreadsheet-ui-session";
 import {WorkbookFormattingToolbar} from "./WorkbookFormattingToolbar";
 import {WorkbookStatusBar} from "./WorkbookStatusBar";
 import {WorkbookSheetTabs} from "./WorkbookSheetTabs";
@@ -74,10 +74,13 @@ const {WorkbookColorThemeDialog, WorkbookCreatePivotDialog, WorkbookFillSeriesDi
   WorkbookChartEditorPanel, WorkbookConditionalFormatPanel, WorkbookPivotTablePanel, WorkbookSlicerEditorPanel, WorkbookTableDesignPanel} = workspaceSurfaces;
 /** Whether the panel kind's surface has loaded; panels not in the lazy chunk count as loaded. */
 const panelSurfaceReady = (kind: SurfacePanelKind) => (kind === "chart" ? WorkbookChartEditorPanel : kind === "pivotTable" ? WorkbookPivotTablePanel
-  : kind === "slicer" ? WorkbookSlicerEditorPanel : undefined)?.ready() ?? true;
-/** Whether a panel's object target still exists (charts and slicers are sheet objects). */
-const panelTargetExists = (snapshot: ReturnType<WorkbookSession["snapshot"]>, kind: SurfacePanelKind, targetId: string) =>
-  kind === "pivotTable" ? snapshot.workbook.pivotEditor(targetId) !== null : kind === "chart" || kind === "slicer" ? !!snapshot.workbook.object(targetId) : true;
+  : kind === "slicer" ? WorkbookSlicerEditorPanel : kind === "conditionalFormat" ? WorkbookConditionalFormatPanel : undefined)?.ready() ?? true;
+/** Whether a panel's target still exists: charts and slicers are sheet objects; conditional formatting owns its captured sheet. */
+const panelTargetExists = (snapshot: ReturnType<WorkbookSession["snapshot"]>, panel: SurfacePanel) =>
+  panel.kind === "pivotTable" && panel.targetId ? snapshot.workbook.pivotEditor(panel.targetId) !== null
+    : (panel.kind === "chart" || panel.kind === "slicer") && panel.targetId ? !!snapshot.workbook.object(panel.targetId)
+    : panel.kind === "conditionalFormat" && panel.capture ? snapshot.workbook.sheets.some(sheet => sheet.id === panel.capture!.sheetId && sheet.visibility === "visible")
+    : true;
 /** Starts loading a surface a command is about to open; a failure stays silent (the surface's slot reports it). */
 const preloadSurface = (surface: {preload(): Promise<void>}) => {surface.preload().catch(() => {});};
 /** A popover opened by a menu command, anchored below the toolbar (it has no toolbar trigger). */
@@ -242,9 +245,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     dispatchSurface({type: "closePanel", kind, discard: true});
     if (discarded) setPanelNotice({text: t("inspector.draftDiscarded"), id: ++noticeIds.current});
   };
-  // A panel still loading cannot notice that its object went away (Insert chart undone): close its slot here. Loaded
+  // A panel still loading cannot notice that its target went away (Insert chart undone, its sheet deleted): close its slot here. Loaded
   // panels report the loss themselves.
-  const loadingTargetLost = !!panel?.targetId && !panelSurfaceReady(panel.kind) && !panelTargetExists(snapshot, panel.kind, panel.targetId);
+  const loadingTargetLost = !!panel && !panelSurfaceReady(panel.kind) && !panelTargetExists(snapshot, panel);
   useEffect(() => {if (loadingTargetLost && panel) panelTargetLost(panel.kind);});
   // Workbook undo/redo from panel controls without a draft (the grid's chords, docs/ui-shell.md "Apply semantics").
   const handlePanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -376,7 +379,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("insert-chart", "insert", "toolbar.insertChart", chart.enabled, () => {preloadSurface(WorkbookChartEditorPanel); return chart.run();});
     add("insert-pivot-table", "insert", "toolbar.insertPivotTable", canInsertWorkbookPivot(snapshot),
       () => {preloadSurface(WorkbookPivotTablePanel); openModal({id: "pivotCreation"});});
-    add("conditional-formatting", "format", "toolbar.conditionalFormatting", editable, () => dispatchSurface({type: "toggleConditionalFormat"}));
+    add("conditional-formatting", "format", "toolbar.conditionalFormatting", editable,
+      () => dispatchSurface({type: "toggleConditionalFormat", capture: captureWorkbookConditionalFormatTarget(session.snapshot())}));
     add("border-style-options", "format", "menu.borderOptions", getWorkbookToolbarBordersReadModel(snapshot).enabled,
       () => openCommandPopover({kind: "borderStyle"}, "format", "workbook-toolbar-borders"));
     add("text-style-options", "format", "menu.textStyleOptions", formatting.enabled,
@@ -469,7 +473,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     <WorkbookCommandFinder onEditColorTheme={() => openModal({id: "colorTheme"})} showMenuBar session={session} controller={controller} open={surface.finder} onClose={() => dispatchSurface({type: "closeFinder"})}
       hostCommands={hostCommands} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToSheet={focusSheet} />
     <WorkbookFormattingToolbar session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid}
-      onOpenConditionalFormat={() => {dispatchSurface({type: "openConditionalFormat"}); focusGrid();}}
+      onOpenConditionalFormat={() => {dispatchSurface({type: "openConditionalFormat", capture: captureWorkbookConditionalFormatTarget(session.snapshot())}); focusGrid();}}
       insertTools={insertTools}
       trailing={<>{hostButton("find", "toolbar.find", <SearchIcon />)}<ToolButton testId="workbook-command-finder-open" buttonRef={finderButton} title={t("commandFinder.open")} onClick={() => dispatchSurface({type: "openFinder"})}><CommandFinderIcon /></ToolButton></>}
       leading={<>
@@ -520,7 +524,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
           : panel.kind === "dataValidation" ? "workbook-data-validation-panel" : panel.kind === "namedRanges" ? "workbook-named-range-panel" : undefined}>
       {panel.kind === "conditionalFormat" ? <LazySurfaceBoundary key={panel.kind} kind="panel" title={t("conditionalFormat.title")} onCollapse={collapseInspector}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "conditionalFormat"}); focusGrid();}}>
-        <WorkbookConditionalFormatPanel.Component session={session} displayLanguage={displayLanguage}
+        <WorkbookConditionalFormatPanel.Component session={session} capture={panel.capture} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "conditionalFormat"}); focusGrid();}} onTargetLost={() => panelTargetLost("conditionalFormat")}
         onCollapse={collapseInspector} onError={onError} /></LazySurfaceBoundary>
       : panel.kind === "dataValidation" ? <LazySurfaceBoundary key={panel.targetId} kind="panel" title={t("dataValidation.title")} onCollapse={collapseInspector}
@@ -578,7 +582,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       <WorkbookColorThemeDialog.Component session={session} onClose={() => closeModal("colorTheme")} returnFocusToGrid={focusSheet} displayLanguage={displayLanguage} /></LazySurfaceBoundary> : null}
     {modal?.id === "settings" && onDisplayLanguageChange ? <LazySurfaceBoundary kind="modal" title={t("settings.title")} onClose={() => closeModal("settings")} onReturnFocus={focusSheet}>
       <WorkbookSettingsDialog.Component session={session} displayLanguage={displayLanguage} onDisplayLanguageChange={onDisplayLanguageChange} onClose={() => closeModal("settings")} returnFocusToGrid={focusSheet} onError={onError} /></LazySurfaceBoundary> : null}
-    {surface.fullscreen?.kind === "print" ? <LazySurfaceBoundary kind="fullscreen" title={t("print.title")} onClose={() => dispatchSurface({type: "closeFullscreen"})} onReturnFocus={focusGrid}>
+    {surface.fullscreen?.kind === "print" ? <LazySurfaceBoundary kind="fullscreen" title={t("print.preview")} onClose={() => dispatchSurface({type: "closeFullscreen"})} onReturnFocus={focusGrid}>
       <WorkbookPrintPreview.Component returnFocusToGrid={focusGrid} workbookName={snapshot.workbook.settings.workbookName ?? workbookName} session={session} displayLanguage={displayLanguage} onClose={() => dispatchSurface({type: "closeFullscreen"})} /></LazySurfaceBoundary> : null}
     {modal?.id === "protection" ? <LazySurfaceBoundary kind="modal" title={t(modal.args.mode === "cells" ? "protection.cells" : "protection.protect")} onClose={() => closeModal("protection")} onReturnFocus={focusGrid}>
       <WorkbookProtectionDialog.Component session={session} mode={modal.args.mode} displayLanguage={displayLanguage} onClose={()=>closeModal("protection")} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}

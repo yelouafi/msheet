@@ -48,6 +48,9 @@ const openFromFinder = (query: string, option: string) => {
   fireEvent.click(within(finder).getByRole("option", {name: new RegExp(option)}));
 };
 const pending = () => within(document.body).queryByTestId("lazy-surface-pending");
+// Modal and full-screen loading states show their card after a short delay (input is swallowed from the start).
+const findPending = () => within(document.body).findByTestId("lazy-surface-pending");
+const FAILED_SETTINGS = "Couldn’t open Settings";
 
 type SurfaceCase = [name: string, loading: string, open: (view: RenderResult, loaded: Loaded) => void, shown: (name: string) => Promise<HTMLElement>];
 const findDialog = (name: string) => within(document.body).findByRole("dialog", {name});
@@ -62,7 +65,7 @@ const cases: SurfaceCase[] = [
   ["create pivot", "Loading Create PivotTable…", (view, {runAppMenuCommand}) => {runAppMenuCommand(view.container, "insert-pivot-table");}, () => findDialog("Create PivotTable")],
   ["fill series", "Loading Fill series…", (view, {runAppMenuCommand}) => {runAppMenuCommand(view.container, "fill-series");}, () => findDialog("Fill series")],
   ["paste special", "Loading Paste special…", (view, {runAppMenuCommand, session}) => {act(() => {session.copySelection(); session.goTo("D4");}); runAppMenuCommand(view.container, "paste-special");}, () => findDialog("Paste special")],
-  ["print preview", "Loading Print settings…", (view, {runAppMenuCommand}) => {runAppMenuCommand(view.container, "print");}, () => within(document.body).findByTestId("print-preview")],
+  ["print preview", "Loading Print preview…", (view, {runAppMenuCommand}) => {runAppMenuCommand(view.container, "print");}, () => within(document.body).findByTestId("print-preview")],
 ];
 
 it.each(cases)("shows the %s surface's loading state on first open, then the surface, in the same grid", async (_name, loading, open, shown) => {
@@ -71,7 +74,9 @@ it.each(cases)("shows the %s surface's loading state on first open, then the sur
   try {
     const grid = view.getByTestId("workbook-grid");
     open(view, loaded);
-    const status = within(document.body).getByTestId("lazy-surface-pending");
+    expect(within(document.body).getByTestId("lazy-surface-frame")).toBeTruthy();
+    expect(pending()).toBeNull();
+    const status = await findPending();
     expect([status.getAttribute("role"), status.getAttribute("aria-busy")]).toEqual(["status", "true"]);
     expect(status.textContent).toBe(loading);
     expect(within(document.body).queryAllByRole("dialog")).toHaveLength(0);
@@ -100,7 +105,9 @@ it.each(swallowCases)("keeps input from the grid and workspace while %s loads, a
     act(() => {session.goTo("A1"); session.copySelection(); session.goTo("C1");});
     grid.focus();
     open(view, loaded);
-    expect(pending()?.textContent).toMatch(/^Loading /);
+    // Swallowed from the first moment, before the loading card shows.
+    expect(within(document.body).getByTestId("lazy-surface-frame")).toBeTruthy();
+    expect(pending()).toBeNull();
     const revision = session.snapshot().workbook.revision;
     // Each event is cancelled (the browser default too) and reaches no listener on the grid or the workspace.
     const reached: string[] = [];
@@ -123,6 +130,7 @@ it.each(swallowCases)("keeps input from the grid and workspace while %s loads, a
     expect(onNewWorkbook).not.toHaveBeenCalled();
     expect(pickFile).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(grid);
+    expect((await findPending()).textContent).toMatch(/^Loading /);
 
     fireEvent.keyDown(grid, {key: "Escape"});
     expect(pending()).toBeNull();
@@ -140,6 +148,39 @@ it.each(swallowCases)("keeps input from the grid and workspace while %s loads, a
     open(view, loaded);
     expect(pending()).toBeNull();
     expect(await shown()).toBeTruthy();
+  } finally {await loaded.dispose(view);}
+});
+
+const cancelCases = [
+  ["settings", "modal", (view: RenderResult, {runAppMenuCommand}: Loaded) => {runAppMenuCommand(view.container, "settings");}],
+  ["print preview", "fullscreen", (view: RenderResult, {runAppMenuCommand}: Loaded) => {runAppMenuCommand(view.container, "print");}],
+] as const;
+
+it.each(cancelCases)("closes %s from the Cancel button of its delayed loading state", async (name, kind, open) => {
+  mockCanvas();
+  const loaded = await loadWorkspace(), view = loaded.mount();
+  try {
+    const grid = view.getByTestId("workbook-grid");
+    open(view, loaded);
+    const frame = within(document.body).getByTestId("lazy-surface-frame");
+    expect([frame.hasAttribute("data-visible"), within(frame).queryByRole("button")]).toEqual([false, null]);
+    await waitFor(() => expect(frame.getAttribute("data-visible")).toBe("true"));
+    const cancel = within(frame).getByTestId("lazy-surface-cancel");
+    expect(cancel.textContent).toBe("CancelEsc");
+    // A full-screen view loads in its own frame, titled like the view; a modal in a card.
+    expect(within(frame).queryByRole("heading", {level: 2})?.textContent ?? null).toBe(kind === "fullscreen" ? "Print preview" : null);
+    expect(within(frame).getByRole("status").textContent).toBe(name === "settings" ? "Loading Settings…" : "Loading Print preview…");
+    cancel.focus();
+    fireEvent.click(cancel);
+    // Focus returns where closing the surface would put it, not to the page.
+    expect(document.activeElement).toBe(grid);
+    expect(within(document.body).queryByTestId("lazy-surface-frame")).toBeNull();
+    await loaded.release();
+    await act(async () => {await new Promise(done => setTimeout(done, 200));});
+    expect(within(document.body).queryAllByRole("dialog")).toHaveLength(0);
+    expect(within(document.body).queryByTestId("print-preview")).toBeNull();
+    expect(view.getByTestId("workbook-grid")).toBe(grid);
+    expect(fireEvent.drop(grid, {dataTransfer: {files: [], types: [], getData: () => ""}})).toBe(true);
   } finally {await loaded.dispose(view);}
 });
 
@@ -166,11 +207,11 @@ it("shows a failed load with Retry and Close; Close returns focus to the grid an
   try {
     const grid = view.getByTestId("workbook-grid");
     loaded.runAppMenuCommand(view.container, "settings");
-    expect(pending()?.textContent).toBe("Loading Settings…");
+    expect((await findPending()).textContent).toBe("Loading Settings…");
     await loaded.release();
-    const failed = await findDialog("Settings");
-    expect(within(failed).getByRole("alert").textContent).toBe("Settings could not be loaded. Check your connection and try again.");
-    expect(within(failed).getAllByRole("button").map(button => button.textContent)).toEqual(["Retry", "Close"]);
+    const failed = await findDialog(FAILED_SETTINGS);
+    expect(within(failed).getByRole("alert").textContent).toBe("Check your connection and try again.");
+    expect(within(failed).getAllByRole("button").map(button => button.textContent)).toEqual(["Close", "Retry"]);
     await waitFor(() => expect(failed.contains(document.activeElement)).toBe(true));
     const close = within(failed).getByRole("button", {name: "Close"});
     close.focus();
@@ -198,7 +239,7 @@ it("returns focus to the cell editor, keeping its draft, when a failed surface o
     const revision = loaded.session.snapshot().workbook.revision;
     loaded.runAppMenuCommand(view.container, "settings");
     await loaded.release();
-    const failed = await findDialog("Settings");
+    const failed = await findDialog(FAILED_SETTINGS);
     await waitFor(() => expect(failed.contains(document.activeElement)).toBe(true));
     const close = within(failed).getByRole("button", {name: "Close"});
     close.focus();
@@ -218,7 +259,7 @@ it("loads a failed surface again on Retry and mounts it in the same grid", async
     const grid = view.getByTestId("workbook-grid");
     loaded.runAppMenuCommand(view.container, "settings");
     await loaded.release();
-    const failed = await findDialog("Settings");
+    const failed = await findDialog(FAILED_SETTINGS);
     fireEvent.click(within(failed).getByRole("button", {name: "Retry"}));
     const settings = await findDialog("Global settings");
     await waitFor(() => expect(settings.contains(document.activeElement)).toBe(true));
@@ -252,7 +293,7 @@ it.each(focusCases)("returns focus to the same place after Note from %s, loading
   try {
     act(() => {loaded.session.goTo("A1");});
     await open(view);
-    expect(pending()?.textContent).toBe("Loading Add note…");
+    expect((await findPending()).textContent).toBe("Loading Add note…");
     await loaded.release();
     const afterLoading = await closeNote();
     await open(view);
@@ -434,5 +475,106 @@ it("leaves focus in the same place after opening and closing a panel from the to
     const again = await openAndClose(async () => {expect(railPending(view)).toBeNull();});
     expect(first).toEqual([view.getByTestId("workbook-grid"), view.getByTestId("workbook-grid")]);
     expect(again).toEqual(first);
+  } finally {await loaded.dispose(view);}
+});
+
+// Conditional formatting works on the worksheet and selection when its command ran, not when its code finished loading.
+const cfOpeners = [
+  ["the toolbar", (view: RenderResult) => {fireEvent.click(view.getByTestId("workbook-conditional-format-open"));}],
+  ["the Format menu", (view: RenderResult, {runAppMenuCommand}: Loaded) => {runAppMenuCommand(view.container, "conditional-formatting");}],
+] as const;
+async function cfOnSheet1(loaded: Loaded) {
+  await act(async () => {expect((await loaded.session.createSheet("Other")).status).toBe("committed");});
+  act(() => {loaded.session.activateSheet("sheet-1"); loaded.session.select("sheet-1", at(1, 1));});
+}
+async function saveRule(view: RenderResult) {
+  const panel = await inRail(view).findByRole("complementary", {name: "Conditional formatting"});
+  fireEvent.click(within(panel).getByRole("button", {name: "New rule"}));
+  const applyRange = (within(panel).getByRole("textbox", {name: "Apply to range"}) as HTMLInputElement).value;
+  fireEvent.change(within(panel).getByRole("textbox", {name: "Threshold"}), {target: {value: "5"}});
+  fireEvent.click(within(panel).getByRole("button", {name: "Add rule"}));
+  return {panel, applyRange};
+}
+const rulesOf = (loaded: Loaded, sheetId: string) => (loaded.session.snapshot().workbook.sheet(sheetId).conditionalFormats ?? []).map(rule => rule.ranges);
+
+it.each(cfOpeners)("keeps the worksheet from when conditional formatting opened from %s, though another sheet is active once it loads", async (_name, open) => {
+  mockCanvas();
+  const loaded = await loadWorkspace(), view = loaded.mount();
+  try {
+    await cfOnSheet1(loaded);
+    open(view, loaded);
+    expect(railPending(view)?.textContent).toBe("Loading Conditional formatting…");
+    act(() => {loaded.session.activateSheet("sheet-2"); loaded.session.select("sheet-2", at(4, 3));});
+    await loaded.release();
+    const {panel, applyRange} = await saveRule(view);
+    expect(applyRange).toBe("B2");
+    expect(within(panel).getByTestId("panel-target").textContent).toBe("Rules for Sheet1");
+    await waitFor(() => expect(rulesOf(loaded, "sheet-1")).toEqual([[{start: {row: 1, col: 1}, end: {row: 1, col: 1}}]]));
+    expect(rulesOf(loaded, "sheet-2")).toEqual([]);
+  } finally {await loaded.dispose(view);}
+});
+
+it.each(cfOpeners)("scopes the rule list to the captured selection when conditional formatting from %s loads on another sheet", async (_name, open) => {
+  mockCanvas();
+  const loaded = await loadWorkspace(), view = loaded.mount();
+  try {
+    await cfOnSheet1(loaded);
+    open(view, loaded);
+    act(() => {loaded.session.activateSheet("sheet-2"); loaded.session.select("sheet-2", at(4, 3));});
+    await loaded.release();
+    const panel = await inRail(view).findByRole("complementary", {name: "Conditional formatting"});
+    fireEvent.change(within(panel).getByRole("combobox", {name: "Show formatting rules for"}), {target: {value: "selection"}});
+    await waitFor(() => expect(within(panel).getByTestId("panel-target").textContent).toBe("Rules for B2 · Sheet1"));
+  } finally {await loaded.dispose(view);}
+});
+
+it.each(cfOpeners)("applies to a cell clicked on the same sheet while conditional formatting from %s loads", async (_name, open) => {
+  mockCanvas();
+  const loaded = await loadWorkspace(), view = loaded.mount();
+  try {
+    await cfOnSheet1(loaded);
+    open(view, loaded);
+    act(() => {loaded.session.select("sheet-1", at(2, 2));});
+    await loaded.release();
+    const {applyRange} = await saveRule(view);
+    expect(applyRange).toBe("C3");
+    await waitFor(() => expect(rulesOf(loaded, "sheet-1")).toEqual([[{start: {row: 2, col: 2}, end: {row: 2, col: 2}}]]));
+  } finally {await loaded.dispose(view);}
+});
+
+const cfLoss = cfOpeners.flatMap(([name, open]) => (["deleted", "hidden"] as const).map(how => [name, how, open] as const));
+it.each(cfLoss)("closes the rail at once, with no error later, when the sheet conditional formatting opened on from %s is %s while it loads", async (_name, how, open) => {
+  mockCanvas();
+  const loaded = await loadWorkspace({failures: 1}), view = loaded.mount();
+  try {
+    await cfOnSheet1(loaded);
+    open(view, loaded);
+    expect(railPending(view)?.textContent).toBe("Loading Conditional formatting…");
+    await act(async () => {expect((await loaded.session.execute(how === "deleted" ? {kind: "sheet.delete", sheetId: "sheet-1"}
+      : {kind: "sheet.setVisibility", sheetId: "sheet-1", visibility: "hidden"})).status).toBe("committed");});
+    // Before the module settles: the panel's target is gone, so its slot closes.
+    await waitFor(() => expect(view.queryByTestId("inspector-rail")).toBeNull());
+    await loaded.release();
+    await act(async () => {await new Promise(done => setTimeout(done, 50));});
+    await waitFor(() => expect(view.queryByTestId("inspector-rail")).toBeNull());
+    expect(within(document.body).queryByTestId("lazy-surface-error")).toBeNull();
+    expect(rulesOf(loaded, "sheet-2")).toEqual([]);
+  } finally {await loaded.dispose(view);}
+});
+
+it("keeps the conditional formatting draft when its toolbar button is pressed again", async () => {
+  mockCanvas();
+  const loaded = await loadWorkspace(), view = loaded.mount();
+  try {
+    await cfOnSheet1(loaded);
+    fireEvent.click(view.getByTestId("workbook-conditional-format-open"));
+    await loaded.release();
+    const panel = await inRail(view).findByRole("complementary", {name: "Conditional formatting"});
+    fireEvent.click(within(panel).getByRole("button", {name: "New rule"}));
+    fireEvent.change(within(panel).getByRole("textbox", {name: "Threshold"}), {target: {value: "42"}});
+    act(() => {loaded.session.select("sheet-1", at(3, 3));});
+    fireEvent.click(view.getByTestId("workbook-conditional-format-open"));
+    await act(async () => {});
+    expect((within(inRail(view).getByRole("complementary", {name: "Conditional formatting"})).getByRole("textbox", {name: "Threshold"}) as HTMLInputElement).value).toBe("42");
   } finally {await loaded.dispose(view);}
 });

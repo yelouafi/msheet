@@ -2,6 +2,8 @@ import {describe, expect, it} from "vitest";
 import {applySurfaceAction, blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type InspectorSelection,
   type SurfaceAction, type SurfaceModal, type SurfaceState} from "../surface-state";
 
+// The worksheet and selection when the opening command ran (session captureWorkbookConditionalFormatTarget).
+const capture = {sheetId: "sheet-1", selection: {activeCell: {row: 1, col: 1}, ranges: [{start: {row: 1, col: 1}, end: {row: 1, col: 1}}]}};
 const none: InspectorSelection = {chartId: null, pivotId: null, slicerId: null};
 const run = (...actions: SurfaceAction[]) => actions.reduce(surfaceReducer, initialSurfaceState);
 const select = (selection: Partial<InspectorSelection>): SurfaceAction => ({type: "selectionChanged", selection: {...none, ...selection}});
@@ -44,7 +46,7 @@ describe("inspector panel from object selection", () => {
   });
 
   it("replaces conditional formatting when an object is selected", () => {
-    expect(panelOf(run({type: "openConditionalFormat"}, select({chartId: "chart-1"})))).toEqual({kind: "chart", targetId: "chart-1"});
+    expect(panelOf(run({type: "openConditionalFormat", capture}, select({chartId: "chart-1"})))).toEqual({kind: "chart", targetId: "chart-1"});
   });
 });
 
@@ -60,9 +62,9 @@ describe("PivotTable fields command", () => {
   });
 
   it("closes conditional formatting by applying the selection switch first", () => {
-    const overSlicer = run(select({slicerId: "slicer-1", pivotId: "pivot-1"}), {type: "openConditionalFormat"}, {type: "openPivotFields", pivotId: "pivot-1"});
+    const overSlicer = run(select({slicerId: "slicer-1", pivotId: "pivot-1"}), {type: "openConditionalFormat", capture}, {type: "openPivotFields", pivotId: "pivot-1"});
     expect(panelOf(overSlicer)).toEqual({kind: "slicer", targetId: "slicer-1"});
-    const overNothing = run({type: "openConditionalFormat"}, {type: "openPivotFields", pivotId: "pivot-1"});
+    const overNothing = run({type: "openConditionalFormat", capture}, {type: "openPivotFields", pivotId: "pivot-1"});
     expect(panelOf(overNothing)).toEqual({kind: "pivotTable", targetId: "pivot-1"});
   });
 });
@@ -75,21 +77,21 @@ describe("closing conditional formatting", () => {
       [{slicerId: "slicer-1", pivotId: "pivot-1"}, {kind: "slicer", targetId: "slicer-1"}],
     ] as const) {
       // The user had closed the object's panel before opening conditional formatting.
-      const state = run(select(selection), {type: "closePanel"}, {type: "openConditionalFormat"});
+      const state = run(select(selection), {type: "closePanel"}, {type: "openConditionalFormat", capture});
       expect(panelOf(state)).toEqual({kind: "conditionalFormat", targetId: undefined});
       expect(panelOf(surfaceReducer(state, {type: "closePanel", kind: "conditionalFormat"}))).toEqual(expected);
-      expect(panelOf(surfaceReducer(state, {type: "toggleConditionalFormat"}))).toEqual(expected);
+      expect(panelOf(surfaceReducer(state, {type: "toggleConditionalFormat", capture}))).toEqual(expected);
     }
   });
 
   it("closes the rail when no object is selected, even if an object panel was open before", () => {
-    const state = run(select({chartId: "chart-1"}), {type: "openConditionalFormat"}, select({}));
+    const state = run(select({chartId: "chart-1"}), {type: "openConditionalFormat", capture}, select({}));
     expect(panelOf(state)).toEqual({kind: "conditionalFormat", targetId: undefined});
     expect(surfaceReducer(state, {type: "closePanel"}).panel).toBeUndefined();
   });
 
   it("toggles conditional formatting open", () => {
-    expect(panelOf(run({type: "toggleConditionalFormat"}))).toEqual({kind: "conditionalFormat", targetId: undefined});
+    expect(panelOf(run({type: "toggleConditionalFormat", capture}))).toEqual({kind: "conditionalFormat", targetId: undefined});
   });
 });
 
@@ -122,8 +124,8 @@ describe("panel collapse", () => {
     expect(surfaceReducer(collapsed, select({pivotId: "pivot-1"})).panel).toEqual({kind: "pivotTable", targetId: "pivot-1", collapsed: false});
     // Re-selecting the same chart after deselecting it keeps the rail collapsed.
     expect(surfaceReducer(surfaceReducer(collapsed, select({})), select({chartId: "chart-1"})).panel?.collapsed).toBe(true);
-    const cf = run({type: "openConditionalFormat"}, {type: "setPanelCollapsed", collapsed: true});
-    expect(surfaceReducer(cf, {type: "openConditionalFormat"}).panel).toEqual({kind: "conditionalFormat", collapsed: true});
+    const cf = run({type: "openConditionalFormat", capture}, {type: "setPanelCollapsed", collapsed: true});
+    expect(surfaceReducer(cf, {type: "openConditionalFormat", capture}).panel).toEqual({kind: "conditionalFormat", collapsed: true, capture});
   });
 
   it("ignores a collapse change with no panel", () => {
@@ -299,7 +301,7 @@ describe("finder, full-screen view and close top", () => {
   });
 
   it("applies the selection switch when close top closes conditional formatting", () => {
-    expect(panelOf(run(select({pivotId: "pivot-1"}), {type: "openConditionalFormat"}, {type: "closeTop"}))).toEqual({kind: "pivotTable", targetId: "pivot-1"});
+    expect(panelOf(run(select({pivotId: "pivot-1"}), {type: "openConditionalFormat", capture}, {type: "closeTop"}))).toEqual({kind: "pivotTable", targetId: "pivot-1"});
   });
 });
 
@@ -363,7 +365,7 @@ describe("dirty panel", () => {
   });
 
   it("applies conditional formatting's close to the selection panel only once clean", () => {
-    const held = run(select({pivotId: "pivot-1"}), {type: "openConditionalFormat"}, dirty("conditionalFormat"), {type: "closeTop"});
+    const held = run(select({pivotId: "pivot-1"}), {type: "openConditionalFormat", capture}, dirty("conditionalFormat"), {type: "closeTop"});
     expect(held.panel).toMatchObject({kind: "conditionalFormat", pendingExit: {next: {kind: "pivotTable", targetId: "pivot-1"}}});
     expect(panelOf(surfaceReducer(held, clean("conditionalFormat")))).toEqual({kind: "pivotTable", targetId: "pivot-1"});
   });
@@ -382,5 +384,29 @@ describe("dirty panel", () => {
     const held = run(select({chartId: "chart-1"}), dirty("chart", "chart-1"), {type: "setPanelCollapsed", collapsed: true}, select({chartId: "chart-2"}));
     expect(held.panel).toMatchObject({kind: "chart", targetId: "chart-1", collapsed: true, dirty: true});
     expect(surfaceReducer(held, {type: "reset"}).panel).toBeUndefined();
+  });
+});
+
+describe("conditional formatting capture", () => {
+  const other = {sheetId: "sheet-3", selection: {activeCell: {row: 4, col: 2}, ranges: [{start: {row: 4, col: 2}, end: {row: 4, col: 2}}]}};
+  it("opens with the capture from the opening command, from either opener", () => {
+    expect(run({type: "openConditionalFormat", capture}).panel?.capture).toEqual(capture);
+    expect(run({type: "toggleConditionalFormat", capture}).panel?.capture).toEqual(capture);
+  });
+
+  it("keeps the open panel and its capture when it is opened again with another capture", () => {
+    const open = run({type: "openConditionalFormat", capture});
+    expect(surfaceReducer(open, {type: "openConditionalFormat", capture: other})).toBe(open);
+    expect(surfaceReducer(open, {type: "toggleConditionalFormat", capture: other}).panel).toBeUndefined();
+  });
+
+  // Open CF on Sheet1 behind a dirty data validation draft, switch to Sheet3, then save or revert the draft (both report
+  // the panel clean): CF opens on Sheet1, the capture its command took.
+  it("opens behind a dirty draft with the capture from when its command ran", () => {
+    const held = run({type: "openDataValidation", targetId: "selection-1"}, {type: "setPanelDirty", kind: "dataValidation", targetId: "selection-1", dirty: true},
+      {type: "openConditionalFormat", capture});
+    expect([held.panel?.kind, held.panel?.pendingExit?.next]).toEqual(["dataValidation", {kind: "conditionalFormat", capture}]);
+    const clean = surfaceReducer(held, {type: "setPanelDirty", kind: "dataValidation", targetId: "selection-1", dirty: false});
+    expect([clean.panel?.kind, clean.panel?.capture]).toEqual(["conditionalFormat", capture]);
   });
 });

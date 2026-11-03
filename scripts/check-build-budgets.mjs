@@ -125,11 +125,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - before-grid gzip: 830,618 -> 790,328 B (-40,290), lowered;
 // - total raw JS: 3,897,522 -> 3,900,152 B (+2,630; +8,950 over 3,891,202), within the cap.
 // Total JS gzip (1,045,904 B), the largest JS asset and the largest CSS stayed under their ceilings and are unchanged.
+// Owner decision, 2026-11-03: ship the conditional-formatting command-time capture and the lazy-surface loading
+// polish (Cancel, delayed backdrop, full-screen print loading, focus after Retry). Raise the four exceeded ceilings
+// to exactly the measured values (total raw becomes +12,508 over 3,891,202, beyond the earlier +10,000 cap):
+// - largest JS raw: 1,553,729 -> 1,553,893 B (+164);
+// - largest JS gzip: 417,729 -> 417,773 B (+44);
+// - total raw JS: 3,900,152 -> 3,903,710 B (+3,558);
+// - before-grid gzip: 790,328 -> 791,190 B (+862; still -55,196 below 846,386).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_553_729,
-  largestJavaScriptGzipBytes: 417_729,
-  totalJavaScriptBytes: 3_900_152,
-  beforeGridUsableJavaScriptGzipBytes: 790_328,
+  largestJavaScriptBytes: 1_553_893,
+  largestJavaScriptGzipBytes: 417_773,
+  totalJavaScriptBytes: 3_903_710,
+  beforeGridUsableJavaScriptGzipBytes: 791_190,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 60_083,
 });

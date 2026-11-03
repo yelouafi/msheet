@@ -1,22 +1,26 @@
 import {useFocusedExternalModel} from "./use-focused-external-model";
 import {useEffect, useRef, useState} from "react";
-import {createWorkbookConditionalFormatEditor, type WorkbookSession} from "./spreadsheet-ui-session";
+import {createWorkbookConditionalFormatEditor, type WorkbookConditionalFormatCapture, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "./display-language";
 import {ConditionalFormatPanelContent, type ConditionalFormatPanelContentProps} from "./ConditionalFormatPanelContent";
 
-export function WorkbookConditionalFormatPanel({session, displayLanguage, onClose, onTargetLost = onClose, onCollapse = onClose, onError}: {
+export function WorkbookConditionalFormatPanel({session, capture, displayLanguage, onClose, onTargetLost = onClose, onCollapse = onClose, onError}: {
   session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onClose: () => void;
+  /** The worksheet and selection when the opening command ran; read once, when the panel's editor is created. */
+  capture?: WorkbookConditionalFormatCapture;
   /** The panel's worksheet is gone (deleted, hidden, or removed by undo). Defaults to `onClose`. */
   onTargetLost?: () => void;
   onCollapse?: () => void; onError: (error: unknown) => void;
 }) {
   const [editor, setEditor] = useState<ReturnType<typeof createWorkbookConditionalFormatEditor>>();
   const [pending, setPending] = useState(false), [error, setError] = useState<string>();
-  const busy = useRef(false), active = useRef(true), lifetime = useRef(0), lost = useRef(onTargetLost);
+  const busy = useRef(false), active = useRef(true), lifetime = useRef(0), lost = useRef(onTargetLost), captured = useRef(capture);
   lost.current = onTargetLost;
+  captured.current = capture;
   useEffect(() => {
     active.current = true; lifetime.current++; busy.current = false; setPending(false); setError(undefined);
-    const next = createWorkbookConditionalFormatEditor(session); setEditor(next);
+    // One editor per mount: reopening an open panel (a new capture) keeps the editor and its drafts.
+    const next = createWorkbookConditionalFormatEditor(session, captured.current); setEditor(next);
     return () => {active.current = false; lifetime.current++; next.dispose();};
   }, [session]);
   const model = useFocusedExternalModel(session.subscribe, () => editor?.readPanel() ?? null);

@@ -155,7 +155,7 @@ export {executeWorkbookFindCommand} from "@msheet/session/runtime";
 
 export {executeWorkbookGoToCommand, getWorkbookGoToReadModel} from "@msheet/session/runtime";
 
-export {createWorkbookConditionalFormatEditor} from "@msheet/session/runtime";
+export {captureWorkbookConditionalFormatTarget, createWorkbookConditionalFormatEditor, type WorkbookConditionalFormatCapture} from "@msheet/session/runtime";
 
 export {createWorkbookDataValidationEditor, getWorkbookDataValidationReadModel, type WorkbookDataValidationDialogReadModel} from "@msheet/session/runtime";
 export type {WorkbookValidationFeedbackReadModel} from "@msheet/session/runtime";

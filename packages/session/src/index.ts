@@ -324,7 +324,7 @@ export {getWorkbookConditionalFormatReadModel, getWorkbookConditionalFormatFormu
 
 export {getWorkbookReferenceHighlightsReadModel, type WorkbookConditionalFormatReference} from "./workbook-reference-highlights";
 
-export {createWorkbookConditionalFormatEditor} from "./workbook-conditional-format-editor";
+export {captureWorkbookConditionalFormatTarget, createWorkbookConditionalFormatEditor, type WorkbookConditionalFormatCapture} from "./workbook-conditional-format-editor";
 export {getWorkbookDataValidationReadModel, createWorkbookDataValidationCommand} from "./workbook-data-validation";
 export {createWorkbookDataValidationDraftCommand, parseWorkbookDataValidationOperand, type WorkbookDataValidationDraft} from "./workbook-data-validation-draft";
 export {createWorkbookDataValidationEditor, type WorkbookDataValidationDialogReadModel} from "./workbook-data-validation-editor";

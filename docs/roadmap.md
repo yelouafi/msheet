@@ -210,7 +210,10 @@ Follow-ups:
   validation source, missing rule, or an empty dropdown); cause unknown;
 - flaky: workbook-runtime timeouts at 5 s under heavy load (spill-cycle-order,
   table-resize-sequences, whole-column-references, the legacy-parity files,
-  cell-shift-projection); they pass alone.
+  cell-shift-projection); they pass alone;
+- flaky: app WorkbookPivotTablePanel.dom "moves area items by keyboard through
+  their options menu, within and between areas" lands focus on the wrong
+  button under load; it passes alone.
 
 Separate features, not part of this cleanup: double-click drill-down on pivot
 values (T3: creates a sheet), data validation "apply to all cells with the same
