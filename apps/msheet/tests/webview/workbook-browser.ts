@@ -1,5 +1,5 @@
 import {readActiveLibraryBytes} from "./workbook-library-storage";
-import {runMenuCommand} from "./workbook-test-controls";
+import {runMenuCommand, waitForSurface} from "./workbook-test-controls";
 import {expect} from "bun:test";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
@@ -27,7 +27,7 @@ export async function openWorkbookBrowser(view: Bun.WebView, origin: string) {
   const settings = async (values: Record<string, string>) => {
     if (await view.evaluate(`document.querySelector('[data-testid="workbook-formatting-toolbar"]').dataset.layoutMode !== 'full' && document.querySelector('[data-testid="workbook-command-toolbar-more"]').getAttribute('aria-expanded') !== 'true'`)) await view.click('[data-testid="workbook-command-toolbar-more"]');
     await runMenuCommand(view, "settings");
-    await wait(`!!document.querySelector('[role="dialog"][aria-label="Global settings"]')`);
+    await waitForSurface(view, '[role="dialog"][aria-label="Global settings"]');
     for (const [label, value] of Object.entries(values)) {
       await view.evaluate(`(() => {const dialog = document.querySelector('[role="dialog"]');
         const label = Array.from(dialog.querySelectorAll('label')).find(label => label.textContent.includes(${JSON.stringify(label)}));

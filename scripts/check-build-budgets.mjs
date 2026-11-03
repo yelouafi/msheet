@@ -113,11 +113,17 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - largest JS gzip: 415,831 -> 417,729 B (+1,898);
 // - total raw JS: 3,883,015 -> 3,891,202 B (+8,187);
 // - before-grid gzip: 844,420 -> 846,386 B (+1,966).
+// Owner decision, 2026-11-02: load rarely used dialogs and print preview lazily (kit lazy surfaces, one chunk after
+// the grid is usable) and keep the eager app UI in one `workspace-ui` chunk. Total raw JS is capped at +8,000 B; set
+// both changed ceilings to exactly the measured values:
+// - before-grid gzip: 846,386 -> 830,618 B (-15,768), lowered;
+// - total raw JS: 3,891,202 -> 3,897,522 B (+6,320), raised within the cap.
+// Total JS gzip (1,045,338 B), the largest JS asset and the largest CSS stayed under their ceilings and are unchanged.
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_553_729,
   largestJavaScriptGzipBytes: 417_729,
-  totalJavaScriptBytes: 3_891_202,
-  beforeGridUsableJavaScriptGzipBytes: 846_386,
+  totalJavaScriptBytes: 3_897_522,
+  beforeGridUsableJavaScriptGzipBytes: 830_618,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 60_083,
 });
@@ -185,6 +191,63 @@ export function beforeGridUsableFiles(manifest) {
   return [...files].sort();
 }
 
+const LAZY_SURFACE_BARREL = "apps/msheet/src/ui/workspace-lazy-surfaces.ts";
+// Lazily loaded chunks the app imports again under a new URL after a failed load (src/ui/lazy-chunk.ts).
+const RETRIED_LAZY_CHUNKS = [LAZY_SURFACE_BARREL, "apps/msheet/src/ui/WorkbookDataValidationPanel.tsx", "apps/msheet/src/ui/WorkbookNamedRangePanel.tsx"];
+const EAGER_ROOTS = ["apps/msheet/src/main.tsx", "apps/msheet/src/mount-workbook-workspace.tsx"];
+
+// The lazy workspace surfaces must stay out of the before-grid set. A module the surface barrel reaches through static
+// imports, and that no eager module reaches, must not sit in a before-grid chunk; every module the barrel re-exports
+// from must be one of them (an eager import of a surface would pull it back). Uses the inventory's full module graph.
+export function lazySurfaceLeaks(manifest, inventory) {
+  const imports = new Map(inventory.modules.map(module => [module.id, module.imports]));
+  const find = suffix => {
+    const ids = [...imports.keys()].filter(id => id.endsWith(`/${suffix}`));
+    if (ids.length !== 1) throw new Error(`Expected one ${suffix} module in the inventory, found ${ids.length}.`);
+    return ids[0];
+  };
+  const reach = starts => {
+    const seen = new Set(), pending = [...starts];
+    while (pending.length) {
+      const id = pending.pop();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      for (const dependency of imports.get(id) ?? []) pending.push(dependency);
+    }
+    return seen;
+  };
+  const eager = reach(EAGER_ROOTS.map(find)), barrel = find(LAZY_SURFACE_BARREL);
+  const exclusive = [...reach([barrel])].filter(id => !eager.has(id));
+  const eagerSurfaces = (imports.get(barrel) ?? []).filter(id => eager.has(id));
+  const chunkOf = new Map(inventory.chunks.flatMap(chunk => chunk.modules.map(module => [module.id, chunk.fileName])));
+  const beforeGrid = new Set(beforeGridUsableFiles(manifest));
+  // A retry imports a lazy chunk under a new URL; its static dependencies keep theirs, so each must be a chunk the
+  // workspace already loaded (a failed lazy-only dependency would stay failed in WebKit).
+  const retried = RETRIED_LAZY_CHUNKS.filter(source => source === LAZY_SURFACE_BARREL || manifest[source.replace(/^apps\/msheet\//, "")])
+    .map(source => {
+      const chunk = manifest[source.replace(/^apps\/msheet\//, "")];
+      if (!chunk) throw new Error(`Missing manifest chunk: ${source}`);
+      return chunk;
+    });
+  return {
+    // The barrel itself renders no code: count the modules behind it.
+    exclusiveModules: exclusive.filter(id => id !== barrel).length,
+    eagerSurfaces,
+    leaks: exclusive.filter(id => beforeGrid.has(chunkOf.get(id))).map(id => `${id} (${chunkOf.get(id)})`),
+    lazyDependencies: [...new Set(retried.flatMap(chunk => (chunk.imports ?? []).map(key => manifest[key]?.file ?? key)))].filter(file => !beforeGrid.has(file)),
+  };
+}
+
+/** The budget failures for a {@link lazySurfaceLeaks} result: none when the lazy surfaces stay out of the before-grid set. */
+export function lazySurfaceFailures({exclusiveModules, eagerSurfaces, leaks, lazyDependencies}) {
+  return [
+    ...lazyDependencies.map(file => `A retried lazy chunk depends on a chunk that is not loaded before the grid (a retry cannot refetch it): ${file}`),
+    ...exclusiveModules === 0 ? ["Lazy workspace surfaces: the barrel reaches no lazy-only module."] : [],
+    ...eagerSurfaces.map(id => `Lazy workspace surface imported eagerly: ${id}`),
+    ...leaks.map(leak => `Lazy workspace surface module ships before the grid is usable: ${leak}`),
+  ];
+}
+
 export function measureJavaScript(manifest, javascript) {
   const assets = new Map(javascript.map(asset => [`assets/${asset.name}`, asset]));
   const beforeGrid = beforeGridUsableFiles(manifest).map(file => {
@@ -200,10 +263,11 @@ export function measureJavaScript(manifest, javascript) {
 }
 
 async function main() {
-  const [javascript, css, manifest] = await Promise.all([
+  const [javascript, css, manifest, inventory] = await Promise.all([
     collectAssets(".js"),
     collectAssets(".css"),
     readFile(path.resolve("apps/msheet/dist/.vite/manifest.json"), "utf8").then(JSON.parse),
+    readFile(path.resolve("apps/msheet/dist/runtime-module-inventory.json"), "utf8").then(JSON.parse),
   ]);
 
   if (javascript.length === 0) {
@@ -254,6 +318,8 @@ async function main() {
       BUDGETS.largestCssBytes,
     );
   }
+  const lazySurfaces = lazySurfaceLeaks(manifest, inventory);
+  failures.push(...lazySurfaceFailures(lazySurfaces));
 
   console.log(JSON.stringify({
     budgets: BUDGETS,
@@ -272,6 +338,7 @@ async function main() {
       totalJavaScriptBytes: totals.javascriptBytes,
       totalJavaScriptGzipBytes: totals.javascriptGzipBytes,
       beforeGridUsableJavaScriptGzipBytes: totals.beforeGridUsableGzipBytes,
+      lazyWorkspaceSurfaceModules: lazySurfaces.exclusiveModules,
     },
   }, null, 2));
 

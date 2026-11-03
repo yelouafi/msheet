@@ -249,6 +249,15 @@ describe("KitGallery", () => {
     expect(document.activeElement).toBe(view.getByTestId("kit-gallery-focus").querySelector("input[type=text]"));
   });
 
+  it("shows a lazy panel slot loading and after a failed load", async () => {
+    const view = render(<KitGallery />);
+    const demos = within(view.getByTestId("kit-lazy-surface-demos"));
+    const error = await demos.findByTestId("lazy-surface-error");
+    expect(demos.getAllByRole("status").map(status => status.textContent)).toEqual(["Loading Chart…"]);
+    expect(within(error).getAllByRole("button").map(button => button.textContent)).toEqual(["Retry", "Close"]);
+    expect(demos.getAllByTestId("lazy-surface-frame")).toHaveLength(2);
+  });
+
   it("opens ModalDialog as a form, a confirmation and a picking dialog", () => {
     const view = render(<KitGallery />);
     const dialogs = within(view.getByTestId("kit-dialog-demos"));

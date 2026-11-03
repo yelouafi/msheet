@@ -1,7 +1,4 @@
-import {WorkbookColorThemeDialog} from "./WorkbookColorThemeDialog";
-import {WorkbookProtectionDialog} from "./WorkbookProtectionDialog";
 import {getWorkbookProtectionReadModel} from "./spreadsheet-ui-session";
-import {WorkbookNoteDialog} from "./WorkbookNoteDialog";
 import {getWorkbookNoteReadModel} from "./spreadsheet-ui-session";
 import {MessageBanner, WorkbookMessageBanner} from "./WorkbookMessageBanner";
 import {WorkbookMessageArea, type MessageAreaItem} from "./WorkbookMessageArea";
@@ -10,7 +7,7 @@ import {getWorkbookSheetFeedbackText} from "./WorkbookSheetFeedback";
 import {Button} from "./kit/Button";
 import {InspectorRailView} from "./InspectorRailView";
 import {WorkbookIdentityHeader} from "./WorkbookIdentityHeader";
-import {WorkbookLibraryDialog, type WorkbookLibraryControls} from "./WorkbookLibraryDialog";
+import type {WorkbookLibraryControls} from "./WorkbookLibraryDialog";
 import {ToolbarAdaptiveGroup} from "./WorkbookToolbar";
 import {ToolButton, Separator} from "./toolbar-primitives";
 import {runWorkbookContextClipboard} from "./workbook-context-clipboard";
@@ -20,34 +17,28 @@ import {getWorkbookFormatPainterReadModel, getWorkbookCellShiftDialogReadModel} 
 import {getWorkbookCommandFinderKeywords, getWorkbookDisabledReasonKey} from "./workbook-command-finder-items";
 import {WorkbookCommandFinder, type WorkbookFinderHostCommand} from "./WorkbookCommandFinder";
 import {WorkbookCreateTableDialog} from "./WorkbookCreateTableControls";
-import {WorkbookPasteSpecialDialog} from "./WorkbookPasteSpecialControls";
 import {getWorkbookCreateTableReadModel, getWorkbookPasteSpecialReadModel, getWorkbookToolbarSheetViewReadModel} from "./spreadsheet-ui-session";
 import {toggleWorkbookSplit} from "./workbook-split-controls";
 import {useWorkbookGridView} from "./use-workbook-grid-view";
-import {WorkbookTextToColumnsDialog} from "./WorkbookTextToColumnsDialog";
 import {useWorkbookDelimitedTextControls, WorkbookDelimitedTextControlsView} from "./WorkbookDelimitedTextControls";
 import {WorkbookBorderStylePopover} from "./WorkbookBorderStyleControls";
 import {WorkbookTextStylePopover} from "./WorkbookFontColorControls";
 import {WorkbookTableDesignPanel} from "./WorkbookTableDesignPanel";
 import {WorkbookOutlinePopover} from "./WorkbookOutlineControls";
 import {useWorkbookOpenFile, useWorkbookSaveCopy} from "./workbook-file-commands";
-import {WorkbookRemoveDuplicatesDialog} from "./WorkbookRemoveDuplicatesDialog";
 import {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsDisabledReason, getWorkbookObjectDuplicationReadModel, getWorkbookObjectDuplicationDisabledReason} from "./spreadsheet-ui-session";
-import {WorkbookPrintPreview} from "./WorkbookPrintPreview";
 import {WorkbookHyperlinkDialog} from "./WorkbookHyperlinkDialog";
 import {getWorkbookToolbarFilterReadModel, getWorkbookHyperlinkReadModel, getWorkbookToolbarBordersReadModel, getWorkbookToolbarFormattingReadModel, getWorkbookToolbarTableReadModel, getWorkbookOutlineReadModel} from "./spreadsheet-ui-session";
 import {WorkbookSlicerEditorPanel} from "./WorkbookSlicerEditorPanel";
 import {getWorkbookSelectedSlicerId} from "./spreadsheet-ui-session";
-import {WorkbookCreatePivotDialog} from "./WorkbookCreatePivotDialog";
 import {WorkbookPivotTablePanel} from "./WorkbookPivotTablePanel";
 import {useWorkbookChartInsertion} from "./WorkbookInsertChartButton";
 import {WorkbookChartEditorPanel} from "./WorkbookChartEditorPanel";
 import {WorkbookValidationFeedback} from "./WorkbookValidationFeedback";
 import {WorkbookConditionalFormatPanel} from "./WorkbookConditionalFormatPanel";
-import {WorkbookSettingsDialog} from "./WorkbookSettingsDialog";
 import {WorkbookGoToDialog} from "./WorkbookGoToDialog";
 import {WorkbookFileWarnings, hasWorkbookFileWarnings, type WorkbookFileNotice} from "./WorkbookFileWarnings";
-import {lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from "react";
+import {useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from "react";
 import {blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type SurfaceModal, type SurfacePanelKind} from "./surface-state";
 import {findShortcut, type KeyInput, type WorkbookInteractionController, type WorkbookInteractionResult} from "@msheet/interaction";
 import {WORKSPACE_SHORTCUTS, getWorkbookShortcutLabel} from "./workbook-shortcuts";
@@ -58,12 +49,14 @@ import {WorkbookSheetTabs} from "./WorkbookSheetTabs";
 import {WorkbookFormulaBar} from "./WorkbookFormulaBar";
 import {WorkbookGrid} from "./WorkbookGrid";
 import {WorkbookFindDialog} from "./WorkbookFindDialog";
-import {WorkbookFillSeriesDialog} from "./WorkbookFillSeriesDialog";
 import {UiLanguageProvider} from "./kit/ui-language";
 import {CommitFieldScopeProvider} from "./kit/use-commit-field";
 import {useInspectorPanelScope} from "./inspector-panel-scope";
 import {getPanelHistoryCommand} from "./panel-history-shortcuts";
 import {BLOCKING_DIALOG_SELECTOR, DIALOG_SURFACE_SELECTOR, ModalPickSurface} from "./kit/ModalDialog";
+import {createLazySurface, LazySurfaceBoundary} from "./kit/lazy-surface";
+import {retryChunkUrl} from "./lazy-chunk";
+import {preloadWorkspaceSurfaces, scheduleWorkspaceSurfacePreload, workspaceSurfaces} from "./workspace-surfaces";
 import {SurfaceModalHostProvider, type SurfaceModalHost} from "./surface-modal-host";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -73,8 +66,16 @@ import type {WorkbookPersistenceState} from "../browser-persistence/workbook-ses
 import type {WorkbookPositionBinding} from "../browser-persistence/workbook-position";
 
 // Loaded on first use: the data validation and named-range panels are not needed before the grid is usable.
-const WorkbookDataValidationPanel = lazy(() => import("./WorkbookDataValidationPanel").then(module => ({default: module.WorkbookDataValidationPanel})));
-const WorkbookNamedRangePanel = lazy(() => import("./WorkbookNamedRangePanel").then(module => ({default: module.WorkbookNamedRangePanel})));
+// After a failed load the production build imports a panel's chunk under a new URL (lazy-chunk.ts).
+const dataValidationPanel = createLazySurface(failures => (failures === 0 || import.meta.env.DEV ? import("./WorkbookDataValidationPanel")
+  : import(/* @vite-ignore */ retryChunkUrl("__msheet_lazy_chunk__src/ui/WorkbookDataValidationPanel.tsx__", import.meta.url)) as Promise<typeof import("./WorkbookDataValidationPanel")>)
+  .then(module => module.WorkbookDataValidationPanel));
+const namedRangePanel = createLazySurface(failures => (failures === 0 || import.meta.env.DEV ? import("./WorkbookNamedRangePanel")
+  : import(/* @vite-ignore */ retryChunkUrl("__msheet_lazy_chunk__src/ui/WorkbookNamedRangePanel.tsx__", import.meta.url)) as Promise<typeof import("./WorkbookNamedRangePanel")>)
+  .then(module => module.WorkbookNamedRangePanel));
+const preloadLazySurfaces = () => Promise.all([preloadWorkspaceSurfaces(), dataValidationPanel.preload(), namedRangePanel.preload()]);
+const {WorkbookColorThemeDialog, WorkbookCreatePivotDialog, WorkbookFillSeriesDialog, WorkbookLibraryDialog, WorkbookNoteDialog, WorkbookPasteSpecialDialog,
+  WorkbookPrintPreview, WorkbookProtectionDialog, WorkbookRemoveDuplicatesDialog, WorkbookSettingsDialog, WorkbookTextToColumnsDialog} = workspaceSurfaces;
 /** A popover opened by a menu command, anchored below the toolbar (it has no toolbar trigger). */
 type CommandPopover = {kind: "borderStyle"} | {kind: "textStyle"} | {kind: "outline"; axis: "row" | "column"};
 const noFileOperation = async () => {};
@@ -226,6 +227,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   }, [viewport !== undefined]);
   const gridViewport = viewport ?? {...size, scrollLeft: 0, scrollTop: 0};
   const focusGrid = useCallback(() => root.current?.querySelector<HTMLElement>('[data-testid="workbook-grid"]')?.focus(), []);
+  // Rarely used surfaces load once the browser is idle after the grid is usable (workspace-surfaces.ts).
+  useEffect(() => scheduleWorkspaceSurfacePreload(preloadLazySurfaces), []);
   const collapseInspector = () => {dispatchSurface({type: "setPanelCollapsed", collapsed: true}); focusGrid();};
   /** The panel's object is gone (deleted, or removed by undo): close at once, dropping any draft with a notice. */
   const panelTargetLost = (kind: SurfacePanelKind) => {
@@ -508,17 +511,21 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       {panel.kind === "conditionalFormat" ? <WorkbookConditionalFormatPanel session={session} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "conditionalFormat"}); focusGrid();}} onTargetLost={() => panelTargetLost("conditionalFormat")}
         onCollapse={collapseInspector} onError={onError} />
-      : panel.kind === "dataValidation" ? <Suspense fallback={null}><WorkbookDataValidationPanel key={panel.targetId} session={session}
+      : panel.kind === "dataValidation" ? <LazySurfaceBoundary key={panel.targetId} kind="panel" title={t("dataValidation.title")} onCollapse={collapseInspector}
+        onClose={() => {dispatchSurface({type: "closePanel", kind: "dataValidation", discard: true}); focusGrid();}}>
+        <dataValidationPanel.Component session={session}
         capture={panel.targetId ? dataValidationCaptures.current.get(panel.targetId)?.tracker : undefined} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "dataValidation"}); focusGrid();}}
         onCancel={() => {dispatchSurface({type: "closePanel", kind: "dataValidation", discard: true}); focusGrid();}}
         onCollapse={collapseInspector} returnFocusToGrid={focusGrid}
-        onNotice={text => setPanelNotice({text, id: ++noticeIds.current})} /></Suspense>
-      : panel.kind === "namedRanges" ? <Suspense fallback={null}><WorkbookNamedRangePanel session={session} capture={namedRangeCapture}
+        onNotice={text => setPanelNotice({text, id: ++noticeIds.current})} /></LazySurfaceBoundary>
+      : panel.kind === "namedRanges" ? <LazySurfaceBoundary kind="panel" title={t("namedRanges.title")} onCollapse={collapseInspector}
+        onClose={() => {dispatchSurface({type: "closePanel", kind: "namedRanges", discard: true}); focusGrid();}}>
+        <namedRangePanel.Component session={session} capture={namedRangeCapture}
         displayLanguage={displayLanguage} onClose={() => {dispatchSurface({type: "closePanel", kind: "namedRanges"}); focusGrid();}}
         onCancel={() => {dispatchSurface({type: "closePanel", kind: "namedRanges", discard: true}); focusGrid();}}
         onCollapse={collapseInspector} returnFocusToGrid={focusGrid}
-        onNotice={text => setPanelNotice({text, id: ++noticeIds.current})} /></Suspense>
+        onNotice={text => setPanelNotice({text, id: ++noticeIds.current})} /></LazySurfaceBoundary>
       : panel.kind === "slicer" && panel.targetId ? <WorkbookSlicerEditorPanel session={session} objectId={panel.targetId} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "slicer"}); focusGrid();}} onTargetLost={() => panelTargetLost("slicer")}
         onCollapse={collapseInspector} />
@@ -541,19 +548,30 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {modal?.id === "cellShift" ? <WorkbookCellShiftDialog key={modal.args.mode} session={session} mode={modal.args.mode} displayLanguage={displayLanguage}
       onClose={() => closeModal("cellShift")} returnFocusToGrid={focusGrid} onOutcome={outcome} onError={onError} /> : null}
     {modal?.id === "createTable" ? <WorkbookCreateTableDialog session={session} displayLanguage={displayLanguage} onError={onError} returnFocusToGrid={focusGrid} onClose={() => closeModal("createTable")} /> : null}
-    {modal?.id === "pasteSpecial" ? <WorkbookPasteSpecialDialog session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid} onClose={() => closeModal("pasteSpecial")} /> : null}
-    {modal?.id === "pivotCreation" ? <WorkbookCreatePivotDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("pivotCreation")} returnFocusToGrid={focusGrid} /> : null}
-    {modal?.id === "library" && library && onNewWorkbook ? <WorkbookLibraryDialog library={library} displayLanguage={displayLanguage} onClose={() => closeModal("library")} onNewWorkbook={onNewWorkbook} onImport={openFile.run} onRetrySave={onRetrySave} /> : null}
-    {modal?.id === "colorTheme" ? <WorkbookColorThemeDialog session={session} onClose={() => closeModal("colorTheme")} returnFocusToGrid={focusSheet} displayLanguage={displayLanguage} /> : null}
-    {modal?.id === "settings" && onDisplayLanguageChange ? <WorkbookSettingsDialog session={session} displayLanguage={displayLanguage} onDisplayLanguageChange={onDisplayLanguageChange} onClose={() => closeModal("settings")} returnFocusToGrid={focusSheet} onError={onError} /> : null}
-    {surface.fullscreen?.kind === "print" ? <WorkbookPrintPreview returnFocusToGrid={focusGrid} workbookName={snapshot.workbook.settings.workbookName ?? workbookName} session={session} displayLanguage={displayLanguage} onClose={() => dispatchSurface({type: "closeFullscreen"})} /> : null}
-    {modal?.id === "protection" ? <WorkbookProtectionDialog session={session} mode={modal.args.mode} displayLanguage={displayLanguage} onClose={()=>closeModal("protection")} returnFocusToGrid={focusGrid} /> : null}
-    {modal?.id === "note" ? <WorkbookNoteDialog session={session} mode={modal.args.mode} displayLanguage={displayLanguage} onClose={()=>closeModal("note")} returnFocusToGrid={focusGrid} /> : null}
+    {modal?.id === "pasteSpecial" ? <LazySurfaceBoundary kind="modal" title={t("pasteSpecial.title")} onClose={() => closeModal("pasteSpecial")} onReturnFocus={focusGrid}>
+      <WorkbookPasteSpecialDialog.Component session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid} onClose={() => closeModal("pasteSpecial")} /></LazySurfaceBoundary> : null}
+    {modal?.id === "pivotCreation" ? <LazySurfaceBoundary kind="modal" title={t("pivotTable.title")} onClose={() => closeModal("pivotCreation")} onReturnFocus={focusGrid}>
+      <WorkbookCreatePivotDialog.Component session={session} displayLanguage={displayLanguage} onClose={() => closeModal("pivotCreation")} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}
+    {modal?.id === "library" && library && onNewWorkbook ? <LazySurfaceBoundary kind="modal" title={t("library.title")} onClose={() => closeModal("library")} onReturnFocus={focusGrid}>
+      <WorkbookLibraryDialog.Component library={library} displayLanguage={displayLanguage} onClose={() => closeModal("library")} onNewWorkbook={onNewWorkbook} onImport={openFile.run} onRetrySave={onRetrySave} /></LazySurfaceBoundary> : null}
+    {modal?.id === "colorTheme" ? <LazySurfaceBoundary kind="modal" title={t("colorThemes.title")} onClose={() => closeModal("colorTheme")} onReturnFocus={focusSheet}>
+      <WorkbookColorThemeDialog.Component session={session} onClose={() => closeModal("colorTheme")} returnFocusToGrid={focusSheet} displayLanguage={displayLanguage} /></LazySurfaceBoundary> : null}
+    {modal?.id === "settings" && onDisplayLanguageChange ? <LazySurfaceBoundary kind="modal" title={t("settings.title")} onClose={() => closeModal("settings")} onReturnFocus={focusSheet}>
+      <WorkbookSettingsDialog.Component session={session} displayLanguage={displayLanguage} onDisplayLanguageChange={onDisplayLanguageChange} onClose={() => closeModal("settings")} returnFocusToGrid={focusSheet} onError={onError} /></LazySurfaceBoundary> : null}
+    {surface.fullscreen?.kind === "print" ? <LazySurfaceBoundary kind="fullscreen" title={t("print.title")} onClose={() => dispatchSurface({type: "closeFullscreen"})} onReturnFocus={focusGrid}>
+      <WorkbookPrintPreview.Component returnFocusToGrid={focusGrid} workbookName={snapshot.workbook.settings.workbookName ?? workbookName} session={session} displayLanguage={displayLanguage} onClose={() => dispatchSurface({type: "closeFullscreen"})} /></LazySurfaceBoundary> : null}
+    {modal?.id === "protection" ? <LazySurfaceBoundary kind="modal" title={t(modal.args.mode === "cells" ? "protection.cells" : "protection.protect")} onClose={() => closeModal("protection")} onReturnFocus={focusGrid}>
+      <WorkbookProtectionDialog.Component session={session} mode={modal.args.mode} displayLanguage={displayLanguage} onClose={()=>closeModal("protection")} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}
+    {modal?.id === "note" ? <LazySurfaceBoundary kind="modal" title={t(modal.args.mode === "view" ? "note.view" : getWorkbookNoteReadModel(snapshot).note ? "note.edit" : "note.add")} onClose={() => closeModal("note")} onReturnFocus={focusGrid}>
+      <WorkbookNoteDialog.Component session={session} mode={modal.args.mode} displayLanguage={displayLanguage} onClose={()=>closeModal("note")} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}
     {modal?.id === "hyperlink" ? <WorkbookHyperlinkDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("hyperlink")} returnFocusToGrid={focusGrid} /> : null}
-    {modal?.id === "removeDuplicates" ? <WorkbookRemoveDuplicatesDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("removeDuplicates")} returnFocusToGrid={focusGrid} /> : null}
-    {modal?.id === "textToColumns" ? <WorkbookTextToColumnsDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("textToColumns")} returnFocusToGrid={focusGrid} /> : null}
+    {modal?.id === "removeDuplicates" ? <LazySurfaceBoundary kind="modal" title={t("toolbar.removeDuplicates.title")} onClose={() => closeModal("removeDuplicates")} onReturnFocus={focusGrid}>
+      <WorkbookRemoveDuplicatesDialog.Component session={session} displayLanguage={displayLanguage} onClose={() => closeModal("removeDuplicates")} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}
+    {modal?.id === "textToColumns" ? <LazySurfaceBoundary kind="modal" title={t("textToColumns.title")} onClose={() => closeModal("textToColumns")} onReturnFocus={focusGrid}>
+      <WorkbookTextToColumnsDialog.Component session={session} displayLanguage={displayLanguage} onClose={() => closeModal("textToColumns")} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}
     {modal?.id === "goTo" ? <WorkbookGoToDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("goTo")} returnFocusToGrid={focusGrid} /> : null}
     {card?.kind === "find" ? <WorkbookFindDialog session={session} initialMode={card.args.mode} displayLanguage={displayLanguage} onClose={() => dispatchSurface({type: "closeCard"})} returnFocusToGrid={focusGrid} /> : null}
-    {modal?.id === "series" ? <WorkbookFillSeriesDialog session={session} displayLanguage={displayLanguage} onClose={() => closeModal("series")} returnFocusToGrid={focusGrid} onOutcome={outcome} onError={onError} /> : null}
+    {modal?.id === "series" ? <LazySurfaceBoundary kind="modal" title={t("fill.seriesDialogLabel")} onClose={() => closeModal("series")} onReturnFocus={focusGrid}>
+      <WorkbookFillSeriesDialog.Component session={session} displayLanguage={displayLanguage} onClose={() => closeModal("series")} returnFocusToGrid={focusGrid} onOutcome={outcome} onError={onError} /></LazySurfaceBoundary> : null}
   </div></ModalPickSurface.Provider></SurfaceModalHostProvider></UiLanguageProvider>;
 }

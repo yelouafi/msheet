@@ -228,6 +228,26 @@ only with tokens.
   Section header.
 - Spinner (indeterminate activity, still under reduced motion) and Scrim (the
   dimming layer over a locked workspace, e.g. while a file opens).
+- Lazy surfaces (`kit/lazy-surface.tsx`): `createLazySurface(load)` wraps a
+  rarely used surface's dynamic import; once loaded it renders synchronously,
+  like an eager import, so focus and opener capture do not change.
+  `LazySurfaceBoundary` is its slot: while the module loads, a panel shows its
+  frame (header with Collapse and Close) with a Spinner and a status line, and a
+  modal or full-screen view shows a dimming layer with the status line. That
+  layer takes no focus (the surface still finds its opener when it mounts) and
+  swallows keys, paste, cut and drops in the window's capture phase, so nothing
+  reaches the grid or a workspace shortcut; Escape runs the surface's own close
+  action. After a failed load it shows the error with Retry and Close (inline
+  in a panel, a small dialog otherwise; Close returns focus like the surface
+  would). Retry, like the next open, loads again; the loader is told how many
+  loads failed, because WebKit never fetches a module URL whose load failed
+  again, even after a reload. Give each surface its own boundary inside its
+  rail or modal slot, keyed by its target. The workspace registers its rarely
+  used surfaces in `workspace-surfaces.ts` (one shared chunk, preloaded when the
+  browser is idle after the grid is usable; after a failure the production
+  build imports the chunk under a new query string). `npm run
+  check:bundle-size` fails if their modules ship before the grid is usable or
+  the chunk depends on a chunk that does not.
 - ModalDialog (backdrop, focus scope, Escape, footer actions, the backdrop rule
   above), Popover, Menu, PanelShell (header, close, sections, captured-target
   line), SwatchGrid.

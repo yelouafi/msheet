@@ -44,3 +44,102 @@ for (const [width, layout] of [[1920, "full"], [1600, "full"], [1440, "currency"
   await ui.key("Escape");
   await ui.wait(`document.querySelector('[data-testid="workbook-command-toolbar-overflow"]')?.hidden`);
 }, 30_000);
+
+// Rarely used surfaces (src/ui/workspace-surfaces.ts) are not part of the before-grid load: the production build fetches
+// their chunk only after the grid is usable (idle preload) and opens them from it.
+const surfaceChunk = async () => {
+  const manifest: Record<string, {file: string}> = await Bun.file(new URL("../../dist/.vite/manifest.json", import.meta.url)).json();
+  const entry = manifest["src/ui/workspace-lazy-surfaces.ts"];
+  expect(entry?.file).toMatch(/^assets\/workspace-lazy-surfaces-[\w-]+\.js$/);
+  return entry.file.slice("assets/".length);
+};
+const surfaceChunkFetched = (file: string) => `performance.getEntriesByType('resource').some(entry => entry.name.endsWith('/assets/${file}'))`;
+
+test("compiled shell: the lazy surface chunk loads after the grid is usable, and its surfaces open from it", async () => {
+  const file = await surfaceChunk();
+  expect(await Bun.file(new URL("../../dist/index.html", import.meta.url)).text()).not.toContain(file);
+  await using view = new Bun.WebView({width: 1280, height: 800, dataStore: "ephemeral"});
+  const {openWorkbookBrowser} = await import("./workbook-browser");
+  const {runMenuCommand, waitForSurface} = await import("./workbook-test-controls");
+  const ui = await openWorkbookBrowser(view, server.origin);
+  expect(await view.evaluate(surfaceChunkFetched(file))).toBe(false);
+  await ui.wait(surfaceChunkFetched(file), "true", 10_000);
+  await runMenuCommand(view, "settings");
+  await waitForSurface(view, '[role="dialog"][aria-label="Global settings"]');
+  await ui.key("Escape");
+  await ui.wait(`!document.querySelector('[role="dialog"]')`);
+}, 30_000);
+
+// WebKit never fetches a module URL whose load failed again (kit/lazy-surface.tsx): after a failure the surface chunk is
+// imported under a new query string, so Retry recovers once the chunk is reachable.
+test("compiled shell: a surface chunk that fails to load shows Retry and Close, and Retry recovers", async () => {
+  const file = await surfaceChunk(), dist = new URL("../../dist/", import.meta.url);
+  let blocked = true;
+  const requests: string[] = [];
+  const failing = Bun.serve({hostname: "127.0.0.1", port: 0, async fetch(request) {
+    const url = new URL(request.url), path = url.pathname;
+    if (path === "/") return new Response(Bun.file(new URL("index.html", dist)), {headers: {"content-type": "text/html"}});
+    if (!/^\/assets\/[^/]+$/.test(path)) return new Response("Not found", {status: 404});
+    if (path === `/assets/${file}`) requests.push(`${blocked ? "blocked" : "served"}${url.search}`);
+    if (blocked && path === `/assets/${file}`) return new Response("Unavailable", {status: 503});
+    const asset = Bun.file(new URL(path.slice(1), dist));
+    return await asset.exists() ? new Response(asset) : new Response("Not found", {status: 404});
+  }});
+  try {
+    await using view = new Bun.WebView({width: 1280, height: 800, dataStore: "ephemeral"});
+    const {openWorkbookBrowser} = await import("./workbook-browser");
+    const {runMenuCommand, waitForSurface} = await import("./workbook-test-controls");
+    const ui = await openWorkbookBrowser(view, `http://127.0.0.1:${failing.port}`);
+    const error = `document.querySelector('[role="dialog"][data-testid="lazy-surface-error"]')`;
+    const failed = () => ui.wait(`${error}?.querySelector('[role="alert"]')?.textContent`, "Settings could not be loaded. Check your connection and try again.", 10_000);
+    const click = (label: string) => view.evaluate(`Array.from(${error}.querySelectorAll('button')).find(button => button.textContent === ${JSON.stringify(label)}).click()`);
+    await runMenuCommand(view, "settings");
+    await failed();
+    expect(await view.evaluate(`Array.from(${error}.querySelectorAll('button')).map(button => button.textContent).join('|')`)).toBe("Retry|Close");
+    await click("Close");
+    await ui.wait(`!document.querySelector('[role="dialog"]') && document.activeElement === document.querySelector('[data-testid="workbook-grid"]')`);
+    // Still unreachable: the next open fails again, under a new URL.
+    await runMenuCommand(view, "settings");
+    await failed();
+    blocked = false;
+    await click("Retry");
+    await waitForSurface(view, '[role="dialog"][aria-label="Global settings"]');
+    expect(requests.at(-1)).toMatch(/^served\?retry=\d+$/);
+    expect(requests.filter(entry => entry.startsWith("blocked")).length).toBeGreaterThanOrEqual(2);
+    expect(new Set(requests.map(entry => entry.replace(/^\w+/, ""))).size).toBe(requests.length);
+  } finally {failing.stop(true);}
+}, 45_000);
+
+// The lazily loaded inspector panels recover the same way, inline in the rail.
+for (const [command, source, name] of [["data-validation", "src/ui/WorkbookDataValidationPanel.tsx", "Data validation"],
+  ["named-range-manager", "src/ui/WorkbookNamedRangePanel.tsx", "Named range manager"]] as const) test(`compiled shell: the ${name} panel chunk failing to load recovers on Retry`, async () => {
+  const manifest: Record<string, {file: string}> = await Bun.file(new URL("../../dist/.vite/manifest.json", import.meta.url)).json();
+  const file = manifest[source]!.file.slice("assets/".length), dist = new URL("../../dist/", import.meta.url);
+  let blocked = true;
+  const requests: string[] = [];
+  const failing = Bun.serve({hostname: "127.0.0.1", port: 0, async fetch(request) {
+    const url = new URL(request.url), path = url.pathname;
+    if (path === "/") return new Response(Bun.file(new URL("index.html", dist)), {headers: {"content-type": "text/html"}});
+    if (!/^\/assets\/[^/]+$/.test(path)) return new Response("Not found", {status: 404});
+    if (path === `/assets/${file}`) {
+      requests.push(`${blocked ? "blocked" : "served"}${url.search}`);
+      if (blocked) return new Response("Unavailable", {status: 503});
+    }
+    const asset = Bun.file(new URL(path.slice(1), dist));
+    return await asset.exists() ? new Response(asset) : new Response("Not found", {status: 404});
+  }});
+  try {
+    await using view = new Bun.WebView({width: 1280, height: 800, dataStore: "ephemeral"});
+    const {openWorkbookBrowser} = await import("./workbook-browser");
+    const {runMenuCommand, waitForSurface} = await import("./workbook-test-controls");
+    const ui = await openWorkbookBrowser(view, `http://127.0.0.1:${failing.port}`);
+    await runMenuCommand(view, command);
+    const error = `document.querySelector('[data-testid="inspector-rail"] [data-testid="lazy-surface-error"]')`;
+    await ui.wait(`${error}?.querySelector('[role="alert"]')?.textContent`, `${name} could not be loaded. Check your connection and try again.`, 10_000);
+    expect(await view.evaluate(`Array.from(${error}.querySelectorAll('button')).map(button => button.textContent).join('|')`)).toBe("Retry|Close");
+    blocked = false;
+    await view.evaluate(`Array.from(${error}.querySelectorAll('button')).find(button => button.textContent === 'Retry').click()`);
+    await waitForSurface(view, `[role="complementary"][aria-label="${name}"]`);
+    expect(requests.at(-1)).toMatch(/^served\?retry=\d+$/);
+  } finally {failing.stop(true);}
+}, 45_000);

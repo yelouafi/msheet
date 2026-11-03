@@ -1,4 +1,5 @@
-import {WorkbookNoteDialog} from "./WorkbookNoteDialog";
+import {LazySurfaceBoundary} from "./kit/lazy-surface";
+import {workspaceSurfaces} from "./workspace-surfaces";
 import {announceReferencePickGesture} from "./controls/use-reference-pick-field";
 import {PICK_ONLY_ATTRIBUTE, PICK_TARGET_ATTRIBUTE} from "./kit/ModalDialog";
 const PICK_ONLY_SELECTOR = `[${PICK_ONLY_ATTRIBUTE}]`;
@@ -11,8 +12,6 @@ import {WorkbookPivotMemberOverlay} from "./WorkbookPivotMemberOverlay";
 import {WorkbookPivotFieldOverlay} from "./WorkbookPivotFieldOverlay";
 import {getUiStrings} from "./ui-messages";
 import type {WorkbookGridView} from "./spreadsheet-ui-renderer";
-import {WorkbookPasteSpecialDialog} from "./WorkbookPasteSpecialControls";
-import {WorkbookRemoveDuplicatesDialog} from "./WorkbookRemoveDuplicatesDialog";
 import {WorkbookHyperlinkDialog} from "./WorkbookHyperlinkDialog";
 import {openSafeHyperlinkUrl} from "./hyperlink-browser";
 import {WorkbookContextMenu} from "./WorkbookContextMenu";
@@ -382,14 +381,17 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
         if (event.key === "Escape") {event.preventDefault(); event.stopPropagation(); view.cancelSplitDrag(); focusGrid();}
         if (event.key === "Delete" || event.key === "Backspace") {event.preventDefault(); event.stopPropagation(); view.setSplitRatio(model.sheetId, bar.axis, null); focusGrid();}
       }} />) : null}
-    {standaloneModal?.id === "note" ? <WorkbookNoteDialog session={session} mode={standaloneModal.args.mode} displayLanguage={displayLanguage}
-      onClose={() => modalHost.close("note")} returnFocusToGrid={focusGrid} /> : null}
+    {standaloneModal?.id === "note" ? <LazySurfaceBoundary kind="modal" title={t(standaloneModal.args.mode === "view" ? "note.view" : getWorkbookNoteReadModel(snapshot).note ? "note.edit" : "note.add")}
+      onClose={() => modalHost.close("note")} onReturnFocus={focusGrid}><workspaceSurfaces.WorkbookNoteDialog.Component session={session}
+      mode={standaloneModal.args.mode} displayLanguage={displayLanguage} onClose={() => modalHost.close("note")} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}
     {standaloneModal?.id === "hyperlink" ? <WorkbookHyperlinkDialog session={session} displayLanguage={displayLanguage}
       onClose={() => modalHost.close("hyperlink")} returnFocusToGrid={focusGrid} /> : null}
-    {standaloneModal?.id === "removeDuplicates" ? <WorkbookRemoveDuplicatesDialog session={session} displayLanguage={displayLanguage}
-      onClose={() => modalHost.close("removeDuplicates")} returnFocusToGrid={focusGrid} /> : null}
-    {standaloneModal?.id === "pasteSpecial" ? <WorkbookPasteSpecialDialog session={session} displayLanguage={displayLanguage}
-      onOutcome={onOutcome} onError={onError} onClose={() => modalHost.close("pasteSpecial")} returnFocusToGrid={focusGrid} /> : null}
+    {standaloneModal?.id === "removeDuplicates" ? <LazySurfaceBoundary kind="modal" title={t("toolbar.removeDuplicates.title")}
+      onClose={() => modalHost.close("removeDuplicates")} onReturnFocus={focusGrid}><workspaceSurfaces.WorkbookRemoveDuplicatesDialog.Component session={session}
+      displayLanguage={displayLanguage} onClose={() => modalHost.close("removeDuplicates")} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}
+    {standaloneModal?.id === "pasteSpecial" ? <LazySurfaceBoundary kind="modal" title={t("pasteSpecial.title")}
+      onClose={() => modalHost.close("pasteSpecial")} onReturnFocus={focusGrid}><workspaceSurfaces.WorkbookPasteSpecialDialog.Component session={session}
+      displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} onClose={() => modalHost.close("pasteSpecial")} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}
     {contextMenu && <WorkbookContextMenu key={contextMenu.id} frame={model} model={contextMenu.prepared.readModel} anchor={contextMenu.anchor} displayLanguage={displayLanguage}
       close={closeContextMenu} run={async item => {
         const isCurrent = () => session.snapshot() === contextMenu.prepared.snapshot;

@@ -6,6 +6,7 @@ import {mkdir,readdir,rm} from "node:fs/promises";
 import {resolve} from "node:path";
 import {startCompiledWorkbookServer} from "./compiled-workbook-server";
 import {nativeWorkbookBrowser} from "./native-browser";
+import {waitForLazySurfaces} from "./workbook-test-controls";
 
 test("compiled passwordless template: inputs, enforcement, history, native/XLSX and continued editing",async()=>{
  const output=resolve(import.meta.dir,"../../../../.tmp/protection/browser"),downloads=resolve(output,"downloads");
@@ -36,8 +37,9 @@ test("compiled passwordless template: inputs, enforcement, history, native/XLSX 
    await ui.wait(`document.activeElement?.getAttribute('data-testid')`,"command-finder-input");await view.type(query);
    await ui.wait(`!!document.querySelector('[role="option"][data-command-id="${id}"]:not(:disabled)')`);
    if(keyboard)await view.press("Enter");else{await view.evaluate(`document.querySelector('[role="option"][data-command-id="${id}"]').scrollIntoView({block:'nearest'})`);await view.click(`[role="option"][data-command-id="${id}"]`);}
+   await waitForLazySurfaces(view);
   };
-  const button=async(label:string)=>{const point=await view.evaluate(`(()=>{const e=Array.from(document.querySelectorAll('[role="dialog"] button')).find(e=>e.textContent.trim()===${JSON.stringify(label)});if(!e)throw Error('Missing '+${JSON.stringify(label)});const r=e.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()`)as{x:number;y:number};await view.click(point.x,point.y);};
+  const button=async(label:string)=>{await waitForLazySurfaces(view);const point=await view.evaluate(`(()=>{const e=Array.from(document.querySelectorAll('[role="dialog"] button')).find(e=>e.textContent.trim()===${JSON.stringify(label)});if(!e)throw Error('Missing '+${JSON.stringify(label)});const r=e.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()`)as{x:number;y:number};await view.click(point.x,point.y);};
   const label=async(text:string)=>{const p=await view.evaluate(`(()=>{const e=Array.from(document.querySelectorAll('[data-testid="protection-dialog"] label')).find(e=>e.textContent.trim()===${JSON.stringify(text)});const r=e.getBoundingClientRect();return{x:r.left+8,y:r.top+r.height/2}})()`)as{x:number;y:number};await view.click(p.x,p.y);};
   const closed=async()=>{await ui.wait(`!!document.querySelector('[data-testid="protection-dialog"]')`,false);await ui.wait(`document.activeElement?.getAttribute('data-testid')`,"workbook-grid");await ui.saved();};
   const document=()=>ui.document();

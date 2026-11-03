@@ -3,6 +3,7 @@ import {mkdir,readdir,rm} from "node:fs/promises";
 import {resolve} from "node:path";
 import {startCompiledWorkbookServer} from "./compiled-workbook-server";
 import {nativeWorkbookBrowser} from "./native-browser";
+import {waitForLazySurfaces} from "./workbook-test-controls";
 
 // Imported fixture created by local Excel16.114 on2026-10-20, including a blank-cell note.
 test("compiled notes: imported/plain text, keyboard CRUD/history, narrow layout, native/XLSX reopen",async()=>{
@@ -24,7 +25,7 @@ test("compiled notes: imported/plain text, keyboard CRUD/history, narrow layout,
       await view.cdp("DOM.setFileInputFiles",{nodeId,files:[path]});
       await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId !== ${JSON.stringify(before)}`);await ui.saved();
     };
-    const button=async(text:string)=>{
+    const button=async(text:string)=>{await waitForLazySurfaces(view);
       const point=await view.evaluate(`(()=>{const e=Array.from(document.querySelectorAll('[data-testid="note-dialog"] button')).find(e=>e.textContent.trim()===${JSON.stringify(text)});if(!e)throw Error('Missing '+${JSON.stringify(text)});const r=e.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()`) as {x:number;y:number};await view.click(point.x,point.y);
     };
     const finder=async(id:string,query:string,keyboard=false)=>{
@@ -33,6 +34,7 @@ test("compiled notes: imported/plain text, keyboard CRUD/history, narrow layout,
       await ui.wait(`document.activeElement?.getAttribute('data-testid')`,"command-finder-input");await view.type(query);
       await ui.wait(`!!document.querySelector('[role="option"][data-command-id="${id}"]:not(:disabled)')`);
       if(keyboard){await view.press("Enter");}else{await view.evaluate(`document.querySelector('[role="option"][data-command-id="${id}"]').scrollIntoView({block:'nearest'})`);await view.click(`[role="option"][data-command-id="${id}"]`);}
+    await waitForLazySurfaces(view);
     };
     const context=async(id:string,keyboard=false)=>{
       if(keyboard){

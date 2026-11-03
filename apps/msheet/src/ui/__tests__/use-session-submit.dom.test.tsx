@@ -14,6 +14,8 @@ vi.mock("react", async importOriginal => {
   };
   return {...actual, default: {...actual, useState}, useState};
 });
+// The DOM setup file already loaded the hook with the real react (preload-workspace-surfaces.ts): load it again mocked.
+vi.resetModules();
 const {useSessionSubmit} = await import("../kit/use-session-submit");
 
 it.each(["resolve", "reject"] as const)("makes no state update after unmount when the submission settles (%s)", async outcome => {

@@ -13,6 +13,7 @@ import {RadioGroup} from "./RadioGroup";
 import {ListBox} from "./ListBox";
 import {SwatchGrid} from "./SwatchGrid";
 import {PanelSection, PanelShell, PanelTabs} from "./PanelShell";
+import {createLazySurface, LazySurfaceBoundary} from "./lazy-surface";
 import {useCommitField} from "./use-commit-field";
 import {CopyIcon} from "../icons";
 
@@ -133,6 +134,20 @@ function Panels() {
   </div>;
 }
 
+/** A lazily loaded panel slot while its module loads (it never does here) and after its load failed. */
+const pendingSurface = createLazySurface<object>(() => new Promise(() => {}));
+const failedSurface = createLazySurface<object>(() => Promise.reject(new Error("Gallery: load failed")));
+
+function LazyPanels() {
+  return <div data-testid="kit-lazy-surface-demos" className="flex flex-col gap-3 p-4">
+    <h2 className="text-control font-semibold text-fg">lazy surfaces</h2>
+    <div className="flex flex-wrap gap-4">
+      <div className="relative h-40 w-80"><LazySurfaceBoundary kind="panel" title="Chart" onCollapse={() => {}} onClose={() => {}}><pendingSurface.Component /></LazySurfaceBoundary></div>
+      <div className="relative h-40 w-80"><LazySurfaceBoundary kind="panel" title="Chart" onCollapse={() => {}} onClose={() => {}}><failedSurface.Component /></LazySurfaceBoundary></div>
+    </div>
+  </div>;
+}
+
 /** Every kit component in default, focus, disabled and error states, for review screenshots. */
 export function KitGallery() {
   return <main aria-label="Kit gallery" className="h-full overflow-auto bg-surface text-fg">
@@ -141,5 +156,6 @@ export function KitGallery() {
     <Dialogs />
     <Menus />
     <Panels />
+    <LazyPanels />
   </main>;
 }

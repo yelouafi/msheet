@@ -141,6 +141,20 @@ export async function waitForMenuCommandEnabled(view: Bun.WebView, commandId: st
   for (const deadline = Date.now() + 6000; Date.now() < deadline; await Bun.sleep(100)) if ((await readMenuCommand(view, commandId)).enabled === enabled) return;
   throw Error(`Menu command ${commandId} did not become ${enabled ? "enabled" : "disabled"}`);
 }
+/**
+ * Waits until a lazily loaded surface (docs/ui-shell.md, "Lazy surfaces") has mounted: `selector` matches and no lazy
+ * slot is still loading. A cold dev server can take seconds to serve the surfaces' module on first open.
+ */
+export async function waitForSurface(view: Bun.WebView, selector: string, timeoutMs = 15_000) {
+  await waitForExpression(view, `!!document.querySelector(${JSON.stringify(selector)}) && !document.querySelector('[data-testid="lazy-surface-pending"]')`,
+    "true", timeoutMs);
+}
+
+/** Waits until no lazily loaded surface is still loading (call after a command that may open one). */
+export async function waitForLazySurfaces(view: Bun.WebView, timeoutMs = 15_000) {
+  await waitForExpression(view, `!document.querySelector('[data-testid="lazy-surface-pending"]')`, "true", timeoutMs);
+}
+
 async function waitForMenu(view: Bun.WebView, expression: string, label: string) {
   for (const deadline = Date.now() + 6000; Date.now() < deadline; await Bun.sleep(50)) if (await view.evaluate(expression) === true) return;
   throw Error(`Menu item not ready: ${label}`);
