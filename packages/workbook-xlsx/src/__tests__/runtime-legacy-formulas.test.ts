@@ -20,6 +20,8 @@ it.each([
   ["='Source Sheet'!$A$1:$A$3", "=@('Source Sheet'!$A$1:$A$3)"],
   ['=SQRT(A1:A3)', '=SQRT(@(A1:A3))'],
   ['=SUM(A1:A3)', '=SUM(A1:A3)'],
+  ['=+A1:A4', '=+@(A1:A4)'],
+  ['=SUM(+A1:A3)', '=SUM(+@(A1:A3))'],
   ['=SUM(A1:A3*2)', '=SUM(@(A1:A3)*2)'],
   ['=SUM(SQRT(A1:A3))', '=SUM(SQRT(@(A1:A3)))'],
   ['=SUMPRODUCT(A1:A3*2)', '=SUMPRODUCT(A1:A3*2)'],

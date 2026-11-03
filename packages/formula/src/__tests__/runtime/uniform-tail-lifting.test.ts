@@ -125,6 +125,30 @@ function plain(result: FormulaResult) {
 }
 
 describe("operators over tall ranges", () => {
+  it("unary + never densely materializes a named uniform-tail operand", () => {
+    let denseMaterializations = 0;
+    const rows = new Proxy([[{kind: "number", value: 7}], Object.freeze([null])] as CellValue[][], {
+      get(target, key, receiver) {
+        if (key === "slice") return (...args: [number?, number?]) => {
+          denseMaterializations++;
+          return target.slice(...args);
+        };
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const operand = createUniformTailArrayValue(3000, 1, rows, 1);
+    const spy = resources();
+    const ctx: EvalContext = {...createHost("tail").ctx, names: {X: operand}, resources: spy.resources};
+    const result = asArray(evaluate(parse(tokenize("+X")), ctx));
+    expect([result.height, result.width, uniformRows(result)?.start]).toEqual([3000, 1, 1]);
+    expect(uniformRows(result)?.rows).toEqual([[{kind: "number", value: 7}], [null]]);
+    expect(spy.calls).toEqual({array: [[2, 1]], tail: [[2998, 1]]});
+    expect(denseMaterializations).toBe(0);
+    // Confirm the instrument observes the operand's dense getter when explicitly used.
+    expect(operand.values).toHaveLength(3000);
+    expect(denseMaterializations).toBe(1);
+  });
+
   // Source, then the row where the shared tail row starts.
   it.each([
     [`A1:A${H}=""`, 8], [`A1:A${H}="x"`, 8], [`A1:A${H}<>"x"`, 8], [`A1:A${H}=B1:B${H}`, 8], [`B1:B${H}+C1:C${H}`, 6], [`1/B1:B${H}`, 6], [`1/A1:A${H}`, 8],
@@ -213,6 +237,13 @@ describe("operators over tall ranges", () => {
     expect(plain(compiled)).toEqual(plain(evaluate(parse(tokenize(`A1:A${H}="x"`)), createHost("dense").ctx)));
     expect(lazy.log.steps).toBe(eager.log.steps);
     const unary = compileScalarInstructions({type: "unaryOp", op: "-", operand: range})(parameters, createHost("tail").ctx);
+    const plusHost = createHost("tail", 9);
+    const plus = asArray(compileScalarInstructions({type: "unaryOp", op: "+", operand: range})(parameters, plusHost.ctx));
+    expect([plus.height, plus.width, uniformRows(plus)?.start]).toEqual([3000, 1, 8]);
+    expect(uniformRows(plus)?.rows).toEqual([["x"], ["y"], ["x"], [{kind: "number", value: 5}], [""], ["x"], [null], ["z"], [null]]);
+    expect({arrays: plusHost.log.arrays, tails: plusHost.log.tails, reads: plusHost.log.reads}).toEqual({
+      arrays: [[9, 1]], tails: [[2992, 1], [2991, 1]], reads: ["0:0:7:0"],
+    });
     const postfix = compileScalarInstructions({type: "postfixOp", operand: range})(parameters, createHost("tail").ctx);
     expect([uniformRows(unary)?.start, uniformRows(postfix)?.start]).toEqual([8, 8]);
     const join = compileScalarInstructions(plan("&"))(parameters, createHost("tail").ctx);

@@ -347,6 +347,7 @@ function evaluateBinaryOp(
 }
 
 function evaluateUnaryResult(op: string, operand: FormulaResult, ctx: EvalContext): FormulaResult {
+  if (op === "+") return liftUnary(operand, value => value, {resources: ctx.resources, uniformTails: true});
   return liftUnary(operand, value => {
     const num = coerceScalarToNumeric(value, ctx.numeric);
     if (isError(num)) return num;
