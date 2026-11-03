@@ -20,6 +20,8 @@ export interface LazySurface<P extends object> {
   readonly Component: ComponentType<P>;
   /** Starts loading (once) and settles when the module has loaded; it rejects with a {@link LazySurfaceLoadError}. */
   preload(): Promise<void>;
+  /** Whether the module has loaded (the surface renders synchronously). */
+  ready(): boolean;
 }
 
 type LoadState<P> =
@@ -71,7 +73,7 @@ export function createLazySurface<P extends object>(load: (failures: number) => 
     }
     return createElement(attempt, props);
   }
-  return {Component: LazySurfaceComponent, preload};
+  return {Component: LazySurfaceComponent, preload, ready: () => state.status === "ready"};
 }
 
 interface PanelBoundaryProps {
@@ -91,7 +93,11 @@ interface OverlayBoundaryProps {
   /** Where focus goes once the failed surface is closed (the surface's own return-focus target). */
   onReturnFocus?(): void;
 }
-export type LazySurfaceBoundaryProps = (PanelBoundaryProps | OverlayBoundaryProps) & {children: ReactNode};
+export type LazySurfaceBoundaryProps = (PanelBoundaryProps | OverlayBoundaryProps) & {
+  /** The surface's target (an object id): after a failed load, a new target loads again. */
+  resetKey?: unknown;
+  children: ReactNode;
+};
 
 function PanelFrame({title, onCollapse, onClose, children}: Omit<PanelBoundaryProps, "kind"> & {children: ReactNode}) {
   return <div data-testid="lazy-surface-frame" className="absolute inset-0 flex h-full w-full min-w-0 flex-col border-l border-border-strong bg-surface">
@@ -156,11 +162,16 @@ function OverlayFailed({title, onRetry, onClose, onReturnFocus}: Omit<OverlayBou
   </ModalDialog>;
 }
 
-class LoadErrorBoundary extends Component<{fallback(retry: () => void): ReactNode; children: ReactNode}, {error?: unknown}> {
+type LoadErrorBoundaryProps = {resetKey?: unknown; fallback(retry: () => void): ReactNode; children: ReactNode};
+class LoadErrorBoundary extends Component<LoadErrorBoundaryProps, {error?: unknown}> {
   state: {error?: unknown} = {};
   private readonly slot = new SurfaceSlot();
   static getDerivedStateFromError(error: unknown) {
     return {error};
+  }
+  /** A new target (resetKey) starts a new load, like Retry, without remounting a loaded surface. */
+  componentDidUpdate(previous: LoadErrorBoundaryProps) {
+    if (previous.resetKey !== this.props.resetKey && this.state.error !== undefined) this.retry();
   }
   /** Retry: forget this slot's failed attempts and render the surface again, which starts a new load. */
   private readonly retry = () => {
@@ -183,15 +194,15 @@ class LoadErrorBoundary extends Component<{fallback(retry: () => void): ReactNod
  * it), and a small dialog with the error, Retry and Close if loading failed. Give each surface its own boundary,
  * keyed by its target, so a new target starts fresh.
  */
-export function LazySurfaceBoundary({children, ...frame}: LazySurfaceBoundaryProps) {
+export function LazySurfaceBoundary({children, resetKey, ...frame}: LazySurfaceBoundaryProps) {
   if (frame.kind === "panel") {
     const {kind: _kind, ...panel} = frame;
-    return <LoadErrorBoundary fallback={retry => <PanelFrame {...panel}><Failed title={panel.title} onRetry={retry} onClose={panel.onClose} /></PanelFrame>}>
+    return <LoadErrorBoundary resetKey={resetKey} fallback={retry => <PanelFrame {...panel}><Failed title={panel.title} onRetry={retry} onClose={panel.onClose} /></PanelFrame>}>
       <Suspense fallback={<PanelFrame {...panel}><Pending title={panel.title} /></PanelFrame>}>{children}</Suspense>
     </LoadErrorBoundary>;
   }
   const {kind: _kind, ...overlay} = frame;
-  return <LoadErrorBoundary fallback={retry => <OverlayFailed {...overlay} onRetry={retry} />}>
+  return <LoadErrorBoundary resetKey={resetKey} fallback={retry => <OverlayFailed {...overlay} onRetry={retry} />}>
     <Suspense fallback={<OverlayPending title={overlay.title} onClose={overlay.onClose} />}>{children}</Suspense>
   </LoadErrorBoundary>;
 }

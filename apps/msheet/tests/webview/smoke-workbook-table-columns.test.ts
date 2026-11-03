@@ -1,4 +1,4 @@
-import {clickWorkbookButton, runMenuCommand} from "./workbook-test-controls";
+import {clickWorkbookButton, runMenuCommand, waitForLazySurfaces} from "./workbook-test-controls";
 import {test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
 test("replacement table column controls include boundary columns through undo and persisted reload", async () => {
@@ -14,7 +14,7 @@ test("replacement table column controls include boundary columns through undo an
   };
   const inputAt = async (cell: string, value: string) => {await goTo(cell); await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, value);};
   const editColumn = async (id: string) => {
-    if (!await view.evaluate(`!!document.querySelector('[data-testid="workbook-table-design-panel"]')`)) await runMenuCommand(view, "table-options");
+    if (!await view.evaluate(`!!document.querySelector('[data-testid="workbook-table-design-panel"]')`)) await runMenuCommand(view, "table-options"); await waitForLazySurfaces(view);
     const selected = await view.evaluate(`document.querySelector(${JSON.stringify(nameBox)}).value`);
     await view.evaluate(`document.querySelector(${JSON.stringify(`[data-testid="workbook-table-column-${id}"]`)}).click()`);
     // The edit selects the edited column band; the panel stays open, so wait for that selection before navigating.

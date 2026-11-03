@@ -1,4 +1,4 @@
-import {clickWorkbookButton, runMenuCommand, waitForMenuCommandEnabled} from "./workbook-test-controls";
+import {clickWorkbookButton, runMenuCommand, waitForLazySurfaces, waitForMenuCommandEnabled} from "./workbook-test-controls";
 import {test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
 test("replacement table row controls append body rows through deletion undo and persisted reload", async () => {
@@ -14,7 +14,7 @@ test("replacement table row controls append body rows through deletion undo and 
   };
   const inputAt = async (cell: string, value: string) => {await goTo(cell); await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, value);};
   const editRow = async (id: string) => {
-    if (!await view.evaluate(`!!document.querySelector('[data-testid="workbook-table-design-panel"]')`)) await runMenuCommand(view, "table-options");
+    if (!await view.evaluate(`!!document.querySelector('[data-testid="workbook-table-design-panel"]')`)) await runMenuCommand(view, "table-options"); await waitForLazySurfaces(view);
     await view.evaluate(`document.querySelector(${JSON.stringify(`[data-testid="workbook-table-row-${id}"]`)}).click()`);
     await waitForExpression(view, `!document.querySelector(${JSON.stringify(`[data-testid="workbook-table-row-${id}"]`)})?.disabled`, "true");
   };
@@ -40,7 +40,7 @@ test("replacement table row controls append body rows through deletion undo and 
     await inputAt("A5", "");
     await waitForMenuCommandEnabled(view, "table-options", true);
     // The table design panel stays open after a row edit; its controls stay reachable inside the viewport.
-    if (!await view.evaluate(`!!document.querySelector('[data-testid="workbook-table-design-panel"]')`)) await runMenuCommand(view, "table-options");
+    if (!await view.evaluate(`!!document.querySelector('[data-testid="workbook-table-design-panel"]')`)) await runMenuCommand(view, "table-options"); await waitForLazySurfaces(view);
     await view.evaluate(`document.querySelector('[data-testid="workbook-table-row-delete"]').scrollIntoView({block: 'nearest'})`);
     await waitForExpression(view, `(() => {const panel = document.querySelector('[data-testid="workbook-table-design-panel"]'); const rect = panel.getBoundingClientRect(); const button = document.querySelector('[data-testid="workbook-table-row-delete"]').getBoundingClientRect(); return rect.top >= 0 && rect.bottom <= innerHeight && button.top >= rect.top && button.bottom <= rect.bottom;})()`, "true");
     await captureFailure(view, "workbook-table-rows");

@@ -14,9 +14,18 @@ export type WorkspaceSurface<K extends WorkspaceSurfaceName> = LazySurface<Surfa
  * dependencies are chunks the workspace already loaded before the grid was usable (scripts/check-build-budgets.mjs
  * checks this), so the failed fetch can only be the barrel's own.
  */
+let loadedBarrel: Promise<typeof Surfaces> | undefined;
 function loadBarrel(failures: number): Promise<typeof Surfaces> {
-  if (failures === 0 || import.meta.env.DEV) return import("./workspace-lazy-surfaces");
-  return import(/* @vite-ignore */ retryChunkUrl("__msheet_lazy_chunk__src/ui/workspace-lazy-surfaces.ts__", import.meta.url));
+  // Once one load succeeded, every surface uses that module (a retry URL that loaded, not the failed original).
+  if (loadedBarrel) return loadedBarrel;
+  const loading: Promise<typeof Surfaces> = failures === 0 || import.meta.env.DEV ? import("./workspace-lazy-surfaces")
+    : import(/* @vite-ignore */ retryChunkUrl("__msheet_lazy_chunk__src/ui/workspace-lazy-surfaces.ts__", import.meta.url));
+  // The chunk holds every surface: mark them all loaded, so the next one opened renders at once.
+  return loading.then(module => {
+    loadedBarrel ??= loading;
+    void preloadWorkspaceSurfaces().catch(() => {});
+    return module;
+  });
 }
 
 function surface<K extends WorkspaceSurfaceName>(name: K): WorkspaceSurface<K> {
@@ -30,16 +39,21 @@ function surface<K extends WorkspaceSurfaceName>(name: K): WorkspaceSurface<K> {
  * export, does not type-check.
  */
 export const workspaceSurfaces: {readonly [K in WorkspaceSurfaceName]: WorkspaceSurface<K>} = {
+  WorkbookChartEditorPanel: surface("WorkbookChartEditorPanel"),
   WorkbookColorThemeDialog: surface("WorkbookColorThemeDialog"),
+  WorkbookConditionalFormatPanel: surface("WorkbookConditionalFormatPanel"),
   WorkbookCreatePivotDialog: surface("WorkbookCreatePivotDialog"),
   WorkbookFillSeriesDialog: surface("WorkbookFillSeriesDialog"),
   WorkbookLibraryDialog: surface("WorkbookLibraryDialog"),
   WorkbookNoteDialog: surface("WorkbookNoteDialog"),
   WorkbookPasteSpecialDialog: surface("WorkbookPasteSpecialDialog"),
+  WorkbookPivotTablePanel: surface("WorkbookPivotTablePanel"),
   WorkbookPrintPreview: surface("WorkbookPrintPreview"),
   WorkbookProtectionDialog: surface("WorkbookProtectionDialog"),
   WorkbookRemoveDuplicatesDialog: surface("WorkbookRemoveDuplicatesDialog"),
   WorkbookSettingsDialog: surface("WorkbookSettingsDialog"),
+  WorkbookSlicerEditorPanel: surface("WorkbookSlicerEditorPanel"),
+  WorkbookTableDesignPanel: surface("WorkbookTableDesignPanel"),
   WorkbookTextToColumnsDialog: surface("WorkbookTextToColumnsDialog"),
 };
 

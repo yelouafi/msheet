@@ -90,6 +90,13 @@ test("lazy workspace surfaces: modules only the barrel reaches stay out of befor
   ]);
 });
 
+test("lazy workspace surfaces: a module another retried lazy chunk shares may load before the grid", () => {
+  const inventory = surfaceInventory({dialogChunk: "assets/shared.js"});
+  const withPanel = {...inventory, modules: [...inventory.modules,
+    {id: `${app}/ui/WorkbookNamedRangePanel.tsx`, imports: [`${app}/ui/SettingsView.tsx`]}]};
+  assert.deepEqual(lazySurfaceLeaks(surfaceManifest, withPanel).leaks, [`${app}/ui/SettingsDialog.tsx (assets/shared.js)`]);
+});
+
 test("lazy workspace surfaces: an eager import of a surface is reported and its modules are no longer lazy-only", () => {
   assert.deepEqual(lazySurfaceLeaks(surfaceManifest, surfaceInventory({eagerDialog: true})),
     {exclusiveModules: 0, eagerSurfaces: [`${app}/ui/SettingsDialog.tsx`], leaks: [], lazyDependencies: []});

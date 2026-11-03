@@ -2,11 +2,13 @@ import {expect} from "bun:test";
 import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
-import {clickButtonOrMenuCommand, runMenuCommand} from "./workbook-test-controls";
+import {clickButtonOrMenuCommand, runMenuCommand, waitForLazySurfaces} from "./workbook-test-controls";
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 const tabs = '[data-testid="workbook-sheet-tabs"] [role="tab"]';
 const order = `Array.from(document.querySelectorAll('${tabs}')).map(tab => tab.textContent.trim()).join('|')`;
 async function button(view: Bun.WebView, label: string, root = "body") {
+  // A lazily loaded surface the previous step opened may still be loading.
+  await waitForLazySurfaces(view);
   if (await clickButtonOrMenuCommand(view, label, root)) return;
   await view.evaluate(`(() => {const button = Array.from(document.querySelector(${JSON.stringify(root)}).querySelectorAll('button')).find(button => button.textContent.trim() === ${JSON.stringify(label)} || button.getAttribute('aria-label') === ${JSON.stringify(label)});
     if (!button || button.disabled) throw Error('Missing enabled button ' + ${JSON.stringify(label)}); button.click();})()`);

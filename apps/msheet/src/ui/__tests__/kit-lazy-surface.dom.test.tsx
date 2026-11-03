@@ -98,6 +98,24 @@ describe("createLazySurface with LazySurfaceBoundary", () => {
     expect(seen).toEqual([0, 1]);
   });
 
+  it("loads again when a failed slot gets a new target, keeping the slot mounted", async () => {
+    const attempts = [deferred<typeof Body>(), deferred<typeof Body>()];
+    let call = 0;
+    const surface = createLazySurface(() => attempts[call++].promise);
+    const target = (resetKey: string) => <UiLanguageProvider displayLanguage="en"><LazySurfaceBoundary kind="panel" title="Chart" resetKey={resetKey}
+      onClose={() => {}} onCollapse={() => {}}><surface.Component text={resetKey} /></LazySurfaceBoundary></UiLanguageProvider>;
+    const view = render(target("chart-1"));
+    await act(async () => attempts[0].reject(new TypeError("Importing a module script failed.")));
+    expect(await view.findByTestId("lazy-surface-error")).toBeTruthy();
+    view.rerender(target("chart-1"));
+    expect(view.getByTestId("lazy-surface-error")).toBeTruthy();
+    view.rerender(target("chart-2"));
+    expect(view.getByRole("status").textContent).toBe("Loading Chart…");
+    await act(async () => attempts[1].resolve(Body));
+    expect((await view.findByTestId("surface-body")).textContent).toBe("chart-2");
+    expect(call).toBe(2);
+  });
+
   it("starts a new load on the next open when the load failed after its slot was closed", async () => {
     const attempts = [deferred<typeof Body>(), deferred<typeof Body>()];
     let call = 0;

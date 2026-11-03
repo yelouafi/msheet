@@ -243,7 +243,8 @@ only with tokens.
   loads failed, because WebKit never fetches a module URL whose load failed
   again, even after a reload. Give each surface its own boundary inside its
   rail or modal slot, keyed by its target. The workspace registers its rarely
-  used surfaces in `workspace-surfaces.ts` (one shared chunk, preloaded when the
+  used surfaces (dialogs, print preview and the inspector panels) in
+  `workspace-surfaces.ts` (one shared chunk, preloaded when the
   browser is idle after the grid is usable; after a failure the production
   build imports the chunk under a new query string). `npm run
   check:bundle-size` fails if their modules ship before the grid is usable or

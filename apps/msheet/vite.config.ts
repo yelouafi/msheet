@@ -6,7 +6,7 @@ import { visualizer } from "rollup-plugin-visualizer";
 import {openBenchmarkPlugin} from "./tests/perf-tools/open-instrumentation";
 import {posix} from "node:path";
 
-type ModuleGraph = {getModuleInfo(id: string): {importers: readonly string[]} | null};
+type ModuleGraph = {getModuleInfo(id: string): {importers: readonly string[]; dynamicImporters: readonly string[]} | null};
 
 // Owner decision, 2026-11-02: the app modules the workspace needs before the grid is usable form one chunk, so the
 // modules they share with the lazy workspace surfaces (src/ui/workspace-surfaces.ts) are not split into many small
@@ -15,6 +15,8 @@ type ModuleGraph = {getModuleInfo(id: string): {importers: readonly string[]} | 
 // entry stylesheet and the locale dictionaries keep their own chunks, so the entry still imports nothing but React
 // before main.tsx runs (it reports a failed workspace load); the group's dependencies that no higher-priority group
 // claims (formula packs, the native format) join it. The static imports between chunks must stay acyclic.
+// An app module that several lazily loaded chunks share joins too: after a failed load the app imports a lazy chunk
+// again under a new URL (src/ui/lazy-chunk.ts), and its dependencies must be chunks that already loaded.
 const WORKSPACE_UI_MODULE = /[/\\]apps[/\\]msheet[/\\]src[/\\]|[/\\]node_modules[/\\]@tabler[/\\]/;
 const WORKSPACE_UI_EXCLUDED = /[/\\]apps[/\\]msheet[/\\]src[/\\](?:main\.tsx|mount-workbook-workspace\.tsx|ui[/\\]ui-i18n[/\\])|\.css$|\?/;
 const EAGER_ROOT = /[/\\]apps[/\\]msheet[/\\](?:index\.html|src[/\\](?:main|mount-workbook-workspace)\.tsx)$/;
@@ -28,8 +30,21 @@ function workspaceUiChunkName() {
     eager.set(id, result);
     return result;
   };
-  return (id: string, graph: ModuleGraph) =>
-    WORKSPACE_UI_MODULE.test(id) && !WORKSPACE_UI_EXCLUDED.test(id) && isEager(id, graph) ? "workspace-ui" : null;
+  // The dynamically imported modules (lazy chunk entries) that reach a module through static imports.
+  const lazyEntries = new Map<string, ReadonlySet<string>>();
+  const entriesOf = (id: string, graph: ModuleGraph, visiting = new Set<string>()): ReadonlySet<string> => {
+    const known = lazyEntries.get(id);
+    if (known) return known;
+    if (visiting.has(id)) return new Set();
+    visiting.add(id);
+    const info = graph.getModuleInfo(id), entries = new Set<string>(info?.dynamicImporters.length ? [id] : []);
+    for (const importer of info?.importers ?? []) for (const entry of entriesOf(importer, graph, visiting)) entries.add(entry);
+    visiting.delete(id);
+    if (visiting.size === 0) lazyEntries.set(id, entries);
+    return entries;
+  };
+  return (id: string, graph: ModuleGraph) => WORKSPACE_UI_MODULE.test(id) && !WORKSPACE_UI_EXCLUDED.test(id)
+    && (isEager(id, graph) || entriesOf(id, graph).size > 1) ? "workspace-ui" : null;
 }
 
 const codeSplittingGroups = [

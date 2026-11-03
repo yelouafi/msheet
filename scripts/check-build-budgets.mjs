@@ -119,11 +119,17 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - before-grid gzip: 846,386 -> 830,618 B (-15,768), lowered;
 // - total raw JS: 3,891,202 -> 3,897,522 B (+6,320), raised within the cap.
 // Total JS gzip (1,045,338 B), the largest JS asset and the largest CSS stayed under their ceilings and are unchanged.
+// Owner decision, 2026-11-03: also load the inspector panels (conditional formatting, chart editor, PivotTable fields,
+// table design, slicer) from the lazy surface chunk. Total raw JS is capped at +10,000 B over 3,891,202 B
+// (ceiling at most 3,901,202 B); set both changed ceilings to exactly the measured values:
+// - before-grid gzip: 830,618 -> 790,328 B (-40,290), lowered;
+// - total raw JS: 3,897,522 -> 3,900,152 B (+2,630; +8,950 over 3,891,202), within the cap.
+// Total JS gzip (1,045,904 B), the largest JS asset and the largest CSS stayed under their ceilings and are unchanged.
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_553_729,
   largestJavaScriptGzipBytes: 417_729,
-  totalJavaScriptBytes: 3_897_522,
-  beforeGridUsableJavaScriptGzipBytes: 830_618,
+  totalJavaScriptBytes: 3_900_152,
+  beforeGridUsableJavaScriptGzipBytes: 790_328,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 60_083,
 });
@@ -198,7 +204,9 @@ const EAGER_ROOTS = ["apps/msheet/src/main.tsx", "apps/msheet/src/mount-workbook
 
 // The lazy workspace surfaces must stay out of the before-grid set. A module the surface barrel reaches through static
 // imports, and that no eager module reaches, must not sit in a before-grid chunk; every module the barrel re-exports
-// from must be one of them (an eager import of a surface would pull it back). Uses the inventory's full module graph.
+// from must be one of them (an eager import of a surface would pull it back). The exception is a module another
+// retried lazy chunk also reaches: those load with the eager UI (apps/msheet/vite.config.ts, `workspace-ui`), so a
+// retried chunk depends only on loaded chunks. Uses the inventory's full module graph.
 export function lazySurfaceLeaks(manifest, inventory) {
   const imports = new Map(inventory.modules.map(module => [module.id, module.imports]));
   const find = suffix => {
@@ -217,6 +225,8 @@ export function lazySurfaceLeaks(manifest, inventory) {
     return seen;
   };
   const eager = reach(EAGER_ROOTS.map(find)), barrel = find(LAZY_SURFACE_BARREL);
+  const otherLazy = reach(RETRIED_LAZY_CHUNKS.filter(source => source !== LAZY_SURFACE_BARREL)
+    .flatMap(source => [...imports.keys()].filter(id => id.endsWith(`/${source}`))));
   const exclusive = [...reach([barrel])].filter(id => !eager.has(id));
   const eagerSurfaces = (imports.get(barrel) ?? []).filter(id => eager.has(id));
   const chunkOf = new Map(inventory.chunks.flatMap(chunk => chunk.modules.map(module => [module.id, chunk.fileName])));
@@ -233,7 +243,7 @@ export function lazySurfaceLeaks(manifest, inventory) {
     // The barrel itself renders no code: count the modules behind it.
     exclusiveModules: exclusive.filter(id => id !== barrel).length,
     eagerSurfaces,
-    leaks: exclusive.filter(id => beforeGrid.has(chunkOf.get(id))).map(id => `${id} (${chunkOf.get(id)})`),
+    leaks: exclusive.filter(id => beforeGrid.has(chunkOf.get(id)) && !otherLazy.has(id)).map(id => `${id} (${chunkOf.get(id)})`),
     lazyDependencies: [...new Set(retried.flatMap(chunk => (chunk.imports ?? []).map(key => manifest[key]?.file ?? key)))].filter(file => !beforeGrid.has(file)),
   };
 }

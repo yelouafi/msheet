@@ -142,8 +142,8 @@ function LazyPanels() {
   return <div data-testid="kit-lazy-surface-demos" className="flex flex-col gap-3 p-4">
     <h2 className="text-control font-semibold text-fg">lazy surfaces</h2>
     <div className="flex flex-wrap gap-4">
-      <div className="relative h-40 w-80"><LazySurfaceBoundary kind="panel" title="Chart" onCollapse={() => {}} onClose={() => {}}><pendingSurface.Component /></LazySurfaceBoundary></div>
-      <div className="relative h-40 w-80"><LazySurfaceBoundary kind="panel" title="Chart" onCollapse={() => {}} onClose={() => {}}><failedSurface.Component /></LazySurfaceBoundary></div>
+      <div className="relative" style={{width: 320, height: 200}}><LazySurfaceBoundary kind="panel" title="Chart" onCollapse={() => {}} onClose={() => {}}><pendingSurface.Component /></LazySurfaceBoundary></div>
+      <div className="relative" style={{width: 320, height: 200}}><LazySurfaceBoundary kind="panel" title="Chart" onCollapse={() => {}} onClose={() => {}}><failedSurface.Component /></LazySurfaceBoundary></div>
     </div>
   </div>;
 }
@@ -155,7 +155,8 @@ export function KitGallery() {
     {kitGalleryStates.map(state => <StateRow key={state} state={state} />)}
     <Dialogs />
     <Menus />
-    <Panels />
+    {/* The panel demo's body overflows its frame downward: the lazy slots go first so it covers nothing. */}
     <LazyPanels />
+    <Panels />
   </main>;
 }

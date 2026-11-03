@@ -261,3 +261,178 @@ it.each(focusCases)("returns focus to the same place after Note from %s, loading
     expect(afterLoaded).toBe(afterLoading);
   } finally {await loaded.dispose(view);}
 });
+
+// Inspector panels load from the same chunk: each slot shows its pending frame inside the rail, then the panel.
+const railPending = (view: RenderResult) => view.queryByTestId("inspector-rail") && within(view.getByTestId("inspector-rail")).queryByTestId("lazy-surface-pending");
+async function seedPivots(session: Loaded["session"]) {
+  const sheetId = "sheet-1", definition = {rowFieldIds: ["month"], columnFieldIds: [], filters: [],
+    measures: [{id: "sales", sourceFieldId: "sales", caption: "Sales", summarizeBy: "sum" as const}]};
+  await act(async () => {
+    expect((await session.execute({kind: "pivot.create", name: "First", sheetId, anchor: {row: 5, col: 5}, definition,
+      source: {kind: "range", sheetId, range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}, fieldIds: ["month", "sales"], refreshPolicy: "manual"}})).status).toBe("committed");
+    expect((await session.execute({kind: "pivot.create", name: "Second", sheetId, anchor: {row: 20, col: 5}, definition,
+      source: {kind: "existing", sourceId: "pivot-source-1"}})).status).toBe("committed");
+    expect((await session.execute({kind: "slicer.create", definition: {sheetId, name: "Months", zIndex: 0,
+      anchor: {cell: {row: 0, col: 10}, offsetX: 0, offsetY: 0, width: 200, height: 100},
+      slicer: {sourceId: "pivot-source-1", fieldId: "month", pivotTableIds: ["pivot-1"], presentation: "list"}}})).status).toBe("committed");
+  });
+}
+const at = (row: number, col: number) => ({activeCell: {row, col}, ranges: [{start: {row, col}, end: {row, col}}]});
+const inRail = (view: RenderResult) => within(view.getByTestId("inspector-rail"));
+
+type PanelCase = [name: string, loading: string, open: (view: RenderResult, loaded: Loaded) => Promise<void>, shown: (view: RenderResult) => Promise<HTMLElement>];
+const panelCases: PanelCase[] = [
+  ["conditional formatting", "Loading Conditional formatting…", async view => {fireEvent.click(view.getByTestId("workbook-conditional-format-open"));},
+    view => inRail(view).findByRole("complementary", {name: "Conditional formatting"})],
+  ["chart editor", "Loading Chart…", async (view, {runAppMenuCommand, session}) => {
+    runAppMenuCommand(view.container, "insert-chart");
+    await waitFor(() => expect(Object.keys(session.snapshot().workbook.document().sheetObjects)).toEqual(["object-1"]));},
+    view => inRail(view).findByTestId("chart-editor-panel")],
+  ["pivot field list", "Loading PivotTable fields…", async (_view, {session}) => {await seedPivots(session); act(() => {session.select("sheet-1", at(5, 5));});},
+    view => inRail(view).findByTestId("workbook-pivot-panel")],
+  ["slicer", "Loading Report connections…", async (_view, {session}) => {await seedPivots(session); act(() => {session.select("sheet-1", at(0, 0)); session.selectSheetObject("object-1");});},
+    view => inRail(view).findByTestId("workbook-slicer-editor")],
+  ["table design", "Loading Table design…", async (view, {session, runAppMenuCommand}) => {
+    await act(async () => {expect((await session.execute({kind: "table.create", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 2, col: 1}, name: "Sales"})).status).toBe("committed");});
+    act(() => {session.goTo("A2");}); runAppMenuCommand(view.container, "table-options");},
+    view => inRail(view).findByTestId("workbook-table-design-panel")],
+];
+
+it.each(panelCases)("shows the %s panel's loading frame in the rail on first open, then the panel, in the same grid", async (_name, loading, open, shown) => {
+  mockCanvas();
+  const loaded = await loadWorkspace(), view = loaded.mount();
+  try {
+    const grid = view.getByTestId("workbook-grid");
+    await open(view, loaded);
+    const status = railPending(view);
+    expect([status?.getAttribute("role"), status?.getAttribute("aria-busy"), status?.textContent]).toEqual(["status", "true", loading]);
+    expect(inRail(view).queryByRole("complementary")).toBeNull();
+    await loaded.release();
+    expect(await shown(view)).toBeTruthy();
+    await waitFor(() => expect(railPending(view)).toBeNull());
+    expect(view.getByTestId("workbook-grid")).toBe(grid);
+    expect(loaded.loads.count).toBe(1);
+  } finally {await loaded.dispose(view);}
+});
+
+it("closes the chart rail without an error when Insert chart is undone while the editor loads", async () => {
+  mockCanvas();
+  const loaded = await loadWorkspace(), {session} = loaded, view = loaded.mount();
+  try {
+    // Undo publishes a new revision number for the restored version; the version itself is the pre-insert document.
+    const grid = view.getByTestId("workbook-grid"), before = JSON.stringify(session.snapshot().workbook.document());
+    loaded.runAppMenuCommand(view.container, "insert-chart");
+    await waitFor(() => expect(Object.keys(session.snapshot().workbook.document().sheetObjects)).toEqual(["object-1"]));
+    expect(railPending(view)?.textContent).toBe("Loading Chart…");
+    await act(async () => {await session.undo();});
+    const undone = session.snapshot().workbook.revision;
+    expect(JSON.stringify(session.snapshot().workbook.document())).toBe(before);
+    // The rail closes at once, while the editor is still loading.
+    await waitFor(() => expect(view.queryByTestId("inspector-rail")).toBeNull());
+    await loaded.release();
+    await waitFor(() => expect(view.queryByTestId("inspector-rail")).toBeNull());
+    expect(within(document.body).queryByTestId("lazy-surface-error")).toBeNull();
+    expect(JSON.stringify(session.snapshot().workbook.document())).toBe(before);
+    expect(session.snapshot().workbook.revision).toBe(undone);
+    expect([session.snapshot().history.undoDepth, session.snapshot().history.redoDepth]).toEqual([1, 1]);
+    expect(view.getByTestId("workbook-grid")).toBe(grid);
+  } finally {await loaded.dispose(view);}
+});
+
+it("opens the chart selected last while the editor loads", async () => {
+  mockCanvas();
+  const loaded = await loadWorkspace(), {session} = loaded, view = loaded.mount();
+  try {
+    const {createWorkbookChartInsertionViewModel} = await import("../spreadsheet-ui-renderer");
+    for (const _round of [1, 2]) await act(async () => {
+      session.goTo("A1:B3");
+      const {command} = createWorkbookChartInsertionViewModel(session.snapshot());
+      expect((await session.execute(command!)).status).toBe("committed");
+    });
+    expect(Object.keys(session.snapshot().workbook.document().sheetObjects)).toEqual(["object-1", "object-2"]);
+    act(() => {session.selectSheetObject("object-1");});
+    expect(railPending(view)?.textContent).toBe("Loading Chart…");
+    act(() => {session.selectSheetObject("object-2");});
+    await loaded.release();
+    const panel = await inRail(view).findByTestId("chart-editor-panel");
+    const names = Object.fromEntries(Object.entries(session.snapshot().workbook.document().sheetObjects).map(([id, object]) => [id, object.name]));
+    expect(names["object-1"]).not.toBe(names["object-2"]);
+    await waitFor(() => expect(within(panel).getByTestId("panel-target").textContent).toBe(`${names["object-2"]} · Sheet1`));
+  } finally {await loaded.dispose(view);}
+});
+
+it("closes a loading chart rail whose chart was undone, even when the load then fails", async () => {
+  mockCanvas();
+  const loaded = await loadWorkspace({failures: 1}), {session} = loaded, view = loaded.mount();
+  try {
+    loaded.runAppMenuCommand(view.container, "insert-chart");
+    await waitFor(() => expect(Object.keys(session.snapshot().workbook.document().sheetObjects)).toEqual(["object-1"]));
+    expect(railPending(view)?.textContent).toBe("Loading Chart…");
+    await act(async () => {await session.undo();});
+    await waitFor(() => expect(view.queryByTestId("inspector-rail")).toBeNull());
+    await loaded.release();
+    await act(async () => {await new Promise(done => setTimeout(done, 50));});
+    expect(view.queryByTestId("inspector-rail")).toBeNull();
+    expect(within(document.body).queryByTestId("lazy-surface-error")).toBeNull();
+  } finally {await loaded.dispose(view);}
+});
+
+it("loads again for another chart after the editor failed to load for the first one", async () => {
+  mockCanvas();
+  const loaded = await loadWorkspace({failures: 1}), {session} = loaded, view = loaded.mount();
+  try {
+    const {createWorkbookChartInsertionViewModel} = await import("../spreadsheet-ui-renderer");
+    for (const _round of [1, 2]) await act(async () => {
+      session.goTo("A1:B3");
+      expect((await session.execute(createWorkbookChartInsertionViewModel(session.snapshot()).command!)).status).toBe("committed");
+    });
+    act(() => {session.selectSheetObject("object-1");});
+    await loaded.release();
+    expect(within(await inRail(view).findByTestId("lazy-surface-error")).getByRole("alert").textContent)
+      .toBe("Chart could not be loaded. Check your connection and try again.");
+    act(() => {session.selectSheetObject("object-2");});
+    const panel = await inRail(view).findByTestId("chart-editor-panel");
+    expect(inRail(view).queryByTestId("lazy-surface-error")).toBeNull();
+    const name = session.snapshot().workbook.document().sheetObjects["object-2"]!.name;
+    await waitFor(() => expect(within(panel).getByTestId("panel-target").textContent).toBe(`${name} · Sheet1`));
+    expect(loaded.loads.count).toBe(2);
+  } finally {await loaded.dispose(view);}
+});
+
+it("shows the PivotTable selected last while the field list loads", async () => {
+  mockCanvas();
+  const loaded = await loadWorkspace(), {session} = loaded, view = loaded.mount();
+  try {
+    await seedPivots(session);
+    act(() => {session.select("sheet-1", at(5, 5));});
+    expect(railPending(view)?.textContent).toBe("Loading PivotTable fields…");
+    act(() => {session.select("sheet-1", at(20, 5));});
+    await loaded.release();
+    const panel = await inRail(view).findByTestId("workbook-pivot-panel");
+    await waitFor(() => expect((within(panel).getByTestId("workbook-pivot-name") as HTMLInputElement).value).toBe("Second"));
+    expect(session.snapshot().workbook.pivotReports().map(report => report.name)).toEqual(["First", "Second"]);
+  } finally {await loaded.dispose(view);}
+});
+
+it("leaves focus in the same place after opening and closing a panel from the toolbar, loading or loaded", async () => {
+  mockCanvas();
+  const loaded = await loadWorkspace(), view = loaded.mount();
+  const openAndClose = async (whileLoading: () => Promise<void>) => {
+    const opener = view.getByTestId("workbook-conditional-format-open");
+    opener.focus();
+    fireEvent.click(opener);
+    await whileLoading();
+    const panel = await inRail(view).findByRole("complementary", {name: "Conditional formatting"});
+    const afterOpen = document.activeElement;
+    fireEvent.click(within(panel).getByRole("button", {name: "Close inspector"}));
+    await waitFor(() => expect(view.queryByTestId("inspector-rail")).toBeNull());
+    await act(async () => {});
+    return [afterOpen, document.activeElement];
+  };
+  try {
+    const first = await openAndClose(async () => {expect(railPending(view)?.textContent).toBe("Loading Conditional formatting…"); await loaded.release();});
+    const again = await openAndClose(async () => {expect(railPending(view)).toBeNull();});
+    expect(first).toEqual([view.getByTestId("workbook-grid"), view.getByTestId("workbook-grid")]);
+    expect(again).toEqual(first);
+  } finally {await loaded.dispose(view);}
+});

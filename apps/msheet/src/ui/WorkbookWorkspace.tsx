@@ -23,19 +23,14 @@ import {useWorkbookGridView} from "./use-workbook-grid-view";
 import {useWorkbookDelimitedTextControls, WorkbookDelimitedTextControlsView} from "./WorkbookDelimitedTextControls";
 import {WorkbookBorderStylePopover} from "./WorkbookBorderStyleControls";
 import {WorkbookTextStylePopover} from "./WorkbookFontColorControls";
-import {WorkbookTableDesignPanel} from "./WorkbookTableDesignPanel";
 import {WorkbookOutlinePopover} from "./WorkbookOutlineControls";
 import {useWorkbookOpenFile, useWorkbookSaveCopy} from "./workbook-file-commands";
 import {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsDisabledReason, getWorkbookObjectDuplicationReadModel, getWorkbookObjectDuplicationDisabledReason} from "./spreadsheet-ui-session";
 import {WorkbookHyperlinkDialog} from "./WorkbookHyperlinkDialog";
 import {getWorkbookToolbarFilterReadModel, getWorkbookHyperlinkReadModel, getWorkbookToolbarBordersReadModel, getWorkbookToolbarFormattingReadModel, getWorkbookToolbarTableReadModel, getWorkbookOutlineReadModel} from "./spreadsheet-ui-session";
-import {WorkbookSlicerEditorPanel} from "./WorkbookSlicerEditorPanel";
 import {getWorkbookSelectedSlicerId} from "./spreadsheet-ui-session";
-import {WorkbookPivotTablePanel} from "./WorkbookPivotTablePanel";
 import {useWorkbookChartInsertion} from "./WorkbookInsertChartButton";
-import {WorkbookChartEditorPanel} from "./WorkbookChartEditorPanel";
 import {WorkbookValidationFeedback} from "./WorkbookValidationFeedback";
-import {WorkbookConditionalFormatPanel} from "./WorkbookConditionalFormatPanel";
 import {WorkbookGoToDialog} from "./WorkbookGoToDialog";
 import {WorkbookFileWarnings, hasWorkbookFileWarnings, type WorkbookFileNotice} from "./WorkbookFileWarnings";
 import {useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from "react";
@@ -75,7 +70,16 @@ const namedRangePanel = createLazySurface(failures => (failures === 0 || import.
   .then(module => module.WorkbookNamedRangePanel));
 const preloadLazySurfaces = () => Promise.all([preloadWorkspaceSurfaces(), dataValidationPanel.preload(), namedRangePanel.preload()]);
 const {WorkbookColorThemeDialog, WorkbookCreatePivotDialog, WorkbookFillSeriesDialog, WorkbookLibraryDialog, WorkbookNoteDialog, WorkbookPasteSpecialDialog,
-  WorkbookPrintPreview, WorkbookProtectionDialog, WorkbookRemoveDuplicatesDialog, WorkbookSettingsDialog, WorkbookTextToColumnsDialog} = workspaceSurfaces;
+  WorkbookPrintPreview, WorkbookProtectionDialog, WorkbookRemoveDuplicatesDialog, WorkbookSettingsDialog, WorkbookTextToColumnsDialog,
+  WorkbookChartEditorPanel, WorkbookConditionalFormatPanel, WorkbookPivotTablePanel, WorkbookSlicerEditorPanel, WorkbookTableDesignPanel} = workspaceSurfaces;
+/** Whether the panel kind's surface has loaded; panels not in the lazy chunk count as loaded. */
+const panelSurfaceReady = (kind: SurfacePanelKind) => (kind === "chart" ? WorkbookChartEditorPanel : kind === "pivotTable" ? WorkbookPivotTablePanel
+  : kind === "slicer" ? WorkbookSlicerEditorPanel : undefined)?.ready() ?? true;
+/** Whether a panel's object target still exists (charts and slicers are sheet objects). */
+const panelTargetExists = (snapshot: ReturnType<WorkbookSession["snapshot"]>, kind: SurfacePanelKind, targetId: string) =>
+  kind === "pivotTable" ? snapshot.workbook.pivotEditor(targetId) !== null : kind === "chart" || kind === "slicer" ? !!snapshot.workbook.object(targetId) : true;
+/** Starts loading a surface a command is about to open; a failure stays silent (the surface's slot reports it). */
+const preloadSurface = (surface: {preload(): Promise<void>}) => {surface.preload().catch(() => {});};
 /** A popover opened by a menu command, anchored below the toolbar (it has no toolbar trigger). */
 type CommandPopover = {kind: "borderStyle"} | {kind: "textStyle"} | {kind: "outline"; axis: "row" | "column"};
 const noFileOperation = async () => {};
@@ -238,6 +242,10 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     dispatchSurface({type: "closePanel", kind, discard: true});
     if (discarded) setPanelNotice({text: t("inspector.draftDiscarded"), id: ++noticeIds.current});
   };
+  // A panel still loading cannot notice that its object went away (Insert chart undone): close its slot here. Loaded
+  // panels report the loss themselves.
+  const loadingTargetLost = !!panel?.targetId && !panelSurfaceReady(panel.kind) && !panelTargetExists(snapshot, panel.kind, panel.targetId);
+  useEffect(() => {if (loadingTargetLost && panel) panelTargetLost(panel.kind);});
   // Workbook undo/redo from panel controls without a draft (the grid's chords, docs/ui-shell.md "Apply semantics").
   const handlePanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
@@ -364,8 +372,10 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     for (const item of note.options) if (item.effect) hostCommands.push({id:item.id,categoryLabel:t("menu.insert"),
       label:t(item.id as UiMessageKey)+(note.reason === "threaded" ? ` — ${t("note.threaded")}` : ""),enabled:item.enabled,run:()=>openModal({id: "note", args: {mode: item.effect!.mode}})});
     add("insert-hyperlink", "insert", "hyperlink.insert", getWorkbookHyperlinkReadModel(snapshot).enabled, () => openModal({id: "hyperlink"}));
-    add("insert-chart", "insert", "toolbar.insertChart", chart.enabled, chart.run);
-    add("insert-pivot-table", "insert", "toolbar.insertPivotTable", canInsertWorkbookPivot(snapshot), () => openModal({id: "pivotCreation"}));
+    // Inserting a chart opens its editor, and creating a PivotTable its field list: load the panel alongside the command.
+    add("insert-chart", "insert", "toolbar.insertChart", chart.enabled, () => {preloadSurface(WorkbookChartEditorPanel); return chart.run();});
+    add("insert-pivot-table", "insert", "toolbar.insertPivotTable", canInsertWorkbookPivot(snapshot),
+      () => {preloadSurface(WorkbookPivotTablePanel); openModal({id: "pivotCreation"});});
     add("conditional-formatting", "format", "toolbar.conditionalFormatting", editable, () => dispatchSurface({type: "toggleConditionalFormat"}));
     add("border-style-options", "format", "menu.borderOptions", getWorkbookToolbarBordersReadModel(snapshot).enabled,
       () => openCommandPopover({kind: "borderStyle"}, "format", "workbook-toolbar-borders"));
@@ -508,9 +518,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       <div className="relative h-full w-full" onKeyDown={handlePanelKeyDown}
         data-testid={panel.kind === "conditionalFormat" ? "workbook-conditional-format-panel" : panel.kind === "chart" ? "workbook-chart-editor-panel"
           : panel.kind === "dataValidation" ? "workbook-data-validation-panel" : panel.kind === "namedRanges" ? "workbook-named-range-panel" : undefined}>
-      {panel.kind === "conditionalFormat" ? <WorkbookConditionalFormatPanel session={session} displayLanguage={displayLanguage}
+      {panel.kind === "conditionalFormat" ? <LazySurfaceBoundary key={panel.kind} kind="panel" title={t("conditionalFormat.title")} onCollapse={collapseInspector}
+        onClose={() => {dispatchSurface({type: "closePanel", kind: "conditionalFormat"}); focusGrid();}}>
+        <WorkbookConditionalFormatPanel.Component session={session} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "conditionalFormat"}); focusGrid();}} onTargetLost={() => panelTargetLost("conditionalFormat")}
-        onCollapse={collapseInspector} onError={onError} />
+        onCollapse={collapseInspector} onError={onError} /></LazySurfaceBoundary>
       : panel.kind === "dataValidation" ? <LazySurfaceBoundary key={panel.targetId} kind="panel" title={t("dataValidation.title")} onCollapse={collapseInspector}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "dataValidation", discard: true}); focusGrid();}}>
         <dataValidationPanel.Component session={session}
@@ -519,25 +531,33 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         onCancel={() => {dispatchSurface({type: "closePanel", kind: "dataValidation", discard: true}); focusGrid();}}
         onCollapse={collapseInspector} returnFocusToGrid={focusGrid}
         onNotice={text => setPanelNotice({text, id: ++noticeIds.current})} /></LazySurfaceBoundary>
-      : panel.kind === "namedRanges" ? <LazySurfaceBoundary kind="panel" title={t("namedRanges.title")} onCollapse={collapseInspector}
+      : panel.kind === "namedRanges" ? <LazySurfaceBoundary key={panel.kind} kind="panel" title={t("namedRanges.title")} onCollapse={collapseInspector}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "namedRanges", discard: true}); focusGrid();}}>
         <namedRangePanel.Component session={session} capture={namedRangeCapture}
         displayLanguage={displayLanguage} onClose={() => {dispatchSurface({type: "closePanel", kind: "namedRanges"}); focusGrid();}}
         onCancel={() => {dispatchSurface({type: "closePanel", kind: "namedRanges", discard: true}); focusGrid();}}
         onCollapse={collapseInspector} returnFocusToGrid={focusGrid}
         onNotice={text => setPanelNotice({text, id: ++noticeIds.current})} /></LazySurfaceBoundary>
-      : panel.kind === "slicer" && panel.targetId ? <WorkbookSlicerEditorPanel session={session} objectId={panel.targetId} displayLanguage={displayLanguage}
+      : panel.kind === "slicer" && panel.targetId ? <LazySurfaceBoundary key={panel.kind} resetKey={panel.targetId} kind="panel" title={t("slicer.reportConnections")}
+        onCollapse={collapseInspector} onClose={() => {dispatchSurface({type: "closePanel", kind: "slicer"}); focusGrid();}}>
+        <WorkbookSlicerEditorPanel.Component session={session} objectId={panel.targetId} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "slicer"}); focusGrid();}} onTargetLost={() => panelTargetLost("slicer")}
-        onCollapse={collapseInspector} />
-      : panel.kind === "pivotTable" && panel.targetId ? <WorkbookPivotTablePanel session={session} pivotId={panel.targetId} displayLanguage={displayLanguage}
+        onCollapse={collapseInspector} /></LazySurfaceBoundary>
+      : panel.kind === "pivotTable" && panel.targetId ? <LazySurfaceBoundary key={panel.kind} resetKey={panel.targetId} kind="panel" title={t("pivotTable.fieldListTitle")}
+        onCollapse={collapseInspector} onClose={() => {dispatchSurface({type: "closePanel", kind: "pivotTable"}); focusGrid();}}>
+        <WorkbookPivotTablePanel.Component session={session} pivotId={panel.targetId} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "pivotTable"}); focusGrid();}} onTargetLost={() => panelTargetLost("pivotTable")}
-        onCollapse={collapseInspector} onNotice={text => setPanelNotice({text, id: ++noticeIds.current})} />
-      : panel.kind === "chart" && panel.targetId ? <WorkbookChartEditorPanel session={session} objectId={panel.targetId} displayLanguage={displayLanguage}
+        onCollapse={collapseInspector} onNotice={text => setPanelNotice({text, id: ++noticeIds.current})} /></LazySurfaceBoundary>
+      : panel.kind === "chart" && panel.targetId ? <LazySurfaceBoundary key={panel.kind} resetKey={panel.targetId} kind="panel" title={t("chartEditor.title")}
+        onCollapse={collapseInspector} onClose={() => dispatchSurface({type: "closePanel", kind: "chart"})}>
+        <WorkbookChartEditorPanel.Component session={session} objectId={panel.targetId} displayLanguage={displayLanguage}
         onClose={() => dispatchSurface({type: "closePanel", kind: "chart"})} onTargetLost={() => panelTargetLost("chart")}
-        onCollapse={collapseInspector} returnFocusToGrid={focusGrid} />
-      : panel.kind === "table" && panel.targetId ? <WorkbookTableDesignPanel session={session} tableId={panel.targetId} displayLanguage={displayLanguage}
+        onCollapse={collapseInspector} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary>
+      : panel.kind === "table" && panel.targetId ? <LazySurfaceBoundary key={panel.kind} resetKey={panel.targetId} kind="panel" title={t("tableDesign.title")}
+        onCollapse={collapseInspector} onClose={() => {dispatchSurface({type: "closePanel", kind: "table"}); focusGrid();}}>
+        <WorkbookTableDesignPanel.Component session={session} tableId={panel.targetId} displayLanguage={displayLanguage}
         onClose={() => {dispatchSurface({type: "closePanel", kind: "table"}); focusGrid();}} onTargetLost={() => panelTargetLost("table")}
-        onCollapse={collapseInspector} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid} /> : null}
+        onCollapse={collapseInspector} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}
       </div>
       </CommitFieldScopeProvider>
     </InspectorRailView> : null}
