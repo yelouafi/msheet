@@ -8,6 +8,7 @@ import { ownData } from "@msheet/core/owned-data";
 import type { CellCoord } from "@msheet/core/types";
 import type { WorkbookSnapshot, WorkbookCellSnapshot, WorkbookCellFormatSnapshot } from "@msheet/workbook-runtime";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
+import {applySheetZeroDisplay} from "./sheet-zero-display";
 import { formatCellDisplay, getCellDisplayTextAlign, getCellDisplayTextColor } from "./cell-display";
 
 /** Spreadsheet meaning for a captured cell; pixel placement stays in renderer. */
@@ -31,7 +32,7 @@ function deriveWorkbookCellContentReadModel(workbook: WorkbookSnapshot, coord: R
   stored: WorkbookCellSnapshot | undefined, presentation: WorkbookCellFormatSnapshot,
   pivotTableStyle?: ReturnType<WorkbookSessionSnapshot["workbook"]["pivotCellStyles"]>[number]["pivotTableStyle"], checkbox?: WorkbookCheckboxReadModel | null) {
   const anchor = bounds.topLeft;
-  const {cell, display, textAlign, textColor, defaultTextColor} = deriveWorkbookCellText(workbook, stored, presentation);
+  const {cell, display, textAlign, textColor, defaultTextColor} = deriveWorkbookCellText(workbook, sheetId, stored, presentation);
   const isAnchor = anchor.row === coord.row && anchor.col === coord.col;
   return ownData({sheetId, coord: {...coord}, anchor, bounds, cell, hasContent: stored !== undefined && stored.value !== null,
     ...(pivotTableStyle ? {pivotTableStyle} : {}), ...(checkbox ? {checkbox} : {}),
@@ -120,12 +121,12 @@ export function getWorkbookCellTextReadModel(workbook: WorkbookSnapshot, sheetId
   const sheet = workbook.sheet(sheetId), bounds = getMergeBounds(sheet, coord), anchor = bounds.topLeft;
   const stored = workbook.cell(sheetId, anchor), presentation = workbook.format(sheetId, anchor);
   const checkbox = deriveWorkbookCheckboxReadModel(sheet.dataValidationRules ?? [], sheetId, anchor, stored);
-  return ownData({coord: {row: coord.row, col: coord.col}, bounds, ...deriveWorkbookCellText(workbook, stored, presentation),
+  return ownData({coord: {row: coord.row, col: coord.col}, bounds, ...deriveWorkbookCellText(workbook, sheetId, stored, presentation),
     hidden: presentation.hidden || Boolean(checkbox && checkbox.state !== "invalid"),
     isCovered: coord.row !== anchor.row || coord.col !== anchor.col});
 }
 
-function deriveWorkbookCellText(workbook: WorkbookSnapshot, stored: WorkbookCellSnapshot | undefined, presentation: WorkbookCellFormatSnapshot) {
+function deriveWorkbookCellText(workbook: WorkbookSnapshot, sheetId: string, stored: WorkbookCellSnapshot | undefined, presentation: WorkbookCellFormatSnapshot) {
   let format = presentCellFormat(presentation.format);
   const defaultTextColor = presentation.textColorSource === "default" ? format?.textColor : undefined;
   if (defaultTextColor && format) {
@@ -139,7 +140,7 @@ function deriveWorkbookCellText(workbook: WorkbookSnapshot, stored: WorkbookCell
   const displayInput = cell && {input: cell.input, source: cell.source, format: cell.format,
     value: value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value ?? null};
   const settings = workbook.settings;
-  const display = presentation.hidden ? {text: ""} : formatCellDisplay(displayInput, settings.locale, settings.dateOrderPreference,
-    settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage);
+  const display = presentation.hidden ? {text: ""} : applySheetZeroDisplay(formatCellDisplay(displayInput, settings.locale, settings.dateOrderPreference,
+    settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage), displayInput, workbook.sheet(sheetId).showZeros);
   return {cell, display, defaultTextColor, textAlign: getCellDisplayTextAlign(displayInput), textColor: getCellDisplayTextColor(displayInput, display, "")};
 }

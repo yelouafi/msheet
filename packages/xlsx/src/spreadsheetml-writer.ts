@@ -681,6 +681,7 @@ function writeSheetViews(sheet: XlsxCoreWorksheetRecord): XmlElementNode {
     element("sheetView", [
       plainAttribute("workbookViewId", "0"),
       plainAttribute("showGridLines", sheet.showGridlines ? "1" : "0"),
+      ...(sheet.showZeros === false ? [plainAttribute("showZeros", "0")] : []),
     ], pane ? [pane] : []),
   ]);
 }

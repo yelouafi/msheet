@@ -12,6 +12,7 @@ import {
 } from "@msheet/workbook-runtime";
 import {coalesceSelectionRanges} from "@msheet/core/selection";
 import {SpreadsheetError} from "@msheet/core/errors";
+import {applySheetZeroDisplay} from "./sheet-zero-display";
 import {formatCellDisplay} from "./cell-display";
 import {getWholeAxisSelection} from "./workbook-selection-axes";
 import {stringifyTSV} from "./clipboard-text";
@@ -43,10 +44,13 @@ function clipboardText(workbook: WorkbookSnapshot, source: WorkbookClipboardRead
     const formats = new Map<CellKey, ReturnType<WorkbookSnapshot["formats"]>[number]>(workbook.formats(source.sheetId, range).map(entry => [packCellKey(entry.row, entry.col), entry]));
     for (const {row, col, cell} of workbook.cells(source.sheetId, range)) {
       const presentation = formats.get(packCellKey(row, col)), value = cell.value;
-      rows[row - source.range.start.row][col - source.range.start.col] = presentation?.hidden ? "" : formatCellDisplay({
+      const displayInput = {
         input: cell.input, source: cell.source, format: presentCellFormat(presentation?.format),
         value: value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value,
-      }, settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage).text;
+      };
+      rows[row - source.range.start.row][col - source.range.start.col] = presentation?.hidden ? "" : applySheetZeroDisplay(formatCellDisplay(displayInput,
+        settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage),
+        displayInput, workbook.sheet(source.sheetId).showZeros).text;
     }
   }
   let length = source.rows * source.cols - 1;

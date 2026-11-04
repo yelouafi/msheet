@@ -373,6 +373,7 @@ function* coreWorksheetToWorksheet(
     visibility: source.visibility === "visible" ? "visible" : "hidden",
     ...(tabColor ? { tabColor } : {}),
     showGridlines: source.showGridlines,
+    showZeros: source.showZeros ?? true,
     gridRows: Math.max(DEFAULT_ROWS, maxRow),
     gridCols: Math.max(DEFAULT_COLS, maxCol),
     cells,
@@ -1277,6 +1278,7 @@ function stateWorksheetToCore(
     visibility: sheet.visibility === "hidden" ? "hidden" : "visible",
     ...(tabColor ? { tabColor } : {}),
     showGridlines: sheet.showGridlines !== false,
+    showZeros: sheet.showZeros !== false,
     ...(sheet.defaultRowHeight !== undefined
       ? {defaultRowHeight: pixelsToExcelRowHeight(sheet.defaultRowHeight), customHeight: true}
       : {}),

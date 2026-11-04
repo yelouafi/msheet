@@ -926,6 +926,7 @@ export interface XlsxCoreWorksheetRecord {
   readonly customHeight?: boolean;
   readonly zeroHeight?: boolean;
   readonly showGridlines: boolean;
+  readonly showZeros?: boolean;
   readonly frozenRows: number;
   readonly frozenColumns: number;
   readonly columns: readonly XlsxCoreColumnDimensionRecord[];

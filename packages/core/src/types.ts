@@ -1190,6 +1190,8 @@ export interface Worksheet {
   visibility?: WorksheetVisibility;
   /** Interactive worksheet gridline visibility. Legacy documents show gridlines. */
   showGridlines?: boolean;
+  /** Whether numeric zeros are displayed. Absent means true. */
+  showZeros?: boolean;
   /** Normalized worksheet tab color. Legacy documents without this field have no color. */
   tabColor?: string;
   /** Visible grid dimensions for this worksheet. Legacy documents fall back to workbook config. */

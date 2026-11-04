@@ -74,6 +74,19 @@ adding a second hidden document model and invalidation rules to every edit.
 
 Comparison skips workbooks requesting full recalculation, manual-calculation workbooks, and external-workbook references. The reader's `external-links` warning also covers data connections, so these workbooks skip comparison too; this conservative over-skip is accepted. Missing caches, ISO date caches, and unsupported Excel errors are excluded per cell; a missing anchor cache does not exclude its spill children. The runtime volatile dependency closure is excluded. OFFSET/INDIRECT and their dependents are volatile too, so this exclusion under-reports differences. Numeric date caches use the workbook's date system and imported format to normalize to the runtime epoch; ordinary numbers and time-only fractions remain unchanged. Numeric comparisons use 1e-9 relative tolerance and snap both magnitudes below 1e-12 to zero. Spill comparisons count each formula once across the union of saved and recomputed extents. The diagnostic appears only when opening XLSX; reopening a native autosave does not repeat it.
 
+## Sheet views
+
+The per-sheet `showZeros` option is preserved through XLSX import/export and
+native saves (absent means true). When false, numeric zero has empty display and
+clipboard plain text unless the section its effective number format selects for
+zero is the format's third (zero) section; conditional sections such as `[=0]`
+that select an earlier section still hide the zero. Grid, print and text
+measurements share this rule. Hidden zeros retain content and block neighboring text overflow. Values,
+formulas, edit text and TEXT() results are unchanged.
+
+Filter labels, format preview, slicers, timeline, charts, status bar and Show
+Formulas mode are unchanged. A UI toggle is outside this slice.
+
 ## Public API and ownership
 
 `@msheet/xlsx` is the application-independent XLSX library:

@@ -266,7 +266,7 @@ describe("XLSX workbook mapping", () => {
     expect(personsXml).toContain(`id="{${adaId.toUpperCase()}}"`);
     expect(commentsXml).toContain(`parentId="{${rootId.toUpperCase()}}"`);
     expect(commentsXml).toContain("mentionpersonId=");
-    expect(decoded.workbook).toEqual({...source, colorTheme: expectedOfficePalette, defaultFontColor: "#000000"});
+    expect(decoded.workbook).toEqual({...source, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true})), colorTheme: expectedOfficePalette, defaultFontColor: "#000000"});
     expect(decoded.warnings).toEqual([]);
 
     const runtime = createRuntime(), sheetId = "sheet-1";

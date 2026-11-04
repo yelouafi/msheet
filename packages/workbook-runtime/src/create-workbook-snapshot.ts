@@ -98,6 +98,7 @@ export type WorkbookSheetDetails = WorkbookSheetSnapshot & Immutable<Pick<Worksh
   | "conditionalFormats" | "dataValidationRules">> & {
   readonly defaultRowHeight: number;
   readonly showGridlines: boolean;
+  readonly showZeros: boolean;
   readonly tabColor: string | null;
   readonly frozenRows: number;
   readonly frozenColumns: number;
@@ -554,7 +555,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       if (retained) return retained;
       const view = ownData({id: sheet.id, name: sheet.name, rows: sheet.gridRows, columns: sheet.gridCols,
         defaultRowHeight: resolveWorksheetDefaultRowHeight(sheet),
-        visibility: sheet.visibility ?? "visible", showGridlines: sheet.showGridlines ?? true,
+        visibility: sheet.visibility ?? "visible", showGridlines: sheet.showGridlines ?? true, showZeros: sheet.showZeros ?? true,
         tabColor: sheet.tabColor ?? null, frozenRows: sheet.frozenRows ?? 0, frozenColumns: sheet.frozenColumns ?? 0,
         borderEdges: sheet.borderEdges, merges: sheet.merges, columnWidths: sheet.columnWidths, rowHeights: sheet.rowHeights,
         hiddenRows: sheet.hiddenRows ?? {}, hiddenColumns: sheet.hiddenColumns ?? {},

@@ -13,7 +13,7 @@ it("exposes worksheet metadata with explicit defaults and no storage capabilitie
   const snapshot = new WorkbookRuntime({rows: 10, cols: 5}, () => {}).snapshot();
   expect(snapshot.sheet("sheet-1")).toEqual({
     defaultRowHeight: 24, id: "sheet-1", name: "Sheet1", rows: 10, columns: 5, visibility: "visible",
-    showGridlines: true, tabColor: null, frozenRows: 0, frozenColumns: 0,
+    showGridlines: true, showZeros: true, tabColor: null, frozenRows: 0, frozenColumns: 0,
     borderEdges: {}, merges: {}, columnWidths: {}, rowHeights: {}, hiddenRows: {}, hiddenColumns: {},
     filteredRows: {}, rowGroups: [], columnGroups: [], filters: {}, conditionalFormats: [], dataValidationRules: [],
   });

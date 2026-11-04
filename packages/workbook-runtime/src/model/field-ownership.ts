@@ -19,6 +19,7 @@ export const SHEET_FIELD_OWNERSHIP = {
   name: "authored",
   visibility: "authored",
   showGridlines: "authored",
+  showZeros: "authored",
   tabColor: "authored",
   gridRows: "authored",
   gridCols: "authored",

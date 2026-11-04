@@ -156,7 +156,8 @@ function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-function getCompiledDisplayFormat(
+/** Shared bounded compilation cache; consumers must treat the result as read-only. */
+export function getCompiledDisplayFormat(
   displayFormat: string | undefined,
 ): CompiledDisplayFormat | null {
   // Only blank formats normalize; edge whitespace can be literal or escaped.

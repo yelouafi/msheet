@@ -1117,6 +1117,7 @@ function* parseWorksheetPart(
   let sheetDataSeen = false;
   let sheetFormatPrSeen = false;
   let showGridlines = true;
+  let showZeros = true;
   let defaultRowHeight: number | undefined;
   let customHeight: boolean | undefined;
   let zeroHeight: boolean | undefined;
@@ -1206,6 +1207,7 @@ function* parseWorksheetPart(
         tabColor = parseWorksheetTabColor(token, theme, warnings, name);
       } else if (token.name.localName === "sheetView") {
         showGridlines = parseBoolean(attribute(token, "showGridLines"), true);
+        showZeros = parseBoolean(attribute(token, "showZeros"), true);
       } else if (token.name.localName === "pane") {
         const state = attribute(token, "state");
         if (state === "frozen" || state === "frozenSplit") {
@@ -1429,6 +1431,7 @@ function* parseWorksheetPart(
       visibility,
       ...(tabColor ? { tabColor } : {}),
       showGridlines,
+      showZeros,
       ...(defaultRowHeight !== undefined ? {defaultRowHeight} : {}),
       ...(customHeight !== undefined ? {customHeight} : {}),
       ...(zeroHeight !== undefined ? {zeroHeight} : {}),

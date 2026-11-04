@@ -10,7 +10,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
 export interface DocumentSheetHeader {
   id: string; name: string; gridRows: number; gridCols: number;
   defaultRowHeight?: number;
-  visibility?: "visible" | "hidden"; showGridlines?: boolean;
+  visibility?: "visible" | "hidden"; showGridlines?: boolean; showZeros?: boolean;
   frozenRows?: number; frozenColumns?: number; tabColor?: string;
 }
 
@@ -38,6 +38,8 @@ export function decodeDocumentSheetHeaders(sheetsInput: unknown, orderInput: unk
       || defaultRowHeight < MIN_ROW_HEIGHT)) throw new TypeError("Invalid document default row height.");
     const visibility = sheet.visibility === undefined ? "visible" : sheet.visibility, showGridlines = sheet.showGridlines === undefined ? true : sheet.showGridlines;
     if (visibility !== "visible" && visibility !== "hidden" || typeof showGridlines !== "boolean") throw new TypeError("Invalid document sheet visibility.");
+    const showZeros = sheet.showZeros === undefined ? true : sheet.showZeros;
+    if (typeof showZeros !== "boolean") throw new TypeError("Invalid document sheet showZeros.");
     const frozenRows = sheet.frozenRows === undefined ? 0 : sheet.frozenRows, frozenColumns = sheet.frozenColumns === undefined ? 0 : sheet.frozenColumns;
     if (typeof frozenRows !== "number" || !Number.isSafeInteger(frozenRows) || frozenRows < 0 || frozenRows >= rows
       || typeof frozenColumns !== "number" || !Number.isSafeInteger(frozenColumns) || frozenColumns < 0 || frozenColumns >= cols) throw new TypeError("Invalid document frozen panes.");
@@ -47,6 +49,7 @@ export function decodeDocumentSheetHeaders(sheetsInput: unknown, orderInput: unk
       ...(defaultRowHeight === undefined ? {} : {defaultRowHeight}),
       ...(sheet.visibility === undefined ? {} : {visibility}),
       ...(sheet.showGridlines === undefined ? {} : {showGridlines}),
+      ...(sheet.showZeros === undefined ? {} : {showZeros}),
       ...(sheet.frozenRows === undefined ? {} : {frozenRows}),
       ...(sheet.frozenColumns === undefined ? {} : {frozenColumns}),
       ...(typeof tabColor === "string" ? {tabColor} : {})};
