@@ -1,9 +1,10 @@
+import {isError} from "@msheet/core/errors";
 import type { CellValue } from "@msheet/core/types";
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
 } from "@msheet/formula/function-definition";
-import { coerceScalarToText, isTruthyCellValue } from "@msheet/formula/coercion";
+import { coerceScalarToText, coerceScalarToLogical } from "@msheet/formula/coercion";
 import { formatCellScalarValue } from "@msheet/formula/display-format";
 import { numberBackend } from "@msheet/core/numeric";
 import {
@@ -104,10 +105,10 @@ export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [
       ],
       propagateErrors: false,
     },
-    ([value, decimals, noCommas], ctx) => formatFixed(
-      value as number,
-      decimals as number,
-      isTruthyCellValue(noCommas as CellValue, ctx.numeric),
-    ),
+    ([value, decimals, noCommas]) => {
+      const logical = coerceScalarToLogical(noCommas as CellValue);
+      if (isError(logical)) return logical;
+      return formatFixed(value as number, decimals as number, logical);
+    },
   ),
 ];

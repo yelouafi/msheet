@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { numberBackend } from "@msheet/core/numeric";
 import {
+  coerceScalarToLogical,
+  coerceToLogical,
   coerceScalarToNumeric,
   coerceScalarToText,
   coerceToNumeric,
   coerceToText,
-  isTruthyCellValue,
-  isTruthyValue,
+  isRuleFormulaResultTruthy,
 } from "../../coercion";
 import { createArrayValue, createReferenceValue } from "../../reference-value";
 
@@ -33,9 +34,9 @@ describe("formula coercion helpers", () => {
     expect(coerceScalarToText(false, numberBackend)).toBe("FALSE");
     expect(coerceScalarToText(error, numberBackend)).toBe("#N/A");
 
-    expect(isTruthyCellValue(numberBackend.fromNumber(2), numberBackend)).toBe(true);
-    expect(isTruthyCellValue("", numberBackend)).toBe(false);
-    expect(isTruthyCellValue(error, numberBackend)).toBe(true);
+    expect(isRuleFormulaResultTruthy(numberBackend.fromNumber(2), numberBackend)).toBe(true);
+    expect(isRuleFormulaResultTruthy("", numberBackend)).toBe(false);
+    expect(isRuleFormulaResultTruthy(error, numberBackend)).toBe(true);
   });
 
   it("keeps formula-result numeric coercion strict for non-1x1 arrays", () => {
@@ -75,6 +76,30 @@ describe("formula coercion helpers", () => {
     });
 
     expect(coerceToText(array, numberBackend)).toBe("top");
-    expect(isTruthyValue(truthyArray, numberBackend)).toBe(false);
+    expect(isRuleFormulaResultTruthy(truthyArray, numberBackend)).toBe(false);
+  });
+});
+
+// Single-condition coercion is separate from CF/DV final-result truthiness.
+describe("Excel logical coercion", () => {
+  it.each([
+    [null, false], [true, true], [false, false],
+    [{kind: "number", value: 0}, false], [{kind: "number", value: 0.0001}, true],
+    [{kind: "number", value: -1}, true],
+    ["TRUE", true], ["true", true], ["FALSE", false], ["fAlSe", false],
+  ] as const)("coerces %j to %s", (value, expected) => {
+    expect(coerceScalarToLogical(value)).toBe(expected);
+  });
+  it.each(["", "a", "1", "0", "yes", " TRUE ", "2,5"])("rejects text %j", value => {
+    expect(coerceScalarToLogical(value)).toEqual(new SpreadsheetError(ErrorType.VALUE));
+  });
+  it("takes only the top-left logical value and propagates scalar and top-left errors", () => {
+    const error = new SpreadsheetError(ErrorType.NA);
+    expect(coerceScalarToLogical(error)).toBe(error);
+    expect(coerceToLogical(error)).toBe(error);
+    expect(coerceToLogical(createArrayValue({height: 1, width: 2, values: [[error, true]]}))).toBe(error);
+    expect(coerceToLogical(createArrayValue({height: 1, width: 2, values: [["FALSE", error]]}))).toBe(false);
+    expect(coerceToLogical(createReferenceValue({sheet: "S", startRow: 0, startCol: 0,
+      height: 2, width: 1, values: [["TRUE"], [false]]}))).toBe(true);
   });
 });

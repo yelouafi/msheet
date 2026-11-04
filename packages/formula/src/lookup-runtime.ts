@@ -547,22 +547,3 @@ export function findMatchIndex(
 
   return bestIndex >= 0 ? bestIndex : new SpreadsheetError(ErrorType.NA);
 }
-
-export function isApproximateLookupValue(
-  value: CellValue,
-  ctx: EvalContext,
-): boolean {
-  if (value === null || value === "") return false;
-  if (typeof value === "boolean") return value;
-
-  const numeric = toLookupNumber(value, ctx);
-  if (numeric !== null) return numeric !== 0;
-
-  if (typeof value === "string") {
-    const normalized = value.trim().toLowerCase();
-    if (normalized === "false" || normalized === "0") return false;
-    return true;
-  }
-
-  return true;
-}

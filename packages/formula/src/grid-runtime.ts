@@ -3,7 +3,7 @@ import type { ASTNode } from "./ast";
 import type { EvalContext } from "./eval-context";
 import type { CellValue, NamedRange, Worksheet } from "@msheet/core/types";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import { isTruthyValue } from "./coercion";
+import { coerceToLogical } from "./coercion";
 import { getCountArg } from "./function-groups/shared";
 import { parse } from "./parser";
 import {
@@ -191,7 +191,7 @@ export function getLogicalValueArg(
   if (!arg || arg.type === "omitted") return fallback;
   const value = evaluate(arg, ctx);
   if (isError(value)) return value;
-  return isTruthyValue(value, ctx.numeric);
+  return coerceToLogical(value);
 }
 
 function sliceReferenceData(

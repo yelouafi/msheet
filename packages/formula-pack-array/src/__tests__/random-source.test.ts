@@ -39,6 +39,21 @@ it("rejects allocation before consuming the host stream", () => {
   expect(random).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['RANDARRAY(1,1,0,10,"TRUE")', [[2]]],
+  ['RANDARRAY(1,1,0,10,"FALSE")', [[2.3645552527159452]]],
+] as const)("selects whole versus fractional output with logical text: %s", (formula, expected) => {
+  let seed = 1;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  const result = run(formula, random);
+  expect(isArrayLikeValue(result)).toBe(true);
+  if (!isArrayLikeValue(result)) throw new Error("Expected array");
+  expect(result.values).toEqual(expected.map(row => row.map(value => numberBackend.fromNumber(value))));
+});
+
 it("rejects invalid bounds before consuming the host stream", () => {
   const random = vi.fn(() => 0.5);
   expect(run("RANDARRAY(2,2,3,1)", random)).toBeInstanceOf(SpreadsheetError);

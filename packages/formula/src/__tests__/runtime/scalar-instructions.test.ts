@@ -7,7 +7,7 @@ import {compileScalarInstructions, evaluate, evaluateScalarInstructions, type Sc
 import {parse} from "../../parser";
 import {tokenize} from "../../tokenizer";
 import {createArrayValue, isArrayLikeValue, type FormulaResult} from "../../reference-value";
-import {isTruthyCellValue, isTruthyValue} from "../../coercion";
+import {coerceScalarToLogical, coerceToLogical} from "../../coercion";
 import {liftFormulaResults} from "../../function-runner";
 import {bindAstFormulaArguments} from "../../function-runner";
 import {createFormulaFunctionRegistry} from "../../function-registry";
@@ -118,10 +118,13 @@ it("compiles nested IF closures with AST-identical lazy reads, array charges and
     if (isError(condition)) return condition;
     if (isArrayLikeValue(condition)) {
       const truthy = args[1].evaluate(), falsy = args[2].evaluate();
-      return liftFormulaResults([condition, truthy, falsy], ([cell, yes, no]) =>
-        isTruthyCellValue(cell, ctx.numeric) ? yes : no, {propagateErrors: false, resources: ctx.resources});
+      return liftFormulaResults([condition, truthy, falsy], ([cell, yes, no]) => {
+        const logical = coerceScalarToLogical(cell);
+        return isError(logical) ? logical : logical ? yes : no;
+      }, {propagateErrors: false, resources: ctx.resources});
     }
-    return isTruthyValue(condition, ctx.numeric) ? args[1].evaluate() : args[2].evaluate();
+    const logical = coerceToLogical(condition);
+    return isError(logical) ? logical : logical ? args[1].evaluate() : args[2].evaluate();
   };
   const impl: FormulaFunctionDefinition["impl"] = (args, ctx, visit) => executeIf(bindAstFormulaArguments(args, ctx, visit), ctx);
   const registry = createFormulaFunctionRegistry([{functions: [{id: "if", canonicalName: "IF", category: "test", impl,

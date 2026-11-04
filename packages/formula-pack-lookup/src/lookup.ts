@@ -1,3 +1,4 @@
+import {coerceScalarToLogical} from "@msheet/formula/coercion";
 import type { CellValue } from "@msheet/core/types";
 import { isCellCoordinate } from "@msheet/core/cell-address";
 import type { ASTNode } from "@msheet/formula/ast";
@@ -24,7 +25,6 @@ import {
   getScalarXMatchMode,
   getSearchMode,
   getScalarSearchMode,
-  isApproximateLookupValue,
   liftLookupIndexResult,
   resolveLookupIndex,
   resolveXLookupReturnValue,
@@ -108,7 +108,8 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (colIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
       if (colIndex > collected.table.width) return new SpreadsheetError(ErrorType.REF);
 
-      const approximate = isApproximateLookupValue(approximateValue as CellValue, ctx);
+      const approximate = coerceScalarToLogical(approximateValue as CellValue);
+      if (isError(approximate)) return approximate;
       const search = { kind: "match", mode: approximate ? 1 : 0 } as const;
       let { table, vector } = collected;
       if (collected.source?.blankRows && !canSkipBlankTail(lookupValue as CellValue, search)) {
@@ -159,7 +160,8 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (rowIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
       if (rowIndex > table.height) return new SpreadsheetError(ErrorType.REF);
 
-      const approximate = isApproximateLookupValue(approximateValue as CellValue, ctx);
+      const approximate = coerceScalarToLogical(approximateValue as CellValue);
+      if (isError(approximate)) return approximate;
       const matchIndex = resolveLookupIndex(
         lookupValue as CellValue,
         vector,

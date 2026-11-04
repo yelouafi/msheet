@@ -5,7 +5,7 @@ import type { ASTNode } from "@msheet/formula/ast";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
-import { isTruthyCellValue } from "@msheet/formula/coercion";
+import { coerceScalarToLogical } from "@msheet/formula/coercion";
 import { defineVectorizedFormulaFunction } from "@msheet/formula/function-runner";
 import { getCountArg } from "@msheet/formula/function-groups/shared";
 import {
@@ -387,7 +387,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
         { kind: "scalar", optional: true },
       ],
     },
-    ([rowNumValue, colNumValue, absNumValue, a1StyleValue, sheetValue], ctx) => {
+    ([rowNumValue, colNumValue, absNumValue, a1StyleValue, sheetValue]) => {
       const rowNum = rowNumValue as number;
       if (rowNum <= 0) return new SpreadsheetError(ErrorType.VALUE);
 
@@ -397,11 +397,13 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
       const absNum = absNumValue as number;
       if (absNum < 1 || absNum > 4) return new SpreadsheetError(ErrorType.VALUE);
 
+      const a1Style = coerceScalarToLogical(a1StyleValue as CellValue);
+      if (isError(a1Style)) return a1Style;
       return buildAddressResult(
         rowNum,
         colNum,
         absNum,
-        isTruthyCellValue(a1StyleValue as CellValue, ctx.numeric),
+        a1Style,
         sheetValue === null ? "" : getAddressSheetPrefix(sheetValue as CellValue),
       );
     },

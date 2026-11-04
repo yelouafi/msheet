@@ -4,7 +4,7 @@ import type { CellValue } from "@msheet/core/types";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import { coerceScalarToNumeric } from "@msheet/formula/coercion";
+import { coerceScalarToNumeric, coerceToLogical } from "@msheet/formula/coercion";
 import {
   createArrayValue,
   isArrayLikeValue,
@@ -438,23 +438,7 @@ function resolveBooleanFlag(
   defaultValue: boolean,
 ): boolean | SpreadsheetError {
   if (!node || node.type === "omitted") return defaultValue;
-  const v = evaluate(node, ctx);
-  if (isError(v)) return v;
-  if (v === null || v === "") return defaultValue;
-  if (typeof v === "boolean") return v;
-  if (typeof v === "number") return v !== 0;
-  if (typeof v === "string") {
-    const upper = v.toUpperCase();
-    if (upper === "TRUE") return true;
-    if (upper === "FALSE") return false;
-    return new SpreadsheetError(ErrorType.VALUE);
-  }
-  if (isArrayLikeValue(v)) {
-    const cell = v.values[0]?.[0] ?? null;
-    if (typeof cell === "boolean") return cell;
-    if (typeof cell === "number") return cell !== 0;
-  }
-  return new SpreadsheetError(ErrorType.VALUE);
+  return coerceToLogical(evaluate(node, ctx));
 }
 
 /**

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {ErrorType, SpreadsheetError, isError} from "@msheet/core/errors";
-import {isTruthyValue} from "@msheet/formula/coercion";
+import {coerceToLogical} from "@msheet/formula/coercion";
 import type {EvalContext} from "@msheet/formula/eval-context";
 import {isArrayLikeValue, type FormulaResult} from "@msheet/formula/reference-value";
 import {FORMULA_FUNCTION_PACK as logical} from "@msheet/formula-pack-logical";
@@ -24,7 +24,9 @@ if (process.env.IF_PROBE_VARIANT === "closure") globalThis.__ifClosureProbe = ({
   try {ctx.resources?.step?.(); condition = ctx.getCellValue(ctx.currentSheet, 0, 0);} catch {return valueError();}
   if (isError(condition)) return condition;
   assert(!isArrayLikeValue(condition), "This diagnostic covers scalar IF conditions only.");
-  const branchCol = isTruthyValue(condition, ctx.numeric) ? 1 : 2;
+  const logical = coerceToLogical(condition);
+  if (isError(logical)) return logical;
+  const branchCol = logical ? 1 : 2;
   try {ctx.resources?.step?.(); return ctx.getCellValue(ctx.currentSheet, row, branchCol);} catch {return valueError();}
 };
 

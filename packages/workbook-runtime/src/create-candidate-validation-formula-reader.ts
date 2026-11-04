@@ -9,7 +9,7 @@ import type { CellCoord, CellValue, SpreadsheetTable } from "@msheet/core/types"
 import { getFormulaExpression, translateFormulaReferences, parse, resolveStructuredReferenceBounds, serializeDefinedName, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { evaluate, evaluateReferenceResult } from "@msheet/formula/evaluator";
-import { coerceScalarToNumeric, isTruthyValue } from "@msheet/formula/coercion";
+import { coerceScalarToNumeric, isRuleFormulaResultTruthy } from "@msheet/formula/coercion";
 import { type FormulaResult, createReferenceValue, createDeferredReferenceValue, type FormulaReferenceBounds, isReferenceValue, isMultiAreaReferenceValue, isArrayLikeValue, getArrayLikeTopLeftValue, markBlankTail, materializeFormulaResult } from "@msheet/formula/reference-value";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import { readStructuralFormulaBinding, type StructuralFormulaBinding } from "./features/structural-formula-bindings";
@@ -208,7 +208,7 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
       // Custom rules use the first value of an array/reference. Numeric rule
       // operands still require scalar materialization; those are distinct rules.
       const custom = isArrayLikeValue(result) ? getArrayLikeTopLeftValue(result) : result;
-      return ownData({custom: isError(custom) ? "error" as const : isTruthyValue(custom, numericBackend),
+      return ownData({custom: isError(custom) ? "error" as const : isRuleFormulaResultTruthy(custom, numericBackend),
         operand: isError(numeric) ? null : numeric.value});
   }
   function resolveListFormula(formula: string, sheetId: string, coord: Immutable<CellCoord>, ruleId: string) {

@@ -171,3 +171,14 @@ it("keeps blank validation formula results distinct from cell formula zero", () 
     expect(runtime.snapshot().cell("sheet-1", origin)).toBeUndefined();
   } finally {runtime.dispose();}
 });
+
+it("keeps final text rule truthiness but exposes an IF empty-text condition as an error", async () => {
+  const runtime = new WorkbookRuntime({rows: 10, cols: 10, formulaFunctionPacks: [logical]}, () => {});
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: '=IF(FALSE,1,"")'}]})).status).toBe("committed");
+    const query = reader(runtime);
+    expect(query.evaluate('="FALSE"', "sheet-1", origin, origin, "r")).toEqual({custom: true, operand: null});
+    expect(query.evaluate('=""', "sheet-1", origin, origin, "r")).toEqual({custom: false, operand: 0});
+    expect(query.evaluate('=IF(A1,TRUE,FALSE)', "sheet-1", origin, origin, "r")).toEqual({custom: "error", operand: null});
+  } finally {runtime.dispose();}
+});

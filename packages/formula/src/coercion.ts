@@ -53,7 +53,25 @@ export function coerceToText(value: FormulaResult, numeric: NumericBackend): str
   return coerceScalarToText(value, numeric);
 }
 
-export function isTruthyCellValue(value: CellValue, numeric: NumericBackend): boolean {
+/** Excel single-condition conversion. Text accepts TRUE/FALSE without trimming. */
+export function coerceScalarToLogical(value: CellValue): boolean | SpreadsheetError {
+  if (isError(value)) return value;
+  if (value === null) return false;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  if (isNumericValue(value)) return value.value !== 0;
+  if (value.toUpperCase() === "TRUE") return true;
+  if (value.toUpperCase() === "FALSE") return false;
+  return new SpreadsheetError(ErrorType.VALUE);
+}
+
+/** Scalar logical parameters use an array/reference's top-left, including errors. */
+export function coerceToLogical(value: FormulaResult): boolean | SpreadsheetError {
+  return coerceScalarToLogical(isArrayLikeValue(value) ? getArrayLikeTopLeftValue(value) : value);
+}
+
+/** CF/DV final rule results only; formula logical parameters use coerceToLogical. */
+function isRuleFormulaCellResultTruthy(value: CellValue, numeric: NumericBackend): boolean {
   if (value === null || value === "" || value === false) return false;
   if (typeof value === "number") return value !== 0;
   if (isNumericValue(value)) return !numeric.isZero(value);
@@ -61,9 +79,10 @@ export function isTruthyCellValue(value: CellValue, numeric: NumericBackend): bo
   return true;
 }
 
-export function isTruthyValue(value: FormulaResult, numeric: NumericBackend): boolean {
+/** CF/DV final results only; do not use for formula logical parameters. */
+export function isRuleFormulaResultTruthy(value: FormulaResult, numeric: NumericBackend): boolean {
   if (isArrayLikeValue(value)) {
-    return isTruthyCellValue(getArrayLikeTopLeftValue(value), numeric);
+    return isRuleFormulaCellResultTruthy(getArrayLikeTopLeftValue(value), numeric);
   }
-  return isTruthyCellValue(value, numeric);
+  return isRuleFormulaCellResultTruthy(value, numeric);
 }

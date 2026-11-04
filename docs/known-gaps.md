@@ -461,3 +461,20 @@ Divergences from Excel to decide on: `stopIfTrue` is stored and honored for any 
 bar/color scale/icon set rules (Excel disallows it for those); alignment/wrap outputs are an
 intentional extension; data-bar customization is a deliberate subset. XLSX
 mapping of these is covered in `docs/xlsx-compatibility.md`.
+
+## Logical coercion probe limits
+
+L0b follows Excel's single-condition logical conversion for formula conditions
+and logical parameters. Conditional-formatting expression rules and data-validation
+custom rules still use their existing conversion for the formula's final result:
+nonempty text is truthy and empty text is false. That final-result text behavior
+has not been probed in Excel; IF/NOT inside those formulas use L0b conversion.
+TEXTSPLIT `ignore_empty` and FILTER `include` are also unprobed and retain their
+existing conversion; they are not unified with logical-parameter coercion here.
+A data-validation custom formula that returns an error accepts the entry
+(`data-validation-check.ts`); L0b makes this more frequent (`=IF(A1,…)` over a
+cell holding `""` now errors instead of rejecting). Excel's behavior is unprobed.
+DAYS360 `method` still reads text as a number: Excel accepts
+`DAYS360(DATE(2022,1,31),DATE(2022,3,1),"TRUE")` = 31. Probed in Excel
+16.114.1: a blank-cell LINEST `const` drops the intercept, `"TRUE"` keeps it and
+`"1"` is #VALUE!; a blank BINOM.DIST `cumulative` is FALSE and `"1"` is #VALUE!.

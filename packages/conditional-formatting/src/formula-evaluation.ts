@@ -27,7 +27,7 @@ import type { ASTNode } from "@msheet/formula/ast";
 import {
   coerceScalarToNumeric,
   coerceScalarToText,
-  isTruthyValue,
+  isRuleFormulaResultTruthy,
 } from "@msheet/formula/coercion";
 import { evaluate, evaluateReferenceResult } from "@msheet/formula/evaluator";
 import type { EvalContext } from "@msheet/formula/eval-context";
@@ -408,7 +408,7 @@ export function evaluateFormulaCondition(
     options,
   );
   if (result === null || isError(result)) return false;
-  return isTruthyValue(result, options.numeric ?? numberBackend);
+  return isRuleFormulaResultTruthy(result, options.numeric ?? numberBackend);
 }
 
 function evaluateFormulaOperandScalar(

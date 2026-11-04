@@ -10,7 +10,7 @@ import {
   liftUnary,
   resolveArrayLiftShape,
 } from "@msheet/formula/array-lifting";
-import { coerceScalarToNumeric, coerceScalarToText, coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
+import { coerceToLogical, coerceScalarToNumeric, coerceScalarToText, coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import {
   getArrayLikeScalarValue,
@@ -1045,9 +1045,8 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       const delimiterText = coerceToText(delimiter, ctx.numeric);
 
       const ignoreEmptyValue = evaluate(args[1], ctx);
-      const ignoreEmptyNumeric = coerceToNumeric(ignoreEmptyValue, ctx.numeric);
-      if (isError(ignoreEmptyNumeric)) return ignoreEmptyNumeric;
-      const ignoreEmpty = !ctx.numeric.isZero(ignoreEmptyNumeric);
+      const ignoreEmpty = coerceToLogical(ignoreEmptyValue);
+      if (isError(ignoreEmpty)) return ignoreEmpty;
 
       const parts: string[] = [];
       for (let index = 2; index < args.length; index += 1) {
