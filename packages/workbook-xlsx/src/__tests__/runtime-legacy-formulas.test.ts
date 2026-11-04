@@ -42,7 +42,7 @@ it.each([
   ['=SUM(SEQUENCE(3)*2)', '=SUM(SEQUENCE(3)*2)'],
   ['=ABS(A1:A3)', '=ABS(@(A1:A3))'],
   ['=A1:A3+SUM(A1:A3)', '=@(A1:A3)+SUM(A1:A3)'],
-  ['=SQRT({11;22;33})', '=SQRT(@({11;22;33}))'],
+  ['=IF(A1:A3>0,A1:A3,0)', '=@(IF(@(A1:A3)>0,A1:A3,0))'],
   ['={1;2;3}*A1:A3', '=@({1;2;3})*@(A1:A3)'],
   ['=@SQRT(A1:A3)', '=@SQRT(A1:A3)'],
   ['=SUM(@A1:A3)', '=SUM(@A1:A3)'],
@@ -52,7 +52,7 @@ it.each([
 });
 
 it.each([
-  '=SUM(A1:A3)+INDIRECT("A1:A3")', '=LEN("abc")', '=IF(A1:A3>0,A1:A3,0)',
+  '=SUM(A1:A3)+INDIRECT("A1:A3")', '=LEN("abc")', '=SQRT({11;22;33})',
   '=SUM(IF({TRUE;FALSE},A1:A3,0))', '=IF(TRUE,{1;2;3},0)',
   '=INDEX({1;2;3},0)', '=INDEX(A1:C3,1,1,2)', '=SUM(NamedRange)', '=SUM(A1#)',
   '=SUM({1;2;3}*A1:A3)',
@@ -172,10 +172,10 @@ it('repairs actual Excel-edited bare/scalar formulas while keeping range consume
 
 it('uses literal Excel IIE context results, including arithmetic inside range consumers', async () => {
   const imported = await adapter.import(bytes('contexts-legacy-entry.xlsx'));
-  // Excel Y2=132 remains unsupported: the required explicit @ plus value-array
-  // arithmetic hits an existing eager-consumer boundary, outside this slice.
+  // Excel Y2=132 remains unverified by the mixed-array classifier. Z2 now
+  // remains unverified too: SQRT value-array arguments are outside scalar slots.
   expect(imported.diagnostics.filter(item => item.code === 'formula-result')).toEqual([expect.objectContaining({message: expect.stringContaining('for example Y2)')})]);
-  expect(imported.diagnostics).toContainEqual(expect.objectContaining({code: 'unsupported-content', message: expect.stringContaining('1 legacy cell formula(s)')}));
+  expect(imported.diagnostics).toContainEqual(expect.objectContaining({code: 'unsupported-content', message: expect.stringContaining('2 legacy cell formula(s)')}));
   const loaded = loadWorkbookRuntime(imported.document, options, () => {});
   expect(loaded.status).toBe('loaded'); if (loaded.status !== 'loaded') throw Error(loaded.message);
   try {
@@ -185,14 +185,25 @@ it('uses literal Excel IIE context results, including arithmetic inside range co
   } finally {loaded.runtime.dispose();}
 });
 
-it('supports verified INDEX selectors and literal IF branches, diagnoses other IF contexts without partial rewriting', async () => {
+it('supports verified INDEX selectors and scalar IF conditions, diagnoses array IF conditions without partial rewriting', async () => {
   const imported = await adapter.import(bytes('contexts-branch-index.xlsx'));
-  expect(imported.diagnostics).toContainEqual(expect.objectContaining({code: 'unsupported-content', message: expect.stringContaining('6 legacy cell formula(s)')}));
+  expect(imported.diagnostics).toContainEqual(expect.objectContaining({code: 'unsupported-content', message: expect.stringContaining('2 legacy cell formula(s)')}));
   const loaded = loadWorkbookRuntime(imported.document, options, () => {});
   expect(loaded.status).toBe('loaded'); if (loaded.status !== 'loaded') throw Error(loaded.message);
   try {
     expect([12,13,14,15,16,17,18].map(col => loaded.runtime.snapshot().cell('sheet-1', {row: 1, col})?.value)).toEqual([22,22,2,2,22,22,22].map(value => ({kind: 'number', value})));
-    expect(loaded.runtime.snapshot().cell('sheet-1', {row: 1, col: 6})?.input).toBe('=IF(A1:A3>15,A1:A3,0)');
+    expect([6,7,8,9].map(col => loaded.runtime.snapshot().cell('sheet-1', {row: 1, col})?.input)).toEqual([
+      '=@(IF(@(A1:A3)>15,A1:A3,0))', '=SUM(IF(@(A1:A3)>15,A1:A3,0))',
+      '=IF(@(A1:A3),@(A1:A3)+0,0)', '=SUM(IF(@(A1:A3),@(A1:A3)+0,0))',
+    ]);
+    expect([6,7,8,9].map(col => loaded.runtime.snapshot().cell('sheet-1', {row: 1, col})?.value))
+      .toEqual([22,66,22,22].map(value => ({kind: 'number', value})));
+    expect([10,11].map(col => loaded.runtime.snapshot().cell('sheet-1', {row: 1, col})?.input)).toEqual([
+      '=IF({TRUE;FALSE;TRUE},A1:A3,0)', '=SUM(IF({TRUE;FALSE;TRUE},A1:A3,0))',
+    ]);
+    const warnings = imported.diagnostics.filter(item => item.code === 'unsupported-content');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].message).toContain('K2, L2');
   } finally {loaded.runtime.dispose();}
 });
 

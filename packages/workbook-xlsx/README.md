@@ -132,22 +132,23 @@ with `fDynamic="1"`. An unrelated dynamic cell's metadata cannot upgrade an
 ordinary formula. Array extent size or a cached numeric answer cannot classify it.
 
 The bounded translation covers direct/qualified cell ranges, scalar arithmetic,
-ABS/SQRT scalar arguments, SUM range arguments, SUMPRODUCT's array context,
-literal-scalar-condition IF reference branches, 2/3-argument INDEX over direct
-references with scalar selectors, ROW and SEQUENCE. Arithmetic inside SUM still
-intersects range operands; SUM's bare ranges remain ranges. Existing explicit
+ABS/SQRT, ROUND, ROUNDDOWN, FIXED, CONCATENATE, MID, YEAR, MONTH and DAY
+scalar arguments, SUM/MAX range arguments, SUMIF range arguments with scalar
+criteria, SUMPRODUCT's array context, IF scalar conditions and reference
+branches, 2/3-argument INDEX over direct references with scalar selectors,
+ROW and SEQUENCE. Arithmetic inside SUM still intersects range operands; SUM's bare ranges remain ranges. Existing explicit
 `@` operands retain their array computations intact. Excel-edited fixtures and
 production browser/native/XLSX reopening check results and continued edits,
 separately from untouched-resave controls.
 
-This is **partial** legacy-formula compatibility. Complex IF conditions, IF
-value-array branches, names, structured references, other calls and unverified
-INDEX/reference compositions retain the entire formula unchanged with one bounded
-per-sheet warning. A call can return a range even with scalar-looking arguments;
+This is **partial** legacy-formula compatibility. Value arrays in scalar slots
+(including arithmetic containing arrays), IF value-array branches, names,
+structured references, other calls and unverified INDEX/reference compositions
+retain the entire formula unchanged with one bounded per-sheet warning. A call can return a range even with scalar-looking arguments;
 the absence of range tokens does not prove safety. Mixed value-array arithmetic
-requiring a selected reference also remains outside this import fix because the
-existing eager binary consumer cannot broadcast it correctly. Cache-difference
-warnings remain independent diagnostics, never a source of calculation intent.
+requiring a selected reference also remains unverified by this import mapping.
+Cache-difference warnings remain independent diagnostics, never a source of
+calculation intent.
 
 A cell formula the import cannot parse is not an implicit-intersection finding:
 it gets its own generic warning. Formula text stays unchanged.

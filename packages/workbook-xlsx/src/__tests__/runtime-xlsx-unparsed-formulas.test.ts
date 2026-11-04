@@ -24,7 +24,7 @@ it("diagnoses unparseable cell formulas apart from implicit intersection and kee
   const imported = await new RuntimeWorkbookXlsxAdapter(options).import(bytes);
   expect(imported.diagnostics.filter(item => item.code === "unsupported-content" && item.sheetName === "Main").map(item => item.message)).toEqual([
     "3 formula(s) were not checked for legacy implicit intersection because the import could not parse them (for example B6, B7, B8); formulas were retained unchanged.",
-    "2 legacy cell formula(s) use unverified implicit-intersection contexts (for example B1, B5); formulas were retained unchanged and may calculate differently.",
+    "1 legacy cell formula(s) use unverified implicit-intersection contexts (for example B5); formulas were retained unchanged and may calculate differently.",
   ]);
   const main = imported.document.sheets[imported.document.sheetOrder[0]].cells;
   expect(main.map(cell => cell.data.content)).toEqual(formulas.map(formula => ({kind: "formula", formula: `=${formula}`})));

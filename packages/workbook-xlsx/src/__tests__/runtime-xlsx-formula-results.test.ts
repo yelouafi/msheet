@@ -9,29 +9,27 @@ import {formulaResultFixture, formulaCell, legacyResultCells} from "./fixtures/f
 
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
 const evaluation = {time: 1000, randomSeed: 42};
-const message = "2 formula(s) compute differently than the results saved in the file (for example C4, C13). msheet shows its own results.";
 const comparisonWarnings = (result: Awaited<ReturnType<typeof parseRuntimeXlsxWorkbook>>) => result.warnings.filter(warning => warning.code === "formula-result" && warning.message.includes("compute differently"));
 async function parse(cells: string, fixtureOptions: Parameters<typeof formulaResultFixture>[1] = {}, loadOptions: WorkbookLoadOptions = options) {
   return parseRuntimeXlsxWorkbook(await formulaResultFixture([{name: "S", cells}], fixtureOptions), loadOptions, evaluation);
 }
 
-it("separates repaired legacy intersection from remaining cached differences and unverified contexts", async () => {
+it("repairs verified legacy IF and MAX contexts while retaining cached-result agreement", async () => {
   const imported = await parse(legacyResultCells);
-  expect(imported.warnings).toEqual([
-    {code: "unsupported-content", sheetName: "S", message: "2 legacy cell formula(s) use unverified implicit-intersection contexts (for example C4, C13); formulas were retained unchanged and may calculate differently."},
-    {code: "formula-result", sheetName: "S", message},
-  ]);
+  expect(imported.warnings).toEqual([]);
   const loaded = loadWorkbookRuntime(imported.document, options, () => {});
   expect(loaded.status).toBe("loaded");
   if (loaded.status !== "loaded") throw new Error(loaded.message);
   try {
     const snapshot = loaded.runtime.snapshot();
-    expect(snapshot.cell("sheet-1", {row: 3, col: 2})?.value).toEqual({kind: "number", value: 12});
+    expect(snapshot.cell("sheet-1", {row: 3, col: 2})?.input).toBe("=SUM(IF(@(B1:B5)>2,B1:B5))");
+    expect(snapshot.cell("sheet-1", {row: 3, col: 2})?.value).toEqual({kind: "number", value: 15});
     // C12 lies outside B1:B5: Excel IIE returns VALUE, matching its cache.
     // The old expectation (30) incorrectly blessed array evaluation here.
     expect(snapshot.cell("sheet-1", {row: 11, col: 2})?.input).toBe("=SUM(@(B1:B5)*2)");
     expect(snapshot.cell("sheet-1", {row: 11, col: 2})?.value).toEqual({kind: "error", type: "#VALUE!"});
-    expect(snapshot.cell("sheet-1", {row: 12, col: 2})?.value).toEqual({kind: "number", value: 5});
+    expect(snapshot.cell("sheet-1", {row: 12, col: 2})?.input).toBe("=MAX(ABS(@(B1:B5)))");
+    expect(snapshot.cell("sheet-1", {row: 12, col: 2})?.value).toEqual({kind: "error", type: "#VALUE!"});
     expect(snapshot.cell("sheet-1", {row: 0, col: 3})?.value).toEqual({kind: "number", value: 15});
   } finally {loaded.runtime.dispose();}
 });

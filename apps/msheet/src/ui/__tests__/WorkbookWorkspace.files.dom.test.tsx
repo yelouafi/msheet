@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {formulaResultFixture, legacyResultCells} from "../../../../../packages/workbook-xlsx/src/__tests__/fixtures/formula-result-ooxml";
+import {formulaCell, formulaResultFixture, legacyResultCells} from "../../../../../packages/workbook-xlsx/src/__tests__/fixtures/formula-result-ooxml";
 import {gzipNativeTestFile} from "../../../../../packages/msheet-format/src/__tests__/helpers/native-test-file";
 import {installIndexedDb} from "../../browser-persistence/__tests__/indexeddb-test-storage";
 import {appMenuItem} from "./workbook-toolbar-test-helpers";
@@ -59,7 +59,10 @@ describe("current workspace files and hyperlinks", () => {
     fireEvent.contextMenu(within(container).getByTestId("workbook-grid"), {clientX: 60 + col * 100, clientY: 34 + row * 24});
   };
   it("shows cached formula differences in workbook-file-warnings when opening XLSX", async () => {
-    const bytes = await formulaResultFixture([{name: "S", cells: legacyResultCells}]);
+    // B4 repairs C4/C13. Keep a genuinely unverified formula with a wrong
+    // cache so this test still covers both warning kinds and their persistence.
+    const cells = legacyResultCells + `<row r="14">${formulaCell("C14", 'LEN("abc")', "9")}</row>`;
+    const bytes = await formulaResultFixture([{name: "S", cells}]);
     const {container} = await mount();
     fireEvent.change(within(container).getByTestId("workbook-open-file"), {
       target: {files: [new File([Uint8Array.from(bytes).buffer], "Legacy results.xlsx", {
@@ -67,13 +70,15 @@ describe("current workspace files and hyperlinks", () => {
       })]},
     });
     await waitFor(() => expect(within(container).getByTestId("workbook-file-warnings").textContent).toContain(
-      "S: 2 formula(s) compute differently than the results saved in the file (for example C4, C13). msheet shows its own results.",
+      "S: 1 formula(s) compute differently than the results saved in the file (for example C14). msheet shows its own results.",
     ));
     expect(within(container).getByTestId("workbook-file-warnings").querySelectorAll("li")).toHaveLength(2);
     expect(within(container).getByTestId("workbook-file-warnings").textContent).toContain(
-      "S: 2 legacy cell formula(s) use unverified implicit-intersection contexts (for example C4, C13); formulas were retained unchanged and may calculate differently.",
+      "S: 1 legacy cell formula(s) use unverified implicit-intersection contexts (for example C14); formulas were retained unchanged and may calculate differently.",
     );
-    expect(cell(3, 2)?.value).toEqual({kind: "number", value: 12});
+    expect(cell(3, 2)?.value).toEqual({kind: "number", value: 15});
+    expect(cell(12, 2)?.value).toEqual({kind: "error", type: "#VALUE!"});
+    expect(cell(13, 2)?.value).toEqual({kind: "number", value: 3});
     expect(cell(11, 2)?.input).toBe("=SUM(@(B1:B5)*2)");
     expect(cell(11, 2)?.value).toEqual({kind: "error", type: "#VALUE!"});
     // Loss diagnostics stay in the message area through later edits and a later clean Save a copy (the host replaces

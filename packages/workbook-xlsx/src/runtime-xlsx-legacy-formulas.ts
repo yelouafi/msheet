@@ -6,9 +6,17 @@ import type {DecodedXlsxCoreWorkbook} from "@msheet/xlsx";
 import type {ParsedXlsxWorkbook} from "./xlsx-codec";
 import {WarningBag} from "./xlsx-codec-shared";
 
-type Context = "scalar" | "range" | "arithmetic";
+type Context = "scalar" | "scalar-slot" | "range" | "arithmetic";
 type Shape = "scalar" | "reference" | "array";
 type Expression = {text: string; shape: Shape; selectedReference?: boolean};
+
+// These are verified legacy IIE contracts, independent of runtime coercion.
+const scalarFunctionBounds = new Map<string, readonly [number, number]>([
+  ["SQRT", [1, 1]], ["ABS", [1, 1]],
+  ["ROUND", [2, 2]], ["ROUNDDOWN", [2, 2]], ["FIXED", [1, 3]],
+  ["CONCATENATE", [1, 255]], ["MID", [3, 3]],
+  ["YEAR", [1, 1]], ["MONTH", [1, 1]], ["DAY", [1, 1]],
+]);
 
 /** Excel's ordinary cell formulas use IIE, not array evaluation. Lower only
  * verified expression contexts to explicit @; array records never enter here.
@@ -34,20 +42,20 @@ export function lowerLegacyCellFormula(input: string): string | null {
         // SINGLE/@ already specifies array evaluation of its operand. Moving
         // intersection inside it changes @SQRT(range) into SQRT(@range).
         if (node.op === "@") {selectedReference = true; break;}
-        {const value = child(node.operand, context === "scalar" ? "scalar" : "arithmetic");
+        {const value = child(node.operand, context === "scalar-slot" ? "scalar-slot" : context === "scalar" ? "scalar" : "arithmetic");
           if (!value) return null; shape = value.shape === "array" ? "array" : "scalar";}
         break;
       case "postfixOp":
         if (node.op !== "%") return null;
-        {const value = child(node.operand, context === "scalar" ? "scalar" : "arithmetic");
+        {const value = child(node.operand, context === "scalar-slot" ? "scalar-slot" : context === "scalar" ? "scalar" : "arithmetic");
           if (!value) return null; shape = value.shape === "array" ? "array" : "scalar";}
         break;
       case "binaryOp": {
-        const mode = context === "scalar" ? "scalar" : "arithmetic";
+        const mode = context === "scalar-slot" ? "scalar-slot" : context === "scalar" ? "scalar" : "arithmetic";
         const left = child(node.left, mode), right = child(node.right, mode);
         if (!left || !right) return null;
-        // The existing binary consumer cannot broadcast a selected 1x1
-        // reference against a value array. Keep that runtime fix separate.
+        // Mixed value-array/selected-reference expressions remain outside
+        // the verified legacy context table.
         if (left.shape === "array" && right.selectedReference || right.shape === "array" && left.selectedReference) return null;
         shape = left.shape === "array" || right.shape === "array" ? "array" : "scalar";
         break;
@@ -56,12 +64,15 @@ export function lowerLegacyCellFormula(input: string): string | null {
         if (node.type === "call" && (node.callee.type !== "name" || node.callee.qualifier !== undefined)) return null;
         const name = (node.type === "functionCall" ? node.sourceName : (node.callee as Extract<ASTNode, {type: "name"}>).name).toUpperCase(), args = node.args;
         if (name === "SUMPRODUCT") break; // Verified force-array boundary.
-        if (name === "SUM") {
+        const bounds = scalarFunctionBounds.get(name);
+        if (name === "SUM" || name === "MAX") {
           if (!args.every(arg => child(arg, "range"))) return null;
-        } else if (name === "SQRT" || name === "ABS") {
-          if (args.length !== 1 || !child(args[0], "scalar")) return null;
+        } else if (bounds) {
+          if (args.length < bounds[0] || args.length > bounds[1] || !args.every(arg => child(arg, "scalar-slot"))) return null;
+        } else if (name === "SUMIF") {
+          if (args.length < 2 || args.length > 3 || !args.every((arg, index) => child(arg, index === 1 ? "scalar-slot" : "range"))) return null;
         } else if (name === "IF") {
-          if (args.length < 2 || args.length > 3 || !["number", "boolean", "error"].includes(args[0].type)) return null;
+          if (args.length < 2 || args.length > 3 || !child(args[0], "scalar-slot")) return null;
           const branches = args.slice(1).map(arg => child(arg, "range"));
           if (branches.some(value => !value)) return null;
           // Mixed reference/value-array branches need a broader context model.
@@ -70,7 +81,9 @@ export function lowerLegacyCellFormula(input: string): string | null {
           selectedReference = branches.some(value => value!.selectedReference);
         } else if (name === "INDEX") {
           if (args.length < 2 || args.length > 3 || !["cellRef", "range"].includes(args[0].type)) return null;
-          if (!child(args[0], "range") || !args.slice(1).every(arg => child(arg, "scalar"))) return null;
+          // Selectors need the same array rejection as other scalar slots;
+          // ordinary scalar lowering would hide an unverified array behind @.
+          if (!child(args[0], "range") || !args.slice(1).every(arg => child(arg, "scalar-slot"))) return null;
           shape = "reference";
         } else if (name === "ROW") {
           if (args.length > 1 || args.length && !(["cellRef", "range"].includes(args[0].type) || args[0].type === "unaryOp" && args[0].op === "@")) return null;
@@ -78,7 +91,7 @@ export function lowerLegacyCellFormula(input: string): string | null {
             if (!child(args[0], "range")) return null;
             // ROW's legacy result is scalar even inside SUM.
             shape = "array";
-            context = "scalar";
+            if (context !== "scalar-slot") context = "scalar";
           }
         } else if (name === "SEQUENCE") {
           if (args.length < 1 || args.length > 4 || !args.every(arg => child(arg, "scalar"))) return null;
@@ -88,6 +101,10 @@ export function lowerLegacyCellFormula(input: string): string | null {
       }
       default: return null;
     }
+    // A scalar parameter only has verified reference intersection semantics.
+    // Reject value arrays before ordinary cell-level array lowering can hide
+    // their shape; scalar-slot context also propagates through arithmetic.
+    if (shape === "array" && context === "scalar-slot") return null;
     children = children.sort((a, b) => a.node.span.start - b.node.span.start);
     let text = "", cursor = node.span.start;
     for (const item of children) {
@@ -95,8 +112,8 @@ export function lowerLegacyCellFormula(input: string): string | null {
       cursor = item.node.span.end;
     }
     text += source.slice(cursor, node.span.end);
-    // Consumers may retain a 1x1 array after using a selected reference; carry
-    // this conservative boundary through arithmetic and function wrappers.
+    // Carry the conservative legacy classification through arithmetic and
+    // function wrappers; runtime scalarization does not verify these contexts.
     selectedReference ||= children.some(item => item.value.selectedReference);
     if (shape === "reference" && context !== "range" || shape === "array" && context === "scalar") {
       return {text: `@(${text})`, shape: "scalar", selectedReference: shape === "reference" || selectedReference};

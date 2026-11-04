@@ -346,12 +346,11 @@ edits and native/XLSX reopening are covered separately from untouched resaves.
 The same saved `SUM(A1:A3*2)` expression computes 216 as a singleton dynamic array
 and 128 as an ordinary legacy formula when A1:A3=11;64;33.
 
-Unknown calls, complex IF conditions, IF value-array branches, names/structured
-references and unverified INDEX forms remain unchanged with a bounded warning;
-this does not fix those routes. Mixed value-array/selected-reference arithmetic
-also remains unsupported: Excel's legacy `SUM({1;2;3}*A1:A3)` = 132 for
-11;22;33 requires an existing eager-consumer fix outside this slice. Table
-generation templates are not translated; repaired current cells do not establish
+Unknown calls, value arrays in scalar slots, IF value-array branches,
+names/structured references and unverified INDEX forms remain unchanged with
+a bounded warning; this does not fix those routes. Mixed value-array/selected-reference arithmetic
+also remains unverified by the import classifier: Excel's legacy
+`SUM({1;2;3}*A1:A3)` = 132 for 11;22;33. Table generation templates are not translated; repaired current cells do not establish
 correct filling/expansion, and affected columns receive an explicit warning.
 Cached results never select evaluation meaning. Existing difference diagnostics
 remain independent and cannot establish compatibility. See the adapter README
@@ -397,6 +396,11 @@ before listing them again.
   for `^` is from memory). `TIME` with a negative argument returns `#VALUE!`
   (`=TIME(-1,0,0)`); Excel's documented/actual result (believed `#NUM!`) has not
   been checked. Neither behavior is asserted by a test.
+- **Serials 1–60 (1900 fictitious leap day):** DAY/MONTH/YEAR use msheet's
+  1899-12-30 epoch rather than Excel's fictitious 29 February 1900 adjustment.
+  Excel `DAY(3.4)` is 3; msheet returns 2. Correction belongs to the date
+  formula pack and is deferred. Legacy-import date calculation tests use
+  serials ≥61 with computed date arithmetic, not Excel-observed oracle values.
 - `CODE` returns UTF-16 code units (`CODE("€")` is 8364, not Windows-1252's 128).
 - `REGEX*` functions run on a JavaScript `RegExp` (text pack), not PCRE2.
 - Broadcast lifting is deliberately not applied to array/reference-returning
