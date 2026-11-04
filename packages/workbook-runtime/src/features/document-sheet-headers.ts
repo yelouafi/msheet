@@ -1,4 +1,5 @@
 import { isGridSize, MAX_SHEET_COUNT } from "@msheet/core/cell-address";
+import { MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import { documentSheetFields } from "../model/document-sheet-fields";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { ownData } from "../internal/owned-data";
@@ -8,6 +9,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
 
 export interface DocumentSheetHeader {
   id: string; name: string; gridRows: number; gridCols: number;
+  defaultRowHeight?: number;
   visibility?: "visible" | "hidden"; showGridlines?: boolean;
   frozenRows?: number; frozenColumns?: number; tabColor?: string;
 }
@@ -31,6 +33,9 @@ export function decodeDocumentSheetHeaders(sheetsInput: unknown, orderInput: unk
     names.add(name);
     if (typeof sheet.gridRows !== "number" || typeof sheet.gridCols !== "number" || !isGridSize(sheet.gridRows, sheet.gridCols)) throw new TypeError("Invalid document worksheet grid.");
     const rows = sheet.gridRows as number, cols = sheet.gridCols as number;
+    const defaultRowHeight = sheet.defaultRowHeight;
+    if (defaultRowHeight !== undefined && (typeof defaultRowHeight !== "number" || !Number.isSafeInteger(defaultRowHeight)
+      || defaultRowHeight < MIN_ROW_HEIGHT)) throw new TypeError("Invalid document default row height.");
     const visibility = sheet.visibility === undefined ? "visible" : sheet.visibility, showGridlines = sheet.showGridlines === undefined ? true : sheet.showGridlines;
     if (visibility !== "visible" && visibility !== "hidden" || typeof showGridlines !== "boolean") throw new TypeError("Invalid document sheet visibility.");
     const frozenRows = sheet.frozenRows === undefined ? 0 : sheet.frozenRows, frozenColumns = sheet.frozenColumns === undefined ? 0 : sheet.frozenColumns;
@@ -39,6 +44,7 @@ export function decodeDocumentSheetHeaders(sheetsInput: unknown, orderInput: unk
     const tabColor = sheet.tabColor === undefined ? undefined : typeof sheet.tabColor === "string" ? normalizeDocumentColor(sheet.tabColor) : null;
     if (sheet.tabColor !== undefined && !tabColor) throw new TypeError("Invalid document tab color.");
     sheets[key] = {id: key, name: sheet.name, gridRows: rows, gridCols: cols,
+      ...(defaultRowHeight === undefined ? {} : {defaultRowHeight}),
       ...(sheet.visibility === undefined ? {} : {visibility}),
       ...(sheet.showGridlines === undefined ? {} : {showGridlines}),
       ...(sheet.frozenRows === undefined ? {} : {frozenRows}),

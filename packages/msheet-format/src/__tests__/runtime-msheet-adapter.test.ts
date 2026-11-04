@@ -304,3 +304,18 @@ it.each(["strict", "recompute"] as const)("preserves load-refusal codes across n
       .rejects.toMatchObject({code: "calculationLimit", message: "Calculation limit exceeded: maxDependencyEdges"});
   } finally {runtime.dispose();}
 });
+
+it.each([17, 24])("round-trips explicit worksheet default row height %j through native bytes", async defaultRowHeight => {
+  const seed = createWorkbookRuntime({}, () => {}), document = seed.snapshot().document(); seed.dispose();
+  const authored = {...document, sheets: {...document.sheets, "sheet-1": {...document.sheets["sheet-1"], defaultRowHeight}}};
+  const loaded = loadWorkbookRuntime(authored, {}, () => {});
+  expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
+  try {
+    const adapter = new RuntimeMsheetFormatAdapter({});
+    const saved = await adapter.export(loaded.runtime.snapshot().document());
+    const restored = await adapter.import(saved.bytes);
+    expect(restored.diagnostics).toEqual([]);
+    expect(restored.document).toEqual(authored);
+    expect(restored.document.sheets["sheet-1"].defaultRowHeight).toBe(defaultRowHeight);
+  } finally {loaded.runtime.dispose();}
+});

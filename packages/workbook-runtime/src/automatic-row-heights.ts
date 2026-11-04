@@ -1,4 +1,4 @@
-import {DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
+import {resolveWorksheetDefaultRowHeight, MIN_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {ownData, type Immutable} from "./internal/owned-data";
 import {readDocumentRecord} from "./model/document-record";
 import type {CalculationBudget} from "./model/calculation-limits";
@@ -17,7 +17,7 @@ export function decodeAutomaticRows(input: unknown, sheets: Immutable<WorkbookSt
     if (!sheet || typeof row.row !== "number" || !Number.isSafeInteger(row.row) || row.row < 0 || row.row >= sheet.gridRows
       || typeof row.size !== "number" || !Number.isFinite(row.size) || row.size > Number.MAX_SAFE_INTEGER
       || row.baseSize !== null && (typeof row.baseSize !== "number" || !Number.isFinite(row.baseSize) || row.baseSize < MIN_ROW_HEIGHT || row.baseSize > Number.MAX_SAFE_INTEGER)
-      || row.size <= (row.baseSize === null ? DEFAULT_ROW_HEIGHT : row.baseSize as number)
+      || row.size <= (row.baseSize === null ? resolveWorksheetDefaultRowHeight(sheet) : row.baseSize as number)
       || sheet.rowHeights[row.row] !== row.size || seen.has(`${row.sheetId}:${row.row}`))
       throw new TypeError("Automatic row heights must match unique expanded worksheet dimensions.");
     seen.add(`${row.sheetId}:${row.row}`);
@@ -34,7 +34,9 @@ export function withAutomaticRows(state: Immutable<WorkbookState>, rows: readonl
   return ownData({...state, automaticRows: rows});
 }
 
-/** Apply at the owning mutation so subsequent batch members see current minima. */
+/** Apply at the owning mutation so subsequent batch members see current minima.
+ * Any future command changing a sheet default must remap automaticRows whose
+ * baseSize is null so their expansion remains relative to the new default. */
 export function mapAutomaticRows(state: Immutable<WorkbookState>, budget: CalculationBudget,
   project: (row: WorkbookAutomaticRowHeight) => WorkbookAutomaticRowHeight | null): Immutable<WorkbookState> {
   if (!state.automaticRows?.length) return state;

@@ -8,7 +8,6 @@ import { normalizeBounds } from "@msheet/core/bounds";
 import { parseBorderEdgeKey } from "@msheet/core/borders";
 import {
   DEFAULT_COL_WIDTH,
-  DEFAULT_ROW_HEIGHT,
 } from "@msheet/core/spreadsheet-defaults";
 import type {
   BorderLineStyle,
@@ -1102,7 +1101,7 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel, charge: (kind: 
           sheet.settings.repeatRows.end,
           sheet.rowHeights,
           hiddenRows,
-          DEFAULT_ROW_HEIGHT,
+          sheet.defaultRowHeight,
           false,
         )
       : [];
@@ -1112,7 +1111,7 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel, charge: (kind: 
       region.bottomRight.row,
       sheet.rowHeights,
       hiddenRows,
-      DEFAULT_ROW_HEIGHT,
+      sheet.defaultRowHeight,
     ).filter((row) => !repeatRowIndices.has(row.index));
     const headingWidth = sheet.settings.printHeadings ? ROW_HEADING_WIDTH_PX : 0;
     const headingHeight = sheet.settings.printHeadings ? COLUMN_HEADING_HEIGHT_PX : 0;
@@ -1128,7 +1127,7 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel, charge: (kind: 
       availableWidthPx / scale - headingWidth - sumAxis(repeatColumns),
     );
     const rowCapacity = Math.max(
-      DEFAULT_ROW_HEIGHT,
+      sheet.defaultRowHeight,
       availableHeightPx / scale - headingHeight - sumAxis(repeatRows),
     );
     const columnPages = partitionAxis(

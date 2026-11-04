@@ -13,6 +13,7 @@ function createSheet(
   return {
     sheetId: "sheet-1",
     sheetName: "Sheet1",
+    defaultRowHeight: 24,
     settings: {
       orientation: "portrait",
       paperSize: { kind: "preset", id: "a4" },

@@ -1014,6 +1014,15 @@ function checkWorkbookRuntimeFeatureBoundaries(issues) {
 }
 
 const issues = [];
+// Row geometry consumes the resolved snapshot field; only core owns the fallback.
+for (const file of collectRepoSourceFiles()) {
+  const relative = relativeRepoPath(file);
+  if (relative === "packages/core/src/spreadsheet-defaults.ts"
+    || /(?:^|\/)(?:__tests__|tests)(?:\/|$)|\.test\.[cm]?[jt]sx?$/.test(relative)) continue;
+  const source = fs.readFileSync(file, "utf8");
+  if (/\bDEFAULT_ROW_HEIGHT\b/.test(source))
+    issues.push(`${relative} imports DEFAULT_ROW_HEIGHT; consume the resolved worksheet default instead.`);
+}
 for (const rule of sourceRules) {
   checkSourceRule(rule, issues);
 }

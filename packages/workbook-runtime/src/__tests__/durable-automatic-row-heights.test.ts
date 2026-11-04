@@ -1,5 +1,8 @@
 import {expect, it, vi} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime} from "../create-workbook-runtime";
+import {SHEET_FIELD_OWNERSHIP} from "../model/field-ownership";
+import {RANGE_TRANSFER_SHEET_FIELD_POLICY} from "../range-transfer-contract";
+import {REFERENCE_MOVE_SHEET_FIELD_POLICY} from "../reference-move-document-contract";
 import {validateWorkbookDocument} from "../validate-workbook-document";
 const row = {sheetId: "sheet-1", row: 0, size: 72, baseSize: null};
 async function fixture() {
@@ -96,4 +99,70 @@ it.each([false, true])("copies current automatic minima after preceding batch ch
   await runtime.execute({kind: "sheet.delete", sheetId: "sheet-1"});
   expect(runtime.snapshot().document().results.automaticRows).toEqual(manual ? undefined : [{...row, sheetId: "sheet-2", row: 2}]);
   runtime.dispose();
+});
+
+
+it("validates automatic expansion against the worksheet default and reloads it losslessly", () => {
+  const seed = createWorkbookRuntime({}, () => {}), document = seed.snapshot().document(); seed.dispose();
+  const makeDocument = (defaultRowHeight: number | undefined, size: number) => ({...document,
+    sheets: {...document.sheets, "sheet-1": {...document.sheets["sheet-1"],
+      ...(defaultRowHeight === undefined ? {} : {defaultRowHeight}), rowHeights: {0: size}}},
+    results: {...document.results, automaticRows: [{sheetId: "sheet-1", row: 0, baseSize: null, size}]},
+  });
+  const accepted = makeDocument(17, 20), loaded = loadWorkbookRuntime(accepted, {}, () => {});
+  expect(loaded.status).toBe("loaded");
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  expect(loaded.runtime.snapshot().document()).toEqual(accepted);
+  expect(loaded.runtime.snapshot().sheet("sheet-1").defaultRowHeight).toBe(17);
+  loaded.runtime.dispose();
+  expect(loadWorkbookRuntime(makeDocument(undefined, 20), {}, () => {}).status).toBe("rejected");
+  expect(loadWorkbookRuntime(makeDocument(17, 17), {}, () => {}).status).toBe("rejected");
+});
+
+it("resolves absent defaults and preserves explicit defaults through native load, duplication and structure", async () => {
+  const seed = createWorkbookRuntime({}, () => {});
+  expect(seed.snapshot().sheet("sheet-1").defaultRowHeight).toBe(24);
+  const document = seed.snapshot().document(); seed.dispose();
+  expect(document.sheets["sheet-1"].defaultRowHeight).toBeUndefined();
+  for (const defaultRowHeight of [17, 24]) {
+    const saved = {...document, sheets: {...document.sheets, "sheet-1": {...document.sheets["sheet-1"], defaultRowHeight}}};
+    const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(saved)), {}, () => {});
+    expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
+    const runtime = loaded.runtime;
+    expect(runtime.snapshot().document()).toEqual(saved);
+    expect((await runtime.execute({kind: "sheet.duplicate", sheetId: "sheet-1", beforeSheetId: null})).status).toBe("committed");
+    expect(runtime.snapshot().sheets).toHaveLength(2);
+    expect(runtime.snapshot().sheet("sheet-2").defaultRowHeight).toBe(defaultRowHeight);
+    expect(runtime.snapshot().document().sheets["sheet-2"].defaultRowHeight).toBe(defaultRowHeight);
+    expect((await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "row", operation: "insert", index: 0, count: 3})).status).toBe("committed");
+    expect((await runtime.execute({kind: "sheet.setDimensions", sheetId: "sheet-1", axis: "row", writes: [{index: 0, size: 40}]})).status).toBe("committed");
+    expect((await runtime.execute({kind: "sheet.setDimensions", sheetId: "sheet-1", axis: "row", writes: [{index: 0, size: null}]})).status).toBe("committed");
+    expect(runtime.snapshot().sheet("sheet-1").rowHeights).toEqual({});
+    expect(runtime.snapshot().sheet("sheet-1").defaultRowHeight).toBe(defaultRowHeight);
+    runtime.dispose();
+  }
+});
+
+
+it("keeps authored row defaults on their sheets during range copy and move", async () => {
+  expect({ownership: SHEET_FIELD_OWNERSHIP.defaultRowHeight, transfer: RANGE_TRANSFER_SHEET_FIELD_POLICY.defaultRowHeight,
+    referenceMove: REFERENCE_MOVE_SHEET_FIELD_POLICY.defaultRowHeight}).toEqual({ownership: "authored", transfer: "exclude", referenceMove: "preserve"});
+  const seed = createWorkbookRuntime({}, () => {}), document = seed.snapshot().document(); seed.dispose();
+  const loaded = loadWorkbookRuntime({...document, sheets: {...document.sheets,
+    "sheet-1": {...document.sheets["sheet-1"], defaultRowHeight: 17}}}, {}, () => {});
+  expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
+  const runtime = loaded.runtime;
+  try {
+    expect((await runtime.execute({kind: "sheet.create", name: "Target"})).status).toBe("committed");
+    expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "value"}]})).status).toBe("committed");
+    for (const [kind, row] of [["range.copy", 1], ["range.move", 2]] as const) {
+      expect((await runtime.execute({kind, sourceSheetId: "sheet-1", targetSheetId: "sheet-2",
+        sourceRange: {start: {row: 0, col: 0}, end: {row: 0, col: 0}}, targetStart: {row, col: 0}})).status).toBe("committed");
+      const snapshot = runtime.snapshot();
+      expect(snapshot.sheets.map(sheet => snapshot.sheet(sheet.id).defaultRowHeight)).toEqual([17, 24]);
+      expect(snapshot.sheets.map(sheet => snapshot.document().sheets[sheet.id].defaultRowHeight)).toEqual([17, undefined]);
+      expect(snapshot.cell("sheet-2", {row, col: 0})?.value).toBe("value");
+      expect(snapshot.sheet("sheet-2").rowHeights).toEqual({});
+    }
+  } finally {runtime.dispose();}
 });

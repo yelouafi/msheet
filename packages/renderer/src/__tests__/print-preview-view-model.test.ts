@@ -86,6 +86,7 @@ function createReadModel(
     sheets: [{
       sheetId: "sheet-1",
       sheetName: "Sheet1",
+      defaultRowHeight: 24,
       settings,
       regions: [{ topLeft: { row: 0, col: 0 }, bottomRight: { row: 9, col: 3 } }],
       columnWidths: { 0: 240, 1: 240, 2: 240, 3: 240 },

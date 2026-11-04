@@ -24,7 +24,7 @@ function createPageLayoutReadModel(snapshot: WorkbookSessionSnapshot, sheetId: s
     regions = [candidates.reduce<RectBounds | null>((bounds, next) => bounds ? unionBounds(bounds, next) : next, null)
       ?? {topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 0}}];
   }
-  return {sheetId, settings, regions, columnWidths: sheet.columnWidths, rowHeights: sheet.rowHeights,
+  return {sheetId, settings, regions, columnWidths: sheet.columnWidths, defaultRowHeight: sheet.defaultRowHeight, rowHeights: sheet.rowHeights,
     hiddenRows: {...sheet.hiddenRows, ...getWorksheetOutlineHiddenMap(sheet.rowGroups)},
     hiddenColumns: {...sheet.hiddenColumns, ...getWorksheetOutlineHiddenMap(sheet.columnGroups)},
     filteredRows: sheet.filteredRows, rowLimit: sheet.rows, columnLimit: sheet.columns};
@@ -86,7 +86,7 @@ export function getWorkbookPrintReadModel(snapshot: WorkbookSessionSnapshot, opt
         ...(read.pivotTableStyle ? {pivotTableStyle: read.pivotTableStyle} : {})});
     }
     return {sheetId, sheetName: sheet.name, settings, regions, columnWidths: sheet.columnWidths,
-      rowHeights: sheet.rowHeights, hiddenRows, hiddenColumns, filteredRows: sheet.filteredRows,
+      defaultRowHeight: sheet.defaultRowHeight, rowHeights: sheet.rowHeights, hiddenRows, hiddenColumns, filteredRows: sheet.filteredRows,
       rowLimit: sheet.rows, columnLimit: sheet.columns, borderEdges: workbook.resolvedBorders(sheetId), merges: sheet.merges,
       tables, cells, sheetObjects: objects.filter(object => regions.some(region =>
         coordInPrintRegionOrTitles(object.anchor.cell.row, object.anchor.cell.col, region, settings)))

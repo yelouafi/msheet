@@ -1,5 +1,5 @@
 import {getWorkbookCellTextReadModel, type WorkbookHeaderAutoFitResolver} from "@msheet/session/runtime";
-import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
+import {DEFAULT_COL_WIDTH} from "@msheet/core/spreadsheet-defaults";
 import {getCanvasCellFontFamily, getCanvasCellFontStyle, getCanvasCellFontWeight, getCanvasCellLineHeight,
   getCanvasCellTextSize, getCanvasCellWrapStyle, getCanvasCellIndentLevel} from "./sheet-canvas-cell-style";
 import {SHEET_CELL_PADDING_X, SHEET_CELL_PADDING_Y, SHEET_CELL_INDENT_WIDTH} from "./sheet-canvas-types";
@@ -38,15 +38,18 @@ export function createWorkbookHeaderAutoFitResolver(host: {
         contentStyle: {width: wrap ? "100%" : "max-content", whiteSpace: wrap ? "pre-wrap" : "pre", overflowWrap: wrap ? "anywhere" : "normal", lineHeight: `${lineHeight}px`}});
       // Failed host measurement must not replace content dimensions with an empty-cell default.
       if (measured === null) return [];
-      const size = horizontal ? measured.width : measured.height;
-      if (!Number.isFinite(size) || size < 0 || size > Number.MAX_SAFE_INTEGER) throw new RangeError("Invalid auto-fit text measurement.");
-      sizes.set(index, Math.max(sizes.get(index) ?? (horizontal ? 30 : DEFAULT_ROW_HEIGHT), Math.ceil(size)));
+      const measuredSize = horizontal ? measured.width : measured.height;
+      if (!Number.isFinite(measuredSize) || measuredSize < 0 || measuredSize > Number.MAX_SAFE_INTEGER) throw new RangeError("Invalid auto-fit text measurement.");
+      // Host height includes padding; row growth is relative to the standard font box.
+      const size = horizontal ? measuredSize
+        : sheet.defaultRowHeight + (measuredSize - getCanvasCellLineHeight(undefined) - SHEET_CELL_PADDING_Y * 2);
+      sizes.set(index, Math.max(sizes.get(index) ?? (horizontal ? 30 : sheet.defaultRowHeight), Math.ceil(size)));
     }
     const writes: {index: number; size: number}[] = [];
     for (const band of bands) for (let index = band.start; index <= band.end; index++) {
       if (isCanceled()) return [];
       if (++work % 2048 === 0) {await host.yieldExecution(); if (isCanceled()) return [];}
-      writes.push({index, size: sizes.get(index) ?? (horizontal ? DEFAULT_COL_WIDTH : DEFAULT_ROW_HEIGHT)});
+      writes.push({index, size: sizes.get(index) ?? (horizontal ? DEFAULT_COL_WIDTH : sheet.defaultRowHeight)});
     }
     return writes;
   };

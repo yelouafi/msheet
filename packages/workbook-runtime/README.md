@@ -10,6 +10,19 @@ this package.
 returns a frozen facade. The error reporter is required: observer failures are
 reported after publication and cannot roll back an installed version.
 
+## Worksheet row defaults
+
+Native worksheets may retain `defaultRowHeight` in pixels; absence resolves to
+24px, including on new sheets. Snapshots publish the resolved value for session
+and renderer consumers. Automatic sizing and header auto-fit add text growth
+relative to the standard 13px font to that sheet default. Explicitly storing
+24px preserves that authored field through native saves.
+
+Deferred: inserted rows copying the height above, font-derived standard heights,
+recomputing non-custom heights on load, column defaults, explicit custom-height
+rows never auto-growing, and XLSX font points rendered as pixels. XLSX default
+row-height parsing, mapping and diagnostics belong to slice A5b.
+
 ## Workbook color themes
 
 The bounded model supports a complete twelve-slot workbook color palette and

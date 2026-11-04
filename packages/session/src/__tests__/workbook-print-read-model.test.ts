@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {createWorkbookSession} from "../workbook-session";
+import {createWorkbookSession, loadWorkbookSession} from "../workbook-session";
 import {getWorkbookPrintReadModel, getWorkbookPageLayoutReadModel} from "../workbook-print-read-model";
 import {createWorkbookPrintSettingsCommand} from "../workbook-print-settings";
 const sheetId = "sheet-1";
@@ -111,4 +111,18 @@ it("reads page geometry without materializing print cells and ignores print sele
   expect(changed.settings.manualRowBreaks).toEqual([20]);
   expect(getWorkbookPageLayoutReadModel(captured)).toEqual(page);
   session.dispose();
+});
+
+it("passes the resolved worksheet default through both print geometry read models", () => {
+  const seed = createWorkbookSession({}, () => {}), document = seed.snapshot().workbook.document();
+  expect(getWorkbookPageLayoutReadModel(seed.snapshot()).defaultRowHeight).toBe(24);
+  expect(getWorkbookPrintReadModel(seed.snapshot()).sheets.map(sheet => sheet.defaultRowHeight)).toEqual([24]);
+  seed.dispose();
+  const loaded = loadWorkbookSession({...document, sheets: {...document.sheets,
+    [sheetId]: {...document.sheets[sheetId], defaultRowHeight: 17}}}, {}, () => {});
+  expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
+  try {
+    expect(getWorkbookPrintReadModel(loaded.session.snapshot()).sheets.map(sheet => sheet.defaultRowHeight)).toEqual([17]);
+    expect(getWorkbookPageLayoutReadModel(loaded.session.snapshot()).defaultRowHeight).toBe(17);
+  } finally {loaded.session.dispose();}
 });

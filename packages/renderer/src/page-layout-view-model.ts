@@ -2,7 +2,6 @@ import type {Immutable} from "@msheet/core/owned-data";
 import type { RectBounds } from "@msheet/core/bounds";
 import {
   DEFAULT_COL_WIDTH,
-  DEFAULT_ROW_HEIGHT,
 } from "@msheet/core/spreadsheet-defaults";
 import type { GridLayoutMetrics, LayoutRect } from "@msheet/grid-layout";
 import type { SpreadsheetPageLayoutReadModel } from "@msheet/session";
@@ -222,7 +221,7 @@ export function createGridPageLayoutViewModel({
           settings.repeatRows.end,
           sheet.rowHeights,
           hiddenRows,
-          DEFAULT_ROW_HEIGHT,
+          sheet.defaultRowHeight,
           false,
         )
       : [];
@@ -232,7 +231,7 @@ export function createGridPageLayoutViewModel({
       region.bottomRight.row,
       sheet.rowHeights,
       hiddenRows,
-      DEFAULT_ROW_HEIGHT,
+      sheet.defaultRowHeight,
     ).filter((row) => !repeatRowIndices.has(row.index));
     const headingWidth = settings.printHeadings ? ROW_HEADING_WIDTH_PX : 0;
     const headingHeight = settings.printHeadings ? COLUMN_HEADING_HEIGHT_PX : 0;
@@ -248,7 +247,7 @@ export function createGridPageLayoutViewModel({
       availableWidthPx / scale - headingWidth - sumAxis(repeatColumns),
     );
     const rowCapacity = Math.max(
-      DEFAULT_ROW_HEIGHT,
+      sheet.defaultRowHeight,
       availableHeightPx / scale - headingHeight - sumAxis(repeatRows),
     );
     const columnPages = partitionAxis(

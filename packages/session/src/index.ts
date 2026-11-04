@@ -144,7 +144,6 @@ export {
 } from "@msheet/core/bounds";
 export {
   DEFAULT_COL_WIDTH,
-  DEFAULT_ROW_HEIGHT,
   MIN_ROW_HEIGHT,
 } from "@msheet/core/spreadsheet-defaults";
 export {

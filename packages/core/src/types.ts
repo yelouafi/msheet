@@ -1199,6 +1199,8 @@ export interface Worksheet {
   borderEdges: Record<string, BorderEdge>;
   merges: Record<string, MergeRegion>;
   columnWidths: Record<number, number>;
+  /** Default row height in pixels; absence uses the application standard. */
+  defaultRowHeight?: number;
   rowHeights: Record<number, number>;
   /**
    * Manual row/column hide state. Filter-hidden rows live in `filteredRows`

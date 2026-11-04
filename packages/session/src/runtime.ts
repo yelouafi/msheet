@@ -16,7 +16,7 @@ export {CHART_COLOR_PALETTE_PRESETS, CHART_RENDER_COLORS, DEFAULT_CHART_MARKER_L
 export {DEFAULT_COLOR_SCALE_MAX_COLOR, DEFAULT_COLOR_SCALE_MID_COLOR, DEFAULT_COLOR_SCALE_MIN_COLOR, DEFAULT_DATA_BAR_AXIS_COLOR, DEFAULT_DATA_BAR_COLOR, DEFAULT_DATA_BAR_NEGATIVE_COLOR, DEFAULT_HIGHLIGHT_FILL_COLOR, DEFAULT_HIGHLIGHT_TEXT_COLOR} from "@msheet/conditional-formatting";
 export {colToLetter as getSpreadsheetColumnLabel} from "@msheet/core/cell-address";
 export {normalizeBounds} from "@msheet/core/bounds";
-export {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
+export {DEFAULT_COL_WIDTH, MIN_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 export {DEFAULT_SPREADSHEET_TABLE_STYLE_OPTIONS, getSpreadsheetTableVisibleBounds, isSpreadsheetTableHeaderRowVisible, normalizeSpreadsheetTableStyleOptions} from "@msheet/core/tables";
 export {buildDateSerial, formatTemporalInput, getSerialDateParts} from "@msheet/core/temporal";
 

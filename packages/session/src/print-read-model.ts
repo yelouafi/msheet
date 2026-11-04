@@ -46,6 +46,7 @@ export interface SpreadsheetPrintSheetReadModel {
   settings: WorksheetPrintSettings;
   regions: RectBounds[];
   columnWidths: Record<number, number>;
+  defaultRowHeight: number;
   rowHeights: Record<number, number>;
   hiddenColumns: Record<number, boolean>;
   hiddenRows: Record<number, boolean>;
@@ -65,6 +66,7 @@ export type SpreadsheetPageLayoutReadModel = Pick<
   | "settings"
   | "regions"
   | "columnWidths"
+  | "defaultRowHeight"
   | "rowHeights"
   | "hiddenColumns"
   | "hiddenRows"
