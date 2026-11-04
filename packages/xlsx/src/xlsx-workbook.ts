@@ -23,6 +23,7 @@ export type XlsxWarningCode =
   | "custom-colors"
   | "data-validation"
   | "dimensions-approximated"
+  | "default-hidden-rows"
   | "external-links"
   | "formula-result"
   | "hyperlinks"

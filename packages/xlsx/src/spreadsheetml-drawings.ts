@@ -140,7 +140,7 @@ function columnWidthPixels(sheet: XlsxCoreWorksheetRecord, col: number): number 
 function rowHeightPixels(sheet: XlsxCoreWorksheetRecord, row: number): number {
   const dimension = sheet.rows.find((candidate) => candidate.index === row);
   if (dimension?.hidden) return 0;
-  return dimension?.height === undefined ? 20 : Math.max(0, dimension.height * (96 / 72));
+  return Math.max(0, (dimension?.height ?? sheet.defaultRowHeight ?? 15) * (96 / 72));
 }
 
 function markerAbsolutePixels(

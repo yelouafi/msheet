@@ -161,6 +161,22 @@ use the documented dynamic-spill approximation and retain that warning.
 
 ## Imported insertion and dimensions
 
+Worksheet `sheetFormatPr@defaultRowHeight` is honoured as stored, even without
+`customHeight`. Heights are converted from points to integer pixels and clamped
+to the native minimum row height; inexact conversion produces the existing
+`dimensions-approximated` warning. Explicit row heights remain independent.
+Export preserves a stored sheet default and writes `customHeight="1"`.
+`zeroHeight="1"` is a loss (`default-hidden-rows`): default rows remain visible.
+A sheet without `sheetFormatPr` shows 24px rows in msheet but about 20px in Excel;
+export continues to omit `sheetFormatPr` when the native default is absent.
+
+Inserted rows copying the preceding row's height, font-derived standard heights
+when `customHeight` is absent, and recomputing non-custom heights from content
+on load remain deferred, as do `defaultColWidth` / `baseColWidth`. New sheets
+keep their absent 24px default; inheriting a workbook standard is deferred.
+Preventing explicit custom-height rows from auto-growing and converting imported
+font sizes from points to rendering pixels are also deferred.
+
 Native saves preserve exact grown grid dimensions and default-grid high-water
 marks. XLSX reopening derives dimensions from owner extents with the import
 minimum of 100 rows and 26 columns: an otherwise blank grown tail normalizes away.

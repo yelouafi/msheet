@@ -917,6 +917,11 @@ export interface XlsxCoreWorksheetRecord {
   readonly name: string;
   readonly visibility: XlsxCoreSheetVisibility;
   readonly tabColor?: string;
+  /** Stored sheetFormatPr height in points, independent of customHeight. */
+  readonly defaultRowHeight?: number;
+  /** Stored sheetFormatPr flag; omitted when unspecified. */
+  readonly customHeight?: boolean;
+  readonly zeroHeight?: boolean;
   readonly showGridlines: boolean;
   readonly frozenRows: number;
   readonly frozenColumns: number;

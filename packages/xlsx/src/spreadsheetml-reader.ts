@@ -1115,7 +1115,11 @@ function* parseWorksheetPart(
   const stack: ElementFrame[] = [];
   let rootSeen = false;
   let sheetDataSeen = false;
+  let sheetFormatPrSeen = false;
   let showGridlines = true;
+  let defaultRowHeight: number | undefined;
+  let customHeight: boolean | undefined;
+  let zeroHeight: boolean | undefined;
   let tabColor: string | undefined;
   let tabColorSeen = false;
   let frozenRows = 0;
@@ -1190,6 +1194,12 @@ function* parseWorksheetPart(
       if (token.name.localName === "sheetData" && isSpreadsheetParent(parent, "worksheet")) {
         if (sheetDataSeen) invalidFile("A worksheet contains more than one sheetData element.");
         sheetDataSeen = true;
+      } else if (token.name.localName === "sheetFormatPr" && isSpreadsheetParent(parent, "worksheet")) {
+        if (sheetFormatPrSeen) invalidFile("A worksheet contains more than one sheetFormatPr element.");
+        sheetFormatPrSeen = true;
+        defaultRowHeight = parseNonNegativeNumber(attribute(token, "defaultRowHeight"), "A default row height");
+        if (attribute(token, "customHeight") !== undefined) customHeight = parseBoolean(attribute(token, "customHeight"), false);
+        if (attribute(token, "zeroHeight") !== undefined) zeroHeight = parseBoolean(attribute(token, "zeroHeight"), false);
       } else if (token.name.localName === "tabColor" && isSpreadsheetParent(parent, "sheetPr")) {
         if (tabColorSeen) invalidFile("A worksheet contains more than one tab color.");
         tabColorSeen = true;
@@ -1419,6 +1429,9 @@ function* parseWorksheetPart(
       visibility,
       ...(tabColor ? { tabColor } : {}),
       showGridlines,
+      ...(defaultRowHeight !== undefined ? {defaultRowHeight} : {}),
+      ...(customHeight !== undefined ? {customHeight} : {}),
+      ...(zeroHeight !== undefined ? {zeroHeight} : {}),
       frozenRows,
       frozenColumns,
       columns,

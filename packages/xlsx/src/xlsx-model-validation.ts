@@ -24,6 +24,10 @@ function validateFrozenPaneCount(
 /** Validates public model invariants that must hold before any XLSX parts are serialized. */
 export function validateXlsxCoreWorkbookModel(workbook: XlsxCoreWorkbookRecord): void {
   for (const sheet of workbook.sheets) {
+    if (sheet.defaultRowHeight !== undefined
+      && (!Number.isFinite(sheet.defaultRowHeight) || sheet.defaultRowHeight < 0)) {
+      invalidFile("A default row height must be a non-negative number.");
+    }
     validateFrozenPaneCount(
       sheet.frozenRows,
       MAX_XLSX_ROWS,

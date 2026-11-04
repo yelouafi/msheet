@@ -943,6 +943,13 @@ function writeWorksheet(
     ...(sheetProperties ? [sheetProperties] : []),
     element("dimension", [plainAttribute("ref", worksheetDimension(sheet))]),
     writeSheetViews(sheet),
+    ...(sheet.defaultRowHeight !== undefined
+      ? [element("sheetFormatPr", [
+          plainAttribute("defaultRowHeight", String(sheet.defaultRowHeight)),
+          ...(sheet.customHeight !== undefined ? [plainAttribute("customHeight", sheet.customHeight ? "1" : "0")] : []),
+          ...(sheet.zeroHeight !== undefined ? [plainAttribute("zeroHeight", sheet.zeroHeight ? "1" : "0")] : []),
+        ])]
+      : []),
     ...(columns ? [columns] : []),
     element("sheetData", [], rowNodes),
     ...(protection ? [protection.sheetProtection] : []),

@@ -15,7 +15,7 @@ import {
   isValidNamedRangeName,
   resolveNamedRange,
 } from "@msheet/core/named-ranges";
-import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
+import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type {
   CellData,
   CellHyperlink,
@@ -399,6 +399,17 @@ function* coreWorksheetToWorksheet(
         }
       : {}),
   };
+  if (source.defaultRowHeight !== undefined) {
+    const height = Math.max(MIN_ROW_HEIGHT, excelRowHeightToPixels(source.defaultRowHeight));
+    worksheet.defaultRowHeight = height;
+    if (pixelsToExcelRowHeight(height) !== source.defaultRowHeight) {
+      warnings.add("dimensions-approximated", "Excel column widths and row heights are converted approximately.", source.name);
+    }
+  }
+  if (source.zeroHeight) {
+    warnings.add("default-hidden-rows",
+      "Rows hidden by default (sheetFormatPr zeroHeight) are not supported; default rows remain visible.", source.name);
+  }
   for (const cell of source.cells) {
     if (++work % 1024 === 0) yield;
     const formula = cell.formula;
@@ -1264,6 +1275,9 @@ function stateWorksheetToCore(
     visibility: sheet.visibility === "hidden" ? "hidden" : "visible",
     ...(tabColor ? { tabColor } : {}),
     showGridlines: sheet.showGridlines !== false,
+    ...(sheet.defaultRowHeight !== undefined
+      ? {defaultRowHeight: pixelsToExcelRowHeight(sheet.defaultRowHeight), customHeight: true}
+      : {}),
     frozenRows: sheet.frozenRows ?? 0,
     frozenColumns: sheet.frozenColumns ?? 0,
     columns,
