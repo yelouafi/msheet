@@ -72,6 +72,8 @@ export interface XlsxCoreBorderRecord {
 
 export interface XlsxCoreStyleRecord {
   readonly numberFormat?: string;
+  /** Identity of a format resolved from Excel's built-in table, not a custom numFmt. */
+  readonly numberFormatId?: number;
   readonly font?: XlsxCoreFontRecord;
   readonly fillColor?: ColorSpec;
   readonly alignment?: XlsxCoreAlignmentRecord;
@@ -867,6 +869,7 @@ export interface XlsxCorePivotDataFieldRecord {
   readonly name: string;
   readonly aggregation: "sum" | "count" | "countNumbers" | "average" | "min" | "max";
   readonly displayFormat?: string;
+  readonly numberFormatId?: number;
   readonly valueCalculation?:
     | "normal"
     | "percentOfGrandTotal"

@@ -139,3 +139,13 @@ it("publishes content independently of empty display text and number or date for
     ]);
   } finally {session.dispose();}
 });
+
+it("publishes the short Date display with a four-digit year for a fractional serial", async () => {
+  const session = createWorkbookSession({}, () => {});
+  try {
+    expect(await session.execute({kind: "cells.write", sheetId, writes: [{...cell, input: "44927.5"}]})).toMatchObject({status: "committed"});
+    expect(await session.execute({kind: "cells.format", sheetId, writes: [{...cell, format: {displayFormat: "m/d/yyyy"}}]})).toMatchObject({status: "committed"});
+    const model = getWorkbookCellReadModel(session.snapshot(), cell);
+    expect(model).toMatchObject({display: {text: "1/1/2023"}, cell: {value: {kind: "number", value: 44927.5}, format: {displayFormat: "m/d/yyyy"}}});
+  } finally {session.dispose();}
+});

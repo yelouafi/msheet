@@ -1,3 +1,5 @@
+import {importNumberFormat, exportNumberFormat} from "./xlsx-codec-number-formats";
+import {DISPLAY_FORMAT_DATE} from "@msheet/formula/display-format";
 import {colorSpecKey} from "@msheet/core/colors";
 import type {DecodedXlsxCoreWorkbook, XlsxCoreConcreteStyleRecord} from "@msheet/xlsx";
 import type {WorkbookCellSnapshot} from "@msheet/workbook-runtime";
@@ -160,7 +162,7 @@ function coreStyleToCellFormat(style: XlsxCoreStyleRecord): CellFormat | undefin
   if (style.alignment?.wrapText) format.wrapStyle = "wrap";
   if (style.alignment?.indent !== undefined) format.indent = style.alignment.indent;
   if (style.numberFormat && style.numberFormat !== "General") {
-    format.displayFormat = style.numberFormat;
+    format.displayFormat = importNumberFormat(style.numberFormat, style.numberFormatId);
   }
   if (style.protection) {
     format.locked = style.protection.locked;
@@ -512,7 +514,7 @@ export function coreCellToCellData(
   const rawNumber = cell.value?.kind === "number" ? cell.value.value : undefined;
   const inferredTemporalKind = rawNumber === undefined
     ? undefined
-    : inferTemporalInputKindFromDisplayFormat(style.numberFormat, rawNumber);
+    : inferTemporalInputKindFromDisplayFormat(importNumberFormat(style.numberFormat, style.numberFormatId), rawNumber);
   // Date-system epochs apply to calendar dates, not time-only fractions.
   const hasCalendarDate = inferredTemporalKind === "date" || inferredTemporalKind === "date-time";
   const temporalKind = inferredTemporalKind !== undefined
@@ -686,7 +688,7 @@ function getDefaultTemporalFormat(cell: CellData): string | undefined {
   if (cell.source?.kind !== "temporal") return undefined;
   if (cell.source.temporalKind === "time") return "h:mm:ss";
   if (cell.source.temporalKind === "date-time") return "m/d/yyyy h:mm:ss";
-  return "m/d/yyyy";
+  return DISPLAY_FORMAT_DATE;
 }
 
 
@@ -787,7 +789,7 @@ export function cellToCoreStyle(
       hiddenFormula: format.hiddenFormula === true,
     } : undefined;
   return {
-    ...(numberFormat ? { numberFormat } : {}),
+    ...exportNumberFormat(numberFormat),
     ...(font ? { font } : {}),
     ...(format?.bgColor ? { fillColor: format.bgColor } : {}),
     ...(alignment ? { alignment } : {}),

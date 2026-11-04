@@ -1,3 +1,4 @@
+import type {SpreadsheetMlNumberFormat} from "./spreadsheetml-styles";
 import {readXstringAttribute} from "./spreadsheetml-xstring";
 import {tokenizeXml} from "./spreadsheetml-xml";
 import { labelToCoord } from "./spreadsheet-primitives";
@@ -788,7 +789,7 @@ function pivotStyleId(name: string | undefined): XlsxCorePivotTableRecord["style
 
 export function parseSpreadsheetMlPivotTableDefinition(
   bytes: Uint8Array,
-  numberFormats: ReadonlyMap<number, string>,
+  numberFormats: ReadonlyMap<number, SpreadsheetMlNumberFormat>,
   warnings: SpreadsheetMlPivotWarningSink,
   sheetName: string,
   customStyleNames: readonly string[] = [],
@@ -1052,9 +1053,10 @@ export function parseSpreadsheetMlPivotTableDefinition(
             "A PivotTable number-format id",
             { minimum: 0, maximum: MAX_UNSIGNED_INT },
           );
-          const displayFormat = numberFormatId === undefined || numberFormatId === 0
+          const numberFormat = numberFormatId === undefined || numberFormatId === 0
             ? undefined
             : numberFormats.get(numberFormatId);
+          const displayFormat = numberFormat?.numberFormat;
           if (numberFormatId !== undefined && numberFormatId !== 0 && !displayFormat) {
             warnings.add(
               "pivot-tables",
@@ -1067,6 +1069,7 @@ export function parseSpreadsheetMlPivotTableDefinition(
             name: attribute(token, "name") || `Value ${dataFields.length + 1}`,
             aggregation,
             ...(displayFormat ? { displayFormat } : {}),
+            ...(numberFormat?.numberFormatId !== undefined ? {numberFormatId: numberFormat.numberFormatId} : {}),
             ...(valueCalculation ? { valueCalculation } : { valueCalculation: "normal" }),
           });
         }

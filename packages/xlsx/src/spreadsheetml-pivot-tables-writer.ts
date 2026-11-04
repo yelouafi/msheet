@@ -1,3 +1,4 @@
+import {BUILT_IN_NUMBER_FORMAT_IDS} from "./spreadsheetml-styles";
 import {writeXstringXml as writeXml} from "./spreadsheetml-xstring";
 import {
   type XmlElementNode,
@@ -263,24 +264,6 @@ const VALUE_CALCULATIONS: Readonly<Record<NonNullable<XlsxCorePivotDataFieldReco
   percentOfRowTotal: "percentOfRow",
   percentOfColumnTotal: "percentOfCol",
 };
-
-const BUILT_IN_NUMBER_FORMAT_IDS = new Map<string, number>([
-  ["General", 0],
-  ["0", 1],
-  ["0.00", 2],
-  ["#,##0", 3],
-  ["#,##0.00", 4],
-  ["0%", 9],
-  ["0.00%", 10],
-  ["0.00E+00", 11],
-  ["# ?/?", 12],
-  ["# ??/??", 13],
-  ["mm-dd-yy", 14],
-  ["h:mm", 20],
-  ["h:mm:ss", 21],
-  ["m/d/yy h:mm", 22],
-  ["@", 49],
-]);
 
 function itemFilterForField(
   filters: readonly XlsxCorePivotFilterRecord[],
@@ -561,8 +544,8 @@ export function writeSpreadsheetMlPivotTableDefinition(
     plainAttribute("fld", String(field.fieldIndex)),
     plainAttribute("subtotal", AGGREGATIONS[field.aggregation]),
     plainAttribute("showDataAs", VALUE_CALCULATIONS[field.valueCalculation ?? "normal"]),
-    ...(field.displayFormat && BUILT_IN_NUMBER_FORMAT_IDS.has(field.displayFormat)
-      ? [plainAttribute("numFmtId", String(BUILT_IN_NUMBER_FORMAT_IDS.get(field.displayFormat)))]
+    ...(field.numberFormatId !== undefined || (field.displayFormat && BUILT_IN_NUMBER_FORMAT_IDS.has(field.displayFormat))
+      ? [plainAttribute("numFmtId", String(field.numberFormatId ?? BUILT_IN_NUMBER_FORMAT_IDS.get(field.displayFormat!)))]
       : [plainAttribute("numFmtId", "0")]),
   ]));
   const styleName = pivot.style.name ?? (pivot.style.styleId === "lightGreen"

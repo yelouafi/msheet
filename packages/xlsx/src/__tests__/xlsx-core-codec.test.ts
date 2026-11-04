@@ -92,7 +92,7 @@ describe("XLSX core codec", () => {
     expect(pkg.parts.has("xl/sharedStrings.xml")).toBe(true);
     expect(new TextDecoder().decode(pkg.parts.get("xl/workbook.xml")))
       .toContain('<workbookView activeTab="0"/>');
-    expect(decoded.workbook).toEqual({...source, ...emittedDefaults});
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, styles: [{}, {...source.styles[1], numberFormatId: 2}]});
     expect(decoded.warnings).toEqual([]);
 
   });
@@ -576,7 +576,7 @@ describe("XLSX core codec", () => {
       ["xl/charts/chart1.xml", new TextEncoder().encode(staleXml)],
     ]);
     const decoded = decodeXlsxCoreWorkbook(stalePackage);
-    expect(decoded.workbook).toEqual({...source, ...emittedDefaults});
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, styles: [{}, {...source.styles[1], numberFormatId: 2}]});
     expect(decoded.warnings).toEqual([]);
 
     const refreshedXml = new TextDecoder().decode(

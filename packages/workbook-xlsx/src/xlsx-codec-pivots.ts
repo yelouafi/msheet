@@ -1,3 +1,4 @@
+import {importNumberFormat, exportNumberFormat} from "./xlsx-codec-number-formats";
 import {recognizeFixedPivotStyle, fixedPivotStyleName} from "./xlsx-pivot-style";
 import { cellKey, parseKey } from "@msheet/core/cell-address";
 import { numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
@@ -335,7 +336,7 @@ export function corePivotsToState(
         sourceFieldId: fieldIdAt(pivot, fieldIds, dataField.fieldIndex),
         caption: dataField.name,
         summarizeBy: dataField.aggregation,
-        ...(dataField.displayFormat ? { displayFormat: dataField.displayFormat } : {}),
+        ...(dataField.displayFormat ? { displayFormat: importNumberFormat(dataField.displayFormat, dataField.numberFormatId) } : {}),
         valueCalculation: { kind: dataField.valueCalculation ?? "normal" },
       }));
       if (measures.length === 0) {
@@ -580,10 +581,8 @@ const CORE_PIVOT_NUMBER_FORMATS = new Set([
   "0.00E+00",
   "# ?/?",
   "# ??/??",
-  "mm-dd-yy",
   "h:mm",
   "h:mm:ss",
-  "m/d/yy h:mm",
   "@",
 ]);
 
@@ -1166,8 +1165,10 @@ export function statePivotsToCore(
         .map((filter) => fieldIndex(filter.fieldId)),
       filters,
       dataFields: definition.measures.map((measure) => {
-        const displayFormat = measure.displayFormat && CORE_PIVOT_NUMBER_FORMATS.has(measure.displayFormat)
-          ? measure.displayFormat
+        const numberFormat = exportNumberFormat(measure.displayFormat);
+        const displayFormat = numberFormat.numberFormatId !== undefined
+          || (measure.displayFormat && CORE_PIVOT_NUMBER_FORMATS.has(measure.displayFormat))
+          ? numberFormat.numberFormat
           : undefined;
         if (measure.displayFormat && !displayFormat) {
           warnings.add(
@@ -1180,7 +1181,7 @@ export function statePivotsToCore(
           fieldIndex: fieldIndex(measure.sourceFieldId),
           name: measure.caption,
           aggregation: measure.summarizeBy,
-          ...(displayFormat ? { displayFormat } : {}),
+          ...(displayFormat ? { displayFormat, ...(numberFormat.numberFormatId !== undefined ? {numberFormatId: numberFormat.numberFormatId} : {}) } : {}),
           valueCalculation: measure.valueCalculation?.kind === "percentOfGrandTotal"
             ? "percentOfGrandTotal"
             : measure.valueCalculation?.kind === "percentOfRowTotal"

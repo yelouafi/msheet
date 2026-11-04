@@ -48,7 +48,7 @@ const BUILT_IN_NUMBER_FORMATS = new Map<number, string>([
   [11, "0.00E+00"],
   [12, "# ?/?"],
   [13, "# ??/??"],
-  [14, "mm-dd-yy"],
+  [14, "m/d/yy"],
   [15, "d-mmm-yy"],
   [16, "d-mmm"],
   [17, "mmm-yy"],
@@ -66,9 +66,25 @@ const BUILT_IN_NUMBER_FORMATS = new Map<number, string>([
   [47, "mmss.0"],
   [49, "@"],
 ]);
-const BUILT_IN_NUMBER_FORMAT_IDS = new Map(
-  [...BUILT_IN_NUMBER_FORMATS].map(([id, format]) => [format, id] as const),
+// A literal code cannot identify a locale-dependent built-in short date.
+export const BUILT_IN_NUMBER_FORMAT_IDS: ReadonlyMap<string, number> = new Map(
+  [...BUILT_IN_NUMBER_FORMATS]
+    .filter(([id]) => id !== 14 && id !== 22)
+    .map(([id, format]) => [format, id] as const),
 );
+
+export interface SpreadsheetMlNumberFormat {
+  readonly numberFormat: string;
+  readonly numberFormatId?: number;
+}
+
+function resolveNumberFormat(id: number, custom: ReadonlyMap<number, string>): SpreadsheetMlNumberFormat | undefined {
+  const code = custom.get(id) ?? BUILT_IN_NUMBER_FORMATS.get(id);
+  return code === undefined ? undefined : {
+    numberFormat: code,
+    ...(id !== 0 && id < 164 && !custom.has(id) ? {numberFormatId: id} : {}),
+  };
+}
 
 const BORDER_STYLES = new Set([
   "dashDot",
@@ -93,11 +109,10 @@ export interface SpreadsheetMlStyleWarningSink {
 /** Number formats referenced by parts such as PivotTable definitions. */
 export function parseSpreadsheetMlNumberFormats(
   bytes?: Uint8Array,
-): ReadonlyMap<number, string> {
-  const result = new Map(BUILT_IN_NUMBER_FORMATS);
-  if (!bytes) return result;
+): ReadonlyMap<number, SpreadsheetMlNumberFormat> {
+  const custom = new Map<number, string>();
   const stack: ElementFrame[] = [];
-  for (const token of tokenizeXml(bytes)) {
+  for (const token of bytes ? tokenizeXml(bytes) : []) {
     if (token.type === "end-element") {
       stack.pop();
       continue;
@@ -110,11 +125,12 @@ export function parseSpreadsheetMlNumberFormats(
       if (id === undefined || formatCode === undefined) {
         return invalidFile("A custom number format is missing its ID or format code.");
       }
-      result.set(id, formatCode);
+      custom.set(id, formatCode);
     }
     stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
   }
-  return result;
+  return new Map([...new Set([...BUILT_IN_NUMBER_FORMATS.keys(), ...custom.keys()])]
+    .map(id => [id, resolveNumberFormat(id, custom)!]));
 }
 
 interface ElementFrame {
@@ -433,7 +449,8 @@ function resolveStyle(
   if (xf.fontId >= fonts.length || xf.fillId >= fills.length || xf.borderId >= borders.length) {
     return invalidFile("A cell format references a missing style component.");
   }
-  const numberFormat = numberFormats.get(xf.numFmtId) ?? BUILT_IN_NUMBER_FORMATS.get(xf.numFmtId);
+  const resolvedNumberFormat = resolveNumberFormat(xf.numFmtId, numberFormats);
+  const numberFormat = resolvedNumberFormat?.numberFormat;
   if (xf.numFmtId !== 0 && numberFormat === undefined) {
     if (xf.numFmtId > 163) {
       return invalidFile(`A cell format references missing custom number format ${xf.numFmtId}.`);
@@ -447,7 +464,7 @@ function resolveStyle(
   const fillColor = fills[xf.fillId];
   const border = borders[xf.borderId];
   return {
-    ...(numberFormat && numberFormat !== "General" ? { numberFormat } : {}),
+    ...(numberFormat && numberFormat !== "General" ? resolvedNumberFormat : {}),
     ...(font && Object.keys(font).length > 0 ? { font } : {}),
     ...(fillColor ? { fillColor } : {}),
     ...(border && Object.keys(border).length > 0 ? { border } : {}),
@@ -1211,8 +1228,16 @@ export function writeSpreadsheetMlStyles(
     const borderId = style.border
       ? componentIndex(style.border, borders, borderIndexes)
       : 0;
-    let numFmtId = 0;
-    if (style.numberFormat && style.numberFormat !== "General") {
+    if (style.numberFormatId !== undefined && (
+      !Number.isInteger(style.numberFormatId)
+      || style.numberFormatId < 1
+      || style.numberFormatId > 163
+      || !BUILT_IN_NUMBER_FORMATS.has(style.numberFormatId)
+    )) {
+      invalidFile("A cell style number-format ID must identify a supported built-in format.");
+    }
+    let numFmtId = style.numberFormatId ?? 0;
+    if (style.numberFormatId === undefined && style.numberFormat && style.numberFormat !== "General") {
       const builtIn = BUILT_IN_NUMBER_FORMAT_IDS.get(style.numberFormat);
       if (builtIn !== undefined) numFmtId = builtIn;
       else {

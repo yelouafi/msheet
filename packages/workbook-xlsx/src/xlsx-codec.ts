@@ -1,5 +1,6 @@
 import {planMapRuntimeXlsxFormulas, renameXlsxSheetReferences} from "./runtime-xlsx-formulas";
 import {fixedPivotStyle} from "./xlsx-pivot-style";
+import {exportNumberFormat} from "./xlsx-codec-number-formats";
 import type {XlsxCoreConcreteStyleRecord} from "@msheet/xlsx";
 import {fixedTableStyle} from "./xlsx-table-style";
 import {hasExternalDefinedNameReference} from "./defined-name-external-reference";
@@ -1121,7 +1122,7 @@ function stateWorksheetToCore(
     seenPivotCells.add(key);
     const value = pivotCoreValue(pivotCell.value);
     const styleIndex = pivotCell.displayFormat
-      ? styleRegistry.add({ numberFormat: pivotCell.displayFormat })
+      ? styleRegistry.add(exportNumberFormat(pivotCell.displayFormat))
       : 0;
     const existing = coreCellByKey.get(key);
     if (existing) {
@@ -1132,12 +1133,13 @@ function stateWorksheetToCore(
           `PivotTable materialized output overlaps cell ${cellReferenceForMessage(pivotCell.row, pivotCell.col)}.`,
         );
       }
+      const {numberFormatId: _numberFormatId, ...existingStyle} = existing.styleIndex !== undefined
+        ? styleRegistry.styles[existing.styleIndex]
+        : {};
       const combinedStyleIndex = pivotCell.displayFormat
         ? styleRegistry.add({
-            ...(existing.styleIndex !== undefined
-              ? styleRegistry.styles[existing.styleIndex]
-              : {}),
-            numberFormat: pivotCell.displayFormat,
+            ...existingStyle,
+            ...exportNumberFormat(pivotCell.displayFormat),
           })
         : existing.styleIndex;
       const replacement: XlsxCoreCellRecord = {
