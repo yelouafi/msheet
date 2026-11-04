@@ -411,6 +411,34 @@ before listing them again.
 - `VALUE`/`DATEVALUE`/`TIMEVALUE` depend on locale policy rather than literal Excel
   parity.
 
+#### Text coercion and locale follow-ups
+
+- **L0b:** IF/NOT conditions still accept arbitrary text; Excel accepts only
+  TRUE/FALSE text (and ignores text in ranges for AND/OR). Other logical text
+  coercion paths also remain for L0b. L0a leaves logical coercion unchanged.
+- **L2:** implicit numeric conversion still uses canonical text parsing rather
+  than workbook locale. In fr-FR, `SUM("2,5",1)` and `ABS("-2,5")` currently
+  return `#VALUE!`, rather than 3.5 and 2.5. Number-to-text concatenation is also
+  canonical: `COUNTIF(A1:A4,"<>"&2.5)` returns 2 for text `2,5`, text `2.5`,
+  number 2.5 and text `a`; Excel returns 3. The direct `"<>2,5"` form returns 3.
+- **L2 equality baseline:** with those first three cells, en-US
+  `COUNTIF(A1:A3,2.5)` returns 2; fr-FR returns 3. A literal criterion matching
+  the locale decimal separator returns 2 in either locale. L0a preserves this
+  parsing, including the intentional numeric `=`/`<>` asymmetry.
+- Shared statistics `collectNumbers` still coerces numeric text in ranges
+  (including DEVSQ/GEOMEAN/HARMEAN, percentile and regression consumers).
+  This inventory finding needs its own Excel probe before changing those paths.
+  SERIESSUM coefficients and scalar matrix-algebra inputs also need probes.
+- Database functions remain outside L0a: numeric criteria do not match text
+  cells, and numeric result collectors ignore numeric text; criteria operands
+  use dot-decimal parsing. With a `v` header and values text `2.5`, text `2,5`,
+  number 2.5 and text `a`, `DSUM(A1:A5,1,{"v";"<>"})` returns 2.5 and
+  `DCOUNT(A1:A5,1,{"v";"<3"})` returns 1. Locale parity remains unverified.
+- CF **cell value** rules and DV **number** rules use separate numeric
+  comparators that ignore text. The evaluator's number < text < boolean ordering
+  applies to CF expressions and DV custom formulas; extending the other rules
+  is outside L0a.
+
 Testing note: function behavior tests live in the owning
 `packages/formula-pack-*/src/__tests__` package (see the pack's own tests).
 

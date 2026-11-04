@@ -1,10 +1,11 @@
+import { compareScalarValues } from "@msheet/formula/evaluator";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import type { FormulaCallArgument, FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import { coerceToNumeric, coerceToText, isTruthyCellValue, isTruthyValue } from "@msheet/formula/coercion";
+import { isTruthyCellValue, isTruthyValue } from "@msheet/formula/coercion";
 import { bindAstFormulaArguments, liftFormulaResults } from "@msheet/formula/function-runner";
-import { isArrayLikeValue, isReferenceValue, getReferenceTopLeftValue, type FormulaResult } from "@msheet/formula/reference-value";
+import { isArrayLikeValue, isReferenceValue, getReferenceTopLeftValue, materializeFormulaResult, type FormulaResult } from "@msheet/formula/reference-value";
 import type { CellValue } from "@msheet/core/types";
 import type { NumericBackend } from "@msheet/core/numeric";
 import { isNumericValue } from "@msheet/core/numeric";
@@ -87,22 +88,10 @@ function collectLogicals(
   return new SpreadsheetError(ErrorType.VALUE);
 }
 
-function valuesAreEqual(
-  left: FormulaResult,
-  right: FormulaResult,
-  ctx: EvalContext,
-): boolean {
-  if (typeof left === "string" && typeof right === "string") {
-    return left.toLowerCase() === right.toLowerCase();
-  }
-
-  const leftNumeric = coerceToNumeric(left, ctx.numeric);
-  const rightNumeric = coerceToNumeric(right, ctx.numeric);
-  if (isError(leftNumeric) || isError(rightNumeric)) {
-    return coerceToText(left, ctx.numeric) === coerceToText(right, ctx.numeric);
-  }
-
-  return ctx.numeric.equals(leftNumeric, rightNumeric);
+function switchValuesAreEqual(left: FormulaResult, right: FormulaResult, ctx: EvalContext): boolean {
+  // Unlike =, SWITCH treats a blank reference as numeric zero even against text/logicals.
+  const leftScalar = materializeFormulaResult(left), rightScalar = materializeFormulaResult(right);
+  return compareScalarValues("=", leftScalar ?? ctx.numeric.fromNumber(0), rightScalar ?? ctx.numeric.fromNumber(0), ctx) === true;
 }
 
 function liftIfsBranches(
@@ -158,7 +147,7 @@ function liftSwitchCases(
       for (let index = 0; index < caseCells.length; index += 1) {
         const caseCell = caseCells[index];
         if (isError(caseCell)) return caseCell;
-        if (valuesAreEqual(expressionCell, caseCell, ctx)) {
+        if (switchValuesAreEqual(expressionCell, caseCell, ctx)) {
           return resultCells[index] ?? null;
         }
       }
@@ -439,7 +428,7 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
           arrayMode = true;
           continue;
         }
-        if (valuesAreEqual(expression, caseValue, ctx)) {
+        if (switchValuesAreEqual(expression, caseValue, ctx)) {
           return evaluate(args[index + 1], ctx);
         }
       }

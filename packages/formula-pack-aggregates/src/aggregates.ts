@@ -688,6 +688,9 @@ function matchesCriteria(
   if (value === null) return spec.operator === "=" ? spec.rawOperand === "" : spec.operator === "<>" && spec.rawOperand !== "";
   switch (spec.kind) {
     case "number": {
+      // Numeric equality retains locale parsing for L2. All other numeric
+      // criteria exclude text, except <> which counts every text cell.
+      if (typeof value === "string" && spec.operator !== "=") return spec.operator === "<>";
       const comparableNumber = getComparableNumber(value, ctx);
       if (comparableNumber !== null) {
         return compareNumbers(spec.operator, comparableNumber, spec.value);
@@ -699,21 +702,8 @@ function matchesCriteria(
     }
 
     case "boolean": {
-      if (typeof value === "boolean") {
-        return compareText(
-          spec.operator,
-          value ? "TRUE" : "FALSE",
-          spec.value ? "TRUE" : "FALSE",
-        );
-      }
-      if (spec.operator === "=" || spec.operator === "<>") {
-        return compareText(
-          spec.operator,
-          getComparableText(value, ctx),
-          spec.value ? "TRUE" : "FALSE",
-        );
-      }
-      return false;
+      if (typeof value !== "boolean") return spec.operator === "<>";
+      return compareText(spec.operator, value ? "TRUE" : "FALSE", spec.value ? "TRUE" : "FALSE");
     }
 
     case "error": {
@@ -744,7 +734,7 @@ function addMatchedValue(
   ctx: AggregateEvalContext,
 ): ReturnType<AggregateEvalContext["numeric"]["fromNumber"]> | SpreadsheetError {
   if (isError(value)) return value;
-  if (value === null || value === "") return total;
+  if (value === null || typeof value === "string") return total;
 
   const numeric = coerceScalarToNumeric(value, ctx.numeric);
   if (isError(numeric)) {
@@ -1245,7 +1235,7 @@ function averageIfAggregate(
       if (!matchesCriteria(cellAt(criteriaRange, row, col), spec, ctx)) continue;
       const candidate = cellAt(resultRange, row, col);
       if (isError(candidate)) return candidate;
-      if (candidate === null || candidate === "") continue;
+      if (candidate === null || typeof candidate === "string") continue;
 
       const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
       if (isError(numeric)) {
@@ -1374,7 +1364,7 @@ function averageIfsAggregate(
 
       const candidate = cellAt(averageRange, row, col);
       if (isError(candidate)) return candidate;
-      if (candidate === null || candidate === "") continue;
+      if (candidate === null || typeof candidate === "string") continue;
 
       const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
       if (isError(numeric)) {

@@ -3,6 +3,7 @@ import type { ASTNode } from "./ast";
 import type { CellRef, CellValue } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import type { EvalContext } from "./eval-context";
+import { isNumericValue } from "@msheet/core/numeric";
 import { executeFormulaFunction } from "./function-runner";
 import { liftBinary, liftUnary } from "./array-lifting";
 import { extractLambdaDefinition, invokeLambda } from "./lambda";
@@ -539,37 +540,36 @@ function compareValues(
   );
 }
 
-function compareScalarValues(
+/** Excel comparisons preserve scalar types. Only blank adopts the other type. */
+export function compareScalarValues(
   op: string,
   left: CellValue,
   right: CellValue,
   ctx: EvalContext,
-): boolean {
-  let l: string | number;
-  let r: string | number;
-
-  if (typeof left === "string" && typeof right === "string") {
-    l = left.toLowerCase();
-    r = right.toLowerCase();
-  } else {
-    const ln = coerceScalarToNumeric(left, ctx.numeric);
-    const rn = coerceScalarToNumeric(right, ctx.numeric);
-    if (isError(ln) || isError(rn)) {
-      l = coerceScalarToText(left, ctx.numeric);
-      r = coerceScalarToText(right, ctx.numeric);
-    } else {
-      l = ctx.numeric.toApproxNumber(ln);
-      r = ctx.numeric.toApproxNumber(rn);
-    }
+): boolean | SpreadsheetError {
+  if (isError(left)) return left;
+  if (isError(right)) return right;
+  const comparable = (value: CellValue): string | number | boolean | null =>
+    isNumericValue(value) ? ctx.numeric.toApproxNumber(value) : value as string | number | boolean | null;
+  let l = comparable(left), r = comparable(right);
+  const blankAs = (other: typeof l) => typeof other === "string" ? "" : typeof other === "boolean" ? false : 0;
+  if (l === null) l = blankAs(r);
+  if (r === null) r = blankAs(l);
+  const rank = (value: typeof l) => typeof value === "number" ? 0 : typeof value === "string" ? 1 : 2;
+  let comparison: number;
+  if (typeof l !== typeof r) comparison = rank(l) - rank(r);
+  else {
+    if (typeof l === "string") l = l.toLowerCase();
+    if (typeof r === "string") r = r.toLowerCase();
+    comparison = l === r ? 0 : l < r ? -1 : 1;
   }
-
   switch (op) {
-    case ">": return l > r;
-    case "<": return l < r;
-    case ">=": return l >= r;
-    case "<=": return l <= r;
-    case "=": return l === r;
-    case "<>": return l !== r;
+    case ">": return comparison > 0;
+    case "<": return comparison < 0;
+    case ">=": return comparison >= 0;
+    case "<=": return comparison <= 0;
+    case "=": return comparison === 0;
+    case "<>": return comparison !== 0;
     default: return false;
   }
 }

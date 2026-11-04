@@ -4,7 +4,7 @@ import type { CellValue } from "@msheet/core/types";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
-import { coerceScalarToNumeric } from "@msheet/formula/coercion";
+import { compareLookupValues } from "@msheet/formula/lookup-runtime";
 import {
   getArrayLikeScalarValue,
   isArrayLikeValue,
@@ -123,39 +123,6 @@ function resolveReference(
     : new SpreadsheetError(ErrorType.VALUE);
 }
 
-function compareLookup(
-  lookupValue: CellValue,
-  candidate: CellValue,
-  ctx: LookupCtx,
-): number | null {
-  if (candidate === null || candidate === "") return null;
-  if (isError(candidate)) return null;
-
-  if (
-    typeof lookupValue === "number"
-    || (lookupValue !== null
-      && typeof lookupValue === "object"
-      && !isError(lookupValue))
-  ) {
-    const l = coerceScalarToNumeric(lookupValue, ctx.numeric);
-    const c = coerceScalarToNumeric(candidate, ctx.numeric);
-    if (isError(l) || isError(c)) return null;
-    return ctx.numeric.toApproxNumber(l) - ctx.numeric.toApproxNumber(c);
-  }
-
-  if (typeof lookupValue === "string" && typeof candidate === "string") {
-    const lv = lookupValue.toLowerCase();
-    const cv = candidate.toLowerCase();
-    return lv < cv ? -1 : lv > cv ? 1 : 0;
-  }
-
-  if (typeof lookupValue === "boolean" && typeof candidate === "boolean") {
-    return (lookupValue ? 1 : 0) - (candidate ? 1 : 0);
-  }
-
-  return null;
-}
-
 function extractVector(
   source: ArrayLikeSnapshot,
 ): { values: CellValue[]; orientation: "row" | "col" } | null {
@@ -181,7 +148,9 @@ function findLookupIndex(
 ): number {
   let matchedIndex = -1;
   for (let i = 0; i < vector.length; i++) {
-    const cmp = compareLookup(lookupValue, vector[i] ?? null, ctx);
+    const candidate = vector[i] ?? null;
+    if (candidate === null || candidate === "") continue;
+    const cmp = compareLookupValues(lookupValue, candidate, ctx);
     if (cmp === null) continue;
     if (cmp >= 0) {
       matchedIndex = i;
