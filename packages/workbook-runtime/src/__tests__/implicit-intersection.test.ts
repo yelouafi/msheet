@@ -103,3 +103,32 @@ it('uses candidate validation coordinates and rolls back the entire rejected bat
     expect(runtime.snapshot().cell('sheet-1', at('A2'))?.value).toEqual(number(30));
   } finally {runtime.dispose();}
 });
+
+it('uses singleton references as scalar operator conditions while preserving reference consumers', async () => {
+  const runtime = createWorkbookRuntime(options, () => {});
+  try {
+    expect((await runtime.execute({kind: 'name.setRange', name: 'Rate', sheetId: 'sheet-1', start: at('A3'), end: at('A3')})).status).toBe('committed');
+    expect((await runtime.execute(write({A1: '1.4', A2: '2.4', A3: '3.4', A4: '4.4', A5: '5.4',
+      D3: '=MAX(IF(A3>2,A1:A5))', E3: '=MAX(IF(@(A1:A5),A1:A5))',
+      F3: '=MAX(IF(@(A1:A5)>2,A1:A5))', G3: '=SUM(IF(@(A1:A5)>2,A1:A5))',
+      H3: '=MAX(IF(A3:A3>2,A1:A5))', I3: '=SUM(IF(INDEX(A1:A5,3)>2,A1:A5))',
+      J3: '=SUM(IF(Rate>2,A1:A5))', K3: '=ROW(@A1:A5)', L3: '=ROWS(@A1:A5)', M3: '=ISREF(@A1:A5)',
+      N3: '=SEQUENCE(1,1,3.4)', O3: '=SUM(IF(N3#>2,A1:A5))'}))).status).toBe('committed');
+    expect(['D3', 'E3', 'F3', 'G3', 'H3', 'I3', 'J3', 'K3', 'L3', 'M3', 'N3', 'O3']
+      .map(address => runtime.snapshot().cell('sheet-1', at(address))?.value)).toEqual([
+      number(5.4), number(5.4), number(5.4), number(17), number(5.4), number(17), number(17),
+      number(3), number(1), true, number(3.4), number(17),
+    ]);
+  } finally {runtime.dispose();}
+});
+
+it('preserves direct-cell and singleton-range left errors over a self-referencing right operand', async () => {
+  const runtime = createWorkbookRuntime(options, () => {});
+  try {
+    expect((await runtime.execute(write({A1: '=#N/A',
+      B1: '=A1+B1', C1: '=A1:A1+C1', D1: '=A1&D1', E1: '=A1:A1&E1',
+      F1: '=A1=F1', G1: '=A1:A1=G1'}))).status).toBe('committed');
+    expect(['B1', 'C1', 'D1', 'E1', 'F1', 'G1'].map(address => runtime.snapshot().cell('sheet-1', at(address))?.value))
+      .toEqual([error('#N/A'), error('#N/A'), error('#N/A'), error('#N/A'), error('#N/A'), error('#N/A')]);
+  } finally {runtime.dispose();}
+});

@@ -357,11 +357,14 @@ Cached results never select evaluation meaning. Existing difference diagnostics
 remain independent and cannot establish compatibility. See the adapter README
 and import-fixtures provenance for the exact bounded context table.
 
-Existing function limits also apply: IF's unequal array-shape broadcasting is
-unsupported (`@IF({TRUE},A1:A3,0)` should select 11 for 11;22;33 but currently
-inherits `#VALUE!`; a same-sized array condition works). Full row/column and
-whitespace-intersection syntax remain unsupported. Other spreadsheet applications
-and legacy Excel versions are **unverified**. Compiled `@` execution uses the
+Existing lifting limits also apply: msheet has no 1×1, single-row or
+single-column value-array broadcasting in any lifting. `IF({TRUE},A1:A5)`
+returns `#VALUE!` (Excel broadcasts the 1×1 condition), and `{1}+{1;2;3}`
+also returns `#VALUE!`. `@IF({TRUE},A1:A3,0)` inherits `#VALUE!` rather than
+selecting 11 for 11;22;33; a same-sized array condition works. Singleton
+references used as operator operands are scalars; singleton value arrays
+remain arrays. Full row/column and whitespace-intersection syntax remain
+unsupported. Other spreadsheet applications and legacy Excel versions are **unverified**. Compiled `@` execution uses the
 existing interpreter fallback; themes and performance work remain separate.
 
 ### Deliberate exclusions (not debt)

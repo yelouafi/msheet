@@ -55,7 +55,7 @@ function readOperatorRange(range: (deferred: boolean) => FormulaReferenceValue |
     ctx.resources?.step?.();
     const lazy = ctx.getRangeExtent !== undefined && ctx.resources?.reserveTail !== undefined;
     const reference = range(lazy);
-    if (!lazy || isError(reference)) return reference;
+    if (!lazy || isError(reference) || reference.height * reference.width === 1) return reference;
     const prefix = readReferencePrefix(reference, ctx.getRangeExtent!.bind(ctx));
     if (prefix.length >= reference.height) return reference;
     ctx.resources?.reserveTail?.(reference.height - prefix.length, reference.width);
@@ -216,10 +216,11 @@ function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | Form
       case "binaryOp": {
         if (node.op !== "&") return evaluateBinaryOp(node.op, node.left, node.right, ctx);
         const left = evaluateResult(node.left, ctx);
-        if (isError(left.value)) return left.value;
+        const leftValue = scalarizeOperatorReference(left.value);
+        if (isError(leftValue)) return leftValue;
         const right = evaluateResult(node.right, ctx);
         if (isError(right.value)) return right.value;
-        const value = evaluateBinaryResult(node.op, left.value, right.value, ctx);
+        const value = evaluateBinaryResult(node.op, leftValue, right.value, ctx);
         if (!left.hyperlinkTargets && !right.hyperlinkTargets) return value;
         const height = isArrayLikeValue(value) ? value.height : 1, width = isArrayLikeValue(value) ? value.width : 1;
         const at = (result: FormulaEvaluationResult, row:number,col:number) => {
@@ -338,7 +339,7 @@ function evaluateBinaryOp(
   rightNode: ASTNode,
   ctx: EvalContext,
 ): FormulaResult {
-  const left = evaluateOperand(leftNode, ctx);
+  const left = scalarizeOperatorReference(evaluateOperand(leftNode, ctx));
   if (isError(left)) return left;
   const right = evaluateOperand(rightNode, ctx);
   if (isError(right)) return right;
@@ -346,7 +347,16 @@ function evaluateBinaryOp(
   return evaluateBinaryResult(op, left, right, ctx);
 }
 
+/** Operators consume singleton references like direct cells. Value arrays and
+ * reference consumers retain their existing shape and identity contracts.
+ * Resolve the left operand before evaluating the right to preserve error precedence. */
+function scalarizeOperatorReference(value: FormulaResult): FormulaResult {
+  return isReferenceValue(value) && value.height === 1 && value.width === 1
+    ? value.values[0]?.[0] ?? null : value;
+}
+
 function evaluateUnaryResult(op: string, operand: FormulaResult, ctx: EvalContext): FormulaResult {
+  operand = scalarizeOperatorReference(operand);
   if (op === "+") return liftUnary(operand, value => value, {resources: ctx.resources, uniformTails: true});
   return liftUnary(operand, value => {
     const num = coerceScalarToNumeric(value, ctx.numeric);
@@ -356,6 +366,7 @@ function evaluateUnaryResult(op: string, operand: FormulaResult, ctx: EvalContex
 }
 
 function evaluatePostfixResult(operand: FormulaResult, ctx: EvalContext): FormulaResult {
+  operand = scalarizeOperatorReference(operand);
   return liftUnary(operand, value => {
     const num = coerceScalarToNumeric(value, ctx.numeric);
     return isError(num) ? num : ctx.numeric.div(num, ctx.numeric.fromNumber(100));
@@ -363,6 +374,10 @@ function evaluatePostfixResult(operand: FormulaResult, ctx: EvalContext): Formul
 }
 
 function evaluateBinaryResult(op: string, left: FormulaResult, right: FormulaResult, ctx: EvalContext): FormulaResult {
+  left = scalarizeOperatorReference(left);
+  right = scalarizeOperatorReference(right);
+  if (isError(left)) return left;
+  if (isError(right)) return right;
 
   if (op === ">" || op === "<" || op === ">=" || op === "<=" || op === "=" || op === "<>") {
     return compareValues(op, left, right, ctx);
@@ -448,7 +463,7 @@ export function compileScalarInstructions(node: ScalarInstruction): ScalarExecut
       const operand = node.op === "&" ? compileScalarInstructions : compileOperand;
       const left = operand(node.left), right = operand(node.right);
       return chargedScalarNode((parameters, ctx) => {
-        const l = left(parameters, ctx);
+        const l = scalarizeOperatorReference(left(parameters, ctx));
         if (isError(l)) return l;
         const r = right(parameters, ctx);
         return isError(r) ? r : evaluateBinaryResult(node.op, l, r, ctx);
@@ -491,7 +506,7 @@ export function evaluateScalarInstructions(node: ScalarInstruction, parameters: 
       case "unaryOp": return evaluateUnaryResult(node.op, evaluateScalarInstructions(node.operand, parameters, ctx), ctx);
       case "postfixOp": return evaluatePostfixResult(evaluateScalarInstructions(node.operand, parameters, ctx), ctx);
       case "binaryOp": {
-        const left = evaluateScalarInstructions(node.left, parameters, ctx);
+        const left = scalarizeOperatorReference(evaluateScalarInstructions(node.left, parameters, ctx));
         if (isError(left)) return left;
         const right = evaluateScalarInstructions(node.right, parameters, ctx);
         if (isError(right)) return right;
