@@ -5,7 +5,7 @@ import {runAuditCase,err,ErrorType,matrix} from "./harness";
 import {createFormulaFunctionRegistry} from "@msheet/formula/function-registry";
 import {evaluateResult} from "@msheet/formula/evaluator";
 import {parse} from "@msheet/formula/parser";
-import {tokenize} from "@msheet/formula/tokenizer";
+import {tokenize} from "@msheet/formula/test-utils/conformity";
 import {numberBackend} from "@msheet/core/numeric";
 import {FORMULA_FUNCTION_PACK} from "../index";
 

@@ -6,7 +6,7 @@ import {numberBackend} from "@msheet/core/numeric";
 import {createFormulaFunctionRegistry} from "@msheet/formula/function-registry";
 import {evaluate} from "@msheet/formula/evaluator";
 import {parse} from "@msheet/formula/parser";
-import {tokenize} from "@msheet/formula/tokenizer";
+import {tokenize} from "@msheet/formula/test-utils/conformity";
 import type {EvalContext} from "@msheet/formula/eval-context";
 import {FORMULA_FUNCTION_PACK} from "../index";
 

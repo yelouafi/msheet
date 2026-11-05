@@ -9,7 +9,7 @@ import type { EvalContext } from "@msheet/formula/eval-context";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { createFormulaFunctionRegistry } from "@msheet/formula/function-registry";
 import { parse } from "@msheet/formula/parser";
-import { tokenize } from "@msheet/formula/tokenizer";
+import { tokenize } from "@msheet/formula/test-utils/conformity";
 import { createArrayValue, createMultiAreaReferenceValue, createReferenceValue, materializeFormulaResult } from "@msheet/formula/reference-value";
 import { FORMULA_FUNCTION_PACK as MATH_FUNCTION_PACK } from "@msheet/formula-pack-math";
 import { FORMULA_FUNCTION_PACK } from "../index";

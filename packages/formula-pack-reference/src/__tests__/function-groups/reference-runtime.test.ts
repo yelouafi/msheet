@@ -13,7 +13,7 @@ import {
   materializeFormulaResult,
   type FormulaResult,
 } from "@msheet/formula/reference-value";
-import { tokenize } from "@msheet/formula/tokenizer";
+import { tokenize } from "@msheet/formula/test-utils/conformity";
 import { FORMULA_FUNCTION_PACK as ARRAY_FORMULA_FUNCTION_PACK } from "@msheet/formula-pack-array";
 import { FORMULA_FUNCTION_PACK } from "../../index";
 import { ErrorType, err, matrix, runAuditCase, type AuditFormulaCase } from "../harness";

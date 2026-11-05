@@ -4,7 +4,7 @@ import {expect, it} from "vitest";
 import {runAuditCase, matrix} from "./harness";
 import {evaluateResult} from "@msheet/formula/evaluator";
 import {parse} from "@msheet/formula/parser";
-import {tokenize} from "@msheet/formula/tokenizer";
+import {tokenize} from "@msheet/formula/test-utils/conformity";
 import {numberBackend} from "@msheet/core/numeric";
 import {createFormulaFunctionRegistry} from "@msheet/formula/function-registry";
 import {FORMULA_FUNCTION_PACK as textPack} from "../index";

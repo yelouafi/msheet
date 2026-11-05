@@ -56,7 +56,7 @@ it("classifies evaluated references independently of argument syntax", async () 
   const {createFormulaFunctionRegistry} = await import("@msheet/formula/function-registry");
   const {evaluate} = await import("@msheet/formula/evaluator");
   const {parse} = await import("@msheet/formula/parser");
-  const {tokenize} = await import("@msheet/formula/tokenizer");
+  const {tokenize} = await import("@msheet/formula/test-utils/conformity");
   const {createReferenceValue} = await import("@msheet/formula/reference-value");
   const {numberBackend} = await import("@msheet/core/numeric");
   const {FORMULA_FUNCTION_PACK} = await import("../index");

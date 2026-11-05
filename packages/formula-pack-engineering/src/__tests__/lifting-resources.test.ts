@@ -5,7 +5,7 @@ import { numberBackend } from "@msheet/core/numeric";
 import { SpreadsheetError } from "@msheet/core/errors";
 import { evaluate } from "@msheet/formula/evaluator";
 import { parse } from "@msheet/formula/parser";
-import { tokenize } from "@msheet/formula/tokenizer";
+import { tokenize } from "@msheet/formula/test-utils/conformity";
 import { createFormulaFunctionRegistry } from "@msheet/formula/function-registry";
 import { FORMULA_FUNCTION_PACK } from "../index";
 
