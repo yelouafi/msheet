@@ -17,7 +17,7 @@ import {
   materializeFormulaResult,
   type FormulaResult,
 } from "@msheet/formula/reference-value";
-import { tokenize } from "@msheet/formula/tokenizer";
+import { tokenize } from "@msheet/formula/test-utils/conformity";
 import { FORMULA_FUNCTION_PACK as AGGREGATES_FORMULA_FUNCTION_PACK } from "@msheet/formula-pack-aggregates";
 import { FORMULA_FUNCTION_PACK as LOGICAL_FORMULA_FUNCTION_PACK } from "@msheet/formula-pack-logical";
 import { FORMULA_FUNCTION_PACK as REFERENCE_FORMULA_FUNCTION_PACK } from "@msheet/formula-pack-reference";

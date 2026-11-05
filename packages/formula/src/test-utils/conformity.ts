@@ -1,7 +1,7 @@
 import {resolveValueConversion} from "../coercion";
 import { expect } from "vitest";
 import type { FormulaDialectOptions } from "../dialect";
-import { tokenize } from "../tokenizer";
+import { tokenize as tokenizeWithDialect } from "../tokenizer";
 import { parse } from "../parser";
 import { evaluate } from "../evaluator";
 import type { CellValue } from "@msheet/core/types";
@@ -107,6 +107,25 @@ const DEFAULT_AUDIT_CONTEXT = {
   decimalSeparator: ".",
   thousandsSeparator: ",",
 };
+
+// Audit cases are written in the en-US formula grammar. Without an explicit
+// locale or separator the tokenizer would follow the host locale, so pin it.
+function resolveAuditDialect(
+  dialect: FormulaDialectOptions | undefined,
+): FormulaDialectOptions {
+  if (dialect?.locale !== undefined || dialect?.decimalSeparator !== undefined) {
+    return dialect;
+  }
+  return { ...dialect, decimalSeparator: "." };
+}
+
+/** Tokenizes in the en-US formula grammar unless the dialect names another. */
+export function tokenize(
+  source: string,
+  dialect?: FormulaDialectOptions,
+): ReturnType<typeof tokenizeWithDialect> {
+  return tokenizeWithDialect(source, resolveAuditDialect(dialect));
+}
 
 function toCellValue(value: InputScalar): CellValue {
   return typeof value === "number" ? numberBackend.fromNumber(value) : value;

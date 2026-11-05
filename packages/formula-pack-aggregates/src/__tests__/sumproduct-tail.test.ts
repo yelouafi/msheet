@@ -8,7 +8,7 @@ import { evaluate } from "@msheet/formula/evaluator";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import { createFormulaFunctionRegistry } from "@msheet/formula/function-registry";
 import { parse } from "@msheet/formula/parser";
-import { tokenize } from "@msheet/formula/tokenizer";
+import { tokenize } from "@msheet/formula/test-utils/conformity";
 import { markBlankTail, materializeFormulaResult } from "@msheet/formula/reference-value";
 import { FORMULA_FUNCTION_PACK } from "../index";
 
