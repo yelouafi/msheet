@@ -355,3 +355,7 @@ describe("translateFormulaReferences", () => {
     )).toBe("=E5:D4");
   });
 });
+
+it("translates references after doubled-quote strings without editing their contents", () => {
+  expect(translateFormulaReferences('="a""A1\\b"&B2', 1, 2)).toBe('="a""A1\\b"&D3');
+});

@@ -688,3 +688,11 @@ it("parses spill postfix inside unary/percent and both reference-range endpoints
   expect(parseFormula("A1:A2#")).toMatchObject({type: "postfixOp", op: "#", operand: {type: "range"}});
   expect(parseFormula("'Spill Source'!$A$1#")).toMatchObject({type: "postfixOp", op: "#", operand: {ref: {sheet: "Spill Source", absRow: true, absCol: true}}});
 });
+
+it("ends decoded Excel string spans at the source closing quote, also in arrays", () => {
+  expect(parseFormula('"a""b"')).toEqual({type: "string", value: 'a"b', span: {start: 0, end: 6}});
+  expect(parseFormula('{"a""b","c\\d"}')).toMatchObject({type: "arrayConstant", rows: [[
+    {type: "string", value: 'a"b', span: {start: 1, end: 7}},
+    {type: "string", value: 'c\\d', span: {start: 8, end: 13}},
+  ]]});
+});

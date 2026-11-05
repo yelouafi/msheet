@@ -2,6 +2,33 @@ import { expect, it } from "vitest";
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
 import { createWorkbookSession } from "../workbook-session";
 import { getWorkbookFormulaAssistReadModel } from "../workbook-formula-assist";
+it("inherits string-literal completion suppression and resumes after the closing quote", () => {
+  const session = createWorkbookSession({formulaFunctionPacks: [aggregates]}, () => {});
+  try {
+    session.beginEdit('=IF("a""SUM",1,2)');
+    for (const [input, cursor] of [
+      ['=IF("a""SUM",1,2)', 11], ['=IF("a""SUM', 11],
+      ['=IF("a\\SUM",1,2)', 10], ['=IF("a\\SUM', 10],
+    ] as const) {
+      session.setEditInput(input, cursor);
+      const before = session.snapshot();
+      expect(getWorkbookFormulaAssistReadModel(before)).toMatchObject({
+        status: "available", result: {autocomplete: null}, autocompleteIndex: -1,
+      });
+      expect(session.applyFormulaCompletion("function:sum")).toBe(false);
+      expect(session.snapshot()).toBe(before);
+      expect(session.snapshot().editing).toMatchObject({input, selectionStart: cursor, selectionEnd: cursor});
+    }
+    session.setEditInput('="a""b\\"SUM', 11);
+    const model = getWorkbookFormulaAssistReadModel(session.snapshot());
+    if (model.status !== "available") throw Error("Expected formula assistance");
+    expect(model.result.autocomplete?.suggestions.map(suggestion => suggestion.label)).toEqual(["SUM", "SUMIF", "SUMIFS", "SUMPRODUCT"]);
+    expect(session.applyFormulaCompletion("function:sum")).toBe(true);
+    expect(session.snapshot().editing).toMatchObject({input: '="a""b\\"SUM(', selectionStart: 12, selectionEnd: 12});
+    expect(session.snapshot().history.undoDepth).toBe(0);
+  } finally {session.dispose();}
+});
+
 it("applies current completions with text/caret together and exposes signature help", () => {
   const session = createWorkbookSession({formulaFunctionPacks: [aggregates]}, () => {});
   session.beginEdit("=SU"); const model = getWorkbookFormulaAssistReadModel(session.snapshot());

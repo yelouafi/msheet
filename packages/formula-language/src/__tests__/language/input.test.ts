@@ -58,3 +58,12 @@ describe("canonicalizeFormulaInput", () => {
     })).toBe("=DOUBLEPLUS(A1)");
   });
 });
+
+it("round-trips doubled quotes and backslashes through French formula input", () => {
+  const settings = {locale: "fr-FR", decimalSeparator: ","};
+  const localized = localizeFormulaInput('=TEXT(1.5,"a""b")', settings);
+  expect(localized).toBe('=TEXTE(1,5;"a""b")');
+  expect(canonicalizeFormulaInput(localized, settings)).toBe('=TEXT(1.5,"a""b")');
+  expect(localizeFormulaInput('=TEXT(1.5,"a""b\\c")+2.5', settings)).toBe('=TEXTE(1,5;"a""b\\c")+2,5');
+  expect(canonicalizeFormulaInput('=TEXTE(1,5;"a""b\\c")+2,5', settings)).toBe('=TEXT(1.5,"a""b\\c")+2.5');
+});

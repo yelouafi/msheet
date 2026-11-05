@@ -36,20 +36,24 @@ export function tokenize(
       const start = pos;
       pos++;
       let value = "";
-      while (pos < input.length && input[pos] !== '"') {
-        if (input[pos] === "\\" && pos + 1 < input.length) {
+      let closed = false;
+      while (pos < input.length) {
+        if (input[pos] === '"') {
+          if (input[pos + 1] === '"') {
+            value += '"';
+            pos += 2;
+            continue;
+          }
           pos++;
-          value += input[pos];
-        } else {
-          value += input[pos];
+          closed = true;
+          break;
         }
-        pos++;
+        value += input[pos++];
       }
-      if (pos >= input.length) {
+      if (!closed) {
         throw new Error(`Unterminated string at position ${start}`);
       }
-      pos++; // closing quote
-      tokens.push({ type: TokenType.String, value, position: start });
+      tokens.push({ type: TokenType.String, value, position: start, sourceLength: pos - start });
       continue;
     }
 

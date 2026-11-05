@@ -198,3 +198,11 @@ it("highlights both expression-range endpoints without replacing a spill referen
     {start: 9, end: 11, color: "#ea4335", label: "C3", cells: [{row: 2, col: 2}], sheet: undefined},
   ]);
 });
+
+it("ignores references inside doubled-quote strings and highlights the following reference", () => {
+  for (const formula of ['"a""A1\\b"&B2', 'SUM("a""A1\\b",B2,']) {
+    const refs = extractFormulaRefs(formula);
+    expect(refs).toHaveLength(1);
+    expect(refs[0]).toMatchObject({label: "B2", cells: [{row: 1, col: 1}]});
+  }
+});

@@ -15,3 +15,8 @@ it("preserves syntax, strings, unrelated names and reference anchors while quoti
   expect(rewriteFormulaOwnerNames("plain text", {sheets: [], tables: []})).toBe("plain text");
   expect(() => rewriteFormulaOwnerNames("=A1", {sheets: [], tables: [{from: "T", to: "A"}, {from: "t", to: "B"}]})).toThrow("Duplicate");
 });
+
+it("rewrites owners after doubled-quote strings without editing their contents", () => {
+  expect(rewriteFormulaOwnerNames('="a""Old!A1\\b"&Old!B2', {sheets: [{from: "Old", to: "New"}], tables: []}))
+    .toBe('="a""Old!A1\\b"&New!B2');
+});

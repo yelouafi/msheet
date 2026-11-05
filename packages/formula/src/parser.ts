@@ -282,7 +282,7 @@ export function parse(
       return {
         type: "string",
         value: token.value,
-        span: { start: token.position, end: token.position + token.value.length + 2 },
+        span: { start: token.position, end: token.position + token.sourceLength! },
       };
     }
 
@@ -455,8 +455,7 @@ export function parse(
     // String
     if (token.type === TokenType.String) {
       advance();
-      // +2 for the quotes
-      return { type: "string", value: token.value, span: { start: token.position, end: token.position + token.value.length + 2 } };
+      return { type: "string", value: token.value, span: { start: token.position, end: token.position + token.sourceLength! } };
     }
 
     // Boolean

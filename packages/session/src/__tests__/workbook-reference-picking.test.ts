@@ -145,3 +145,20 @@ it("picks Pivot values semantically and switches to a normal reference when exte
   expect(session.snapshot().editing?.input).toBe('=GETPIVOTDATA("Total Sales",$E$1,"Region","North")');
   session.dispose();
 });
+
+it("allows reference picking after a doubled-quote string and refuses it inside one", () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  try {
+    session.beginEdit('="a""b"&');
+    expect(session.canPickFormulaReference()).toBe(true);
+    expect(session.pickFormulaReference(sheetId, {row: 1, col: 1})).toBe(true);
+    expect(session.snapshot().editing?.input).toBe('="a""b"&B2');
+    session.cancelEdit();
+    session.beginEdit('="a""b');
+    const inside = session.snapshot();
+    expect(session.canPickFormulaReference()).toBe(false);
+    expect(session.moveFormulaReference("right")).toBe(false);
+    expect(session.snapshot()).toBe(inside);
+    expect(session.snapshot().editing?.input).toBe('="a""b');
+  } finally {session.dispose();}
+});

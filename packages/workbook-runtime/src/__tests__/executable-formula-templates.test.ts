@@ -454,3 +454,37 @@ it("executes captured and mixed-block programs without decoding ASTs and preserv
   expect(materializeStoredProgram(updated.value)).toEqual(expected);
   expect(evaluate(expected.ast, ctx)).toEqual({kind: "number", value: 43});
 });
+
+it("materializes source-exact string spans when template literals have different decoded widths", () => {
+  const compiler = new FormulaProgramCompiler(registry), codec = new StoredProgramCodec();
+  try {
+    const first = codec.capturePrepared(compiler.compile('"a""b"&"c\\d"'));
+    const second = codec.capturePrepared(compiler.compile('"abcd"&"e\\f"'));
+    codec.pack([first, second]);
+    expect(materializeStoredProgram(first)).toMatchObject({kind: "compiled", references: [], names: [], structuredReferences: [],
+      ast: {type: "binaryOp", op: "&", span: {start: 0, end: 12},
+        left: {type: "string", value: 'a"b', span: {start: 0, end: 6}},
+        right: {type: "string", value: 'c\\d', span: {start: 7, end: 12}}}});
+    expect(materializeStoredProgram(second)).toMatchObject({kind: "compiled", references: [], names: [], structuredReferences: [],
+      ast: {type: "binaryOp", op: "&", span: {start: 0, end: 12},
+        left: {type: "string", value: 'abcd', span: {start: 0, end: 6}},
+        right: {type: "string", value: 'e\\f', span: {start: 7, end: 12}}}});
+  } finally {compiler.close(); codec.close();}
+});
+
+it("keeps distinct source spans for equal decoded string widths after packing", () => {
+  const compiler = new FormulaProgramCompiler(registry), codec = new StoredProgramCodec();
+  try {
+    const first = codec.capturePrepared(compiler.compile('"a""b" &1'));
+    const second = codec.capturePrepared(compiler.compile('"abc"  &2'));
+    codec.pack([first, second]);
+    expect(materializeStoredProgram(first)).toMatchObject({kind: "compiled", references: [], names: [], structuredReferences: [],
+      ast: {type: "binaryOp", op: "&", span: {start: 0, end: 9},
+        left: {type: "string", value: 'a"b', span: {start: 0, end: 6}},
+        right: {type: "number", literal: "1", span: {start: 8, end: 9}}}});
+    expect(materializeStoredProgram(second)).toMatchObject({kind: "compiled", references: [], names: [], structuredReferences: [],
+      ast: {type: "binaryOp", op: "&", span: {start: 0, end: 9},
+        left: {type: "string", value: "abc", span: {start: 0, end: 5}},
+        right: {type: "number", literal: "2", span: {start: 8, end: 9}}}});
+  } finally {compiler.close(); codec.close();}
+});

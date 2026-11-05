@@ -97,3 +97,24 @@ it("queries original localized year and month labels through measure and source 
     expect(value(runtime, 0, 8)).toEqual({kind: "number", value: 10}); await restore(runtime, before, outcome);
   } finally {runtime.dispose();}
 });
+
+it("GETPIVOTDATA generated from a quoted backslash item resolves that exact item", async () => {
+  const runtime = new WorkbookRuntime({rows: 20, cols: 10, formulaFunctionPacks: [reference]}, () => {});
+  try {
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [
+      ["Item", "Sales"], ['a"b\\c', "17"], ['a"bc', "99"],
+    ].flatMap((row, r) => row.map((input, col) => ({row: r, col, input})))});
+    await commit(runtime, {kind: "pivot.create", name: "Quoted items", sheetId, anchor: {row: 6, col: 0},
+      source: {kind: "range", sheetId, range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}, fieldIds: ["item", "sales"]},
+      definition: {rowFieldIds: ["item"], columnFieldIds: [], filters: [], measures: [
+        {id: "sum", sourceFieldId: "sales", caption: "Sum of Sales", summarizeBy: "sum"},
+      ]}});
+    const cells = runtime.read().state.calculation.pivots[pivotId].layout.cells.filter(cell => cell.role === "value"
+      && cell.coordinates?.row.some(member => member.displayValue === 'a"b\\c'));
+    expect(cells).toHaveLength(1);
+    const formula = runtime.snapshot().pivotFormulaReference(sheetId, {row: 6 + cells[0].offset.row, col: cells[0].offset.col}, sheetId);
+    expect(formula).toBe('GETPIVOTDATA("Sum of Sales",$A$7,"Item","a""b\\c")');
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 0, col: 8, input: `=${formula}`} ]});
+    expect(value(runtime, 0, 8)).toEqual({kind: "number", value: 17});
+  } finally {runtime.dispose();}
+});

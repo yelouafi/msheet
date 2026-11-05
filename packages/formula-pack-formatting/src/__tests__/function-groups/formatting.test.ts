@@ -60,3 +60,8 @@ describe("conformity audit: batch 13 formatting (planned / TDD north star)", () 
     ]);
   });
 });
+
+it("TEXT receives Excel format escapes after formula string decoding", () => {
+  runAuditCase({formula: '=TEXT(5,"\\""0")', expected: '"5'});
+  runAuditCase({formula: '=TEXT(5,"0\\\\")', expected: '5\\'});
+});

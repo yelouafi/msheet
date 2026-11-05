@@ -43,7 +43,7 @@ describe("tokenizer", () => {
 
   it("tokenizes string literals", () => {
     const tokens = tokenizeFormula('"hello world"');
-    expect(tokens[0]).toEqual({ type: TokenType.String, value: "hello world", position: 0 });
+    expect(tokens[0]).toEqual({ type: TokenType.String, value: "hello world", position: 0, sourceLength: 13 });
   });
 
   it("tokenizes boolean TRUE", () => {
@@ -291,4 +291,21 @@ it("tokenizes whole-row references, also sheet-qualified, and leaves numbers alo
     ["Comma", ","], ["Identifier", "S"], ["Exclamation", "!"], ["RowRange", "1048576:1"], ["EOF", ""]]);
   for (const input of ["1:1.5", "0:0", "01:1", "1048577:1", '"1:1"', "A1:1", "2.5:3"])
     expect(tokenizeFormula(input).some(token => token.type === TokenType.RowRange), input).toBe(false);
+});
+
+it("decodes Excel doubled quotes, preserves backslashes, and records source widths", () => {
+  expect(tokenize('"a""b"')).toEqual([
+    {type: TokenType.String, value: 'a"b', position: 0, sourceLength: 6},
+    {type: TokenType.EOF, value: "", position: 6},
+  ]);
+  expect(tokenize('"a\\b"')).toEqual([
+    {type: TokenType.String, value: 'a\\b', position: 0, sourceLength: 5},
+    {type: TokenType.EOF, value: "", position: 5},
+  ]);
+  expect(tokenize('"\\"')).toEqual([
+    {type: TokenType.String, value: "\\", position: 0, sourceLength: 3},
+    {type: TokenType.EOF, value: "", position: 3},
+  ]);
+  expect(() => tokenize('"a""b')).toThrow("Unterminated string at position 0");
+  expect(tokenize('\\amount')[0]).toEqual({type: TokenType.Identifier, value: '\\amount', position: 0});
 });
