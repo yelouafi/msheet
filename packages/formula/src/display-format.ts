@@ -10,6 +10,8 @@ import {
 import { parseDisplayFormat } from "./display-format-parser";
 import {
   formatNumericForDisplay,
+  formatRoundedNumber,
+  resolveNumericSeparators,
   protectNumericFormatLiterals,
   isNumericValue,
   numberBackend,
@@ -79,7 +81,7 @@ function normalizeCurrencySetting(value: string | undefined): string {
 }
 
 function escapeDisplayFormatLiteral(text: string): string {
-  return text.replace(/"/g, "\"\"");
+  return text.replace(/"/g, '"\\""');
 }
 
 export function buildCurrencyDisplayFormat(
@@ -253,7 +255,7 @@ function stepSectionFractionDigits(body: string, delta: number): string {
   }
 
   const pattern = compiled.sections[0].numericPattern ?? body;
-  if (!pattern.includes('"')) return stepNumericPatternFractionDigits(pattern, delta);
+  if (!pattern.includes('"') && !pattern.includes("\\")) return stepNumericPatternFractionDigits(pattern, delta);
   const literals = protectNumericFormatLiterals(pattern);
   return literals.restore(stepNumericPatternFractionDigits(literals.pattern, delta));
 }
@@ -284,6 +286,28 @@ export function stepDisplayFormatFractionDigits(
   return changed ? nextSections.join(";") : normalized;
 }
 
+export type DisplayFormatRenderMode = "cell" | "text";
+
+/** Excel TEXT General chooses the form retaining most digits within 11 characters. */
+function formatTextGeneral(value: number, decimalSeparator: string): string {
+  if (value === 0) return "0";
+  const absolute = Math.abs(value);
+  const [sourceMantissa, sourceExponent] = absolute.toExponential().split("e");
+  let exponent = Number(sourceExponent);
+  let roundedMantissa = Number(formatRoundedNumber(Number(sourceMantissa), 14, 1));
+  if (roundedMantissa >= 10) {exponent++; roundedMantissa = 1;}
+  const integerDigits = Math.max(1, exponent + 1);
+  const trim = (text: string) => text.includes(".") ? text.replace(/0+$/, "").replace(/\.$/, "") : text;
+  const fixed = trim(formatRoundedNumber(absolute, Math.max(0, 10 - integerDigits), 1));
+  const exponentWidth = Math.max(2, String(Math.abs(exponent)).length);
+  let mantissa = trim(formatRoundedNumber(roundedMantissa, 7 - exponentWidth, 1));
+  if (Number(mantissa) >= 10) {exponent++; mantissa = "1";}
+  const scientific = `${mantissa}E${exponent < 0 ? "-" : "+"}${String(Math.abs(exponent)).padStart(2, "0")}`;
+  const digits = (text: string) => text.replace(".", "").replace(/^0+|0+$/g, "").length;
+  const selected = fixed.split(".")[0].length > 11 || digits(mantissa) > digits(fixed) ? scientific : fixed;
+  return (value < 0 ? "-" : "") + selected.replace(".", decimalSeparator);
+}
+
 function renderLiteralSection(
   section: CompiledDisplayFormatSection,
   textValue = "",
@@ -306,6 +330,9 @@ function renderLiteralSection(
           output += part.style === "short" ? "A/P" : "AM/PM";
         }
         break;
+      case "general":
+      case "fractional-second":
+        break;
       case "duration":
         output += `[${part.unit}]`;
         break;
@@ -323,9 +350,14 @@ function getWeekdayIndex(serialNumber: number): number {
 function formatDateTimeSection(
   serialNumber: number,
   section: CompiledDisplayFormatSection,
+  decimalSeparator: string,
 ): string {
-  const dateParts = getSerialDateParts(serialNumber);
-  const weekdayIndex = getWeekdayIndex(serialNumber);
+  const width = section.parts.find(part => part.kind === "fractional-second")?.width ?? 0;
+  const factor = 10 ** width;
+  const totalTicks = Math.round(serialNumber * SECONDS_PER_DAY * factor);
+  const wholeSerial = Math.floor(totalTicks / factor) / SECONDS_PER_DAY;
+  const dateParts = getSerialDateParts(wholeSerial);
+  const weekdayIndex = getWeekdayIndex(wholeSerial);
   const useHour12 = section.parts.some((part) => part.kind === "date" && part.field === "meridiem");
   let output = "";
 
@@ -381,6 +413,10 @@ function formatDateTimeSection(
             break;
         }
         break;
+      case "fractional-second":
+        output += decimalSeparator + String(((totalTicks % factor) + factor) % factor).padStart(part.width, "0");
+        break;
+      case "general": break;
       case "number":
         output += part.raw;
         break;
@@ -399,9 +435,13 @@ function formatDateTimeSection(
 function formatDurationSection(
   serialNumber: number,
   section: CompiledDisplayFormatSection,
+  decimalSeparator: string,
 ): string {
   const sign = serialNumber < 0 ? "-" : "";
-  const totalSeconds = Math.round(Math.abs(serialNumber) * SECONDS_PER_DAY);
+  const width = section.parts.find(part => part.kind === "fractional-second")?.width ?? 0;
+  const factor = 10 ** width;
+  const totalTicks = Math.round(Math.abs(serialNumber) * SECONDS_PER_DAY * factor);
+  const totalSeconds = Math.floor(totalTicks / factor);
   const totalMinutes = Math.floor(totalSeconds / 60);
   const totalHours = Math.floor(totalMinutes / 60);
   const secondsRemainder = totalSeconds % 60;
@@ -415,11 +455,11 @@ function formatDurationSection(
         output += part.text;
         break;
       case "duration":
-        output += part.unit === "h"
+        output += (part.unit === "h"
           ? String(totalHours)
           : part.unit === "m"
             ? String(totalMinutes)
-            : String(totalSeconds);
+            : String(totalSeconds)).padStart(part.width, "0");
         break;
       case "date":
         switch (part.field) {
@@ -436,6 +476,10 @@ function formatDurationSection(
             break;
         }
         break;
+      case "fractional-second":
+        output += decimalSeparator + String(totalTicks % factor).padStart(part.width, "0");
+        break;
+      case "general": break;
       case "number":
         output += part.raw;
         break;
@@ -462,6 +506,7 @@ function formatCellScalarDisplay(
   decimalSeparator = "",
   thousandsSeparator = "",
   functionLanguage?: string,
+  renderMode: DisplayFormatRenderMode = "cell",
 ): FormattedCellDisplay {
   if (value === null || value === undefined) return createFormattedCellDisplay("");
   if (isError(value)) return createFormattedCellDisplay(value.toString());
@@ -483,19 +528,28 @@ function formatCellScalarDisplay(
   if (isNumericValue(value)) {
     if (compiledDisplayFormat) {
       const selection = selectDisplayFormatSection(compiledDisplayFormat, value.value);
-      if (selection) {
+      if (selection && !selection.section.invalid) {
         const color = resolveCompiledDisplayFormatColor(selection.section.color);
+        const outputDecimal = resolveNumericSeparators({locale, decimalSeparator, thousandsSeparator}).decimalSeparator;
         switch (selection.section.kind) {
           case "date-time":
             return createFormattedCellDisplay(
-              formatDateTimeSection(value.value, selection.section),
+              formatDateTimeSection(value.value, selection.section, outputDecimal),
               color,
             );
           case "duration":
             return createFormattedCellDisplay(
-              formatDurationSection(value.value, selection.section),
+              formatDurationSection(value.value, selection.section, outputDecimal),
               color,
             );
+          case "general": {
+            const raw = selection.suppressNumericSign ? Math.abs(value.value) : value.value;
+            const text = renderMode === "text" ? formatTextGeneral(raw, outputDecimal)
+              : formatNumericForDisplay(numberBackend.fromNumber(raw), undefined, {locale, decimalSeparator, thousandsSeparator});
+            return createFormattedCellDisplay(selection.section.parts.map(part =>
+              part.kind === "general" ? text : part.kind === "literal" ? part.text
+                : part.kind === "number" ? part.raw : "").join(""), color);
+          }
           case "literal":
             return createFormattedCellDisplay(
               renderLiteralSection(selection.section),
@@ -517,12 +571,12 @@ function formatCellScalarDisplay(
               color,
             );
           case "text":
-            break;
+            return createFormattedCellDisplay(formatNumericForDisplay(value, undefined, {locale, decimalSeparator, thousandsSeparator}));
         }
       }
     }
 
-    return createFormattedCellDisplay(formatNumericForDisplay(value, displayFormat, {
+    return createFormattedCellDisplay(formatNumericForDisplay(value, compiledDisplayFormat ? undefined : displayFormat, {
       locale,
       decimalSeparator,
       thousandsSeparator,
@@ -548,6 +602,7 @@ export function formatCellScalarValue(
   locale?: string,
   decimalSeparator = "",
   thousandsSeparator = "",
+  renderMode: DisplayFormatRenderMode = "cell",
 ): string {
   return formatCellScalarDisplay(
     value,
@@ -555,6 +610,8 @@ export function formatCellScalarValue(
     locale,
     decimalSeparator,
     thousandsSeparator,
+    undefined,
+    renderMode,
   ).text;
 }
 

@@ -4,7 +4,7 @@ import {formatNumericForDisplay, protectNumericFormatLiterals} from "../numeric"
 it.each([
   ['"0%"0.0" E0"', '0%12.5 E0'],
   ['0.0%"%0"', '1250.0%%0'],
-  ['0.0"a""0"', '12.5a"0'],
+  ['0.0"a""0"', '12.5a0'],
   ['0.0"\u0000a\u0000"', '12.5\u0000a\u0000'],
   [' 0.0 ', ' 12.5 '],
   ['0.0 ', '12.5 '],

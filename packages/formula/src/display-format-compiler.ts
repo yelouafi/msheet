@@ -7,6 +7,7 @@ import {
 } from "./display-format-parser";
 
 export type CompiledDisplayFormatKind =
+  | "general"
   | "number"
   | "date-time"
   | "duration"
@@ -15,10 +16,12 @@ export type CompiledDisplayFormatKind =
 
 export type CompiledDisplayFormatPart =
   | { kind: "literal"; text: string }
+  | { kind: "general" }
+  | { kind: "fractional-second"; width: number }
   | { kind: "text"; raw: "@" }
   | { kind: "number"; raw: string }
   | { kind: "date"; field: "year" | "month" | "monthName" | "day" | "weekday" | "hour" | "minute" | "second" | "meridiem"; width?: number; style?: "short" | "long" }
-  | { kind: "duration"; unit: "h" | "m" | "s" };
+  | { kind: "duration"; unit: "h" | "m" | "s"; width: number };
 
 export interface CompiledDisplayFormatSection {
   raw: string;
@@ -29,6 +32,7 @@ export interface CompiledDisplayFormatSection {
   kind: CompiledDisplayFormatKind;
   parts: CompiledDisplayFormatPart[];
   numericPattern?: string;
+  invalid?: boolean;
 }
 
 export interface CompiledDisplayFormat {
@@ -70,6 +74,7 @@ function rawFromPart(part: DisplayFormatPart): string {
   switch (part.kind) {
     case "literal":
       return part.raw ?? part.text;
+    case "general":
     case "text":
     case "number":
     case "date":
@@ -137,12 +142,14 @@ function compileDurationPart(
   return {
     kind: "duration",
     unit: part.raw[1] as "h" | "m" | "s",
+    width: part.raw.length - 2,
   };
 }
 
 function compilePlainParts(parts: DisplayFormatPart[]): CompiledDisplayFormatPart[] {
   return parts.map((part, index) => {
     switch (part.kind) {
+      case "general": return {kind: "general"};
       case "literal":
         return { kind: "literal", text: part.text };
       case "text":
@@ -161,57 +168,39 @@ function buildNumericPattern(parts: DisplayFormatPart[]): string {
   return parts.map((part) => rawFromPart(part)).join("");
 }
 
+/** Section precedence shared with regional TEXT translation. */
+export function getDisplayFormatSectionKind(section: DisplayFormatSectionAst): CompiledDisplayFormatKind {
+  if (section.parts.some(part => part.kind === "general")) return "general";
+  if (section.parts.some(part => part.kind === "duration")) return "duration";
+  if (section.parts.some(part => part.kind === "date")) return "date-time";
+  if (section.parts.some(part => part.kind === "number")) return "number";
+  return section.parts.some(part => part.kind === "text") ? "text" : "literal";
+}
+
 function compileSection(section: DisplayFormatSectionAst): CompiledDisplayFormatSection {
-  const hasDuration = section.parts.some((part) => part.kind === "duration");
-  const hasDate = section.parts.some((part) => part.kind === "date");
-  const hasNumber = section.parts.some((part) => part.kind === "number");
-  const hasTextPlaceholder = section.parts.some((part) => part.kind === "text");
-
-  if (hasDuration) {
-    return {
-      raw: section.raw,
-      body: section.body,
-      directivesRaw: section.directivesRaw,
-      condition: section.condition,
-      color: section.color,
-      kind: "duration",
-      parts: compilePlainParts(section.parts),
-    };
+  const kind = getDisplayFormatSectionKind(section);
+  const parts = compilePlainParts(section.parts);
+  let invalid = kind === "general" && section.parts.some(part => part.kind === "number" && /[0#?]/.test(part.raw));
+  if (kind === "date-time" || kind === "duration") {
+    for (let index = 0; index < parts.length; index++) {
+      const part = parts[index];
+      if (!((part.kind === "date" && part.field === "second") || (part.kind === "duration" && part.unit === "s"))) continue;
+      const decimal = parts[index + 1];
+      if (decimal?.kind !== "number" || decimal.raw !== ".") continue;
+      let end = index + 2;
+      while (parts[end]?.kind === "number" && (parts[end] as {raw: string}).raw === "0") end++;
+      const width = end - index - 2;
+      // A bare separator stays literal; only following zeros request precision.
+      if (width === 0) parts.splice(index + 1, 1, {kind: "literal", text: "."});
+      else if (width <= 3) parts.splice(index + 1, width + 1, {kind: "fractional-second", width});
+      else invalid = true;
+    }
   }
-
-  if (hasDate) {
-    return {
-      raw: section.raw,
-      body: section.body,
-      directivesRaw: section.directivesRaw,
-      condition: section.condition,
-      color: section.color,
-      kind: "date-time",
-      parts: compilePlainParts(section.parts),
-    };
-  }
-
-  if (hasNumber) {
-    return {
-      raw: section.raw,
-      body: section.body,
-      directivesRaw: section.directivesRaw,
-      condition: section.condition,
-      color: section.color,
-      kind: "number",
-      parts: compilePlainParts(section.parts),
-      numericPattern: buildNumericPattern(section.parts),
-    };
-  }
-
   return {
-    raw: section.raw,
-    body: section.body,
-    directivesRaw: section.directivesRaw,
-    condition: section.condition,
-    color: section.color,
-    kind: hasTextPlaceholder ? "text" : "literal",
-    parts: compilePlainParts(section.parts),
+    raw: section.raw, body: section.body, directivesRaw: section.directivesRaw,
+    condition: section.condition, color: section.color, kind, parts,
+    ...(kind === "number" ? {numericPattern: buildNumericPattern(section.parts)} : {}),
+    ...(invalid ? {invalid: true} : {}),
   };
 }
 
@@ -264,7 +253,7 @@ export function selectDisplayFormatSection(
     if (
       compiled.sections.length === 1 &&
       singleSection &&
-      (singleSection.kind === "text" || singleSection.kind === "literal")
+      singleSection.kind === "text"
     ) {
       return {
         section: singleSection,

@@ -4,7 +4,9 @@ import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
 } from "@msheet/formula/function-definition";
-import { coerceScalarToText, coerceScalarToLogical } from "@msheet/formula/coercion";
+import { coerceScalarToText, coerceScalarToLogical, parseFormulaValueText } from "@msheet/formula/coercion";
+import {translateTextFormat} from "@msheet/formula/text-format-translation";
+import {getCompiledDisplayFormat} from "@msheet/formula/display-format";
 import { formatCellScalarValue } from "@msheet/formula/display-format";
 import { formatNumericForDisplay, formatRoundedNumber, numberBackend } from "@msheet/core/numeric";
 import {
@@ -50,15 +52,26 @@ export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "TEXT",
       canonicalName: "TEXT",
       category: "text",
-      parameters: [{ kind: "approx-number" }, { kind: "scalar" }],
-      propagateErrors: false,
+      parameters: [{ kind: "scalar" }, { kind: "scalar" }],
     },
     ([value, format], ctx) => {
       const formatText = coerceScalarToText(format as CellValue, ctx);
-      return formatCellScalarValue(
-        numberBackend.fromNumber(value as number),
-        { displayFormat: formatText },
-      );
+      if (!formatText) return "";
+      const translated = translateTextFormat(formatText, ctx.conversion);
+      if (!translated.valid) return new SpreadsheetError(ErrorType.VALUE);
+      const compiled = getCompiledDisplayFormat(translated.format);
+      if (compiled?.sections.some(section => section.invalid)) return new SpreadsheetError(ErrorType.VALUE);
+      let scalar = value as CellValue;
+      if (typeof scalar === "boolean") return scalar ? "TRUE" : "FALSE";
+      if (scalar === "") return "";
+      if (typeof scalar === "string") scalar = parseFormulaValueText(scalar, ctx) ?? scalar;
+      if (scalar === null) scalar = numberBackend.fromNumber(0);
+      return capFormattedText(formatCellScalarValue(
+        scalar,
+        {displayFormat: translated.format},
+        ctx.conversion.locale, ctx.conversion.decimalSeparator, ctx.conversion.thousandsSeparator,
+        "text",
+      ));
     },
   ),
   defineVectorizedFormattingFunction(

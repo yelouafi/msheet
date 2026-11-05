@@ -196,7 +196,6 @@ function parseStandardNumberFormat(
   const integerInfo = countTrailingCommas(integerPart);
   const fractionInfo = countTrailingCommas(fractionPart);
   if (!/[#0?]/.test(integerInfo.core)) return null;
-  if (fractionInfo.core.includes(",")) return null;
 
   return {
     kind: "standard",
@@ -205,7 +204,7 @@ function parseStandardNumberFormat(
     scale: (percentSuffix ? 100 : 1) / Math.pow(1000, integerInfo.count + fractionInfo.count),
     useGrouping: integerInfo.core.includes(","),
     integerPlaceholders: integerInfo.core.replace(/,/g, ""),
-    fractionPlaceholders: fractionInfo.core,
+    fractionPlaceholders: fractionInfo.core.replace(/,/g, ""),
     hasDecimalPoint: pattern.includes("."),
   };
 }
@@ -256,7 +255,7 @@ export function protectNumericFormatLiterals(pattern: string) {
   let marker = "\u0000";
   while (pattern.includes(marker)) marker += "\u0000";
   const literals = new Map<string, string>();
-  const protectedPattern = pattern.replace(/"(?:""|[^"])*"/g, raw => {
+  const protectedPattern = pattern.replace(/\\.|"[^"]*"/g, raw => {
     const key = literals.size.toString(2).replace(/0/g, "a").replace(/1/g, "b");
     literals.set(key, raw);
     return marker + key + marker;
@@ -264,13 +263,13 @@ export function protectNumericFormatLiterals(pattern: string) {
   return {pattern: protectedPattern, restore(text: string, decode = false) {
     return text.replace(new RegExp(marker + "([ab]+)" + marker, "g"), (_, key: string) => {
       const literal = literals.get(key)!;
-      return decode ? literal.slice(1, -1).replace(/""/g, '"') : literal;
+      return decode ? (literal.startsWith("\\") ? literal.slice(1) : literal.slice(1, -1)) : literal;
     });
   }};
 }
 
 function parseSimpleNumberFormat(pattern: string): DisplayNumberFormat | null {
-  if (pattern.includes('"')) {
+  if (pattern.includes('"') || pattern.includes("\\")) {
     const literals = protectNumericFormatLiterals(pattern);
     const format = parseSimpleNumberFormat(literals.pattern);
     if (format) {

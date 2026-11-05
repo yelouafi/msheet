@@ -34,6 +34,7 @@
     "./function-signature-synthesis": "./src/function-signature-synthesis.ts",
     "./function-signature-registry": "./src/function-signature-registry.ts",
     "./reference-value": "./src/reference-value.ts",
+    "./text-format-translation": "./src/text-format-translation.ts",
     "./tokenizer": "./src/tokenizer.ts",
     "./test-utils": "./src/test-utils/index.ts",
     "./test-utils/conformity": "./src/test-utils/conformity.ts",

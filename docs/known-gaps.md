@@ -470,7 +470,21 @@ before listing them again.
 - **L2b context/validation:** EvalContext still carries both `numeric` and
   `conversion.numeric`; derive one from the other in the follow-up. Thousands
   separator validation still accepts `%`, `(`, `)`, `/` and `:`.
-- **L3/L4:** TEXT still ignores the workbook separators and reads format strings in canonical syntax until L3b2; import settings remain deferred (L4).
+- **L3/L4:** TEXT reads format strings with the resolved workbook separators and
+  writes with those separators. The Format Cells custom-format box and persisted
+  cell formats remain canonical. Import settings remain deferred (L4).
+  TEXT General uses Excel's 11-character form; explicit cell General matches
+  unformatted msheet cells (15 digits). Excel's column-width-dependent cell
+  General is unsupported. Space grouping (U+0020/U+00A0/U+202F, only between
+  placeholders, never trailing scaling) is inferred and unprobed (no France
+  region). General mixed with digit placeholders and a foreign decimal after
+  seconds are rejected by TEXT; invalid compiled cell formats fall back to
+  unformatted display. Broader invalid-format validation, including unquoted
+  `Standard`, remains unsupported.
+  L3b3 retains literals between digit placeholders (escaped/quoted punctuation,
+  `000-00-0000`, `0 "x" 0`, and spaces in non-space-grouping workbooks),
+  engineering exponents (`##0,0E+0`), repeated percent (`%%`), and the fraction
+  whole-part spacer (`# ?/?` at 0.25).
   FIXED/DOLLAR use workbook separators and currency. DOLLAR always prefixes the
   currency symbol and puts negatives in parentheses; Excel follows the OS currency
   format (position and negative style). A France region would give `2 360,87 €`
