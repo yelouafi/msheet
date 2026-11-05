@@ -14,3 +14,10 @@ it("uses full-lane arithmetic evidence and retains localized output", () => {
   expect(isArithmeticSeries(numbers([1, 3, 6]), numberBackend)).toBe(false);
   expect(formatSeriesValue(numberBackend.fromNumber(3.5), numberBackend, "number", "fr-FR", "dmy", ",", " ")).toBe("3,5");
 });
+
+it.each([
+  ["31.12.2022", {kind: "date", value: {kind: "number", value: 44926}}],
+  ["1/2", null], ["2/2022", null], ["25:00", null], ["Feb-2", null],
+] as const)("autofill retains input grammar for %s", (input, expected) => {
+  expect(parseSeriesInput(input, numberBackend, "fr-FR", "dmy", ",", ".")).toEqual(expected);
+});

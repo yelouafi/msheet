@@ -281,3 +281,58 @@ it("L2b1 CHOOSE and INDEX indexes use the shared value grammar",async()=>{
   expect(formulas.map((_,row)=>runtime.snapshot().cell(sheetId,{row,col:1})?.value)).toEqual([{kind:"number",value:20},{kind:"number",value:20},{kind:"number",value:20}]);
  }finally{runtime.dispose();}
 });
+
+it.each([
+ ["2027-01-01T00:30:00Z", 46054], ["2027-01-01T08:30:00Z", 46419],
+] as const)("numeric partial-date native reload replays local captured year at %s", async (time, serial) => {
+ vi.stubEnv("TZ", "America/Los_Angeles");
+ vi.useFakeTimers({toFake: ["Date"]}); vi.setSystemTime(new Date(time));
+ const runtime = createWorkbookRuntime({formulaFunctionPacks: FORMULA_FUNCTION_PACKS, settings: probe}, () => {});
+ try {
+  const formulas = ['="1/2"*1', '=VALUE("1/2")', '=DATEVALUE("1/2")', '=YEAR("1/2")',
+   '=COUNTIF(A1;"1/2")', '=COUNTIF(A2;A1)'];
+  expect(await runtime.execute({kind: "cells.write", sheetId, writes: [
+   {row: 0, col: 0, input: String(serial)}, {row: 1, col: 0, input: "'1/2"},
+   ...formulas.map((input, row) => ({row, col: 1, input})),
+  ]})).toMatchObject({status: "committed"});
+  const snapshot = runtime.snapshot();
+  const expected = [{kind: "number", value: serial}, {kind: "number", value: serial}, {kind: "number", value: serial},
+   {kind: "number", value: serial === 46054 ? 2026 : 2027}, {kind: "number", value: 1}, {kind: "number", value: 1}];
+  expect(formulas.map((_, row) => snapshot.cell(sheetId, {row, col: 1})?.value)).toEqual(expected);
+  expect(snapshot.cell(sheetId, {row: 1, col: 0})?.value).toBe("1/2");
+  expect(snapshot.document().results.evaluation.time).toBe(new Date(time).getTime());
+  const document = JSON.parse(JSON.stringify(snapshot.document()));
+  vi.setSystemTime(new Date("2030-06-01T12:00:00Z"));
+  const loaded = loadWorkbookRuntime(document, {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
+  expect(loaded.status).toBe("loaded");
+  if (loaded.status !== "loaded") throw Error("Expected native reload");
+  try {
+   const replay = loaded.runtime.snapshot();
+   expect(formulas.map((_, row) => replay.cell(sheetId, {row, col: 1})?.value)).toEqual(expected);
+   expect(replay.document().results.evaluation.time).toBe(new Date(time).getTime());
+  } finally {loaded.runtime.dispose();}
+ } finally {runtime.dispose(); vi.useRealTimers(); vi.unstubAllEnvs();}
+});
+
+it("publishes formula temporal results alongside unchanged typed-input state", async () => {
+ vi.useFakeTimers({toFake: ["Date"]}); vi.setSystemTime(new Date("2026-11-05T12:00:00Z"));
+ const runtime = createWorkbookRuntime({formulaFunctionPacks: FORMULA_FUNCTION_PACKS, settings: probe}, () => {});
+ try {
+  const inputs = ["31.12.2022", "1/2", "2/2022", "25:00", "Feb-2"];
+  expect(await runtime.execute({kind: "cells.write", sheetId, writes: [
+   ...inputs.map((input, row) => ({row, col: 0, input})),
+   {row: 0, col: 1, input: '=VALUE("31.12.2022")'}, {row: 1, col: 1, input: '=YEAR("31.12.2022")'},
+   {row: 2, col: 1, input: '=DATEVALUE("25:00")'}, {row: 3, col: 1, input: '=TIMEVALUE("12:30:15,5")'},
+   {row: 4, col: 1, input: '="1/2 25:00"*1'},
+  ]})).toMatchObject({status: "committed"});
+  const snapshot = runtime.snapshot();
+  expect(inputs.map((_, row) => snapshot.cell(sheetId, {row, col: 0})?.value)).toEqual([
+   {kind: "number", value: 44926}, "1/2", "2/2022", "25:00", "Feb-2",
+  ]);
+  expect([0,1,2].map(row => snapshot.cell(sheetId, {row, col: 1})?.value)).toEqual([
+   expect.objectContaining({type: "#VALUE!"}), expect.objectContaining({type: "#VALUE!"}), {kind: "number", value: 1},
+  ]);
+  expect(snapshot.cell(sheetId, {row: 3, col: 1})?.value).toMatchObject({kind: "number", value: expect.closeTo(45015.5/86400, 10)});
+  expect(snapshot.cell(sheetId, {row: 4, col: 1})?.value).toMatchObject({kind: "number", value: expect.closeTo(46055 + 1/24, 10)});
+ } finally {runtime.dispose(); vi.useRealTimers();}
+});

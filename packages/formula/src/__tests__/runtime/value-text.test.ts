@@ -58,8 +58,8 @@ it("requires captured time in the conversion context type",()=>{
  const required: {now: Date} = ctx satisfies import("../../coercion").ValueConversionContext;
  expect(required.now.toISOString()).toBe("2026-11-05T12:00:00.000Z");
 });
-it.each([["1/2/29",47150],["1/2/30",10990],["31.12.2022",44926],["1.5.2022",44682]] as const)(
- "L2b1 retains existing core temporal grammar for %s",(text,value)=>expect(coerceScalarToNumeric(text,ctx)).toEqual({kind:"number",value}));
+it.each([["1/2/29",47150],["1/2/30",10990]] as const)(
+ "formula grammar retains numeric year pivot for %s",(text,value)=>expect(coerceScalarToNumeric(text,ctx)).toEqual({kind:"number",value}));
 it.each(["12/31/2022","12-31-2022","31 déc. 2022","February 1, 2022"])(
  "existing dmy temporal grammar rejects %s",text=>expect(coerceScalarToNumeric(text,ctx)).toMatchObject({type:"#VALUE!"}));
 it.each([
@@ -84,4 +84,8 @@ it.each([
 });
 it.each([",5","1,23","1,23,456","2,50","£5","¥5"])("en-US invalid mirror inferred, unprobed %s",text=>{
  expect(coerceScalarToNumeric(text,{now,conversion:resolveValueConversion({locale:"en-US"},numberBackend)})).toMatchObject({type:"#VALUE!"});
+});
+
+it.each(["31.12.2022", "1.5.2022"])("loc24 formula grammar rejects dot date %s", text => {
+ expect(coerceScalarToNumeric(text,ctx)).toMatchObject({type:"#VALUE!"});
 });

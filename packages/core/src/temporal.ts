@@ -202,7 +202,8 @@ function isPotentialDateInput(text: string): boolean {
     MONTH_NAME_DATE_RE.test(text);
 }
 
-function isPotentialTemporalInput(text: string): boolean {
+function isPotentialTemporalInput(text: string, options?: TemporalParsingOptions): boolean {
+  if (options?.grammar === "formula") return isPotentialFormulaTemporal(text, options);
   // All accepted formats are short and tightly structured. Rejecting ordinary
   // prose here avoids running locale/date parsing for every text cell in a
   // large paste or import.
@@ -213,6 +214,144 @@ function isPotentialTemporalInput(text: string): boolean {
   return splitMatch !== null &&
     isPotentialDateInput(splitMatch[1]) &&
     TIME_RE.test(splitMatch[2]);
+}
+
+export type TemporalParsingOptions =
+  | { grammar: "input"; now?: Date }
+  | { grammar: "formula"; now: Date; decimalSeparator: string };
+
+type FormulaTemporalOptions = Extract<TemporalParsingOptions, {grammar: "formula"}>;
+const FORMULA_NUMERIC_DATE_RE = /^(\d{1,4})([^0-9A-Za-z]+)(\d{1,4})(?:\2(\d{1,4}))?$/;
+const FORMULA_DAY_MONTH_RE = /^(\d{1,2})[- ]([A-Za-z]{3,9})(?:[- ](\d{1,4}))?$/;
+const FORMULA_MONTH_FIRST_RE = /^([A-Za-z]{3,9})[- ](\d{1,4})(?:[- ](\d{1,4}))?$/;
+const FORMULA_DATE_TIME_LINE_BREAK_RE = /[\r\n\u2028\u2029]/;
+// Find the time by its first colon, so month-name dates can contain spaces.
+// Scanning back over the hour digits is linear even for padded invalid text;
+// overlapping date/separator regex quantifiers would backtrack quadratically.
+function splitFormulaDateTime(text: string): {dateText: string; timeText: string} | null {
+  const colon = text.indexOf(":");
+  if (colon < 0 || FORMULA_DATE_TIME_LINE_BREAK_RE.test(text)) return null;
+  let timeStart = colon;
+  while (timeStart > 0 && text[timeStart - 1] >= "0" && text[timeStart - 1] <= "9") timeStart--;
+  if (timeStart === colon || timeStart === 0) return null;
+  // Formula date-times require one or more spaces, never T. Consume the
+  // complete separator run in one backward scan to keep the split linear.
+  let dateEnd = timeStart;
+  while (dateEnd > 0 && text[dateEnd - 1] === " ") dateEnd--;
+  if (dateEnd === timeStart) return null;
+  return {dateText: text.slice(0, dateEnd), timeText: text.slice(timeStart)};
+}
+const formulaTimeGrammarCache = new Map<string, RegExp>();
+
+function formulaTimeGrammar(decimalSeparator: string): RegExp {
+  let grammar = formulaTimeGrammarCache.get(decimalSeparator);
+  if (!grammar) {
+    const decimal = decimalSeparator.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    grammar = new RegExp(`^(\\d+):(\\d{2})(?::(\\d{2}))?(?:${decimal}(\\d+))?(?:\\s*(AM|PM))?$`, "i");
+    formulaTimeGrammarCache.set(decimalSeparator, grammar);
+  }
+  return grammar;
+}
+
+function isPotentialFormulaDate(text: string): boolean {
+  return FORMULA_NUMERIC_DATE_RE.test(text) || FORMULA_DAY_MONTH_RE.test(text)
+    || FORMULA_MONTH_FIRST_RE.test(text);
+}
+
+function isPotentialFormulaTemporal(text: string, options: FormulaTemporalOptions): boolean {
+  if (text === "") return false;
+  const timeGrammar = formulaTimeGrammar(options.decimalSeparator);
+  if (isPotentialFormulaDate(text) || timeGrammar.test(text)) return true;
+  const split = splitFormulaDateTime(text);
+  return split !== null && isPotentialFormulaDate(split.dateText) && timeGrammar.test(split.timeText);
+}
+
+function parseFormulaYear(text: string): number | null {
+  if (text.length !== 1 && text.length !== 2 && text.length !== 4) return null;
+  return text.length <= 2 ? normalizeTwoDigitYear(Number(text)) : Number(text);
+}
+
+function parseFormulaDateParts(text: string, locale: TemporalLocaleInfo,
+  preference: DateOrderPreference, now: Date): {year: number; month: number; day: number} | null {
+  const order = preference === "browser" ? locale.dateOrder : preference;
+  const valid = (year: number | null, month: number, day: number) =>
+    year !== null && isValidDateParts(year, month, day) ? {year, month, day} : null;
+  const numeric = text.match(FORMULA_NUMERIC_DATE_RE);
+  if (numeric) {
+    const [, a, separator, b, c] = numeric;
+    if (separator !== "/" && separator !== "-" && separator !== locale.dateSeparator) return null;
+    if (c === undefined) {
+      // Excel tries calendar-valid d/m (m/d in mdy, inferred for ymd) in the
+      // captured local year first. Only then try m/y; 00 and 0000 are rejected.
+      const partial = order === "dmy" ? valid(now.getFullYear(), Number(b), Number(a))
+        : valid(now.getFullYear(), Number(a), Number(b));
+      if (partial) return partial;
+      if ((b.length !== 2 && b.length !== 4) || Number(b) === 0) return null;
+      return valid(parseFormulaYear(b), Number(a), 1);
+    }
+    if (a.length === 4 && Number(a) > 31) return valid(parseFormulaYear(a), Number(b), Number(c));
+    if (order === "ymd") return valid(parseFormulaYear(a), Number(b), Number(c));
+    return order === "dmy" ? valid(parseFormulaYear(c), Number(b), Number(a))
+      : valid(parseFormulaYear(c), Number(a), Number(b));
+  }
+  const dayFirst = text.match(FORMULA_DAY_MONTH_RE);
+  if (dayFirst) {
+    const month = parseMonthName(dayFirst[2]);
+    return month === null ? null : valid(dayFirst[3] === undefined ? now.getFullYear()
+      : parseFormulaYear(dayFirst[3]), month, Number(dayFirst[1]));
+  }
+  const monthFirst = text.match(FORMULA_MONTH_FIRST_RE);
+  if (!monthFirst) return null;
+  const [, name, n, year] = monthFirst;
+  const month = parseMonthName(name);
+  if (month === null) return null;
+  if (year !== undefined) return valid(parseFormulaYear(year), month, Number(n));
+  // In dmy, Mon-n is month/year, including 0/00 -> 2000. The mdy day-first
+  // interpretation when calendar-valid is inferred, unprobed.
+  if (order === "mdy") {
+    const day = valid(now.getFullYear(), month, Number(n));
+    if (day) return day;
+  }
+  return valid(parseFormulaYear(n), month, 1);
+}
+
+function parseFormulaTime(text: string, options: FormulaTemporalOptions): number | null {
+  const match = text.match(formulaTimeGrammar(options.decimalSeparator));
+  if (!match) return null;
+  const [, first, second, third, fraction, meridiem] = match;
+  let hours = Number(first);
+  let minutes = Number(second);
+  let seconds = Number(third ?? 0);
+  // A fraction on a two-part time means mm:ss,f, not hh:mm,f.
+  if (fraction !== undefined && third === undefined) {
+    seconds = minutes;
+    minutes = hours;
+    hours = 0;
+  }
+  if (fraction !== undefined) seconds += Number(`0.${fraction}`);
+  // Excel permits 60 in either field (carrying overflow) and any hour count.
+  if (minutes > 60 || Math.floor(seconds) > 60) return null;
+  if (meridiem) {
+    if (Number(first) < 1 || Number(first) > 12) return null;
+    hours = hours % 12 + (meridiem.toUpperCase() === "PM" ? 12 : 0);
+  }
+  const serial = timePartsToSerial(hours, minutes, seconds);
+  return Number.isFinite(serial) ? serial : null;
+}
+
+function parseFormulaTemporal(text: string, locale: TemporalLocaleInfo,
+  preference: DateOrderPreference, options: FormulaTemporalOptions): ParsedTemporalInput | null {
+  const split = splitFormulaDateTime(text);
+  if (split) {
+    const date = parseFormulaDateParts(split.dateText, locale, preference, options.now);
+    const time = parseFormulaTime(split.timeText, options);
+    if (date && time !== null) return {kind: "date-time",
+      serialNumber: datePartsToSerial(date.year, date.month, date.day) + time};
+  }
+  const date = parseFormulaDateParts(text, locale, preference, options.now);
+  if (date) return {kind: "date", serialNumber: datePartsToSerial(date.year, date.month, date.day)};
+  const time = parseFormulaTime(text, options);
+  return time === null ? null : {kind: "time", serialNumber: time};
 }
 
 function datePartsToSerial(year: number, month: number, day: number): number {
@@ -314,16 +453,21 @@ export function parseTemporalInput(
   text: string,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
-  now?: Date,
+  nowOrOptions?: Date | TemporalParsingOptions,
 ): ParsedTemporalInput | null {
   // Intl date separators can contain invisible directionality controls (for
   // example ar-EG emits U+200F around "/"). Ignore them so formatted temporal
   // input is always accepted by this parser again.
   const trimmed = text.replace(BIDI_CONTROL_RE, "").trim();
-  if (!isPotentialTemporalInput(trimmed)) return null;
+  const options = nowOrOptions instanceof Date ? undefined : nowOrOptions;
+  if (!isPotentialTemporalInput(trimmed, options)) return null;
 
   const localeInfo = resolveTemporalLocale(locale);
 
+  if (options?.grammar === "formula") {
+    return parseFormulaTemporal(trimmed, localeInfo, dateOrderPreference, options);
+  }
+  const now = nowOrOptions instanceof Date ? nowOrOptions : options?.now;
   const nowYear = now?.getFullYear();
 
   const splitMatch = trimmed.match(DATE_TIME_SPLIT_RE);

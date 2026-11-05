@@ -102,14 +102,14 @@ function getTextOnlyTemporalValue(
   return getTemporalValue(value, ctx);
 }
 
-const SECONDS_PER_DAY = 24 * 60 * 60;
+const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 
 function getTimeFraction(serialNumber: number): number {
-  // Round-trip through whole seconds to avoid floating-point precision loss
+  // Round-trip through milliseconds to avoid floating-point precision loss
   // that occurs when subtracting a large integer day offset from a combined serial.
-  const totalSeconds = Math.round(serialNumber * SECONDS_PER_DAY);
-  const secondsInDay = totalSeconds % SECONDS_PER_DAY;
-  return secondsInDay / SECONDS_PER_DAY;
+  const totalMilliseconds = Math.round(serialNumber * MILLISECONDS_PER_DAY);
+  const millisecondsInDay = totalMilliseconds % MILLISECONDS_PER_DAY;
+  return millisecondsInDay / MILLISECONDS_PER_DAY;
 }
 
 // ---------------------------------------------------------------------------
@@ -413,7 +413,6 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
     ([value], ctx) => {
       const temporal = getTextOnlyTemporalValue(value as CellValue, ctx);
       if (isError(temporal)) return temporal;
-      if (temporal.kind === "time") return new SpreadsheetError(ErrorType.VALUE);
       return ctx.numeric.fromNumber(Math.floor(temporal.serialNumber));
     },
   ),

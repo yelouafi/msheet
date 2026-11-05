@@ -111,7 +111,9 @@ export function parseFormulaValueText(
 
 /** DATEVALUE/TIMEVALUE reject number, percent and currency text. */
 export function parseFormulaTemporalText(text: string, ctx: ValueConversionContext) {
-  return parseTemporalInput(text, ctx.conversion.locale, ctx.conversion.dateOrder, ctx.now);
+  return parseTemporalInput(text, ctx.conversion.locale, ctx.conversion.dateOrder, {
+    grammar: "formula", now: ctx.now, decimalSeparator: ctx.conversion.decimalSeparator,
+  });
 }
 
 export function coerceScalarToNumeric(

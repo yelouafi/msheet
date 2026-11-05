@@ -80,3 +80,12 @@ it("keeps fill-series inputs canonical across formula-text boundaries", () => {
  expect(read(number(0), 1, {seriesType: "number", step: 1E20})).toBe("1e20");
  expect(read(number(0), 1, {seriesType: "number", step: 1E-7})).toBe("1e-7");
 });
+
+it.each([
+  ["31.12.2022", null], ["1/2", "2027-01-02"], ["2/2022", "2027-01-02"],
+  ["25:00", "2027-01-02"], ["Feb-2", "2027-01-02"],
+] as const)("fill stop retains input grammar for %s", (stopValue, expected) => {
+  // Invalid stop text is ignored today; the dot-date stop is valid and exceeded.
+  expect(readFillSeriesInput({input: "2027-01-01", numericValue: 46388, temporalKind: "date"}, 1,
+    {seriesType: "date", step: 1, stopValue}, {locale: "fr-FR", dateOrderPreference: "dmy"}, budget())).toBe(expected);
+});

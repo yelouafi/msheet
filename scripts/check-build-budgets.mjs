@@ -136,11 +136,15 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // exceeded ceilings to exactly the measured values; all other ceilings stay unchanged:
 // - total raw JS: 3,903,710 -> 3,908,897 B (+5,187);
 // - before-grid gzip: 791,190 -> 792,280 B (+1,090).
+// Owner decision, 2026-11-05: ship the locale milestone's formula date/time grammar (L2b2). Raise only the two
+// exceeded ceilings to exactly the measured values; all other ceilings stay unchanged:
+// - total raw JS: 3,908,897 -> 3,911,566 B (+2,669, including the review's date-time split fix);
+// - before-grid gzip: 792,280 -> 793,149 B (+869).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_553_893,
   largestJavaScriptGzipBytes: 417_773,
-  totalJavaScriptBytes: 3_908_897,
-  beforeGridUsableJavaScriptGzipBytes: 792_280,
+  totalJavaScriptBytes: 3_911_566,
+  beforeGridUsableJavaScriptGzipBytes: 793_149,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 60_083,
 });

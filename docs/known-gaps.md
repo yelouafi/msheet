@@ -440,23 +440,22 @@ before listing them again.
 - **L0b:** IF/NOT conditions still accept arbitrary text; Excel accepts only
   TRUE/FALSE text (and ignores text in ranges for AND/OR). Other logical text
   coercion paths also remain for L0b. L0a leaves logical coercion unchanged.
-- **L2b2 temporal grammar:** formula conversion now shares VALUE's formula-only
-  number/percent/currency grammar and the existing core temporal parser. Core
-  temporal grammar is unchanged in L2b1. Remaining probe rows: partial numeric
-  dates (`1/2`, `1-2`, `31/12`, `2/2022`, `2/22`, `2/30`, `2/99`, `2-2022`),
-  month/year names (`Dec-2022`, `Feb-2`, `Feb 2`, `Feb-30`), partial date-times
-  (`1/2 14:30`), one-digit years (`1/2/3`), durations over 24 hours (`25:00`),
-  and fractional seconds (`12:30:15,5`). Numeric two-digit-year pivot already
-  works in core. Regression introduced by L2b1, closed by L2b2: implicit
-  conversion now reads dot dates through the core temporal parser, so
-  `"31.12.2022"*1` (and YEAR, HOUR, DAYS, WEEKDAY and the cell side of criteria)
-  gives 44926 and en-US `"1.5.2022"*1` gives 44566, where Excel gives #VALUE!
-  (loc24). Formula rejection of dot dates must be gated behind
-  `grammar: "formula"` in core, not added as a second check in coercion; cell
-  typing must keep its grammar.
-  Pin the invalid two-part rows (`1/00`, `13/2022`, `2022-12`, `1/2/123`) in
-  that slice. `COUNTIF(B12,"1/2")` and loc23's text-cell `1/2` conversion remain
-  open; month-name `1-Feb` already uses the captured evaluation year.
+- **Temporal follow-ups after L2b2:** localized month names remain unsupported
+  (`31 déc. 2022`). Formula acceptance of the locale's own dot separator in
+  de-DE, two-part ymd-as-mdy dates and en-US m/d mirrors are inferred, unprobed.
+  en-US `Feb-2` (Mon-n as day when valid) remains unprobed; no parity assertion
+  covers it. `Feb 30 14:30`-style month-name edges remain unprobed. Cell input
+  deliberately keeps its existing grammar: `1/2`, `2/2022`, `25:00`, and
+  `Feb-2` stay text today; partial dates and durations in cell input need a
+  later slice. Formula decimal-dot fractional seconds are inferred, unprobed.
+  Formula temporal parsing has no length cap and scans date-time separators
+  in linear time. `0:00:60,9` and `1:30,5 PM` are rule-derived, unprobed.
+- **Partial-date reload across timezone changes:** partial dates (`1/2`, `2-2`,
+  `1-Feb`, …) take the year from local time of the captured evaluation time.
+  Near New Year, a native document saved and reloaded across a timezone change
+  can be rejected by result agreement because recalculation uses a different
+  local year. This predates L2b2 for `1-Feb` and is widened by L2b2's numeric
+  partial dates; the owner decision remains pending.
 - **Currency evidence:** values and the cell side of equality criteria accept
   the resolved workbook symbol plus `€`; criterion strings accept only the
   workbook symbol (loc23 MAD). Symbols match case-sensitively and workbook

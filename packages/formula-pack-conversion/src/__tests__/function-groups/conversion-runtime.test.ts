@@ -68,9 +68,9 @@ describe("conversion runtime regression coverage", () => {
         context: { locale: "en-GB", dateOrderPreference: "browser" },
         expected: 0,
       }],
-      ["returns #VALUE! for DATEVALUE time-only text", {
+      ["returns day count zero for DATEVALUE time-only text (loc27)", {
         formula: '=DATEVALUE("15:04:05")',
-        expected: err(ErrorType.VALUE),
+        expected: 0,
       }],
     ]);
   });
@@ -90,7 +90,7 @@ describe("conversion runtime regression coverage", () => {
           [err(ErrorType.VALUE)],
         ]),
       }],
-      ["lifts DATEVALUE over arrays and preserves per-cell parse errors", {
+      ["lifts DATEVALUE over arrays including time-only day counts (loc27)", {
         formula: "=DATEVALUE(A1:A3)",
         cells: {
           "0,0": "2024-01-02 15:04:05",
@@ -100,7 +100,7 @@ describe("conversion runtime regression coverage", () => {
         expected: matrix([
           [dateSerial(2024, 1, 2)],
           [dateSerial(2024, 2, 29)],
-          [err(ErrorType.VALUE)],
+          [0],
         ]),
       }],
       ["lifts TIMEVALUE over arrays", {

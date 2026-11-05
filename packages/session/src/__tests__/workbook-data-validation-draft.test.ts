@@ -57,3 +57,14 @@ it("retains a moved list's source bindings when its displayed name is reapplied"
   await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
   session.dispose();
 });
+
+it.each([
+  ["31.12.2022", {kind: "literal", value: 44926}], ["1/2", null], ["2/2022", null],
+  ["25:00", null], ["Feb-2", null],
+] as const)("DV draft retains input grammar for %s", (input, expected) => {
+  const session = createWorkbookSession({settings: {locale: "fr-FR", dateOrderPreference: "dmy", decimalSeparator: ",", thousandsSeparator: "."}}, () => {});
+  try {
+    expect(parseWorkbookDataValidationOperand(session.snapshot(), input, "date")).toEqual(expected);
+    if (input === "25:00") expect(parseWorkbookDataValidationOperand(session.snapshot(), input, "time")).toBeNull();
+  } finally {session.dispose();}
+});

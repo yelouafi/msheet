@@ -83,3 +83,13 @@ it.each([
 ] as const)("L2b1 leaves fr-FR cell typing %j unchanged", (input, expected) => {
  expect(createCellDataFromInput(input,{locale:"fr-FR",decimalSeparator:",",thousandsSeparator:".",dateOrderPreference:"dmy"}).value).toEqual(expected);
 });
+
+it.each([
+  ["31.12.2022", {kind: "number", value: 44926}, {kind: "temporal", temporalKind: "date"}],
+  ["1/2", "1/2", {kind: "text"}], ["2/2022", "2/2022", {kind: "text"}],
+  ["25:00", "25:00", {kind: "text"}], ["Feb-2", "Feb-2", {kind: "text"}],
+] as const)("cell input retains input grammar and source for %s", (input, value, source) => {
+  const cell = createCellDataFromInput(input, {locale: "fr-FR", dateOrderPreference: "dmy", decimalSeparator: ",", thousandsSeparator: "."});
+  expect(cell.value).toEqual(value);
+  expect(cell.source).toEqual(source);
+});

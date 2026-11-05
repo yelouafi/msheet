@@ -88,3 +88,12 @@ describe("filter menu draft helpers", () => {
     expect(getDefaultFilterMenuConditionValueOperator("date")).toBe("dateEquals");
   });
 });
+
+it.each([
+  ["31.12.2022", {type: "dateEquals", value: 44926}], ["1/2", undefined], ["2/2022", undefined],
+  ["25:00", undefined], ["Feb-2", undefined],
+] as const)("filter menu retains input grammar for %s", (value, expected) => {
+  expect(buildFilterMenuCriterionFromDraft({mode: "conditions", relation: "and",
+    firstCondition: {operator: "dateEquals", value}, secondCondition: {operator: "chooseOne", value: ""},
+    selectedKeys: new Set(), selectedFilterColorKey: ""}, [], [], "date", "fr-FR", "dmy", ",", ".")).toEqual(expected);
+});
