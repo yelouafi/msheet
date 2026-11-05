@@ -1,3 +1,13 @@
+// Defaults for the locales offered by Settings. Other locales retain the host ICU fallback.
+const SETTINGS_LOCALE_DEFAULTS: Partial<Record<string, {decimalSeparator: string; thousandsSeparator: string; currencySymbol: string}>> = {
+  "en-us": {decimalSeparator: ".", thousandsSeparator: ",", currencySymbol: "$"},
+  "fr-fr": {decimalSeparator: ",", thousandsSeparator: "\u202f", currencySymbol: "€"},
+};
+
+export function resolveSettingsLocaleDefaults(locale?: string) {
+  return SETTINGS_LOCALE_DEFAULTS[normalizeLocaleSetting(locale).toLowerCase()];
+}
+
 export const DEFAULT_CURRENCY_SYMBOL = "$";
 const DEFAULT_CURRENCY_BY_REGION: Record<string, string> = {
   FR: "EUR",
@@ -19,6 +29,8 @@ export function normalizeLocaleSetting(value: string | undefined): string {
 
 export function resolveDefaultCurrencySymbol(locale?: string): string {
   const normalizedLocale = normalizeLocaleSetting(locale);
+  const fixed = resolveSettingsLocaleDefaults(normalizedLocale);
+  if (fixed) return fixed.currencySymbol;
   const region = normalizedLocale.match(/[-_]([A-Za-z]{2})(?:[-_]|$)/)?.[1]?.toUpperCase();
   const currency = (region && DEFAULT_CURRENCY_BY_REGION[region]) ?? "USD";
 

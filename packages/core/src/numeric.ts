@@ -1,3 +1,5 @@
+import {normalizeLocaleSetting, resolveSettingsLocaleDefaults} from "./locale-settings";
+
 export interface NumberValue {
   kind: "number";
   value: number;
@@ -75,9 +77,11 @@ function normalizeExponent(text: string): string {
 }
 
 function resolveAutoNumericSeparators(locale?: string): { decimalSeparator: string; thousandsSeparator: string } {
-  // Explicit locale strings are stable cache keys. Resolve the host default on
-  // each omitted-locale call so a changed default is not hidden by this cache.
-  const cacheKey = typeof locale === "string" ? locale : new Intl.NumberFormat(locale).resolvedOptions().locale;
+  // Resolve an omitted host locale each time; only explicit locale strings cache.
+  const cacheKey = typeof locale === "string"
+    ? normalizeLocaleSetting(locale) : new Intl.NumberFormat(locale).resolvedOptions().locale;
+  const fixed = resolveSettingsLocaleDefaults(cacheKey);
+  if (fixed) return {decimalSeparator: fixed.decimalSeparator, thousandsSeparator: fixed.thousandsSeparator};
   const cached = numericSeparatorCache.get(cacheKey);
   if (cached) return cached;
 
@@ -282,20 +286,43 @@ function parseSimpleNumberFormat(pattern: string): DisplayNumberFormat | null {
   );
 }
 
-function formatRoundedNumber(value: number, fractionDigits: number, scale: number): string {
+/** Unsigned decimal rendering shared by standard formats, scientific mantissas,
+ * fraction whole parts and FIXED/DOLLAR's rounding to the left of the decimal. `value` must be non-negative;
+ * callers add the sign. */
+export function formatRoundedNumber(value: number, fractionDigits: number, scale: number): string {
   if (value === 0 || scale === 0) {
     return fractionDigits > 0 ? `0.${"0".repeat(fractionDigits)}` : "0";
   }
   // Standard formats scale by powers of ten. Move the decimal point in text
   // so even the largest finite value can be scaled without overflowing a double.
   const [mantissa, exponent = "0"] = value.toExponential().split("e");
-  const digits = mantissa.replace(".", "").slice(0, GENERAL_PRECISION);
-  const decimalPosition = 1 + Number(exponent) + Math.round(Math.log10(scale));
+  return formatRoundedDecimal(mantissa, 1 + Number(exponent) + Math.round(Math.log10(scale)), fractionDigits);
+}
+
+function formatRoundedDecimal(mantissa: string, decimalPosition: number, fractionDigits: number): string {
+  const sourceDigits = mantissa.replace(".", "");
+  let digits = sourceDigits.slice(0, GENERAL_PRECISION);
+  // Excel first rounds the shortest round-trip decimal to 15 significant
+  // digits, then rounds that decimal again to the format's requested places.
+  if ((sourceDigits[GENERAL_PRECISION] ?? "0") >= "5") {
+    digits = String(BigInt(digits) + 1n);
+    if (digits.length > GENERAL_PRECISION) {
+      decimalPosition += 1;
+      digits = digits.slice(0, GENERAL_PRECISION);
+    }
+  }
   const integerPart = decimalPosition > 0 ? digits.slice(0, decimalPosition).padEnd(decimalPosition, "0") : "0";
   const fractionPart = decimalPosition > 0 ? digits.slice(decimalPosition) : "0".repeat(-decimalPosition) + digits;
 
-  // Keep Excel's first 15 significant digits, then zeros. Round the resulting
-  // decimal digits half away from zero, including any carry into the integer.
+  if (fractionDigits < 0) {
+    const places = -fractionDigits;
+    if (places > integerPart.length) return "0";
+    let left = integerPart.slice(0, integerPart.length - places) || "0";
+    if (integerPart[integerPart.length - places] >= "5") left = String(BigInt(left) + 1n);
+    return left === "0" ? "0" : left + "0".repeat(places);
+  }
+
+  // Round decimal digits half away from zero, carrying into the integer.
   let fixedDigits = integerPart + fractionPart.slice(0, fractionDigits).padEnd(fractionDigits, "0");
   if ((fractionPart[fractionDigits] ?? "0") >= "5") {
     fixedDigits = String(BigInt(fixedDigits) + 1n).padStart(fixedDigits.length, "0");
@@ -412,8 +439,8 @@ function formatFractionNumber(
 
   if (numerator === 0) {
     const wholeText = format.useGrouping
-      ? groupThousands(String(whole), thousandsSeparator)
-      : String(whole);
+      ? groupThousands(formatRoundedNumber(whole, 0, 1), thousandsSeparator)
+      : formatRoundedNumber(whole, 0, 1);
     return `${sign}${format.prefix}${wholeText}${format.suffix}`;
   }
 
@@ -421,8 +448,8 @@ function formatFractionNumber(
     if (numerator % denominator === 0) {
       const integerValue = numerator / denominator;
       const integerText = format.useGrouping
-        ? groupThousands(String(integerValue), thousandsSeparator)
-        : String(integerValue);
+        ? groupThousands(formatRoundedNumber(integerValue, 0, 1), thousandsSeparator)
+        : formatRoundedNumber(integerValue, 0, 1);
       return `${sign}${format.prefix}${integerText}${format.suffix}`;
     }
     return `${sign}${format.prefix}${numerator}/${denominator}${format.suffix}`;
@@ -430,7 +457,7 @@ function formatFractionNumber(
 
   const shouldShowWhole = whole !== 0 || format.wholeMinDigits > 0;
   const wholeText = shouldShowWhole
-    ? (format.useGrouping ? groupThousands(String(whole), thousandsSeparator) : String(whole))
+    ? (format.useGrouping ? groupThousands(formatRoundedNumber(whole, 0, 1), thousandsSeparator) : formatRoundedNumber(whole, 0, 1))
     : "";
   const spacer = shouldShowWhole ? " " : "";
   return `${sign}${format.prefix}${wholeText}${spacer}${numerator}/${denominator}${format.suffix}`;
@@ -701,20 +728,20 @@ export function formatNumericForDisplay(
 
   const raw = backend.toApproxNumber(value);
   const sign = raw < 0 ? "-" : "";
-  const scaled = Math.abs(raw) * format.scale;
-
   if (format.kind === "scientific") {
-    const exponential = scaled === 0
-      ? `0${format.maxFractionDigits > 0 ? `.${"0".repeat(format.maxFractionDigits)}` : ""}e+0`
-      : scaled.toExponential(format.maxFractionDigits);
-    const [mantissaPart, exponentPart = "+0"] = exponential.split("e");
-    const [integerPart, rawFractionPart = ""] = mantissaPart.split(".");
+    const [sourceMantissa, sourceExponent = "0"] = Math.abs(raw).toExponential().split("e");
+    let exponentValue = raw === 0 ? 0 : Number(sourceExponent) + Math.round(Math.log10(format.scale));
+    let roundedMantissa = formatRoundedDecimal(sourceMantissa, 1, format.maxFractionDigits);
+    if (Number(roundedMantissa) >= 10) {
+      exponentValue += 1;
+      roundedMantissa = formatRoundedNumber(1, format.maxFractionDigits, 1);
+    }
+    const [integerPart, rawFractionPart = ""] = roundedMantissa.split(".");
     const fractionPart = trimOptionalFractionDigits(
       rawFractionPart,
       format.minFractionDigits,
       format.maxFractionDigits,
     );
-    const exponentValue = Number(exponentPart);
     const exponentSign = exponentValue < 0
       ? "-"
       : (format.showPositiveExponentSign ? "+" : "");

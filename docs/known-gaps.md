@@ -470,7 +470,12 @@ before listing them again.
 - **L2b context/validation:** EvalContext still carries both `numeric` and
   `conversion.numeric`; derive one from the other in the follow-up. Thousands
   separator validation still accepts `%`, `(`, `)`, `/` and `:`.
-- **L3/L4:** TEXT/FIXED/DOLLAR separators and import settings remain deferred.
+- **L3/L4:** TEXT still ignores the workbook separators and reads format strings in canonical syntax until L3b2; import settings remain deferred (L4).
+  FIXED/DOLLAR use workbook separators and currency. DOLLAR always prefixes the
+  currency symbol and puts negatives in parentheses; Excel follows the OS currency
+  format (position and negative style). A France region would give `2 360,87 €`
+  (unprobed). Automatic numeric separators and default currency symbols are fixed
+  for Settings locales en-US/fr-FR; other locales still depend on host Intl/ICU.
   Localized month names remain unsupported. ARRAYTOTEXT now uses the loc18
   concise and strict separators in both dimensions; no 2-D separator gap remains.
 - Shared statistics collectors skip referenced text (loc19 MEDIAN/STDEV).
