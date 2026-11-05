@@ -35,3 +35,11 @@ it("reports a missing named list source through the independent resolver", () =>
     {hasSheet: () => true, getCellData: () => undefined, getNamedRange: () => undefined});
   expect(result).toMatchObject({values: [], error: {code: "missingNamedRange"}});
 });
+
+it("L2b1 leaves DV typed input grouping strict",()=>{
+ const rule=normalizeDataValidationRule({ranges,allowBlank:false,condition:{kind:"number",mode:"decimal",operator:"between",operand:1,operand2:20000}})!;
+ const context={locale:"fr-FR",decimalSeparator:",",thousandsSeparator:"."};
+ expect(validateDataValidationInput(rule,"1.2345",undefined,context).valid).toBe(false);
+ expect(validateDataValidationInput(rule,"1.234",undefined,context).valid).toBe(true);
+ expect(rule.ranges).toHaveLength(1);
+});

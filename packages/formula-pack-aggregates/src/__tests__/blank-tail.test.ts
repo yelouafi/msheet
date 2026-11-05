@@ -20,7 +20,7 @@ const lastRow = (left: number, right: number) => Math.max(...[3, 9, 1].slice(lef
 
 function run(source: string, host: "dense" | "tail" | "extent") {
   let reads = 0;
-  const context: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
+  const context: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend,
     functionRegistry: createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]),
     getCellValue: (_sheet, row, col) => value(row, col),

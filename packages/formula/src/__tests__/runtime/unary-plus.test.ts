@@ -9,7 +9,7 @@ import {parse} from "../../parser";
 import {tokenize} from "../../tokenizer";
 
 const cells: CellValue[] = ["abc", "5", null, numberBackend.fromNumber(7), true, new SpreadsheetError(ErrorType.NA)];
-const context: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
+const context: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
   currentSheet: "S", numeric: numberBackend,
   getCellValue: (_sheet, row) => cells[row] ?? null,
   getRangeValues: (_sheet, top, _left, bottom) => cells.slice(top, bottom + 1).map(value => [value]),

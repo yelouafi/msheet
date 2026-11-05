@@ -84,6 +84,30 @@ it("enforces a decimal DV threshold returned as locale numeric text", async () =
   } finally {runtime.dispose();}
 });
 
+it("numeric DV formula operands use captured November 2026 evaluation time", async () => {
+  vi.useFakeTimers({toFake: ["Date"]});
+  vi.setSystemTime(new Date("2026-11-05T12:00:00Z"));
+  const runtime = createWorkbookRuntime({formulaFunctionPacks: FORMULA_FUNCTION_PACKS, settings: probe}, () => {});
+  try {
+    expect(await runtime.execute({kind: "dataValidation.create", sheetId, definition: {
+      ranges: [range], allowBlank: false, invalidBehavior: "reject",
+      condition: {kind: "number", mode: "decimal", operator: "lessThanOrEqual",
+        operand: {kind: "formula", formula: '="1-Feb"'}},
+    }})).toMatchObject({status: "committed"});
+    expect(runtime.snapshot().document().sheets[sheetId].dataValidationRules).toHaveLength(1);
+    expect(await runtime.execute({kind: "cells.edit", sheetId, ...origin, input: "46000"}))
+      .toMatchObject({status: "committed"});
+    const before = runtime.snapshot();
+    expect(new Date(before.document().results.evaluation.time).toISOString()).toBe("2026-11-05T12:00:00.000Z");
+    expect(before.cell(sheetId, origin)?.value).toEqual({kind: "number", value: 46000});
+    // The text operand is 46054 (1 February 2026), rather than a later wall-clock year.
+    expect(await runtime.execute({kind: "cells.edit", sheetId, ...origin, input: "47000"}))
+      .toMatchObject({status: "rejected", code: "dataValidation"});
+    expect(runtime.snapshot()).toBe(before);
+    expect(runtime.snapshot().cell(sheetId, origin)?.value).toEqual({kind: "number", value: 46000});
+  } finally {runtime.dispose(); vi.useRealTimers();}
+});
+
 it.each([
   {locale: "en-US", decimalSeparator: ".", thousandsSeparator: ","},
   probe,
@@ -187,4 +211,73 @@ it.each(['',' ','\u00a0','\u202f',"'"])("allows explicit grouping %j and auto de
  const runtime=createWorkbookRuntime({},()=>{});
  try {expect(await runtime.execute({kind:'workbook.setSettings',settings:{locale:'fr-FR',decimalSeparator:'',thousandsSeparator}})).toMatchObject({status:'committed'});expect(runtime.snapshot().settings).toMatchObject({decimalSeparator:'',thousandsSeparator});}
  finally {runtime.dispose()}
+});
+
+it.each([
+ ["2026-12-31T12:00:00Z",46054], ["2027-01-01T12:00:00Z",46419],
+] as const)("L2b1 cell, CF and DV agree on captured evaluation.time at %s", async(time,partial)=>{
+ vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date(time));
+ const runtime=createWorkbookRuntime({formulaFunctionPacks:FORMULA_FUNCTION_PACKS,settings:probe},()=>{});
+ try{
+  expect(await runtime.execute({kind:"cells.write",sheetId,writes:[
+   {...origin,input:'="31/12/2022"+0'}, {row:1,col:0,input:'="1-Feb"+0'},
+  ]})).toMatchObject({status:"committed"});
+  const formula=`=AND("31/12/2022"+0=44926,"1-Feb"+0=${partial})`;
+  expect(await runtime.execute({kind:"conditionalFormat.create",sheetId,definition:{ranges:[range],condition:{type:"formula",formula},format:{bold:true}}})).toMatchObject({status:"committed"});
+  expect(await runtime.execute({kind:"dataValidation.create",sheetId,definition:{ranges:[range],allowBlank:false,invalidBehavior:"reject",condition:{kind:"customFormula",formula,formulaAnchor:origin}}})).toMatchObject({status:"committed"});
+  const snapshot=runtime.snapshot();
+  expect(snapshot.document().results.evaluation.time).toBe(new Date(time).getTime());
+  expect([0,1].map(row=>snapshot.cell(sheetId,{row,col:0})?.value)).toEqual([{kind:"number",value:44926},{kind:"number",value:partial}]);
+  expect(snapshot.document().sheets[sheetId].conditionalFormats).toHaveLength(1);
+  expect(snapshot.document().sheets[sheetId].dataValidationRules).toHaveLength(1);
+  // Read after changing the wall clock: CF must keep this snapshot's time.
+  vi.setSystemTime(new Date("2030-01-01T12:00:00Z"));
+  expect(snapshot.format(sheetId,origin).format?.bold).toBe(true);
+  const loaded=loadWorkbookRuntime(JSON.parse(JSON.stringify(snapshot.document())),{formulaFunctionPacks:FORMULA_FUNCTION_PACKS},()=>{});
+  expect(loaded.status).toBe("loaded");if(loaded.status!=="loaded")throw Error("Expected native reload");
+  try{
+   expect([0,1].map(row=>loaded.runtime.snapshot().cell(sheetId,{row,col:0})?.value)).toEqual([{kind:"number",value:44926},{kind:"number",value:partial}]);
+   expect(loaded.runtime.snapshot().format(sheetId,origin).format?.bold).toBe(true);
+  }finally{loaded.runtime.dispose();}
+  vi.setSystemTime(new Date(time));
+  expect(await runtime.execute({kind:"cells.edit",sheetId,...origin,input:"5"})).toMatchObject({status:"committed"});
+  expect(runtime.snapshot().cell(sheetId,origin)?.value).toEqual({kind:"number",value:5});
+ }finally{runtime.dispose();vi.useRealTimers();}
+});
+
+// Literal Excel loc21/23 oracles; differing DATEVALUE/criteria policies are deliberate.
+// Exception: the "50%" year is msheet's current serial-0 answer (1899); Excel loc24 gives YEAR(0.5) = 1900
+// (known gap: serial 0 is "1900-01-00" in Excel). Its days value matches Excel (loc24 DAYS("14:30","1") = -1).
+it.each([
+ {text:"5",value:5,year:1900,hour:0,days:4,date:null,criterion:1},
+ {text:"€5",value:5,year:1900,hour:0,days:4,date:null,criterion:0},
+ {text:"MAD5",value:5,year:1900,hour:0,days:4,date:null,criterion:1},
+ {text:"50%",value:.5,year:1899,hour:12,days:-1,date:null,criterion:1},
+ {text:"1.2345",value:12345,year:1933,hour:0,days:12344,date:null,criterion:1},
+ {text:"31/12/2022",value:44926,year:2022,hour:0,days:44925,date:44926,criterion:1},
+ {text:"1-Feb",value:46054,year:2026,hour:0,days:46053,date:46054,criterion:1},
+] as const)("L2b1 shared consumer table publishes $text",async row=>{
+ vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date("2026-11-05T12:00:00Z"));
+ const runtime=createWorkbookRuntime({formulaFunctionPacks:FORMULA_FUNCTION_PACKS,settings:{...probe,currencySymbol:"MAD"}},()=>{});
+ try{
+  const formulas=['=VALUE(A1)','=A1*1','=--A1',`=SUM("${row.text}")`,`=COUNT("${row.text}")`,
+   '=COUNTIF(A2;A1)','=COUNTIF(A1;A2)','=YEAR(A1)','=HOUR(A1)','=DAYS(A1;"1")','=DATEVALUE(A1)'];
+  expect(await runtime.execute({kind:"cells.write",sheetId,writes:[{row:0,col:0,input:`'${row.text}`},{row:1,col:0,input:String(row.value).replace('.',',')},
+   ...formulas.map((input,index)=>({row:index,col:1,input}))]})).toMatchObject({status:"committed"});
+  const snapshot=runtime.snapshot();
+  expect(formulas.map((_,index)=>snapshot.cell(sheetId,{row:index,col:1})?.value)).toEqual([
+   {kind:"number",value:row.value},{kind:"number",value:row.value},{kind:"number",value:row.value},{kind:"number",value:row.value},{kind:"number",value:1},
+   {kind:"number",value:row.criterion},{kind:"number",value:1},{kind:"number",value:row.year},{kind:"number",value:row.hour},{kind:"number",value:row.days},
+   row.date===null?expect.objectContaining({type:"#VALUE!"}):{kind:"number",value:row.date},
+  ]);
+ }finally{runtime.dispose();vi.useRealTimers();}
+});
+
+it("L2b1 CHOOSE and INDEX indexes use the shared value grammar",async()=>{
+ const runtime=createWorkbookRuntime({formulaFunctionPacks:FORMULA_FUNCTION_PACKS,settings:probe},()=>{});
+ try{
+  const formulas=['=CHOOSE("€2";10;20)','=INDEX(A1:A2;"€2")','=CHOOSE("200%";10;20)'];
+  expect(await runtime.execute({kind:"cells.write",sheetId,writes:[{row:0,col:0,input:"10"},{row:1,col:0,input:"20"},...formulas.map((input,row)=>({row,col:1,input}))]})).toMatchObject({status:"committed"});
+  expect(formulas.map((_,row)=>runtime.snapshot().cell(sheetId,{row,col:1})?.value)).toEqual([{kind:"number",value:20},{kind:"number",value:20},{kind:"number",value:20}]);
+ }finally{runtime.dispose();}
 });

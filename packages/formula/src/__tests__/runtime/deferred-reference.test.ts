@@ -52,7 +52,7 @@ it('rejects invalid bounds and selections before any read', () => {
 });
 it('identifies colon/union geometry separately from actual value arrays', () => {
   const reads: string[] = [];
-  const ctx: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numeric), currentSheet: 'Source', currentCell: {row: 1, col: 3}, numeric,
+  const ctx: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numeric), currentSheet: 'Source', currentCell: {row: 1, col: 3}, numeric,
     getCellValue: () => {throw Error('unexpected scalar read');}, getRangeValues: (sheet, top, left, bottom, right) => {
       reads.push(`${sheet}:${top},${left}:${bottom},${right}`); return values.slice(top, bottom + 1);
     }};

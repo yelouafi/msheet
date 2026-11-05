@@ -18,7 +18,7 @@ import { unwrapCellValue } from "../helpers/cell-values";
 import { TEST_FORMULA_FUNCTION_REGISTRY } from "../helpers/function-registry";
 
 function makeContext(): EvalContext {
-  return {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
+  return {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "Sheet1",
     currentCell: { row: 0, col: 0 },
     numeric: numberBackend,

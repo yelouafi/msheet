@@ -11,7 +11,7 @@ import {createArrayValue, createReferenceValue, formulaResult} from '../../refer
 it('projects the selected reference and its hyperlink presentation while preserving blank identity', () => {
   const reference = createReferenceValue({sheet: 'Source', startRow: 0, startCol: 0, height: 3, width: 1,
     values: [[new SpreadsheetError(ErrorType.DIV0)], [null], [numeric.fromNumber(33)]]});
-  const ctx: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numeric), numeric, currentSheet: 'Report', currentCell: {row: 1, col: 3},
+  const ctx: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numeric), numeric, currentSheet: 'Report', currentCell: {row: 1, col: 3},
     getCellValue: () => null, getRangeValues: () => [], resultNames: {X: {kind: 'evaluation', value: reference, hyperlinkTargets: [['bad'], ['https://example.com'], ['other']]}}};
   const evaluate = () => evaluateResult(parse(tokenize('@x')), ctx);
   expect(evaluate()).toEqual({kind: 'evaluation', value: createReferenceValue({sheet: 'Source', startRow: 1, startCol: 0, height: 1, width: 1, values: [[null]]}), hyperlinkTargets: [['https://example.com']]});

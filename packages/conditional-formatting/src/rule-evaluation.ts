@@ -381,7 +381,7 @@ function evaluateDateCondition(
     {
       const { start, end } = getRelativeDateRange(
         condition.operator,
-        options.now ?? new Date(),
+        options.now,
         options.conversion.locale,
       );
       return cellDate >= start && cellDate <= end;

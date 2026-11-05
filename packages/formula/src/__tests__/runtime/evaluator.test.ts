@@ -41,7 +41,7 @@ function makeContext(
     currentSheet: "Sheet1",
     currentCell: options.currentCell ?? { row: 0, col: 0 },
     numeric: numberBackend,
-    now: options.now,
+    now: options.now ?? new Date("2026-11-05T12:00:00Z"),
     getCellValue(_sheet: string, row: number, col: number): CellValue {
       const key = `${row},${col}`;
       return key in cells ? toCellValue(cells[key]) : null;

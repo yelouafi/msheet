@@ -148,7 +148,7 @@ function evaluateOptions(
   options: Partial<ConditionalFormatEvaluationOptions> = {},
 ): ConditionalFormatEvaluationOptions {
   const sheets = options.sheets ?? { [sheet.id]: sheet };
-  return {
+  return {now: new Date("2026-11-05T12:00:00Z"),
     conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     sheets,
     sheetOrder: options.sheetOrder ?? Object.keys(sheets),
@@ -178,13 +178,13 @@ describe("conditional formatting evaluator", () => {
     setCell(sheet, 0, 0, 4, { bold: true });
     const storedCell = sheet.cells[cellKey(0, 0)];
 
-    expect(getEffectiveCellData(sheet, { row: 0, col: 0 }, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell);
-    expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, storedCell?.format, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(
+    expect(getEffectiveCellData(sheet, { row: 0, col: 0 }, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell);
+    expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, storedCell?.format, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(
       storedCell?.format,
     );
     sheet.conditionalFormats = [createRule({ranges: [columnRange], condition: {type: "cellValue", operator: "greaterThan", value: 5}, format: {bgColor: "#fce8e6"}})];
-    expect(getEffectiveCellData(sheet, {row: 0, col: 0}, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell);
-    expect(getEffectiveCellFormat(sheet, {row: 0, col: 0}, storedCell?.format, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell?.format);
+    expect(getEffectiveCellData(sheet, {row: 0, col: 0}, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell);
+    expect(getEffectiveCellFormat(sheet, {row: 0, col: 0}, storedCell?.format, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell?.format);
   });
 
   it("applies cell-value formatting without mutating stored cell formatting", () => {

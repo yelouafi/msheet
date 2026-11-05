@@ -10,7 +10,7 @@ import { FORMULA_FUNCTION_PACK } from "../index";
 
 const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]);
 function run(formula: string, random?: () => number) {
-  return evaluate(parse(tokenize(formula), {functionRegistry: registry}), {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
+  return evaluate(parse(tokenize(formula), {functionRegistry: registry}), {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend, functionRegistry: registry, random,
     getCellValue: () => null, getRangeValues: () => [],
   });

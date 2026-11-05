@@ -5,7 +5,7 @@ import {isError} from "@msheet/core/errors";
 import {getScalarMatchMode, findMatchIndex} from "../../lookup-runtime";
 
 it("keeps MATCH text zero numeric after logical lookup flags migrate", () => {
-  const ctx = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), numeric: numberBackend, currentSheet: "S", getCellValue: () => null, getRangeValues: () => []};
+  const ctx = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), numeric: numberBackend, currentSheet: "S", getCellValue: () => null, getRangeValues: () => []};
   // Excel loc11: MATCH(2.5,A3,"0") = 1; the lookup runtime returns a zero-based index.
   const mode = getScalarMatchMode("0", ctx);
   expect(mode).toBe(0);

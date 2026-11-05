@@ -11,9 +11,7 @@ import {
 } from "@msheet/formula/function-runner";
 import { getCountArg, sumNumbers } from "@msheet/formula/function-groups/shared";
 import {
-  parseFormulaNumberText,
-  parseValueNumberText,
-  parseFormulaTemporalText,
+  parseFormulaValueText,
   coerceScalarToNumeric,
   coerceScalarToText,
   coerceToNumeric,
@@ -450,9 +448,8 @@ function getComparableNumber(
   if (isNumericValue(value)) return ctx.numeric.toApproxNumber(value);
   if (typeof value !== "string" || value.trim() === "") return null;
 
-  const numeric = parseFormulaNumberText(value, ctx)
-    ?? (value.includes("%") ? parseValueNumberText(value, ctx) : null);
-  return numeric ? ctx.numeric.toApproxNumber(numeric) : parseFormulaTemporalText(value, ctx)?.serialNumber ?? null;
+  const numeric = parseFormulaValueText(value, ctx);
+  return numeric ? ctx.numeric.toApproxNumber(numeric) : null;
 }
 
 function getComparableText(value: CellValue, ctx: AggregateEvalContext): string {
@@ -477,20 +474,8 @@ function parseCriteriaString(
     };
   }
 
-  const numeric = parseFormulaNumberText(rawOperand, ctx)
-    ?? (rawOperand.includes("%") ? parseValueNumberText(rawOperand, ctx) : null);
-  if (numeric) {
-    return {
-      operator,
-      kind: "number",
-      value: numeric.value,
-      rawOperand,
-    };
-  }
-
-  // Preserve existing temporal criteria until L2b unifies VALUE's composition.
-  const temporal = parseFormulaTemporalText(rawOperand, ctx);
-  if (temporal) return {operator, kind: "number", value: temporal.serialNumber, rawOperand};
+  const numeric = parseFormulaValueText(rawOperand, ctx, "criterion");
+  if (numeric) return {operator, kind: "number", value: ctx.numeric.toApproxNumber(numeric), rawOperand};
 
   return {
     operator,

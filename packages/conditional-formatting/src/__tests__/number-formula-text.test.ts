@@ -20,6 +20,6 @@ it.each([
      "0,0": {input: "", value: cellValue}, "0,1": {input: "", value: numberBackend.fromNumber(value)}},
      borderEdges: {}, merges: {}, columnWidths: {}, rowHeights: {}, conditionalFormats: [rule]};
    expect(sheet.conditionalFormats).toHaveLength(1);
-   expect(getConditionalFormatPatch(sheet, {row: 0, col: 0}, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toEqual({bold: true});
+   expect(getConditionalFormatPatch(sheet, {row: 0, col: 0}, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toEqual({bold: true});
  }
 });

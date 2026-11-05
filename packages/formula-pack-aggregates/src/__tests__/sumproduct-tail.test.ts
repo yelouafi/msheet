@@ -35,7 +35,7 @@ function run(source: string, tail: boolean) {
     if (start < rows.length) markBlankTail(rows, start);
     return rows;
   };
-  const context: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
+  const context: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend, functionRegistry: createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]),
     getCellValue: (_sheet, row, col) => cellAt(row, col),
     getRangeValues: (_sheet, top, left, bottom, right) => read(top, left, bottom, right),

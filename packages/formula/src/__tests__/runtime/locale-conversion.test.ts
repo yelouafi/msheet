@@ -27,12 +27,12 @@ it("resolves and freezes auto separators and browser date order from the workboo
  const conversion=resolveValueConversion({locale:"fr-FR",decimalSeparator:"",thousandsSeparator:"",dateOrderPreference:"browser",currencySymbol:"MAD"},numberBackend);
  expect(Object.isFrozen(conversion)).toBe(true);
  expect(conversion).toMatchObject({decimalSeparator:",",thousandsSeparator:"\u202f",dateOrder:"dmy",locale:"fr-FR",currencySymbol:"MAD"});
- expect(coerceScalarToText(numberBackend.fromNumber(2.5),{conversion})).toBe("2,5");
- expect(coerceScalarToNumeric("1\u202f234,5",{conversion})).toEqual({kind:"number",value:1234.5});
+ expect(coerceScalarToText(numberBackend.fromNumber(2.5),{now: new Date("2026-11-05T12:00:00Z"), conversion})).toBe("2,5");
+ expect(coerceScalarToNumeric("1\u202f234,5",{now: new Date("2026-11-05T12:00:00Z"), conversion})).toEqual({kind:"number",value:1234.5});
 });
 
 it("whole-date serial numeric arguments share workbook conversion before truncation",()=>{
- const comma={conversion:resolveValueConversion(probe,numberBackend),numeric:numberBackend,
+ const comma={now: new Date("2026-11-05T12:00:00Z"), conversion:resolveValueConversion(probe,numberBackend),numeric:numberBackend,
   currentSheet:"Sheet1",getCellValue:()=>null,getRangeValues:()=>[]};
  const dot={...comma,conversion:resolveValueConversion({locale:"en-US"},numberBackend)};
  expect(getWholeDateSerialArg("2,5",comma)).toBe(2);
@@ -47,7 +47,7 @@ it("whole-date serial numeric arguments share workbook conversion before truncat
 for(const settings of [{locale:"en-US",decimalSeparator:".",thousandsSeparator:",",text:"2.5"},probe]) {
  it(`${settings.locale} shared numeric collector skips range and single-reference text but converts direct text`,()=>{
   const values=[["2,5"],["2.5"],[numberBackend.fromNumber(2.5)]];
-  const ctx={conversion:resolveValueConversion(settings,numberBackend),numeric:numberBackend,currentSheet:"Sheet1",
+  const ctx={now: new Date("2026-11-05T12:00:00Z"), conversion:resolveValueConversion(settings,numberBackend),numeric:numberBackend,currentSheet:"Sheet1",
    getCellValue:(_sheet:string,row:number)=>values[row]?.[0]??null,getRangeValues:()=>values};
   expect(collectNumbers([parse(tokenize("A1:A3"))],ctx,evaluate)).toEqual([{kind:"number",value:2.5}]);
   expect(collectNumbers([parse(tokenize("A1"))],ctx,evaluate)).toEqual([]);

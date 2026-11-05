@@ -56,7 +56,7 @@ export interface EvalContext {
   };
   numeric: NumericBackend;
   conversion: ResolvedValueConversion;
-  now?: Date;
+  now: Date;
   /** Evaluation-owned entropy, returning a finite value in [0, 1). Hosts can
    * supply a captured/replayable stream. Omission uses Math.random. */
   random?: () => number;

@@ -88,7 +88,7 @@ const probes = [
   ["1.2E+20", "1.2E+20", "1,2E+20"],
   ["1.23456789012345E+99", "1.23456789012345E+99", "1,23456789012345E+99"]
 ] as const;
-const ctx: EvalContext = {conversion: resolveValueConversion({locale: "en-US",decimalSeparator: ".",thousandsSeparator: ","}, numberBackend), numeric: numberBackend, currentSheet: "S",
+const ctx: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale: "en-US",decimalSeparator: ".",thousandsSeparator: ","}, numberBackend), numeric: numberBackend, currentSheet: "S",
     getCellValue: () => null, getRangeValues: () => []};
 const evalText = (source: string) => evaluate(parse(tokenize(source)), ctx);
 const plan: ScalarInstruction = {type: "binaryOp", op: "&",
@@ -109,9 +109,9 @@ it.each(probes)("Excel number text %s rounds to 15 digits, plain within 20 chara
 
 it("normalizes native and backend signed zero and keeps canonical and General display output", () => {
   const owned = createOwnedNumericBackend(numberBackend);
-  expect(coerceScalarToText(-0 as unknown as CellValue, {conversion: resolveValueConversion({locale:"en-US"}, owned)})).toBe("0");
-  expect(coerceScalarToText(owned.fromNumber(-0), {conversion: resolveValueConversion({locale:"en-US"}, owned)})).toBe("0");
-  expect(coerceScalarToText(1E20 as unknown as CellValue, {conversion: resolveValueConversion({locale:"en-US"}, owned)})).toBe("1E+20");
+  expect(coerceScalarToText(-0 as unknown as CellValue, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, owned)})).toBe("0");
+  expect(coerceScalarToText(owned.fromNumber(-0), {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, owned)})).toBe("0");
+  expect(coerceScalarToText(1E20 as unknown as CellValue, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, owned)})).toBe("1E+20");
   expect(owned.toCanonicalString(owned.fromNumber(1E20))).toBe("1e20");
   expect(owned.toCanonicalString(owned.fromNumber(1E-7))).toBe("1e-7");
   expect(formatNumericForDisplay(numberBackend.fromNumber(1E20))).toBe("1e20");
@@ -141,10 +141,10 @@ it("uses the same conversion in compiled range concatenation and right-hand nume
 });
 
 it("rounds the 15-digit decimal string half-up to the scientific budget with exponent carry", () => {
- expect(coerceScalarToText(numberBackend.fromNumber(1.234567890123449E100), {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("1.2345678901235E+100");
- expect(coerceScalarToText(numberBackend.fromNumber(-1.234567890123449E100), {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("-1.2345678901235E+100");
- expect(coerceScalarToText(numberBackend.fromNumber(9.99999999999995E-100), {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("1E-99");
- expect(coerceScalarToText(numberBackend.fromNumber(-9.99999999999995E-100), {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("-1E-99");
+ expect(coerceScalarToText(numberBackend.fromNumber(1.234567890123449E100), {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("1.2345678901235E+100");
+ expect(coerceScalarToText(numberBackend.fromNumber(-1.234567890123449E100), {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("-1.2345678901235E+100");
+ expect(coerceScalarToText(numberBackend.fromNumber(9.99999999999995E-100), {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("1E-99");
+ expect(coerceScalarToText(numberBackend.fromNumber(-9.99999999999995E-100), {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("-1E-99");
 });
 
 it("keeps formula number text within 20 characters without its sign across decades -330 to 308", () => {
@@ -154,7 +154,7 @@ it("keeps formula number text within 20 characters without its sign across decad
       const value = Number(`${mantissa}e${exponent}`);
       if (!Number.isFinite(value)) continue;
       for (const sign of [1, -1]) {
-        outputs.push(coerceScalarToText(numberBackend.fromNumber(sign * value), {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)}).replace(/^-/, ""));
+        outputs.push(coerceScalarToText(numberBackend.fromNumber(sign * value), {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)}).replace(/^-/, ""));
       }
     }
   }

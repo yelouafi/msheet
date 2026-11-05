@@ -240,10 +240,10 @@ describe("conformity audit: batch 2 conversion (date)", () => {
         ["allows default weekend before a holiday reference", { formula: "=NETWORKDAYS.INTL(DATE(2024,1,1),DATE(2024,1,10),,A1)", cells: { "0,0": dateSerial(2024, 1, 3) }, expected: 7 }],
         ["returns zero when every day of the week is marked as a weekend", { formula: '=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,1,31),"1111111")', expected: 0 }],
         [
-          "array-constant holiday literal is unsupported by the tokenizer",
+          "array-constant full-date holiday text uses implicit value conversion",
           {
             formula: '=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,1,31),1,{"2006/1/2"})',
-            expected: err(ErrorType.VALUE),
+            expected: 21,
           },
         ],
       ]);

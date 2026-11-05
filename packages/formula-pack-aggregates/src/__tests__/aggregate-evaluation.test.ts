@@ -24,7 +24,7 @@ function runFormula(
     MATH_FUNCTION_PACK,
     { name: "aggregate-evaluation-probes", functions },
   ]);
-  const context: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
+  const context: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "Sheet1",
     numeric: numberBackend,
     functionRegistry: registry,

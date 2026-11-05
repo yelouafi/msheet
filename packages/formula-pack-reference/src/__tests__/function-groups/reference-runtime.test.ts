@@ -40,7 +40,7 @@ function makeContext(
   cells: Record<string, InputScalar> = {},
   registry = referenceRegistry,
 ): EvalContext {
-  return {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
+  return {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "Sheet1",
     currentCell: { row: 0, col: 0 },
     functionRegistry: registry,

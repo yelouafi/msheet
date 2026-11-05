@@ -6,7 +6,7 @@ import type {
   FormulaFunctionParameter,
 } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import { parseFormulaTemporalText, coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
+import { coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
 import {
   createVectorizedFunctionImplementation,
   defineVectorizedFormulaFunction,
@@ -56,40 +56,6 @@ function getSerialNumberArg(
   return ctx.numeric.toApproxNumber(numeric);
 }
 
-/**
- * Like getSerialNumberArg but additionally accepts text strings by parsing
- * them as date/time text via parseTemporalInput. Used by HOUR, MINUTE, SECOND.
- */
-function getSerialNumberArgWithTextFallback(
-  value: FormulaResult,
-  ctx: DateEvalContext,
-): number | SpreadsheetError {
-  if (typeof value === "string") {
-    const parsed = parseFormulaTemporalText(value, ctx);
-    if (parsed === null) return new SpreadsheetError(ErrorType.VALUE);
-    return parsed.serialNumber;
-  }
-  return getSerialNumberArg(value, ctx);
-}
-
-/**
- * Like getWholeDateSerialArg but additionally accepts text strings by parsing
- * them as date text via parseTemporalInput. Used by DAYS and DATEDIF.
- */
-function getWholeDateSerialArgWithTextFallback(
-  value: FormulaResult,
-  ctx: DateEvalContext,
-): number | SpreadsheetError {
-  if (typeof value === "string") {
-    const parsed = parseFormulaTemporalText(value, ctx);
-    if (parsed === null || parsed.kind === "time") {
-      return new SpreadsheetError(ErrorType.VALUE);
-    }
-    return Math.trunc(parsed.serialNumber);
-  }
-  return getWholeDateSerialArg(value, ctx);
-}
-
 // Cumulative days at the start of each month in Excel's 366-day 1900 calendar.
 // EXCEL_1900_MONTH_START[i] = Excel doy of (month=i+1, day=1) - 1.
 // Feb has 29 days here because Excel's 1900 includes the fake 1900-02-29.
@@ -128,15 +94,6 @@ function getWholeDateArg(
   ctx: DateEvalContext,
 ): Date | SpreadsheetError {
   const serial = getWholeDateSerialArg(value, ctx);
-  if (isError(serial)) return serial;
-  return getUtcDateFromSerial(serial);
-}
-
-function getWholeDateArgWithTextFallback(
-  value: FormulaResult,
-  ctx: DateEvalContext,
-): Date | SpreadsheetError {
-  const serial = getWholeDateSerialArgWithTextFallback(value, ctx);
   if (isError(serial)) return serial;
   return getUtcDateFromSerial(serial);
 }
@@ -472,7 +429,7 @@ function getWeekdayNumber(serial: number, returnType: number): number | Spreadsh
 }
 
 function getEvaluationNow(ctx: DateEvalContext): Date {
-  return ctx.now ?? new Date();
+  return ctx.now;
 }
 
 type DateFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
@@ -637,7 +594,7 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       parameters: [{}],
     },
     ([value], ctx) => {
-      const serial = getSerialNumberArgWithTextFallback(value as CellValue, ctx);
+      const serial = getSerialNumberArg(value as CellValue, ctx);
       if (isError(serial)) return serial;
       return ctx.numeric.fromNumber(getSerialDateParts(serial).hours24);
     },
@@ -650,7 +607,7 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       parameters: [{}],
     },
     ([value], ctx) => {
-      const serial = getSerialNumberArgWithTextFallback(value as CellValue, ctx);
+      const serial = getSerialNumberArg(value as CellValue, ctx);
       if (isError(serial)) return serial;
       return ctx.numeric.fromNumber(getSerialDateParts(serial).minutes);
     },
@@ -663,7 +620,7 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       parameters: [{}],
     },
     ([value], ctx) => {
-      const serial = getSerialNumberArgWithTextFallback(value as CellValue, ctx);
+      const serial = getSerialNumberArg(value as CellValue, ctx);
       if (isError(serial)) return serial;
       return ctx.numeric.fromNumber(getSerialDateParts(serial).seconds);
     },
@@ -692,9 +649,9 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       parameters: [{}, {}],
     },
     ([endValue, startValue], ctx) => {
-      const endSerial = getWholeDateSerialArgWithTextFallback(endValue as CellValue, ctx);
+      const endSerial = getWholeDateSerialArg(endValue as CellValue, ctx);
       if (isError(endSerial)) return endSerial;
-      const startSerial = getWholeDateSerialArgWithTextFallback(startValue as CellValue, ctx);
+      const startSerial = getWholeDateSerialArg(startValue as CellValue, ctx);
       if (isError(startSerial)) return startSerial;
       return ctx.numeric.fromNumber(endSerial - startSerial);
     },
@@ -726,9 +683,9 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       parameters: [{}, {}, {}],
     },
     ([startValue, endValue, unitValue], ctx) => {
-      const startDate = getWholeDateArgWithTextFallback(startValue as CellValue, ctx);
+      const startDate = getWholeDateArg(startValue as CellValue, ctx);
       if (isError(startDate)) return startDate;
-      const endDate = getWholeDateArgWithTextFallback(endValue as CellValue, ctx);
+      const endDate = getWholeDateArg(endValue as CellValue, ctx);
       if (isError(endDate)) return endDate;
       const unit = getDateUnitArg(unitValue as CellValue, ctx);
       if (isError(unit)) return unit;

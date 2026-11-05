@@ -1,7 +1,8 @@
+import {resolveCurrencySymbol} from "@msheet/core/locale-settings";
 import type { CellValue } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import type { NumericBackend, NumericValue } from "@msheet/core/numeric";
-import { parseNumericInputDetailsWithResolvedSeparators, resolveNumericSeparators, isNumericValue } from "@msheet/core/numeric";
+import { resolveNumericSeparators, isNumericValue } from "@msheet/core/numeric";
 import {parseTemporalInput, resolveTemporalLocale, type DateOrder, type DateOrderPreference} from "@msheet/core/temporal";
 import {
   getArrayLikeScalarValue,
@@ -21,7 +22,7 @@ export interface ResolvedValueConversion {
 
 export interface ValueConversionContext {
   readonly conversion: ResolvedValueConversion;
-  readonly now?: Date;
+  readonly now: Date;
 }
 
 /** Hosts construct one immutable conversion for a settings snapshot, never per cell. */
@@ -33,26 +34,82 @@ export function resolveValueConversion(settings: {
   return Object.freeze({numeric, ...separators, locale: settings.locale,
     dateOrder: !settings.dateOrderPreference || settings.dateOrderPreference === "browser"
       ? resolveTemporalLocale(settings.locale).dateOrder : settings.dateOrderPreference,
-    currencySymbol: settings.currencySymbol ?? ""});
+    currencySymbol: resolveCurrencySymbol(settings.locale, settings.currencySymbol)});
 }
 
-/** L2a implicit/criteria grammar: numbers only. VALUE's full composition follows in L2b. */
-export function parseFormulaNumberText(text: string, ctx: ValueConversionContext): NumericValue | null {
-  const {numeric, decimalSeparator, thousandsSeparator} = ctx.conversion;
-  // Most formula arguments are ASCII numbers or ordinary words. No locale resolution
-  // or temporal parsing is needed on this path; parseText also rejects empty text.
-  if (decimalSeparator === "." && !text.includes(thousandsSeparator)) return numeric.parseText(text);
-  if (text.includes("%")) return null;
-  return parseValueNumberText(text, ctx);
+const numberGrammar = new WeakMap<ResolvedValueConversion, RegExp>();
+function escapePattern(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Existing VALUE numeric grammar, including percent; no implicit temporal fallback. */
-export function parseValueNumberText(text: string, ctx: ValueConversionContext): NumericValue | null {
-  const parsed = parseNumericInputDetailsWithResolvedSeparators(text, ctx.conversion);
-  return parsed ? ctx.conversion.numeric.fromNumber(parsed.value.value) : null;
+/** Formula-only numeric grammar; core typed-input defaults deliberately stay separate. */
+function parseFormulaNumber(text: string, ctx: ValueConversionContext): NumericValue | null {
+  const conversion = ctx.conversion;
+  let grammar = numberGrammar.get(conversion);
+  if (!grammar) {
+    const decimal = escapePattern(conversion.decimalSeparator);
+    const grouping = escapePattern(conversion.thousandsSeparator);
+    const integer = grouping ? `(?:[0-9]+(?:${grouping}[0-9]{3,})*)` : "[0-9]+";
+    grammar = new RegExp(`^[+-]?(?:${integer}(?:${decimal}[0-9]*)?|${decimal}[0-9]+)(?:[eE][+-]?[0-9]+)?$`);
+    numberGrammar.set(conversion, grammar);
+  }
+  if (!grammar.test(text)) return null;
+  const normalized = (conversion.thousandsSeparator
+    ? text.split(conversion.thousandsSeparator).join("") : text)
+    .replace(conversion.decimalSeparator, ".");
+  return conversion.numeric.parseText(normalized);
 }
 
-/** Existing DATEVALUE/TIMEVALUE and date-pack fallback entry point. */
+/** One formula value grammar. Criteria operands intentionally accept only workbook currency. */
+export function parseFormulaValueText(
+  text: string, ctx: ValueConversionContext, currency: "value" | "criterion" = "value",
+): NumericValue | null {
+  // Every accepted form contains an ASCII digit. Ordinary prose never reaches other parsers.
+  if (!/[0-9]/.test(text)) return null;
+  const trimmed = text.trim();
+  const plain = parseFormulaNumber(trimmed, ctx);
+  if (plain) return plain;
+  // A leading word can only be workbook currency or temporal text. Let core
+  // recognize the latter directly, without decoration work or a second number parse.
+  if (/^[A-Za-z]/.test(trimmed) && !trimmed.startsWith(ctx.conversion.currencySymbol)) {
+    const temporal = parseFormulaTemporalText(trimmed, ctx);
+    return temporal ? ctx.conversion.numeric.fromNumber(temporal.serialNumber) : null;
+  }
+  let body = trimmed;
+  let negative = false;
+  let signed = false;
+  function stripSignOrParentheses(): void {
+    if (body.startsWith("(") && body.endsWith(")") && !signed) {
+      negative = true; signed = true; body = body.slice(1, -1).trim();
+    } else if (/^[+-]/.test(body) && !signed) {
+      negative = body[0] === "-"; signed = true; body = body.slice(1).trim();
+    }
+  }
+  stripSignOrParentheses();
+  const {currencySymbol, decimalSeparator, thousandsSeparator, numeric} = ctx.conversion;
+  const symbols = currency === "criterion" ? [currencySymbol] : [currencySymbol, "€"];
+  for (const symbol of symbols) {
+    // Settings may contain arbitrary display text; it must not eat numeric syntax.
+    if (!symbol || /[0-9]/.test(symbol) || symbol.includes(decimalSeparator)
+      || (thousandsSeparator && symbol.includes(thousandsSeparator))) continue;
+    if (body.startsWith(symbol)) {
+      body = body.slice(symbol.length).trim(); stripSignOrParentheses(); break;
+    }
+    if (symbol === "€" && body.endsWith(symbol)) {
+      body = body.slice(0, -symbol.length).trim(); break;
+    }
+  }
+  let percent = false;
+  if (body.startsWith("%")) {percent = true; body = body.slice(1).trim();}
+  else if (body.endsWith("%")) {percent = true; body = body.slice(0, -1).trim();}
+  // A sign must have been consumed exactly once, outside the numeric grammar.
+  const parsed = /^[+-]/.test(body) ? null : parseFormulaNumber(body, ctx);
+  if (parsed) return numeric.fromNumber(numeric.toApproxNumber(parsed) * (negative ? -1 : 1) / (percent ? 100 : 1));
+  const temporal = parseFormulaTemporalText(trimmed, ctx);
+  return temporal ? numeric.fromNumber(temporal.serialNumber) : null;
+}
+
+/** DATEVALUE/TIMEVALUE reject number, percent and currency text. */
 export function parseFormulaTemporalText(text: string, ctx: ValueConversionContext) {
   return parseTemporalInput(text, ctx.conversion.locale, ctx.conversion.dateOrder, ctx.now);
 }
@@ -67,7 +124,7 @@ export function coerceScalarToNumeric(
   if (isNumericValue(value)) return value;
   if (typeof value === "boolean") return numeric.fromNumber(value ? 1 : 0);
   if (typeof value === "string") {
-    const parsed = parseFormulaNumberText(value, ctx);
+    const parsed = parseFormulaValueText(value, ctx);
     return parsed ?? new SpreadsheetError(ErrorType.VALUE);
   }
   return numeric.fromNumber(0);

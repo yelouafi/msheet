@@ -142,7 +142,7 @@ function makeContext(
     numeric: numberBackend,
     functionRegistry: registry,
     conversion: resolveValueConversion({...DEFAULT_AUDIT_CONTEXT, ...options}, numberBackend),
-    now: options.now,
+    now: options.now ?? new Date("2026-11-05T12:00:00Z"),
     resolvePivotData: options.resolvePivotData,
     getCellValue(_sheet: string, row: number, col: number): CellValue {
       const key = `${row},${col}`;

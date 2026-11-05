@@ -440,25 +440,35 @@ before listing them again.
 - **L0b:** IF/NOT conditions still accept arbitrary text; Excel accepts only
   TRUE/FALSE text (and ignores text in ranges for AND/OR). Other logical text
   coercion paths also remain for L0b. L0a leaves logical coercion unchanged.
-- **L2b:** implicit text conversion currently accepts numbers only: workbook decimal
-  and grouping separators, signs, spaces around a number and exponents. Percent,
-  parentheses, currency, dates, times and partial dates remain deferred, along
-  with date-pack numeric-text fallbacks (including `HOUR("0,5")`). Numeric
-  partial dates (`1/2`, `1-2`, `1/2/3`, `2/2022`, `Dec-2022`) remain deferred;
-  VALUE retains its existing composition. Criteria already parse temporal operands
-  using `ctx.now`: loc21 confirms `COUNTIF(B12,"1-Feb") = 1` and
-  `COUNTIF(B12,">=1-Feb") = 1` for B12 = `DATE(YEAR(TODAY()),2,1)`, and
-  `COUNTIF(B13,"1-Feb") = 1` for text B13 = `1-Feb`. Numeric partial dates in
-  criteria remain L2b: under probe settings `COUNTIF(B12,"1/2")` returns 0;
-  Excel returns 1. Criteria also retain their existing percent parsing.
-  The probed text-date criteria `COUNTIF(A9,"31/12/2022") = 1` and
-  `COUNTIF(A9,">1") = 0` already pass. Currency acceptance,
-  including the pending owner decision, belongs to L2b.
-- **L2b grouping:** msheet enforces strict grouping. Excel 16.114.1 loc21 is
-  laxer under probe settings: `"1.2345"*1 = 12345` and
-  `"12.345.678"*1 = 12345678`; groups after the first need at least three
-  digits. `"2.50"*1`, `"1.23"*1`, `"1.23.456"*1` and `VALUE("1.2")` all
-  return `#VALUE!` in Excel. The four-digit group is an L2b gap.
+- **L2b2 temporal grammar:** formula conversion now shares VALUE's formula-only
+  number/percent/currency grammar and the existing core temporal parser. Core
+  temporal grammar is unchanged in L2b1. Remaining probe rows: partial numeric
+  dates (`1/2`, `1-2`, `31/12`, `2/2022`, `2/22`, `2/30`, `2/99`, `2-2022`),
+  month/year names (`Dec-2022`, `Feb-2`, `Feb 2`, `Feb-30`), partial date-times
+  (`1/2 14:30`), one-digit years (`1/2/3`), durations over 24 hours (`25:00`),
+  and fractional seconds (`12:30:15,5`). Numeric two-digit-year pivot already
+  works in core. Regression introduced by L2b1, closed by L2b2: implicit
+  conversion now reads dot dates through the core temporal parser, so
+  `"31.12.2022"*1` (and YEAR, HOUR, DAYS, WEEKDAY and the cell side of criteria)
+  gives 44926 and en-US `"1.5.2022"*1` gives 44566, where Excel gives #VALUE!
+  (loc24). Formula rejection of dot dates must be gated behind
+  `grammar: "formula"` in core, not added as a second check in coercion; cell
+  typing must keep its grammar.
+  Pin the invalid two-part rows (`1/00`, `13/2022`, `2022-12`, `1/2/123`) in
+  that slice. `COUNTIF(B12,"1/2")` and loc23's text-cell `1/2` conversion remain
+  open; month-name `1-Feb` already uses the captured evaluation year.
+- **Currency evidence:** values and the cell side of equality criteria accept
+  the resolved workbook symbol plus `€`; criterion strings accept only the
+  workbook symbol (loc23 MAD). Symbols match case-sensitively and workbook
+  symbols containing digits or separators cannot be stripped. `€` and `5$` in
+  en-US remain inferred/unprobed. Locales outside FR/US resolve to `$` through
+  the existing core currency resolver.
+- **Serial 0 in date parts:** YEAR/MONTH/DAY of serials in [0,1) give
+  1899/12/30 in msheet; Excel gives 1900/1/0 (loc24 `YEAR(0)` = 1900,
+  `MONTH(0)` = 1, `DAY(0)` = 0). L2b1 makes this reachable from time-only and
+  percent text (`YEAR("14:30")`, `YEAR("50%")`; Excel 1900). Time-only text in
+  DAYS/DATEDIF now converts like Excel (loc24 `DAYS("14:30","1")` = -1).
+  NETWORKDAYS.INTL with a text holiday array constant matches Excel (loc24 21).
 - **L2b context/validation:** EvalContext still carries both `numeric` and
   `conversion.numeric`; derive one from the other in the follow-up. Thousands
   separator validation still accepts `%`, `(`, `)`, `/` and `:`.
@@ -468,12 +478,15 @@ before listing them again.
 - Shared statistics collectors skip referenced text (loc19 MEDIAN/STDEV).
   Array-constant and computed-array text in `collectNumbers` is still converted,
   rather than skipped, as before L2a; conversion is now locale-aware. Excel
-  parity for this distinction remains an L2b follow-up.
+  parity for this distinction remains open (loc23 `SUM({"€5"}) = 0`, while
+  msheet converts it). Full-date holiday-array text now follows shared implicit
+  conversion too, matching Excel for NETWORKDAYS.INTL (loc24 = 21).
   Additional statistics `collectNumbers` probes (DEVSQ/GEOMEAN/HARMEAN,
   percentile and regression consumers), SERIESSUM coefficients and scalar
   matrix-algebra inputs remain unprobed. GCD retains its existing reference-text
   traversal pending a clean probe; other integer collectors skip referenced text.
-- Database functions remain outside L0a: numeric criteria do not match text
+- Database functions deliberately retain their own criteria engine, outside the
+  shared formula value parser: numeric criteria do not match text
   cells, and numeric result collectors ignore numeric text; criteria operands
   use dot-decimal parsing. With a `v` header and values text `2.5`, text `2,5`,
   number 2.5 and text `a`, `DSUM(A1:A5,1,{"v";"<>"})` returns 2.5 and

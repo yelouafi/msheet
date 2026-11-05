@@ -73,7 +73,7 @@ it("keeps unsupported programs and exact invalid diagnostics on the existing par
   for (const expression of expressions) {
     const root = codec.capturePrepared(compiler.compile(expression)); codec.pack([root]);
     expect(materializeStoredProgram(root), expression).toEqual(logical(expression));
-    expect(evaluateStoredScalarProgram(root, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, getCellValue: () => null, getRangeValues: () => []})).toBeUndefined();
+    expect(evaluateStoredScalarProgram(root, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, getCellValue: () => null, getRangeValues: () => []})).toBeUndefined();
   }
   compiler.close(); codec.close();
 });
@@ -128,7 +128,7 @@ it("compiles mixed vectorized calls with interpreter-identical results and order
       const tracked = Object.freeze(Object.assign(Object.create(null), registry, {
         getFunctionDefinition: (id: string) => {events.push(`function:${id}`); return registry.getFunctionDefinition(id);},
       })) as FormulaFunctionRegistryReadView;
-      return {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: tracked,
+      return {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: tracked,
         getCellValue: (_sheet: string, row: number, col: number) => {
           events.push(`read:${row}:${col}`);
           return values[`${row}:${col}`] ?? null;
@@ -173,7 +173,7 @@ it("compiles a newly defined vectorized function and charges only evaluated omit
     for (const expression of ["NEWVEC(A1,,B1)", "NEWVEC(C3,,D3)", "NEWVEC(A1,2,B1)"]) {
       const root = codec.capturePrepared(expression === "NEWVEC(A1,,B1)" ? firstCapture
         : expression === "NEWVEC(C3,,D3)" ? shiftedCapture : compiler.compile(expression));
-      const run = (events: string[]) => ({conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: local,
+      const run = (events: string[]) => ({now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: local,
         getCellValue: (_sheet: string, row: number, col: number) => {events.push(`read:${row}:${col}`); return numberBackend.fromNumber(col + 2);},
         getRangeValues: () => [], resources: {step: () => {events.push("step");}}});
       const expectedEvents: string[] = [], actualEvents: string[] = [];
@@ -199,7 +199,7 @@ it("compiles a newly defined vectorized function and charges only evaluated omit
     const requiredCompiler = new FormulaProgramCompiler(requiredRegistry);
     try {
       const expression = "NEWREQ(A1,,B1)", root = codec.capturePrepared(requiredCompiler.compile(expression));
-      const run = (events: string[]) => ({conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: requiredRegistry,
+      const run = (events: string[]) => ({now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: requiredRegistry,
         getCellValue: (_sheet: string, row: number, col: number) => {events.push(`read:${row}:${col}`); return numberBackend.fromNumber(col + 2);},
         getRangeValues: () => [], resources: {step: () => {events.push("step");}}});
       const expectedEvents: string[] = [], actualEvents: string[] = [];
@@ -215,7 +215,7 @@ it("compiles a newly defined vectorized function and charges only evaluated omit
     const overriddenCompiler = new FormulaProgramCompiler(overridden);
     const stale = codec.capturePrepared(overriddenCompiler.compile("NEWVEC(A1,,B1)"));
     const events: string[] = [];
-    expect(evaluateStoredScalarProgram(stale, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: overridden,
+    expect(evaluateStoredScalarProgram(stale, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: overridden,
       getCellValue: () => {events.push("read"); return numberBackend.fromNumber(2);}, getRangeValues: () => [],
       resources: {step: () => {events.push("step");}}}, overridden)).toBeUndefined();
     expect(events).toEqual([]);
@@ -235,7 +235,7 @@ it("matches mixed calls at node and array limits without replaying reads", () =>
       const ast = parse(tokenize(expression), {functionRegistry: registry});
       const run = (events: string[]) => {
         let steps = 0;
-        return {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
+        return {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
           getCellValue: (_sheet: string, row: number, col: number) => {
             events.push(`read:${row}:${col}`);
             return expression === "ABS(A1)" ? array as unknown as CellValue : numberBackend.fromNumber(col < 2 ? 1 : 3);
@@ -264,7 +264,7 @@ it("preflights every IF before a read, keeps unsupported descendants on fallback
     const first = codec.capturePrepared(firstCaptured), second = codec.capturePrepared(secondCaptured);
     expect(parsed).toHaveBeenCalledTimes(1);
     const reads: string[] = [], charges: string[] = [];
-    const ctx = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
+    const ctx = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
       getCellValue: (_sheet: string, row: number, col: number) => {reads.push(`${row}:${col}`); return numberBackend.fromNumber(col === 0 || col === 3 ? 1 : 4);},
       getRangeValues: () => [], resources: {step: () => {charges.push("step");}}};
     expect(evaluateStoredScalarProgram(first, ctx, registry)).toEqual(numberBackend.fromNumber(6));
@@ -332,7 +332,7 @@ it("shares only layouts with the same reference equality groups, qualification a
     expect(parsed.mock.calls.length - before).toBe(2);
     const root = codec.capturePrepared(compiler.compile("Z9+8")); codec.pack([root]);
     expect(readStoredProgramReferences(root)).toEqual({kind: "compiled", references: [{sheet: null, top: 8, bottom: 8, left: 25, right: 25}], names: [], structuredReferences: []});
-    expect(evaluateStoredScalarProgram(root, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, getRangeValues: () => [],
+    expect(evaluateStoredScalarProgram(root, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, getRangeValues: () => [],
       getCellValue: (sheet, row, col) => {expect([sheet, row, col]).toEqual(["S", 8, 25]); return numberBackend.fromNumber(10);}})).toEqual({kind: "number", value: 18});
   } finally {parsed.mockRestore(); compiler.close(); codec.close();}
 });
@@ -361,7 +361,7 @@ it("executes direct ranges through captured and packed plans with interpreter-id
           names: expected.names, structuredReferences: expected.structuredReferences});
         const events = (active: boolean) => {
           const observed: string[] = [];
-          const context = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
+          const context = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
             getCellValue: (sheet: string, row: number, col: number) => {
               observed.push(`cell:${sheet}:${row}:${col}`);
               return col === 3 ? active : numberBackend.fromNumber(row + col + 1);
@@ -404,7 +404,7 @@ it("preserves range node and array limit outcomes without replaying reads", () =
           const root = codec.capturePrepared(compiler.compile(expression)); codec.pack([root]);
           const run = (events: string[]) => {
             let steps = 0;
-            return {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
+            return {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
               getCellValue: (_sheet: string, _row: number, col: number) => {
                 events.push(`cell:${col}`); return col === 3 ? active : numberBackend.fromNumber(2);
               }, getRangeValues: (_sheet: string, top: number, left: number, bottom: number, right: number) => {
@@ -431,7 +431,7 @@ it("executes captured and mixed-block programs without decoding ASTs and preserv
   builder.setCaptured(32, 0, compiler.compile("SUM(A1:A3)"));
   const cells = finish(builder.planFinish()), held = readStoredCell(cells, 31, 0);
   if (!held.present) throw Error("Missing held program");
-  const ctx = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, getCellValue: (_sheet: string, row: number) => numberBackend.fromNumber(row + 10), getRangeValues: () => []};
+  const ctx = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, getCellValue: (_sheet: string, row: number) => numberBackend.fromNumber(row + 10), getRangeValues: () => []};
   const decode = vi.spyOn(PackedGraphCodec.prototype, "read").mockImplementation(() => {throw Error("Expanded AST");});
   try {
     for (const row of [0, 31, 63, 64]) {

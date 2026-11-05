@@ -5,7 +5,7 @@ import type {
   FormulaFunctionParameter,
 } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import { parseValueNumberText, parseFormulaTemporalText, coerceScalarToText, coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
+import { parseFormulaValueText, parseFormulaTemporalText, coerceScalarToText, coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
 import {
   defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
@@ -110,35 +110,6 @@ function getTimeFraction(serialNumber: number): number {
   const totalSeconds = Math.round(serialNumber * SECONDS_PER_DAY);
   const secondsInDay = totalSeconds % SECONDS_PER_DAY;
   return secondsInDay / SECONDS_PER_DAY;
-}
-
-// Currency symbols that VALUE should strip before numeric parsing (mirrors Excel's behaviour).
-// We strip a single leading symbol (e.g. "$", "€", "£", "¥") to allow "$1,000" → 1000.
-const CURRENCY_PREFIX_RE = /^[+\-]?[$€£¥]/;
-
-function parseScalarValue(
-  value: CellValue,
-  ctx: ConversionEvalContext,
-): CellValue {
-  if (typeof value === "number" || isNumericValue(value)) return value;
-
-  const text = coerceScalarToText(value, ctx);
-
-  // Try direct numeric parse first (handles plain numbers, percentages, scientific notation).
-  const numeric = parseValueNumberText(text, ctx);
-  if (numeric) return numeric;
-
-  // Try stripping a leading currency symbol and re-parsing (e.g. "$1,000" → 1000).
-  if (CURRENCY_PREFIX_RE.test(text)) {
-    const stripped = text.replace(/^([+\-]?)([$€£¥])/, "$1");
-    const currencyNumeric = parseValueNumberText(stripped, ctx);
-    if (currencyNumeric) return currencyNumeric;
-  }
-
-  const temporal = parseFormulaTemporalText(text, ctx);
-  if (temporal) return ctx.numeric.fromNumber(temporal.serialNumber);
-
-  return new SpreadsheetError(ErrorType.VALUE);
 }
 
 // ---------------------------------------------------------------------------
@@ -429,7 +400,8 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       category: "conversion",
       parameters: [{}],
     },
-    ([value], ctx) => parseScalarValue(value as CellValue, ctx),
+    ([value], ctx) => typeof value === "number" ? ctx.numeric.fromNumber(value) : isNumericValue(value) ? value
+      : parseFormulaValueText(coerceScalarToText(value as CellValue, ctx), ctx) ?? new SpreadsheetError(ErrorType.VALUE),
   ),
   defineVectorizedConversionFunction(
     {

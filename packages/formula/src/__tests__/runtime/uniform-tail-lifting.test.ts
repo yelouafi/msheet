@@ -93,7 +93,7 @@ type Host = "dense" | "tail" | "extentOnly";
 function createHost(host: Host, limit = Infinity) {
   const log = {reads: [] as string[], extents: 0, steps: 0, arrays: [] as number[][], tails: [] as number[][]};
   const blankRow = (width: number) => Object.freeze(Array.from({length: width}, () => null)) as CellValue[];
-  const ctx: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
+  const ctx: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend, currentCell: {row: 3, col: 0},
     getCellValue: (_sheet, row, col) => cellAt(row, col),
     getRangeValues: (_sheet, top, left, bottom, right) => {

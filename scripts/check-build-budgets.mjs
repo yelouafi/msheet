@@ -132,11 +132,15 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - largest JS gzip: 417,729 -> 417,773 B (+44);
 // - total raw JS: 3,900,152 -> 3,903,710 B (+3,558);
 // - before-grid gzip: 790,328 -> 791,190 B (+862; still -55,196 below 846,386).
+// Owner decision, 2026-11-05: ship the locale milestone's shared formula value parser (L2b1). Raise only the two
+// exceeded ceilings to exactly the measured values; all other ceilings stay unchanged:
+// - total raw JS: 3,903,710 -> 3,908,897 B (+5,187);
+// - before-grid gzip: 791,190 -> 792,280 B (+1,090).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_553_893,
   largestJavaScriptGzipBytes: 417_773,
-  totalJavaScriptBytes: 3_903_710,
-  beforeGridUsableJavaScriptGzipBytes: 791_190,
+  totalJavaScriptBytes: 3_908_897,
+  beforeGridUsableJavaScriptGzipBytes: 792_280,
   totalJavaScriptGzipBytes: 1_050_000,
   largestCssBytes: 60_083,
 });

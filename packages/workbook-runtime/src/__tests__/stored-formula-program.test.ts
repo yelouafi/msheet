@@ -278,7 +278,7 @@ it("uses distinct ranked slots for direct references and scalar evaluation in sp
     if (!cursor) throw Error("Missing direct cursor");
     expect(cursor.length).toBe(1);
     expect({...cursor.at(0)!}).toEqual({sheet: null, top: row + 1, bottom: row + 1, left: 0, right: 0});
-    expect(evaluateStoredScalarAt(cells, row, 2, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, getRangeValues: () => [],
+    expect(evaluateStoredScalarAt(cells, row, 2, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, getRangeValues: () => [],
       getCellValue: (_sheet, referenceRow, col) => ({kind: "number", value: referenceRow * 10 + col})})).toEqual({kind: "number", value: row * 11 + 21});
   }
 });

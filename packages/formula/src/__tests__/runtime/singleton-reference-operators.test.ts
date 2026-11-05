@@ -11,7 +11,7 @@ import {parse} from '../../parser';
 import {tokenize} from '../../tokenizer';
 
 const values = [[1.4, 'ab'], [2.4, 'cd'], [3.4, 'ef'], [4.4, 'gh'], [5.4, 'ij']];
-const ctx: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numeric), numeric, currentSheet: 'S', currentCell: {row: 2, col: 5},
+const ctx: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numeric), numeric, currentSheet: 'S', currentCell: {row: 2, col: 5},
   getCellValue: (_sheet, row, col) => {const value = values[row]?.[col]; return typeof value === 'number' ? numeric.fromNumber(value) : value ?? null;},
   getRangeValues: (_sheet, top, left, bottom, right) => Array.from({length: bottom - top + 1}, (_, row) =>
     Array.from({length: right - left + 1}, (_, col) => ctx.getCellValue('S', top + row, left + col)))};

@@ -106,7 +106,7 @@ it("lifts text parameters and concatenation with exact array dimensions", () => 
 
 it("publishes HYPERLINK targets from numeric concatenation and linked numeric labels", () => {
  const functionRegistry = createFormulaFunctionRegistry([textPack, referencePack]);
- const ctx = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), numeric: numberBackend, currentSheet: "S", functionRegistry, getCellValue: () => null, getRangeValues: () => []};
+ const ctx = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), numeric: numberBackend, currentSheet: "S", functionRegistry, getCellValue: () => null, getRangeValues: () => []};
  expect(evaluateResult(parse(tokenize('HYPERLINK("https://example.test/"&1E-7,"link")'), {functionRegistry}), ctx))
    .toEqual({kind: "evaluation", value: "link", hyperlinkTargets: [["https://example.test/0.0000001"]]});
  expect(evaluateResult(parse(tokenize('HYPERLINK("https://example.test",1E20)&""'), {functionRegistry}), ctx))
@@ -133,7 +133,7 @@ it.each([
 
 it("uses comma conversion in HYPERLINK targets and linked numeric labels",()=>{
  const functionRegistry=createFormulaFunctionRegistry([textPack,referencePack]);
- const ctx={conversion:resolveValueConversion({locale:'fr-FR',decimalSeparator:',',thousandsSeparator:'.'},numberBackend),numeric:numberBackend,currentSheet:'S',functionRegistry,getCellValue:()=>null,getRangeValues:()=>[]};
+ const ctx={now: new Date("2026-11-05T12:00:00Z"), conversion:resolveValueConversion({locale:'fr-FR',decimalSeparator:',',thousandsSeparator:'.'},numberBackend),numeric:numberBackend,currentSheet:'S',functionRegistry,getCellValue:()=>null,getRangeValues:()=>[]};
  expect(evaluateResult(parse(tokenize('HYPERLINK("https://example.test/"&2.5,2.5)&""'),{functionRegistry}),ctx))
   .toEqual({kind:'evaluation',value:'2,5',hyperlinkTargets:[['https://example.test/2,5']]});
 });

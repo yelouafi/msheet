@@ -75,3 +75,11 @@ describe("shared cell input semantics", () => {
     expect(cell.value).toBeNull();
   });
 });
+
+it.each([
+ ["1.2345", "1.2345"], ["2,5%", {kind:"number",value:.025}],
+ ["(5)", "(5)"], ["€5", "€5"], ["31.12.2022", {kind:"number",value:44926}],
+ ["1/2", "1/2"],
+] as const)("L2b1 leaves fr-FR cell typing %j unchanged", (input, expected) => {
+ expect(createCellDataFromInput(input,{locale:"fr-FR",decimalSeparator:",",thousandsSeparator:".",dateOrderPreference:"dmy"}).value).toEqual(expected);
+});

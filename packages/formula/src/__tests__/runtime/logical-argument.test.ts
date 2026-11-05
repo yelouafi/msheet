@@ -8,7 +8,7 @@ import {parse} from "../../parser";
 import {tokenize} from "../../tokenizer";
 
 it("coerces logical arguments including top-left errors while retaining omitted defaults", () => {
-  const ctx = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), numeric: numberBackend, currentSheet: "S", getCellValue: () => null, getRangeValues: () => []};
+  const ctx = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), numeric: numberBackend, currentSheet: "S", getCellValue: () => null, getRangeValues: () => []};
   const node = parse(tokenize('"TRUE"'));
   const error = new SpreadsheetError(ErrorType.NA);
   expect(getLogicalValueArg(undefined, ctx, () => error, true)).toBe(true);

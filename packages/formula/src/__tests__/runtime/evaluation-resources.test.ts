@@ -9,14 +9,14 @@ import { createVectorizedFunctionImplementation } from "../../function-runner";
 
 it("accounts for each evaluated expression node", () => {
   const step = vi.fn();
-  expect(evaluate(parse(tokenize("1+2*3")), {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend,
+  expect(evaluate(parse(tokenize("1+2*3")), {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend,
     getCellValue: () => null, getRangeValues: () => [], resources: {step}})).toEqual({kind: "number", value: 7});
   expect(step).toHaveBeenCalledTimes(5);
 });
 
 it.each(["B1:C1+1", "B1:C1>1"])("reserves lifted operator output for %s", formula => {
   const reserveArray = vi.fn(() => { throw new Error("Allocation rejected"); });
-  const result = evaluate(parse(tokenize(formula)), {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend,
+  const result = evaluate(parse(tokenize(formula)), {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend,
     getCellValue: () => null, getRangeValues: () => [[null, null]], resources: {reserveArray}});
   expect(result).toBeInstanceOf(SpreadsheetError);
   expect(reserveArray).toHaveBeenCalledExactlyOnceWith(1, 2);
@@ -29,7 +29,7 @@ it.each([1, 2, 3, 4, 5, 6])("reserves vectorized output before invoking an imple
   });
   const reserveArray = vi.fn(() => { throw new Error("Allocation rejected"); });
   const args = Array.from({length: arity}, () => parse(tokenize("B1:C1")));
-  expect(() => run(args, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend,
+  expect(() => run(args, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend,
     getCellValue: () => null, getRangeValues: () => [[null, null]], resources: {reserveArray}}, evaluate))
     .toThrow("Allocation rejected");
   expect(reserveArray).toHaveBeenCalledExactlyOnceWith(1, 2);
@@ -38,7 +38,7 @@ it.each([1, 2, 3, 4, 5, 6])("reserves vectorized output before invoking an imple
 
 it("reserves an array literal before evaluating any of its elements", () => {
   const parseFormulaLiteral = vi.fn(numberBackend.parseFormulaLiteral), reserveArray = vi.fn(() => {throw new Error("Allocation rejected");});
-  const result = evaluate(parse(tokenize("{1,2;3,4}")), {conversion: resolveValueConversion({locale:"en-US"}, {...numberBackend, parseFormulaLiteral}), currentSheet: "S", numeric: {...numberBackend, parseFormulaLiteral},
+  const result = evaluate(parse(tokenize("{1,2;3,4}")), {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, {...numberBackend, parseFormulaLiteral}), currentSheet: "S", numeric: {...numberBackend, parseFormulaLiteral},
     getCellValue: () => null, getRangeValues: () => [], resources: {reserveArray}});
   expect(result).toBeInstanceOf(SpreadsheetError);
   expect(reserveArray).toHaveBeenCalledExactlyOnceWith(2, 2);

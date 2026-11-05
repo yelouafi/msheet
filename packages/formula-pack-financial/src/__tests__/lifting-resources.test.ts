@@ -11,7 +11,7 @@ import { FORMULA_FUNCTION_PACK } from "../index";
 it.each(["FVSCHEDULE(B1:C1,0)"])("reserves lifted output for %s", formula => {
   const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]);
   const reserveArray = vi.fn(() => { throw new Error("Allocation rejected"); });
-  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
+  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
     getCellValue: () => null, getRangeValues: () => [[null, null]], resources: {reserveArray},
   });

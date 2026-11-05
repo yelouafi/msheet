@@ -6,7 +6,7 @@ import {createArrayValue} from "@msheet/formula/reference-value";
 import type {EvalContext} from "@msheet/formula/eval-context";
 import {INFORMATION_FUNCTIONS} from "../information";
 
-const ctx: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, getCellValue: () => null, getRangeValues: () => []};
+const ctx: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, getCellValue: () => null, getRangeValues: () => []};
 
 it("executes ISNUMBER on error values without propagating them", () => {
   const isnumber = INFORMATION_FUNCTIONS.find(definition => definition.id === "isnumber");

@@ -205,7 +205,7 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
   function evaluateFormula(formula: string, sheetId: string, coord: Immutable<CellCoord>, anchor: Immutable<CellCoord>, ruleId: string) {
       const result = run(formula, sheetId, coord, anchor, ruleId);
       const scalar = materializeFormulaResult(result);
-      const numeric = isError(scalar) ? scalar : coerceScalarToNumeric(scalar, {conversion});
+      const numeric = isError(scalar) ? scalar : coerceScalarToNumeric(scalar, {conversion, now: new Date(state.evaluation.time)});
       // Custom rules use the first value of an array/reference. Numeric rule
       // operands still require scalar materialization; those are distinct rules.
       const custom = isArrayLikeValue(result) ? getArrayLikeTopLeftValue(result) : result;

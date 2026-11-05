@@ -84,3 +84,16 @@ it("parses localized numeric conditions and reads them back without changing sep
   expect(session.snapshot().workbook).toBe(before);
   session.dispose();
 });
+it("L2b1 leaves pivot filter typed input grouping strict",async()=>{
+ const {session,edit,read}=await fixture();
+ try {
+  expect(await session.execute({kind:"workbook.setSettings",settings:{locale:"fr-FR",decimalSeparator:",",thousandsSeparator:"."}})).toMatchObject({status:"committed"});
+  const before=session.snapshot().workbook;
+  expect(await edit({kind:"value",operator:"greaterThan",measureId:"sales",value:"1.2345"})).toMatchObject({status:"rejected"});
+  expect(session.snapshot().workbook).toBe(before);
+  expect(read().filters).toEqual([]);
+  expect(await edit({kind:"value",operator:"greaterThan",measureId:"sales",value:"1.234"})).toMatchObject({status:"committed"});
+  expect(read().value).toEqual({operator:"greaterThan",measureId:"sales",value:"1234",secondValue:""});
+  expect(read().filters).toHaveLength(1);
+ }finally{session.dispose();}
+});

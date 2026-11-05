@@ -66,7 +66,7 @@ export interface ConditionalFormatEvaluationOptions {
    * on which read built the statistic. */
   recordCharges?: () => () => () => void;
   conversion: ResolvedValueConversion;
-  now?: Date;
+  now: Date;
   /** Host-owned stream per formula evaluation. Stable owner coordinates let a
    * snapshot host replay entropy independently of cell/rule traversal order. */
   createRandomSource?: (owner: {readonly sheetId: string; readonly cell: Readonly<CellCoord>;

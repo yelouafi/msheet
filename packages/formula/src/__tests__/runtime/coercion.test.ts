@@ -26,14 +26,14 @@ describe("formula coercion helpers", () => {
   it("coerces scalar cell values without going through array semantics", () => {
     const error = new SpreadsheetError(ErrorType.NA);
 
-    expect(unwrapNumericResult(coerceScalarToNumeric("42", {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)}))).toBe(42);
-    expect(unwrapNumericResult(coerceScalarToNumeric(true, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)}))).toBe(1);
-    expect(coerceScalarToNumeric("", {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toMatchObject({type: ErrorType.VALUE});
-    expect(coerceScalarToNumeric(error, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(error);
+    expect(unwrapNumericResult(coerceScalarToNumeric("42", {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)}))).toBe(42);
+    expect(unwrapNumericResult(coerceScalarToNumeric(true, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)}))).toBe(1);
+    expect(coerceScalarToNumeric("", {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toMatchObject({type: ErrorType.VALUE});
+    expect(coerceScalarToNumeric(error, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(error);
 
-    expect(coerceScalarToText(numberBackend.fromNumber(12.5), {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("12.5");
-    expect(coerceScalarToText(false, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("FALSE");
-    expect(coerceScalarToText(error, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("#N/A");
+    expect(coerceScalarToText(numberBackend.fromNumber(12.5), {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("12.5");
+    expect(coerceScalarToText(false, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("FALSE");
+    expect(coerceScalarToText(error, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("#N/A");
 
     expect(isRuleFormulaResultTruthy(numberBackend.fromNumber(2), numberBackend)).toBe(true);
     expect(isRuleFormulaResultTruthy("", numberBackend)).toBe(false);
@@ -55,10 +55,10 @@ describe("formula coercion helpers", () => {
       values: [[numberBackend.fromNumber(7)]],
     });
 
-    const arrayResult = coerceToNumeric(array, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)});
+    const arrayResult = coerceToNumeric(array, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)});
     expect(arrayResult).toBeInstanceOf(SpreadsheetError);
     expect((arrayResult as SpreadsheetError).type).toBe(ErrorType.VALUE);
-    expect(unwrapNumericResult(coerceToNumeric(scalarArray, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)}))).toBe(7);
+    expect(unwrapNumericResult(coerceToNumeric(scalarArray, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)}))).toBe(7);
   });
 
   it("keeps formula-result text and truthiness coercion on the top-left element", () => {
@@ -76,7 +76,7 @@ describe("formula coercion helpers", () => {
       values: [[null], [true]],
     });
 
-    expect(coerceToText(array, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("top");
+    expect(coerceToText(array, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe("top");
     expect(isRuleFormulaResultTruthy(truthyArray, numberBackend)).toBe(false);
   });
 });

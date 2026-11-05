@@ -208,6 +208,7 @@ function parseNumericLiteral(text: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+// Database criteria intentionally retain their own engine; formula value coercion does not apply.
 function parseCriteriaCell(
   cell: CellValue,
   ctx: EvalContext,

@@ -13,7 +13,7 @@ it.each([
  {locale: 'fr-FR', decimalSeparator: ',', thousandsSeparator: '.', target: '2,5'},
 ])('$locale HYPERLINK converts a direct numeric destination with workbook separators', settings => {
  const functionRegistry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]);
- const context = {conversion: resolveValueConversion(settings, numberBackend),
+ const context = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion(settings, numberBackend),
   functionRegistry, numeric: numberBackend, currentSheet: 'Sheet1',
   getCellValue: () => null, getRangeValues: () => [[null]]};
  expect(evaluateResult(parse(tokenize('HYPERLINK(2.5)'), {functionRegistry}), context))
@@ -37,7 +37,7 @@ it.each([
 it("evaluates label and target once under the captured context and resources",()=>{
  const functionRegistry=createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]);
  const remaining=['https://example.test/current','Label'];let reads=0,steps=0;
- const context={conversion: resolveValueConversion({locale:"en-US"}, numberBackend), functionRegistry,numeric:numberBackend,currentSheet:'Source',currentCell:{row:7,col:2},
+ const context={now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), functionRegistry,numeric:numberBackend,currentSheet:'Source',currentCell:{row:7,col:2},
   resources:{step:()=>{steps++;}},getCellValue:(sheet:string,row:number,col:number)=>{expect([sheet,row,col]).toEqual(['Source',0,reads]);reads++;return remaining.shift()!;},getRangeValues:()=>[[null]]};
  const result=evaluateResult(parse(tokenize('HYPERLINK(A1,B1)'),{functionRegistry}),context);
  expect(result).toEqual({kind:'evaluation',value:'Label',hyperlinkTargets:[['https://example.test/current']]});
@@ -48,7 +48,7 @@ it("uses the captured custom implementation after overriding a built-in link fun
  const builtIn=FORMULA_FUNCTION_PACK.functions.find(definition=>definition.id==='hyperlink')!;
  const custom={...builtIn,impl:()=>numberBackend.fromNumber(42)};
  const functionRegistry=createFormulaFunctionRegistry([{functions:[custom]}]);
- const context={conversion: resolveValueConversion({locale:"en-US"}, numberBackend), functionRegistry,numeric:numberBackend,currentSheet:'Sheet1',getCellValue:()=>null,getRangeValues:()=>[[null]]};
+ const context={now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), functionRegistry,numeric:numberBackend,currentSheet:'Sheet1',getCellValue:()=>null,getRangeValues:()=>[[null]]};
  expect(functionRegistry.resolveFunctionDefinition('HYPERLINK')?.resultCall).toBeUndefined();
  expect(evaluateResult(parse(tokenize('HYPERLINK("https://example.test","Same")'),{functionRegistry}),context)).toEqual({kind:'evaluation',value:numberBackend.fromNumber(42)});
 });
