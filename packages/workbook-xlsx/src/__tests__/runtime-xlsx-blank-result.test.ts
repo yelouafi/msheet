@@ -14,7 +14,7 @@ it("exports a blank reference formula with v zero and reimports without result d
     const archive = await readOoxmlArchive(exported.bytes);
     const xml = new TextDecoder().decode(archive.parts.get("xl/worksheets/sheet1.xml"));
     expect(xml).toContain('<c cm="1" r="G1"><f ref="G1" t="array">A1</f><v>0</v></c>');
-    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, options, {time: 1000, randomSeed: 42});
+    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, options, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     expect(imported.warnings).toEqual([]);
     expect(imported.document.results.cells["sheet-1"]).toHaveLength(1);
     expect(imported.document.results.cells["sheet-1"][0]).toMatchObject({row: 0, col: 6, data: {value: {kind: "number", value: 0}}});

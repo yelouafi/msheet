@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import type {WorkbookCommandEffects} from "./model/command-effects";
 import type {WorkbookPreparationScheduler} from "./preparation-scheduler";
 import type {PivotComputationExecutor} from "@msheet/pivot";
@@ -23,7 +24,7 @@ type Pending = BackgroundPreparation<WorkbookState, WorkbookCommandFeedback, Wor
 export function preparePivotRefreshBackground(initialBase: Version<WorkbookState>,
   command: Immutable<Extract<WorkbookCommand, {kind: "pivot.refresh"}>>,
   registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, executor: PivotComputationExecutor | undefined, schedule?: WorkbookPreparationScheduler): Result | Pending {
-  const budget = createCommandBudget(limits), now = new Date(), cache = createPivotCalculationCache();
+  const budget = createCommandBudget(limits), clock = captureEvaluationClock(new Date()), cache = createPivotCalculationCache();
   let owners: {id: string; sourceId: string; resultRevision: number | undefined}[] | undefined;
   const prepare = (base: Version<WorkbookState>): Result | Pending => {
     try {
@@ -33,7 +34,7 @@ export function preparePivotRefreshBackground(initialBase: Version<WorkbookState
         if (!pivot || pivot.sourceId !== owner.sourceId || base.state.calculation.pivots[owner.id]?.resultRevision !== owner.resultRevision)
           return {status: "rejected", code: "stale", message: "The requested PivotTable changed while its refresh was running."};
       }
-      const plan = planWorkbookCommand(base, command, registry, limits, now, budget);
+      const plan = planWorkbookCommand(base, command, registry, limits, clock, budget);
       let first = plan.next();
       while (!schedule && !first.done && first.value === undefined) first = plan.next();
       if (first.done) return first.value;

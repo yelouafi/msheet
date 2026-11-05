@@ -19,7 +19,7 @@ it.each(["range", "table"] as const)("honors retained %s cache data and an expli
     const {workbook} = await readXlsx(exported.bytes);
     for (const refreshOnLoad of [false, true]) {
       const bytes = await writeXlsx({...workbook, pivotCaches: workbook.pivotCaches!.map(cache => ({...cache, refreshOnLoad}))});
-      const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {time: 1000, randomSeed: 42});
+      const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
       const loaded = loadWorkbookRuntime(imported.document, {}, () => {});
       if (loaded.status !== "loaded") throw new Error(loaded.message);
       try {

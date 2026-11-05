@@ -189,7 +189,7 @@ describe("XLSX structural chart-reference compatibility", () => {
           transformed.axes!.primaryValue!.title!.source!,
           importedDataSheetId!,
         );
-        const current = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+        const current = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
         expect(current.warnings).toEqual([]);
         const loaded = loadWorkbookRuntime(current.document, {}, error => {throw error;});
         expect(loaded.status).toBe("loaded");

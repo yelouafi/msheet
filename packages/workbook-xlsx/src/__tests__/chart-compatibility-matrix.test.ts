@@ -27,7 +27,7 @@ async function exportFixture(runtime: Runtime) {
 }
 async function parseFixture(bytes: Uint8Array) {
   const original = bytes.slice(), parsed = await parseXlsxWorkbook(bytes);
-  const current = await parseRuntimeXlsxWorkbook(bytes, {}, {time: 1000, randomSeed: 42});
+  const current = await parseRuntimeXlsxWorkbook(bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   expect(current.warnings).toEqual(parsed.warnings);
   const loaded = loadWorkbookRuntime(current.document, {}, error => {throw error;});
   expect(loaded.status).toBe("loaded");

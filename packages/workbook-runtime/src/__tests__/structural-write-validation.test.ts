@@ -58,7 +58,7 @@ it("composes structural destinations with merge removal and row permutations", (
 it("returns the prepared splice as validation provenance from the private structural root", () => {
   const runtime = new WorkbookRuntime({rows: 20, cols: 20}, () => {}), before = runtime.read();
   const result = prepareStructuralCandidate(before.state, "sheet-1", "row", "insert", 2, 2,
-    registry, limits, new Date(0), createCommandBudget(limits));
+    registry, limits, createCommandBudget(limits));
   expect(result.status).toBe("prepared");
   expect(result.validationSteps).toEqual([{structuralSplice: {sheetId: "sheet-1", axis: "row", kind: "insert", size: 22, index: 2, count: 2}}]);
   expect(validate([write(3, 3), ...result.validationSteps!])).toEqual([{row: 5, col: 3}]);

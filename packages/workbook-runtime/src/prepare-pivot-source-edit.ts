@@ -19,7 +19,7 @@ export function preparePivotSourceEdit(...args: Parameters<typeof planPivotSourc
 
 export function* planPivotSourceEdit(commandBase: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>,
   command: Immutable<Extract<WorkbookCommand, {kind: "pivot.setSources"}>>, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
+  limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
   if (!Array.isArray(command.updates) || command.updates.some(update => !update || typeof update.sourceId !== "string")
     || new Set(command.updates.map(update => update.sourceId)).size !== command.updates.length)
     return {status: "rejected", code: "invalidPivotSourceUpdates", message: "Expected unique source updates."};
@@ -43,7 +43,7 @@ export function* planPivotSourceEdit(commandBase: Immutable<WorkbookState>, cand
       }
     }
     const ids = Object.values(prepared.document.pivotTables).filter(pivot => changed.has(pivot.sourceId)).map(pivot => pivot.id);
-    return ids.length ? yield* planSettledPivotRefresh(commandBase, prepared, ids, registry, limits, now, budget) : {status: "prepared", state: prepared};
+    return ids.length ? yield* planSettledPivotRefresh(commandBase, prepared, ids, registry, limits, budget) : {status: "prepared", state: prepared};
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof PivotSourceResolutionError) return {status: "rejected", code: error.code, message: error.message};

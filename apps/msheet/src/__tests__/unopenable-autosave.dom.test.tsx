@@ -105,6 +105,27 @@ it("opens a normal autosave with no notice", async () => {
   expect((await library()).workbooks).toHaveLength(1);
 });
 
+it("shows a load failure for an autosave missing its evaluation offset and keeps the saved bytes", async () => {
+  const source = createWorkbookSession({}, error => {throw error;});
+  let bytes: Uint8Array;
+  try {
+    expect(await source.execute({kind: "cells.edit", sheetId: "sheet-1", row: 0, col: 0, input: "=1"})).toMatchObject({status: "committed"});
+    const exported = await new RuntimeMsheetFormatAdapter({}).export(source.snapshot().workbook.document());
+    const envelope = JSON.parse(await readNativeTestFile(exported.bytes));
+    delete envelope.document.results.evaluation.timeZoneOffsetMinutes;
+    delete envelope.document.results.formulaEvaluations["sheet-1"].pairs[0].timeZoneOffsetMinutes;
+    bytes = await gzipNativeTestFile(JSON.stringify(envelope));
+  } finally {source.dispose();}
+  const record = await seedLibrary(bytes);
+  const screen = await mount();
+  expect(screen.getByTestId("unopenable-workbook-notice").textContent).toContain("could not be opened");
+  expect(session.snapshot().workbook.document().sheets["sheet-1"].cells).toHaveLength(0);
+  const stored = await library();
+  expect(stored.workbooks).toHaveLength(2);
+  expect(stored.activeId).not.toBe(record.entry.id);
+  expect(stored.workbooks.find(workbook => workbook.entry.id === record.entry.id)!.document).toEqual(bytes);
+});
+
 async function unsettledFilterBytes() {
   const source = createWorkbookSession({rows: 20, cols: 10, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, error => {throw error;});
   try {

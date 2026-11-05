@@ -15,7 +15,7 @@ import {planAuthoredCellChanges} from "./prepare-authored-cell-changes";
 
 export function* planPasteSpecialFormats(state: Immutable<WorkbookState>, sources: readonly CapturedRangeCopySource[], sheetId: string,
   target: Immutable<CellRange>, options: PasteSpecialCellOptions, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget) {
+  limits: CalculationLimits, budget: CalculationBudget) {
   const sheet = state.document.sheets[sheetId];
   const cells = preparePasteSpecialCells({sources, defaultTextColor: state.document.defaultTextColor, destination: sheet.cells, target, options: {...options, mode: "formats"}, readDestinationValue: () => null}, budget);
   if (!cells.affected.length) return {status: "unchanged" as const, validationSteps: []};
@@ -51,7 +51,7 @@ export function* planPasteSpecialFormats(state: Immutable<WorkbookState>, source
   const candidate = ownData({...state, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder},
     document: {...state.document, sheets: {...state.document.sheets, [sheetId]: {...sheet, borderEdges: borders.edges,
       ...(rulesChanged ? {conditionalFormats: rules.rules as readonly Immutable<AuthoredConditionalFormatRule>[]} : {})}}}});
-  return {...(yield* planAuthoredCellChanges(candidate, sheetId, {...cells, requiredRows, requiredCols, tableOverrideChanges: []}, registry, limits, now, budget)), validationSteps: []};
+  return {...(yield* planAuthoredCellChanges(candidate, sheetId, {...cells, requiredRows, requiredCols, tableOverrideChanges: []}, registry, limits, budget)), validationSteps: []};
 }
 
 export function preparePasteSpecialFormats(...args: Parameters<typeof planPasteSpecialFormats>) {

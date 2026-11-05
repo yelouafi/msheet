@@ -4,7 +4,7 @@ import {CellEditor, storedCells, type CellStore} from "../internal/cell-store";
 import {ownData} from "../internal/owned-data";
 import type {FormulaEvaluationInput} from "../model/workbook";
 
-const before = ownData({time: 1, randomSeed: 2}), after = ownData({time: 3, randomSeed: 4});
+const before = ownData({timeZoneOffsetMinutes: 0, time: 1, randomSeed: 2}), after = ownData({timeZoneOffsetMinutes: 0, time: 3, randomSeed: 4});
 function finish(editor: FormulaEvaluationEditor) {
   const plan = editor.planFinishCells(); let step = plan.next();
   while (!step.done) step = plan.next();

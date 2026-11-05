@@ -16,7 +16,7 @@ vi.mock("../../store/spreadsheet-store", () => {throw Error("Current conditional
 import {Profiler} from "react";
 import {WorkbookConditionalFormatPanel} from "../WorkbookConditionalFormatPanel";
 import {DISPLAY_FORMAT_PERCENT_VALUE} from "@msheet/session/runtime";
-import {buildDateSerial, buildDateSerialFromDate} from "@msheet/core/temporal";
+import {buildDateSerial, localDateTimeSerial, captureEvaluationClock} from "@msheet/core/temporal";
 import {chooseConditionalFormatDisplayFormat, chooseConditionalFormatFontFamily, chooseConditionalFormatRule, chooseConditionalFormatTextWrapping, resetConditionalFormatColor, setConditionalFormatColor} from "./conditional-format-dom-test-harness";
 describe("current workspace conditional formatting interactions", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController, displayLanguage: "en" | "fr";
@@ -1645,9 +1645,9 @@ it("keeps color and border controls next to font styling", () => {
     const sixDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
 
     await act(async () => {
-      await setCellInput(0, 0, String(buildDateSerialFromDate(eightDaysAgo)));
-      await setCellInput(1, 0, String(buildDateSerialFromDate(sixDaysAgo)));
-      await setCellInput(2, 0, String(buildDateSerialFromDate(today)));
+      await setCellInput(0, 0, String(Math.floor(localDateTimeSerial(captureEvaluationClock(eightDaysAgo)))));
+      await setCellInput(1, 0, String(Math.floor(localDateTimeSerial(captureEvaluationClock(sixDaysAgo)))));
+      await setCellInput(2, 0, String(Math.floor(localDateTimeSerial(captureEvaluationClock(today)))));
       setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
     });
 

@@ -23,7 +23,7 @@ it.each(["insert", "delete"] as const)("keeps manual Pivot refresh columns align
     const raw = await readXlsx(exported.bytes);
     expect(raw.workbook.pivotCaches![0].fields).toHaveLength(operation === "insert" ? 4 : 2);
     expect(raw.workbook.sheets.find(sheet => sheet.name === "Report")!.cells.find(cell => cell.row === 1 && cell.col === 1)?.value).toEqual({kind: "number", value: 30});
-    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
     expect(loaded.status).toBe("loaded");
     if (loaded.status !== "loaded") throw Error(loaded.message);

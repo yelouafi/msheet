@@ -26,7 +26,7 @@ export function prepareCellShiftCandidate(...args: Parameters<typeof planCellShi
 
 export function* planCellShiftCandidate(base: Immutable<WorkbookState>, sheetId: string,
   axis: "row" | "col", kind: "insert" | "delete", index: number, count: number, laneStart: number, laneEnd: number,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget):
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget):
   PivotCalculationPlan<CandidatePreparation> {
   try {
     const sheet = base.document.sheets[sheetId];
@@ -62,11 +62,11 @@ export function* planCellShiftCandidate(base: Immutable<WorkbookState>, sheetId:
     }
     const calculated = (yield* planCalculatedState(ownData({...base, document: authored.document,
       identities: {...base.identities, nextTableColumn: authored.nextTableColumn, nextPivotField: authored.nextPivotField}}),
-      authored.changes, registry, limits, now, budget));
+      authored.changes, registry, limits, budget));
     if (calculated.status !== "prepared") return calculated;
     // Scoped programs preflight against every settled result, including future
     // refreshes; ordinary rules and names were preflighted over caller coverage.
-    const settled = yield* planWorkbookCandidate(base, ownData(calculated.state), registry, limits, now, budget);
+    const settled = yield* planWorkbookCandidate(base, ownData(calculated.state), registry, limits, budget);
     if (settled.status !== "prepared") return settled;
     const final = settled.state;
     validateDocumentPivotPlacements({owners: final.document.pivotTables, calculations: final.calculation.pivots,

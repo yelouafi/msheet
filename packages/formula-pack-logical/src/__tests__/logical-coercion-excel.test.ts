@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import {expect, it} from "vitest";
 import {runAuditCase, err, matrix, ErrorType} from "./harness";
@@ -63,7 +64,7 @@ it("classifies evaluated references independently of argument syntax", async () 
   const functionRegistry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK, {functions: [{
     id: "reftext", canonicalName: "REFTEXT", category: "test", impl: () => reference,
   }]}]);
-  const ctx = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), functionRegistry, numeric: numberBackend, currentSheet: "S", names: {NM: reference},
+  const ctx = {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), functionRegistry, numeric: numberBackend, currentSheet: "S", names: {NM: reference},
     getCellValue: () => "TRUE", getRangeValues: () => [["TRUE"]]};
   for (const formula of ['AND(REFTEXT())', 'AND(nm)', 'LET(x,A1,AND(x))']) {
     expect(evaluate(parse(tokenize(formula), {functionRegistry}), ctx)).toMatchObject({type: ErrorType.VALUE});

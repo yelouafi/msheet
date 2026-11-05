@@ -41,7 +41,7 @@ it("fully recalculates cross-sheet chains, ranges, dynamic reads and conditional
     expect(after.results.formulaEvaluations["sheet-1"]).toHaveLength(6);
     expect(after.results.formulaEvaluations["sheet-2"]).toHaveLength(1);
     for (const entries of Object.values(after.results.formulaEvaluations)) for (const entry of entries)
-      expect(entry.data).toEqual({time: after.results.evaluation.time, randomSeed: after.results.evaluation.randomSeed});
+      expect(entry.data).toEqual({timeZoneOffsetMinutes: after.results.evaluation.timeZoneOffsetMinutes, time: after.results.evaluation.time, randomSeed: after.results.evaluation.randomSeed});
     expect(before.document()).toEqual(document);
     strictReload(runtime, options);
     expect((await runtime.restore(recalculated.history, "undo")).status).toBe("committed");

@@ -15,15 +15,14 @@ export type PivotDefinitionCalculationPreparation = Preparation<WorkbookState> &
  * Automatic reports still settle current source values. Retained identities
  * survive finalization only until another command replaces that exact result. */
 export function* planPivotDefinitionCalculation(base: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>,
-  ids: readonly string[], registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date,
-  budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
+  ids: readonly string[], registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
   const retainedSources: Record<string, RetainedPivotSources[string]> = Object.create(null);
   for (const id of ids) {
     budget.charge("maxCellReads", 1);
     const pivot = candidate.document.pivotTables[id], result = candidate.calculation.pivots[id];
     if (result && candidate.document.pivotSources[pivot.sourceId]?.refreshPolicy === "manual") retainedSources[id] = result.sourceSnapshot;
   }
-  const result = yield* planSettledPivotRefresh(base, candidate, ids, registry, limits, now, budget, retainedSources);
+  const result = yield* planSettledPivotRefresh(base, candidate, ids, registry, limits, budget, retainedSources);
   if (result.status !== "prepared") return result;
   const retainedPivots: Record<string, Immutable<CalculatedPivot>> = Object.create(null);
   for (const id of Object.keys(retainedSources)) retainedPivots[id] = result.state.calculation.pivots[id];

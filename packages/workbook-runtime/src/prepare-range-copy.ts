@@ -24,7 +24,7 @@ import {storedCells, storedCellsInRange} from "./internal/cell-store";
 import {planTableRangeEdits} from "./prepare-table-range-edits";
 
 export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutable<Extract<SingleWorkbookCommand, {kind: "range.copy" | "range.paste"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget,
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget,
   options: {readonly copyOrigins?: WorksheetCopyOrigins; readonly deferSettlement?: boolean; readonly destinationCoverage?: readonly Immutable<RectBounds>[]} = {}):
   PivotCalculationPlan<Preparation<WorkbookState> & {readonly validationSteps?: readonly Immutable<ValidationStep>[];
     readonly tableEditCoords?: readonly {readonly row: number; readonly col: number}[]}> {
@@ -113,12 +113,12 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
           cells: cells.cells, gridRows: destination.rows, gridCols: destination.cols}}}})}),
       validationSteps, tableEditCoords: ownData(tableEditCoords)};
     let prepared: Preparation<WorkbookState> = !cells.changes.length && !metadataChanged ? {status: "unchanged"}
-      : yield* planAuthoredCellChanges(candidate, target.id, {...cells, requiredRows, requiredCols}, registry, limits, now, budget, {placement: true});
+      : yield* planAuthoredCellChanges(candidate, target.id, {...cells, requiredRows, requiredCols}, registry, limits, budget, {placement: true});
     if (prepared.status === "unchanged" && metadataChanged)
-      prepared = (yield* planAuthoredCellChanges(candidate, target.id, {cells: target.cells, changes: [], requiredRows, requiredCols}, registry, limits, now, budget));
+      prepared = (yield* planAuthoredCellChanges(candidate, target.id, {cells: target.cells, changes: [], requiredRows, requiredCols}, registry, limits, budget));
     if (prepared.status === "rejected") return prepared;
     const tables = yield* planTableRangeEdits(prepared.status === "prepared" ? ownData(prepared.state) : state,
-      target.id, tableEditCoords, registry, limits, now, budget);
+      target.id, tableEditCoords, registry, limits, budget);
     return {...(tables.status === "unchanged" ? prepared : tables), validationSteps};
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};

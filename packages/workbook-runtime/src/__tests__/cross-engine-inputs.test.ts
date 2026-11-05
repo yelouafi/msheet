@@ -90,9 +90,9 @@ it("E7 replays perturbed per-formula seed and times at stamp 1 through filter se
     document.results.evaluation.calculationSemantics = 1;
     expect(document.results.formulaEvaluations["sheet-1"]).toHaveLength(3);
     const evaluations = [
-      {row: 0, col: 2, data: {randomSeed: 42, time: 1704196800000}},
-      {row: 1, col: 2, data: {randomSeed: 43, time: 1704196800000}},
-      {row: 2, col: 2, data: {randomSeed: 44, time: 1704304800000}},
+      {row: 0, col: 2, data: {timeZoneOffsetMinutes: 0, randomSeed: 42, time: 1704196800000}},
+      {row: 1, col: 2, data: {timeZoneOffsetMinutes: 0, randomSeed: 43, time: 1704196800000}},
+      {row: 2, col: 2, data: {timeZoneOffsetMinutes: 0, randomSeed: 44, time: 1704304800000}},
     ];
     document.results.formulaEvaluations["sheet-1"] = evaluations;
     // Force a second calculation pass; replaySeeds:false would replace all three inputs with the workbook stamp.

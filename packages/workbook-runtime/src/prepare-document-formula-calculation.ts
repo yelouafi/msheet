@@ -61,7 +61,7 @@ export function* planDocumentFormulaCalculation(candidate: Immutable<WorkbookSta
     readIndex: {}, volatileFormulas: {}, spillAnchors: claims, formulaEvaluations: {}}});
   const feed = createDocumentFormulaFeed(empty.document.sheets, empty.calculation.cells, coordinates);
   try {
-    const prepared = yield* planCalculatedState(empty, {}, registry, limits, new Date(candidate.evaluation.time), budget, false,
+    const prepared = yield* planCalculatedState(empty, {}, registry, limits, budget, false,
       {replayEvaluations, documentFormulaFeed: feed});
     return prepared.status === "prepared" ? {...prepared, droppedClaimCells} : prepared;
   } finally {releaseDocumentFormulaFeed(feed);}

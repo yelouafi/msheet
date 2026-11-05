@@ -1,6 +1,7 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {expect, it, vi} from "vitest";
 import {parseTemporalInput} from "../temporal";
-const options = {grammar: "formula" as const, now: new Date("2026-11-05T12:00:00Z"), decimalSeparator: ","};
+const options = {grammar: "formula" as const, clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), decimalSeparator: ","};
 const parse = (text: string) => parseTemporalInput(text, "fr-FR", "dmy", options);
 // Excel 16.114.1 loc19/22/23/24/25: literal date serial oracles.
 it.each([
@@ -61,7 +62,7 @@ it.each([
   vi.stubEnv("TZ", "America/Los_Angeles");
   try {
     const now = new Date(time);
-    expect(parseTemporalInput("1/2", "fr-FR", "dmy", {...options, now})).toEqual({kind: "date", serialNumber});
+    expect(parseTemporalInput("1/2", "fr-FR", "dmy", {...options, clock: captureEvaluationClock(now)})).toEqual({kind: "date", serialNumber});
   } finally {vi.unstubAllEnvs();}
 });
 it.each([

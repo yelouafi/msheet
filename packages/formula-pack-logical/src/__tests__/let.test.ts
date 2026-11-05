@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import {expect, it} from "vitest";
 import {runAuditCase, err, matrix, ErrorType} from "./harness";
@@ -65,7 +66,7 @@ it("preserves context and resources while reusing a binding value", () => {
     return ctx.numeric.fromNumber(ctx.random!() + ctx.currentCell!.row);
   }}]}]);
   const entropy = [0.25,0.75]; let remaining = 100, allocations = 0;
-  const ctx: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), functionRegistry,numeric:numberBackend,currentSheet:"Context",currentCell:{row:4,col:2},
+  const ctx: EvalContext = {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), functionRegistry,numeric:numberBackend,currentSheet:"Context",currentCell:{row:4,col:2},
     getCellValue:()=>null,getRangeValues:()=>[[null]],random:()=>entropy.shift()!,
     resources:{step:()=>{if (--remaining < 0) throw Error("limit");},reserveArray:()=>{allocations++;}}};
   const ast = parse(tokenize("LET(x,CAPTURE(),x+x)"),{functionRegistry});

@@ -8,7 +8,7 @@ import {parseRuntimeXlsxWorkbook} from "../runtime";
 import {formulaResultFixture, formulaCell, legacyResultCells} from "./fixtures/formula-result-ooxml";
 
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
-const evaluation = {time: 1000, randomSeed: 42};
+const evaluation = {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42};
 const comparisonWarnings = (result: Awaited<ReturnType<typeof parseRuntimeXlsxWorkbook>>) => result.warnings.filter(warning => warning.code === "formula-result" && warning.message.includes("compute differently"));
 async function parse(cells: string, fixtureOptions: Parameters<typeof formulaResultFixture>[1] = {}, loadOptions: WorkbookLoadOptions = options) {
   return parseRuntimeXlsxWorkbook(await formulaResultFixture([{name: "S", cells}], fixtureOptions), loadOptions, evaluation);

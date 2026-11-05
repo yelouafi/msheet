@@ -16,7 +16,7 @@ export function prepareSlicerSelectionCommand(...args: Parameters<typeof planSli
 
 export function* planSlicerSelectionCommand(base: Immutable<WorkbookState>, state: Immutable<WorkbookState>,
   command: Immutable<Extract<WorkbookCommand, {kind: "slicer.setSelection"}>>, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
+  limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
   try {
     const {document} = state;
     if (typeof command.objectId !== "string" || !Object.hasOwn(document.sheetObjects, command.objectId)) throw new TypeError("Slicer does not exist.");
@@ -53,7 +53,7 @@ export function* planSlicerSelectionCommand(base: Immutable<WorkbookState>, stat
     for (const id in document.sheetObjects) if (Object.hasOwn(document.sheetObjects, id)) budget.charge("maxMaterializedCells", 1);
     const candidate = ownData({...state, document: {...document, pivotTables: {...document.pivotTables, ...changed},
       sheetObjects: {...document.sheetObjects, [object.id]: {...object, slicer}}}});
-    return refreshIds.length ? yield* planPivotDefinitionCalculation(base, candidate, refreshIds, registry, limits, now, budget) : {status: "prepared", state: candidate};
+    return refreshIds.length ? yield* planPivotDefinitionCalculation(base, candidate, refreshIds, registry, limits, budget) : {status: "prepared", state: candidate};
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof TypeError) return {status: "rejected", code: "invalidSlicerSelection", message: error.message};

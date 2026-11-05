@@ -450,12 +450,11 @@ before listing them again.
   later slice. Formula decimal-dot fractional seconds are inferred, unprobed.
   Formula temporal parsing has no length cap and scans date-time separators
   in linear time. `0:00:60,9` and `1:30,5 PM` are rule-derived, unprobed.
-- **Partial-date reload across timezone changes:** partial dates (`1/2`, `2-2`,
-  `1-Feb`, …) take the year from local time of the captured evaluation time.
-  Near New Year, a native document saved and reloaded across a timezone change
-  can be rejected by result agreement because recalculation uses a different
-  local year. This predates L2b2 for `1-Feb` and is widened by L2b2's numeric
-  partial dates; the owner decision remains pending.
+- **TODAY/NOW on native open:** msheet replays each formula's saved evaluation
+  clock, including its capture-time offset, until the next edit captures a new
+  clock. Excel refreshes TODAY/NOW on open. Whether msheet should refresh on
+  open is an owner question for a later slice. Partial dates replay the saved
+  local calendar across time zones.
 - **Currency evidence:** values and the cell side of equality criteria accept
   the resolved workbook symbol plus `€`; criterion strings accept only the
   workbook symbol (loc23 MAD). Symbols match case-sensitively and workbook

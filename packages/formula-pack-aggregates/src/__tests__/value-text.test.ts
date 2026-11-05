@@ -1,6 +1,7 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {it} from "vitest";
 import {runAuditCase} from "./harness";
-const context={locale:"fr-FR",decimalSeparator:",",thousandsSeparator:".",dateOrderPreference:"dmy" as const,currencySymbol:"MAD",now:new Date("2026-11-05T12:00:00Z")};
+const context={locale:"fr-FR",decimalSeparator:",",thousandsSeparator:".",dateOrderPreference:"dmy" as const,currencySymbol:"MAD",clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z"))};
 const grid=[[5],[-5],[.05],["€5"],["(5)"],["1/2"],["1.2345"],["5€"],["MAD5"]];
 it.each([
  ['COUNTIF(A1,"€5")',0],['COUNTIF(A1,"MAD5")',1],['COUNTIF(A2,"(5)")',1],['COUNTIF(A3,"%5")',1],

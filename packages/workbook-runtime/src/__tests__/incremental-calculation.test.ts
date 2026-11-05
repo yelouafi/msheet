@@ -69,7 +69,7 @@ it("matches forced full derivation through a seeded dynamic-reference and spill 
     const state = runtime.read().state;
     const full = prepareCalculation({sheets: state.document.sheets, names: state.document.namedRanges,
       previousVolatileFormulas: state.calculation.volatileFormulas, previousSpillAnchors: state.calculation.spillAnchors, previousReadIndex: state.calculation.readIndex, previousCells: state.calculation.cells, previousPrograms: state.calculation.programs, previousDependencies: state.calculation.dependencies,
-      changes: {}, settings: state.document.settings, registry, now: new Date(0), limits: DEFAULT_CALCULATION_LIMITS,
+      changes: {}, settings: state.document.settings, registry, limits: DEFAULT_CALCULATION_LIMITS,
       budget: createCommandBudget(DEFAULT_CALCULATION_LIMITS), full: true});
     expect([...storedCells(state.calculation.cells["sheet-1"])]).toEqual([...storedCells(full.cells["sheet-1"])]);
   }

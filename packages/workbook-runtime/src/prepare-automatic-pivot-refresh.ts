@@ -23,7 +23,7 @@ export function prepareAutomaticPivotRefresh(
 
 export function* planAutomaticPivotRefresh(
   commandBase: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget,
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget,
   retainedPivots: Readonly<Record<string, Immutable<CalculatedPivot>>> = {},
   options: {readonly replaySeeds?: boolean} = {},
 ): PivotCalculationPlan<Preparation<WorkbookState>> {
@@ -82,7 +82,7 @@ export function* planAutomaticPivotRefresh(
         const order = prepareCandidatePivotOrder(current, [...new Set([...automatic, ...scheduled])], budget);
         return order.status === "rejected" ? order : {status: "prepared", state: current};
       }
-      const refreshed = yield* planSettledPivotRefresh(commandBase, current, [...scheduled], registry, limits, now, budget, {}, options);
+      const refreshed = yield* planSettledPivotRefresh(commandBase, current, [...scheduled], registry, limits, budget, {}, options);
       if (refreshed.status !== "prepared") return refreshed;
       current = ownData(refreshed.state);
       localeChanged = false;

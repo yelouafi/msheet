@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import { describe, expect, it } from "vitest";
 import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
@@ -40,7 +41,7 @@ function makeContext(
   cells: Record<string, InputScalar> = {},
   registry = referenceRegistry,
 ): EvalContext {
-  return {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
+  return {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "Sheet1",
     currentCell: { row: 0, col: 0 },
     functionRegistry: registry,

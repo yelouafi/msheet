@@ -25,7 +25,7 @@ export function prepareFormulaEnvironment(base: Immutable<WorkbookState>, regist
       const calculated = yield* planDocumentFormulaCalculation(base, registry, limits, budget, base.calculation.formulaEvaluations);
       if (calculated.status !== "prepared") return calculated.status === "rejected"
         ? {status: "rejected", code: calculated.code, message: calculated.message} : {status: "unchanged"};
-      const settled = yield* planWorkbookCandidate(base, ownData(calculated.state), registry, limits, new Date(base.evaluation.time), budget);
+      const settled = yield* planWorkbookCandidate(base, ownData(calculated.state), registry, limits, budget);
       // Always own a new root, even for an empty workbook: history must retain
       // the environment change independently of authored/result equality.
       return settled.status === "prepared" ? {status: "prepared", state: ownData({...settled.state})}

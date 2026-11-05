@@ -21,7 +21,7 @@ export function createEmptyWorkbook(options: {
   }, input.settings ?? {});
   const initialSheetName = settings.workbookName?.toUpperCase() === "SHEET1" ? "Sheet2" : "Sheet1";
   return ownData({
-    evaluation: {time: 0, randomSeed: 0},
+    evaluation: {time: 0, timeZoneOffsetMinutes: 0, randomSeed: 0},
     document: {
       sheets: {
         "sheet-1": {

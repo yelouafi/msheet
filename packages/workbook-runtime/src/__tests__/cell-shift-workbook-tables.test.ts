@@ -34,9 +34,9 @@ function prepare(runtime: WorkbookRuntime, shift: CellShift) {
   const before = runtime.read().state;
   const authored = prepareCellShiftWorkbookTables(before.document, "sheet-1", shift, before.identities.nextTableColumn, budget());
   const calculated = prepareCalculatedState(ownData({...before, document: authored.document,
-    identities: {...before.identities, nextTableColumn: authored.nextTableColumn}}), authored.changes, registry, limits, new Date(0), budget());
+    identities: {...before.identities, nextTableColumn: authored.nextTableColumn}}), authored.changes, registry, limits, budget());
   if (calculated.status !== "prepared") throw new Error(JSON.stringify(calculated));
-  const candidate = prepareWorkbookCandidate(before, ownData(calculated.state), registry, limits, new Date(0), budget());
+  const candidate = prepareWorkbookCandidate(before, ownData(calculated.state), registry, limits, budget());
   if (candidate.status !== "prepared") throw new Error(JSON.stringify(candidate));
   const loaded = loadWorkbookRuntime(exportWorkbookDocument(ownData(candidate.state), budget()), {formulaFunctionPacks: [aggregates]}, () => {});
   if (loaded.status !== "loaded") throw new Error(JSON.stringify(loaded));

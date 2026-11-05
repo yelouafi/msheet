@@ -18,7 +18,7 @@ import {planTableCellEdits} from "./prepare-table-cell-edits";
  * and formatting carried by the transfer. */
 export function* planTableRangeEdits(initial: Immutable<WorkbookState>, sheetId: string,
   coords: readonly {readonly row: number; readonly col: number}[], registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
+  limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
   let state = initial;
   const sheet = state.document.sheets[sheetId], tables = Object.values(state.document.tables);
   budget.charge("maxMaterializedCells", tables.length);
@@ -26,9 +26,9 @@ export function* planTableRangeEdits(initial: Immutable<WorkbookState>, sheetId:
     state.calculation.generated[sheetId], coords, budget);
   for (const command of expansion) {
     const result = command.kind === "table.resizeRows"
-      ? yield* planTableRowResizeCommand(state, command, registry, limits, now, budget)
+      ? yield* planTableRowResizeCommand(state, command, registry, limits, budget)
       : command.kind === "table.resizeColumns"
-        ? yield* planTableColumnResizeCommand(state, command, registry, limits, now, budget)
+        ? yield* planTableColumnResizeCommand(state, command, registry, limits, budget)
         : undefined;
     if (result?.status === "rejected") return result;
     if (result?.status === "prepared") state = ownData(result.state);
@@ -46,12 +46,12 @@ export function* planTableRangeEdits(initial: Immutable<WorkbookState>, sheetId:
     const restored = editor.finish();
     if (restored.changes.length) {
       const result = yield* planAuthoredCellChanges(state, sheetId, {...restored,
-        requiredRows: current.gridRows, requiredCols: current.gridCols}, registry, limits, now, budget);
+        requiredRows: current.gridRows, requiredCols: current.gridCols}, registry, limits, budget);
       if (result.status === "rejected") return result;
       if (result.status === "prepared") state = ownData(result.state);
     }
   }
-  const inferred = yield* planTableCellEdits(state, sheetId, coords, registry, limits, now, budget);
+  const inferred = yield* planTableCellEdits(state, sheetId, coords, registry, limits, budget);
   if (inferred.status !== "unchanged") return inferred;
   return state === initial ? {status: "unchanged"} : {status: "prepared", state};
 }

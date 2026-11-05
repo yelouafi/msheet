@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
 import {equalData} from "./internal/equal-data";
 import type {WorkbookCommandEffects} from "./model/command-effects";
@@ -28,7 +29,7 @@ type Pending = BackgroundPreparation<WorkbookState, WorkbookCommandFeedback, Wor
 export function prepareAuthoredCommandBackground(initialBase: Version<WorkbookState>,
   command: Immutable<WorkbookCommand>,
   registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, executor: PivotComputationExecutor | undefined, schedule?: WorkbookPreparationScheduler, copyOrigins?: WorksheetCopyOrigins): Result | Pending {
-  const budget = createCommandBudget(limits), now = new Date(), cache = createPivotCalculationCache();
+  const budget = createCommandBudget(limits), clock = captureEvaluationClock(new Date()), cache = createPivotCalculationCache();
   const document = initialBase.state.document;
   const cellInput = command.kind === "cells.write" || command.kind === "cells.edit" || command.kind === "cells.editMany";
   let structuralConflict = false;
@@ -123,7 +124,7 @@ export function prepareAuthoredCommandBackground(initialBase: Version<WorkbookSt
         return {status: "rejected", code: "stale", message: "Authored workbook data changed while this command was calculating."};
       const currentCommand = base === initialBase ? command : command.kind === "workbook.batch"
         ? {...command, commands: command.commands.map(child => transfer(child, base))} : transfer(command, base);
-      const plan = planWorkbookCommand(base, currentCommand, registry, limits, now, budget, copyOrigins);
+      const plan = planWorkbookCommand(base, currentCommand, registry, limits, clock, budget, copyOrigins);
       let first = plan.next();
       while (!schedule && !first.done && first.value === undefined) first = plan.next();
       if (first.done) return first.value;

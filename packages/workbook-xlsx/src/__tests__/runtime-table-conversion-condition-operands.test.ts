@@ -35,7 +35,7 @@ it.each(cases)("preserves historical $label conditional-format operands through 
     const flags = (snapshot: ReturnType<typeof runtime.snapshot>) => probes.map(cell => snapshot.format(sheetId, cell).format?.italic === true);
     expect(flags(before)).toEqual([true, false]);
     const exported = await serializeRuntimeXlsxWorkbook(document, options);
-    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, options, {time: 1000, randomSeed: 42});
+    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, options, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     expect(imported.warnings).toEqual([]);
     expect(runtime.snapshot()).toBe(before);
     expect(runtime.snapshot().document()).toEqual(document);

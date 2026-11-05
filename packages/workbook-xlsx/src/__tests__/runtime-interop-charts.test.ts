@@ -33,7 +33,7 @@ it("exports all eight external chart families and strictly reloads their combina
     });
   }
   expect(charts[7]!.chart.series![0]!.bubbleSizeSource).toEqual({sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 3, col: 2}}});
-  const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   expect(imported.warnings).toEqual([]);
   const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
   expect(loaded.status).toBe("loaded");

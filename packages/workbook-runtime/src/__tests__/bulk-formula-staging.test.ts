@@ -76,7 +76,7 @@ it("releases every completed or obsolete spill-restart result projection before 
         yield {row, col, before: {present: false as const}, after: {present: true as const, value}};
     }}};
     plan = planCalculatedState(candidate, changes, createFormulaEnvironment([]), DEFAULT_CALCULATION_LIMITS,
-      new Date(captured.evaluation.time), createCommandBudget(DEFAULT_CALCULATION_LIMITS), true,
+      createCommandBudget(DEFAULT_CALCULATION_LIMITS), true,
       {replayEvaluations: captured.calculation.formulaEvaluations});
     let step = plan.next(); while (!step.done && !indexStarted) step = plan.next();
     expect(indexStarted).toBe(true); expect(step.done).toBe(false); expect(projections.length).toBeGreaterThan(1);

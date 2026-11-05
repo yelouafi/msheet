@@ -22,7 +22,7 @@ function codecDocument() {
     sheetOrder: ["s"],
     sheets: {s: {cells: literals.map((content, col) => ({row: 0, col,
       data: {content: {kind: "literal", ...content}, format: {bold: true}}}))}},
-    results: {pivots: {}, filteredRows: {s: {}}, evaluation: {time: 10, randomSeed: 20, calculationSemantics: CALCULATION_SEMANTICS_VERSION}, formulaEvaluations: {s: []}, cells: {s: [
+    results: {pivots: {}, filteredRows: {s: {}}, evaluation: {timeZoneOffsetMinutes: 0, time: 10, randomSeed: 20, calculationSemantics: CALCULATION_SEMANTICS_VERSION}, formulaEvaluations: {s: []}, cells: {s: [
       // The first literal has no result; the next differs in numeric value.
       {row: 0, col: 1, data: {value: {kind: "number", value: 8}}},
       {row: 0, col: 2, data: {value: {kind: "number", value: 0.5}, futureResult: true}},
@@ -157,7 +157,7 @@ it("preserves an explicit empty-input exception for a nonempty numeric literal",
   const document = {
     sheetOrder: ["s"],
     sheets: {s: {cells: [{row: 0, col: 0, data: {content: {kind: "literal", value: {kind: "number", value: 1.5}, input: ""}}}]}},
-    results: {pivots: {}, filteredRows: {s: {}}, evaluation: {time: 10, randomSeed: 20, calculationSemantics: CALCULATION_SEMANTICS_VERSION}, formulaEvaluations: {s: []},
+    results: {pivots: {}, filteredRows: {s: {}}, evaluation: {timeZoneOffsetMinutes: 0, time: 10, randomSeed: 20, calculationSemantics: CALCULATION_SEMANTICS_VERSION}, formulaEvaluations: {s: []},
       cells: {s: [{row: 0, col: 0, data: {value: {kind: "number", value: 1.5}}}]}},
   } as unknown as WorkbookDocument;
   const wire = encodeNativeDocumentV5(document);
@@ -191,7 +191,7 @@ it.each(["short authored", "removed result", "short evaluations", "template inde
 it.each(["missing evaluation", "orphan evaluation", "non-JSON", "cyclic"])("fails loudly on encoder invariant: %s", scenario => {
   const document = codecDocument() as unknown as {sheets: {s: {cells: unknown[]}}; results: {formulaEvaluations: {s: unknown[]}}; extra?: unknown};
   if (scenario === "missing evaluation") document.sheets.s.cells.push({row: 2, col: 0, data: {content: {kind: "formula", formula: "=1"}}});
-  if (scenario === "orphan evaluation") document.results.formulaEvaluations.s.push({row: 2, col: 0, data: {time: 1, randomSeed: 2}});
+  if (scenario === "orphan evaluation") document.results.formulaEvaluations.s.push({row: 2, col: 0, data: {timeZoneOffsetMinutes: 0, time: 1, randomSeed: 2}});
   if (scenario === "non-JSON") document.extra = Infinity;
   if (scenario === "cyclic") document.extra = document;
   expect(() => encodeNativeDocumentV5(document as unknown as WorkbookDocument)).toThrowError(expect.objectContaining({code: "invalid-document"}));

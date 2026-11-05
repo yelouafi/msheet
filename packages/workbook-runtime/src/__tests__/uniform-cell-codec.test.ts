@@ -9,7 +9,7 @@ import type {AuthoredCell} from "../model/workbook";
 function finish<T>(plan: Generator<void, T>): T {let step = plan.next(); while (!step.done) step = plan.next(); return step.value;}
 
 it("preserves ordinary identities through uniform, mixed and uniform-again blocks", () => {
-  const held = ownData({time: 1, randomSeed: 2}), distinct = ownData({time: 1, randomSeed: 2});
+  const held = ownData({timeZoneOffsetMinutes: 0, time: 1, randomSeed: 2}), distinct = ownData({timeZoneOffsetMinutes: 0, time: 1, randomSeed: 2});
   const initial = new CellEditor<typeof held>(null, new UniformCellCodec());
   for (let row = 0; row < 65; row++) initial.set(row, 0, held);
   const base = finish(initial.planFinishCells());
@@ -29,8 +29,8 @@ it("preserves ordinary identities through uniform, mixed and uniform-again block
 it("does not merge distinct signed-zero evaluation stamps while sharing identical decoded stamps", () => {
   const authored = new CellEditor<AuthoredCell>(null);
   for (let row = 0; row < 5; row++) authored.set(row, 0, {content: {kind: "formula", formula: "=1"}});
-  const cases = [{time: 0, randomSeed: 0}, {time: -0, randomSeed: 0}, {time: 0, randomSeed: -0},
-    {time: -0, randomSeed: -0}, {time: 0, randomSeed: 0}];
+  const cases = [{timeZoneOffsetMinutes: 0, time: 0, randomSeed: 0}, {timeZoneOffsetMinutes: 0, time: -0, randomSeed: 0}, {timeZoneOffsetMinutes: 0, time: 0, randomSeed: -0},
+    {timeZoneOffsetMinutes: 0, time: -0, randomSeed: -0}, {timeZoneOffsetMinutes: 0, time: 0, randomSeed: 0}];
   const decoded = decodeDocumentFormulaEvaluations(cases.map((data, row) => ({row, col: 0, data})),
     finish(authored.planFinishCells()), {rows: 5, cols: 1}, createUnmeteredBudget());
   for (let row = 0; row < 5; row++) {

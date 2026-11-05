@@ -56,7 +56,7 @@ it("retains values and live worksheet dependencies after the table owner is remo
       {...owner, includeImplicit: owner.sheetId === sheet.id && owner.cell !== undefined && isCoordInBounds(normalizeBounds(source.range), owner.cell)}, budget())});
   const candidate = ownData({...before, document: {...before.document, tables: {}, sheets: rewritten.sheets, namedRanges: rewritten.names}});
   const registry = createFormulaEnvironment([aggregates]), limits = resolveCalculationLimits();
-  const converted = prepareCalculatedState(candidate, rewritten.changes, registry, limits, new Date(0), budget(), true);
+  const converted = prepareCalculatedState(candidate, rewritten.changes, registry, limits, budget(), true);
   expect(converted.status).toBe("prepared"); if (converted.status !== "prepared") return;
   for (const [row, col] of [[1, 1], [2, 1], [0, 4]])
     expect(readStoredCell(converted.state.calculation.cells[sheet.id], row, col)).toEqual(readStoredCell(before.calculation.cells[sheet.id], row, col));
@@ -66,7 +66,7 @@ it("retains values and live worksheet dependencies after the table owner is remo
   const edit = editor.finish();
   const updated = ownData({...converted.state, document: {...converted.state.document, sheets: {...converted.state.document.sheets,
     [sheet.id]: {...converted.state.document.sheets[sheet.id], cells: edit.cells}}}});
-  const recalculated = prepareCalculatedState(updated, {[sheet.id]: edit.changes}, registry, limits, new Date(0), budget(), true);
+  const recalculated = prepareCalculatedState(updated, {[sheet.id]: edit.changes}, registry, limits, budget(), true);
   expect(recalculated.status).toBe("prepared"); if (recalculated.status !== "prepared") return;
   expect(readStoredCell(recalculated.state.calculation.cells[sheet.id], 0, 4)).toMatchObject({value: {value: {value: 39}}});
   expect(readStoredCell(before.document.sheets[sheet.id].cells, 1, 1)).toMatchObject({value: {content: {formula: "=[@Amount]+SUM([Amount])"}}});

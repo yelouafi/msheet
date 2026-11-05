@@ -15,6 +15,8 @@ import {
   buildDateSerial,
   buildTimeSerial,
   type DateOrderPreference,
+  type EvaluationClock,
+  captureEvaluationClock,
 } from "@msheet/core/temporal";
 import type { FormulaFunctionPack } from "../function-pack";
 import {
@@ -40,7 +42,7 @@ export interface AuditContextOptions {
   decimalSeparator?: string;
   thousandsSeparator?: string;
   currencySymbol?: string;
-  now?: Date;
+  clock?: EvaluationClock;
   cellInputs?: Record<string, string>;
   filteredRows?: Iterable<number>;
   hiddenRows?: Iterable<number>;
@@ -142,7 +144,7 @@ function makeContext(
     numeric: numberBackend,
     functionRegistry: registry,
     conversion: resolveValueConversion({...DEFAULT_AUDIT_CONTEXT, ...options}, numberBackend),
-    now: options.now ?? new Date("2026-11-05T12:00:00Z"),
+    clock: options.clock ?? captureEvaluationClock(new Date("2026-11-05T12:00:00Z")),
     resolvePivotData: options.resolvePivotData,
     getCellValue(_sheet: string, row: number, col: number): CellValue {
       const key = `${row},${col}`;

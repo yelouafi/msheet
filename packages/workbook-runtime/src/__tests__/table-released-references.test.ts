@@ -64,7 +64,7 @@ it("keeps released row access valid while table-wide dependencies follow the res
   const rewritten = prepareReleasedTableCellReferences(source, resized, sheet.cells, budget());
   const candidate = ownData({...before, document: {...before.document, tables: {...before.document.tables, [resized.id]: resized},
     sheets: {...before.document.sheets, [sheet.id]: {...sheet, cells: rewritten.cells}}}});
-  const result = prepareCalculatedState(candidate, {[sheet.id]: rewritten.changes}, createFormulaEnvironment([aggregates]), resolveCalculationLimits(), new Date(), budget(), true);
+  const result = prepareCalculatedState(candidate, {[sheet.id]: rewritten.changes}, createFormulaEnvironment([aggregates]), resolveCalculationLimits(), budget(), true);
   expect(result.status).toBe("prepared"); if (result.status !== "prepared") return;
   expect(readStoredCell(result.state.calculation.cells[sheet.id], 3, 1)).toMatchObject({value: {value: {value: 15}}});
   expect(readStoredCell(result.state.calculation.cells[sheet.id], 0, 4)).toMatchObject({value: {value: {value: 30}}});

@@ -231,7 +231,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
   // Share repeated toolbar queries without retaining unbounded navigation history.
   const mergeInspections = new Map<string, Immutable<WorkbookMergeOptions>>();
   const currentRegions = new Map<string, Readonly<CellRange> | null>();
-  const withFormatReader = createSnapshotFormatReader(state, registry, new Date(state.evaluation.time), limits);
+  const withFormatReader = createSnapshotFormatReader(state, registry, limits);
   const cellViews = new Map<string, ReturnType<typeof createWeakValueCache<string, WorkbookCellSnapshot>>>();
   function requireSheet(sheetId: string) {
     if (!Object.hasOwn(state.document.sheets, sheetId)) throw new RangeError("Snapshot worksheet does not exist.");

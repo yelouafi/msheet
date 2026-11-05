@@ -16,7 +16,7 @@ const registry = createFormulaEnvironment([aggregates]);
 const limits = resolveCalculationLimits();
 const value = (state: Immutable<WorkbookState>, row: number, col: number) => readStoredCell<CalculatedCell>(state.calculation.cells["sheet-1"], row, col);
 function derive(state: Immutable<WorkbookState>) {
-  const result = prepareCalculatedState(state, {}, registry, limits, new Date(0), createCommandBudget(limits), true, {includeVolatile: false});
+  const result = prepareCalculatedState(state, {}, registry, limits, createCommandBudget(limits), true, {includeVolatile: false});
   if (result.status !== "prepared") throw new Error(`Unexpected preparation: ${result.status}`);
   return ownData(result.state);
 }

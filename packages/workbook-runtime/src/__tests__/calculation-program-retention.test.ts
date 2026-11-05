@@ -36,7 +36,7 @@ it("lets evicted ASTs collect while more than 128 cycle probes remain suspended"
       previousReadIndex: state.calculation.readIndex, previousCells: state.calculation.cells,
       previousPrograms: state.calculation.programs, previousDependencies: state.calculation.dependencies,
       changes: {}, settings: state.document.settings, registry: createFormulaEnvironment(FORMULA_FUNCTION_PACKS),
-      now: new Date(0), limits: DEFAULT_CALCULATION_LIMITS, budget: createCommandBudget(DEFAULT_CALCULATION_LIMITS), full: true});
+      limits: DEFAULT_CALCULATION_LIMITS, budget: createCommandBudget(DEFAULT_CALCULATION_LIMITS), full: true});
     let step = plan.next();
     while (!step.done && observed.length <= 128) step = plan.next();
     expect(step.done).toBe(false); expect(observed.length).toBeGreaterThan(128);

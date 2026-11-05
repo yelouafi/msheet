@@ -234,7 +234,7 @@ describe("XLSX insert-cut-cells compatibility", () => {
         });
         expect(chartObject?.kind === "chart" ? chartObject.chart?.categorySource : null)
           .toBeUndefined();
-        const current = await parseRuntimeXlsxWorkbook(serialized.bytes, {}, {time: 1000, randomSeed: 42});
+        const current = await parseRuntimeXlsxWorkbook(serialized.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
         expect(current.warnings).toEqual([]);
         const loaded = loadWorkbookRuntime(current.document, {}, error => {throw error;});
         expect(loaded.status).toBe("loaded");

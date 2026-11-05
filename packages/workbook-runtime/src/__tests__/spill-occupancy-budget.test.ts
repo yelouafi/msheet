@@ -35,7 +35,7 @@ it("bounds merge occupancy checks during array projection: the anchor is a #CALC
     previousSpillAnchors: state.calculation.spillAnchors, previousReadIndex: state.calculation.readIndex,
     previousCells: state.calculation.cells, previousPrograms: state.calculation.programs,
     previousDependencies: state.calculation.dependencies, changes: {}, settings: state.document.settings,
-    registry: createFormulaEnvironment([]), now: new Date(0), limits, budget: createCommandBudget(limits), full: true,
+    registry: createFormulaEnvironment([]), limits, budget: createCommandBudget(limits), full: true,
   });
   const anchor = readStoredCell<CalculatedCell>(result.cells["sheet-1"], 0, 0), child = readStoredCell<CalculatedCell>(result.cells["sheet-1"], 0, 1);
   expect(anchor.present && anchor.value.value).toMatchObject({kind: "error", type: "#CALC!"});

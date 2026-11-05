@@ -74,7 +74,7 @@ it.each(["missing results", "extra results", "missing evaluations", "extra evalu
 it.each(["authored", "evaluation"])("rejects malformed unused %s intern entries eagerly", async kind => {
   const wire = encodeNativeDocumentV5(await catalogDocument());
   if (kind === "authored") (wire.sheets["sheet-2"] as {cells: {templates: unknown[]}}).cells.templates.push({root: [4, 999], nodes: [], numbers: 0, texts: 0});
-  if (kind === "evaluation") (wire.results.formulaEvaluations["sheet-2"] as {pairs: unknown[]}).pairs.push({time: "invalid", randomSeed: 1});
+  if (kind === "evaluation") (wire.results.formulaEvaluations["sheet-2"] as {pairs: unknown[]}).pairs.push({timeZoneOffsetMinutes: 0, time: "invalid", randomSeed: 1});
   expect(() => decodeNativeAuthoredForTest(wire)).toThrowError(expect.objectContaining({code: "invalid-document"}));
 });
 

@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {expect, it, vi} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {WorkbookRuntime} from "../WorkbookRuntime";
@@ -149,7 +150,7 @@ it("reads generated values and covered blanks before the prepared scalar base", 
       previousDependencies: state.calculation.dependencies, changes: {}, settings: state.document.settings,
       generated: {[sheetId]: {cells: generatedCells, regions: [{sheetId, anchor: {row: 1, col: 0},
         range: {start: {row: 1, col: 0}, end: {row: 2, col: 0}}, height: 2, width: 1}]}},
-      registry: createFormulaEnvironment(FORMULA_FUNCTION_PACKS), now: new Date(0), limits,
+      registry: createFormulaEnvironment(FORMULA_FUNCTION_PACKS), clock: captureEvaluationClock(new Date(0)), limits,
       budget: createCommandBudget(limits), full: true,
     });
     const fast = prepareCalculation(input()), slow = await withSlowReader(async () => prepareCalculation(input()));

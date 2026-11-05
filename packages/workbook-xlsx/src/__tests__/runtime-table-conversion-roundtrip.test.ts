@@ -23,7 +23,7 @@ it("preserves converted table formulas, chart labels and retained Pivot data thr
     const converted = runtime.snapshot().document();
     expect(converted.tables).toEqual({});
     const exported = await serializeRuntimeXlsxWorkbook(converted);
-    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     expect(exported.warnings).toEqual([{code: "pivot-tables", sheetName: "Sheet1",
       message: "Repeated PivotTable item labels are materialized but normalize to Excel's default label layout in the semantic definition."}]);
     expect(imported.warnings).toEqual([]);
@@ -66,7 +66,7 @@ it.each(["headerless", "changed-header"] as const)("warns instead of inventing r
     const before = runtime.snapshot().document(), exported = await serializeRuntimeXlsxWorkbook(before);
     expect(exported.warnings).toEqual([{code: "pivot-tables", sheetName: "Sheet1",
       message: 'PivotTable "Report" uses semantics outside the supported export subset and was exported as materialized cells.'}]);
-    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     expect(imported.document.pivotTables).toEqual({});
     const loaded = loadWorkbookRuntime(imported.document, {}, () => {});
     if (loaded.status !== "loaded") throw Error(loaded.message);

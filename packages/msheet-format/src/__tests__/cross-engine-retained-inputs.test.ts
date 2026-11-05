@@ -60,9 +60,9 @@ it("E7 imports the volatile-limits corpus at stamp 1 using perturbed RAND, NOW a
   const evaluations = variant.document.results.formulaEvaluations["sheet-1"];
   expect(evaluations).toHaveLength(7);
   for (const [row, data] of [
-    [0, {time: 1704196800000, randomSeed: 42}],
-    [3, {time: 1704196800000, randomSeed: 43}],
-    [4, {time: 1704304800000, randomSeed: 44}],
+    [0, {timeZoneOffsetMinutes: 0, time: 1704196800000, randomSeed: 42}],
+    [3, {timeZoneOffsetMinutes: 0, time: 1704196800000, randomSeed: 43}],
+    [4, {timeZoneOffsetMinutes: 0, time: 1704304800000, randomSeed: 44}],
   ] as const) {
     const matches = evaluations.filter(cell => cell.row === row && cell.col === 0);
     expect(matches).toHaveLength(1);

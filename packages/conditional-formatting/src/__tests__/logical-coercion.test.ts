@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {numberBackend} from "@msheet/core/numeric";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import {expect, it} from "vitest";
@@ -18,5 +19,5 @@ it.each([
   const sheet: Worksheet = {id: "s", name: "Sheet1", cells: {"0,0": {input: '=IF(FALSE,1,"")', value: ""}},
     borderEdges: {}, merges: {}, columnWidths: {}, rowHeights: {}, conditionalFormats: [rule]};
   expect(sheet.conditionalFormats).toHaveLength(1);
-  expect(getConditionalFormatPatch(sheet, {row: 0, col: 0}, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), functionRegistry})).toEqual(expected);
+  expect(getConditionalFormatPatch(sheet, {row: 0, col: 0}, {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), functionRegistry})).toEqual(expected);
 });

@@ -14,7 +14,7 @@ it("recalculates import formulas and produces a strictly loadable native documen
     {row: 0, col: 0, input: "=RAND()"}, {row: 1, col: 0, input: "=A1+1"}, {row: 2, col: 0, input: "=SEQUENCE(1,2)"},
   ]});
   const before = runtime.snapshot(), {results, ...authored} = before.document();
-  const input = {authored, retainedPivots: results.pivots, evaluation: {time: 1000, randomSeed: 42}};
+  const input = {authored, retainedPivots: results.pivots, evaluation: {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42}};
   const first = prepareWorkbookImport(input, registry, limits), second = prepareWorkbookImport(input, registry, limits);
   if (first.status !== "prepared" || second.status !== "prepared") throw new Error("Expected prepared import");
   const document = exportWorkbookDocument(ownData(first.state), createCalculationBudget(limits));

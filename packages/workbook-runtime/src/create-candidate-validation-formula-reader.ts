@@ -139,7 +139,7 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
       }
       function context(id: string, cell: Immutable<CellCoord>): EvalContext {
         return {conversion, numeric: numericBackend, currentSheet: sheets[id].name, currentCell: {...cell},
-          now: new Date(state.evaluation.time), random, functionRegistry: registry,
+          clock: state.evaluation, random, functionRegistry: registry,
           resources: {step: () => charge("maxExpressionSteps"), reserveArray: reserve},
           getCellValue: (sheet, row, col) => read(sheet, row, col)?.value ?? null,
           resolveSpillReference(sheet, row, col, referenceIntent = false) {
@@ -205,7 +205,7 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
   function evaluateFormula(formula: string, sheetId: string, coord: Immutable<CellCoord>, anchor: Immutable<CellCoord>, ruleId: string) {
       const result = run(formula, sheetId, coord, anchor, ruleId);
       const scalar = materializeFormulaResult(result);
-      const numeric = isError(scalar) ? scalar : coerceScalarToNumeric(scalar, {conversion, now: new Date(state.evaluation.time)});
+      const numeric = isError(scalar) ? scalar : coerceScalarToNumeric(scalar, {conversion, clock: state.evaluation});
       // Custom rules use the first value of an array/reference. Numeric rule
       // operands still require scalar materialization; those are distinct rules.
       const custom = isArrayLikeValue(result) ? getArrayLikeTopLeftValue(result) : result;

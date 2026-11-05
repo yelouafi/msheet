@@ -67,7 +67,7 @@ it("matches fresh derivation through repeated column ownership, formula and filt
       const all = editor.finish();
       const fresh = ownData({...after, calculation: {...createEmptyWorkbook().calculation,
         filteredRows: after.calculation.filteredRows}});
-      const rebuilt = prepareCalculatedState(fresh, {[sheetId]: all.changes}, registry, limits, new Date(0), createCommandBudget(limits));
+      const rebuilt = prepareCalculatedState(fresh, {[sheetId]: all.changes}, registry, limits, createCommandBudget(limits));
       expect(rebuilt.status, context).toBe("prepared"); if (rebuilt.status !== "prepared") return;
       expect(entries(after.calculation.cells[sheetId]), context).toEqual(entries(rebuilt.state.calculation.cells[sheetId]));
       expect(entries(after.calculation.dependencies[sheetId]), context).toEqual(entries(rebuilt.state.calculation.dependencies[sheetId]));

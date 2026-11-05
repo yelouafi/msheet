@@ -1,3 +1,4 @@
+import {captureEvaluationClock, type EvaluationClock} from "@msheet/core/temporal";
 import {normalizeColorTheme, OFFICE_COLOR_THEME} from "@msheet/core/colors";
 import { isCellCoordinate, MAX_SHEET_COUNT } from "@msheet/core/cell-address";
 import {planImportedRows} from "./features/row-import";
@@ -123,16 +124,13 @@ export function prepareWorkbookCommand(...args: Parameters<typeof planWorkbookCo
   return runPivotCalculationPlan(planWorkbookCommand(...args));
 }
 
-export function* planWorkbookCommand(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS, now: Date = new Date(), budget: CalculationBudget = createCommandBudget(limits), copyOrigins?: WorksheetCopyOrigins): PivotCalculationPlan<Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>> {
-  const time = now.getTime();
-  if (!Number.isFinite(time)) throw new TypeError("Invalid workbook evaluation time.");
-  now = new Date(time);
-  const evaluation = {time, randomSeed: Math.floor(Math.random() * 4294967296)};
+export function* planWorkbookCommand(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS, clock: EvaluationClock = captureEvaluationClock(new Date()), budget: CalculationBudget = createCommandBudget(limits), copyOrigins?: WorksheetCopyOrigins): PivotCalculationPlan<Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>> {
+  const evaluation = {...clock, randomSeed: Math.floor(Math.random() * 4294967296)};
   const captured = ownData({...base.state, evaluation});
-  const prepared = yield* planCommand({...base, state: captured}, command, registry, limits, new Date(time), budget, base.state, copyOrigins);
+  const prepared = yield* planCommand({...base, state: captured}, command, registry, limits, budget, base.state, copyOrigins);
   if (prepared.status === "rejected") return ownCommandRejection(prepared);
   const settled = prepared.status === "prepared"
-    ? yield* planWorkbookCandidate(base.state, ownData(prepared.state), registry, limits, now, budget, prepared.retainedPivots) : prepared;
+    ? yield* planWorkbookCandidate(base.state, ownData(prepared.state), registry, limits, budget, prepared.retainedPivots) : prepared;
   if (settled.status === "rejected") return ownCommandRejection(settled);
   try {
     const validation = validateCommandWrites(settled.status === "prepared" ? ownData(settled.state) : base.state, prepared.validationSteps ?? [], registry, limits, budget);
@@ -156,7 +154,7 @@ export function* planWorkbookCommand(base: Version<WorkbookState>, command: Immu
 }
 
 function* planCommand(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget, commandBase: Immutable<WorkbookState>, copyOrigins?: WorksheetCopyOrigins): PivotCalculationPlan<OperationPreparation> {
+  limits: CalculationLimits, budget: CalculationBudget, commandBase: Immutable<WorkbookState>, copyOrigins?: WorksheetCopyOrigins): PivotCalculationPlan<OperationPreparation> {
   try {
     const rejected = checkDefinitionCommandProtection(command, {
       isProtected: id => Object.hasOwn(base.state.document.sheets, id) && base.state.document.sheets[id].protection !== undefined,
@@ -201,7 +199,7 @@ function* planCommand(base: Version<WorkbookState>, command: Immutable<WorkbookC
     }
   }
   let prepared: OperationPreparation;
-  try {prepared = yield* planCommandCore(base, command, registry, limits, now, budget, commandBase, copyOrigins);}
+  try {prepared = yield* planCommandCore(base, command, registry, limits, budget, commandBase, copyOrigins);}
   catch (error) {
     if (error instanceof PivotFormulaPreflightError) return {status: "rejected", code: "invalidPivotFormula", message: error.message};
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
@@ -227,7 +225,7 @@ function* planCommand(base: Version<WorkbookState>, command: Immutable<WorkbookC
 }
 
 function* planCommandCore(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget, commandBase: Immutable<WorkbookState>, copyOrigins?: WorksheetCopyOrigins): PivotCalculationPlan<OperationPreparation> {
+  limits: CalculationLimits, budget: CalculationBudget, commandBase: Immutable<WorkbookState>, copyOrigins?: WorksheetCopyOrigins): PivotCalculationPlan<OperationPreparation> {
   if (!command || typeof command !== "object" || Array.isArray(command)) {
     return { status: "rejected", code: "invalidCommand", message: "Expected a workbook command." };
   }
@@ -246,10 +244,10 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       }
     }
     case "cells.edit": return yield* planCommand(base, {kind: "cells.editMany", sheetId: command.sheetId, expectedRevision: command.expectedRevision,
-      writes: [{row: command.row, col: command.col, input: command.input}]}, registry, limits, now, budget, commandBase, copyOrigins);
+      writes: [{row: command.row, col: command.col, input: command.input}]}, registry, limits, budget, commandBase, copyOrigins);
     case "cells.editMany": {
       const write = {...command, kind: "cells.write" as const};
-      const initial = yield* planCommand(base, write, registry, limits, now, budget, commandBase, copyOrigins);
+      const initial = yield* planCommand(base, write, registry, limits, budget, commandBase, copyOrigins);
       if (initial.status !== "prepared") return initial;
       let state = ownData(initial.state);
       const validationSteps = [...initial.validationSteps ?? []];
@@ -263,25 +261,25 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       // before grouped inference so literals and all source formulas survive.
       if (expansion.some(item => item.kind === "table.resizeRows")) {budget.charge("maxMaterializedCells", 1); expansion.push(write);}
       for (const followup of expansion) {
-        const result = yield* planCommand({...base, state}, followup, registry, limits, now, budget, commandBase, copyOrigins);
+        const result = yield* planCommand({...base, state}, followup, registry, limits, budget, commandBase, copyOrigins);
         if (result.status === "rejected") return result;
         if (result.validationSteps) for (const step of result.validationSteps) {budget.charge("maxMaterializedCells", 1); validationSteps.push(step);}
         if (result.retainedPivots) for (const [id, pivot] of Object.entries(result.retainedPivots)) {budget.charge("maxMaterializedCells", 1); retainedPivots[id] = pivot;}
         if (result.status === "prepared") state = ownData(result.state);
       }
-      const inferred = yield* planTableCellEdits(state, command.sheetId, command.writes, registry, limits, now, budget);
+      const inferred = yield* planTableCellEdits(state, command.sheetId, command.writes, registry, limits, budget);
       if (inferred.status === "rejected") return inferred;
       if (inferred.status === "prepared") state = ownData(inferred.state);
       return {status: "prepared", state, validationSteps: ownData(validationSteps), retainedPivots: ownData(retainedPivots)};
     }
-    case "range.shiftCells": return yield* planRangeCellShift(base.state, command, registry, limits, now, budget);
+    case "range.shiftCells": return yield* planRangeCellShift(base.state, command, registry, limits, budget);
     case "range.autofill":
-    case "range.fill": return (yield* planRangeFill(base.state, command, registry, limits, now, budget));
-    case "range.pasteSpecial": return (yield* planRangePasteSpecial(base.state, command, registry, limits, now, budget, copyOrigins));
-    case "range.pasteRegions": return yield* planRangePasteRegions(base.state, command, registry, limits, now, budget, copyOrigins);
-    case "range.copy": return (yield* planRangeCopy(base.state, command, registry, limits, now, budget, {copyOrigins}));
+    case "range.fill": return (yield* planRangeFill(base.state, command, registry, limits, budget));
+    case "range.pasteSpecial": return (yield* planRangePasteSpecial(base.state, command, registry, limits, budget, copyOrigins));
+    case "range.pasteRegions": return yield* planRangePasteRegions(base.state, command, registry, limits, budget, copyOrigins);
+    case "range.copy": return (yield* planRangeCopy(base.state, command, registry, limits, budget, {copyOrigins}));
     case "range.paste": {
-      if (command.targetPlacement === undefined) return yield* planRangeCopy(base.state, command, registry, limits, now, budget, {copyOrigins});
+      if (command.targetPlacement === undefined) return yield* planRangeCopy(base.state, command, registry, limits, budget, {copyOrigins});
       let commands;
       try {
         readDocumentRecord(command, ["kind", "source", "targetSheetId", "targetStart", "targetPlacement"]);
@@ -294,7 +292,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         if (!(error instanceof TypeError)) throw error;
         return {status: "rejected", code: "invalidRangePaste", message: error.message};
       }
-      return yield* planCommand(base, {kind: "workbook.batch", commands}, registry, limits, now, budget, commandBase, copyOrigins);
+      return yield* planCommand(base, {kind: "workbook.batch", commands}, registry, limits, budget, commandBase, copyOrigins);
     }
     case "range.move": {
       try {
@@ -311,9 +309,9 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         const expansion = prepareRangeMovePlacement(command, {rows: source.gridRows, cols: source.gridCols},
           {rows: target.gridRows, cols: target.gridCols}, budget);
         if (expansion.status === "rejected") return expansion;
-        return yield* planCommand(base, {kind: "workbook.batch", commands: expansion.commands}, registry, limits, now, budget, commandBase, copyOrigins);
+        return yield* planCommand(base, {kind: "workbook.batch", commands: expansion.commands}, registry, limits, budget, commandBase, copyOrigins);
       }
-      const result = yield* planRangeMove(base.state, command, registry, limits, now, budget);
+      const result = yield* planRangeMove(base.state, command, registry, limits, budget);
       return result.status === "prepared" ? {...result, validationSteps: ownData([{command}])} : result;
     }
     case "table.spliceRows": {
@@ -329,7 +327,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       if (!count || command.operation === "delete" && count === bodyRows && !table.hasHeaders && !table.showTotals)
         return {status: "rejected", code: "invalidTableRows", message: "A table must retain at least one row."};
       return yield* planStructuralCandidate(base.state, table.sheetId, "row", command.operation, bodyStart + command.index, count,
-        registry, limits, now, budget, command.operation === "insert" ? table.id : undefined);
+        registry, limits, budget, command.operation === "insert" ? table.id : undefined);
     }
     case "table.spliceColumns": {
       const table = typeof command.tableId === "string" && Object.hasOwn(document.tables, command.tableId) ? document.tables[command.tableId] : undefined;
@@ -343,7 +341,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         return {status: "rejected", code: "invalidTableColumns", message: "A table must retain at least one column."};
       const bounds = normalizeBounds(table.range);
       return yield* planStructuralCandidate(base.state, table.sheetId, "col", command.operation, bounds.topLeft.col + command.index, count,
-        registry, limits, now, budget, command.operation === "insert" ? table.id : undefined);
+        registry, limits, budget, command.operation === "insert" ? table.id : undefined);
     }
     case "sheet.spliceAxis": {
       if (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId))
@@ -351,7 +349,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       if (command.axis !== "row" && command.axis !== "column")
         return {status: "rejected", code: "invalidStructuralEdit", message: "Expected a row or column axis."};
       return yield* planStructuralCandidate(base.state, command.sheetId, command.axis === "row" ? "row" : "col",
-        command.operation, command.index, command.count, registry, limits, now, budget);
+        command.operation, command.index, command.count, registry, limits, budget);
     }
     case "sheet.setPrintSettings": {
       if (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId))
@@ -374,20 +372,20 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
     case "slicer.setPresentation":
       return prepareSlicerPresentation(base.state, command, budget);
     case "slicer.setConnections":
-      return yield* planSlicerConnections(commandBase, base.state, command, registry, limits, now, budget);
+      return yield* planSlicerConnections(commandBase, base.state, command, registry, limits, budget);
     case "slicer.setSelection":
-      return yield* planSlicerSelectionCommand(commandBase, base.state, command, registry, limits, now, budget);
+      return yield* planSlicerSelectionCommand(commandBase, base.state, command, registry, limits, budget);
     case "slicer.create":
       return prepareSlicerCreation(base.state, command, budget);
     case "slicer.delete":
-      return yield* planSlicerDeletion(commandBase, base.state, command.objectIds, registry, limits, now, budget);
+      return yield* planSlicerDeletion(commandBase, base.state, command.objectIds, registry, limits, budget);
     case "chart.create": case "chart.update": case "chart.delete":
     case "image.create": case "image.update": case "image.delete":
       return prepareVisualObjectEdit(base.state, command, budget, limits);
     case "object.duplicate":
       return prepareObjectDuplicate(base.state, command.objectId, budget);
     case "outline.create": case "outline.setCollapsed": case "outline.setCollapsedMany": case "outline.remove":
-      return (yield* planOutlineEdit(base.state, command, registry, limits, now, budget));
+      return (yield* planOutlineEdit(base.state, command, registry, limits, budget));
     case "cells.merge": case "cells.unmerge": {
       if (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId))
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
@@ -404,7 +402,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
           })()}, command, budget);
         if (result.merges === sheet.merges && !result.changes.length) return {status: "unchanged"};
         return (yield* planCalculatedState(ownData({...base.state, document: {...document, sheets: {...document.sheets,
-          [sheet.id]: {...sheet, cells: result.cells, merges: result.merges}}}}), {[sheet.id]: result.changes}, registry, limits, now, budget));
+          [sheet.id]: {...sheet, cells: result.cells, merges: result.merges}}}}), {[sheet.id]: result.changes}, registry, limits, budget));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidMerge", message: error.message};
@@ -475,14 +473,14 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         const table = document.tables[command.tableId], next = prepareTableStyle(table, command.options);
         if (next === table) return {status: "unchanged"};
         return (yield* planCalculatedState(ownData({...base.state, document: {...document, tables: {...document.tables, [table.id]: next}}}),
-          {}, registry, limits, now, budget, true, {includeVolatile: false}));
+          {}, registry, limits, budget, true, {includeVolatile: false}));
       } catch (error) {
         if (error instanceof TypeError) return {status: "rejected", code: "invalidTableStyle", message: error.message};
         throw error;
       }
     }
-    case "table.resizeColumns": return (yield* planTableColumnResizeCommand(base.state, command, registry, limits, now, budget));
-    case "table.resizeRows": return (yield* planTableRowResizeCommand(base.state, command, registry, limits, now, budget));
+    case "table.resizeColumns": return (yield* planTableColumnResizeCommand(base.state, command, registry, limits, budget));
+    case "table.resizeRows": return (yield* planTableRowResizeCommand(base.state, command, registry, limits, budget));
     case "table.setTotalsVisible": case "table.setColumnTotal": {
       if (typeof command.tableId !== "string" || !Object.hasOwn(document.tables, command.tableId))
         return {status: "rejected", code: "missingTable", message: "The table does not exist."};
@@ -498,7 +496,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         if (prepared.table === table && !prepared.changes.length && !totals.changes.length) return {status: "unchanged"};
         return (yield* planCalculatedState(ownData({...base.state, document: {...document,
           tables: {...document.tables, [table.id]: prepared.table}, sheets: {...document.sheets, [sheet.id]: {...sheet, cells: totals.cells}},
-        }}), {[sheet.id]: [...prepared.changes, ...totals.changes]}, registry, limits, now, budget, true));
+        }}), {[sheet.id]: [...prepared.changes, ...totals.changes]}, registry, limits, budget, true));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidTableTotals", message: error.message};
@@ -515,7 +513,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         if (result.table === table && !result.changes.length) return {status: "unchanged"};
         return (yield* planCalculatedState(ownData({...base.state, document: {...document,
           tables: {...document.tables, [table.id]: result.table}, sheets: {...document.sheets, [sheet.id]: {...sheet, cells: result.cells}},
-        }}), {[sheet.id]: result.changes}, registry, limits, now, budget, true));
+        }}), {[sheet.id]: result.changes}, registry, limits, budget, true));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidColumnFormula", message: error.message};
@@ -523,9 +521,9 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       }
     }
     case "range.removeDuplicates": case "table.removeDuplicates":
-      return yield* planRemoveDuplicates(base.state, command, registry, limits, now, budget);
+      return yield* planRemoveDuplicates(base.state, command, registry, limits, budget);
     case "range.sort": case "table.sort":
-      return (yield* planSort(base.state, command, registry, limits, now, budget));
+      return (yield* planSort(base.state, command, registry, limits, budget));
     case "sheet.setAxisVisibility": case "sheet.setAxisRangeVisibility": {
       if (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId))
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
@@ -555,7 +553,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         }
         const candidate = ownData({...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: {...sheet, [field]: next}}}});
         return command.axis === "column" ? {status: "prepared", state: candidate}
-          : (yield* planCalculatedState(candidate, {}, registry, limits, now, budget, true, {visibilityChanged: true}));
+          : (yield* planCalculatedState(candidate, {}, registry, limits, budget, true, {visibilityChanged: true}));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidAxisVisibility", message: error.message};
@@ -620,7 +618,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
     case "table.convertToRange": {
       try {
         const converted = prepareTableConversion(base.state, command.tableId, command.hiddenHeaderPolicy, limits, budget);
-        return (yield* planCalculatedState(converted.state, converted.changes, registry, limits, now, budget));
+        return (yield* planCalculatedState(converted.state, converted.changes, registry, limits, budget));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidTableConversion", message: error.message};
@@ -650,7 +648,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         const objects = prepareSheetObjectRemoval({objects: document.sheetObjects, removedTables: removed.tableIds, removedPivots: []});
         return (yield* planCalculatedState(ownData({...base.state, document: {...document, sheets: rewritten.sheets, tables: rewritten.tables,
           namedRanges: rewritten.names, sheetObjects: objects.objects,
-          pivotSources: Object.fromEntries(Object.entries(document.pivotSources).filter(([id]) => !sourceIds.has(id)))}}), rewritten.changes, registry, limits, now, budget));
+          pivotSources: Object.fromEntries(Object.entries(document.pivotSources).filter(([id]) => !sourceIds.has(id)))}}), rewritten.changes, registry, limits, budget));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         throw error;
@@ -671,7 +669,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
           rewrite: formula => renameTableRefsInFormula(formula, table.name, named.name)});
         return (yield* planCalculatedState(ownData({...base.state, document: {...document, sheets: rewritten.sheets,
           namedRanges: rewritten.names, tables: {...rewritten.tables, [table.id]: {...rewritten.tables[table.id], name: named.name}}}}),
-          rewritten.changes, registry, limits, now, budget));
+          rewritten.changes, registry, limits, budget));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         throw error;
@@ -695,7 +693,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         const headers = editor.finish();
         return (yield* planCalculatedState(ownData({...base.state, identities: {...base.state.identities, nextTable: next + 1},
           document: {...document, sheets: {...document.sheets, [sheet.id]: {...sheet, cells: headers.cells}},
-            tables: {...document.tables, [id]: prepared.table}}}), {[sheet.id]: headers.changes}, registry, limits, now, budget, true));
+            tables: {...document.tables, [id]: prepared.table}}}), {[sheet.id]: headers.changes}, registry, limits, budget, true));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         throw error;
@@ -725,13 +723,13 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       return {status: "prepared", state: {...base.state, document: {...document, pivotSources}}};
     }
     case "pivot.setSources":
-      return yield* planPivotSourceEdit(commandBase, base.state, command, registry, limits, now, budget);
+      return yield* planPivotSourceEdit(commandBase, base.state, command, registry, limits, budget);
     case "pivot.setPlacements":
-      return (yield* planPivotMovement(base.state, command, registry, limits, now, budget));
+      return (yield* planPivotMovement(base.state, command, registry, limits, budget));
     case "pivot.delete":
-      return yield* planPivotDeletion(commandBase, base.state, command.pivotIds, registry, limits, now, budget);
+      return yield* planPivotDeletion(commandBase, base.state, command.pivotIds, registry, limits, budget);
     case "pivot.setDefinitions":
-      return yield* planPivotDefinitionEdit(commandBase, base.state, command, registry, limits, now, budget);
+      return yield* planPivotDefinitionEdit(commandBase, base.state, command, registry, limits, budget);
     case "pivot.showDetails": {
       const sourceSheet = typeof command.sheetId === "string" && Object.hasOwn(document.sheets, command.sheetId) ? document.sheets[command.sheetId] : undefined;
       if (!sourceSheet || !command.cell || ![command.cell.row, command.cell.col].every(value => Number.isSafeInteger(value) && value >= 0)
@@ -740,34 +738,34 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       const details = readPivotDetails(base.state, command.sheetId, command.cell, budget, readEnvironmentNumeric(registry), false);
       if (!details.ok) return {status: "rejected", code: details.error.code, message: details.error.message};
       const sheetId = `sheet-${base.state.identities.nextSheet}`;
-      const created = yield* planCommand(base, {kind: "sheet.create", name: command.sheetName}, registry, limits, now, budget, commandBase, copyOrigins);
+      const created = yield* planCommand(base, {kind: "sheet.create", name: command.sheetName}, registry, limits, budget, commandBase, copyOrigins);
       if (created.status !== "prepared") return created;
       const cells = preparePivotDetailsCells(details, budget);
-      return yield* planAuthoredCellChanges(ownData(created.state), sheetId, cells, registry, limits, now, budget);
+      return yield* planAuthoredCellChanges(ownData(created.state), sheetId, cells, registry, limits, budget);
     }
     case "pivot.createOnNewSheet": {
       // Compose both owners privately. A failed source/report leaves no sheet,
       // consumed identities, intermediate publication or separate history step.
       const sheetId = `sheet-${base.state.identities.nextSheet}`;
-      const created = yield* planCommand(base, {kind: "sheet.create", name: command.sheetName}, registry, limits, now, budget, commandBase, copyOrigins);
+      const created = yield* planCommand(base, {kind: "sheet.create", name: command.sheetName}, registry, limits, budget, commandBase, copyOrigins);
       if (created.status !== "prepared") return created;
       return yield* planCommand({...base, state: ownData(created.state)}, {kind: "pivot.create", name: command.name,
-        sheetId, anchor: {row: 0, col: 0}, source: command.source, definition: command.definition}, registry, limits, now, budget, commandBase, copyOrigins);
+        sheetId, anchor: {row: 0, col: 0}, source: command.source, definition: command.definition}, registry, limits, budget, commandBase, copyOrigins);
     }
     case "pivot.duplicate":
-      return (yield* planPivotDuplicate(base.state, command, registry, limits, now, budget));
+      return (yield* planPivotDuplicate(base.state, command, registry, limits, budget));
     case "pivot.create":
-      return yield* planPivotCreation(commandBase, base.state, command, registry, limits, now, budget);
+      return yield* planPivotCreation(commandBase, base.state, command, registry, limits, budget);
     case "pivot.refresh": {
       if (!Array.isArray(command.pivotIds) || command.pivotIds.some(id => typeof id !== "string" || id.length === 0)) {
         return {status: "rejected", code: "invalidPivotRefresh", message: "Expected a list of PivotTable IDs."};
       }
       if (!command.pivotIds.length) return {status: "unchanged"};
-      return yield* planSettledPivotRefresh(commandBase, base.state, command.pivotIds, registry, limits, now, budget);
+      return yield* planSettledPivotRefresh(commandBase, base.state, command.pivotIds, registry, limits, budget);
     }
     case "workbook.recalculate": {
       if (command.mode !== "all" && command.mode !== "volatile") return { status: "rejected", code: "invalidRecalculation", message: "Invalid recalculation mode." };
-      return (yield* planCalculatedState(base.state, {}, registry, limits, now, budget, command.mode === "volatile"));
+      return (yield* planCalculatedState(base.state, {}, registry, limits, budget, command.mode === "volatile"));
     }
     case "workbook.setColorTheme": {
       let colorTheme, expected;
@@ -813,9 +811,9 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
           rewrite: formula => renameNamedRangeQualifierRefsInFormula(formula, previousName, nextName, { decimalSeparator: ".", functionRegistry: registry, shouldRename: reference => names.has(reference.name.toUpperCase()) }),
         });
         return (yield* planCalculatedState({ ...base.state, document: { ...document, settings,
-          sheets: rewritten.sheets, namedRanges: rewritten.names, tables: rewritten.tables } }, rewritten.changes, registry, limits, now, budget));
+          sheets: rewritten.sheets, namedRanges: rewritten.names, tables: rewritten.tables } }, rewritten.changes, registry, limits, budget));
       }
-      return (yield* planCalculatedState({ ...base.state, document: { ...document, settings } }, {}, registry, limits, now, budget));
+      return (yield* planCalculatedState({ ...base.state, document: { ...document, settings } }, {}, registry, limits, budget));
     }
     case "name.setPivotResult": {
       if (typeof command.pivotId !== "string" || !Object.hasOwn(document.pivotTables, command.pivotId))
@@ -830,10 +828,10 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       const key = getNamedRangeStorageKey(command.name, command.scope);
       const name = ownData({...result.names[key], source: {kind: "pivotTableResult" as const, pivotTableId: pivot.id}});
       if (Object.hasOwn(document.namedRanges, key) && equalData(document.namedRanges[key], name)) return {status: "unchanged"};
-      return (yield* planCalculatedState({...base.state, document: {...document, namedRanges: {...result.names, [key]: name}}}, {}, registry, limits, now, budget));
+      return (yield* planCalculatedState({...base.state, document: {...document, namedRanges: {...result.names, [key]: name}}}, {}, registry, limits, budget));
     }
     case "name.rename":
-      return (yield* planNameRename(base.state, command, registry, limits, now, budget));
+      return (yield* planNameRename(base.state, command, registry, limits, budget));
     case "name.setComment":
     case "name.setFormula":
     case "name.setRange":
@@ -841,7 +839,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       const result = prepareName(document.namedRanges, document.sheets, Object.values(document.tables).map(table => table.name), command, registry);
       if (result.status === "rejected") return result;
       if (result.names === document.namedRanges) return { status: "unchanged" };
-      return (yield* planCalculatedState({ ...base.state, document: { ...document, namedRanges: result.names } }, {}, registry, limits, now, budget));
+      return (yield* planCalculatedState({ ...base.state, document: { ...document, namedRanges: result.names } }, {}, registry, limits, budget));
     }
     case "workbook.batch": {
       if (!Array.isArray(command.commands) || command.commands.some(child => child && Object.is(child.kind, "workbook.batch"))) {
@@ -853,7 +851,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       const validationSteps: Immutable<ValidationStep>[] = [];
       const retainedPivots: Record<string, Immutable<CalculatedPivot>> = Object.create(null);
       for (const child of command.commands) {
-        const result = yield* planCommand({ ...base, state }, child, registry, limits, now, budget, commandBase, copyOrigins);
+        const result = yield* planCommand({ ...base, state }, child, registry, limits, budget, commandBase, copyOrigins);
         if (result.status === "rejected") return result;
         if (result.validationSteps) for (const step of result.validationSteps) {budget.charge("maxMaterializedCells", 1); validationSteps.push(step);}
         if (result.retainedPivots) for (const [id, pivot] of Object.entries(result.retainedPivots)) {
@@ -885,7 +883,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       }
     }
     case "sheet.delete":
-      return yield* planSheetDeletion(commandBase, base.state, command.sheetId, registry, limits, now, budget);
+      return yield* planSheetDeletion(commandBase, base.state, command.sheetId, registry, limits, budget);
     case "sheet.rename": {
       if (typeof command.name === "string" && document.settings.workbookName?.toUpperCase() === command.name.trim().toUpperCase()) {
         return { status: "rejected", code: "qualifierConflict", message: "Worksheet name conflicts with the workbook name." };
@@ -901,7 +899,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       const sheets = { ...prepared.sheets, [sheet.id]: { ...prepared.sheets[sheet.id], name: command.name } };
       return (yield* planCalculatedState({ ...base.state,
         document: { ...document, sheets, namedRanges: prepared.names, tables: prepared.tables },
-      }, prepared.changes, registry, limits, now, budget));
+      }, prepared.changes, registry, limits, budget));
     }
 
     case "sheet.moveBefore": {
@@ -915,7 +913,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
       if (command.beforeSheetId !== null && (typeof command.beforeSheetId !== "string" || !Object.hasOwn(document.sheets, command.beforeSheetId)))
         return {status: "rejected", code: "missingSheet", message: "The destination worksheet does not exist."};
-      try { return yield* planSheetCopy(base.state, command.sheetId, command.beforeSheetId, registry, limits, now, budget); }
+      try { return yield* planSheetCopy(base.state, command.sheetId, command.beforeSheetId, registry, limits, budget); }
       catch (error) {
         if (error instanceof TypeError) return {status: "rejected", code: "invalidSheetCopy", message: error.message};
         if (error instanceof RangeError) return {status: "rejected", code: "identityLimit", message: error.message};
@@ -938,7 +936,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         {kind: "workbook.ensureGrid", rows: Math.max(1, command.rows.length), cols: imported.cols},
         {kind: "sheet.create", name: command.name},
         {kind: "cells.write", sheetId, writes: imported.writes},
-      ]}, registry, limits, now, budget, commandBase, copyOrigins);
+      ]}, registry, limits, budget, commandBase, copyOrigins);
     }
     case "sheet.create": {
       if (Object.keys(document.sheets).length >= MAX_SHEET_COUNT) return {status: "rejected", code: "identityLimit", message: "Worksheet catalog capacity exhausted."};
@@ -966,7 +964,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         calculation: { ...base.state.calculation,
           programs: { ...base.state.calculation.programs, [id]: null },
           filteredRows: { ...base.state.calculation.filteredRows, [id]: {} } },
-      }, {}, registry, limits, now, budget));
+      }, {}, registry, limits, budget));
     }
 
     case "cells.borderPreset": {
@@ -976,7 +974,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         const sheet = document.sheets[command.sheetId];
         const writes = prepareBorderPreset(command.ranges, command.preset, command.style,
           {rows: sheet.gridRows, cols: sheet.gridCols}, sheet.merges, budget);
-        return yield* planCommand(base, {kind: "cells.borders", sheetId: sheet.id, writes}, registry, limits, now, budget, commandBase, copyOrigins);
+        return yield* planCommand(base, {kind: "cells.borders", sheetId: sheet.id, writes}, registry, limits, budget, commandBase, copyOrigins);
       } catch (error) {
         if (error instanceof TypeError) return {status: "rejected", code: "invalidCellBorder", message: error.message};
         throw error;
@@ -1010,7 +1008,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       try {
         const sheet = document.sheets[command.sheetId];
         const writes = prepareRangeFormatting(command.ranges, command.format, {rows: sheet.gridRows, cols: sheet.gridCols}, budget, sheet.merges);
-        return yield* planCommand(base, {kind: "cells.format", sheetId: sheet.id, writes}, registry, limits, now, budget, commandBase, copyOrigins);
+        return yield* planCommand(base, {kind: "cells.format", sheetId: sheet.id, writes}, registry, limits, budget, commandBase, copyOrigins);
       } catch (error) {
         if (error instanceof TypeError) return {status: "rejected", code: "invalidCellFormat", message: error.message};
         throw error;
@@ -1042,7 +1040,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
       try {
         const content = command.kind === "cells.clearAll"
-          ? yield* planCommand(base, {...command, kind: "cells.clearContent"}, registry, limits, now, budget, commandBase, copyOrigins)
+          ? yield* planCommand(base, {...command, kind: "cells.clearContent"}, registry, limits, budget, commandBase, copyOrigins)
           : {status: "unchanged" as const};
         if (content.status === "rejected") return content;
         const metadata = prepareClearRangeMetadata(content.status === "prepared" ? ownData(content.state) : base.state,
@@ -1050,7 +1048,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         if (metadata.status === "rejected") return metadata;
         if (metadata.status === "unchanged") return content;
         const prepared = metadata.cellChanges?.length
-          ? (yield* planCalculatedState(ownData(metadata.state), {[command.sheetId]: metadata.cellChanges}, registry, limits, now, budget, true))
+          ? (yield* planCalculatedState(ownData(metadata.state), {[command.sheetId]: metadata.cellChanges}, registry, limits, budget, true))
           : metadata;
         return {...prepared, validationSteps: "validationSteps" in content ? content.validationSteps : undefined};
       } catch (error) {
@@ -1080,7 +1078,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
           const validationSteps = ownData([{command}]);
           if (!prepared.changed) return {status: "unchanged", validationSteps};
           const operation = yield* planCalculatedState({...base.state, document: {...document,
-            sheets: {...document.sheets, [sheet.id]: {...sheet, cells: prepared.cells}}}}, {[sheet.id]: prepared.changes}, registry, limits, now, budget, true,
+            sheets: {...document.sheets, [sheet.id]: {...sheet, cells: prepared.cells}}}}, {[sheet.id]: prepared.changes}, registry, limits, budget, true,
             {initialLiteralProjectionSheets: prepared.cells === null ? [sheet.id] : []});
           return {...operation, validationSteps};
         }
@@ -1103,7 +1101,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
             || previous.value.content.input !== "" || previous.value.content.value !== null || previous.value.content.source !== undefined);
         }));
         const writeCommand = {kind: "cells.write" as const, sheetId: sheet.id, writes};
-        const operation = yield* planCommand(base, {...writeCommand, writes: changedWrites}, registry, limits, now, budget, commandBase, copyOrigins);
+        const operation = yield* planCommand(base, {...writeCommand, writes: changedWrites}, registry, limits, budget, commandBase, copyOrigins);
         if (operation.status === "rejected") return operation;
         // Empty selected cells still participate in validation even when their
         // authored content already needs no change.
@@ -1114,7 +1112,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         const state = ownData({...candidate, document: {...next, sheets: {...next.sheets, [sheet.id]: {...cleared, cells}}}});
         // Clearing the final followers retires their calculated definition;
         // partial clears remain blank overrides. No growth is inferred here.
-        const inferred = yield* planTableCellEdits(state, sheet.id, writes, registry, limits, now, budget);
+        const inferred = yield* planTableCellEdits(state, sheet.id, writes, registry, limits, budget);
         if (inferred.status === "rejected") return inferred;
         if (inferred.status === "prepared") return {...prepared, status: "prepared", state: inferred.state};
         return prepared.status === "prepared" ? {...prepared, state} : prepared;
@@ -1131,7 +1129,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       try {
         const sheet = document.sheets[command.sheetId];
         const writes = prepareTrimWhitespace(sheet.cells, command.ranges, {rows: sheet.gridRows, cols: sheet.gridCols}, budget, base.state.calculation.generated[sheet.id]);
-        return yield* planCommand(base, {kind: "cells.write", sheetId: sheet.id, writes}, registry, limits, now, budget, commandBase, copyOrigins);
+        return yield* planCommand(base, {kind: "cells.write", sheetId: sheet.id, writes}, registry, limits, budget, commandBase, copyOrigins);
       } catch (error) {
         if (error instanceof TypeError) return {status: "rejected", code: "invalidTrimWhitespace", message: error.message};
         throw error;
@@ -1174,12 +1172,12 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
           gridRows: Math.max(sheet.gridRows, prepared.requiredRows), gridCols: Math.max(sheet.gridCols, prepared.requiredCols)}};
         const namedRanges = prepareNameGridGrowth(document.namedRanges, document.sheets, sheets, budget);
         return yield* planCalculatedState({...base.state, document: {...document, sheets, namedRanges}},
-          {[sheet.id]: prepared.changes}, registry, limits, now, budget, true,
+          {[sheet.id]: prepared.changes}, registry, limits, budget, true,
           {initialLiteralProjectionSheets: sheet.cells === null ? [sheet.id] : []});
       }
       const prepared = yield* planCellInputs(sheet.cells, command.writes, document.settings, registry);
       if (prepared.changes.length === 0) return { status: "unchanged" };
-      return yield* planAuthoredCellChanges(base.state, command.sheetId, prepared, registry, limits, now, budget);
+      return yield* planAuthoredCellChanges(base.state, command.sheetId, prepared, registry, limits, budget);
     }
 
     case "workbook.rememberColor": {

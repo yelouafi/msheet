@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import { expect, it, vi } from "vitest";
 import { numberBackend } from "@msheet/core/numeric";
@@ -11,7 +12,7 @@ import { FORMULA_FUNCTION_PACK } from "../index";
 
 const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]);
 function run(formula: string, random?: () => number, reserveArray?: (height: number, width: number) => void) {
-  return evaluate(parse(tokenize(formula), {functionRegistry: registry}), {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
+  return evaluate(parse(tokenize(formula), {functionRegistry: registry}), {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend, functionRegistry: registry, random,
     getCellValue: () => null, getRangeValues: () => [], resources: {reserveArray},
   });

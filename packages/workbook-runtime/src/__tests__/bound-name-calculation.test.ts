@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import { exportWorkbookDocument } from "../export-workbook-document";
 import { loadWorkbookRuntime } from "../index";
 import { expect, it } from "vitest";
@@ -45,7 +46,7 @@ async function fixture(local: boolean) {
   return {runtime, original, candidate, key};
 }
 function settle(candidate: Immutable<WorkbookState>) {
-  const result = prepareCalculatedState(candidate, {}, registry, limits, new Date(0), budget());
+  const result = prepareCalculatedState(candidate, {}, registry, limits, budget());
   if (result.status !== "prepared") throw Error(result.status);
   return ownData(result.state);
 }
@@ -68,7 +69,7 @@ it("invalidates a bound caller when its actual historical target changes", async
   const edit = editor.finish();
   const next = ownData({...settled, document: {...settled.document, sheets: {...settled.document.sheets,
     [sheet.id]: {...sheet, cells: edit.cells}}}});
-  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, new Date(0), budget(), true);
+  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, budget(), true);
   if (result.status !== "prepared") throw Error(result.status);
   expect(value(result.state)).toMatchObject({present: true, value: {value: {kind: "number", value: 12}}});
 });
@@ -88,7 +89,7 @@ it("publishes zero for a named cell formula when the historical target is empty"
   const edit = editor.finish();
   const next = ownData({...candidate, document: {...candidate.document, sheets: {...candidate.document.sheets,
     [sheet.id]: {...sheet, cells: edit.cells}}}});
-  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, new Date(0), budget());
+  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, budget());
   if (result.status !== "prepared") throw Error(result.status);
   expect(value(result.state)).toMatchObject({present: true, value: {value: {kind: "number", value: 0}}});
 });
@@ -116,7 +117,7 @@ it("orders bound dependencies using the nested name's evaluation sheet as its ca
   const edit = editor.finish();
   const next = ownData({...candidate, document: {...candidate.document, namedRanges: names,
     sheets: {...candidate.document.sheets, [sheet.id]: {...sheet, cells: edit.cells}}}});
-  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, new Date(0), budget());
+  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, budget());
   if (result.status !== "prepared") throw Error(result.status);
   expect(value(result.state)).toMatchObject({present: true, value: {value: {kind: "number", value: 99}}});
 });
@@ -129,7 +130,7 @@ it("settles a formula at the historical target before reading its bound name", a
   const edit = editor.finish();
   const next = ownData({...candidate, document: {...candidate.document,
     sheets: {...candidate.document.sheets, [sheet.id]: {...sheet, cells: edit.cells}}}});
-  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, new Date(0), budget());
+  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, budget());
   if (result.status !== "prepared") throw Error(result.status);
   expect(value(result.state)).toMatchObject({present: true, value: {value: {kind: "number", value: 5}}});
 });
@@ -139,7 +140,7 @@ it("grows bound caller coverage before evaluating a batched write beyond the gri
   const result = prepareWorkbookCommand({...original, state: candidate}, {kind: "workbook.batch", commands: [
     {kind: "cells.write", sheetId: "sheet-2", writes: [{row: 39, col: 1, input: "12"}]},
     {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 35, col: 0, input: "=Data!Relative"}]},
-  ]}, registry, limits, new Date(0), budget());
+  ]}, registry, limits, captureEvaluationClock(new Date(0)), budget());
   if (result.status !== "prepared") throw Error(result.status);
   expect(readStoredCell(result.state.calculation.cells["sheet-1"], 35, 0))
     .toMatchObject({present: true, value: {value: {kind: "number", value: 12}}});
@@ -153,7 +154,7 @@ it.each(["format", "spill"] as const)("settles complete name coverage after %s g
   const command = kind === "format"
     ? {kind: "cells.format" as const, sheetId: "sheet-1", writes: [{row: 35, col: 12, format: {bold: true}}]}
     : {kind: "cells.write" as const, sheetId: "sheet-1", writes: [{row: 29, col: 2, input: "=Data!B1:B4"}]};
-  const result = prepareWorkbookCommand({...original, state: candidate}, command, registry, limits, new Date(0), budget());
+  const result = prepareWorkbookCommand({...original, state: candidate}, command, registry, limits, captureEvaluationClock(new Date(0)), budget());
   if (result.status !== "prepared") throw Error(result.status);
   expect(result.state.document.sheets["sheet-1"].gridRows).toBe(kind === "format" ? 36 : 33);
   const name = result.state.document.namedRanges[key];
@@ -168,7 +169,7 @@ it.each([true, false])("authors new-sheet caller bindings from the current defin
     {kind: "cells.write", sheetId: "sheet-3", writes: [
       {row: 16, col: 1, input: "64"}, {row: 11, col: 0, input: local ? "=Archive!Relative" : "=Relative"},
     ]},
-  ]}, registry, limits, new Date(0), budget());
+  ]}, registry, limits, captureEvaluationClock(new Date(0)), budget());
   if (result.status !== "prepared") throw Error(JSON.stringify(result));
   expect(readStoredCell(result.state.calculation.cells["sheet-3"], 11, 0))
     .toMatchObject({present: true, value: {value: {kind: "number", value: local ? 99 : 64}}});

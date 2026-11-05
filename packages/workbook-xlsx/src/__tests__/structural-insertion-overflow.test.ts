@@ -8,7 +8,7 @@ it("grows insertion above Sales A2 in the untouched analysis XLSX, retaining all
   const fsModule = "node:fs/promises", {readFile} = await import(fsModule);
   const bytes = new Uint8Array(await readFile(new URL("../../../../docs/fixtures/practical-workflows/analysis.xlsx", import.meta.url)));
   const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
-  const imported = await parseRuntimeXlsxWorkbook(bytes, options, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(bytes, options, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   const loaded = loadWorkbookRuntime(imported.document, options, error => {throw error;});
   expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
   const runtime = loaded.runtime, adapter = new RuntimeMsheetFormatAdapter(options);

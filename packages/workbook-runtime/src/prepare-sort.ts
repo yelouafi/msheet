@@ -25,7 +25,7 @@ import { createCandidateFormatReader } from "./create-candidate-format-reader";
  * inputs; all provisional writes are discarded if any participant fails. The
  * outer command finalizer settles filters/Pivots before publication. */
 export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Extract<WorkbookCommand, {kind: "range.sort" | "table.sort"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState> & {readonly rowPermutation?: Immutable<ValidationRowPermutation>}> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState> & {readonly rowPermutation?: Immutable<ValidationRowPermutation>}> {
   const reject = (message: string): Preparation<WorkbookState> => ({status: "rejected", code: "invalidSort", message});
   const document = state.document;
   const table = command.kind === "table.sort" && typeof command.tableId === "string" && Object.hasOwn(document.tables, command.tableId)
@@ -55,7 +55,7 @@ export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Ex
       keys: command.keys, locale: document.settings.locale, cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
       tables: Object.values(document.tables).filter(item => item.sheetId === sheetId),
       readEffectiveFormat: (row, col) => {
-        formats ??= createCandidateFormatReader(state, registry, now, budget, limits);
+        formats ??= createCandidateFormatReader(state, registry, budget, limits);
         return concreteEffectiveFormat(formats.read(sheetId, {row, col}));
       }}, budget);
     const cells = yield* planRowCellPermutation(sheet.cells, body, plan.sourceRows, budget);
@@ -85,7 +85,7 @@ export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Ex
       ...sheet, cells: cells.cells, borderEdges, ...(dataValidationRules ? {dataValidationRules} : {}),
       ...(conditionalFormats ? {conditionalFormats} : {}), ...(filters ? {filters} : {}),
     }}}});
-    const prepared = (yield* planCalculatedState(candidate, {[sheetId]: cells.changes}, registry, limits, now, budget, true));
+    const prepared = (yield* planCalculatedState(candidate, {[sheetId]: cells.changes}, registry, limits, budget, true));
     return prepared.status === "prepared" ? {...prepared, rowPermutation: ownData({sheetId, bounds: body, sourceRows: plan.sourceRows})} : prepared;
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};

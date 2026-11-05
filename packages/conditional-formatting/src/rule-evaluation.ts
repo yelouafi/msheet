@@ -10,7 +10,9 @@ import {
   numericToApproxNumber,
 } from "@msheet/core/numeric";
 import {
-  buildDateSerialFromDate,
+  buildDateSerial,
+  localDateTimeSerial,
+  type EvaluationClock,
   getSerialDateParts,
 } from "@msheet/core/temporal";
 import type {
@@ -270,66 +272,35 @@ function getLocaleFirstDayOfWeek(locale: string | undefined): number {
   }
 }
 
-function buildLocalStartOfDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
-function addLocalDays(date: Date, days: number): Date {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return next;
-}
-
 function getRelativeDateRange(
   operator: ConditionalFormatRelativeDateOperator,
-  now: Date,
+  clock: EvaluationClock,
   locale: string | undefined,
 ): { start: number; end: number } {
-  const today = buildLocalStartOfDay(now);
+  const today = Math.floor(localDateTimeSerial(clock));
   switch (operator) {
-    case "yesterday": {
-      const target = addLocalDays(today, -1);
-      const serial = buildDateSerialFromDate(target);
-      return { start: serial, end: serial };
-    }
-    case "tomorrow": {
-      const target = addLocalDays(today, 1);
-      const serial = buildDateSerialFromDate(target);
-      return { start: serial, end: serial };
-    }
-    case "today": {
-      const serial = buildDateSerialFromDate(today);
-      return { start: serial, end: serial };
-    }
-    case "last7Days": {
-      const end = buildDateSerialFromDate(today);
-      return { start: end - 6, end };
-    }
+    case "yesterday": return {start: today - 1, end: today - 1};
+    case "tomorrow": return {start: today + 1, end: today + 1};
+    case "today": return {start: today, end: today};
+    case "last7Days": return {start: today - 6, end: today};
     case "lastWeek":
     case "thisWeek":
     case "nextWeek": {
       const firstDay = getLocaleFirstDayOfWeek(locale);
-      const weekday = today.getDay();
-      const currentWeekStart = addLocalDays(today, -((weekday - firstDay + 7) % 7));
+      // Serial zero is Saturday, 1899-12-30. Normalize negative serials too.
+      const weekday = ((today + 6) % 7 + 7) % 7;
+      const currentWeekStart = today - ((weekday - firstDay + 7) % 7);
       const weekOffset = operator === "lastWeek" ? -7 : operator === "nextWeek" ? 7 : 0;
-      const start = addLocalDays(currentWeekStart, weekOffset);
-      const end = addLocalDays(start, 6);
-      return {
-        start: buildDateSerialFromDate(start),
-        end: buildDateSerialFromDate(end),
-      };
+      const start = currentWeekStart + weekOffset;
+      return {start, end: start + 6};
     }
     case "lastMonth":
     case "thisMonth":
     case "nextMonth": {
-      const { year, month } = getSerialDateParts(buildDateSerialFromDate(today));
+      const {year, month} = getSerialDateParts(today);
       const monthOffset = operator === "lastMonth" ? -1 : operator === "nextMonth" ? 1 : 0;
-      const start = new Date(year, month - 1 + monthOffset, 1);
-      const end = new Date(year, month - 1 + monthOffset + 1, 0);
-      return {
-        start: buildDateSerialFromDate(start),
-        end: buildDateSerialFromDate(end),
-      };
+      return {start: buildDateSerial(year, month + monthOffset, 1),
+        end: buildDateSerial(year, month + monthOffset + 1, 1) - 1};
     }
   }
 }
@@ -381,7 +352,7 @@ function evaluateDateCondition(
     {
       const { start, end } = getRelativeDateRange(
         condition.operator,
-        options.now,
+        options.clock,
         options.conversion.locale,
       );
       return cellDate >= start && cellDate <= end;

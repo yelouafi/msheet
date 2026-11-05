@@ -7,7 +7,7 @@ import {CALCULATION_SEMANTICS_VERSION, loadWorkbookRuntime} from "@msheet/workbo
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {parseXlsxWorkbook} from "../index";
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
-const evaluation = {time: 1000, randomSeed: 42};
+const evaluation = {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42};
 it("recalculates imported formulas into a strictly reloadable runtime document", async () => {
   const bytes = decodeBase64(fixture0.base64)!;
   const decoded = await parseXlsxWorkbook(bytes);

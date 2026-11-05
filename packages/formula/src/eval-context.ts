@@ -1,3 +1,4 @@
+import type {EvaluationClock} from "@msheet/core/temporal";
 import type { CellValue } from "@msheet/core/types";
 import type { NumericBackend } from "@msheet/core/numeric";
 import type {ResolvedValueConversion} from "./coercion";
@@ -56,7 +57,7 @@ export interface EvalContext {
   };
   numeric: NumericBackend;
   conversion: ResolvedValueConversion;
-  now: Date;
+  clock: EvaluationClock;
   /** Evaluation-owned entropy, returning a finite value in [0, 1). Hosts can
    * supply a captured/replayable stream. Omission uses Math.random. */
   random?: () => number;

@@ -20,7 +20,7 @@ it("prepares and adopts the same import as importWorkbookRuntime, including vola
         hasHeaders: true, criteria: {0: {type: "greaterThan", value: 5}}},
     ] satisfies WorkbookCommand[]) expect((await source.execute(command)).status).toBe("committed");
     const {results, ...authored} = source.snapshot().document();
-    const input = {authored, retainedPivots: {}, evaluation: {time: 1000, randomSeed: 42}};
+    const input = {authored, retainedPivots: {}, evaluation: {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42}};
     const prepared = prepareWorkbookImportLoad(input, options), imported = importWorkbookRuntime(input, options, onError);
     if (prepared.status !== "prepared" || imported.status !== "loaded") throw Error("Expected import");
     const reader = preparedWorkbookLoadReader(prepared.prepared), document = preparedWorkbookLoadDocument(prepared.prepared);
@@ -69,7 +69,7 @@ it("yielded multi-sheet import matches synchronous preparation and publishes the
     expect((await source.execute({kind: "cells.write", sheetId: "sheet-1", writes:
       Array.from({length: 2050}, (_, row) => ({row, col: 0, input: "=3+4"}))})).status).toBe("committed");
     const {results: _results, ...authored} = source.snapshot().document();
-    const input = {authored, retainedPivots: {}, evaluation: {time: 1000, randomSeed: 42}};
+    const input = {authored, retainedPivots: {}, evaluation: {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42}};
     const before = source.snapshot(), phases: string[] = [], yielded: string[] = [];
     let phase = "";
     const sync = prepareWorkbookImportLoad(input, options);
@@ -98,7 +98,7 @@ it.each(["decodeAuthored", "formulaCalculation", "exportDocument", "reconstructR
   const source = createWorkbookRuntime(options, onError);
   try {
     const before = source.snapshot(), {results: _results, ...authored} = before.document();
-    const input = {authored, retainedPivots: {}, evaluation: {time: 1000, randomSeed: 42}}, error = new Cancelled("cancel");
+    const input = {authored, retainedPivots: {}, evaluation: {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42}}, error = new Cancelled("cancel");
     let phase = "", complete: unknown = null;
     await expect(prepareWorkbookImportLoad(input, options, {onProgress(value) {phase = value;}, async yieldControl() {
       if (phase === target) throw error;

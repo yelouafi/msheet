@@ -143,7 +143,7 @@ it("retains validation behavior through public reload and a subsequent whole-axi
   const candidate = ownData({...state, document: {...state.document, sheets: {...state.document.sheets, [sheet.id]: {...local.sheet,
     dataValidationRules: rules,
   }}}});
-  const calculated = prepareCalculatedState(candidate, {[sheet.id]: local.changes}, createFormulaEnvironment([]), resolveCalculationLimits(), new Date(0), budget());
+  const calculated = prepareCalculatedState(candidate, {[sheet.id]: local.changes}, createFormulaEnvironment([]), resolveCalculationLimits(), budget());
   if (calculated.status !== "prepared") throw new Error(JSON.stringify(calculated));
   const loaded = loadWorkbookRuntime(exportWorkbookDocument(ownData(calculated.state), budget()), {}, () => {});
   if (loaded.status !== "loaded") throw new Error(JSON.stringify(loaded));

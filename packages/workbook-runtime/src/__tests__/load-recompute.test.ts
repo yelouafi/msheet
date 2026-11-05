@@ -549,7 +549,7 @@ describe("what still refuses a document in both modes", () => {
     const doc = exported(runtime);
     authoredAt(doc, 1, 0).data.content = {kind: "formula", formula: "=IF(SUBTOTAL(103,B2:B2)=1,0,10)"};
     doc.results.formulaEvaluations["sheet-1"].push({row: 1, col: 0,
-      data: {time: doc.results.evaluation.time, randomSeed: doc.results.evaluation.randomSeed}});
+      data: {timeZoneOffsetMinutes: doc.results.evaluation.timeZoneOffsetMinutes, time: doc.results.evaluation.time, randomSeed: doc.results.evaluation.randomSeed}});
     for (const resultAgreement of ["strict", "recompute"] as const) {
       expect(loadWorkbookRuntime(json(doc), {...packs, resultAgreement}, () => {}))
         .toMatchObject({status: "rejected", code: "filterCalculationDidNotSettle"});
@@ -565,7 +565,7 @@ describe("what still refuses a document in both modes", () => {
     // The report's grand total sits at F2 (row 1, column 5); make the source cell read it.
     authoredAt(doc, 1, 0).data.content = {kind: "formula", formula: "=F2"};
     doc.results.formulaEvaluations["sheet-1"].push({row: 1, col: 0,
-      data: {time: doc.results.evaluation.time, randomSeed: doc.results.evaluation.randomSeed}});
+      data: {timeZoneOffsetMinutes: doc.results.evaluation.timeZoneOffsetMinutes, time: doc.results.evaluation.time, randomSeed: doc.results.evaluation.randomSeed}});
     for (const resultAgreement of ["strict", "recompute"] as const) {
       const outcome = loadWorkbookRuntime(json(doc), {...packs, resultAgreement}, () => {});
       expect(outcome.status).toBe("rejected");

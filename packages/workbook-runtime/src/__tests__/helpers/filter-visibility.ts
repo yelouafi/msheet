@@ -11,6 +11,6 @@ export function prepareFilterVisibility(input: Omit<Parameters<typeof deriveVisi
   const base = createEmptyWorkbook();
   const reader = createCandidateFormatReader({...base, document: {...base.document, sheets: {[input.sheet.id]: input.sheet}, sheetOrder: [input.sheet.id],
     tables: Object.fromEntries(input.tables.map(table => [table.id, table]))},
-    calculation: {...base.calculation, cells: {[input.sheet.id]: input.calculated}}}, createFormulaEnvironment([]), new Date(0), budget);
+    calculation: {...base.calculation, cells: {[input.sheet.id]: input.calculated}}}, createFormulaEnvironment([]), budget);
   return deriveVisibility({...input, readEffectiveFormat: (row, col) => concreteEffectiveFormat(reader.read(input.sheet.id, {row, col}))}, budget);
 }

@@ -128,7 +128,8 @@
       "evaluation": {
         "calculationSemantics": 4,
         "randomSeed": 1879048192,
-        "time": 1735689960000
+        "time": 1735689960000,
+        "timeZoneOffsetMinutes": 0
       },
       "filteredRows": {
         "sheet-1": {}
@@ -182,10 +183,12 @@
           "pairs": [
             {
               "time": 1735689960000,
+              "timeZoneOffsetMinutes": 0,
               "randomSeed": 1879048192
             },
             {
               "time": 1735689900000,
+              "timeZoneOffsetMinutes": 0,
               "randomSeed": 1610612736
             }
           ],

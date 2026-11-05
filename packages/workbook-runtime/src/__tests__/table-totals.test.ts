@@ -79,7 +79,7 @@ it("evaluates generated totals through structured references and respects manual
   const totals = prepareTableTotalCells(defined, before.document.sheets["sheet-1"].cells, budget());
   const candidate = ownData({...before, document: {...before.document, tables: {...before.document.tables, [defined.id]: defined},
     sheets: {...before.document.sheets, "sheet-1": {...before.document.sheets["sheet-1"], cells: totals.cells}}}});
-  const result = prepareCalculatedState(candidate, {"sheet-1": totals.changes}, createFormulaEnvironment([aggregates]), resolveCalculationLimits(), new Date(), budget(), true);
+  const result = prepareCalculatedState(candidate, {"sheet-1": totals.changes}, createFormulaEnvironment([aggregates]), resolveCalculationLimits(), budget(), true);
   expect(result.status).toBe("prepared"); if (result.status !== "prepared") return;
   expect(readStoredCell(result.state.calculation.cells["sheet-1"], 4, 1)).toMatchObject({value: {value: {value: 15}}});
   expect(readStoredCell(result.state.calculation.cells["sheet-1"], 0, 4)).toMatchObject({value: {value: {value: 30}}});

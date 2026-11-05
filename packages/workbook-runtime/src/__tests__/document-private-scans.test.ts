@@ -33,17 +33,17 @@ it("counts comments and inspects saved spill claims without expanding packed cel
     const sheets = decodeDocumentSheets(sheetInput, ["sheet-1"], null, sheetBudget);
     expect(sheets.sheetOrder).toEqual(["sheet-1"]);
     expect(sheetBudget.remaining("maxCellReads")).toBe(DEFAULT_CALCULATION_LIMITS.maxCellReads - 128);
-    const evaluations = Array.from({length: 64}, (_, row) => ({row, col: 0, data: {time: 1, randomSeed: 2}}));
+    const evaluations = Array.from({length: 64}, (_, row) => ({row, col: 0, data: {timeZoneOffsetMinutes: 0, time: 1, randomSeed: 2}}));
     const stampBudget = budget(), stamps = decodeDocumentFormulaEvaluations(evaluations, candidate.document.sheets["sheet-1"].cells, {rows: 128, cols: 2}, stampBudget);
     expect([...storedCells(stamps)]).toHaveLength(64);
     expect(stampBudget.remaining("maxCellReads")).toBe(DEFAULT_CALCULATION_LIMITS.maxCellReads - 192);
     expect(() => decodeDocumentFormulaEvaluations(evaluations, candidate.document.sheets["sheet-1"].cells, {rows: 128, cols: 2},
       createCommandBudget({...DEFAULT_CALCULATION_LIMITS, maxCellReads: 128}))).toThrow("maxCellReads");
-    expect(readStoredCell(stamps, 63, 0)).toEqual({present: true, value: {time: 1, randomSeed: 2}});
+    expect(readStoredCell(stamps, 63, 0)).toEqual({present: true, value: {timeZoneOffsetMinutes: 0, time: 1, randomSeed: 2}});
     expect(() => decodeDocumentFormulaEvaluations(evaluations.slice(0, 63), candidate.document.sheets["sheet-1"].cells, {rows: 128, cols: 2}, budget())).toThrow("Missing formula evaluation input");
-    expect(() => decodeDocumentFormulaEvaluations([...evaluations, {row: 64, col: 0, data: {time: 1, randomSeed: 2}}],
+    expect(() => decodeDocumentFormulaEvaluations([...evaluations, {row: 64, col: 0, data: {timeZoneOffsetMinutes: 0, time: 1, randomSeed: 2}}],
       candidate.document.sheets["sheet-1"].cells, {rows: 128, cols: 2}, budget())).toThrow("Orphaned formula evaluation input");
-    expect(() => decodeDocumentFormulaEvaluations([...evaluations, {row: 64, col: 0, data: {time: 1, randomSeed: NaN}}],
+    expect(() => decodeDocumentFormulaEvaluations([...evaluations, {row: 64, col: 0, data: {timeZoneOffsetMinutes: 0, time: 1, randomSeed: NaN}}],
       candidate.document.sheets["sheet-1"].cells, {rows: 128, cols: 2}, budget())).toThrow("Invalid");
     const claimBudget = budget(), claims = finish(planSavedSpillClaims(candidate, DEFAULT_CALCULATION_LIMITS, claimBudget));
     expect(claimBudget.remaining("maxCellReads")).toBe(DEFAULT_CALCULATION_LIMITS.maxCellReads - 64);

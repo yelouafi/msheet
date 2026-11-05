@@ -27,7 +27,7 @@ export function prepareSheetCopy(...args: Parameters<typeof planSheetCopy>): She
 }
 
 export function* planSheetCopy(state: Immutable<WorkbookState>, sheetId: string, beforeSheetId: string | null,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<SheetCopyPreparation> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<SheetCopyPreparation> {
   if (beforeSheetId !== null && !Object.hasOwn(state.document.sheets, beforeSheetId)) throw new TypeError("Missing sheet copy destination.");
   const plan = prepareWorkbookSheetCopyOwners(state, sheetId, budget);
   const source = state.document.sheets[sheetId]!;
@@ -85,7 +85,7 @@ export function* planSheetCopy(state: Immutable<WorkbookState>, sheetId: string,
     budget.charge("maxMaterializedCells", 1);
     changes.push({row, col, before: {present: false}, after: {present: true, value}});
   }
-  const result = (yield* planCalculatedState(candidate, {[sheet.id]: changes}, registry, limits, now, budget, false,
+  const result = (yield* planCalculatedState(candidate, {[sheet.id]: changes}, registry, limits, budget, false,
     // The copy shows the winners the source shows.
     {claims: {...state.calculation.spillAnchors, [sheet.id]: state.calculation.spillAnchors[sheetId] ?? null}}));
   return result.status === "prepared" ? {...result, retainedPivots} : result;

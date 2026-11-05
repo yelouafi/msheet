@@ -44,7 +44,7 @@ function calculate(state: Awaited<ReturnType<typeof stateWith>>, budget: Computa
     previousSpillAnchors: state.calculation.spillAnchors, previousReadIndex: state.calculation.readIndex,
     previousCells: state.calculation.cells, previousPrograms: state.calculation.programs,
     previousDependencies: state.calculation.dependencies, changes: {}, settings: state.document.settings,
-    registry: createFormulaEnvironment(packs), now: new Date(0), limits, budget, full: true,
+    registry: createFormulaEnvironment(packs), limits, budget, full: true,
   });
 }
 

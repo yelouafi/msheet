@@ -1,3 +1,4 @@
+import type {EvaluationClock} from "@msheet/core/temporal";
 import type {ColorSpec, ColorTheme} from "@msheet/core/colors";
 import type { WorkbookIdentityCounters } from "./identity-counters";
 import type { CellData } from "./cell";
@@ -107,7 +108,7 @@ export interface AuthoredWorkbook {
   defaultTextColor?: ColorSpec;
 }
 
-export interface FormulaEvaluationInput {time: number; randomSeed: number}
+export interface FormulaEvaluationInput extends EvaluationClock {randomSeed: number}
 
 export interface CalculatedCell {
   value: StoredValue;
@@ -146,7 +147,7 @@ export interface WorkbookCalculation {
 export interface WorkbookState {
   automaticRows?: readonly import("../row-height-resolver").WorkbookAutomaticRowHeight[];
   /** Captured command inputs for repeatable derived reads and exact history. */
-  evaluation: {time: number; randomSeed: number};
+  evaluation: FormulaEvaluationInput;
   document: AuthoredWorkbook;
   calculation: WorkbookCalculation;
   /** Allocator state is restored with history; failed preparation consumes none. */

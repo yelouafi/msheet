@@ -19,7 +19,7 @@ it.each(["conditional-format", "data-validation", "numeric-validation"] as const
       : {kind: "dataValidation.create", sheetId, definition: {ranges, condition: {kind: "customFormula", formula: "=[@Amount]>0", formulaAnchor: ranges[0].start}, allowBlank: false, invalidBehavior: "reject"}});
     await commit({kind: "table.convertToRange", tableId: "table-1", hiddenHeaderPolicy: "reveal"});
     const document = runtime.snapshot().document();
-    const exported = await serializeRuntimeXlsxWorkbook(document), imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+    const exported = await serializeRuntimeXlsxWorkbook(document), imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     expect(exported.warnings).toEqual([]); expect(imported.warnings).toEqual([]);
     expect(runtime.snapshot().document()).toEqual(document);
     const loaded = loadWorkbookRuntime(imported.document, {}, () => {});

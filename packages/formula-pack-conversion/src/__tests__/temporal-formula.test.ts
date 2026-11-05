@@ -1,7 +1,8 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {it} from "vitest";
 import {runAuditCase, err, ErrorType, approx} from "./harness";
 const context = {locale: "fr-FR", decimalSeparator: ",", thousandsSeparator: ".",
-  dateOrderPreference: "dmy" as const, now: new Date("2026-11-05T12:00:00Z")};
+  dateOrderPreference: "dmy" as const, clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z"))};
 it.each([
   ["1/2", 46054], ["1-2", 46054], ["31/12", 46387], ["2-Feb", 46055],
   ["2/2022", 44593], ["2-2022", 44593], ["2/22", 44593], ["2/30", 10990], ["2/99", 36192],

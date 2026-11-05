@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {resolveValueConversion} from "../../coercion";
 import { describe, expect, it } from "vitest";
 import type { ASTNode } from "../../ast";
@@ -18,7 +19,7 @@ import { unwrapCellValue } from "../helpers/cell-values";
 import { TEST_FORMULA_FUNCTION_REGISTRY } from "../helpers/function-registry";
 
 function makeContext(): EvalContext {
-  return {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
+  return {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "Sheet1",
     currentCell: { row: 0, col: 0 },
     numeric: numberBackend,

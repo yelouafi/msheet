@@ -98,7 +98,6 @@ export function* planCalculation(input: {
   readonly documentFormulaFeed?: DocumentFormulaFeed;
   readonly settings: Immutable<WorkbookSettings>;
   readonly registry: FormulaFunctionRegistryReadView;
-  readonly now: Date;
   readonly createRandomSource?: (sheetId: string, row: number, col: number) => () => number;
   readonly limits: CalculationLimits;
   readonly budget: CalculationBudget;
@@ -769,7 +768,7 @@ export function* planCalculation(input: {
     function makeContext(location: Location, evaluationLocation: Location = location): EvalContext {
       return {
           conversion, numeric: conversion.numeric, currentSheet: input.sheets[location.sheetId].name,
-          currentCell: { row: location.row, col: location.col }, now: new Date(input.replayEvaluations ? evaluationAt(evaluationLocation)!.time : input.now.getTime()), functionRegistry: trackedRegistry,
+          currentCell: { row: location.row, col: location.col }, clock: evaluationAt(evaluationLocation)!, functionRegistry: trackedRegistry,
           random: input.replayEvaluations
             ? createEvaluationRandom(evaluationAt(evaluationLocation)!.randomSeed, ["cell", location.sheetId, location.row, location.col])
             : input.createRandomSource?.(location.sheetId, location.row, location.col),

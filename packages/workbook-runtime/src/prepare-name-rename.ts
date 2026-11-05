@@ -20,7 +20,7 @@ import {planCalculatedState} from "./prepare-calculated-state";
 
 /** Rename and dependent references are one private candidate and history step. */
 export function *planNameRename(state: Immutable<WorkbookState>, command: Immutable<Extract<SingleWorkbookCommand, {kind: "name.rename"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
   const reject = (code: string, message: string) => ({status: "rejected" as const, code, message});
   const {document} = state;
   if (typeof command.name !== "string" || typeof command.newName !== "string"
@@ -158,7 +158,7 @@ export function *planNameRename(state: Immutable<WorkbookState>, command: Immuta
       return [id, nextSource !== source ? {...object, chart: {...object.chart, source: nextSource}} : object];
     }));
     return (yield* planCalculatedState(ownData({...state, document: {...document, namedRanges, sheets,
-      tables: rewritten.tables, sheetObjects}}), changes, registry, limits, now, budget));
+      tables: rewritten.tables, sheetObjects}}), changes, registry, limits, budget));
   } catch (error) {
     if (error instanceof NameReferenceCaptureError) return reject("nameCaptureConflict", error.message);
     if (error instanceof CalculationLimitError) return reject("calculationLimit", error.message);

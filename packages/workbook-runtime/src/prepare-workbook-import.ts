@@ -26,8 +26,8 @@ export function* planWorkbookImport(input: unknown, registry: FormulaFunctionReg
   const budget = createLoadBudget(limits);
   try {
     const value = readDocumentRecord(input, ["authored", "retainedPivots", "capturedPivotSources", "rebuildPivots", "reconcileTables", "evaluation"]);
-    const {time, randomSeed} = decodeImportEvaluation(value.evaluation);
-    const evaluation = {time, randomSeed};
+    const {time, timeZoneOffsetMinutes, randomSeed} = decodeImportEvaluation(value.evaluation);
+    const evaluation = {time, timeZoneOffsetMinutes, randomSeed};
     onProgress?.("decodeAuthored"); yield;
     const {document, nextBorderOrder} = yield* planDecodeDocumentAuthored(value.authored, budget, readEnvironmentNumeric(registry), value.reconcileTables);
     const rebuildInput = value.rebuildPivots === undefined ? [] : value.rebuildPivots;
@@ -60,9 +60,9 @@ export function* planWorkbookImport(input: unknown, registry: FormulaFunctionReg
     onProgress?.("formulaCalculation"); yield;
     const calculated = yield* planDocumentFormulaCalculation(candidate, registry, limits, budget);
     if (calculated.status !== "prepared") return calculated;
-    const initialized = yield* planSettledPivotRefresh(candidate, ownData(calculated.state), rebuildPivots, registry, limits, new Date(evaluation.time), budget);
+    const initialized = yield* planSettledPivotRefresh(candidate, ownData(calculated.state), rebuildPivots, registry, limits, budget);
     if (initialized.status !== "prepared") return initialized;
-    const settled = yield* planWorkbookCandidate(candidate, ownData(initialized.state), registry, limits, new Date(evaluation.time), budget);
+    const settled = yield* planWorkbookCandidate(candidate, ownData(initialized.state), registry, limits, budget);
     if (settled.status !== "prepared") return settled;
     const state = ownData(settled.state);
     onProgress?.("exportDocument"); yield;

@@ -46,7 +46,7 @@ function combineRules(rules: readonly Rule[], owners: ReadonlyMap<string, string
 }
 
 export function* planRangePasteRegions(base: Immutable<WorkbookState>, command: Immutable<Extract<SingleWorkbookCommand, {kind: "range.pasteRegions"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget, copyOrigins?: WorksheetCopyOrigins) {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget, copyOrigins?: WorksheetCopyOrigins) {
   try {
     if (!Array.isArray(command.sources) || !command.sources.length || command.sources.length > 1024) throw new TypeError("Paste requires one to 1024 source regions.");
     budget.charge("maxMaterializedCells", command.sources.length);
@@ -79,7 +79,7 @@ export function* planRangePasteRegions(base: Immutable<WorkbookState>, command: 
       const source = sources[index], before = state.document.sheets[command.targetSheetId];
       const child = {kind: "range.paste" as const, source: tokens[index], targetSheetId: command.targetSheetId,
         targetStart: {row: command.targetStart.row + source.range.start.row - start.row, col: command.targetStart.col + source.range.start.col - start.col}};
-      const prepared = yield* planRangeCopy(state, child, registry, limits, now, budget, {deferSettlement: true, destinationCoverage});
+      const prepared = yield* planRangeCopy(state, child, registry, limits, budget, {deferSettlement: true, destinationCoverage});
       if (prepared.status === "rejected") return prepared;
       budget.charge("maxMaterializedCells", prepared.validationSteps?.length ?? 0);
       validationSteps.push(...prepared.validationSteps ?? []);
@@ -137,13 +137,13 @@ export function* planRangePasteRegions(base: Immutable<WorkbookState>, command: 
         [sheet.id]: {...sheet, cells: original.cells, gridRows: original.gridRows, gridCols: original.gridCols,
           dataValidationRules, conditionalFormats}}}});
       let authored = yield* planAuthoredCellChanges(metadata, sheet.id, {...cells,
-        requiredRows: sheet.gridRows, requiredCols: sheet.gridCols}, registry, limits, now, budget, {placement: true});
+        requiredRows: sheet.gridRows, requiredCols: sheet.gridCols}, registry, limits, budget, {placement: true});
       if (authored.status === "unchanged") authored = yield* planAuthoredCellChanges(metadata, sheet.id,
-        {cells: original.cells, changes: [], requiredRows: sheet.gridRows, requiredCols: sheet.gridCols}, registry, limits, now, budget);
+        {cells: original.cells, changes: [], requiredRows: sheet.gridRows, requiredCols: sheet.gridCols}, registry, limits, budget);
       if (authored.status === "rejected") return authored;
       if (authored.status === "prepared") candidate = ownData(authored.state);
     }
-    const tables = yield* planTableRangeEdits(candidate, sheet.id, tableEditCoords, registry, limits, now, budget);
+    const tables = yield* planTableRangeEdits(candidate, sheet.id, tableEditCoords, registry, limits, budget);
     return {...(tables.status !== "unchanged" ? tables : changed ? {status: "prepared" as const, state: candidate}
       : {status: "unchanged" as const}), validationSteps: ownData(validationSteps)};
   } catch (error) {

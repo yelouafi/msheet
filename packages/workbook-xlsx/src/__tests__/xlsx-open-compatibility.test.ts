@@ -69,7 +69,7 @@ it("opens tolerant Excel parts, warns, binds same-named PivotCharts by sheet and
   ]);
   expect(decoded.workbook.pivotCaches).toHaveLength(1);
   expect(decoded.workbook.pivotCaches?.[0].fields[0].sharedItems).toEqual([{value: {kind: "string", value: "Ea\uFFFDst"}}]);
-  const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   expect(imported.warnings).toEqual([
     {code: "unsupported-content", sheetName: "My Sheet", message: 'Ignored a relationship in "xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels" missing Id, Target.'},
     {code: "unsupported-content", sheetName: "My Sheet", message: 'Replaced 1 forbidden XML character(s) in "xl/pivotCache/pivotCacheDefinition1.xml" with U+FFFD; matching pivot items may be affected.'},
@@ -92,7 +92,7 @@ it("opens tolerant Excel parts, warns, binds same-named PivotCharts by sheet and
     }
     const exported = await serializeRuntimeXlsxWorkbook(document);
     expect(exported.warnings).toEqual([]);
-    const reimported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+    const reimported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     expect(reimported.warnings).toEqual([]);
     expect(Object.values(reimported.document.pivotTables).map(p => [p.sheetId, p.name])).toEqual([["sheet-1", "PivotTable1"], ["sheet-2", "PivotTable1"]]);
     expect(Object.values(reimported.document.sheetObjects).map(o => o.kind === "chart" ? o.chart?.source : null)).toEqual([

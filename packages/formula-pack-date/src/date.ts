@@ -24,8 +24,7 @@ import {
 } from "@msheet/formula/date-runtime";
 import {
   buildDateSerial,
-  buildDateSerialFromDate,
-  buildDateTimeSerialFromDate,
+  localDateTimeSerial,
   buildTimeSerial,
   getSerialDateParts,
 } from "@msheet/core/temporal";
@@ -428,10 +427,6 @@ function getWeekdayNumber(serial: number, returnType: number): number | Spreadsh
   }
 }
 
-function getEvaluationNow(ctx: DateEvalContext): Date {
-  return ctx.now;
-}
-
 type DateFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
 
 function defineVectorizedDateFunction(
@@ -548,7 +543,7 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       category: "date",
       volatile: true,
     },
-    (_args, ctx) => ctx.numeric.fromNumber(buildDateSerialFromDate(getEvaluationNow(ctx))),
+    (_args, ctx) => ctx.numeric.fromNumber(Math.floor(localDateTimeSerial(ctx.clock))),
   ),
   defineVectorizedDateFunction(
     {
@@ -557,7 +552,7 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       category: "date",
       volatile: true,
     },
-    (_args, ctx) => ctx.numeric.fromNumber(buildDateTimeSerialFromDate(getEvaluationNow(ctx))),
+    (_args, ctx) => ctx.numeric.fromNumber(localDateTimeSerial(ctx.clock)),
   ),
   defineVectorizedDateFunction(
     {

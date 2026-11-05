@@ -1,7 +1,8 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {it} from "vitest";
 import {runAuditCase, err, ErrorType, approx} from "../../test-utils/conformity";
 const context = {locale: "fr-FR", decimalSeparator: ",", thousandsSeparator: ".",
-  dateOrderPreference: "dmy" as const, now: new Date("2026-11-05T12:00:00Z")};
+  dateOrderPreference: "dmy" as const, clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z"))};
 it("implicit formula date-time consumes the full space separator loc27", () => {
   runAuditCase({formula: '"31/12/2022  14:30"+0', context, expected: approx(44926.604166666664, 10)});
 });

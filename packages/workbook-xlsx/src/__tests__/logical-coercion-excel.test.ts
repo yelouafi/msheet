@@ -19,7 +19,7 @@ it("distinguishes imported empty inlineStr from blank in logical conditions and 
     ["xl/worksheets/sheet1.xml", worksheet],
   ]));
   const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
-  const imported = await parseRuntimeXlsxWorkbook(bytes, options, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(bytes, options, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   expect(imported.warnings).toEqual([]);
   expect(imported.document.sheets["sheet-1"].cells).toHaveLength(3);
   const loaded = loadWorkbookRuntime(imported.document, options, error => {throw error;});

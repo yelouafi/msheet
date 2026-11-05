@@ -11,7 +11,7 @@ it("preserves the external image fixture's exact bytes, metadata and anchor thro
     anchor: {cell: {row: 1, col: 1}, offsetX: 6, offsetY: 8, width: 128, height: 96},
     image: {contentType: "image/png", data: INTEROP_IMAGE_DATA, description: "One-pixel interoperability fixture", title: "Interop image"},
   })]);
-  const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   expect(imported.warnings).toEqual([]);
   const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
   expect(loaded.status).toBe("loaded");

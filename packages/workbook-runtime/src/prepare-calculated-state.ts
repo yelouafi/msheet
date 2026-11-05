@@ -19,7 +19,6 @@ export function* planCalculatedState(
   changes: Readonly<Record<string, Iterable<CellChange<AuthoredCell>>>>,
   registry: FormulaFunctionRegistryReadView,
   limits: CalculationLimits,
-  now: Date,
   budget: CalculationBudget,
   incremental = false,
   options: {readonly documentFormulaFeed?: DocumentFormulaFeed; readonly pivotDataChanged?: boolean; readonly includeVolatile?: boolean; readonly visibilityChanged?: boolean; readonly replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>; readonly initialLiteralProjectionSheets?: readonly string[];
@@ -51,7 +50,7 @@ export function* planCalculatedState(
       previousReadIndex: candidate.calculation.readIndex, previousPrograms: candidate.calculation.programs, previousDependencies: candidate.calculation.dependencies, changes,
       initialLiteralProjectionSheets: options.initialLiteralProjectionSheets, documentFormulaFeed: options.documentFormulaFeed,
       generated, previousGenerated: candidate.calculation.generated,
-      settings: document.settings, registry, now, limits, budget, full: !incremental || namesChanged, includeVolatile: options.includeVolatile,
+      settings: document.settings, registry, limits, budget, full: !incremental || namesChanged, includeVolatile: options.includeVolatile,
       createRandomSource: (sheetId, row, col) => createEvaluationRandom(candidate.evaluation.randomSeed, ["cell", sheetId, row, col]),
     });
   } catch (error) {

@@ -48,12 +48,12 @@ it("requires exact formula ownership and owns decoded evaluation records", () =>
   authored.set(0, 0, {content: {kind: "formula", formula: "=BROKEN("}});
   authored.set(1, 0, {content: {kind: "literal", input: "1", value: {kind: "number", value: 1}}});
   const cells = authored.finish().cells, grid = {rows: 10, cols: 10};
-  const input = [{row: 0, col: 0, data: {time: 100, randomSeed: 2}}];
+  const input = [{row: 0, col: 0, data: {timeZoneOffsetMinutes: 0, time: 100, randomSeed: 2}}];
   const decode = (value: unknown) => decodeDocumentFormulaEvaluations(value, cells, grid, budget());
   const owned = decode(input); input[0].data.time = 200;
   expect(readStoredCell(owned, 0, 0)).toMatchObject({value: {time: 100}});
   for (const invalid of [[], [...input, input[0]], [...input, {row: 1, col: 0, data: input[0].data}],
-    [...input, {row: 2, col: 0, data: input[0].data}], [{...input[0], data: {time: 1.5, randomSeed: 2}}]]) {
+    [...input, {row: 2, col: 0, data: input[0].data}], [{...input[0], data: {timeZoneOffsetMinutes: 0, time: 1.5, randomSeed: 2}}]]) {
     expect(() => decode(invalid)).toThrow(TypeError);
   }
   const getter = vi.fn(() => 1), data = {randomSeed: 2}; Object.defineProperty(data, "time", {get: getter});
@@ -69,7 +69,7 @@ it("calculates import formulas from explicit inputs without trusting legacy cach
   ]});
   const before = runtime.read().state, editor = new CellEditor<CalculatedCell>(before.calculation.cells["sheet-1"]);
   editor.set(0, 0, {value: {kind: "number", value: 999}});
-  const candidate = ownData({...before, evaluation: {time: 1000, randomSeed: 42}, calculation: {...before.calculation,
+  const candidate = ownData({...before, evaluation: {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42}, calculation: {...before.calculation,
     cells: {"sheet-1": editor.finish().cells}, formulaEvaluations: {}}});
   const registry = createFormulaEnvironment(FORMULA_FUNCTION_PACKS);
   const entropy = vi.spyOn(Math, "random").mockImplementation(() => {throw new Error("Uncaptured randomness");});
@@ -79,7 +79,7 @@ it("calculates import formulas from explicit inputs without trusting legacy cach
     if (first.status !== "prepared" || second.status !== "prepared") throw new Error("Expected calculation");
     expect(logicalStorageData(first.state.calculation.cells)).toEqual(logicalStorageData(second.state.calculation.cells));
     expect(readStoredCell(first.state.calculation.cells["sheet-1"], 0, 0)).not.toMatchObject({value: {value: {kind: "number", value: 999}}});
-    expect(readStoredCell(first.state.calculation.formulaEvaluations["sheet-1"], 0, 0)).toMatchObject({value: {time: 1000, randomSeed: 42}});
+    expect(readStoredCell(first.state.calculation.formulaEvaluations["sheet-1"], 0, 0)).toMatchObject({value: {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42}});
     expect(readStoredCell(first.state.calculation.cells["sheet-1"], 2, 1)).toMatchObject({value: {spill: {kind: "child"}}});
     expect(() => prepareDocumentFormulaCalculation(candidate, registry, limits, budget(), {})).toThrow("Missing retained");
     expect(runtime.read().state).toBe(before); expect(entropy).not.toHaveBeenCalled();

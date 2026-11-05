@@ -24,7 +24,7 @@ import {planAuthoredCellChanges} from "./prepare-authored-cell-changes";
 import {planTableRangeEdits} from "./prepare-table-range-edits";
 
 export function *planRangePasteSpecial(state: Immutable<WorkbookState>, command: Immutable<Extract<SingleWorkbookCommand, {kind: "range.pasteSpecial"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget, copyOrigins?: WorksheetCopyOrigins):
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget, copyOrigins?: WorksheetCopyOrigins):
   PivotCalculationPlan<Preparation<WorkbookState> & {readonly validationSteps?: readonly Immutable<ValidationStep>[]}> {
   const reject = (message: string) => ({status: "rejected" as const, code: "invalidPasteSpecial", message});
   try {
@@ -37,7 +37,7 @@ export function *planRangePasteSpecial(state: Immutable<WorkbookState>, command:
       || typeof command.options.skipBlanks !== "boolean" || typeof command.options.transpose !== "boolean") return reject("Invalid Paste Special options.");
     const sheet = state.document.sheets[command.targetSheetId];
     const sources = command.sources.map(source => {budget.charge("maxMaterializedCells", 1); return readRangeCopySource(resolveCapturedRangeOrigin(source, state.document.sheets, copyOrigins, budget));});
-    if (command.options.mode === "formats") return (yield* planPasteSpecialFormats(state, sources, sheet.id, command.targetRange, {...command.options, mode: "formats"}, registry, limits, now, budget));
+    if (command.options.mode === "formats") return (yield* planPasteSpecialFormats(state, sources, sheet.id, command.targetRange, {...command.options, mode: "formats"}, registry, limits, budget));
     if (command.options.mode === "validation") {
       const transfers = preparePasteSpecialTransfers(sources, command.targetRange, command.options, budget);
       if (!transfers.length) return {status: "unchanged", validationSteps: []};
@@ -61,7 +61,7 @@ export function *planRangePasteSpecial(state: Immutable<WorkbookState>, command:
         return {status: "unchanged", validationSteps: []};
       const candidate = ownData({...state, identities: {...state.identities, nextRule: rules.nextRule},
         document: {...state.document, sheets: {...state.document.sheets, [sheet.id]: {...sheet, dataValidationRules: rules.rules as readonly Immutable<AuthoredDataValidationRule>[]}}}});
-      return {...(yield* planAuthoredCellChanges(candidate, sheet.id, {cells: sheet.cells, changes: [], requiredRows, requiredCols}, registry, limits, now, budget)), validationSteps: []};
+      return {...(yield* planAuthoredCellChanges(candidate, sheet.id, {cells: sheet.cells, changes: [], requiredRows, requiredCols}, registry, limits, budget)), validationSteps: []};
     }
     if (command.options.mode === "column-width") {
       if (sheet.protection && !sheet.protection.permissions.formatColumns)
@@ -71,7 +71,7 @@ export function *planRangePasteSpecial(state: Immutable<WorkbookState>, command:
       const candidate = ownData({...state, document: {...state.document, sheets: {...state.document.sheets,
         [sheet.id]: {...sheet, columnWidths: dimensions.columnWidths}}}});
       return {...(yield* planAuthoredCellChanges(candidate, sheet.id, {cells: sheet.cells, changes: [], requiredRows: sheet.gridRows,
-        requiredCols: dimensions.requiredCols}, registry, limits, now, budget)), validationSteps: []};
+        requiredCols: dimensions.requiredCols}, registry, limits, budget)), validationSteps: []};
     }
     const prepared = preparePasteSpecialCells({sources, settings: state.document.settings, numericBackend: readEnvironmentNumeric(registry), destination: sheet.cells, target: command.targetRange, options: {...command.options, mode: command.options.mode},
       readDestinationValue: (row, col) => storeValue(readCandidateCell({cells: sheet.cells, calculated: state.calculation.cells[sheet.id] ?? null,
@@ -84,10 +84,10 @@ export function *planRangePasteSpecial(state: Immutable<WorkbookState>, command:
     const requiredRows = command.targetRange.end.row + 1, requiredCols = command.targetRange.end.col + 1;
     const authored = !prepared.changes.length && requiredRows <= sheet.gridRows && requiredCols <= sheet.gridCols
       ? {status: "unchanged" as const}
-      : yield* planAuthoredCellChanges(state, sheet.id, {...prepared, requiredRows, requiredCols}, registry, limits, now, budget, {placement: true});
+      : yield* planAuthoredCellChanges(state, sheet.id, {...prepared, requiredRows, requiredCols}, registry, limits, budget, {placement: true});
     if (authored.status === "rejected") return authored;
     const tables = yield* planTableRangeEdits(authored.status === "prepared" ? ownData(authored.state) : state,
-      sheet.id, prepared.affected, registry, limits, now, budget);
+      sheet.id, prepared.affected, registry, limits, budget);
     return {...(tables.status === "unchanged" ? authored : tables), validationSteps};
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};

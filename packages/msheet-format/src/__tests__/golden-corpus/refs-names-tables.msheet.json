@@ -449,7 +449,8 @@
       "evaluation": {
         "calculationSemantics": 4,
         "randomSeed": 1073741824,
-        "time": 1735690260000
+        "time": 1735690260000,
+        "timeZoneOffsetMinutes": 0
       },
       "filteredRows": {
         "sheet-1": {},
@@ -475,10 +476,12 @@
           "pairs": [
             {
               "time": 1735690140000,
+              "timeZoneOffsetMinutes": 0,
               "randomSeed": 1073741824
             },
             {
               "time": 1735690080000,
+              "timeZoneOffsetMinutes": 0,
               "randomSeed": 1073741824
             }
           ],
@@ -499,10 +502,12 @@
           "pairs": [
             {
               "time": 1735690200000,
+              "timeZoneOffsetMinutes": 0,
               "randomSeed": 1073741824
             },
             {
               "time": 1735690260000,
+              "timeZoneOffsetMinutes": 0,
               "randomSeed": 1073741824
             }
           ],
@@ -541,14 +546,17 @@
           "pairs": [
             {
               "time": 1735690200000,
+              "timeZoneOffsetMinutes": 0,
               "randomSeed": 1073741824
             },
             {
               "time": 1735690140000,
+              "timeZoneOffsetMinutes": 0,
               "randomSeed": 1073741824
             },
             {
               "time": 1735690260000,
+              "timeZoneOffsetMinutes": 0,
               "randomSeed": 1073741824
             }
           ],

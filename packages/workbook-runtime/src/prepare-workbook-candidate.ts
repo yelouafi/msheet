@@ -26,14 +26,14 @@ export function prepareWorkbookCandidate(...args: Parameters<typeof planWorkbook
 }
 
 export function* planWorkbookCandidate(base: Immutable<WorkbookState>, initial: Immutable<WorkbookState>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget,
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget,
   retainedPivots: Readonly<Record<string, Immutable<CalculatedPivot>>> = {},
   options: {readonly replaySeeds?: boolean} = {}): PivotCalculationPlan<Preparation<WorkbookState>> {
   let candidate = initial;
   // Filtering and visibility-aware calculation may affect each other's inputs,
   // including Pivot outputs. Settle private candidates with one shared budget.
   for (let pass = 0; pass < limits.maxDynamicDepth; pass++) {
-    const settled = yield* planAutomaticPivotRefresh(base, candidate, registry, limits, now, budget, retainedPivots, options);
+    const settled = yield* planAutomaticPivotRefresh(base, candidate, registry, limits, budget, retainedPivots, options);
     if (settled.status !== "prepared") return settled;
     let state = ownData(settled.state);
     const filteredRows = {...state.calculation.filteredRows};
@@ -54,7 +54,7 @@ export function* planWorkbookCandidate(base: Immutable<WorkbookState>, initial: 
         const next = yield* planFilterVisibility({sheet, tables, calculated: state.calculation.cells[sheetId] ?? null,
           generated: state.calculation.generated[sheetId], previous,
           readEffectiveFormat: (row, col) => {
-            formats ??= createCandidateFormatReader(state, registry, now, budget, limits, true);
+            formats ??= createCandidateFormatReader(state, registry, budget, limits, true);
             return isolateComputation(budget, () => concreteEffectiveFormat(formats!.read(sheetId, {row, col})));
           }}, budget);
         if (next !== previous) {filteredRows[sheetId] = next; changed = true;}
@@ -76,7 +76,7 @@ export function* planWorkbookCandidate(base: Immutable<WorkbookState>, initial: 
       }
       return preparePivotSourceRevisions(base, state, budget, retainedPivots);
     }
-    const recalculated = (yield* planCalculatedState(ownData({...state, calculation: {...state.calculation, filteredRows}}), {}, registry, limits, now, budget,
+    const recalculated = (yield* planCalculatedState(ownData({...state, calculation: {...state.calculation, filteredRows}}), {}, registry, limits, budget,
       true, {visibilityChanged: true, includeVolatile: false,
       ...(options.replaySeeds ? {replayEvaluations: state.calculation.formulaEvaluations} : {})}));
     if (recalculated.status !== "prepared") return recalculated;

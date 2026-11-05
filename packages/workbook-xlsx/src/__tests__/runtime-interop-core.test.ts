@@ -28,7 +28,7 @@ it("preserves the external core fixture's formulas, table, filters, outlines and
   }));
   expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({color: "#ff0000", width: 3, lineStyle: "solid"});
   expect(parsed.document.sheets["sheet-2"].visibility).toBe("hidden");
-  const imported = await parseRuntimeXlsxWorkbook(exported.bytes, INTEROP_CORE_OPTIONS, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(exported.bytes, INTEROP_CORE_OPTIONS, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   const loaded = loadWorkbookRuntime(imported.document, INTEROP_CORE_OPTIONS, error => {throw error;});
   expect(loaded.status).toBe("loaded");
   if (loaded.status !== "loaded") throw Error(loaded.message);

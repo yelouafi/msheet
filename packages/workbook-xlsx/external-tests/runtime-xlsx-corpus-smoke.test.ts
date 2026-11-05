@@ -5,7 +5,7 @@ import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {parseXlsxWorkbook} from "../src/index";
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
-const evaluation = {time: 1000, randomSeed: 42};
+const evaluation = {time: 1000, timeZoneOffsetMinutes: 0, randomSeed: 42};
 for (const [vendor, file] of [
   ["apache-poi", "WithVariousData.xlsx"],
   ["libreoffice", "TableStyleTest.xlsx"],

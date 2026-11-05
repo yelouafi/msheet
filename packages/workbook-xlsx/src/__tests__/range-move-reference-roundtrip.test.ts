@@ -185,7 +185,7 @@ describe("XLSX contiguous range-move reference compatibility", () => {
       expect(chartObject?.kind === "chart" ? chartObject.chart?.categorySource : null)
         .toBeUndefined();
       const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
-      const current = await parseRuntimeXlsxWorkbook(serialized.bytes, options, {time: 1000, randomSeed: 42});
+      const current = await parseRuntimeXlsxWorkbook(serialized.bytes, options, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
       expect(current.warnings).toEqual([]);
       const loaded = loadWorkbookRuntime(current.document, options, error => {throw error;});
       expect(loaded.status).toBe("loaded");

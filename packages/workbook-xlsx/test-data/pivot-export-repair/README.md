@@ -88,8 +88,9 @@ bounded acceptance for those verified shapes, not advanced numeric/date source
 grouping, all Pivot features, theme/table controls, or human UX review.
 
 `fixed-style-companion-document.json` is the original retained authoring document
-from the color-theme companion, copied byte-for-byte (SHA-256
-`6de725cf5d0d9ccefadc641bed23f0667f6d8923b2bf81f5b9cfccf87e44282e`).
+from the color-theme companion, with an explicit UTC evaluation offset for the
+current native schema (SHA-256
+`93afd8a89223a5181c14436fd9e11bf915c6c5c00aa4f58ba64b82f71a54b305`).
 It has three ordinary reports with two row fields and two measures, subtotals
 off, and lightGreen/mediumGreen/none styles. The adapter test pins the three
 complete view parts and checks all-off/mixed subtotal round trips. A fresh

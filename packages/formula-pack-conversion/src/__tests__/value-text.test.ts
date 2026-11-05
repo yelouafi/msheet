@@ -1,6 +1,7 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {it} from "vitest";
 import {runAuditCase,err,ErrorType} from "./harness";
-const context={locale:"fr-FR",decimalSeparator:",",thousandsSeparator:".",dateOrderPreference:"dmy" as const,currencySymbol:"MAD",now:new Date("2026-11-05T12:00:00Z")};
+const context={locale:"fr-FR",decimalSeparator:",",thousandsSeparator:".",dateOrderPreference:"dmy" as const,currencySymbol:"MAD",clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z"))};
 const invalid=err(ErrorType.VALUE);
 it.each([
  ["50%",.5],["2,5%",.025],["2,5 %",.025],["%5",.05],["(5)",-5],["(2,5%)",-.025],["-2,5%",-.025],

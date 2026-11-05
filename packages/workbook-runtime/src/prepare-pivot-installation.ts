@@ -19,7 +19,6 @@ export function *planPivotRefreshInstallation(
   proposal: PreparedPivotRefresh,
   registry: FormulaFunctionRegistryReadView,
   limits: CalculationLimits,
-  now: Date,
   budget: CalculationBudget,
   options: {readonly replaySeeds?: boolean} = {},
 ): PivotCalculationPlan<Preparation<WorkbookState>> {
@@ -40,7 +39,7 @@ export function *planPivotRefreshInstallation(
   }
   const namedRanges = prepareNameGridGrowth(candidate.document.namedRanges, candidate.document.sheets, sheets, budget);
   return (yield* planCalculatedState(ownData({...candidate, document: {...candidate.document, sheets, namedRanges}, calculation: {...candidate.calculation, pivots}}),
-    {}, registry, limits, now, budget, true, {includeVolatile: false, pivotDataChanged: true,
+    {}, registry, limits, budget, true, {includeVolatile: false, pivotDataChanged: true,
       ...(options.replaySeeds ? {replayEvaluations: candidate.calculation.formulaEvaluations} : {})}));
 }
 

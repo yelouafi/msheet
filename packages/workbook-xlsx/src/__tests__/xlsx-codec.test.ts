@@ -33,7 +33,7 @@ async function commit(runtime: ReturnType<typeof createRuntime>, command: Workbo
   expect(result, JSON.stringify({command, result})).toMatchObject({status: "committed"});
 }
 async function loadRuntime(bytes: Uint8Array) {
-  const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
   expect(loaded.status).toBe("loaded");
   if (loaded.status !== "loaded") throw Error(loaded.message);

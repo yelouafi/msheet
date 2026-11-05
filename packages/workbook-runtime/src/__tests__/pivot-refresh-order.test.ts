@@ -89,7 +89,7 @@ it("skips unchanged source values and publishes a changed shared source and all 
   const {createFormulaEnvironment} = await import("../formula-environment");
   const original = runtime.read().state;
   const candidate = ownData({...original, calculation: {...original.calculation, pivots: {...original.calculation.pivots}}});
-  const unchanged = prepareAutomaticPivotRefresh(original, candidate, createFormulaEnvironment([]), DEFAULT_CALCULATION_LIMITS, new Date(0), budget());
+  const unchanged = prepareAutomaticPivotRefresh(original, candidate, createFormulaEnvironment([]), DEFAULT_CALCULATION_LIMITS, budget());
   expect(unchanged.status).toBe("prepared");
   if (unchanged.status === "prepared") {
     expect(unchanged.state).toBe(candidate);

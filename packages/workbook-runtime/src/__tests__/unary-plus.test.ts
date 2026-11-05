@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import {describe, expect, it} from "vitest";
 import {ErrorType, SpreadsheetError} from "@msheet/core/errors";
@@ -17,7 +18,7 @@ const registry = createFormulaEnvironment(FORMULA_FUNCTION_PACKS);
 const n = (value: number) => numberBackend.fromNumber(value);
 const cells: CellValue[][] = [["abc", "5", null, n(7), true, new SpreadsheetError(ErrorType.NA)], ["5"], [], ["x", null, "y"]];
 function context(lazyTail: boolean): EvalContext {
-  return {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
+  return {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", currentCell: {row: 2, col: 4}, numeric: numberBackend, functionRegistry: registry,
     getCellValue: (_sheet, row, col) => cells[col]?.[row] ?? null,
     getRangeValues: (_sheet, top, left, bottom, right) => Array.from({length: bottom - top + 1}, (_, r) =>

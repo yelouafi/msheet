@@ -218,7 +218,7 @@ function isPotentialTemporalInput(text: string, options?: TemporalParsingOptions
 
 export type TemporalParsingOptions =
   | { grammar: "input"; now?: Date }
-  | { grammar: "formula"; now: Date; decimalSeparator: string };
+  | { grammar: "formula"; clock: EvaluationClock; decimalSeparator: string };
 
 type FormulaTemporalOptions = Extract<TemporalParsingOptions, {grammar: "formula"}>;
 const FORMULA_NUMERIC_DATE_RE = /^(\d{1,4})([^0-9A-Za-z]+)(\d{1,4})(?:\2(\d{1,4}))?$/;
@@ -272,7 +272,7 @@ function parseFormulaYear(text: string): number | null {
 }
 
 function parseFormulaDateParts(text: string, locale: TemporalLocaleInfo,
-  preference: DateOrderPreference, now: Date): {year: number; month: number; day: number} | null {
+  preference: DateOrderPreference, clock: EvaluationClock): {year: number; month: number; day: number} | null {
   const order = preference === "browser" ? locale.dateOrder : preference;
   const valid = (year: number | null, month: number, day: number) =>
     year !== null && isValidDateParts(year, month, day) ? {year, month, day} : null;
@@ -283,8 +283,8 @@ function parseFormulaDateParts(text: string, locale: TemporalLocaleInfo,
     if (c === undefined) {
       // Excel tries calendar-valid d/m (m/d in mdy, inferred for ymd) in the
       // captured local year first. Only then try m/y; 00 and 0000 are rejected.
-      const partial = order === "dmy" ? valid(now.getFullYear(), Number(b), Number(a))
-        : valid(now.getFullYear(), Number(a), Number(b));
+      const partial = order === "dmy" ? valid(localDateTimeParts(clock).year, Number(b), Number(a))
+        : valid(localDateTimeParts(clock).year, Number(a), Number(b));
       if (partial) return partial;
       if ((b.length !== 2 && b.length !== 4) || Number(b) === 0) return null;
       return valid(parseFormulaYear(b), Number(a), 1);
@@ -297,7 +297,7 @@ function parseFormulaDateParts(text: string, locale: TemporalLocaleInfo,
   const dayFirst = text.match(FORMULA_DAY_MONTH_RE);
   if (dayFirst) {
     const month = parseMonthName(dayFirst[2]);
-    return month === null ? null : valid(dayFirst[3] === undefined ? now.getFullYear()
+    return month === null ? null : valid(dayFirst[3] === undefined ? localDateTimeParts(clock).year
       : parseFormulaYear(dayFirst[3]), month, Number(dayFirst[1]));
   }
   const monthFirst = text.match(FORMULA_MONTH_FIRST_RE);
@@ -309,7 +309,7 @@ function parseFormulaDateParts(text: string, locale: TemporalLocaleInfo,
   // In dmy, Mon-n is month/year, including 0/00 -> 2000. The mdy day-first
   // interpretation when calendar-valid is inferred, unprobed.
   if (order === "mdy") {
-    const day = valid(now.getFullYear(), month, Number(n));
+    const day = valid(localDateTimeParts(clock).year, month, Number(n));
     if (day) return day;
   }
   return valid(parseFormulaYear(n), month, 1);
@@ -343,12 +343,12 @@ function parseFormulaTemporal(text: string, locale: TemporalLocaleInfo,
   preference: DateOrderPreference, options: FormulaTemporalOptions): ParsedTemporalInput | null {
   const split = splitFormulaDateTime(text);
   if (split) {
-    const date = parseFormulaDateParts(split.dateText, locale, preference, options.now);
+    const date = parseFormulaDateParts(split.dateText, locale, preference, options.clock);
     const time = parseFormulaTime(split.timeText, options);
     if (date && time !== null) return {kind: "date-time",
       serialNumber: datePartsToSerial(date.year, date.month, date.day) + time};
   }
-  const date = parseFormulaDateParts(text, locale, preference, options.now);
+  const date = parseFormulaDateParts(text, locale, preference, options.clock);
   if (date) return {kind: "date", serialNumber: datePartsToSerial(date.year, date.month, date.day)};
   const time = parseFormulaTime(text, options);
   return time === null ? null : {kind: "time", serialNumber: time};
@@ -371,20 +371,30 @@ export function buildTimeSerial(hours24: number, minutes: number, seconds: numbe
   return timePartsToSerial(hours24, minutes, seconds);
 }
 
-export function buildDateSerialFromDate(date: Date): number {
-  return buildDateSerial(
-    date.getFullYear(),
-    date.getMonth() + 1,
-    date.getDate(),
-  );
+/** Captured local − UTC offset in integer minutes (east positive).
+ * This is an offset at capture time, not a time zone whose DST is recomputed. */
+export interface EvaluationClock {
+  readonly time: number;
+  readonly timeZoneOffsetMinutes: number;
 }
 
-export function buildDateTimeSerialFromDate(date: Date): number {
-  return buildDateSerialFromDate(date) + buildTimeSerial(
-    date.getHours(),
-    date.getMinutes(),
-    date.getSeconds(),
-  );
+/** The sole host-local Date boundary for evaluation clocks. */
+export function captureEvaluationClock(instant: Date): EvaluationClock {
+  const time = instant.getTime();
+  if (!Number.isFinite(time)) throw new TypeError("Invalid workbook evaluation time.");
+  return {time, timeZoneOffsetMinutes: 0 - Math.round(instant.getTimezoneOffset())};
+}
+
+export function localDateTimeParts(clock: EvaluationClock) {
+  const local = new Date(clock.time + clock.timeZoneOffsetMinutes * 60_000);
+  return {year: local.getUTCFullYear(), month: local.getUTCMonth() + 1, day: local.getUTCDate(),
+    hours: local.getUTCHours(), minutes: local.getUTCMinutes(), seconds: local.getUTCSeconds(), ms: local.getUTCMilliseconds()};
+}
+
+/** Spreadsheet local serial at whole seconds, matching NOW's existing precision. */
+export function localDateTimeSerial(clock: EvaluationClock): number {
+  const {year, month, day, hours, minutes, seconds} = localDateTimeParts(clock);
+  return buildDateSerial(year, month, day) + buildTimeSerial(hours, minutes, seconds);
 }
 
 function detectDatePattern(

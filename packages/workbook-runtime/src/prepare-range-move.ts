@@ -32,7 +32,7 @@ import {planTableRangeEdits} from "./prepare-table-range-edits";
 export function* planRangeMove(state: Immutable<WorkbookState>, command: {
   readonly sourceSheetId: string; readonly targetSheetId: string;
   readonly sourceRange: Immutable<CellRange>; readonly targetStart: Readonly<CellCoord>;
-}, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
+}, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
   const reject = (message: string) => ({status: "rejected" as const, code: "invalidRangeMove", message});
   const document = state.document;
   if (typeof command.sourceSheetId !== "string" || typeof command.targetSheetId !== "string"
@@ -109,7 +109,7 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
     const prepared: Parameters<typeof planAuthoredWorkbookChanges>[1] = Object.fromEntries(cells.map(change =>
       [change.sheetId, {...change, tableOverrideChanges: change.sheetId === target.id
         ? change.changes.filter(cell => isCoordInBounds(targetBounds, cell)) : [], requiredRows: sheets[change.sheetId].gridRows, requiredCols: sheets[change.sheetId].gridCols}]));
-    const authored = yield* planAuthoredWorkbookChanges(candidate, prepared, registry, limits, now, budget, {incremental: false, placement: true});
+    const authored = yield* planAuthoredWorkbookChanges(candidate, prepared, registry, limits, budget, {incremental: false, placement: true});
     if (authored.status !== "prepared") return authored;
     // Table expansion and inference cannot change a workbook with no tables.
     // Avoid scanning and sorting its entire destination after calculation.
@@ -126,7 +126,7 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
     const ordered = [...coords.values()].sort((a, b) => {
       budget.charge("maxExpressionSteps", 1); return a.row - b.row || a.col - b.col;
     });
-    const tablesResult = yield* planTableRangeEdits(settled, target.id, ordered, registry, limits, now, budget);
+    const tablesResult = yield* planTableRangeEdits(settled, target.id, ordered, registry, limits, budget);
     return tablesResult.status === "unchanged" ? authored : tablesResult;
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};

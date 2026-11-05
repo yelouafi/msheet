@@ -15,7 +15,7 @@ it("exports refreshed date records and year/quarter grouping for external consum
     {name: "Years", databaseField: false, grouping: {baseFieldIndex: 1, range: {groupBy: "years"}}},
     {name: "Quarters", databaseField: false, grouping: {baseFieldIndex: 1, range: {groupBy: "quarters"}}},
   ]);
-  const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   expect(imported.warnings).toEqual([]);
   expect(imported.document.pivotTables["xlsx-pivot-table-2-1"].definition).toMatchObject({
     rowFieldIds: ["xlsx-pivot-source-1:field:2"], columnFieldIds: [],

@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {expect,it} from "vitest";
 import {numberBackend} from "@msheet/core/numeric";
 import type {Worksheet,ConditionalFormatCondition} from "@msheet/core/types";
@@ -16,7 +17,7 @@ for(const settings of [{locale:"en-US",decimalSeparator:".",thousandsSeparator:"
   const numericCell=condition.type==='cellValue';
   const sheet:Worksheet={id:'s',name:'Sheet1',cells:{'0,0':{input:'',value:numericCell?numberBackend.fromNumber(3):settings.text},'0,1':{input:'',value:numberBackend.fromNumber(2.5)}},
    borderEdges:{},merges:{},columnWidths:{},rowHeights:{},conditionalFormats:[rule]};
-  const options={now: new Date("2026-11-05T12:00:00Z"), conversion:resolveValueConversion(settings,numberBackend)};
+  const options={clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion:resolveValueConversion(settings,numberBackend)};
   expect(sheet.conditionalFormats).toHaveLength(1);
   expect(getConditionalFormatPatch(sheet,{row:0,col:0},options)).toEqual({bold:true});
  });
@@ -25,6 +26,6 @@ for(const settings of [{locale:"en-US",decimalSeparator:".",thousandsSeparator:"
   if(!rule)throw Error('Expected rule');
   const sheet:Worksheet={id:'s',name:'Sheet1',cells:{'0,0':{input:'',value:numberBackend.fromNumber(2.5)}},borderEdges:{},merges:{},columnWidths:{},rowHeights:{},conditionalFormats:[rule]};
   expect(sheet.conditionalFormats).toHaveLength(1);
-  expect(getConditionalFormatPatch(sheet,{row:0,col:0},{now: new Date("2026-11-05T12:00:00Z"), conversion:resolveValueConversion(settings,numberBackend)})).toEqual({italic:true});
+  expect(getConditionalFormatPatch(sheet,{row:0,col:0},{clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion:resolveValueConversion(settings,numberBackend)})).toEqual({italic:true});
  });
 }

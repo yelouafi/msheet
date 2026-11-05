@@ -96,7 +96,7 @@ export function* planReconstructDocumentResults(authored: Immutable<Pick<Workboo
   // recalculation so absent caches do not manufacture source revision changes.
   const base = inputsOnly ? ownData({...saved, calculation: {...saved.calculation, cells: calculated.state.calculation.cells}}) : saved;
   const settled = yield* planWorkbookCandidate(withholdInconsistentAutomaticPivots(base, budget), ownData(calculated.state),
-    registry, limits, new Date(evaluation.time), budget, {}, {replaySeeds: true});
+    registry, limits, budget, {}, {replaySeeds: true});
   if (settled.status !== "prepared") return settled;
   const state = advanceDisagreeingManualRevisions(ownData(settled.state), budget);
 

@@ -21,7 +21,7 @@ export function prepareSheetDeletion(...args: Parameters<typeof planSheetDeletio
 }
 
 export function* planSheetDeletion(commandBase: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>, sheetId: string,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
   candidate = mapAutomaticRows(candidate, budget, row => row.sheetId === sheetId ? null : row);
   const document = candidate.document;
   const removed = prepareSheetRemoval({sheetId, sheets: document.sheets, order: document.sheetOrder, names: document.namedRanges,
@@ -51,7 +51,7 @@ export function* planSheetDeletion(commandBase: Immutable<WorkbookState>, candid
     sheets, sheetOrder: removed.order, namedRanges: rewritten.names, tables: rewritten.tables,
     pivotTables: pivots.pivots, pivotSources: omit(document.pivotSources, removed.removedPivotSources), sheetObjects: objects.objects},
     calculation: removeCalculationSheet(candidate.calculation, sheetId, removed.removedPivots),
-  }), rewritten.changes, registry, limits, now, budget));
+  }), rewritten.changes, registry, limits, budget));
   if (calculated.status !== "prepared" || !pivots.refreshPivotIds.length) return calculated;
-  return yield* planPivotDefinitionCalculation(commandBase, ownData(calculated.state), pivots.refreshPivotIds, registry, limits, now, budget);
+  return yield* planPivotDefinitionCalculation(commandBase, ownData(calculated.state), pivots.refreshPivotIds, registry, limits, budget);
 }

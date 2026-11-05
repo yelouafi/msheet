@@ -33,7 +33,7 @@ async function saved(formula = "=B6>3", withReferenceSheet = false) {
   const state = runtime.read().state;
   const prepared = prepareStructuralWorkbookBase(state.document, "sheet-1", "row", "insert", 5, 1, budget());
   const settled = prepareCalculatedState(ownData({...state, document: prepared.document}), prepared.changes,
-    createFormulaEnvironment([]), resolveCalculationLimits(), new Date(0), budget());
+    createFormulaEnvironment([]), resolveCalculationLimits(), budget());
   if (settled.status !== "prepared") throw new Error(JSON.stringify(settled));
   return JSON.parse(JSON.stringify(exportWorkbookDocument(settled.state, budget())));
 }

@@ -64,7 +64,7 @@ describe("public XLSX workbook interchange", () => {
     const exported = await serializeRuntimeXlsxWorkbook(workbook.snapshot().document(), options);
     await compareReference(exported.bytes, 0);
     const parsed = await parseXlsxWorkbook(exported.bytes);
-    const current = await parseRuntimeXlsxWorkbook(exported.bytes, options, {time: 1000, randomSeed: 42});
+    const current = await parseRuntimeXlsxWorkbook(exported.bytes, options, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     const loaded = loadWorkbookRuntime(current.document, options, error => {throw error;});
     expect(loaded.status).toBe("loaded");
     if (loaded.status !== "loaded") throw Error(loaded.message);

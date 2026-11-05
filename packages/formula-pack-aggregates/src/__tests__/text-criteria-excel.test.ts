@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {it} from "vitest";
 import {ErrorType} from "@msheet/core/errors";
 import {runAuditCase} from "./harness";
@@ -12,11 +13,11 @@ for (const context of [{locale: "en-US", decimalSeparator: ".", thousandsSeparat
     'COUNTIF(B13,"1-Feb")',
   ])(`${context.locale} loc21 month-name partial-date criterion %s`, formula => runAuditCase({
     formula, cells: {"11,1": 46054, "12,1": "1-Feb"}, expected: 1,
-    context: {...context, now: new Date("2026-11-05T12:00:00Z")},
+    context: {...context, clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z"))},
   }));
   it(`${context.locale} month-name criteria use ctx.now for a different replay year`, () => runAuditCase({
     formula: 'COUNTIF(B12,">=1-Feb")', cells: {"11,1": 46054}, expected: 0,
-    context: {...context, now: new Date("2030-11-05T12:00:00Z")},
+    context: {...context, clock: captureEvaluationClock(new Date("2030-11-05T12:00:00Z"))},
   }));
   it.each([
     ['COUNTIF(A1:A3,"<3")', 1], ['SUMIFS(A1:A3,A1:A3,"<3")', 2.5],

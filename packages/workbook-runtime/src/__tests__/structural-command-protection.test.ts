@@ -47,9 +47,9 @@ it("checks the original protected snapshot before preparing a candidate", () => 
     ]}},
   }}});
   const limits = resolveCalculationLimits(), registry = createFormulaEnvironment([]);
-  expect(prepareStructuralCandidate(protectedState, "sheet-1", "row", "delete", 1, 1, registry, limits, new Date(0), budget()))
+  expect(prepareStructuralCandidate(protectedState, "sheet-1", "row", "delete", 1, 1, registry, limits, budget()))
     .toMatchObject({status: "rejected", code: "worksheetProtected"});
-  const allowed = prepareStructuralCandidate(protectedState, "sheet-1", "row", "delete", 2, 1, registry, limits, new Date(0), budget());
+  const allowed = prepareStructuralCandidate(protectedState, "sheet-1", "row", "delete", 2, 1, registry, limits, budget());
   expect(allowed.status).toBe("prepared");
   expect(protectedState.document.sheets["sheet-1"].gridRows).toBe(10);
   expect(runtime.read().state).toBe(base);

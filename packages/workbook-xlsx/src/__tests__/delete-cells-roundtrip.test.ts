@@ -190,7 +190,7 @@ describe("XLSX Delete Cells Shift Up/Left compatibility", () => {
           },
         },
       });
-      const current = await parseRuntimeXlsxWorkbook(serialized.bytes, {}, {time: 1000, randomSeed: 42});
+      const current = await parseRuntimeXlsxWorkbook(serialized.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
       expect(current.warnings).toEqual([{code: "hyperlinks", message: "Colorless hyperlink fonts retain the supported hyperlink presentation; Excel named hyperlink styles are not preserved."}]);
       const loaded = loadWorkbookRuntime(current.document, {}, error => {throw error;});
       expect(loaded.status).toBe("loaded");

@@ -1,3 +1,4 @@
+import type {EvaluationClock} from "@msheet/core/temporal";
 import {resolveCurrencySymbol} from "@msheet/core/locale-settings";
 import type { CellValue } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
@@ -22,7 +23,7 @@ export interface ResolvedValueConversion {
 
 export interface ValueConversionContext {
   readonly conversion: ResolvedValueConversion;
-  readonly now: Date;
+  readonly clock: EvaluationClock;
 }
 
 /** Hosts construct one immutable conversion for a settings snapshot, never per cell. */
@@ -112,7 +113,7 @@ export function parseFormulaValueText(
 /** DATEVALUE/TIMEVALUE reject number, percent and currency text. */
 export function parseFormulaTemporalText(text: string, ctx: ValueConversionContext) {
   return parseTemporalInput(text, ctx.conversion.locale, ctx.conversion.dateOrder, {
-    grammar: "formula", now: ctx.now, decimalSeparator: ctx.conversion.decimalSeparator,
+    grammar: "formula", clock: ctx.clock, decimalSeparator: ctx.conversion.decimalSeparator,
   });
 }
 

@@ -11,8 +11,8 @@ function canonicalMetadata<T>(input: T): T {
     .map(([key, value]) => [key, canonicalMetadata(value)])) as T;
 }
 function evaluationPair(cell: RecordCell) {
-  keys(cell.data, ["time", "randomSeed"]);
-  if (typeof cell.data.time !== "number" || !Number.isFinite(cell.data.time) || typeof cell.data.randomSeed !== "number" || !Number.isFinite(cell.data.randomSeed))
+  keys(cell.data, ["time", "randomSeed", "timeZoneOffsetMinutes"]);
+  if (typeof cell.data.time !== "number" || !Number.isFinite(cell.data.time) || typeof cell.data.randomSeed !== "number" || !Number.isFinite(cell.data.randomSeed) || !Number.isFinite(cell.data.timeZoneOffsetMinutes))
     invalidWire("Invalid native formula evaluation pair.");
 }
 

@@ -15,7 +15,7 @@ export function* planDocumentFormulaEvaluations(input: unknown,
   try {
     records = yield* planDocumentCellRecords<FormulaEvaluationInput>(input, grid, value => {
       const decoded = decodeFormulaEvaluationInput(value);
-      const key = `${Object.is(decoded.time, -0) ? "-0" : decoded.time}:${Object.is(decoded.randomSeed, -0) ? "-0" : decoded.randomSeed}`;
+      const key = `${Object.is(decoded.time, -0) ? "-0" : decoded.time}:${decoded.timeZoneOffsetMinutes}:${Object.is(decoded.randomSeed, -0) ? "-0" : decoded.randomSeed}`;
       const previous = stamps.get(key); if (previous) return previous;
       if (stamps.size === 128) stamps.delete(stamps.keys().next().value!);
       stamps.set(key, decoded); return decoded;

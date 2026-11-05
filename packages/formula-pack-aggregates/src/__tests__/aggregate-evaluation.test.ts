@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import { describe, expect, it } from "vitest";
 import { numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
@@ -24,7 +25,7 @@ function runFormula(
     MATH_FUNCTION_PACK,
     { name: "aggregate-evaluation-probes", functions },
   ]);
-  const context: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
+  const context: EvalContext = {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "Sheet1",
     numeric: numberBackend,
     functionRegistry: registry,

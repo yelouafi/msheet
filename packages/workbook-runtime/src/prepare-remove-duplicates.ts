@@ -18,7 +18,7 @@ import {planCalculatedState} from "./prepare-calculated-state";
 /** Detached orchestration. Table geometry and all cell writes settle together;
  * duplicate receipts are released by the outer command only on success. */
 export function* planRemoveDuplicates(state: Immutable<WorkbookState>, command: Immutable<Extract<WorkbookCommand, {kind: "range.removeDuplicates" | "table.removeDuplicates"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<(Preparation<WorkbookState> & {readonly duplicateRemovals?: WorkbookCommandFeedback["duplicateRemovals"]; readonly validationSteps?: readonly Immutable<ValidationStep>[]})> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<(Preparation<WorkbookState> & {readonly duplicateRemovals?: WorkbookCommandFeedback["duplicateRemovals"]; readonly validationSteps?: readonly Immutable<ValidationStep>[]})> {
   const reject = (message: string): (Preparation<WorkbookState> & {readonly duplicateRemovals?: WorkbookCommandFeedback["duplicateRemovals"]; readonly validationSteps?: readonly Immutable<ValidationStep>[]}) => ({status: "rejected", code: "invalidRemoveDuplicates", message});
   try {
     const document = state.document;
@@ -72,7 +72,7 @@ export function* planRemoveDuplicates(state: Immutable<WorkbookState>, command: 
       cells = totals.cells; changes.push(...totals.changes);
       tables = ownData({...tables, [table.id]: nextTable});
     }
-    const result = yield* planCalculatedState(ownData({...state, document: {...document, tables, sheets: {...document.sheets, [sheetId]: {...sheet, cells}}}}), {[sheetId]: changes}, registry, limits, now, budget, true);
+    const result = yield* planCalculatedState(ownData({...state, document: {...document, tables, sheets: {...document.sheets, [sheetId]: {...sheet, cells}}}}), {[sheetId]: changes}, registry, limits, budget, true);
     return result.status === "rejected" ? result : {...result, duplicateRemovals: feedback.duplicateRemovals,
       validationSteps: ownData([{command, rowCompaction: {sheetId, bounds: {topLeft: body!.topLeft, bottomRight: entire.bottomRight}, sourceRows: keepRows}}])};
   } catch (error) {

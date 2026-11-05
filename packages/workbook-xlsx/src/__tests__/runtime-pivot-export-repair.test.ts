@@ -17,7 +17,7 @@ async function companionDocument(): Promise<WorkbookDocument> {
   const fsModule = "node:fs/promises", cryptoModule = "node:crypto";
   const {readFile} = await import(fsModule), {createHash} = await import(cryptoModule);
   const bytes = await readFile(new URL("../../test-data/pivot-export-repair/fixed-style-companion-document.json", import.meta.url));
-  expect(createHash("sha256").update(bytes).digest("hex")).toBe("6de725cf5d0d9ccefadc641bed23f0667f6d8923b2bf81f5b9cfccf87e44282e");
+  expect(createHash("sha256").update(bytes).digest("hex")).toBe("93afd8a89223a5181c14436fd9e11bf915c6c5c00aa4f58ba64b82f71a54b305");
   return JSON.parse(decoder.decode(bytes));
 }
 
@@ -60,7 +60,7 @@ it.each([
     const reports = raw.workbook.sheets.flatMap(s => s.pivotTables ?? []);
     expect(reports).toHaveLength(3);
     expect(reports.map(p => p.subtotalFieldIndexes)).toEqual([indexes, indexes, indexes]);
-    const imported = await parseRuntimeXlsxWorkbook(out.bytes, {}, {time: 1000, randomSeed: 42});
+    const imported = await parseRuntimeXlsxWorkbook(out.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     expect(imported.warnings).toEqual([]);
     const importedReports = Object.values(imported.document.pivotTables);
     expect(importedReports).toHaveLength(3);
@@ -179,7 +179,7 @@ it.each([
     }]);
     expect(raw.workbook.pivotCaches![0].records).toEqual([[{kind: "date", value: values[0]}, {kind: "number", value: 10}], [values[1] ? {kind: "date", value: values[1]} : undefined, {kind: "number", value: 20}]]);
     expect(before.workbook.cell("sheet-2", {row: 3, col: 1})?.value).toEqual({kind: "number", value: 30});
-    const imported = await parseRuntimeXlsxWorkbook(out.bytes, {}, {time: 1000, randomSeed: 42});
+    const imported = await parseRuntimeXlsxWorkbook(out.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     expect(imported.warnings).toEqual([]);
     expect(Object.keys(imported.document.pivotTables)).toHaveLength(1);
     expect(Object.values(imported.document.pivotTables)[0].definition).toMatchObject({
@@ -224,7 +224,7 @@ it.each([
   expect(views).toHaveLength(1);
   expect(views[0]!.dataFields).toHaveLength(1);
   expect(views[0]).toMatchObject({rowFieldIndexes: kind === "minimal" ? [] : [0], columnFieldIndexes: [], reportFieldIndexes: [], dataFields: [{fieldIndex: col, aggregation: "sum"}]});
-  const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   expect(imported.warnings).toEqual([
     {code: "dimensions-approximated", message: "Excel column widths and row heights are converted approximately.", sheetName: "Sheet1"},
     {code: "dimensions-approximated", message: "Excel column widths and row heights are converted approximately.", sheetName: "Pivot 1"},

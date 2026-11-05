@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import { expect, it } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import type { WorkbookCommand } from "../commands";
@@ -18,14 +19,14 @@ function coordinator(initial: Immutable<WorkbookState>) {
   const registry = createFormulaEnvironment([]), limits = resolveCalculationLimits(), now = new Date(0);
   return new CommandCoordinator<WorkbookState, WorkbookCommand | {kind: "fixture.convert"}>(initial, (base, command) => {
     const budget = createCommandBudget(limits);
-    if (command.kind !== "fixture.convert") return prepareWorkbookCommand(base, command, registry, limits, now, budget);
+    if (command.kind !== "fixture.convert") return prepareWorkbookCommand(base, command, registry, limits, captureEvaluationClock(now), budget);
     const table = base.state.document.tables["table-1"], sheet = base.state.document.sheets[table.sheetId];
     const sources = Object.fromEntries(Object.entries(base.state.document.pivotSources).map(([id, source]) =>
       [id, prepareTablePivotSource(source, table, {rows: sheet.gridRows, cols: sheet.gridCols}, budget)]));
     const tables = {...base.state.document.tables}; delete tables[table.id];
     const candidate = ownData({...base.state, document: {...base.state.document, tables, pivotSources: sources}});
-    const calculated = prepareCalculatedState(candidate, {}, registry, limits, now, budget, true, {includeVolatile: false});
-    return calculated.status !== "prepared" ? calculated : prepareWorkbookCandidate(base.state, ownData(calculated.state), registry, limits, now, budget);
+    const calculated = prepareCalculatedState(candidate, {}, registry, limits, budget, true, {includeVolatile: false});
+    return calculated.status !== "prepared" ? calculated : prepareWorkbookCandidate(base.state, ownData(calculated.state), registry, limits, budget);
   }, () => {});
 }
 

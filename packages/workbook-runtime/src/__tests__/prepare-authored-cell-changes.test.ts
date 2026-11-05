@@ -14,7 +14,7 @@ it("calculates prepared rich content without reparsing literal input or publishi
   editor.set(0, 2, {content: {kind: "formula", formula: "=B1+1"}});
   const limits = resolveCalculationLimits();
   const prepared = prepareAuthoredCellChanges(original.state, "sheet-1", {...editor.finish(), requiredRows: 1, requiredCols: 3},
-    createFormulaEnvironment([]), limits, new Date(0), createCommandBudget(limits));
+    createFormulaEnvironment([]), limits, createCommandBudget(limits));
   if (prepared.status !== "prepared") throw new Error(`Unexpected ${prepared.status}`);
   expect(readStoredCell(prepared.state.document.sheets["sheet-1"].cells, 0, 0)).toMatchObject({value: {
     content: {kind: "literal", input: "=1+2", value: "=1+2"}, note: {text: "literal"}}});

@@ -74,18 +74,18 @@ type CandidateFormatReader = ReturnType<typeof createCandidateFormatReader>;
  * installed on a mutable kernel. Root finalization lends features only a scoped
  * read callback and recreates this reader for every settled candidate. */
 export function createCandidateFormatReader(input: Immutable<WorkbookState>, registry: FormulaFunctionRegistryReadView,
-  now: Date, outerBudget: CalculationBudget, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS,
+  outerBudget: CalculationBudget, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS,
   /** Set when every read is its own computation with its own limits (the colour filter): a statistic built by one read
    * then charges the same again when a later read reuses it, so whether a read fits never depends on which read came
    * first. Reads of one region share one computation, and one statistic build, instead. */
   separateComputations = false) {
-  return createFormatReader(budget => prepareCandidateFormatData(input, registry, budget), registry, now, outerBudget, limits, separateComputations);
+  return createFormatReader(budget => prepareCandidateFormatData(input, registry, budget), registry, outerBudget, limits, separateComputations);
 }
 
 /** Snapshot-local lazy preparation. Formula readers capture the delegate, never
  * a previous computation's budget. Failed construction leaves nothing cached. */
 export function createSnapshotFormatReader(input: Immutable<WorkbookState>, registry: FormulaFunctionRegistryReadView,
-  now: Date, limits: CalculationLimits) {
+  limits: CalculationLimits) {
   let target: CalculationBudget | undefined;
   let constructionCharges: Map<CumulativeCalculationLimit, number> | undefined;
   const delegate: CalculationBudget = {
@@ -116,14 +116,14 @@ export function createSnapshotFormatReader(input: Immutable<WorkbookState>, regi
           built = {data, charges};
           return data;
         } finally {constructionCharges = undefined;}
-      }, registry, now, outerBudget, limits);
+      }, registry, outerBudget, limits);
       return read(reader);
     } finally {target = previous;}
   };
 }
 
 function createFormatReader(prepare: (budget: CalculationBudget) => PreparedFormatData, registry: FormulaFunctionRegistryReadView,
-  now: Date, outerBudget: CalculationBudget, limits: CalculationLimits, separateComputations = false) {
+  outerBudget: CalculationBudget, limits: CalculationLimits, separateComputations = false) {
   // Totals of what was charged, so that a conditional-format statistic can be charged again where it is reused.
   const totals = new Map<CumulativeCalculationLimit, number>();
   const budget: CalculationBudget = {remaining: limit => outerBudget.remaining(limit), charge(limit, amount) {
@@ -203,7 +203,7 @@ function createFormatReader(prepare: (budget: CalculationBudget) => PreparedForm
       }
       budget.charge("maxMaterializedCells", cells);
     },
-    now: new Date(now.getTime()),
+    clock: state.evaluation,
     createRandomSource: (owner: {sheetId: string; cell: Readonly<CellCoord>; ruleId: string; expression: string}) =>
       createEvaluationRandom(state.evaluation.randomSeed, ["conditionalFormat", owner.sheetId, owner.cell.row, owner.cell.col, owner.ruleId, owner.expression]),
     ...(settings.workbookName === null ? {} : {workbookName: settings.workbookName})};

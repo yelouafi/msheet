@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import { describe, expect, it } from "vitest";
 import { cellKey } from "@msheet/core/cell-address";
@@ -148,7 +149,7 @@ function evaluateOptions(
   options: Partial<ConditionalFormatEvaluationOptions> = {},
 ): ConditionalFormatEvaluationOptions {
   const sheets = options.sheets ?? { [sheet.id]: sheet };
-  return {now: new Date("2026-11-05T12:00:00Z"),
+  return {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")),
     conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     sheets,
     sheetOrder: options.sheetOrder ?? Object.keys(sheets),
@@ -178,13 +179,13 @@ describe("conditional formatting evaluator", () => {
     setCell(sheet, 0, 0, 4, { bold: true });
     const storedCell = sheet.cells[cellKey(0, 0)];
 
-    expect(getEffectiveCellData(sheet, { row: 0, col: 0 }, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell);
-    expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, storedCell?.format, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(
+    expect(getEffectiveCellData(sheet, { row: 0, col: 0 }, {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell);
+    expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, storedCell?.format, {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(
       storedCell?.format,
     );
     sheet.conditionalFormats = [createRule({ranges: [columnRange], condition: {type: "cellValue", operator: "greaterThan", value: 5}, format: {bgColor: "#fce8e6"}})];
-    expect(getEffectiveCellData(sheet, {row: 0, col: 0}, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell);
-    expect(getEffectiveCellFormat(sheet, {row: 0, col: 0}, storedCell?.format, {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell?.format);
+    expect(getEffectiveCellData(sheet, {row: 0, col: 0}, {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell);
+    expect(getEffectiveCellFormat(sheet, {row: 0, col: 0}, storedCell?.format, {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell?.format);
   });
 
   it("applies cell-value formatting without mutating stored cell formatting", () => {
@@ -553,8 +554,8 @@ describe("conditional formatting evaluator", () => {
     ];
 
     const now = new Date(2026, 3, 30, 12);
-    expect(effectiveFormat(dateSheet, 0, 0, { now })?.bgColor).toBe("#fce8e6");
-    expect(effectiveFormat(dateSheet, 1, 0, { now })?.bgColor).toBeUndefined();
+    expect(effectiveFormat(dateSheet, 0, 0, { clock: captureEvaluationClock(now) })?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(dateSheet, 1, 0, { clock: captureEvaluationClock(now) })?.bgColor).toBeUndefined();
   });
 
   it("rejects invalid rules and normalizes rule priority and color values", () => {
@@ -633,4 +634,34 @@ describe("conditional formatting evaluator", () => {
       format: { bgColor: "#ffffff" },
     }, 0, { functionRegistry })).toBeNull();
   });
+});
+
+it.each([
+  ["yesterday", 46386, 46386], ["today", 46387, 46387], ["tomorrow", 46388, 46388],
+  ["last7Days", 46381, 46387], ["lastWeek", 46376, 46382], ["thisWeek", 46383, 46389],
+  ["nextWeek", 46390, 46396], ["lastMonth", 46327, 46356], ["thisMonth", 46357, 46387],
+  ["nextMonth", 46388, 46418],
+] as const)("relative date %s uses captured serial boundaries across New Year", (operator, start, end) => {
+  const sheet = createSheet();
+  [start - 1, start, end, end + 1].forEach((value, row) => setCell(sheet, row, 0, value));
+  sheet.conditionalFormats = [createRule({ranges: [{start: {row: 0, col: 0}, end: {row: 3, col: 0}}],
+    condition: {type: "date", operator}, format: {bold: true}})];
+  const options = {clock: {time: 1798763400000, timeZoneOffsetMinutes: -480}};
+  expect(sheet.conditionalFormats).toHaveLength(1);
+  expect([0, 1, 2, 3].map(row => effectiveFormat(sheet, row, 0, options)?.bold === true)).toEqual([false, true, true, false]);
+});
+
+it.each([
+  ["lastWeek", [46376, 46377, 46383, 46384]],
+  ["thisWeek", [46383, 46384, 46390, 46391]],
+  ["nextWeek", [46390, 46391, 46397, 46398]],
+] as const)("fr-FR %s includes Monday through Sunday and excludes adjacent days", (operator, days) => {
+  const sheet = createSheet();
+  days.forEach((value, row) => setCell(sheet, row, 0, value));
+  sheet.conditionalFormats = [createRule({ranges: [{start: {row: 0, col: 0}, end: {row: 3, col: 0}}],
+    condition: {type: "date", operator}, format: {bold: true}})];
+  const options = {clock: {time: 1798763400000, timeZoneOffsetMinutes: -480},
+    conversion: resolveValueConversion({locale: "fr-FR"}, numberBackend)};
+  expect(sheet.conditionalFormats).toHaveLength(1);
+  expect([0, 1, 2, 3].map(row => effectiveFormat(sheet, row, 0, options)?.bold === true)).toEqual([false, true, true, false]);
 });

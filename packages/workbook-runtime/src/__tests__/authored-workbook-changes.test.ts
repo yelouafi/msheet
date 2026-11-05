@@ -27,7 +27,7 @@ it("normalizes multiple sheets before rewriting newly installed formulas and cal
       : {kind: "literal", input, value: input, source: {kind: "text"}}});
     return [id, {...editor.finish(), requiredRows: 10, requiredCols: 10}];
   }));
-  const result = prepareAuthoredWorkbookChanges(state, prepared, createFormulaEnvironment([aggregates]), resolveCalculationLimits(), new Date(0), budget());
+  const result = prepareAuthoredWorkbookChanges(state, prepared, createFormulaEnvironment([aggregates]), resolveCalculationLimits(), budget());
   expect(result.status).toBe("prepared");
   if (result.status !== "prepared") throw new Error(JSON.stringify(result));
   expect(result.state.document.tables["table-1"].columns[0].name).toBe("Revenue");
@@ -35,7 +35,6 @@ it("normalizes multiple sheets before rewriting newly installed formulas and cal
   expect(readStoredCell(result.state.document.sheets["sheet-3"].cells, 0, 0)).toMatchObject({value: {content: {formula: "=SUM(Sales[Revenue])+SUM(Units[Count])"}}});
   expect(readStoredCell(result.state.calculation.cells["sheet-3"], 0, 0)).toMatchObject({value: {value: {kind: "number", value: 17}}});
   expect(runtime.read().state).toBe(state);
-  expect(prepareAuthoredWorkbookChanges(state, prepared, createFormulaEnvironment([aggregates]), resolveCalculationLimits(), new Date(0),
-    createCommandBudget(resolveCalculationLimits({maxCellReads: 1})))).toMatchObject({status: "rejected", code: "calculationLimit"});
+  expect(prepareAuthoredWorkbookChanges(state, prepared, createFormulaEnvironment([aggregates]), resolveCalculationLimits(), createCommandBudget(resolveCalculationLimits({maxCellReads: 1})))).toMatchObject({status: "rejected", code: "calculationLimit"});
   expect(runtime.read().state).toBe(state);
 });

@@ -9,7 +9,7 @@ import {planCalculatedState} from "./prepare-calculated-state";
 
 export function* planTableCellEdits(state: Immutable<WorkbookState>, sheetId: string,
   coords: readonly {readonly row: number; readonly col: number}[], registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
+  limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
   const sheet = state.document.sheets[sheetId];
   if (sheet.protection) return {status: "unchanged"};
   let cells = sheet.cells, changed = false;
@@ -25,5 +25,5 @@ export function* planTableCellEdits(state: Immutable<WorkbookState>, sheetId: st
   }
   if (!changed && !changes.length) return {status: "unchanged"};
   return yield* planCalculatedState(ownData({...state, document: {...state.document, tables,
-    sheets: {...state.document.sheets, [sheetId]: {...sheet, cells}}}}), {[sheetId]: changes}, registry, limits, now, budget, true);
+    sheets: {...state.document.sheets, [sheetId]: {...sheet, cells}}}}), {[sheetId]: changes}, registry, limits, budget, true);
 }

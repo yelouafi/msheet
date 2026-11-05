@@ -19,7 +19,7 @@ import { prepareFormulaRewrite } from "./features/sheet-references";
 import {planCalculatedState} from "./prepare-calculated-state";
 
 export function *planTableColumnResizeCommand(state: Immutable<WorkbookState>, command: Immutable<Extract<WorkbookCommand, {kind: "table.resizeColumns"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
   const reject = (message: string): Preparation<WorkbookState> => ({status: "rejected", code: "invalidTableResize", message});
   const document = state.document;
   if (typeof command.tableId !== "string" || !Object.hasOwn(document.tables, command.tableId)) return reject("The table does not exist.");
@@ -83,7 +83,7 @@ export function *planTableColumnResizeCommand(state: Immutable<WorkbookState>, c
     const final = editor.finish(); changes[sheet.id] = final.changes;
     return (yield* planCalculatedState(ownData({...state, identities: {...state.identities, nextTableColumn: nextId + count},
       document: {...document, sheets: {...rewritten.sheets, [sheet.id]: {...rewritten.sheets[sheet.id], cells: final.cells}},
-        tables: rewritten.tables, namedRanges: rewritten.names, sheetObjects}}), changes, registry, limits, now, budget, true));
+        tables: rewritten.tables, namedRanges: rewritten.names, sheetObjects}}), changes, registry, limits, budget, true));
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof TypeError) return reject(error.message);

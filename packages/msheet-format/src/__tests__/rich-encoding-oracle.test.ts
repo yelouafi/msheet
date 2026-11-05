@@ -41,11 +41,11 @@ it("builds the rich encoding oracle from commands with literal inputs, metadata,
     expect(document.results.formulaEvaluations["sheet-2"]).toEqual([]);
     expect(document.results.formulaEvaluations[sheetId].filter(cell => cell.row === 8)).toEqual([
       // Writing NOW also recalculates the previously written volatile RAND.
-      {row: 8, col: 0, data: {time: 1735776000000, randomSeed: 3221225472}},
-      {row: 8, col: 1, data: {time: 1735776000000, randomSeed: 3221225472}},
+      {row: 8, col: 0, data: {timeZoneOffsetMinutes: 0, time: 1735776000000, randomSeed: 3221225472}},
+      {row: 8, col: 1, data: {timeZoneOffsetMinutes: 0, time: 1735776000000, randomSeed: 3221225472}},
     ]);
     expect([snapshot.cell(sheetId, {row: 8, col: 0})?.input, snapshot.cell(sheetId, {row: 8, col: 1})?.input]).toEqual(["=RAND()", "=NOW()"]);
-    expect(document.results.evaluation).toEqual({time: 1735862400000, randomSeed: 2147483648, calculationSemantics: CALCULATION_SEMANTICS_VERSION});
+    expect(document.results.evaluation).toEqual({timeZoneOffsetMinutes: 0, time: 1735862400000, randomSeed: 2147483648, calculationSemantics: CALCULATION_SEMANTICS_VERSION});
     // Seed 3221225472 hashes owner ["cell","sheet-1",8,0] to 1318458957;
     // the first seeded draw is 2524722925 / 2^32 (independently derived with uint32 arithmetic).
     expect(snapshot.cell(sheetId, {row: 8, col: 0})?.value).toEqual({kind: "number", value: 0.5878328636754304});

@@ -60,7 +60,8 @@ channels without expanding, capturing or repacking authored graphs. Rich cells
 use the complete existing authored decoder and codec, bounded to one 64-cell
 page. Both paths feed the ordinary directory, cross-owner validation and
 calculation transaction. Formula evaluations keep coordinate runs and indexes
-into `{time, randomSeed}` pair tables, preserving each formula's evaluation history.
+into `{time, timeZoneOffsetMinutes, randomSeed}` tables (offset = local − UTC minutes at capture), preserving each
+formula's evaluation history and the local calendar it was evaluated in.
 
 Exact literal inputs, precision, source descriptors, original A1 formula spelling,
 error messages and authored metadata are retained. Native files contain no calculated cell records, duplicate literal

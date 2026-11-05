@@ -32,7 +32,7 @@ it.each([false, true])("exports the current manual Pivot source location while r
     const owner = Object.values(parsed.document.pivotTables!)[0];
     expect(parsed.document.pivotSources![owner.sourceId]).toMatchObject({kind: "range", sheetId: target.id,
       range: {start: {row: 4, col: 2}, end: {row: 5, col: 2}}});
-    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
     expect(loaded.status).toBe("loaded");
     if (loaded.status !== "loaded") throw Error(loaded.message);
@@ -63,7 +63,7 @@ it.each(["insert", "delete"] as const)("exports a structurally resized manual so
     expect(parsed.document.pivotSources![pivot.sourceId]).toMatchObject({kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: operation === "insert" ? 4 : 2, col: 0}}});
     const raw = await readXlsx(exported.bytes);
     expect(raw.workbook.sheets.find(sheet => sheet.name === "Report")!.cells.find(cell => cell.row === 1 && cell.col === 1)?.value).toEqual({kind: "number", value: 60});
-    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
     expect(loaded.status).toBe("loaded");
     if (loaded.status !== "loaded") throw Error(loaded.message);

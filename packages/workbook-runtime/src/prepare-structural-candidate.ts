@@ -35,7 +35,7 @@ export function prepareStructuralCandidate(...args: Parameters<typeof planStruct
 
 export function* planStructuralCandidate(base: Immutable<WorkbookState>, sheetId: string,
   axis: "row" | "col", kind: "insert" | "delete", index: number, count: number,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget, expandTableId?: string): PivotCalculationPlan<CandidatePreparation> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget, expandTableId?: string): PivotCalculationPlan<CandidatePreparation> {
   try {
     const sheet = base.document.sheets[sheetId];
     if (!sheet) throw new TypeError("Missing structural target worksheet.");
@@ -46,7 +46,7 @@ export function* planStructuralCandidate(base: Immutable<WorkbookState>, sheetId
       rows: axis === "row" ? Math.min(sheet.gridRows + count, MAX_ROWS) : sheet.gridRows,
       cols: axis === "col" ? Math.min(sheet.gridCols + count, MAX_COLS) : sheet.gridCols,
     }, budget);
-    return yield* planStructuralCandidateWithoutGrowth(base, sheetId, axis, kind, index, count, registry, limits, now, budget, expandTableId);
+    return yield* planStructuralCandidateWithoutGrowth(base, sheetId, axis, kind, index, count, registry, limits, budget, expandTableId);
   } catch (error) { return structuralRejection(error); }
 }
 
@@ -54,7 +54,7 @@ export function* planStructuralCandidate(base: Immutable<WorkbookState>, sheetId
  * module-private integration seam also used by the independent composition test. */
 export function* planStructuralCandidateWithoutGrowth(base: Immutable<WorkbookState>, sheetId: string,
   axis: "row" | "col", kind: "insert" | "delete", index: number, count: number,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget, expandTableId?: string): PivotCalculationPlan<CandidatePreparation> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget, expandTableId?: string): PivotCalculationPlan<CandidatePreparation> {
   try {
     const sheet = base.document.sheets[sheetId];
     const splice = new AxisSplice(kind, axis === "row" ? sheet.gridRows : sheet.gridCols, index, count);
@@ -82,10 +82,10 @@ export function* planStructuralCandidateWithoutGrowth(base: Immutable<WorkbookSt
     const authored = yield* planStructuralWorkbookTables(document, sheetId, axis, kind, index, count,
       base.identities.nextTableColumn, budget, nextPivotField, generatedRegions, expandTableId, registry);
     const calculated = (yield* planCalculatedState(ownData({...base, document: authored.document,
-      identities: {...base.identities, nextTableColumn: authored.nextTableColumn, nextPivotField: authored.nextPivotField}}), authored.changes, registry, limits, now, budget, false,
+      identities: {...base.identities, nextTableColumn: authored.nextTableColumn, nextPivotField: authored.nextPivotField}}), authored.changes, registry, limits, budget, false,
       {claims: yield* planMovedSpillClaims(base.calculation.spillAnchors, sheetId, cell => { const mapped = splice.mapIndex(cell[axis]); return mapped === null ? null : { ...cell, [axis]: mapped }; }, budget)}));
     if (calculated.status !== "prepared") return calculated;
-    const settled = yield* planWorkbookCandidate(base, ownData(calculated.state), registry, limits, now, budget);
+    const settled = yield* planWorkbookCandidate(base, ownData(calculated.state), registry, limits, budget);
     if (settled.status !== "prepared") return settled;
     const final = settled.state;
     validateDocumentPivotPlacements({owners: final.document.pivotTables, calculations: final.calculation.pivots,

@@ -58,7 +58,7 @@ it.each(["row", "col"] as const)("composes private growth then the complete no-g
   try {
     const before = production.snapshot().document();
     await commit(oracle, {kind: "sheet.ensureGrid", sheetId: id, rows: axis === "row" ? 23 : 21, cols: axis === "col" ? 22 : 20});
-    const planned = runPivotCalculationPlan(planStructuralCandidateWithoutGrowth(oracle.read().state, id, axis, "insert", 1, 2, registry, limits, new Date(0), budget()));
+    const planned = runPivotCalculationPlan(planStructuralCandidateWithoutGrowth(oracle.read().state, id, axis, "insert", 1, 2, registry, limits, budget()));
     expect(planned.status).toBe("prepared"); if (planned.status !== "prepared") throw Error(JSON.stringify(planned));
     const inserted = await commit(production, {kind: "sheet.spliceAxis", sheetId: id, axis: axis === "col" ? "column" : "row", operation: "insert", index: 1, count: 2});
     const after = production.snapshot().document();
@@ -119,7 +119,7 @@ it("discards private growth on Pivot intersection and checks original protection
     await commit(runtime, {kind: "sheet.protect", sheetId: id, definition: {permissions}});
     const protectedBefore = runtime.snapshot();
     const tiny = resolveCalculationLimits({maxMaterializedCells: 1});
-    expect(prepareStructuralCandidate(runtime.read().state, id, "row", "insert", 1, 1, registry, tiny, new Date(0), createCommandBudget(tiny))).toMatchObject({status: "rejected", code: "worksheetProtected"});
+    expect(prepareStructuralCandidate(runtime.read().state, id, "row", "insert", 1, 1, registry, tiny, createCommandBudget(tiny))).toMatchObject({status: "rejected", code: "worksheetProtected"});
     expect(runtime.snapshot()).toBe(protectedBefore);
     await commit(runtime, {kind: "sheet.unprotect", sheetId: id});
     await commit(runtime, {kind: "sheet.protect", sheetId: id, definition: {permissions: {...permissions, insertRows: true}}});
@@ -132,7 +132,7 @@ it("charges growth and structural planning to one cumulative budget and publishe
   const runtime = new WorkbookRuntime({rows: 4, cols: 4, calculationLimits: {maxMaterializedCells: 4}}, () => {});
   try {
     const before = runtime.snapshot(), small = resolveCalculationLimits({maxMaterializedCells: 4});
-    const spliceAlone = runPivotCalculationPlan(planStructuralCandidateWithoutGrowth(runtime.read().state, id, "row", "insert", 1, 1, registry, small, new Date(0), createCommandBudget(small)));
+    const spliceAlone = runPivotCalculationPlan(planStructuralCandidateWithoutGrowth(runtime.read().state, id, "row", "insert", 1, 1, registry, small, createCommandBudget(small)));
     expect(spliceAlone.status).toBe("prepared");
     expect(await runtime.execute({kind: "sheet.spliceAxis", sheetId: id, axis: "row", operation: "insert", index: 1, count: 1}))
       .toMatchObject({status: "rejected", code: "calculationLimit", message: "Calculation limit exceeded: maxMaterializedCells"});

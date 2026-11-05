@@ -29,7 +29,7 @@ function pivot(value: number) {
     cells: [{offset: {row: 0, col: 0}, value: {kind: "number" as const, value}, role: "value" as const}]}});
 }
 function derive(state: Immutable<WorkbookState>) {
-  const prepared = prepareCalculatedState(state, {}, registry, limits, new Date(0), budget(), true);
+  const prepared = prepareCalculatedState(state, {}, registry, limits, budget(), true);
   if (prepared.status !== "prepared") throw new Error(`Unexpected ${prepared.status}`);
   return ownData(prepared.state);
 }

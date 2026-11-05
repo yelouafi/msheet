@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {resolveValueConversion} from "../../coercion";
 import {expect, it} from "vitest";
 import {numberBackend} from "@msheet/core/numeric";
@@ -37,7 +38,7 @@ for (const context of locales) {
   it.each(orderingCases)(`${context.locale} all comparison operators in AST and scalar executors: %j / %j`, (left, right, expected) => {
     const leftCell = typeof left === "number" ? numberBackend.fromNumber(left) : left;
     const rightCell = typeof right === "number" ? numberBackend.fromNumber(right) : right;
-    const ctx: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion(context, numberBackend), ...context, numeric: numberBackend, currentSheet: "S",
+    const ctx: EvalContext = {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion(context, numberBackend), ...context, numeric: numberBackend, currentSheet: "S",
       getCellValue: (_sheet, _row, col) => col === 0 ? leftCell : rightCell,
       getRangeValues: () => [[leftCell, rightCell]]};
     const parameters = {numbers: [0, 0, 0, 1], texts: [], numberStart: 0, textStart: 0};
@@ -70,7 +71,7 @@ for (const context of locales) {
       const error = new SpreadsheetError(ErrorType.NA);
       const right = typeof operand === "number" ? numberBackend.fromNumber(operand) : operand;
       const grid: CellValue[][] = [[context.text, right], [numberBackend.fromNumber(2.5)], [true], [error]];
-      const ctx: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion(context, numberBackend),
+      const ctx: EvalContext = {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion(context, numberBackend),
         ...context, numeric: numberBackend, currentSheet: "S",
         getCellValue: (_sheet, row, col) => grid[row]?.[col] ?? null,
         getRangeValues: (_sheet, startRow, startCol, endRow, endCol) =>
@@ -98,7 +99,7 @@ for (const context of locales) {
 }
 it("keeps numeric objects numeric and propagates each lifted error, while @ selects the first element", () => {
   const error = new SpreadsheetError(ErrorType.NA);
-  const ctx: EvalContext = {now: new Date("2026-11-05T12:00:00Z"), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), numeric: numberBackend, currentSheet: "S", getCellValue: () => null,
+  const ctx: EvalContext = {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), numeric: numberBackend, currentSheet: "S", getCellValue: () => null,
     getRangeValues: () => []};
   expect(evaluate(parse(tokenize('@{1,#N/A}=1')), ctx)).toBe(true);
   expect(evaluate(parse(tokenize('{1,#N/A}=1')), ctx)).toEqual({kind: "array", height: 1, width: 2, values: [[true, error]]});

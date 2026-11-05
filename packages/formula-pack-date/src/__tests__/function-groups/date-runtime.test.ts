@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import { expect, describe, it } from "vitest";
 import {
   ErrorType,
@@ -37,13 +38,13 @@ describe("date runtime regression coverage", () => {
       }],
       ["uses the evaluation clock for TODAY and NOW", {
         formula: "=TODAY()+NOW()-TODAY()",
-        context: { now: new Date(2024, 0, 2, 15, 4, 5) },
+        context: { clock: captureEvaluationClock(new Date(2024, 0, 2, 15, 4, 5)) },
         expected: approx(dateSerial(2024, 1, 2, 15, 4, 5)),
       }],
       ["supports localized French TODAY and NOW aliases", {
         formula: "=AUJOURDHUI()+MAINTENANT()-AUJOURDHUI()",
         dialect: { decimalSeparator: "," },
-        context: { decimalSeparator: ",", now: new Date(2024, 0, 2, 15, 4, 5) },
+        context: { decimalSeparator: ",", clock: captureEvaluationClock(new Date(2024, 0, 2, 15, 4, 5)) },
         expected: approx(dateSerial(2024, 1, 2, 15, 4, 5)),
       }],
       ["extracts time parts and weekday variants", {

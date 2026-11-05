@@ -16,7 +16,7 @@ it("loads a decoded control-character sheet name with a warning, deterministic c
     sheets: [{...base.sheets[0]!, name: "Da\u0001ta", cells: [{row: 0, col: 0, value: {kind: "number", value: 7}}]},
       {...base.sheets[0]!, name: "Da_ta", cells: [{row: 0, col: 0, formula: {kind: "ordinary", expression: "'Da\u0001ta'!A1"}, value: {kind: "number", value: 7}}]}],
   };
-  const imported = await parseRuntimeXlsxWorkbook(await writeXlsx(source), {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(await writeXlsx(source), {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   expect(imported.document.sheetOrder).toEqual(["sheet-1", "sheet-2"]);
   expect(imported.document.sheets["sheet-1"].name).toBe("Da_ta_1");
   expect(imported.document.sheets["sheet-2"].name).toBe("Da_ta");
@@ -47,7 +47,7 @@ it.each([
   const parts = new Map(encodeXlsxCoreWorkbook(source).parts);
   const xml = new TextDecoder().decode(parts.get("xl/tables/table1.xml"));
   parts.set("xl/tables/table1.xml", new TextEncoder().encode(xml.replaceAll("OriginalTable", encoded).replace('name="Header"', `name="${columnName}"`)));
-  const imported = await parseRuntimeXlsxWorkbook(await writeOoxmlArchive(createOoxmlPackage(parts)), {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(await writeOoxmlArchive(createOoxmlPackage(parts)), {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   expect(imported.document.sheetOrder).toEqual(["sheet-1"]);
   expect(imported.document.tables).toEqual({});
   expect(imported.document.results.cells["sheet-1"]).toHaveLength(2);
@@ -81,7 +81,7 @@ it.each([["include", false], ["exclude", false], ["include", "_x000D_"], ["inclu
   const pkg = createOoxmlPackage(parts);
   expect(new TextDecoder().decode(pkg.parts.get("xl/sharedStrings.xml"))).toContain("_x0002_");
   expect(new TextDecoder().decode(pkg.parts.get("xl/pivotCache/pivotCacheDefinition1.xml"))).toContain('v="_x0002_"');
-  const imported = await parseRuntimeXlsxWorkbook(await writeOoxmlArchive(pkg), {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(await writeOoxmlArchive(pkg), {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   if (rejectedName) {
     expect(imported.document.pivotTables).toEqual({});
     expect(imported.warnings).toEqual([{code: "pivot-tables", sheetName: "Data", message: rejectedName === "_x0009_" ? 'PivotTable "\\t" has an invalid decoded name and was not imported.' : 'PivotTable "\\r" has an invalid decoded name and was not imported.'}]);
@@ -113,7 +113,7 @@ it("publishes standalone non-Xstring export warnings through the adapter and pre
     charts: [{name: "Chart", type: "column", zIndex: 1, anchor: {row: 3, col: 0, offsetX: 0, offsetY: 0, width: 300, height: 200},
       title: "_x0041_", showTitle: true, showLegend: false, showCategoryAxis: true, showValueAxis: true, showGridlines: true,
       series: [{valuesSource: {sheetIndex: 0, range: {start: {row: 0, col: 0}, end: {row: 0, col: 0}}}}]}]}]};
-  const imported = await parseRuntimeXlsxWorkbook(await writeXlsx(source), {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(await writeXlsx(source), {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
   expect(loaded.status).toBe("loaded");
   if (loaded.status !== "loaded") throw new Error(loaded.message);
@@ -148,7 +148,7 @@ it("renames decoded table columns colliding at runtime and keeps cells through e
       style: {firstColumn: false, lastColumn: false, bandedRows: false, bandedColumns: false}}],
   }]};
   const adapter = new RuntimeWorkbookXlsxAdapter({});
-  const imported = await parseRuntimeXlsxWorkbook(await writeXlsx(source), {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(await writeXlsx(source), {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   expect(Object.keys(imported.document.tables)).toEqual(["xlsx-table-1-1"]);
   expect(imported.document.tables["xlsx-table-1-1"].columns.map(column => column.name)).toEqual(["Header", "Header_1"]);
   expect(imported.warnings).toEqual([{code: "tables-and-filters", sheetName: "Data", message: 'Table "DataTable" column "\\rHeader" was renamed to "Header_1" to keep names unique at runtime and on export.'}]);
@@ -173,7 +173,7 @@ it("reserves NFC sheet names during repair and retains formula references throug
     {...base.sheets[0]!, name: "e\u0301\u0001", cells: [{row: 0, col: 0, value: {kind: "number", value: 7}}]},
     {...base.sheets[0]!, name: "é_", cells: [{row: 0, col: 0, formula: {kind: "ordinary", expression: "'e\u0301\u0001'!A1"}, value: {kind: "number", value: 7}}]},
   ]};
-  const imported = await parseRuntimeXlsxWorkbook(await writeXlsx(source), {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(await writeXlsx(source), {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   expect(imported.document.sheetOrder).toEqual(["sheet-1", "sheet-2"]);
   expect(imported.document.sheets["sheet-1"].name).toBe("e\u0301__1");
   expect(imported.document.sheets["sheet-2"].name).toBe("é_");

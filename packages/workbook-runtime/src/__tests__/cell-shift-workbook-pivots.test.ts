@@ -41,7 +41,7 @@ async function fixture(refreshPolicy: "manual" | "onSourceChange" = "manual") {
 function prepare(runtime: WorkbookRuntime, sheetId: string, shift: CellShift) {
   const before = runtime.read().state;
   const settled = prepareCellShiftCandidate(before, sheetId, shift.axis, shift.kind, shift.index, shift.count,
-    shift.orthogonalStart, shift.orthogonalEnd, registry, limits, new Date(0), budget());
+    shift.orthogonalStart, shift.orthogonalEnd, registry, limits, budget());
   if (settled.status !== "prepared") throw new Error(JSON.stringify(settled));
   const state = ownData(settled.state), loaded = loadWorkbookRuntime(exportWorkbookDocument(state, budget()), {formulaFunctionPacks: [aggregates]}, () => {});
   if (loaded.status !== "loaded") throw new Error(JSON.stringify(loaded));
@@ -107,12 +107,12 @@ it("composes scoped rules with source and report movement through reload and ref
   const rules = shifted.state.document.sheets["sheet-2"].conditionalFormats!;
   expect(rules).toHaveLength(1);
   expect(readPivotFormulaProgram(rules[0].pivotFormulas!.slots[0].program, {row: 1, col: 1}, budget()).formula).toBe("=Sheet1!$D$4>0");
-  expect(createCandidateFormatReader(shifted.state, registry, new Date(0), budget()).read("sheet-2", {row: 6, col: 2}).format).toMatchObject({bold: true});
+  expect(createCandidateFormatReader(shifted.state, registry, budget()).read("sheet-2", {row: 6, col: 2}).format).toMatchObject({bold: true});
   const moved = prepare(runtime, "sheet-2", new CellShift("insert", "row", 30, 0, 2, 1, 2));
   expect(moved.runtime.snapshot().document().sheetObjects["object-1"].anchor).toMatchObject({cell: {row: 3, col: 1}, offsetX: 3, offsetY: 7});
   const movedRule = moved.state.document.sheets["sheet-2"].conditionalFormats![0];
   expect(readPivotFormulaProgram(movedRule.pivotFormulas!.slots[0].program, {row: 1, col: 1}, budget())).toEqual({cell: {row: 8, col: 2}, formula: "=Sheet1!$C$4>0"});
-  expect(createCandidateFormatReader(moved.state, registry, new Date(0), budget()).read("sheet-2", {row: 8, col: 2}).format).toMatchObject({bold: true});
+  expect(createCandidateFormatReader(moved.state, registry, budget()).read("sheet-2", {row: 8, col: 2}).format).toMatchObject({bold: true});
   expect((await moved.runtime.execute({kind: "pivot.refresh", pivotIds: ["pivot-1"]})).status).toBe("committed");
   expect((await moved.runtime.execute({kind: "sheet.rename", sheetId: "sheet-2", name: "Renamed"})).status).toBe("committed");
   expect(runtime.read()).toBe(before);

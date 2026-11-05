@@ -24,7 +24,7 @@ import {loadWorkbookRuntime, type WorkbookCommand, type ChartDefinition} from "@
 import {parseRuntimeXlsxWorkbook, serializeRuntimeXlsxWorkbook} from "../runtime";
 const runtimes: Extract<ReturnType<typeof loadWorkbookRuntime>, {status: "loaded"}>["runtime"][] = [];
 async function loadFixture(bytes: Uint8Array) {
-  const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
   expect(loaded.status).toBe("loaded");
   if (loaded.status !== "loaded") throw Error(loaded.message);

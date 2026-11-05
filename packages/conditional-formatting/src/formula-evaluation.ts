@@ -177,7 +177,7 @@ function buildConditionalFormulaEvalContext(
   const namedRanges = (options.namedRanges ?? {}) as Record<string, NamedRange>;
   const numeric = options.conversion.numeric;
   const currentSheetName = sheetIdToName[sheet.id] ?? sheet.name;
-  const evaluationNow = options.now;
+  const clock = options.clock;
   const resolvingDefinedNames = new Set<string>();
   // Formula text addresses display names. Internal IDs are deliberately not
   // aliases: a legitimate display name may equal another sheet's ID.
@@ -197,7 +197,7 @@ function buildConditionalFormulaEvalContext(
     currentCell: coord,
     numeric,
     conversion: options.conversion,
-    now: evaluationNow,
+    clock,
     functionRegistry: options.functionRegistry,
     resources: options.resources && {
       step: () => runConditionalFormatRead(options, () => options.resources?.step?.()),

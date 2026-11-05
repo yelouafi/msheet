@@ -26,7 +26,7 @@ import {storedCells, storedCellsInRange} from "./internal/cell-store";
 import {planTableRangeEdits} from "./prepare-table-range-edits";
 
 export function *planRangeFill(state: Immutable<WorkbookState>, command: Immutable<Extract<SingleWorkbookCommand, {kind: "range.fill" | "range.autofill"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget):
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget):
   PivotCalculationPlan<Preparation<WorkbookState> & {readonly validationSteps?: readonly Immutable<ValidationStep>[]}> {
   const reject = (message: string) => ({status: "rejected" as const, code: "invalidRangeFill", message});
   if (typeof command.sheetId !== "string" || !Object.hasOwn(state.document.sheets, command.sheetId)) return reject("Fill requires an existing worksheet.");
@@ -114,14 +114,14 @@ export function *planRangeFill(state: Immutable<WorkbookState>, command: Immutab
       document: {...state.document, sheets: {...state.document.sheets, [original.id]: {...original, borderEdges: borders.edges,
         ...(rulesChanged ? {dataValidationRules: rules.dataValidationRules, conditionalFormats: rules.conditionalFormats} : {})}}}});
     const authored = !cells.changes.length && !rulesChanged && !bordersChanged ? {status: "unchanged" as const}
-      : yield* planAuthoredCellChanges(candidate, original.id, {...cells, requiredRows: original.gridRows, requiredCols: original.gridCols}, registry, limits, now, budget, {placement: true});
+      : yield* planAuthoredCellChanges(candidate, original.id, {...cells, requiredRows: original.gridRows, requiredCols: original.gridCols}, registry, limits, budget, {placement: true});
     if (authored.status === "rejected") return authored;
     const orderedCoords = [...coords.values()].sort((a, b) => {
       budget.charge("maxExpressionSteps", 1);
       return geometry.axis === "row" ? a.col - b.col || a.row - b.row : a.row - b.row || a.col - b.col;
     });
     const tables = yield* planTableRangeEdits(authored.status === "prepared" ? ownData(authored.state) : state,
-      original.id, orderedCoords, registry, limits, now, budget);
+      original.id, orderedCoords, registry, limits, budget);
     return {...(tables.status === "unchanged" ? authored : tables), validationSteps};
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};

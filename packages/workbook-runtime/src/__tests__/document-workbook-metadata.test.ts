@@ -51,12 +51,12 @@ it("rejects duplicate/invalid colors, invalid default grids and getters", () => 
 
 it("retains evaluation boundaries and rejects invalid dates, seeds and hidden fields", () => {
   for (const time of [-8640000000000000, 0, 8640000000000000]) {
-    expect(decodeDocumentEvaluation({time, randomSeed: 4294967295, calculationSemantics: 3})).toEqual({time, randomSeed: 4294967295, calculationSemantics: 3});
+    expect(decodeDocumentEvaluation({timeZoneOffsetMinutes: 0, time, randomSeed: 4294967295, calculationSemantics: 3})).toEqual({timeZoneOffsetMinutes: 0, time, randomSeed: 4294967295, calculationSemantics: 3});
   }
   for (const patch of [{time: Infinity}, {time: 8640000000000001}, {time: 0.5}, {randomSeed: -1}, {randomSeed: 4294967296}, {randomSeed: 1.5}, {other: true}]) {
-    expect(() => decodeDocumentEvaluation({time: 0, randomSeed: 0, calculationSemantics: 3, ...patch})).toThrow(TypeError);
+    expect(() => decodeDocumentEvaluation({timeZoneOffsetMinutes: 0, time: 0, randomSeed: 0, calculationSemantics: 3, ...patch})).toThrow(TypeError);
   }
-  const input = {time: 0, randomSeed: 1, calculationSemantics: 3}, decoded = decodeDocumentEvaluation(input);
+  const input = {timeZoneOffsetMinutes: 0, time: 0, randomSeed: 1, calculationSemantics: 3}, decoded = decodeDocumentEvaluation(input);
   input.randomSeed = 99;
   expect(decoded.randomSeed).toBe(1); expect(Object.isFrozen(decoded)).toBe(true);
 });

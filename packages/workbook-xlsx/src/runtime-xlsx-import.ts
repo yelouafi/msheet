@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {planMapRuntimeXlsxFormulas,mapFormulaExpression} from "./runtime-xlsx-formulas";
 import {normalizeSpreadsheetFormula} from "@msheet/xlsx";
 import {compareFormulaResults} from "./runtime-xlsx-formula-results";
@@ -31,7 +32,7 @@ function authoredCell(cell: CellData): AuthoredCell {
 export async function prepareRuntimeXlsxWorkbook(
   bytes: ArrayBuffer | Uint8Array,
   options: WorkbookLoadOptions = {},
-  evaluation: WorkbookImportDocument["evaluation"] = {time: Date.now(), randomSeed: Math.floor(Math.random() * 4294967296)},
+  evaluation: WorkbookImportDocument["evaluation"] = {...captureEvaluationClock(new Date(Date.now())), randomSeed: Math.floor(Math.random() * 4294967296)},
   checkpoints?: WorkbookOpenCheckpoints,
 ) {
   // This function is also a public entry point independent of the adapter.

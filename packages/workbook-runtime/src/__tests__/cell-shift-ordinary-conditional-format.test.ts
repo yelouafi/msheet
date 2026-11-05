@@ -26,9 +26,9 @@ it("evaluates moved formulas without admitting adjacent cells and retains one ow
   const local = prepareCellShiftSheetBase(sheet, shift, budget());
   const candidate = ownData({...state, document: {...state.document, sheets: {...state.document.sheets,
     [sheet.id]: {...local.sheet, conditionalFormats: [moved]}}}});
-  const calculated = prepareCalculatedState(candidate, {[sheet.id]: local.changes}, registry, limits, new Date(0), budget());
+  const calculated = prepareCalculatedState(candidate, {[sheet.id]: local.changes}, registry, limits, budget());
   if (calculated.status !== "prepared") throw new Error(JSON.stringify(calculated));
-  const reader = createCandidateFormatReader(ownData(calculated.state), registry, new Date(0), budget());
+  const reader = createCandidateFormatReader(ownData(calculated.state), registry, budget());
   expect(reader.read(sheet.id, {row: 6, col: 1}).format).toMatchObject({bold: true});
   expect(reader.read(sheet.id, {row: 6, col: 0}).format?.bold).not.toBe(true);
   expect(reader.read(sheet.id, {row: 1, col: 1}).format?.bold).not.toBe(true);

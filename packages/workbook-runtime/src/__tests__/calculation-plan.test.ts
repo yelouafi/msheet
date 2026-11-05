@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {logicalStorageData} from "./helpers/logical-storage-data";
 import {expect, it} from "vitest";
 import {WorkbookRuntime} from "../WorkbookRuntime";
@@ -23,7 +24,7 @@ async function fixture() {
     previousReadIndex: state.calculation.readIndex, previousCells: state.calculation.cells,
     previousPrograms: state.calculation.programs, previousDependencies: state.calculation.dependencies,
     changes: {}, settings: state.document.settings, registry: createFormulaEnvironment(packs),
-    now: new Date(0), limits: DEFAULT_CALCULATION_LIMITS, budget: createCommandBudget(DEFAULT_CALCULATION_LIMITS), full: true});
+    clock: captureEvaluationClock(new Date(0)), limits: DEFAULT_CALCULATION_LIMITS, budget: createCommandBudget(DEFAULT_CALCULATION_LIMITS), full: true});
   return {runtime, calls, input};
 }
 

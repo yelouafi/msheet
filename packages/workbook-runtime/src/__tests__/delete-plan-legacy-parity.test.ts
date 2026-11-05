@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import {expect, it, vi} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookRuntime, type WorkbookCommand} from "../index";
 import {WorkbookRuntime as InternalRuntime} from "../WorkbookRuntime";
@@ -73,7 +74,7 @@ it("rejects retained public-cell mutation without invalidating a table-column de
 function planning(state: Immutable<WorkbookState>) {
   const store = new VersionStore<WorkbookState>(state, () => {}), registry = createFormulaEnvironment([]), limits = resolveCalculationLimits();
   const prepare = (command: WorkbookCommand) => {
-    const base = store.read(), result = prepareWorkbookCommand(base, ownData(command), registry, limits, new Date(0));
+    const base = store.read(), result = prepareWorkbookCommand(base, ownData(command), registry, limits, captureEvaluationClock(new Date(0)));
     expect(result.status, JSON.stringify(result)).toBe("prepared");
     if (result.status !== "prepared") throw Error(JSON.stringify(result));
     return {base, candidate: result.state, handle: store.prepare(base, result.state)};
