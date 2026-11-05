@@ -440,20 +440,39 @@ before listing them again.
 - **L0b:** IF/NOT conditions still accept arbitrary text; Excel accepts only
   TRUE/FALSE text (and ignores text in ranges for AND/OR). Other logical text
   coercion paths also remain for L0b. L0a leaves logical coercion unchanged.
-- **L2:** implicit numeric conversion still uses canonical text parsing rather
-  than workbook locale. In fr-FR, `SUM("2,5",1)` and `ABS("-2,5")` currently
-  return `#VALUE!`, rather than 3.5 and 2.5. Number-to-text concatenation is also
-  canonical: `COUNTIF(A1:A4,"<>"&2.5)` returns 2 for text `2,5`, text `2.5`,
-  number 2.5 and text `a`; Excel returns 3. The direct `"<>2,5"` form returns 3.
-- **L2 equality baseline:** with those first three cells, en-US
-  `COUNTIF(A1:A3,2.5)` returns 2; fr-FR returns 3. A literal criterion matching
-  the locale decimal separator returns 2 in either locale. L0a preserves this
-  parsing, including the intentional numeric `=`/`<>` asymmetry.
-  The numeric criteria text fallback (`rawOperand`) is also part of this L2 gap.
-- Shared statistics `collectNumbers` still coerces numeric text in ranges
-  (including DEVSQ/GEOMEAN/HARMEAN, percentile and regression consumers).
-  This inventory finding needs its own Excel probe before changing those paths.
-  SERIESSUM coefficients and scalar matrix-algebra inputs also need probes.
+- **L2b:** implicit text conversion currently accepts numbers only: workbook decimal
+  and grouping separators, signs, spaces around a number and exponents. Percent,
+  parentheses, currency, dates, times and partial dates remain deferred, along
+  with date-pack numeric-text fallbacks (including `HOUR("0,5")`). Numeric
+  partial dates (`1/2`, `1-2`, `1/2/3`, `2/2022`, `Dec-2022`) remain deferred;
+  VALUE retains its existing composition. Criteria already parse temporal operands
+  using `ctx.now`: loc21 confirms `COUNTIF(B12,"1-Feb") = 1` and
+  `COUNTIF(B12,">=1-Feb") = 1` for B12 = `DATE(YEAR(TODAY()),2,1)`, and
+  `COUNTIF(B13,"1-Feb") = 1` for text B13 = `1-Feb`. Numeric partial dates in
+  criteria remain L2b: under probe settings `COUNTIF(B12,"1/2")` returns 0;
+  Excel returns 1. Criteria also retain their existing percent parsing.
+  The probed text-date criteria `COUNTIF(A9,"31/12/2022") = 1` and
+  `COUNTIF(A9,">1") = 0` already pass. Currency acceptance,
+  including the pending owner decision, belongs to L2b.
+- **L2b grouping:** msheet enforces strict grouping. Excel 16.114.1 loc21 is
+  laxer under probe settings: `"1.2345"*1 = 12345` and
+  `"12.345.678"*1 = 12345678`; groups after the first need at least three
+  digits. `"2.50"*1`, `"1.23"*1`, `"1.23.456"*1` and `VALUE("1.2")` all
+  return `#VALUE!` in Excel. The four-digit group is an L2b gap.
+- **L2b context/validation:** EvalContext still carries both `numeric` and
+  `conversion.numeric`; derive one from the other in the follow-up. Thousands
+  separator validation still accepts `%`, `(`, `)`, `/` and `:`.
+- **L3/L4:** TEXT/FIXED/DOLLAR separators and import settings remain deferred.
+  Localized month names remain unsupported. ARRAYTOTEXT now uses the loc18
+  concise and strict separators in both dimensions; no 2-D separator gap remains.
+- Shared statistics collectors skip referenced text (loc19 MEDIAN/STDEV).
+  Array-constant and computed-array text in `collectNumbers` is still converted,
+  rather than skipped, as before L2a; conversion is now locale-aware. Excel
+  parity for this distinction remains an L2b follow-up.
+  Additional statistics `collectNumbers` probes (DEVSQ/GEOMEAN/HARMEAN,
+  percentile and regression consumers), SERIESSUM coefficients and scalar
+  matrix-algebra inputs remain unprobed. GCD retains its existing reference-text
+  traversal pending a clean probe; other integer collectors skip referenced text.
 - Database functions remain outside L0a: numeric criteria do not match text
   cells, and numeric result collectors ignore numeric text; criteria operands
   use dot-decimal parsing. With a `v` header and values text `2.5`, text `2,5`,
@@ -463,6 +482,10 @@ before listing them again.
   comparators that ignore text. The evaluator's number < text < boolean ordering
   applies to CF expressions and DV custom formulas; extending the other rules
   is outside L0a.
+- A number/decimal DV rule whose bound is a formula returning `""` now has no
+  numeric operand and rejects every nonblank entry (blank acceptance still follows
+  `allowBlank`). This follows loc19's `""*1 = #VALUE!`; Excel's DV behavior for
+  such a bound is unprobed.
 
 Testing note: function behavior tests live in the owning
 `packages/formula-pack-*/src/__tests__` package (see the pack's own tests).

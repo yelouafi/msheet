@@ -37,7 +37,7 @@ function getScalarApproxArg(
   value: CellValue,
   ctx: FinancialEvalContext,
 ): number | SpreadsheetError {
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  const numeric = coerceScalarToNumeric(value, ctx);
   if (isError(numeric)) return numeric;
   return ctx.numeric.toApproxNumber(numeric);
 }
@@ -144,11 +144,11 @@ function coerceVectorizedArgInline(
     if (typeof value === "boolean" || typeof value === "string") {
       return new SpreadsheetError(ErrorType.VALUE);
     }
-    const numeric = coerceScalarToNumeric(value, ctx.numeric);
+    const numeric = coerceScalarToNumeric(value, ctx);
     if (isError(numeric)) return numeric;
     return ctx.numeric.toApproxNumber(numeric);
   }
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  const numeric = coerceScalarToNumeric(value, ctx);
   if (isError(numeric)) return numeric;
   switch (kind) {
     case "approx-number":
@@ -428,7 +428,7 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
             for (const cell of row) {
               if (isError(cell)) return cell;
               if (cell === null || cell === "") continue;
-              const numeric = coerceScalarToNumeric(cell, ctx.numeric);
+              const numeric = coerceScalarToNumeric(cell, ctx);
               if (isError(numeric)) return numeric;
               rates.push(ctx.numeric.toApproxNumber(numeric));
             }
@@ -436,7 +436,7 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
           return null;
         }
         if (scheduleResult === null || scheduleResult === "") return null;
-        const numeric = coerceToNumeric(scheduleResult, ctx.numeric);
+        const numeric = coerceToNumeric(scheduleResult, ctx);
         if (isError(numeric)) return numeric;
         rates.push(ctx.numeric.toApproxNumber(numeric));
         return null;

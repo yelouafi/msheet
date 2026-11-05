@@ -242,7 +242,7 @@ function parseCriteriaCell(
     };
   }
 
-  const text = coerceScalarToText(cell, ctx.numeric);
+  const text = coerceScalarToText(cell, ctx);
   if (text.trim() === "") return null;
 
   // Extract leading comparator.
@@ -361,7 +361,7 @@ function buildCellPredicate(
       }
       case "string": {
         if (typeof cell === "boolean") return false;
-        const cellText = coerceScalarToText(cell, ctx.numeric);
+        const cellText = coerceScalarToText(cell, ctx);
         if (criteria.wildcard) {
           const matched = criteria.wildcard.test(cellText);
           return criteria.comparator === "=" ? matched : !matched;
@@ -382,7 +382,7 @@ function buildCellPredicate(
 
 function headerMatches(headerCell: CellValue, target: string, ctx: EvalContext): boolean {
   if (headerCell === null) return false;
-  const headerText = coerceScalarToText(headerCell, ctx.numeric);
+  const headerText = coerceScalarToText(headerCell, ctx);
   return headerText.trim().toLowerCase() === target.trim().toLowerCase();
 }
 
@@ -610,7 +610,7 @@ function buildCriteriaMatcher(
       columnMap.push({ kind: "formula", column: null });
       continue;
     }
-    const headerText = coerceScalarToText(header, ctx.numeric);
+    const headerText = coerceScalarToText(header, ctx);
     if (headerText.trim() === "") {
       columnMap.push({ kind: "formula", column: null });
       continue;

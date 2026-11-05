@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import { expect, it, vi } from "vitest";
 import { numberBackend } from "@msheet/core/numeric";
 import { SpreadsheetError } from "@msheet/core/errors";
@@ -10,7 +11,7 @@ import { FORMULA_FUNCTION_PACK } from "../index";
 
 const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]);
 function run(formula: string, random?: () => number, reserveArray?: (height: number, width: number) => void) {
-  return evaluate(parse(tokenize(formula), {functionRegistry: registry}), {
+  return evaluate(parse(tokenize(formula), {functionRegistry: registry}), {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend, functionRegistry: registry, random,
     getCellValue: () => null, getRangeValues: () => [], resources: {reserveArray},
   });

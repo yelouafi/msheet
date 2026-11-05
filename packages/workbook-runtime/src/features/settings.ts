@@ -35,11 +35,18 @@ export function prepareSettings(current: Immutable<WorkbookSettings>, patch: Par
         if (value !== "browser" && value !== "mdy" && value !== "dmy" && value !== "ymd") throw new TypeError("Invalid date order.");
         next.dateOrderPreference = value;
         break;
-      case "decimalSeparator": next.decimalSeparator = value; break;
-      case "thousandsSeparator": next.thousandsSeparator = value; break;
+      case "decimalSeparator":
+        if (value !== "" && ([...value].length !== 1 || /[\d+\-%()/:eE\s]/u.test(value))) throw new TypeError("Invalid decimal separator.");
+        next.decimalSeparator = value;
+        break;
+      case "thousandsSeparator":
+        if (value !== "" && ([...value].length !== 1 || /[\d+\-eE]/u.test(value))) throw new TypeError("Invalid thousands separator.");
+        next.thousandsSeparator = value;
+        break;
       case "currencySymbol": next.currencySymbol = value; break;
     }
   }
+  if (next.decimalSeparator && next.thousandsSeparator && next.decimalSeparator === next.thousandsSeparator) throw new TypeError("Numeric separators must differ.");
   return [...fields].every(field => next[field] === current[field]) ? current : ownData(next);
 }
 

@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import {describe, expect, it} from "vitest";
 import {ErrorType, SpreadsheetError} from "@msheet/core/errors";
 import {numberBackend} from "@msheet/core/numeric";
@@ -16,7 +17,7 @@ const registry = createFormulaEnvironment(FORMULA_FUNCTION_PACKS);
 const n = (value: number) => numberBackend.fromNumber(value);
 const cells: CellValue[][] = [["abc", "5", null, n(7), true, new SpreadsheetError(ErrorType.NA)], ["5"], [], ["x", null, "y"]];
 function context(lazyTail: boolean): EvalContext {
-  return {
+  return {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", currentCell: {row: 2, col: 4}, numeric: numberBackend, functionRegistry: registry,
     getCellValue: (_sheet, row, col) => cells[col]?.[row] ?? null,
     getRangeValues: (_sheet, top, left, bottom, right) => Array.from({length: bottom - top + 1}, (_, r) =>

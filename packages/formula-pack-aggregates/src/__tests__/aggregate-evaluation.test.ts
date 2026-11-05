@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import { describe, expect, it } from "vitest";
 import { numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
 import { SpreadsheetError, ErrorType } from "@msheet/core/errors";
@@ -23,7 +24,7 @@ function runFormula(
     MATH_FUNCTION_PACK,
     { name: "aggregate-evaluation-probes", functions },
   ]);
-  const context: EvalContext = {
+  const context: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "Sheet1",
     numeric: numberBackend,
     functionRegistry: registry,

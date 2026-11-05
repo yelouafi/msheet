@@ -518,6 +518,14 @@ export function parseNumericInputDetailsWithSeparators(
   text: string,
   settings: NumericSeparatorSettings = {},
 ): ParsedNumericInputDetails | null {
+  return parseNumericInputDetailsWithResolvedSeparators(text, resolveNumericSeparators(settings));
+}
+
+/** For formula hosts that resolve settings once per evaluation snapshot. */
+export function parseNumericInputDetailsWithResolvedSeparators(
+  text: string,
+  separators: { readonly decimalSeparator: string; readonly thousandsSeparator: string },
+): ParsedNumericInputDetails | null {
   const trimmed = text.trim();
   if (trimmed === "") return null;
 
@@ -531,7 +539,7 @@ export function parseNumericInputDetailsWithSeparators(
   if (!exponentMatch) return null;
 
   const [, mantissaText, exponentText = ""] = exponentMatch;
-  const { decimalSeparator, thousandsSeparator } = resolveNumericSeparators(settings);
+  const { decimalSeparator, thousandsSeparator } = separators;
   const normalizedMantissa = normalizeLocalizedMantissa(
     mantissaText,
     decimalSeparator,

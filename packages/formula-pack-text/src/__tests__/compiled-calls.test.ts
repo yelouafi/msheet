@@ -1,10 +1,11 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import {expect, it} from "vitest";
 import {numberBackend} from "@msheet/core/numeric";
 import {createArrayValue} from "@msheet/formula/reference-value";
 import type {EvalContext} from "@msheet/formula/eval-context";
 import {TEXT_FUNCTIONS} from "../text";
 
-const ctx: EvalContext = {currentSheet: "S", numeric: numberBackend, getCellValue: () => null, getRangeValues: () => []};
+const ctx: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, getCellValue: () => null, getRangeValues: () => []};
 
 it("executes LEN through its captured Unicode and scalar-coercion implementation", () => {
   const len = TEXT_FUNCTIONS.find(definition => definition.id === "len");

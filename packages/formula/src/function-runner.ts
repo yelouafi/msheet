@@ -249,12 +249,12 @@ function coerceVectorizedArgument(
     if (typeof value === "boolean" || typeof value === "string") {
       return new SpreadsheetError(ErrorType.VALUE);
     }
-    const numeric = coerceScalarToNumeric(value, ctx.numeric);
+    const numeric = coerceScalarToNumeric(value, ctx);
     if (isError(numeric)) return numeric;
     return ctx.numeric.toApproxNumber(numeric);
   }
 
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  const numeric = coerceScalarToNumeric(value, ctx);
   if (isError(numeric)) return numeric;
 
   switch (kind) {

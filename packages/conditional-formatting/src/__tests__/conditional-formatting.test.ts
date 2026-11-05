@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import { describe, expect, it } from "vitest";
 import { cellKey } from "@msheet/core/cell-address";
 import { numberBackend } from "@msheet/core/numeric";
@@ -144,10 +145,11 @@ function createRule(
 
 function evaluateOptions(
   sheet: Worksheet,
-  options: ConditionalFormatEvaluationOptions = {},
+  options: Partial<ConditionalFormatEvaluationOptions> = {},
 ): ConditionalFormatEvaluationOptions {
   const sheets = options.sheets ?? { [sheet.id]: sheet };
   return {
+    conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     sheets,
     sheetOrder: options.sheetOrder ?? Object.keys(sheets),
     functionRegistry,
@@ -159,7 +161,7 @@ function effectiveFormat(
   sheet: Worksheet,
   row: number,
   col: number,
-  options: ConditionalFormatEvaluationOptions = {},
+  options: Partial<ConditionalFormatEvaluationOptions> = {},
 ): CellFormat | undefined {
   const cell = sheet.cells[cellKey(row, col)];
   return getEffectiveCellFormat(
@@ -176,13 +178,13 @@ describe("conditional formatting evaluator", () => {
     setCell(sheet, 0, 0, 4, { bold: true });
     const storedCell = sheet.cells[cellKey(0, 0)];
 
-    expect(getEffectiveCellData(sheet, { row: 0, col: 0 })).toBe(storedCell);
-    expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, storedCell?.format)).toBe(
+    expect(getEffectiveCellData(sheet, { row: 0, col: 0 }, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell);
+    expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, storedCell?.format, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(
       storedCell?.format,
     );
     sheet.conditionalFormats = [createRule({ranges: [columnRange], condition: {type: "cellValue", operator: "greaterThan", value: 5}, format: {bgColor: "#fce8e6"}})];
-    expect(getEffectiveCellData(sheet, {row: 0, col: 0})).toBe(storedCell);
-    expect(getEffectiveCellFormat(sheet, {row: 0, col: 0}, storedCell?.format)).toBe(storedCell?.format);
+    expect(getEffectiveCellData(sheet, {row: 0, col: 0}, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell);
+    expect(getEffectiveCellFormat(sheet, {row: 0, col: 0}, storedCell?.format, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toBe(storedCell?.format);
   });
 
   it("applies cell-value formatting without mutating stored cell formatting", () => {

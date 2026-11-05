@@ -55,7 +55,7 @@ function resolveMatrixOfNumbers(
     const value = evaluate(node, ctx);
     if (isError(value)) return value;
     if (!isArrayLikeValue(value)) {
-      const coerced = coerceScalarToNumeric(value as CellValue, ctx.numeric);
+      const coerced = coerceScalarToNumeric(value as CellValue, ctx);
       if (isError(coerced)) return coerced;
       return {
         height: 1,
@@ -79,7 +79,7 @@ function resolveMatrixOfNumbers(
       if (typeof cell === "string" || typeof cell === "boolean") {
         return new SpreadsheetError(ErrorType.VALUE);
       }
-      const num = coerceScalarToNumeric(cell, ctx.numeric);
+      const num = coerceScalarToNumeric(cell, ctx);
       if (isError(num)) return num;
       const approx = ctx.numeric.toApproxNumber(num);
       if (!Number.isFinite(approx)) {

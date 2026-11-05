@@ -1,3 +1,5 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
+import {numberBackend} from "@msheet/core/numeric";
 import { expect, it } from "vitest";
 import { getConditionalFormatPatch } from "@msheet/conditional-formatting";
 import type { ConditionalFormatCondition, Worksheet } from "@msheet/core/types";
@@ -77,7 +79,7 @@ it("feeds historical threshold formulas and coordinates directly into conditiona
       ranges: [{start: {row: 1, col: 1}, end: {row: 3, col: 1}}]}]};
   const data: Worksheet = {...source, id: "data", name: "Data", conditionalFormats: []};
   const reads: unknown[] = [];
-  const options = {sheets: {s: source, data}, getCellData: (sheetId: string, row: number, col: number) => {
+  const options = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), sheets: {s: source, data}, getCellData: (sheetId: string, row: number, col: number) => {
     if (sheetId === "data") reads.push({row, col});
     const value = sheetId === "data" ? 0 : row * 5;
     return {input: String(value), value: {kind: "number" as const, value}};

@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import {expect, it} from "vitest";
 import {numberBackend} from "@msheet/core/numeric";
 import {ErrorType, SpreadsheetError} from "@msheet/core/errors";
@@ -5,7 +6,7 @@ import {createArrayValue} from "@msheet/formula/reference-value";
 import type {EvalContext} from "@msheet/formula/eval-context";
 import {INFORMATION_FUNCTIONS} from "../information";
 
-const ctx: EvalContext = {currentSheet: "S", numeric: numberBackend, getCellValue: () => null, getRangeValues: () => []};
+const ctx: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, getCellValue: () => null, getRangeValues: () => []};
 
 it("executes ISNUMBER on error values without propagating them", () => {
   const isnumber = INFORMATION_FUNCTIONS.find(definition => definition.id === "isnumber");

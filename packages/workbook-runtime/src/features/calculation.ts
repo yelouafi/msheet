@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import {MAX_ROWS, MAX_COLS, isCellCoordinate} from "@msheet/core/cell-address";
 import {LocationCodec, type LocationKey} from "../internal/location-codec";
 import {captureNumericDependencyBatch, dependencyMetadata, reuseNumericDependencyTrace, type TraceToken} from "../internal/dependency-trace";
@@ -213,6 +214,7 @@ export function* planCalculation(input: {
   }
 
   const nameFormulas = createNameFormulaReader(input.budget, input.registry);
+  const conversion = resolveValueConversion(input.settings, readEnvironmentNumeric(input.registry));
   const resolvePivotData = createPivotDataResolver(input.pivots ?? {}, input.pivotResults ?? {}, input.budget, input.settings.locale, readEnvironmentNumeric(input.registry));
   const sheetIdsByName = new Map(Object.entries(input.sheets).map(([id, sheet]) => [sheet.name.toUpperCase(), id]));
   const previousAliases = spillCells(locations, input.previousSpillAnchors);
@@ -766,7 +768,7 @@ export function* planCalculation(input: {
     // separately authored formula cell. Replay inputs stay with the origin.
     function makeContext(location: Location, evaluationLocation: Location = location): EvalContext {
       return {
-          ...input.settings, numeric: readEnvironmentNumeric(input.registry), currentSheet: input.sheets[location.sheetId].name,
+          conversion, numeric: conversion.numeric, currentSheet: input.sheets[location.sheetId].name,
           currentCell: { row: location.row, col: location.col }, now: new Date(input.replayEvaluations ? evaluationAt(evaluationLocation)!.time : input.now.getTime()), functionRegistry: trackedRegistry,
           random: input.replayEvaluations
             ? createEvaluationRandom(evaluationAt(evaluationLocation)!.randomSeed, ["cell", location.sheetId, location.row, location.col])

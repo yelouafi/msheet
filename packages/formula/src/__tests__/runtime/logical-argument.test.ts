@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "../../coercion";
 import {expect, it} from "vitest";
 import {numberBackend} from "@msheet/core/numeric";
 import {ErrorType, SpreadsheetError} from "@msheet/core/errors";
@@ -7,7 +8,7 @@ import {parse} from "../../parser";
 import {tokenize} from "../../tokenizer";
 
 it("coerces logical arguments including top-left errors while retaining omitted defaults", () => {
-  const ctx = {numeric: numberBackend, currentSheet: "S", getCellValue: () => null, getRangeValues: () => []};
+  const ctx = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), numeric: numberBackend, currentSheet: "S", getCellValue: () => null, getRangeValues: () => []};
   const node = parse(tokenize('"TRUE"'));
   const error = new SpreadsheetError(ErrorType.NA);
   expect(getLogicalValueArg(undefined, ctx, () => error, true)).toBe(true);

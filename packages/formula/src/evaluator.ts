@@ -231,7 +231,7 @@ function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | Form
         // Excel applies concatenation to destinations too, using the same operands.
         const hyperlinkTargets=Array.from({length:height},(_,row)=>Array.from({length:width},(_,col)=>{
           const linked=(r:FormulaEvaluationResult)=>r.hyperlinkTargets?.[isArrayLikeValue(r.value)&&r.value.height>1?row:0]?.[isArrayLikeValue(r.value)&&r.value.width>1?col:0]!=null;
-          return linked(left)||linked(right) ? coerceScalarToText(at(left,row,col),ctx.numeric)+coerceScalarToText(at(right,row,col),ctx.numeric):null;
+          return linked(left)||linked(right) ? coerceScalarToText(at(left,row,col),ctx)+coerceScalarToText(at(right,row,col),ctx):null;
         }));
         return {kind:"evaluation",value,hyperlinkTargets};
       }
@@ -360,7 +360,7 @@ function evaluateUnaryResult(op: string, operand: FormulaResult, ctx: EvalContex
   operand = scalarizeOperatorReference(operand);
   if (op === "+") return liftUnary(operand, value => value, {resources: ctx.resources, uniformTails: true});
   return liftUnary(operand, value => {
-    const num = coerceScalarToNumeric(value, ctx.numeric);
+    const num = coerceScalarToNumeric(value, ctx);
     if (isError(num)) return num;
     return op === "-" ? ctx.numeric.mul(ctx.numeric.fromNumber(-1), num) : num;
   }, {resources: ctx.resources, uniformTails: true});
@@ -369,7 +369,7 @@ function evaluateUnaryResult(op: string, operand: FormulaResult, ctx: EvalContex
 function evaluatePostfixResult(operand: FormulaResult, ctx: EvalContext): FormulaResult {
   operand = scalarizeOperatorReference(operand);
   return liftUnary(operand, value => {
-    const num = coerceScalarToNumeric(value, ctx.numeric);
+    const num = coerceScalarToNumeric(value, ctx);
     return isError(num) ? num : ctx.numeric.div(num, ctx.numeric.fromNumber(100));
   }, {resources: ctx.resources, uniformTails: true});
 }
@@ -596,12 +596,12 @@ function evaluateScalarBinaryOp(
   ctx: EvalContext,
 ): CellValue {
   if (op === "&") {
-    return coerceScalarToText(left, ctx.numeric) + coerceScalarToText(right, ctx.numeric);
+    return coerceScalarToText(left, ctx) + coerceScalarToText(right, ctx);
   }
 
-  const l = coerceScalarToNumeric(left, ctx.numeric);
+  const l = coerceScalarToNumeric(left, ctx);
   if (isError(l)) return l;
-  const r = coerceScalarToNumeric(right, ctx.numeric);
+  const r = coerceScalarToNumeric(right, ctx);
   if (isError(r)) return r;
 
   switch (op) {

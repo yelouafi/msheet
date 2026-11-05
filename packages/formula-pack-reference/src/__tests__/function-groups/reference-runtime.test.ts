@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import { describe, expect, it } from "vitest";
 import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
@@ -39,7 +40,7 @@ function makeContext(
   cells: Record<string, InputScalar> = {},
   registry = referenceRegistry,
 ): EvalContext {
-  return {
+  return {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "Sheet1",
     currentCell: { row: 0, col: 0 },
     functionRegistry: registry,

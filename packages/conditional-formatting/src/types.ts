@@ -1,4 +1,4 @@
-import type { NumericBackend } from "@msheet/core/numeric";
+import type {ResolvedValueConversion} from "@msheet/formula/coercion";
 import type { DeepReadonly } from "@msheet/core/readonly";
 import type {
   ConcreteCellFormat,
@@ -9,7 +9,6 @@ import type {
   NamedRange,
   Worksheet,
 } from "@msheet/core/types";
-import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula/function-registry";
 import type { StructuredReferenceNode } from "@msheet/formula/ast";
 import type { SpreadsheetError } from "@msheet/core/errors";
@@ -66,11 +65,7 @@ export interface ConditionalFormatEvaluationOptions {
    * returns a function that charges the same again. A cached statistic replays it, so what a read costs never depends
    * on which read built the statistic. */
   recordCharges?: () => () => () => void;
-  numeric?: NumericBackend;
-  locale?: string;
-  dateOrderPreference?: DateOrderPreference;
-  decimalSeparator?: string;
-  thousandsSeparator?: string;
+  conversion: ResolvedValueConversion;
   now?: Date;
   /** Host-owned stream per formula evaluation. Stable owner coordinates let a
    * snapshot host replay entropy independently of cell/rule traversal order. */

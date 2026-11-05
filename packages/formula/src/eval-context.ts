@@ -1,6 +1,6 @@
 import type { CellValue } from "@msheet/core/types";
 import type { NumericBackend } from "@msheet/core/numeric";
-import type { DateOrderPreference } from "@msheet/core/temporal";
+import type {ResolvedValueConversion} from "./coercion";
 import type { StructuredReferenceNode } from "./ast";
 import type { ASTNode } from "./ast";
 import type { FormulaFunctionRegistryReadView } from "./function-registry";
@@ -55,10 +55,7 @@ export interface EvalContext {
     col: number;
   };
   numeric: NumericBackend;
-  locale?: string;
-  dateOrderPreference?: DateOrderPreference;
-  decimalSeparator?: string;
-  thousandsSeparator?: string;
+  conversion: ResolvedValueConversion;
   now?: Date;
   /** Evaluation-owned entropy, returning a finite value in [0, 1). Hosts can
    * supply a captured/replayable stream. Omission uses Math.random. */

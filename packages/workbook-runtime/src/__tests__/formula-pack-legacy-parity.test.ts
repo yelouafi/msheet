@@ -12,7 +12,7 @@ const doubleup: FormulaFunctionPack = {name: "test-doubleup", functions: [{
     if (!args[0]) return ctx.numeric.fromNumber(0);
     const value = evaluate(args[0], ctx);
     if (isError(value)) return value;
-    const numeric = coerceToNumeric(value, ctx.numeric);
+    const numeric = coerceToNumeric(value, ctx);
     return isError(numeric) ? numeric : ctx.numeric.mul(numeric, ctx.numeric.fromNumber(2));
   },
 }], localeBundles: [{locale: "fr", functions: {doubleup: {

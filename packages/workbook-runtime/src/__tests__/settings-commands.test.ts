@@ -11,7 +11,7 @@ function value(runtime: WorkbookRuntime, col = 0) {
 }
 
 it("publishes new settings and dependent calculations together without reinterpreting literals", async () => {
-  const runtime = new WorkbookRuntime({formulaFunctionPacks: [{functions: [{id: "setting", canonicalName: "SETTING", category: "test", impl: (_args, ctx) => ctx.locale!}]}]}, () => {});
+  const runtime = new WorkbookRuntime({formulaFunctionPacks: [{functions: [{id: "setting", canonicalName: "SETTING", category: "test", impl: (_args, ctx) => ctx.conversion.locale!}]}]}, () => {});
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{...origin, input: "=SETTING()"}, {row: 0, col: 1, input: "1.5"}]});
   const before = runtime.read();
   const listener = vi.fn(() => {
@@ -80,7 +80,7 @@ it("explicitly recalculates volatile formulas or all formulas through normal his
 it("discards settings if dependent calculation throws", async () => {
   const runtime = new WorkbookRuntime({formulaFunctionPacks: [{functions: [{
     id: "guard", canonicalName: "GUARD", category: "test",
-    impl: (_args, ctx) => ctx.locale === "fr-FR" ? inaccessibleFormulaResult() : {kind: "number", value: 1},
+    impl: (_args, ctx) => ctx.conversion.locale === "fr-FR" ? inaccessibleFormulaResult() : {kind: "number", value: 1},
   }]}]}, () => {});
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{...origin, input: "=GUARD()"}]});
   const before = runtime.read();

@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import { expect, it } from "vitest";
 import { numberBackend } from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
@@ -19,7 +20,7 @@ const value = (row: number, col: number): CellValue => columns[col]?.[row] ?? nu
 
 function run(source: string, extent: boolean) {
   let reads = 0;
-  const context: EvalContext = {
+  const context: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend,
     functionRegistry: createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]),
     getCellValue: (_sheet, row, col) => value(row, col),

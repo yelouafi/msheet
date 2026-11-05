@@ -595,7 +595,7 @@ function zTestImpl(
   // Evaluate the hypothesized mean x (scalar).
   const xValue = evaluate(args[1], ctx);
   if (isError(xValue)) return xValue;
-  const xNumeric = coerceToNumeric(xValue, ctx.numeric);
+  const xNumeric = coerceToNumeric(xValue, ctx);
   if (isError(xNumeric)) return xNumeric;
   const x = ctx.numeric.toApproxNumber(xNumeric);
   if (!Number.isFinite(x)) return new SpreadsheetError(ErrorType.NUM);
@@ -613,7 +613,7 @@ function zTestImpl(
   } else {
     const sigmaValue = evaluate(sigmaArg, ctx);
     if (isError(sigmaValue)) return sigmaValue;
-    const sigmaNumeric = coerceToNumeric(sigmaValue, ctx.numeric);
+    const sigmaNumeric = coerceToNumeric(sigmaValue, ctx);
     if (isError(sigmaNumeric)) return sigmaNumeric;
     sigma = ctx.numeric.toApproxNumber(sigmaNumeric);
     if (!Number.isFinite(sigma)) return new SpreadsheetError(ErrorType.NUM);
@@ -1145,7 +1145,7 @@ function gridToNumbers(
       if (isError(cell)) return cell;
       if (cell === null || cell === "") continue;
       if (typeof cell === "string") continue;
-      const numeric = coerceScalarToNumeric(cell, ctx.numeric);
+      const numeric = coerceScalarToNumeric(cell, ctx);
       if (isError(numeric)) return numeric;
       nums.push(ctx.numeric.toApproxNumber(numeric));
     }
@@ -1182,9 +1182,9 @@ function chiSquareTestImpl(
       const aBlank = ao === null || ao === "" || typeof ao === "string";
       const bBlank = bo === null || bo === "" || typeof bo === "string";
       if (aBlank || bBlank) continue;
-      const an = coerceScalarToNumeric(ao, ctx.numeric);
+      const an = coerceScalarToNumeric(ao, ctx);
       if (isError(an)) return an;
-      const bn = coerceScalarToNumeric(bo, ctx.numeric);
+      const bn = coerceScalarToNumeric(bo, ctx);
       if (isError(bn)) return bn;
       const av = ctx.numeric.toApproxNumber(an);
       const bv = ctx.numeric.toApproxNumber(bn);
@@ -1682,14 +1682,14 @@ function tTestImpl(
 
   const tailsVal = evaluate(args[2], ctx);
   if (isError(tailsVal)) return tailsVal;
-  const tailsNum = coerceToNumeric(tailsVal, ctx.numeric);
+  const tailsNum = coerceToNumeric(tailsVal, ctx);
   if (isError(tailsNum)) return tailsNum;
   const tails = Math.trunc(ctx.numeric.toApproxNumber(tailsNum));
   if (tails !== 1 && tails !== 2) return new SpreadsheetError(ErrorType.NUM);
 
   const typeVal = evaluate(args[3], ctx);
   if (isError(typeVal)) return typeVal;
-  const typeNum = coerceToNumeric(typeVal, ctx.numeric);
+  const typeNum = coerceToNumeric(typeVal, ctx);
   if (isError(typeNum)) return typeNum;
   const type = Math.trunc(ctx.numeric.toApproxNumber(typeNum));
   if (type !== 1 && type !== 2 && type !== 3) {
@@ -1711,9 +1711,9 @@ function tTestImpl(
         const aBlank = ao === null || ao === "" || typeof ao === "string";
         const bBlank = bo === null || bo === "" || typeof bo === "string";
         if (aBlank || bBlank) continue;
-        const an = coerceScalarToNumeric(ao, ctx.numeric);
+        const an = coerceScalarToNumeric(ao, ctx);
         if (isError(an)) return an;
-        const bn = coerceScalarToNumeric(bo, ctx.numeric);
+        const bn = coerceScalarToNumeric(bo, ctx);
         if (isError(bn)) return bn;
         diffs.push(
           ctx.numeric.toApproxNumber(an) - ctx.numeric.toApproxNumber(bn),
@@ -2156,9 +2156,9 @@ function probImpl(
     const pBlank = pCell === null || pCell === "" || typeof pCell === "string";
     if (xBlank || pBlank) continue;
 
-    const xNumeric = coerceScalarToNumeric(xCell, ctx.numeric);
+    const xNumeric = coerceScalarToNumeric(xCell, ctx);
     if (isError(xNumeric)) return xNumeric;
-    const pNumeric = coerceScalarToNumeric(pCell, ctx.numeric);
+    const pNumeric = coerceScalarToNumeric(pCell, ctx);
     if (isError(pNumeric)) return pNumeric;
     xNums.push(ctx.numeric.toApproxNumber(xNumeric));
     pNums.push(ctx.numeric.toApproxNumber(pNumeric));
@@ -2179,7 +2179,7 @@ function probImpl(
 
   const lowerVal = evaluate(args[2], ctx);
   if (isError(lowerVal)) return lowerVal;
-  const lowerNum = coerceToNumeric(lowerVal, ctx.numeric);
+  const lowerNum = coerceToNumeric(lowerVal, ctx);
   if (isError(lowerNum)) return lowerNum;
   const lower = ctx.numeric.toApproxNumber(lowerNum);
   if (!Number.isFinite(lower)) return new SpreadsheetError(ErrorType.NUM);
@@ -2188,7 +2188,7 @@ function probImpl(
   if (args.length === 4 && args[3] && args[3].type !== "omitted") {
     const upperVal = evaluate(args[3], ctx);
     if (isError(upperVal)) return upperVal;
-    const upperNum = coerceToNumeric(upperVal, ctx.numeric);
+    const upperNum = coerceToNumeric(upperVal, ctx);
     if (isError(upperNum)) return upperNum;
     upper = ctx.numeric.toApproxNumber(upperNum);
     if (!Number.isFinite(upper)) return new SpreadsheetError(ErrorType.NUM);

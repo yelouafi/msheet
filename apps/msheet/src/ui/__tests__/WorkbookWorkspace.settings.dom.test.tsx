@@ -259,6 +259,21 @@ describe("current workspace number formats and settings", () => {
     expect(within(container).queryByRole("dialog", {name: "Custom format"})).toBeNull();
   });
 
+  it("shows invalid decimal separator rejection and keeps settings open", async () => {
+    const user = userEvent.setup();
+    const {container} = mount();
+    const before = session.snapshot().workbook.settings;
+    runAppMenuCommand(container, "settings"); await act(async () => {});
+    const dialog = within(container).getByRole("dialog", {name:"Global settings"});
+    const input = within(dialog).getByLabelText("Decimal separator");
+    await user.clear(input); await user.type(input, "%");
+    await user.click(within(dialog).getByRole("button", {name:"Apply"}));
+    await waitFor(() => expect(within(dialog).getByRole("alert").textContent).toBe("Invalid decimal separator."));
+    expect(within(container).getAllByRole("dialog", {name:"Global settings"})).toHaveLength(1);
+    expect((input as HTMLInputElement).value).toBe("%");
+    expect(session.snapshot().workbook.settings).toEqual(before);
+  });
+
   it("updates global settings from the toolbar modal", async () => {
     await setSettings({locale: "en-US"});
     const user = userEvent.setup();

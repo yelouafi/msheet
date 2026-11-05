@@ -23,7 +23,7 @@ import {
 export function getConditionalFormatPatch(
   sheet: DeepReadonly<Worksheet> | undefined,
   coord: CellCoord,
-  options: ConditionalFormatEvaluationOptions = {},
+  options: ConditionalFormatEvaluationOptions,
 ): CellFormat | undefined {
   return withConditionalFormatReadScope(options, scoped => evaluateConditionalFormatPatch(sheet, coord, scoped));
 }
@@ -31,7 +31,7 @@ export function getConditionalFormatPatch(
 function evaluateConditionalFormatPatch(
   sheet: DeepReadonly<Worksheet> | undefined,
   coord: CellCoord,
-  options: ConditionalFormatEvaluationOptions = {},
+  options: ConditionalFormatEvaluationOptions,
 ): CellFormat | undefined {
   if (!sheet?.conditionalFormats?.length) return undefined;
   // Evaluation is input-only. Keep the compatibility cast isolated inside
@@ -70,8 +70,8 @@ function evaluateConditionalFormatPatch(
 export function getEffectiveCellFormat(
   sheet: DeepReadonly<Worksheet> | undefined,
   coord: CellCoord,
-  baseFormat?: DeepReadonly<CellFormat>,
-  options: ConditionalFormatEvaluationOptions = {},
+  baseFormat: DeepReadonly<CellFormat> | undefined,
+  options: ConditionalFormatEvaluationOptions,
 ): CellFormat | undefined {
   const patch = getConditionalFormatPatch(sheet, coord, options);
   return patch
@@ -82,7 +82,7 @@ export function getEffectiveCellFormat(
 export function getEffectiveCellData(
   sheet: DeepReadonly<Worksheet> | undefined,
   coord: CellCoord,
-  options: ConditionalFormatEvaluationOptions = {},
+  options: ConditionalFormatEvaluationOptions,
 ): DeepReadonly<CellData> | undefined {
   const cell = sheet ? readConditionalFormatCell(sheet, coord.row, coord.col, options) : undefined;
   const patch = getConditionalFormatPatch(sheet, coord, options);

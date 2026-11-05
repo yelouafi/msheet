@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "../coercion";
 import { expect } from "vitest";
 import type { FormulaDialectOptions } from "../dialect";
 import { tokenize } from "../tokenizer";
@@ -38,6 +39,7 @@ export interface AuditContextOptions {
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
+  currencySymbol?: string;
   now?: Date;
   cellInputs?: Record<string, string>;
   filteredRows?: Iterable<number>;
@@ -139,13 +141,7 @@ function makeContext(
     currentCell: options.currentCell ?? { row: 0, col: 0 },
     numeric: numberBackend,
     functionRegistry: registry,
-    locale: options.locale ?? DEFAULT_AUDIT_CONTEXT.locale,
-    dateOrderPreference:
-      options.dateOrderPreference ?? DEFAULT_AUDIT_CONTEXT.dateOrderPreference,
-    decimalSeparator:
-      options.decimalSeparator ?? DEFAULT_AUDIT_CONTEXT.decimalSeparator,
-    thousandsSeparator:
-      options.thousandsSeparator ?? DEFAULT_AUDIT_CONTEXT.thousandsSeparator,
+    conversion: resolveValueConversion({...DEFAULT_AUDIT_CONTEXT, ...options}, numberBackend),
     now: options.now,
     resolvePivotData: options.resolvePivotData,
     getCellValue(_sheet: string, row: number, col: number): CellValue {

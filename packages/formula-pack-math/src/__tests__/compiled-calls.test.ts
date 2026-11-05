@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import {expect, it} from "vitest";
 import {numberBackend} from "@msheet/core/numeric";
 import {ErrorType, SpreadsheetError} from "@msheet/core/errors";
@@ -5,7 +6,7 @@ import {createArrayValue} from "@msheet/formula/reference-value";
 import type {EvalContext} from "@msheet/formula/eval-context";
 import {MATH_FUNCTIONS} from "../math";
 
-const ctx: EvalContext = {currentSheet: "S", numeric: numberBackend, getCellValue: () => null, getRangeValues: () => []};
+const ctx: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "S", numeric: numberBackend, getCellValue: () => null, getRangeValues: () => []};
 const value = (number: number) => numberBackend.fromNumber(number);
 const arg = (number: number) => ({omitted: false, evaluate: () => value(number)});
 

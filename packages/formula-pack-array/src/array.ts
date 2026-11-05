@@ -124,7 +124,7 @@ function getNumericValueArg(
   evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ): NumericValue | SpreadsheetError | null {
   if (!arg || arg.type === "omitted") return null;
-  return coerceToNumeric(evaluate(arg, ctx), ctx.numeric);
+  return coerceToNumeric(evaluate(arg, ctx), ctx);
 }
 
 function isMissingArg(arg: ASTNode | undefined): boolean {

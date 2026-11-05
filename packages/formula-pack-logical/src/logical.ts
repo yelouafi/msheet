@@ -11,10 +11,6 @@ import {evaluateLet,evaluateLetResult} from "./let";
 import {formulaValue,formulaResult,type FormulaEvaluationResult} from "@msheet/formula/reference-value";
 import {getLiftedElement} from "@msheet/formula/array-lifting";
 
-function normalizeBlankFallbackCell(value: CellValue): CellValue {
-  return value === null ? "" : value;
-}
-
 /** References and arrays skip text; evaluated scalars accept logical text only. */
 function collectLogicals(value: FormulaResult): boolean[] | SpreadsheetError {
   if (isReferenceValue(value) || isArrayLikeValue(value)) {
@@ -188,7 +184,9 @@ function liftFallbackBranches(
   return liftFormulaResults(
     [value, fallback],
     ([valueCell, fallbackCell]) => (
-      shouldUseFallback(valueCell) ? normalizeBlankFallbackCell(fallbackCell) : valueCell
+      // loc20: blank fallbacks stay blank in formulas; only cell publication
+      // projects a final blank result as zero.
+      shouldUseFallback(valueCell) ? fallbackCell : valueCell
     ),
     { propagateErrors: false, resources: ctx.resources },
   );

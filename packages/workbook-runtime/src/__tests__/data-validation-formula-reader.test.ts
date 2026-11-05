@@ -20,6 +20,20 @@ function reader(runtime: WorkbookRuntime, options = {}) {
   return createCandidateValidationFormulaReader(runtime.read().state, registry, limits, createCalculationBudget(limits));
 }
 
+it("converts DV text-valued numeric operands with the workbook separators", () => {
+  const runtime = new WorkbookRuntime({settings: {
+    locale: "fr-FR", decimalSeparator: ",", thousandsSeparator: ".", dateOrderPreference: "dmy",
+  }}, () => {});
+  try {
+    const query = reader(runtime);
+    expect(query.evaluate('="2,5"', "sheet-1", origin, origin, "threshold"))
+      .toEqual({custom: true, operand: 2.5});
+    expect(query.evaluate('="2.5"', "sheet-1", origin, origin, "threshold"))
+      .toEqual({custom: true, operand: null});
+    expect(runtime.snapshot().cell("sheet-1", origin)).toBeUndefined();
+  } finally {runtime.dispose();}
+});
+
 it("evaluates prospective values with relative and absolute references without overwriting the validated cell", () => {
   const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {}), before = runtime.read();
   const prepared = prepareWorkbookCommand(before, {kind: "cells.write", sheetId: "sheet-1", writes: [
@@ -178,7 +192,7 @@ it("keeps final text rule truthiness but exposes an IF empty-text condition as a
     expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: '=IF(FALSE,1,"")'}]})).status).toBe("committed");
     const query = reader(runtime);
     expect(query.evaluate('="FALSE"', "sheet-1", origin, origin, "r")).toEqual({custom: true, operand: null});
-    expect(query.evaluate('=""', "sheet-1", origin, origin, "r")).toEqual({custom: false, operand: 0});
+    expect(query.evaluate('=""', "sheet-1", origin, origin, "r")).toEqual({custom: false, operand: null});
     expect(query.evaluate('=IF(A1,TRUE,FALSE)', "sheet-1", origin, origin, "r")).toEqual({custom: "error", operand: null});
   } finally {runtime.dispose();}
 });

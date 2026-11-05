@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "../../coercion";
 import {expect, it} from "vitest";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import {ErrorType, SpreadsheetError} from "@msheet/core/errors";
@@ -8,7 +9,7 @@ import {parse} from "../../parser";
 import {tokenize} from "../../tokenizer";
 
 const cells: CellValue[] = ["abc", "5", null, numberBackend.fromNumber(7), true, new SpreadsheetError(ErrorType.NA)];
-const context: EvalContext = {
+const context: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
   currentSheet: "S", numeric: numberBackend,
   getCellValue: (_sheet, row) => cells[row] ?? null,
   getRangeValues: (_sheet, top, _left, bottom) => cells.slice(top, bottom + 1).map(value => [value]),
@@ -31,7 +32,7 @@ it.each(["AST", "compiled scalar", "interpreted scalar"] as const)("unary + pres
     ...numberBackend,
     mul: (a, b) => ({kind: "number", value: a.value * b.value + 10}),
   };
-  const ctx: EvalContext = {...context, numeric};
+  const ctx: EvalContext = {...context, numeric, conversion: resolveValueConversion({locale:"en-US"}, numeric)};
   const instruction: ScalarInstruction = {type: "unaryOp", op: "+", operand: {type: "cellRef", row: 0, col: 1, sheet: undefined}};
   const parameters = {numbers: [3, 0], texts: [], numberStart: 0, textStart: 0};
   const result = path === "AST" ? evaluate(parse(tokenize("+A4")), ctx)

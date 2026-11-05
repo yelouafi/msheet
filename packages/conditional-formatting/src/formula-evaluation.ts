@@ -2,7 +2,6 @@ import { readConditionalFormatCell, runConditionalFormatRead } from "./cell-read
 import { normalizeBounds } from "@msheet/core/bounds";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import {
-  numberBackend,
   numericToApproxNumber,
 } from "@msheet/core/numeric";
 import {
@@ -176,7 +175,7 @@ function buildConditionalFormulaEvalContext(
 ): EvalContext {
   const { sheets, sheetIdToName, sheetNameToId } = buildFormulaSheetMaps(sheet, options);
   const namedRanges = (options.namedRanges ?? {}) as Record<string, NamedRange>;
-  const numeric = options.numeric ?? numberBackend;
+  const numeric = options.conversion.numeric;
   const currentSheetName = sheetIdToName[sheet.id] ?? sheet.name;
   const evaluationNow = options.now ?? new Date();
   const resolvingDefinedNames = new Set<string>();
@@ -197,10 +196,7 @@ function buildConditionalFormulaEvalContext(
     currentSheet: currentSheetName,
     currentCell: coord,
     numeric,
-    locale: options.locale,
-    dateOrderPreference: options.dateOrderPreference ?? "browser",
-    decimalSeparator: options.decimalSeparator,
-    thousandsSeparator: options.thousandsSeparator,
+    conversion: options.conversion,
     now: evaluationNow,
     functionRegistry: options.functionRegistry,
     resources: options.resources && {
@@ -408,7 +404,7 @@ export function evaluateFormulaCondition(
     options,
   );
   if (result === null || isError(result)) return false;
-  return isRuleFormulaResultTruthy(result, options.numeric ?? numberBackend);
+  return isRuleFormulaResultTruthy(result, options.conversion.numeric);
 }
 
 function evaluateFormulaOperandScalar(
@@ -438,7 +434,7 @@ export function evaluateNumberOperand(
   if (typeof operand === "number") return Number.isFinite(operand) ? operand : null;
   const scalar = evaluateFormulaOperandScalar(operand, rule, sheet, coord, options, evaluation);
   if (scalar === undefined) return null;
-  const numeric = coerceScalarToNumeric(scalar, options.numeric ?? numberBackend);
+  const numeric = coerceScalarToNumeric(scalar, options);
   return isError(numeric) ? null : numericToApproxNumber(numeric);
 }
 
@@ -452,5 +448,5 @@ export function evaluateTextOperand(
   if (typeof operand === "string") return operand;
   const scalar = evaluateFormulaOperandScalar(operand, rule, sheet, coord, options);
   if (scalar === undefined) return null;
-  return coerceScalarToText(scalar, options.numeric ?? numberBackend);
+  return coerceScalarToText(scalar, options);
 }

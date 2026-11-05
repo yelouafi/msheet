@@ -1,3 +1,5 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
+import {numberBackend} from "@msheet/core/numeric";
 import { expect, it } from "vitest";
 import { getConditionalFormatPatch } from "@msheet/conditional-formatting";
 import type { Worksheet } from "@msheet/core/types";
@@ -21,7 +23,7 @@ it("feeds loaded rule programs to conditional formatting without splitting rule 
   const sheet: Worksheet = {id: "s", name: "Data", cells: {}, borderEdges: {}, merges: {}, columnWidths: {}, rowHeights: {},
     conditionalFormats: [{id: "r", priority: 0, ranges: coverage, formulaAnchor: {row: 0, col: 0},
       condition: {type: "formula", formula: input.formula}, format: {bold: true}}]};
-  for (const row of [0, 5, 11]) expect(getConditionalFormatPatch(sheet, {row, col: 0}, {
+  for (const row of [0, 5, 11]) expect(getConditionalFormatPatch(sheet, {row, col: 0}, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     resolveFormula: reader.resolve,
     getCellData: (_id, sourceRow) => ({input: "", value: {kind: "number", value: [6, 11, 16].includes(sourceRow) ? 8 : 0}}),
   })).toMatchObject({bold: true});

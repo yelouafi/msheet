@@ -62,7 +62,7 @@ function collectNumbersA(
             numbers.push(ctx.numeric.fromNumber(value ? 1 : 0));
             continue;
           }
-          const numeric = coerceScalarToNumeric(value, ctx.numeric);
+          const numeric = coerceScalarToNumeric(value, ctx);
           if (isError(numeric)) return numeric;
           numbers.push(numeric);
         }
@@ -88,7 +88,7 @@ function collectNumbersA(
             numbers.push(ctx.numeric.fromNumber(cell ? 1 : 0));
             continue;
           }
-          const numeric = coerceScalarToNumeric(cell, ctx.numeric);
+          const numeric = coerceScalarToNumeric(cell, ctx);
           if (isError(numeric)) return numeric;
           numbers.push(numeric);
         }
@@ -98,7 +98,7 @@ function collectNumbersA(
 
     if (value === null || value === "") continue;
     // Scalar: coerce normally (booleans → 1/0, text strings → #VALUE!)
-    const numeric = coerceToNumeric(value, ctx.numeric);
+    const numeric = coerceToNumeric(value, ctx);
     if (isError(numeric)) return numeric;
     numbers.push(numeric);
   }

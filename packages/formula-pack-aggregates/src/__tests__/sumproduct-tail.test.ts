@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import { expect, it } from "vitest";
 import { numberBackend } from "@msheet/core/numeric";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
@@ -34,7 +35,7 @@ function run(source: string, tail: boolean) {
     if (start < rows.length) markBlankTail(rows, start);
     return rows;
   };
-  const context: EvalContext = {
+  const context: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend, functionRegistry: createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]),
     getCellValue: (_sheet, row, col) => cellAt(row, col),
     getRangeValues: (_sheet, top, left, bottom, right) => read(top, left, bottom, right),

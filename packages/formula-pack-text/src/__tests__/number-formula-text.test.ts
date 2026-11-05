@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import {expect, it} from "vitest";
 import {runAuditCase, matrix} from "./harness";
 import {evaluateResult} from "@msheet/formula/evaluator";
@@ -105,7 +106,7 @@ it("lifts text parameters and concatenation with exact array dimensions", () => 
 
 it("publishes HYPERLINK targets from numeric concatenation and linked numeric labels", () => {
  const functionRegistry = createFormulaFunctionRegistry([textPack, referencePack]);
- const ctx = {numeric: numberBackend, currentSheet: "S", functionRegistry, getCellValue: () => null, getRangeValues: () => []};
+ const ctx = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), numeric: numberBackend, currentSheet: "S", functionRegistry, getCellValue: () => null, getRangeValues: () => []};
  expect(evaluateResult(parse(tokenize('HYPERLINK("https://example.test/"&1E-7,"link")'), {functionRegistry}), ctx))
    .toEqual({kind: "evaluation", value: "link", hyperlinkTargets: [["https://example.test/0.0000001"]]});
  expect(evaluateResult(parse(tokenize('HYPERLINK("https://example.test",1E20)&""'), {functionRegistry}), ctx))
@@ -113,4 +114,26 @@ it("publishes HYPERLINK targets from numeric concatenation and linked numeric la
  expect(evaluateResult(parse(tokenize('HYPERLINK("https://example.test",{1E20,1E-7})&""'), {functionRegistry}), ctx))
    .toEqual({kind: "evaluation", value: {kind: "array", height: 1, width: 2, values: [["1E+20", "0.0000001"]]},
      hyperlinkTargets: [["https://example.test", "https://example.test"]]});
+});
+
+it.each([
+ ['CONCATENATE("v",2360.87)','v2360,87'], ['TEXTJOIN("-",TRUE,2.5,1E-7)','2,5-0,0000001'],
+ ['VALUETOTEXT(2.5)','2,5'], ['VALUETOTEXT(1.5,1)','1,5'],
+ ['ARRAYTOTEXT({2.5,1E20})','2,5; 1E+20'], ['ARRAYTOTEXT({1.5,2;3,4})','1,5; 2; 3; 4'],
+ ['ARRAYTOTEXT({1.5,2;3,4},1)','{1,5\\2;3\\4}'], ['ARRAYTOTEXT({1.5,"a";TRUE,4},1)','{1,5\\"a";TRUE\\4}'],
+ ['TEXTJOIN(";",TRUE,{1.5,2})','1,5;2'], ['LEN(2.5)',3], ['EXACT(2.5,"2,5")',true], ['FIND(",",2.5)',2],
+ ['SEARCH("0,0000001",1E-7)',1], ['LEFT(1E-7,4)','0,00'],
+] as const)("loc18 workbook number text and array separators %s",(formula,expected)=>runAuditCase({formula,expected,
+ context:{locale:"fr-FR",decimalSeparator:",",thousandsSeparator:"."}}));
+
+it.each([
+ ['ARRAYTOTEXT({1.5,2;3,4})','1.5, 2, 3, 4'], ['ARRAYTOTEXT({1.5,2;3,4},1)','{1.5,2;3,4}'],
+ ['ARRAYTOTEXT({1.5,"a";TRUE,4},1)','{1.5,"a";TRUE,4}'], ['VALUETOTEXT(1.5,1)','1.5'], ['TEXTJOIN(";",TRUE,{1.5,2})','1.5;2'],
+] as const)("en-US loc18 array shape %s",(formula,expected)=>runAuditCase({formula,expected}));
+
+it("uses comma conversion in HYPERLINK targets and linked numeric labels",()=>{
+ const functionRegistry=createFormulaFunctionRegistry([textPack,referencePack]);
+ const ctx={conversion:resolveValueConversion({locale:'fr-FR',decimalSeparator:',',thousandsSeparator:'.'},numberBackend),numeric:numberBackend,currentSheet:'S',functionRegistry,getCellValue:()=>null,getRangeValues:()=>[]};
+ expect(evaluateResult(parse(tokenize('HYPERLINK("https://example.test/"&2.5,2.5)&""'),{functionRegistry}),ctx))
+  .toEqual({kind:'evaluation',value:'2,5',hyperlinkTargets:[['https://example.test/2,5']]});
 });

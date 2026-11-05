@@ -1,7 +1,8 @@
 import type { CellValue } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import type { NumericBackend, NumericValue } from "@msheet/core/numeric";
-import { isNumericValue } from "@msheet/core/numeric";
+import { parseNumericInputDetailsWithResolvedSeparators, resolveNumericSeparators, isNumericValue } from "@msheet/core/numeric";
+import {parseTemporalInput, resolveTemporalLocale, type DateOrder, type DateOrderPreference} from "@msheet/core/temporal";
 import {
   getArrayLikeScalarValue,
   getArrayLikeTopLeftValue,
@@ -9,17 +10,64 @@ import {
   type FormulaResult,
 } from "./reference-value";
 
+export interface ResolvedValueConversion {
+  readonly numeric: NumericBackend;
+  readonly decimalSeparator: string;
+  readonly thousandsSeparator: string;
+  readonly dateOrder: DateOrder;
+  readonly locale: string;
+  readonly currencySymbol: string;
+}
+
+export interface ValueConversionContext {
+  readonly conversion: ResolvedValueConversion;
+  readonly now?: Date;
+}
+
+/** Hosts construct one immutable conversion for a settings snapshot, never per cell. */
+export function resolveValueConversion(settings: {
+  locale: string; decimalSeparator?: string; thousandsSeparator?: string;
+  dateOrderPreference?: DateOrderPreference; currencySymbol?: string;
+}, numeric: NumericBackend): ResolvedValueConversion {
+  const separators = resolveNumericSeparators(settings);
+  return Object.freeze({numeric, ...separators, locale: settings.locale,
+    dateOrder: !settings.dateOrderPreference || settings.dateOrderPreference === "browser"
+      ? resolveTemporalLocale(settings.locale).dateOrder : settings.dateOrderPreference,
+    currencySymbol: settings.currencySymbol ?? ""});
+}
+
+/** L2a implicit/criteria grammar: numbers only. VALUE's full composition follows in L2b. */
+export function parseFormulaNumberText(text: string, ctx: ValueConversionContext): NumericValue | null {
+  const {numeric, decimalSeparator, thousandsSeparator} = ctx.conversion;
+  // Most formula arguments are ASCII numbers or ordinary words. No locale resolution
+  // or temporal parsing is needed on this path; parseText also rejects empty text.
+  if (decimalSeparator === "." && !text.includes(thousandsSeparator)) return numeric.parseText(text);
+  if (text.includes("%")) return null;
+  return parseValueNumberText(text, ctx);
+}
+
+/** Existing VALUE numeric grammar, including percent; no implicit temporal fallback. */
+export function parseValueNumberText(text: string, ctx: ValueConversionContext): NumericValue | null {
+  const parsed = parseNumericInputDetailsWithResolvedSeparators(text, ctx.conversion);
+  return parsed ? ctx.conversion.numeric.fromNumber(parsed.value.value) : null;
+}
+
+/** Existing DATEVALUE/TIMEVALUE and date-pack fallback entry point. */
+export function parseFormulaTemporalText(text: string, ctx: ValueConversionContext) {
+  return parseTemporalInput(text, ctx.conversion.locale, ctx.conversion.dateOrder, ctx.now);
+}
+
 export function coerceScalarToNumeric(
   value: CellValue,
-  numeric: NumericBackend,
+  ctx: ValueConversionContext,
 ): NumericValue | SpreadsheetError {
+  const {numeric} = ctx.conversion;
   if (isError(value)) return value;
   if (typeof value === "number") return numeric.fromNumber(value);
   if (isNumericValue(value)) return value;
   if (typeof value === "boolean") return numeric.fromNumber(value ? 1 : 0);
   if (typeof value === "string") {
-    if (value.trim() === "") return numeric.fromNumber(0);
-    const parsed = numeric.parseText(value);
+    const parsed = parseFormulaNumberText(value, ctx);
     return parsed ?? new SpreadsheetError(ErrorType.VALUE);
   }
   return numeric.fromNumber(0);
@@ -27,13 +75,13 @@ export function coerceScalarToNumeric(
 
 export function coerceToNumeric(
   value: FormulaResult,
-  numeric: NumericBackend,
+  ctx: ValueConversionContext,
 ): NumericValue | SpreadsheetError {
   if (isArrayLikeValue(value)) {
     const scalar = getArrayLikeScalarValue(value);
-    return isError(scalar) ? scalar : coerceScalarToNumeric(scalar, numeric);
+    return isError(scalar) ? scalar : coerceScalarToNumeric(scalar, ctx);
   }
-  return coerceScalarToNumeric(value, numeric);
+  return coerceScalarToNumeric(value, ctx);
 }
 
 /** Excel formula number → text, independent of General display and canonical storage.
@@ -43,7 +91,8 @@ export function coerceToNumeric(
  * First round the binary value to 15 digits, then round that decimal digit string
  * half-up to the scientific budget, carrying into the exponent when necessary.
  */
-export function formatNumberAsFormulaText(value: NumericValue, numeric: NumericBackend): string {
+export function formatNumberAsFormulaText(value: NumericValue, ctx: ValueConversionContext): string {
+  const {numeric, decimalSeparator} = ctx.conversion;
   const raw = numeric.toApproxNumber(value);
   if (raw === 0) return "0";
   const absolute = Math.abs(raw);
@@ -54,7 +103,7 @@ export function formatNumberAsFormulaText(value: NumericValue, numeric: NumericB
   const plain = position <= 0 ? `0.${"0".repeat(-position)}${digits}`
     : position >= digits.length ? digits.padEnd(position, "0")
     : `${digits.slice(0, position)}.${digits.slice(position)}`;
-  if (plain.length <= 20) return sign + plain;
+  if (plain.length <= 20) return (sign + plain).replace(".", decimalSeparator);
 
   // Budget from the larger absolute exponent: JS log10 carries E+99 to E+100,
   // but can report -99 just below 1E-99 while toExponential(14) still has E-100.
@@ -73,24 +122,25 @@ export function formatNumberAsFormulaText(value: NumericValue, numeric: NumericB
   }
   const scientificMantissa = scientificDigits.length === 1 ? scientificDigits
     : `${scientificDigits[0]}.${scientificDigits.slice(1)}`;
-  return `${sign}${scientificMantissa}E${exponent < 0 ? "-" : "+"}${String(Math.abs(exponent)).padStart(2, "0")}`;
+  return `${sign}${scientificMantissa.replace(".", decimalSeparator)}E${exponent < 0 ? "-" : "+"}${String(Math.abs(exponent)).padStart(2, "0")}`;
 }
 
-export function coerceScalarToText(value: CellValue, numeric: NumericBackend): string {
+export function coerceScalarToText(value: CellValue, ctx: ValueConversionContext): string {
+  const {numeric} = ctx.conversion;
   if (value === null) return "";
   if (typeof value === "string") return value;
-  if (typeof value === "number") return formatNumberAsFormulaText(numeric.fromNumber(value), numeric);
+  if (typeof value === "number") return formatNumberAsFormulaText(numeric.fromNumber(value), ctx);
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
-  if (isNumericValue(value)) return formatNumberAsFormulaText(value, numeric);
+  if (isNumericValue(value)) return formatNumberAsFormulaText(value, ctx);
   if (isError(value)) return value.toString();
   return "";
 }
 
-export function coerceToText(value: FormulaResult, numeric: NumericBackend): string {
+export function coerceToText(value: FormulaResult, ctx: ValueConversionContext): string {
   if (isArrayLikeValue(value)) {
-    return coerceScalarToText(getArrayLikeTopLeftValue(value), numeric);
+    return coerceScalarToText(getArrayLikeTopLeftValue(value), ctx);
   }
-  return coerceScalarToText(value, numeric);
+  return coerceScalarToText(value, ctx);
 }
 
 /** Excel single-condition conversion. Text accepts TRUE/FALSE without trimming. */

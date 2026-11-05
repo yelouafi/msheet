@@ -6,7 +6,7 @@ import type {
   FormulaFunctionParameter,
 } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import { coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
+import { parseFormulaTemporalText, coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
 import {
   createVectorizedFunctionImplementation,
   defineVectorizedFormulaFunction,
@@ -28,7 +28,6 @@ import {
   buildDateTimeSerialFromDate,
   buildTimeSerial,
   getSerialDateParts,
-  parseTemporalInput,
 } from "@msheet/core/temporal";
 
 export {
@@ -52,7 +51,7 @@ function getSerialNumberArg(
   value: FormulaResult,
   ctx: DateEvalContext,
 ): number | SpreadsheetError {
-  const numeric = coerceToNumeric(value, ctx.numeric);
+  const numeric = coerceToNumeric(value, ctx);
   if (isError(numeric)) return numeric;
   return ctx.numeric.toApproxNumber(numeric);
 }
@@ -66,12 +65,7 @@ function getSerialNumberArgWithTextFallback(
   ctx: DateEvalContext,
 ): number | SpreadsheetError {
   if (typeof value === "string") {
-    const parsed = parseTemporalInput(
-      value,
-      ctx.locale,
-      ctx.dateOrderPreference ?? "mdy",
-      ctx.now,
-    );
+    const parsed = parseFormulaTemporalText(value, ctx);
     if (parsed === null) return new SpreadsheetError(ErrorType.VALUE);
     return parsed.serialNumber;
   }
@@ -87,12 +81,7 @@ function getWholeDateSerialArgWithTextFallback(
   ctx: DateEvalContext,
 ): number | SpreadsheetError {
   if (typeof value === "string") {
-    const parsed = parseTemporalInput(
-      value,
-      ctx.locale,
-      ctx.dateOrderPreference ?? "mdy",
-      ctx.now,
-    );
+    const parsed = parseFormulaTemporalText(value, ctx);
     if (parsed === null || parsed.kind === "time") {
       return new SpreadsheetError(ErrorType.VALUE);
     }
@@ -251,7 +240,7 @@ function getDateUnitArg(
   ctx: DateEvalContext,
 ): string | SpreadsheetError {
   if (isError(value)) return value;
-  return coerceToText(value, ctx.numeric).trim().toUpperCase();
+  return coerceToText(value, ctx).trim().toUpperCase();
 }
 
 function getDateDifference(

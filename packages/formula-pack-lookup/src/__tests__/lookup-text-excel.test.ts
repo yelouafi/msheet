@@ -12,3 +12,7 @@ for (const context of [{locale: "en-US", decimalSeparator: ".", text: "2.5"}, {l
   ] as const)(`${context.locale} lookup keeps numeric text distinct %s`, (formula, expected) => runAuditCase({formula,
     grid: [[context.text, context.text], [context.text, context.text], [2.5, 10]], context, expected}));
 }
+for(const context of [{locale:'en-US',decimalSeparator:'.',thousandsSeparator:',',text:'2.5'},
+ {locale:'fr-FR',decimalSeparator:',',thousandsSeparator:'.',text:'2,5'}]) {
+ it('loc19 MATCH retains text identity under '+context.locale,()=>runAuditCase({formula:`MATCH("${context.text}",A1:A3,0)`,context,grid:[[context.text],[context.text==='2.5'?'2,5':'2.5'],[2.5]],expected:1}));
+}

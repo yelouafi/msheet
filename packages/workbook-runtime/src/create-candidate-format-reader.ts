@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import {colorSpecsEqual} from "@msheet/core/colors";
 import {DEFAULT_CELL_HYPERLINK_TEXT_COLOR} from "@msheet/core/cell-format";
 import {resolveCellFormat} from "./model/resolved-format";
@@ -172,7 +173,7 @@ function createFormatReader(prepare: (budget: CalculationBudget) => PreparedForm
     }
     budget.charge("maxMaterializedCells", height * width);
   }
-  const options = {numeric: readEnvironmentNumeric(registry), sheets, sheetOrder: state.document.sheetOrder, namedRanges: state.document.namedRanges,
+  const options = {conversion: resolveValueConversion(settings, readEnvironmentNumeric(registry)), sheets, sheetOrder: state.document.sheetOrder, namedRanges: state.document.namedRanges,
     getCellData, resolveNameFormula: nameFormulas.resolve, resolveFormula: formulaEntries.length || pivotReaders.size ? resolveFormula : undefined, resolveTableReference, cache: createConditionalFormatEvaluationCache(), ...(separateComputations ? {recordCharges} : {}), functionRegistry: registry,
     reserveFormulaRange: reserveArray,
     // A range that could never be read cell by cell (A:A) stops below its last row with content.
@@ -202,10 +203,9 @@ function createFormatReader(prepare: (budget: CalculationBudget) => PreparedForm
       }
       budget.charge("maxMaterializedCells", cells);
     },
-    now: new Date(now.getTime()), locale: settings.locale, dateOrderPreference: settings.dateOrderPreference,
+    now: new Date(now.getTime()),
     createRandomSource: (owner: {sheetId: string; cell: Readonly<CellCoord>; ruleId: string; expression: string}) =>
       createEvaluationRandom(state.evaluation.randomSeed, ["conditionalFormat", owner.sheetId, owner.cell.row, owner.cell.col, owner.ruleId, owner.expression]),
-    decimalSeparator: settings.decimalSeparator, thousandsSeparator: settings.thousandsSeparator,
     ...(settings.workbookName === null ? {} : {workbookName: settings.workbookName})};
   return Object.freeze({
     read(sheetId: string, coord: Immutable<CellCoord>) {

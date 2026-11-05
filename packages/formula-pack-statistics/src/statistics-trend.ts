@@ -112,7 +112,7 @@ function toNumericMatrix(
       if (typeof cell === "string" || typeof cell === "boolean") {
         return new SpreadsheetError(ErrorType.VALUE);
       }
-      const numeric = coerceScalarToNumeric(cell, ctx.numeric);
+      const numeric = coerceScalarToNumeric(cell, ctx);
       if (isError(numeric)) return numeric;
       const approx = ctx.numeric.toApproxNumber(numeric);
       if (!Number.isFinite(approx)) {
@@ -770,7 +770,7 @@ function runForecast(
     return new SpreadsheetError(ErrorType.VALUE);
   }
   if (isError(xScalar)) return xScalar;
-  const xNumeric = coerceScalarToNumeric(xScalar, ctx.numeric);
+  const xNumeric = coerceScalarToNumeric(xScalar, ctx);
   if (isError(xNumeric)) return xNumeric;
   const x = ctx.numeric.toApproxNumber(xNumeric);
 
@@ -890,7 +890,7 @@ function resolveScalarApproxNumber(
     return new SpreadsheetError(ErrorType.VALUE);
   }
   if (isError(scalar)) return scalar;
-  const numeric = coerceScalarToNumeric(scalar, ctx.numeric);
+  const numeric = coerceScalarToNumeric(scalar, ctx);
   if (isError(numeric)) return numeric;
   const approx = ctx.numeric.toApproxNumber(numeric);
   if (!Number.isFinite(approx)) return new SpreadsheetError(ErrorType.NUM);

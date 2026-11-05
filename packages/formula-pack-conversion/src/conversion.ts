@@ -5,16 +5,14 @@ import type {
   FormulaFunctionParameter,
 } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import { coerceScalarToText, coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
+import { parseValueNumberText, parseFormulaTemporalText, coerceScalarToText, coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
 import {
   defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "@msheet/formula/function-runner";
 import {
   isNumericValue,
-  parseNumericInputWithSeparators,
 } from "@msheet/core/numeric";
-import { parseTemporalInput } from "@msheet/core/temporal";
 
 const MIN_RADIX = 2;
 const MAX_RADIX = 36;
@@ -46,7 +44,7 @@ function getTruncatedNumberArg(
   value: ReturnType<Parameters<FormulaFunctionDefinition["impl"]>[2]>,
   ctx: ConversionEvalContext,
 ): number | SpreadsheetError {
-  const numeric = coerceToNumeric(value, ctx.numeric);
+  const numeric = coerceToNumeric(value, ctx);
   if (isError(numeric)) return numeric;
   return Math.trunc(ctx.numeric.toApproxNumber(numeric));
 }
@@ -65,7 +63,7 @@ function getBaseTextArg(
   ctx: ConversionEvalContext,
 ): string | SpreadsheetError {
   if (isError(value)) return value;
-  const text = coerceToText(value, ctx.numeric).trim().toUpperCase();
+  const text = coerceToText(value, ctx).trim().toUpperCase();
   if (text.length > MAX_BASE_TEXT_LENGTH) {
     return new SpreadsheetError(ErrorType.VALUE);
   }
@@ -89,12 +87,7 @@ function getTemporalValue(
     return new SpreadsheetError(ErrorType.VALUE);
   }
 
-  const temporal = parseTemporalInput(
-    value,
-    ctx.locale,
-    ctx.dateOrderPreference ?? "browser",
-    ctx.now,
-  );
+  const temporal = parseFormulaTemporalText(value, ctx);
   return temporal ?? new SpreadsheetError(ErrorType.VALUE);
 }
 
@@ -129,33 +122,20 @@ function parseScalarValue(
 ): CellValue {
   if (typeof value === "number" || isNumericValue(value)) return value;
 
-  const text = coerceScalarToText(value, ctx.numeric);
+  const text = coerceScalarToText(value, ctx);
 
   // Try direct numeric parse first (handles plain numbers, percentages, scientific notation).
-  const numeric = parseNumericInputWithSeparators(text, {
-    locale: ctx.locale,
-    decimalSeparator: ctx.decimalSeparator,
-    thousandsSeparator: ctx.thousandsSeparator,
-  });
+  const numeric = parseValueNumberText(text, ctx);
   if (numeric) return numeric;
 
   // Try stripping a leading currency symbol and re-parsing (e.g. "$1,000" → 1000).
   if (CURRENCY_PREFIX_RE.test(text)) {
     const stripped = text.replace(/^([+\-]?)([$€£¥])/, "$1");
-    const currencyNumeric = parseNumericInputWithSeparators(stripped, {
-      locale: ctx.locale,
-      decimalSeparator: ctx.decimalSeparator,
-      thousandsSeparator: ctx.thousandsSeparator,
-    });
+    const currencyNumeric = parseValueNumberText(stripped, ctx);
     if (currencyNumeric) return currencyNumeric;
   }
 
-  const temporal = parseTemporalInput(
-    text,
-    ctx.locale,
-    ctx.dateOrderPreference ?? "browser",
-    ctx.now,
-  );
+  const temporal = parseFormulaTemporalText(text, ctx);
   if (temporal) return ctx.numeric.fromNumber(temporal.serialNumber);
 
   return new SpreadsheetError(ErrorType.VALUE);
@@ -308,16 +288,17 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       category: "conversion",
       parameters: [
         {},
-        { optional: true, defaultValue: "." },
-        { optional: true, defaultValue: "," },
+        { optional: true, defaultValue: null },
+        { optional: true, defaultValue: null },
       ],
     },
     ([cell, decimalSepCell, groupSepCell], ctx) => {
-      const text = coerceScalarToText(cell as CellValue, ctx.numeric);
-      const decimalSep = coerceScalarToText(decimalSepCell as CellValue, ctx.numeric);
+      const text = coerceScalarToText(cell as CellValue, ctx);
+      const decimalSep = decimalSepCell === null ? ctx.conversion.decimalSeparator : coerceScalarToText(decimalSepCell as CellValue, ctx);
       if (decimalSep.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const groupSep = coerceScalarToText(groupSepCell as CellValue, ctx.numeric);
-      if (groupSep.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const groupSep = groupSepCell === null ? ctx.conversion.thousandsSeparator : coerceScalarToText(groupSepCell as CellValue, ctx);
+      // Resolved settings may disable grouping; explicit arguments still require one character.
+      if (groupSep.length !== 1 && !(groupSepCell === null && groupSep === "")) return new SpreadsheetError(ErrorType.VALUE);
 
       if (decimalSep === groupSep) {
         return new SpreadsheetError(ErrorType.VALUE);

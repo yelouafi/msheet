@@ -307,7 +307,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
         ? getArrayLikeScalarValue(refTextValue)
         : refTextValue;
       if (isError(refTextScalar)) return refTextScalar;
-      const refText = coerceScalarToText(refTextScalar, ctx.numeric).trim();
+      const refText = coerceScalarToText(refTextScalar, ctx).trim();
 
       const a1Style = getLogicalValueArg(args[1], ctx, evaluate, true);
       if (isError(a1Style)) return a1Style;
@@ -404,7 +404,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
         colNum,
         absNum,
         a1Style,
-        sheetValue === null ? "" : getAddressSheetPrefix(coerceScalarToText(sheetValue as CellValue, ctx.numeric)),
+        sheetValue === null ? "" : getAddressSheetPrefix(coerceScalarToText(sheetValue as CellValue, ctx)),
       );
     },
   ),

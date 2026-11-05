@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import { expect, it, vi } from "vitest";
 import { numberBackend } from "@msheet/core/numeric";
 import { SpreadsheetError } from "@msheet/core/errors";
@@ -10,7 +11,7 @@ import { FORMULA_FUNCTION_PACK } from "../index";
 it.each(["SERIESSUM(B1:C1,1,1,1)"])("reserves lifted output for %s", formula => {
   const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]);
   const reserveArray = vi.fn(() => { throw new Error("Allocation rejected"); });
-  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {
+  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
     getCellValue: () => null, getRangeValues: () => [[null, null]], resources: {reserveArray},
   });

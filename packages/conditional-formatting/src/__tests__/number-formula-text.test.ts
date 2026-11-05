@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import {expect, it} from "vitest";
 import type {Worksheet, ConditionalFormatCondition} from "@msheet/core/types";
 import {numberBackend} from "@msheet/core/numeric";
@@ -19,6 +20,6 @@ it.each([
      "0,0": {input: "", value: cellValue}, "0,1": {input: "", value: numberBackend.fromNumber(value)}},
      borderEdges: {}, merges: {}, columnWidths: {}, rowHeights: {}, conditionalFormats: [rule]};
    expect(sheet.conditionalFormats).toHaveLength(1);
-   expect(getConditionalFormatPatch(sheet, {row: 0, col: 0}, {numeric: numberBackend})).toEqual({bold: true});
+   expect(getConditionalFormatPatch(sheet, {row: 0, col: 0}, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend)})).toEqual({bold: true});
  }
 });

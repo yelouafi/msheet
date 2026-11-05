@@ -106,12 +106,12 @@ function defineScalarFinancialDepreciationFunction(
           if (typeof scalar === "boolean" || typeof scalar === "string") {
             return new SpreadsheetError(ErrorType.VALUE);
           }
-          const numeric = coerceScalarToNumeric(scalar, ctx.numeric);
+          const numeric = coerceScalarToNumeric(scalar, ctx);
           if (isError(numeric)) return numeric;
           resolved.push(ctx.numeric.toApproxNumber(numeric));
           continue;
         }
-        const numeric = coerceScalarToNumeric(scalar, ctx.numeric);
+        const numeric = coerceScalarToNumeric(scalar, ctx);
         if (isError(numeric)) return numeric;
         switch (kind) {
           case "approx-number":

@@ -52,7 +52,7 @@ function getScalarNumericArg(
   value: CellValue,
   ctx: MathEvalContext,
 ): NumericValue | SpreadsheetError {
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  const numeric = coerceScalarToNumeric(value, ctx);
   if (isError(numeric)) return numeric;
   return numeric;
 }
@@ -206,8 +206,9 @@ function collectIntegerArgs(
   args: Parameters<FormulaFunctionDefinition["impl"]>[0],
   ctx: Parameters<FormulaFunctionDefinition["impl"]>[1],
   evaluate: Parameters<FormulaFunctionDefinition["impl"]>[2],
+  includeReferenceText = false,
 ): number[] | SpreadsheetError {
-  const values = collectNumbers(args, ctx, evaluate);
+  const values = collectNumbers(args, ctx, evaluate, {includeReferenceText});
   if (isError(values)) return values;
   const integers: number[] = [];
   for (const value of values) {
@@ -256,7 +257,7 @@ function collectSeriesCoefficients(
   if (isError(result)) return result;
 
   if (!isArrayLikeValue(result)) {
-    const value = coerceToNumeric(result, ctx.numeric);
+    const value = coerceToNumeric(result, ctx);
     if (isError(value)) return value;
     return [ctx.numeric.toApproxNumber(value)];
   }
@@ -266,7 +267,7 @@ function collectSeriesCoefficients(
   for (const row of values) {
     for (const value of row) {
       if (isError(value)) return value;
-      const numeric = coerceScalarToNumeric(value, ctx.numeric);
+      const numeric = coerceScalarToNumeric(value, ctx);
       if (isError(numeric)) return numeric;
       coefficients.push(ctx.numeric.toApproxNumber(numeric));
     }
@@ -323,7 +324,7 @@ function sumSquaresFromArgs(
       continue;
     }
 
-    const value = coerceToNumeric(evaluated, ctx.numeric);
+    const value = coerceToNumeric(evaluated, ctx);
     if (isError(value)) return value;
     const numeric = ctx.numeric.toApproxNumber(value);
     total += numeric * numeric;
@@ -945,7 +946,8 @@ export const MATH_FUNCTIONS: FormulaFunctionDefinition[] = [
     category: "math",
     impl: (args, ctx, evaluate) => {
       if (args.length < 1) return new SpreadsheetError(ErrorType.VALUE);
-      const values = collectIntegerArgs(args, ctx, evaluate);
+      // Preserve GCD reference-text traversal pending a clean Excel probe.
+      const values = collectIntegerArgs(args, ctx, evaluate, true);
       if (isError(values)) return values;
       let result = 0;
       for (const value of values) {

@@ -1,3 +1,5 @@
+import {numberBackend} from "@msheet/core/numeric";
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import {expect, it} from "vitest";
 import type {Worksheet} from "@msheet/core/types";
 import {createFormulaFunctionRegistry} from "@msheet/formula/function-registry";
@@ -16,5 +18,5 @@ it.each([
   const sheet: Worksheet = {id: "s", name: "Sheet1", cells: {"0,0": {input: '=IF(FALSE,1,"")', value: ""}},
     borderEdges: {}, merges: {}, columnWidths: {}, rowHeights: {}, conditionalFormats: [rule]};
   expect(sheet.conditionalFormats).toHaveLength(1);
-  expect(getConditionalFormatPatch(sheet, {row: 0, col: 0}, {functionRegistry})).toEqual(expected);
+  expect(getConditionalFormatPatch(sheet, {row: 0, col: 0}, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), functionRegistry})).toEqual(expected);
 });

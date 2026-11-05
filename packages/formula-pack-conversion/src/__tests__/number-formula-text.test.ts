@@ -65,6 +65,8 @@ const roundTrips = [
   ["1.23456789012345E-25", 1.23456789012345e-25],
   ["1.23456789012345E+300", 1.2345678901235e+300],
   ["9.99999999999999E+99", 1e+100],
+  ["9.99999999999999E-100", 1e-99],
+  ["9.99999999999995E-100", 1e-99],
   ["1.99999999999999E+100", 2e+100],
   ["0.0000123456789012345", 1.23456789012345e-05],
   ["(2/3)", 0.666666666666667],
@@ -75,6 +77,10 @@ const roundTrips = [
   ["1.2E+20", 1.2e+20],
   ["1.23456789012345E+99", 1.23456789012345e+99]
 ] as const;
-it.each(roundTrips)("round trips %s to its printed precision %s in en-US", (source, expected) => {
-  runAuditCase({formula: `VALUE((${source})&"")`, expected});
-});
+for (const context of [{locale:"en-US", decimalSeparator:".", thousandsSeparator:","},
+  {locale:"fr-FR", decimalSeparator:",", thousandsSeparator:"."}]) {
+  it.each(roundTrips)(`${context.locale} round trips %s to printed precision %s through VALUE and implicit conversion`, (source, expected) => {
+    runAuditCase({formula: `VALUE((${source})&"")`, context, expected});
+    runAuditCase({formula: `((${source})&"")*1`, context, expected});
+  });
+}

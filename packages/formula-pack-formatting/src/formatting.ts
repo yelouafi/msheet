@@ -71,7 +71,7 @@ export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [
       propagateErrors: false,
     },
     ([value, format], ctx) => {
-      const formatText = coerceScalarToText(format as CellValue, ctx.numeric);
+      const formatText = coerceScalarToText(format as CellValue, ctx);
       return formatCellScalarValue(
         numberBackend.fromNumber(value as number),
         { displayFormat: formatText },

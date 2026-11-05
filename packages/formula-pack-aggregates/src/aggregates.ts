@@ -11,13 +11,15 @@ import {
 } from "@msheet/formula/function-runner";
 import { getCountArg, sumNumbers } from "@msheet/formula/function-groups/shared";
 import {
+  parseFormulaNumberText,
+  parseValueNumberText,
+  parseFormulaTemporalText,
   coerceScalarToNumeric,
   coerceScalarToText,
   coerceToNumeric,
   coerceToText,
 } from "@msheet/formula/coercion";
-import { isNumericValue, parseNumericInputWithSeparators, type NumericValue } from "@msheet/core/numeric";
-import { parseTemporalInput } from "@msheet/core/temporal";
+import { isNumericValue, type NumericValue } from "@msheet/core/numeric";
 import { resolveBooleanLiteral } from "@msheet/formula/localization";
 import {
   createReferenceValue,
@@ -349,7 +351,7 @@ function collectNumbersForAggregate(
         if (options.ignoreErrors) return;
         return value;
       }
-      const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
+      const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx);
       if (isError(numeric)) return numeric;
       numbers.push(numeric);
     } else {
@@ -362,12 +364,12 @@ function collectNumbersForAggregate(
         // AVERAGE: ignore direct booleans and text-numeral arguments.
         if (typeof value === "boolean" || typeof value === "string") return;
         if (isArrayValue(value)) return; // arrays handled by visitArgumentValues
-        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
+        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx);
         if (isError(numeric)) return;
         numbers.push(numeric);
       } else {
         // SUM / MIN / MAX / PRODUCT: coerce direct booleans and text numerals.
-        const numeric = coerceToNumeric(value, ctx.numeric);
+        const numeric = coerceToNumeric(value, ctx);
         if (isError(numeric)) return numeric;
         numbers.push(numeric);
       }
@@ -448,23 +450,13 @@ function getComparableNumber(
   if (isNumericValue(value)) return ctx.numeric.toApproxNumber(value);
   if (typeof value !== "string" || value.trim() === "") return null;
 
-  const numeric = parseNumericInputWithSeparators(value, {
-    locale: ctx.locale,
-    decimalSeparator: ctx.decimalSeparator,
-    thousandsSeparator: ctx.thousandsSeparator,
-  });
-  if (numeric) return numeric.value;
-
-  const temporal = parseTemporalInput(
-    value,
-    ctx.locale,
-    ctx.dateOrderPreference ?? "browser",
-  );
-  return temporal?.serialNumber ?? null;
+  const numeric = parseFormulaNumberText(value, ctx)
+    ?? (value.includes("%") ? parseValueNumberText(value, ctx) : null);
+  return numeric ? ctx.numeric.toApproxNumber(numeric) : parseFormulaTemporalText(value, ctx)?.serialNumber ?? null;
 }
 
 function getComparableText(value: CellValue, ctx: AggregateEvalContext): string {
-  return coerceScalarToText(value, ctx.numeric);
+  return coerceScalarToText(value, ctx);
 }
 
 function parseCriteriaString(
@@ -485,11 +477,8 @@ function parseCriteriaString(
     };
   }
 
-  const numeric = parseNumericInputWithSeparators(rawOperand, {
-    locale: ctx.locale,
-    decimalSeparator: ctx.decimalSeparator,
-    thousandsSeparator: ctx.thousandsSeparator,
-  });
+  const numeric = parseFormulaNumberText(rawOperand, ctx)
+    ?? (rawOperand.includes("%") ? parseValueNumberText(rawOperand, ctx) : null);
   if (numeric) {
     return {
       operator,
@@ -499,19 +488,9 @@ function parseCriteriaString(
     };
   }
 
-  const temporal = parseTemporalInput(
-    rawOperand,
-    ctx.locale,
-    ctx.dateOrderPreference ?? "browser",
-  );
-  if (temporal) {
-    return {
-      operator,
-      kind: "number",
-      value: temporal.serialNumber,
-      rawOperand,
-    };
-  }
+  // Preserve existing temporal criteria until L2b unifies VALUE's composition.
+  const temporal = parseFormulaTemporalText(rawOperand, ctx);
+  if (temporal) return {operator, kind: "number", value: temporal.serialNumber, rawOperand};
 
   return {
     operator,
@@ -561,7 +540,7 @@ function buildCriteriaSpec(
       operator: "=",
       kind: "number",
       value: criteria,
-      rawOperand: coerceScalarToText(criteria, ctx.numeric),
+      rawOperand: coerceScalarToText(criteria, ctx),
     };
   }
 
@@ -571,11 +550,11 @@ function buildCriteriaSpec(
       operator: "=",
       kind: "number",
       value,
-      rawOperand: coerceScalarToText(criteria, ctx.numeric),
+      rawOperand: coerceScalarToText(criteria, ctx),
     };
   }
 
-  return parseCriteriaString(coerceToText(criteria, ctx.numeric), ctx);
+  return parseCriteriaString(coerceToText(criteria, ctx), ctx);
 }
 
 function evaluateCriteriaArg(
@@ -736,7 +715,7 @@ function addMatchedValue(
   if (isError(value)) return value;
   if (value === null || typeof value === "string") return total;
 
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  const numeric = coerceScalarToNumeric(value, ctx);
   if (isError(numeric)) {
     if (typeof value === "string") return total;
     return numeric;
@@ -1083,7 +1062,7 @@ function getAggregateExtraArg(
 ): number | SpreadsheetError {
   const value = evaluate(arg, ctx);
   if (functionNum === 16 || functionNum === 18) {
-    const numeric = coerceToNumeric(value, ctx.numeric);
+    const numeric = coerceToNumeric(value, ctx);
     if (isError(numeric)) return numeric;
     return ctx.numeric.toApproxNumber(numeric);
   }
@@ -1237,7 +1216,7 @@ function averageIfAggregate(
       if (isError(candidate)) return candidate;
       if (candidate === null || typeof candidate === "string") continue;
 
-      const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
+      const numeric = coerceScalarToNumeric(candidate, ctx);
       if (isError(numeric)) {
         if (typeof candidate === "string") continue;
         return numeric;
@@ -1366,7 +1345,7 @@ function averageIfsAggregate(
       if (isError(candidate)) return candidate;
       if (candidate === null || typeof candidate === "string") continue;
 
-      const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
+      const numeric = coerceScalarToNumeric(candidate, ctx);
       if (isError(numeric)) {
         if (typeof candidate === "string") continue;
         return numeric;
@@ -1407,14 +1386,14 @@ function averageAAggregate(
         count += 1;
         return;
       }
-      const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
+      const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx);
       if (isError(numeric)) return numeric;
       total = ctx.numeric.add(total, numeric);
       count += 1;
     } else {
       // direct scalar: coerce booleans and text-numerals normally
       if (isError(value)) return value;
-      const numeric = coerceToNumeric(value, ctx.numeric);
+      const numeric = coerceToNumeric(value, ctx);
       if (isError(numeric)) return numeric;
       total = ctx.numeric.add(total, numeric);
       count += 1;
@@ -1445,13 +1424,13 @@ function maxAAggregate(
       } else if (typeof value === "string") {
         numVal = 0;
       } else {
-        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
+        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx);
         if (isError(numeric)) return numeric;
         numVal = ctx.numeric.toApproxNumber(numeric);
       }
     } else {
       if (isError(value)) return value;
-      const numeric = coerceToNumeric(value, ctx.numeric);
+      const numeric = coerceToNumeric(value, ctx);
       if (isError(numeric)) return numeric;
       numVal = ctx.numeric.toApproxNumber(numeric);
     }
@@ -1481,13 +1460,13 @@ function minAAggregate(
       } else if (typeof value === "string") {
         numVal = 0;
       } else {
-        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
+        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx);
         if (isError(numeric)) return numeric;
         numVal = ctx.numeric.toApproxNumber(numeric);
       }
     } else {
       if (isError(value)) return value;
-      const numeric = coerceToNumeric(value, ctx.numeric);
+      const numeric = coerceToNumeric(value, ctx);
       if (isError(numeric)) return numeric;
       numVal = ctx.numeric.toApproxNumber(numeric);
     }
@@ -1535,7 +1514,7 @@ function maxIfsAggregate(
       const candidate = cellAt(maxRange, row, col);
       if (candidate === null || candidate === "" || typeof candidate === "string" || typeof candidate === "boolean") continue;
       if (isError(candidate)) continue;
-      const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
+      const numeric = coerceScalarToNumeric(candidate, ctx);
       if (isError(numeric)) continue;
       const numVal = ctx.numeric.toApproxNumber(numeric);
       if (max === null || numVal > max) max = numVal;
@@ -1583,7 +1562,7 @@ function minIfsAggregate(
       const candidate = cellAt(minRange, row, col);
       if (candidate === null || candidate === "" || typeof candidate === "string" || typeof candidate === "boolean") continue;
       if (isError(candidate)) continue;
-      const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
+      const numeric = coerceScalarToNumeric(candidate, ctx);
       if (isError(numeric)) continue;
       const numVal = ctx.numeric.toApproxNumber(numeric);
       if (min === null || numVal < min) min = numVal;
@@ -1755,7 +1734,7 @@ function sumProductAggregate(
   function toNumber(cell: CellValue): number | SpreadsheetError {
     if (cell === null || cell === "" || typeof cell === "string" || typeof cell === "boolean") return 0;
     if (isError(cell)) return cell;
-    const n = coerceScalarToNumeric(cell, ctx.numeric);
+    const n = coerceScalarToNumeric(cell, ctx);
     return isError(n) ? n : ctx.numeric.toApproxNumber(n);
   }
 
@@ -1797,7 +1776,7 @@ function sumProductAggregate(
     if (value === null || value === "" || typeof value === "string" || typeof value === "boolean") {
       return { rows: 1, cols: 1, data: [[0]], start: 1, tail: [] };
     }
-    const n = coerceToNumeric(value, ctx.numeric);
+    const n = coerceToNumeric(value, ctx);
     if (isError(n)) return n;
     return { rows: 1, cols: 1, data: [[ctx.numeric.toApproxNumber(n)]], start: 1, tail: [] };
   }

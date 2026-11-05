@@ -1,3 +1,5 @@
+import {numberBackend} from "@msheet/core/numeric";
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import { expect, it, vi } from "vitest";
 import type { Worksheet } from "@msheet/core/types";
 import { createFormulaFunctionRegistry } from "@msheet/formula/function-registry";
@@ -19,7 +21,7 @@ it.each(["=RAND()>0.5", "=RANDBETWEEN(0,9)>4", "=SUM(RANDARRAY(1,2))>1"])(
     const ambient = vi.spyOn(Math, "random").mockImplementation(() => {throw new Error("Ambient entropy accessed");});
     try {
       for (const row of [1, 0, 2, 1, 2, 0]) {
-        expect(getConditionalFormatPatch(source, {row, col: 0}, {functionRegistry: registry, createRandomSource}))
+        expect(getConditionalFormatPatch(source, {row, col: 0}, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), functionRegistry: registry, createRandomSource}))
           .toEqual(row === 1 ? {bold: true} : undefined);
       }
       expect(createRandomSource).toHaveBeenCalledTimes(6);
@@ -31,8 +33,8 @@ it.each(["=RAND()>0.5", "=RANDBETWEEN(0,9)>4", "=SUM(RANDARRAY(1,2))>1"])(
 
 it("surfaces host entropy failure instead of silently treating the rule as false", () => {
   const source = sheet("=RAND()>0.5"), failure = new Error("Entropy unavailable");
-  expect(() => getConditionalFormatPatch(source, {row: 0, col: 0}, {functionRegistry: registry,
+  expect(() => getConditionalFormatPatch(source, {row: 0, col: 0}, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), functionRegistry: registry,
     createRandomSource: () => () => {throw failure;}})).toThrow(failure);
-  expect(getConditionalFormatPatch(source, {row: 0, col: 0}, {functionRegistry: registry,
+  expect(getConditionalFormatPatch(source, {row: 0, col: 0}, {conversion: resolveValueConversion({locale:"en-US"}, numberBackend), functionRegistry: registry,
     createRandomSource: () => () => 0.9})).toEqual({bold: true});
 });

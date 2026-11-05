@@ -133,9 +133,9 @@ function sumXPairwise(
       continue;
     }
 
-    const xNum = coerceScalarToNumeric(xCell, ctx.numeric);
+    const xNum = coerceScalarToNumeric(xCell, ctx);
     if (isError(xNum)) return xNum;
-    const yNum = coerceScalarToNumeric(yCell, ctx.numeric);
+    const yNum = coerceScalarToNumeric(yCell, ctx);
     if (isError(yNum)) return yNum;
     const x = ctx.numeric.toApproxNumber(xNum);
     const y = ctx.numeric.toApproxNumber(yNum);
@@ -230,7 +230,7 @@ export const ARRAY_REDUCERS_FUNCTIONS: FormulaFunctionDefinition[] = [
         ) {
           return;
         }
-        const numeric = coerceScalarToNumeric(cell, ctx.numeric);
+        const numeric = coerceScalarToNumeric(cell, ctx);
         if (isError(numeric)) return numeric;
         dataNumbers.push(ctx.numeric.toApproxNumber(numeric));
       });
@@ -247,7 +247,7 @@ export const ARRAY_REDUCERS_FUNCTIONS: FormulaFunctionDefinition[] = [
         ) {
           return;
         }
-        const numeric = coerceScalarToNumeric(cell, ctx.numeric);
+        const numeric = coerceScalarToNumeric(cell, ctx);
         if (isError(numeric)) return numeric;
         binNumbers.push(ctx.numeric.toApproxNumber(numeric));
       });

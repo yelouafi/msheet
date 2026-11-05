@@ -10,7 +10,7 @@ function getSerialNumberArg(
   value: FormulaResult,
   ctx: EvalContext,
 ): number | SpreadsheetError {
-  const numeric = coerceToNumeric(value, ctx.numeric);
+  const numeric = coerceToNumeric(value, ctx);
   if (isError(numeric)) return numeric;
   return ctx.numeric.toApproxNumber(numeric);
 }

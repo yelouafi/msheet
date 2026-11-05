@@ -9,7 +9,7 @@ import type { CellCoord, CellValue, SpreadsheetTable } from "@msheet/core/types"
 import { getFormulaExpression, translateFormulaReferences, parse, resolveStructuredReferenceBounds, serializeDefinedName, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { evaluate, evaluateReferenceResult } from "@msheet/formula/evaluator";
-import { coerceScalarToNumeric, isRuleFormulaResultTruthy } from "@msheet/formula/coercion";
+import { resolveValueConversion, coerceScalarToNumeric, isRuleFormulaResultTruthy } from "@msheet/formula/coercion";
 import { type FormulaResult, createReferenceValue, createDeferredReferenceValue, type FormulaReferenceBounds, isReferenceValue, isMultiAreaReferenceValue, isArrayLikeValue, getArrayLikeTopLeftValue, markBlankTail, materializeFormulaResult } from "@msheet/formula/reference-value";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import { readStructuralFormulaBinding, type StructuralFormulaBinding } from "./features/structural-formula-bindings";
@@ -27,6 +27,7 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
   limits: CalculationLimits, budget: CalculationBudget) {
   const numericBackend = readEnvironmentNumeric(registry);
   const state = ownData(input), {sheets, settings, namedRanges} = state.document;
+  const conversion = resolveValueConversion(settings, numericBackend);
   const ids = new Map<string, string>();
   for (const sheet of Object.values(sheets)) {budget.charge("maxMaterializedCells", 1); ids.set(sheet.name.toUpperCase(), sheet.id);}
   for (const table of Object.values(state.document.tables)) budget.charge("maxMaterializedCells", 1 + table.columns.length);
@@ -137,7 +138,7 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
           height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1}, referenceIntent);
       }
       function context(id: string, cell: Immutable<CellCoord>): EvalContext {
-        return {...settings, numeric: numericBackend, currentSheet: sheets[id].name, currentCell: {...cell},
+        return {conversion, numeric: numericBackend, currentSheet: sheets[id].name, currentCell: {...cell},
           now: new Date(state.evaluation.time), random, functionRegistry: registry,
           resources: {step: () => charge("maxExpressionSteps"), reserveArray: reserve},
           getCellValue: (sheet, row, col) => read(sheet, row, col)?.value ?? null,
@@ -204,7 +205,7 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
   function evaluateFormula(formula: string, sheetId: string, coord: Immutable<CellCoord>, anchor: Immutable<CellCoord>, ruleId: string) {
       const result = run(formula, sheetId, coord, anchor, ruleId);
       const scalar = materializeFormulaResult(result);
-      const numeric = isError(scalar) ? scalar : coerceScalarToNumeric(scalar, numericBackend);
+      const numeric = isError(scalar) ? scalar : coerceScalarToNumeric(scalar, {conversion});
       // Custom rules use the first value of an array/reference. Numeric rule
       // operands still require scalar materialization; those are distinct rules.
       const custom = isArrayLikeValue(result) ? getArrayLikeTopLeftValue(result) : result;

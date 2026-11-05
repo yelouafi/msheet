@@ -6,7 +6,6 @@ import { normalizeBounds } from "@msheet/core/bounds";
 import { cellKey } from "@msheet/core/cell-address";
 import { isError } from "@msheet/core/errors";
 import {
-  numberBackend,
   isNumericValue,
   numericToApproxNumber,
 } from "@msheet/core/numeric";
@@ -383,7 +382,7 @@ function evaluateDateCondition(
       const { start, end } = getRelativeDateRange(
         condition.operator,
         options.now ?? new Date(),
-        options.locale,
+        options.conversion.locale,
       );
       return cellDate >= start && cellDate <= end;
     }
@@ -396,7 +395,7 @@ export function evaluateConditionalFormatRule(
   rule: ConditionalFormatRule,
   sheet: Worksheet,
   coord: CellCoord,
-  options: ConditionalFormatEvaluationOptions = {},
+  options: ConditionalFormatEvaluationOptions,
 ): boolean {
   return withConditionalFormatReadScope(options, scoped => evaluateRule(rule, sheet, coord, scoped));
 }
@@ -405,7 +404,7 @@ function evaluateRule(
   rule: ConditionalFormatRule,
   sheet: Worksheet,
   coord: CellCoord,
-  options: ConditionalFormatEvaluationOptions = {},
+  options: ConditionalFormatEvaluationOptions,
 ): boolean {
   if (!isCoordInConditionalFormatRule(rule, coord)) return false;
 
@@ -446,7 +445,7 @@ function evaluateRule(
       }
     }
     case "text": {
-      const text = cellValueToComparableText(cell, options.numeric ?? numberBackend).toLowerCase();
+      const text = cellValueToComparableText(cell, options).toLowerCase();
       const operand = evaluateTextOperand(rule.condition.value, rule, sheet, coord, options);
       if (operand === null) return false;
       const value = operand.toLowerCase();
@@ -466,9 +465,9 @@ function evaluateRule(
     case "blank":
       switch (rule.condition.operator) {
         case "blank":
-          return !cellHasComparableContent(cell, options.numeric ?? numberBackend);
+          return !cellHasComparableContent(cell, options);
         case "nonBlank":
-          return cellHasComparableContent(cell, options.numeric ?? numberBackend);
+          return cellHasComparableContent(cell, options);
       }
     case "error":
       switch (rule.condition.operator) {

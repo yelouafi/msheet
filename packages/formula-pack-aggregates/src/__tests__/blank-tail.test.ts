@@ -1,3 +1,4 @@
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import { expect, it } from "vitest";
 import { numberBackend } from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
@@ -19,7 +20,7 @@ const lastRow = (left: number, right: number) => Math.max(...[3, 9, 1].slice(lef
 
 function run(source: string, host: "dense" | "tail" | "extent") {
   let reads = 0;
-  const context: EvalContext = {
+  const context: EvalContext = {conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend,
     functionRegistry: createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]),
     getCellValue: (_sheet, row, col) => value(row, col),

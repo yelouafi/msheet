@@ -14,7 +14,7 @@ const resultImpl:FormulaResultImplementation=(args,ctx,evaluate)=>{
   const value=liftFormulaResults([target,label],([destination,display],{rowIndex,colIndex})=>{
     const row=hyperlinkTargets[rowIndex]??(hyperlinkTargets[rowIndex]=[]);
     if(isError(destination)||isError(display)){row[colIndex]=null;return isError(destination)?destination:display;}
-    row[colIndex]=coerceScalarToText(destination,ctx.numeric);
+    row[colIndex]=coerceScalarToText(destination,ctx);
     return display??ctx.numeric.fromNumber(0);
   },{propagateErrors:false,resources:ctx.resources});
   return {kind:"evaluation",value,hyperlinkTargets};

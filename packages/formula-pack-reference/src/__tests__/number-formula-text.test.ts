@@ -35,3 +35,6 @@ it.each(["1E+20", "0.0000001", "2.5"])(
     runAuditCase({ formula: `INDIRECT(${refText})`, expected: err(ErrorType.REF) });
   },
 );
+
+it('uses workbook decimal separator in ADDRESS sheet text',()=>runAuditCase({formula:'ADDRESS(1,1,1,TRUE,2.5)',
+ context:{locale:'fr-FR',decimalSeparator:',',thousandsSeparator:'.'},expected:"'2,5'!$A$1"}));
