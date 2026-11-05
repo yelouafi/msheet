@@ -36,12 +36,52 @@ export function coerceToNumeric(
   return coerceScalarToNumeric(value, numeric);
 }
 
+/** Excel formula number → text, independent of General display and canonical storage.
+ * Round to 15 significant digits and use plain decimal when it fits 20 characters
+ * excluding the sign. Otherwise scientific text has an explicit sign and at least
+ * two exponent digits, with 15 mantissa digits (14 for three-digit exponents).
+ * First round the binary value to 15 digits, then round that decimal digit string
+ * half-up to the scientific budget, carrying into the exponent when necessary.
+ */
+export function formatNumberAsFormulaText(value: NumericValue, numeric: NumericBackend): string {
+  const raw = numeric.toApproxNumber(value);
+  if (raw === 0) return "0";
+  const absolute = Math.abs(raw);
+  const sign = raw < 0 ? "-" : "";
+  const [mantissa, exponentText] = absolute.toExponential(14).split("e");
+  const digits = mantissa.replace(".", "").replace(/0+$/, "");
+  const position = Number(exponentText) + 1;
+  const plain = position <= 0 ? `0.${"0".repeat(-position)}${digits}`
+    : position >= digits.length ? digits.padEnd(position, "0")
+    : `${digits.slice(0, position)}.${digits.slice(position)}`;
+  if (plain.length <= 20) return sign + plain;
+
+  // Budget from the larger absolute exponent: JS log10 carries E+99 to E+100,
+  // but can report -99 just below 1E-99 while toExponential(14) still has E-100.
+  // Never use log10 to decide whether the rounded plain form fits.
+  const budgetExponent = Math.max(Math.abs(Math.floor(Math.log10(absolute))), Math.abs(Number(exponentText)));
+  let precision = 17 - Math.max(2, String(budgetExponent).length);
+  let scientificDigits = digits;
+  let exponent = Number(exponentText);
+  while (scientificDigits.length > precision) {
+    const rounded = (BigInt(scientificDigits.slice(0, precision))
+      + (scientificDigits[precision] >= "5" ? 1n : 0n)).toString();
+    if (rounded.length > precision) exponent++;
+    scientificDigits = rounded.replace(/0+$/, "");
+    // A carry can change the exponent's width; retain the rounded decimal value.
+    precision = 17 - Math.max(2, String(Math.abs(exponent)).length);
+  }
+  const scientificMantissa = scientificDigits.length === 1 ? scientificDigits
+    : `${scientificDigits[0]}.${scientificDigits.slice(1)}`;
+  return `${sign}${scientificMantissa}E${exponent < 0 ? "-" : "+"}${String(Math.abs(exponent)).padStart(2, "0")}`;
+}
+
 export function coerceScalarToText(value: CellValue, numeric: NumericBackend): string {
   if (value === null) return "";
   if (typeof value === "string") return value;
-  if (typeof value === "number") return numeric.toCanonicalString(numeric.fromNumber(value));
+  if (typeof value === "number") return formatNumberAsFormulaText(numeric.fromNumber(value), numeric);
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
-  if (isNumericValue(value)) return numeric.toCanonicalString(value);
+  if (isNumericValue(value)) return formatNumberAsFormulaText(value, numeric);
   if (isError(value)) return value.toString();
   return "";
 }

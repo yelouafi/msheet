@@ -84,3 +84,15 @@ it("presents spill-child values without replacing their anchor formula or author
   expect(english.cellEditorInput(sheetId, {row: 0, col: 1})).toBe("2.5");
   runtime.dispose();
 });
+
+it("keeps generated numeric editor inputs canonical at formula-text boundaries", async () => {
+ const runtime = createWorkbookRuntime({}, () => {});
+ try {
+  expect(await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: '={0,1E20,1E-7}'}]})).toMatchObject({status: "committed"});
+  const snapshot = runtime.snapshot();
+  expect(snapshot.cellEditorInput(sheetId, {row: 0, col: 1})).toBe("1e20");
+  expect(snapshot.cellEditorInput(sheetId, {row: 0, col: 2})).toBe("1e-7");
+  expect(snapshot.cell(sheetId, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 1E20});
+  expect(snapshot.cell(sheetId, {row: 0, col: 2})?.value).toEqual({kind: "number", value: 1E-7});
+ } finally {runtime.dispose();}
+});

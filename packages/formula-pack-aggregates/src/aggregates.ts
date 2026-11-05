@@ -561,7 +561,7 @@ function buildCriteriaSpec(
       operator: "=",
       kind: "number",
       value: criteria,
-      rawOperand: String(criteria),
+      rawOperand: coerceScalarToText(criteria, ctx.numeric),
     };
   }
 
@@ -571,7 +571,7 @@ function buildCriteriaSpec(
       operator: "=",
       kind: "number",
       value,
-      rawOperand: ctx.numeric.toCanonicalString(criteria),
+      rawOperand: coerceScalarToText(criteria, ctx.numeric),
     };
   }
 

@@ -244,8 +244,32 @@ one million all-formula cells remain M3-deferred.
   and display interpretation. The quarterly-report escaped trailing space no
   longer renders as a backslash. Width-dependent accounting spacing and general
   Excel number-format display parity remain outside this bounded correction.
+- Exported XLSX pivot cache field names for numeric source headers stay canonical
+  (`1e20`). Excel likely writes `1E+20`; that Excel output is unprobed.
+
+## Number text outside formula coercion
+
+Formula number-to-text coercion uses Excel's 20-character shape with a dot decimal
+separator. These separate paths retain their earlier output pending later slices:
+
+- Data-validation text-length rules still use canonical numeric text in
+  `data-validation/src/index.ts` and `workbook-runtime/src/features/data-validation-check.ts`.
+- Complex-number output still uses JavaScript `String(x)` in
+  `formula-pack-engineering/src/engineering-complex-core.ts`.
+- Formula source text (`formula-language/src/cell-source.ts` and generated
+  GETPIVOTDATA references) still emits canonical numbers such as `1e-7`;
+  formula source text needs its own later slice.
 
 ## Formula coverage
+
+Sheet-name quoting still differs across formula source serialization and find
+labels. Excel 16.114.1 loc17 (2026-11-04) leaves `Données` and `a.b` unquoted
+and quotes `A1` and `R1C1`. ADDRESS follows that probe, but
+`formula-language/src/sheet-names.ts` quotes `Données` and `a.b` and leaves
+`A1` and `R1C1` unquoted; `workbook-runtime/src/read-find-cells.ts` quotes
+`Données` and leaves `A1` and `R1C1` unquoted. The other loc17 names
+(`_x`, `x`, `O'Brien`, `a-b`, `a b`, `2024`, `2.5`, `1E+20`) agree across
+all three paths, including doubling embedded apostrophes.
 
 Verified absent from the full-preset registry (2026-10-09):
 
@@ -425,6 +449,7 @@ before listing them again.
   `COUNTIF(A1:A3,2.5)` returns 2; fr-FR returns 3. A literal criterion matching
   the locale decimal separator returns 2 in either locale. L0a preserves this
   parsing, including the intentional numeric `=`/`<>` asymmetry.
+  The numeric criteria text fallback (`rawOperand`) is also part of this L2 gap.
 - Shared statistics `collectNumbers` still coerces numeric text in ranges
   (including DEVSQ/GEOMEAN/HARMEAN, percentile and regression consumers).
   This inventory finding needs its own Excel probe before changing those paths.

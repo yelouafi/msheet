@@ -136,8 +136,8 @@ describe("conformity audit: batch 4 text", () => {
     runCases([
       ["treats differently cased text as non-equal", { formula: "=EXACT(A3,B3)", grid: exactGrid, expected: false }],
       [
-        "returns FALSE when comparing a number to its text representation",
-        { formula: '=EXACT(1,"1")', expected: false },
+        "returns TRUE when comparing a number to its text representation",
+        { formula: '=EXACT(1,"1")', expected: true },
       ],
     ]);
   });

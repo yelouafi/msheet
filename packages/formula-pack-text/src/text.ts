@@ -10,7 +10,7 @@ import {
   liftUnary,
   resolveArrayLiftShape,
 } from "@msheet/formula/array-lifting";
-import { coerceToLogical, coerceScalarToNumeric, coerceScalarToText, coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
+import { formatNumberAsFormulaText, coerceToLogical, coerceScalarToNumeric, coerceScalarToText, coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import {
   getArrayLikeScalarValue,
@@ -323,8 +323,8 @@ function scalarToValueText(value: CellValue, strict: boolean, ctx: EvalContext):
     return `"${value.replace(/"/g, '""')}"`;
   }
   // number or NumericValue
-  return ctx.numeric.toCanonicalString(
-    typeof value === "number" ? ctx.numeric.fromNumber(value) : value,
+  return formatNumberAsFormulaText(
+    typeof value === "number" ? ctx.numeric.fromNumber(value) : value, ctx.numeric,
   );
 }
 
@@ -1194,12 +1194,6 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     ([left, right], ctx) => {
       const leftCell = left as CellValue;
       const rightCell = right as CellValue;
-      // Excel EXACT compares text strings literally. When one argument is a
-      // number and the other is a text string (even one that looks like that
-      // number), Excel returns FALSE — it does not coerce numbers to text.
-      const leftIsText = typeof leftCell === "string";
-      const rightIsText = typeof rightCell === "string";
-      if (leftIsText !== rightIsText) return false;
       return coerceScalarToText(leftCell, ctx.numeric) === coerceScalarToText(rightCell, ctx.numeric);
     },
   ),

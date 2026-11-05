@@ -75,3 +75,8 @@ it("matches a day-by-day calendar across every starting weekday and multiple wee
       .toBe(expected.toISOString().slice(0, 10));
   }
 });
+
+it("keeps fill-series inputs canonical across formula-text boundaries", () => {
+ expect(read(number(0), 1, {seriesType: "number", step: 1E20})).toBe("1e20");
+ expect(read(number(0), 1, {seriesType: "number", step: 1E-7})).toBe("1e-7");
+});

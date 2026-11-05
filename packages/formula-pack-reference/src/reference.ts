@@ -5,7 +5,7 @@ import type { ASTNode } from "@msheet/formula/ast";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
-import { coerceScalarToLogical } from "@msheet/formula/coercion";
+import { coerceScalarToLogical, coerceScalarToText } from "@msheet/formula/coercion";
 import { defineVectorizedFormulaFunction } from "@msheet/formula/function-runner";
 import { getCountArg } from "@msheet/formula/function-groups/shared";
 import {
@@ -307,7 +307,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
         ? getArrayLikeScalarValue(refTextValue)
         : refTextValue;
       if (isError(refTextScalar)) return refTextScalar;
-      const refText = String(refTextScalar ?? "").trim();
+      const refText = coerceScalarToText(refTextScalar, ctx.numeric).trim();
 
       const a1Style = getLogicalValueArg(args[1], ctx, evaluate, true);
       if (isError(a1Style)) return a1Style;
@@ -387,7 +387,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
         { kind: "scalar", optional: true },
       ],
     },
-    ([rowNumValue, colNumValue, absNumValue, a1StyleValue, sheetValue]) => {
+    ([rowNumValue, colNumValue, absNumValue, a1StyleValue, sheetValue], ctx) => {
       const rowNum = rowNumValue as number;
       if (rowNum <= 0) return new SpreadsheetError(ErrorType.VALUE);
 
@@ -404,7 +404,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
         colNum,
         absNum,
         a1Style,
-        sheetValue === null ? "" : getAddressSheetPrefix(sheetValue as CellValue),
+        sheetValue === null ? "" : getAddressSheetPrefix(coerceScalarToText(sheetValue as CellValue, ctx.numeric)),
       );
     },
   ),

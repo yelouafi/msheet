@@ -38,3 +38,24 @@ it.each(["insert", "delete"] as const)("keeps manual Pivot refresh columns align
     expect(runtime.snapshot()).toBe(before); expect(runtime.snapshot().document()).toEqual(document);
   } finally {runtime.dispose();}
 });
+
+it("keeps a new numeric source header canonical in exported pivot cache fields", async () => {
+ const runtime = createWorkbookRuntime({rows: 20, cols: 12}, error => {throw error;});
+ try {
+  expect(await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+   {row: 0, col: 0, input: "Region"}, {row: 0, col: 1, input: "Amount"},
+   {row: 1, col: 0, input: "East"}, {row: 1, col: 1, input: "10"},
+  ]})).toMatchObject({status: "committed"});
+  expect(await runtime.execute({kind: "pivot.create", name: "Totals", sheetId: "sheet-1", anchor: {row: 5, col: 5},
+   source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 1, col: 1}}, fieldIds: ["region", "amount"], refreshPolicy: "manual"},
+   definition: {rowFieldIds: [], columnFieldIds: [], filters: [], repeatItemLabels: false, measures: [{id: "sum", caption: "Total", sourceFieldId: "amount", summarizeBy: "sum"}]}})).toMatchObject({status: "committed"});
+  expect(await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "insert", index: 1, count: 1})).toMatchObject({status: "committed"});
+  expect(await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 1, input: "1E20"}]})).toMatchObject({status: "committed"});
+  const exported = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
+  expect(exported.warnings).toEqual([]);
+  const raw = await readXlsx(exported.bytes);
+  expect(raw.workbook.pivotCaches).toHaveLength(1);
+  expect(raw.workbook.pivotCaches![0].fields).toHaveLength(3);
+  expect(raw.workbook.pivotCaches![0].fields.map(field => field.name)).toEqual(["Region", "1e20", "Amount"]);
+ } finally {runtime.dispose();}
+});

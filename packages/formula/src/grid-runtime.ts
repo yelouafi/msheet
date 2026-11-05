@@ -1,4 +1,4 @@
-import {MAX_ROWS, MAX_COLS, isCellCoordinate} from "@msheet/core/cell-address";
+import {MAX_ROWS, MAX_COLS, isCellCoordinate, labelToCoord} from "@msheet/core/cell-address";
 import type { ASTNode } from "./ast";
 import type { EvalContext } from "./eval-context";
 import type { CellValue, NamedRange, Worksheet } from "@msheet/core/types";
@@ -486,9 +486,11 @@ export function buildAddressResult(
   return `${sheetPrefix}${rowPart}${colPart}`;
 }
 
-export function getAddressSheetPrefix(sheetValue: CellValue): string {
-  const sheetName = String(sheetValue ?? "");
-  return sheetName.includes(" ")
-    ? `'${sheetName}'!`
-    : `${sheetName}!`;
+export function getAddressSheetPrefix(sheetName: string): string {
+  const cell = labelToCoord(sheetName);
+  const isCellReference = (cell !== null && isCellCoordinate(cell.row, cell.col))
+    || /^R[0-9]*C[0-9]*$/i.test(sheetName);
+  return /^[\p{L}_][\p{L}\p{Nd}_.]*$/u.test(sheetName) && !isCellReference
+    ? `${sheetName}!`
+    : `'${sheetName.replace(/'/g, "''")}'!`;
 }

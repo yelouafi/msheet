@@ -6,6 +6,7 @@ import { normalizeBounds } from "@msheet/core/bounds";
 import { cellKey } from "@msheet/core/cell-address";
 import { isError } from "@msheet/core/errors";
 import {
+  numberBackend,
   isNumericValue,
   numericToApproxNumber,
 } from "@msheet/core/numeric";
@@ -445,7 +446,7 @@ function evaluateRule(
       }
     }
     case "text": {
-      const text = cellValueToComparableText(cell).toLowerCase();
+      const text = cellValueToComparableText(cell, options.numeric ?? numberBackend).toLowerCase();
       const operand = evaluateTextOperand(rule.condition.value, rule, sheet, coord, options);
       if (operand === null) return false;
       const value = operand.toLowerCase();
@@ -465,9 +466,9 @@ function evaluateRule(
     case "blank":
       switch (rule.condition.operator) {
         case "blank":
-          return !cellHasComparableContent(cell);
+          return !cellHasComparableContent(cell, options.numeric ?? numberBackend);
         case "nonBlank":
-          return cellHasComparableContent(cell);
+          return cellHasComparableContent(cell, options.numeric ?? numberBackend);
       }
     case "error":
       switch (rule.condition.operator) {
