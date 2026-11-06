@@ -14,9 +14,9 @@ export const DEFAULT_CELL_HYPERLINK_TEXT_COLOR = "#0563c1";
 export const MIN_CELL_FONT_SIZE = 6;
 export const MAX_CELL_FONT_SIZE = 72;
 export const MAX_CELL_INDENT = 15;
-/** The text-control modes, horizontal and vertical alignments a cell format can hold, in menu order. */
+/** Text-control modes and alignment choices offered by menus, in menu order. */
 export const CELL_WRAP_STYLES: readonly CellWrapStyle[] = Object.freeze(["overflow", "wrap", "clip"]);
-export const CELL_HORIZONTAL_ALIGNS: readonly NonNullable<CellFormat["align"]>[] = Object.freeze(["left", "center", "right"]);
+export const CELL_HORIZONTAL_ALIGNS = Object.freeze(["left", "center", "right"] as const);
 export const CELL_VERTICAL_ALIGNS: readonly NonNullable<CellFormat["verticalAlign"]>[] = Object.freeze(["top", "middle", "bottom"]);
 
 /**

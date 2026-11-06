@@ -4,15 +4,16 @@ import {AlignIcon, VerticalAlignIcon} from "../icons";
 import {useUiStrings} from "../kit/ui-language";
 import {ToolButton} from "../toolbar-primitives";
 
-type HorizontalAlign = NonNullable<CellFormat["align"]>;
+const {horizontalAligns, verticalAligns} = getWorkbookFormatOptionsReadModel();
+
+type HorizontalAlign = typeof horizontalAligns[number];
 type VerticalAlign = NonNullable<CellFormat["verticalAlign"]>;
 
-const {horizontalAligns, verticalAligns} = getWorkbookFormatOptionsReadModel();
 const labels = {left: "toolbar.alignLeft", center: "toolbar.alignCenter", right: "toolbar.alignRight",
   top: "toolbar.alignTop", middle: "toolbar.alignMiddle", bottom: "toolbar.alignBottom"} as const;
 
 type AlignmentButtonsProps =
-  | {axis: "horizontal"; value: HorizontalAlign | undefined; disabled?: boolean; onSelect(align: HorizontalAlign): void}
+  | {axis: "horizontal"; value: CellFormat["align"]; disabled?: boolean; onSelect(align: HorizontalAlign): void}
   | {axis: "vertical"; value: VerticalAlign | undefined; disabled?: boolean; onSelect(align: VerticalAlign): void};
 
 /** One toggle button per alignment of an axis, pressed for the current one. What a press means is the caller's. */

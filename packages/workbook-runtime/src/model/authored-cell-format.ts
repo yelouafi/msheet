@@ -16,7 +16,7 @@ const validators: Record<keyof EditableCellFormat, (value: unknown) => boolean> 
   fontFamily: text, fontSize: number, indent: number, displayFormat: text, displayFormatSource: choice("auto"),
   textColor: () => true,
   bgColor: () => true,
-  align: choice("left", "center", "right"), verticalAlign: choice("top", "middle", "bottom"), wrapStyle: choice("overflow", "wrap", "clip"),
+  align: choice("left", "center", "right", "centerAcrossSelection"), verticalAlign: choice("top", "middle", "bottom"), wrapStyle: choice("overflow", "wrap", "clip"),
 };
 
 
@@ -40,6 +40,8 @@ export function decodeDocumentCellFormat(input: unknown) {
 /** Conditional rule styles deliberately remain concrete, including portable inputs. */
 export function decodeConcreteRuleFormat(input: unknown): ConcreteCellFormat | undefined {
   const format = decodeDocumentCellFormat(input);
+  if (format?.align === "centerAcrossSelection")
+    throw new TypeError("Conditional-format rules cannot use centerAcrossSelection alignment.");
   if (format && [format.textColor, format.bgColor].some(color => color !== undefined && typeof color !== "string"))
     throw new TypeError("Conditional-format rule colors must be concrete RGB.");
   return format as ConcreteCellFormat | undefined;

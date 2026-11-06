@@ -1,4 +1,5 @@
 import {
+  getCellDisplayTextAlign,
   type CellFormat,
   type CellWrapStyle,
 } from "./spreadsheet-ui-session";
@@ -39,6 +40,7 @@ export function ConditionalFormatRegularStylePreview({
   wrapStyle,
 }: ConditionalFormatRegularStylePreviewProps) {
   const { t } = useUiStrings();
+  const textAlign = getCellDisplayTextAlign({value: null, format: {align: horizontalAlign}});
 
   return (
     <>
@@ -56,12 +58,12 @@ export function ConditionalFormatRegularStylePreview({
           fontSize: fontSize ? `${fontSize}px` : undefined,
           fontWeight: styleBold ? 700 : 500,
           fontStyle: styleItalic ? "italic" : undefined,
-          justifyContent: horizontalAlign === "center"
+          justifyContent: textAlign === "center"
             ? "center"
-            : horizontalAlign === "right"
+            : textAlign === "right"
               ? "flex-end"
               : "flex-start",
-          textAlign: horizontalAlign ?? "left",
+          textAlign,
           textDecorationLine: [
             styleUnderline ? "underline" : "",
             styleStrikethrough ? "line-through" : "",

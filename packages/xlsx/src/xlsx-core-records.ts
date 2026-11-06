@@ -52,7 +52,7 @@ export interface XlsxCoreFontRecord {
 }
 
 export interface XlsxCoreAlignmentRecord {
-  readonly horizontal?: "left" | "center" | "right";
+  readonly horizontal?: "left" | "center" | "right" | "centerContinuous";
   readonly vertical?: "top" | "middle" | "bottom";
   readonly wrapText?: boolean;
   readonly indent?: number;

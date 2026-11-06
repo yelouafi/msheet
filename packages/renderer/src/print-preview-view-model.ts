@@ -509,7 +509,7 @@ function createCellViewModel(
       (format.underline ?? cell.hyperlink) ? "underline" : "",
       format.strikethrough ? "line-through" : "",
     ].filter(Boolean).join(" ") || "none",
-    textAlign: format.align ?? cell.textAlign,
+    textAlign: cell.textAlign,
     verticalAlign: format.verticalAlign ?? "middle",
     wrapStyle: format.wrapStyle ?? (isMerged ? "clip" : "overflow"),
     textClipLeftMm: leftMm + textInsetLeftMm,

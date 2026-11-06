@@ -23,6 +23,12 @@ between incremental and full paints: restoring a cleared first row/column adds
 its top/left grid segment, while the full pass only draws bottom/right segments.
 The pixel comparisons for B0 exercise interior scroll positions.
 
+## Centre across selection
+
+B1a preserves centre-across alignment and displays it as plain centre within the
+cell on canvas, in the editor and in print. Run geometry arrives in B1b; no
+centre-across run resolution is performed yet.
+
 ## Print
 
 Print preview and printed gridline suppression are deferred to B0b, alongside

@@ -229,6 +229,30 @@ describe("conditional formatting evaluator", () => {
     expect(effectiveFormat(sheet, 0, 0)).toEqual({ bgColor: "#ff0000" });
   });
 
+  it.each([
+    [true, true, undefined],
+    [false, undefined, {bold: true}],
+  ] as const)("preserves empty-format rule order and evaluates stopIfTrue=%s", (stopIfTrue, expectedStop, expected) => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 10);
+    const rules = normalizeConditionalFormatRules([
+      {id: "empty", priority: 4, ranges: [columnRange], stopIfTrue,
+        condition: {type: "cellValue", operator: "greaterThan", value: 5}, format: {}},
+      {id: "bold", priority: 8, ranges: [columnRange],
+        condition: {type: "cellValue", operator: "greaterThan", value: 1}, format: {bold: true}},
+    ], {functionRegistry});
+    expect(rules).toHaveLength(2);
+    expect(rules.map(rule => [rule.id, rule.priority, rule.format, rule.stopIfTrue])).toEqual([
+      ["empty", 0, {}, expectedStop], ["bold", 1, {bold: true}, undefined],
+    ]);
+    sheet.conditionalFormats = rules;
+    expect(effectiveFormat(sheet, 0, 0)).toEqual(expected);
+  });
+
+  it("rejects an undefined format on a cell-value rule", () => {
+    expect(normalizeConditionalFormatRule({id: "missing-format", ranges: [columnRange], condition: {type: "cellValue", operator: "greaterThan", value: 5}, format: undefined as unknown as ConditionalFormatRuleInput["format"]})).toBeNull();
+  });
+
   it("shifts formula conditions relative to the rule anchor", () => {
     const sheet = createSheet();
     setCell(sheet, 0, 0, 4);

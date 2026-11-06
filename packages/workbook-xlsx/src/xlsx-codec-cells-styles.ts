@@ -157,7 +157,7 @@ function coreStyleToCellFormat(style: XlsxCoreStyleRecord): CellFormat | undefin
   if (font?.size !== undefined) format.fontSize = font.size;
   if (font?.color) format.textColor = font.color;
   if (style.fillColor) format.bgColor = style.fillColor;
-  if (style.alignment?.horizontal) format.align = style.alignment.horizontal;
+  if (style.alignment?.horizontal) format.align = style.alignment.horizontal === "centerContinuous" ? "centerAcrossSelection" : style.alignment.horizontal;
   if (style.alignment?.vertical) format.verticalAlign = style.alignment.vertical;
   if (style.alignment?.wrapText) format.wrapStyle = "wrap";
   if (style.alignment?.indent !== undefined) format.indent = style.alignment.indent;
@@ -188,7 +188,9 @@ function coreDifferentialStyleToCellFormat(
   if (font?.size !== undefined) format.fontSize = font.size;
   if (font?.color) format.textColor = font.color;
   if (style.fillColor) format.bgColor = style.fillColor;
-  if (style.alignment?.horizontal) format.align = style.alignment.horizontal;
+  if (style.alignment?.horizontal === "centerContinuous") {
+    warnings.add("conditional-formats", "Conditional-format centerContinuous alignment is approximated by dropping the alignment.", sheetName);
+  } else if (style.alignment?.horizontal) format.align = style.alignment.horizontal;
   if (style.alignment?.vertical) format.verticalAlign = style.alignment.vertical;
   if (style.alignment?.wrapText !== undefined) {
     format.wrapStyle = style.alignment.wrapText ? "wrap" : "overflow";
@@ -756,7 +758,7 @@ export function cellToCoreStyle(
     || format.wrapStyle === "wrap"
     || format.indent !== undefined
   ) ? {
-      ...(format.align ? { horizontal: format.align } : {}),
+      ...(format.align ? { horizontal: format.align === "centerAcrossSelection" ? "centerContinuous" as const : format.align } : {}),
       ...(format.verticalAlign ? { vertical: format.verticalAlign } : {}),
       ...(format.wrapStyle === "wrap" ? { wrapText: true } : {}),
       ...(format.indent !== undefined ? { indent: format.indent } : {}),
@@ -873,7 +875,7 @@ function conditionalFormatStyleToCore(
     || format.indent !== undefined;
   const alignment = hasAlignment
     ? {
-        ...(format.align ? { horizontal: format.align } : {}),
+        ...(format.align ? { horizontal: format.align === "centerAcrossSelection" ? "centerContinuous" as const : format.align } : {}),
         ...(format.verticalAlign ? { vertical: format.verticalAlign } : {}),
         ...(format.wrapStyle !== undefined
           ? { wrapText: format.wrapStyle === "wrap" }

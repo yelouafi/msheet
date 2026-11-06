@@ -729,7 +729,8 @@ export function normalizeConditionalFormatRule(
       ? normalizeConcreteCellFormat({ bgColor: condition.minColor })
       : condition.type === "dataBar" || condition.type === "iconSet"
         ? {}
-        : undefined);
+        // An explicitly empty style still participates in priority/stopIfTrue.
+        : input.format && Object.keys(input.format).length === 0 ? {} : undefined);
   if (!format) return null;
 
   return {

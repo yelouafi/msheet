@@ -3,6 +3,7 @@ import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library
 import {useState} from "react";
 import {afterEach, expect, it} from "vitest";
 import {createWorkbookSession} from "@msheet/session";
+import {AlignmentButtons} from "../controls/AlignmentButtons";
 import {WorkbookFormattingToolbar} from "../WorkbookFormattingToolbar";
 import {ConditionalFormatRegularStyleToolbar} from "../conditional-format-regular-style-toolbar";
 import {UiLanguageProvider} from "../kit/ui-language";
@@ -98,4 +99,18 @@ it("bounds the steps the same way: at the maximum only decrease is offered", asy
   fireEvent.change(ruleInput, {target: {value: "30"}}); fireEvent.keyDown(ruleInput, {key: "Escape"});
   expect([(ruleInput as HTMLInputElement).value, within(rule.container).getByTestId("rule-font-size").textContent]).toEqual(["71", "71"]);
   toolbar.unmount(); session.dispose();
+});
+
+
+it("offers only three inactive alignment buttons for an imported centre-across value", () => {
+  function Host() {
+    const [align, setAlign] = useState<CellFormat["align"]>("centerAcrossSelection");
+    return <UiLanguageProvider displayLanguage="en"><AlignmentButtons axis="horizontal" value={align} onSelect={setAlign} /></UiLanguageProvider>;
+  }
+  const view = render(<Host />), buttons = within(view.container).getAllByRole("button");
+  expect(buttons).toHaveLength(3);
+  expect(buttons.map(button => [button.getAttribute("title"), button.getAttribute("aria-pressed")]))
+    .toEqual([["Align left", "false"], ["Align center", "false"], ["Align right", "false"]]);
+  fireEvent.click(within(view.container).getByRole("button", {name: "Align center"}));
+  expect(buttons.map(button => button.getAttribute("aria-pressed"))).toEqual(["false", "true", "false"]);
 });

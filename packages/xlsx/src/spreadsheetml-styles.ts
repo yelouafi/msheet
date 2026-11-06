@@ -405,13 +405,13 @@ function parseAlignment(
   warningCode: XlsxCompatibilityWarningCode = "unsupported-cell-style",
 ): XlsxCoreAlignmentRecord | undefined {
   const alignment: {
-    horizontal?: "left" | "center" | "right";
+    horizontal?: XlsxCoreAlignmentRecord["horizontal"];
     vertical?: "top" | "middle" | "bottom";
     wrapText?: boolean;
     indent?: number;
   } = {};
   const horizontal = attribute(token, "horizontal");
-  if (horizontal === "left" || horizontal === "center" || horizontal === "right") {
+  if (horizontal === "left" || horizontal === "center" || horizontal === "right" || horizontal === "centerContinuous") {
     alignment.horizontal = horizontal;
   } else if (horizontal) {
     warnings.add(warningCode, "Special horizontal alignment modes are approximated.");

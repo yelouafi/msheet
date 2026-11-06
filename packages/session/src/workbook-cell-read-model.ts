@@ -9,7 +9,7 @@ import type { CellCoord } from "@msheet/core/types";
 import type { WorkbookSnapshot, WorkbookCellSnapshot, WorkbookCellFormatSnapshot } from "@msheet/workbook-runtime";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
 import {applySheetZeroDisplay} from "./sheet-zero-display";
-import { formatCellDisplay, getCellDisplayTextAlign, getCellDisplayTextColor } from "./cell-display";
+import { formatCellDisplay, getCellDisplayAlignment, getCellDisplayTextColor } from "./cell-display";
 
 /** Spreadsheet meaning for a captured cell; pixel placement stays in renderer. */
 export function getWorkbookCellReadModel(snapshot: WorkbookSessionSnapshot, coord: Readonly<CellCoord>, sheetId = snapshot.activeSheetId) {
@@ -32,11 +32,11 @@ function deriveWorkbookCellContentReadModel(workbook: WorkbookSnapshot, coord: R
   stored: WorkbookCellSnapshot | undefined, presentation: WorkbookCellFormatSnapshot,
   pivotTableStyle?: ReturnType<WorkbookSessionSnapshot["workbook"]["pivotCellStyles"]>[number]["pivotTableStyle"], checkbox?: WorkbookCheckboxReadModel | null) {
   const anchor = bounds.topLeft;
-  const {cell, display, textAlign, textColor, defaultTextColor} = deriveWorkbookCellText(workbook, sheetId, stored, presentation);
+  const {cell, display, textAlign, centerAcrossSelection, textColor, defaultTextColor} = deriveWorkbookCellText(workbook, sheetId, stored, presentation);
   const isAnchor = anchor.row === coord.row && anchor.col === coord.col;
   return ownData({sheetId, coord: {...coord}, anchor, bounds, cell, hasContent: stored !== undefined && stored.value !== null,
     ...(pivotTableStyle ? {pivotTableStyle} : {}), ...(checkbox ? {checkbox} : {}),
-    hidden: presentation.hidden, display, textAlign, textColor, ...(defaultTextColor ? {defaultTextColor} : {}),
+    hidden: presentation.hidden, display, textAlign, centerAcrossSelection, textColor, ...(defaultTextColor ? {defaultTextColor} : {}),
     isAnchor, isCovered: !isAnchor,
     isMerged: bounds.topLeft.row !== bounds.bottomRight.row || bounds.topLeft.col !== bounds.bottomRight.col});
 }
@@ -142,5 +142,5 @@ function deriveWorkbookCellText(workbook: WorkbookSnapshot, sheetId: string, sto
   const settings = workbook.settings;
   const display = presentation.hidden ? {text: ""} : applySheetZeroDisplay(formatCellDisplay(displayInput, settings.locale, settings.dateOrderPreference,
     settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage), displayInput, workbook.sheet(sheetId).showZeros);
-  return {cell, display, defaultTextColor, textAlign: getCellDisplayTextAlign(displayInput), textColor: getCellDisplayTextColor(displayInput, display, "")};
+  return {cell, display, defaultTextColor, ...getCellDisplayAlignment(displayInput), textColor: getCellDisplayTextColor(displayInput, display, "")};
 }

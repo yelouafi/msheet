@@ -619,7 +619,7 @@ export interface CellFormat {
   fontSize?: number;
   textColor?: ColorSpec;
   bgColor?: ColorSpec;
-  align?: "left" | "center" | "right";
+  align?: "left" | "center" | "right" | "centerAcrossSelection";
   verticalAlign?: "top" | "middle" | "bottom";
   wrapStyle?: CellWrapStyle;
   indent?: number;

@@ -46,9 +46,9 @@ it("retains existing ranges and stop-if-true when an update omits them", async (
   expect(format()?.italic).toBe(true); expect(format(1)?.italic).toBeUndefined();
   await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
 });
-it.each(["empty format", "outside grid"] as const)("rejects %s without modifying workbook, history or clipboard", async kind => {
+it.each(["unsupported alignment", "outside grid"] as const)("rejects %s without modifying workbook, history or clipboard", async kind => {
   const {session, editor} = await fixture(); session.copySelection(); const before = session.snapshot();
-  await expect(editor.dispatchRuleCommand({kind: "addGreaterThanConditionalFormatRule", value: 5, format: kind === "empty format" ? {} : {bold: true},
+  await expect(editor.dispatchRuleCommand({kind: "addGreaterThanConditionalFormatRule", value: 5, format: kind === "unsupported alignment" ? {align: "centerAcrossSelection"} : {bold: true},
     ranges: kind === "outside grid" ? [{start: {row: -1, col: 0}, end: {row: 0, col: 0}}] : undefined})).rejects.toThrow();
   const after = session.snapshot(); expect(after.workbook).toBe(before.workbook); expect(after.history).toBe(before.history);
   expect(after.clipboard).toBe(before.clipboard); expect(after.clipboardOverlayVisible).toBe(true);

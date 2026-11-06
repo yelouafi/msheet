@@ -301,12 +301,19 @@ export function isCellErrorValue(cell: DeepReadonly<CellData> | undefined): bool
   return !!cell?.value && isError(cell.value);
 }
 
-export function getCellDisplayTextAlign(
-  cell: DeepReadonly<Pick<CellData, "input" | "value" | "format">> | undefined,
-): "left" | "center" | "right" {
-  if (cell?.format?.align) return cell.format.align;
-  if (cell?.format?.displayFormat === DISPLAY_FORMAT_PLAIN_TEXT) return "left";
-  return isNumericValue(cell?.value) ? "right" : "left";
+type CellDisplayAlignmentInput = {readonly input?: string; readonly value: unknown; readonly format?: DeepReadonly<CellData["format"]>};
+
+/** Spreadsheet alignment facts; consumers that only support textAlign centre within the cell. */
+export function getCellDisplayAlignment(cell: CellDisplayAlignmentInput | undefined): {
+  textAlign: "left" | "center" | "right"; centerAcrossSelection: boolean;
+} {
+  const align = cell?.format?.align, centerAcrossSelection = align === "centerAcrossSelection";
+  return {centerAcrossSelection, textAlign: align === "centerAcrossSelection" ? "center" : align
+    ?? (cell?.format?.displayFormat === DISPLAY_FORMAT_PLAIN_TEXT ? "left" : isNumericValue(cell?.value) ? "right" : "left")};
+}
+
+export function getCellDisplayTextAlign(cell: CellDisplayAlignmentInput | undefined): "left" | "center" | "right" {
+  return getCellDisplayAlignment(cell).textAlign;
 }
 
 export function getCellDisplayTextColor(

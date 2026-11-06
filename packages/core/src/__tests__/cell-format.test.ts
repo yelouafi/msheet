@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CellFormat, Worksheet } from "../types";
 import {
+  CELL_HORIZONTAL_ALIGNS,
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
   cloneCellFormat,
@@ -12,6 +13,14 @@ import {
 } from "../cell-format";
 
 describe("cell format", () => {
+  it("preserves centre-across in format operations without adding a menu choice", () => {
+    expect(CELL_HORIZONTAL_ALIGNS).toEqual(["left", "center", "right"]);
+    expect(normalizeCellFormat({align: "centerAcrossSelection"})).toEqual({align: "centerAcrossSelection"});
+    expect(cloneCellFormat({align: "centerAcrossSelection"})).toEqual({align: "centerAcrossSelection"});
+    expect(mergeCellFormats({align: "centerAcrossSelection"}, {bold: true})).toEqual({align: "centerAcrossSelection", bold: true});
+    expect(mergeCellFormats({align: "centerAcrossSelection"}, {align: "center"})).toEqual({align: "center"});
+  });
+
   it("normalizes font size bounds", () => {
     expect(normalizeCellFontSize(undefined)).toBeUndefined();
     expect(normalizeCellFontSize(Number.NaN)).toBeUndefined();
