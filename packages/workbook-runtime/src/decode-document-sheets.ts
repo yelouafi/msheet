@@ -1,3 +1,5 @@
+import { MAX_ROWS, MAX_COLS } from "@msheet/core/cell-address";
+import { decodeDocumentAxisFormats } from "./features/document-axis-formats";
 import {planAuthoredCellPages} from "./authored-cell-pages";
 import { MAX_THREADED_COMMENTS_PER_SHEET } from "@msheet/core/threaded-comments";
 import { storedCellFieldsInRange } from "./internal/cell-store";
@@ -46,6 +48,8 @@ export function* planDecodeDocumentSheets(input: unknown, order: unknown, workbo
     nextBorderOrder = Math.max(nextBorderOrder, borders.nextOrder);
     sheets[id] = ownData({ ...header, cells, borderEdges: borders.edges,
       merges: decodeDocumentMerges(source.merges, grid, budget),
+      ...(source.rowFormats === undefined ? {} : {rowFormats: decodeDocumentAxisFormats(source.rowFormats, MAX_ROWS, budget)}),
+      ...(source.columnFormats === undefined ? {} : {columnFormats: decodeDocumentAxisFormats(source.columnFormats, MAX_COLS, budget)}),
       columnWidths: decodeDocumentAxisMap(source.columnWidths, grid.cols, "dimension", budget),
       rowHeights: decodeDocumentAxisMap(source.rowHeights, grid.rows, "dimension", budget),
       ...(source.hiddenRows === undefined ? {} : {hiddenRows: decodeDocumentAxisMap(source.hiddenRows, grid.rows, "visibility", budget)}),

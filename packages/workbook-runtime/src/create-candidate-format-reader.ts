@@ -1,3 +1,5 @@
+import {resolveAuthoredCellFormat} from "@msheet/core/axis-formats";
+import {readStoredCell} from "./internal/cell-store";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import {colorSpecsEqual} from "@msheet/core/colors";
 import {DEFAULT_CELL_HYPERLINK_TEXT_COLOR} from "@msheet/core/cell-format";
@@ -220,7 +222,17 @@ function createFormatReader(prepare: (budget: CalculationBudget) => PreparedForm
       const conditional = getConditionalFormatPatch(sheet, coord, options);
       budget.charge("maxCellReads", tables.length);
       const table = getSpreadsheetTableCellStyle(tables.filter(item => item.sheetId === sheetId), coord);
-      const composed = resolveSpreadsheetTableCellFormat(cell?.format, table, conditional);
+      let baseFormat = cell?.format;
+      if (grid.rowFormats !== undefined || grid.columnFormats !== undefined) {
+        budget.charge("maxCellReads", 1);
+        const authored = readStoredCell(grid.cells, coord.row, coord.col);
+        const base = resolveAuthoredCellFormat(authored.present ? authored.value.format : undefined,
+          grid.rowFormats, grid.columnFormats, coord.row, coord.col);
+        // Generated displayFormat/indent still compose over authored presentation
+        // as before. Generated/spill presence alone is never an authored format.
+        baseFormat = cell?.format ? {...base, ...cell.format} : base;
+      }
+      const composed = resolveSpreadsheetTableCellFormat(baseFormat, table, conditional);
       const rawText = composed.format?.textColor, defaultText = state.document.defaultTextColor;
       const hyperlink = !!cell?.hyperlink || cell?.formulaHyperlinkTarget !== undefined;
       // Preserve old absent-default semantics; new hyperlink defaults are fixed blue.

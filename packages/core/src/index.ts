@@ -1,3 +1,4 @@
+export * from "./axis-formats";
 export * from "./cell-address";
 export * from "./borders";
 export * from "./bounds";

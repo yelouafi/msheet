@@ -1,0 +1,93 @@
+{
+  "format": "msheet",
+  "version": 5,
+  "document": {
+    "workbook": {
+      "customColors": [],
+      "defaultGrid": {
+        "cols": 26,
+        "rows": 100
+      },
+      "defaultTextColor": {
+        "kind": "theme",
+        "slot": "dk1"
+      },
+      "namedRanges": {},
+      "pivotSources": {},
+      "pivotTables": {},
+      "settings": {
+        "currencySymbol": "",
+        "dateOrderPreference": "browser",
+        "decimalSeparator": "",
+        "functionLanguage": "",
+        "locale": "en-US",
+        "thousandsSeparator": "",
+        "workbookName": null
+      },
+      "sheetObjects": {},
+      "sheetOrder": [
+        "sheet-1"
+      ],
+      "tables": {}
+    },
+    "sheets": {
+      "sheet-1": {
+        "borderEdges": {},
+        "columnFormats": [
+          {
+            "end": 16383,
+            "format": {
+              "bgColor": "#ffffff"
+            },
+            "start": 3
+          }
+        ],
+        "columnWidths": {},
+        "gridCols": 26,
+        "gridRows": 100,
+        "id": "sheet-1",
+        "merges": {},
+        "name": "Sheet1",
+        "rowFormats": [
+          {
+            "end": 5,
+            "format": {
+              "bold": true
+            },
+            "start": 5
+          }
+        ],
+        "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
+        "cells": {
+          "version": 1,
+          "templates": [],
+          "pages": []
+        }
+      }
+    },
+    "results": {
+      "evaluation": {
+        "calculationSemantics": 4,
+        "randomSeed": 0,
+        "time": 0,
+        "timeZoneOffsetMinutes": 0
+      },
+      "filteredRows": {
+        "sheet-1": {}
+      },
+      "spillClaims": {
+        "sheet-1": []
+      },
+      "pivots": {},
+      "formulaEvaluations": {
+        "sheet-1": {
+          "runs": [],
+          "pairs": [],
+          "indices": []
+        }
+      }
+    }
+  }
+}

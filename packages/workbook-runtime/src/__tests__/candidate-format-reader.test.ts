@@ -289,3 +289,15 @@ it("uses rule-owned structural bindings in the actual candidate format reader", 
   expect(() => createCandidateFormatReader(missing, registry, budget()).read("sheet-1", {row: 11, col: 0})).toThrow("Missing");
   expect(state.document.sheets["sheet-1"].conditionalFormats).toBeUndefined();
 });
+
+it("lets generated displayFormat and indent override axis conflicts while retaining axis fill", () => {
+  const initial = new WorkbookRuntime({}, () => {}).read().state;
+  const generated = new CellEditor<GeneratedCell>(null);
+  generated.set(0, 3, {pivotId: "p", value: {kind: "number", value: 5}, displayFormat: "0.00", indentLevel: 4});
+  const state = ownData({...initial, document: {...initial.document, sheets: {...initial.document.sheets,
+    "sheet-1": {...initial.document.sheets["sheet-1"], columnFormats: [{start: 3, end: 16383, format: {bgColor: "#ffffff", displayFormat: "0%", indent: 2}}]}}},
+    calculation: {...initial.calculation, generated: {"sheet-1": {cells: generated.finish().cells, regions: []}}}});
+  const reader = createCandidateFormatReader(state, registry, budget());
+  expect(reader.read("sheet-1", {row: 0, col: 3}).format).toEqual({displayFormat: "0.00", indent: 4, bgColor: {hex: "#ffffff"}, textColor: {hex: "#000000"}});
+  expect(reader.read("sheet-1", {row: 1, col: 3}).format).toEqual({displayFormat: "0%", indent: 2, bgColor: {hex: "#ffffff"}, textColor: {hex: "#000000"}});
+});

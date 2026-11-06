@@ -1183,6 +1183,13 @@ export interface WorksheetOutlineGroup {
   collapsed: boolean;
 }
 
+/** Inclusive worksheet-space axis formatting, independent of finite grid size. */
+export interface AxisFormatRun {
+  start: number;
+  end: number;
+  format: CellFormat;
+}
+
 export interface Worksheet {
   id: string;
   name: string;
@@ -1200,6 +1207,8 @@ export interface Worksheet {
   cells: Record<string, CellData>;
   borderEdges: Record<string, BorderEdge>;
   merges: Record<string, MergeRegion>;
+  rowFormats?: AxisFormatRun[];
+  columnFormats?: AxisFormatRun[];
   columnWidths: Record<number, number>;
   /** Default row height in pixels; absence uses the application standard. */
   defaultRowHeight?: number;

@@ -1,3 +1,6 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
+import {buildAxisFormatRuns} from "@msheet/core/axis-formats";
+import type {AxisFormatRun} from "@msheet/core/types";
 import type { GeneratedReferenceRegion } from "./model/generated-reference-region";
 import type { AuthoredCell, AuthoredSheet } from "./model/workbook";
 import { ownData, type Immutable } from "./internal/owned-data";
@@ -27,7 +30,12 @@ export function* planStructuralSheetBase(sheet: Immutable<AuthoredSheet>, axis: 
     : {sizes: sheet.columnWidths, hidden: sheet.hiddenColumns, frozen: sheet.frozenColumns}, splice, budget);
   const groupKey = axis === "row" ? "rowGroups" : "columnGroups";
   const groups = sheet[groupKey];
-  const next = {...sheet, cells: linked.cells,
+  const formatKey = axis === "row" ? "rowFormats" : "columnFormats";
+  const {[formatKey]: formats, ...base} = sheet;
+  const projectedFormats = formats === undefined ? undefined : projectStructuralAxisFormats(formats, kind, index, count,
+    axis === "row" ? MAX_ROWS : MAX_COLS, budget);
+  const next = {...base, cells: linked.cells,
+    ...(projectedFormats === undefined ? {} : {[formatKey]: projectedFormats}),
     borderEdges: prepareStructuralBorders(sheet.borderEdges, axis, splice, budget),
     ...(sheet.filters === undefined ? {} : {filters: prepareStructuralFilters(sheet.filters, axis, splice, budget)}),
     merges: prepareStructuralMerges(sheet.merges, axis, splice, budget),
@@ -50,4 +58,30 @@ export function prepareStructuralSheetBase(...args: Parameters<typeof planStruct
   let step = plan.next();
   while (!step.done) step = plan.next();
   return step.value;
+}
+
+/** Axis inheritance is worksheet-space coverage, separate from sparse cell
+ * movement. Insertion copies p-1; deletion retains and joins surviving pieces. */
+function projectStructuralAxisFormats(runs: readonly Immutable<AxisFormatRun>[], kind: "insert" | "delete",
+  index: number, count: number, limit: number, budget: CalculationBudget) {
+  const segments: Immutable<AxisFormatRun>[] = [];
+  const append = (start: number, end: number, format: Immutable<AxisFormatRun>["format"]) => {
+    end = Math.min(end, limit - 1);
+    if (start > end) return;
+    budget.charge("maxMaterializedCells", 1);
+    segments.push({start, end, format});
+  };
+  for (const run of runs) {
+    budget.charge("maxExpressionSteps", 1);
+    if (kind === "insert") {
+      // A run ending at p-1 also grows into the inserted interval.
+      if (run.end < index - 1) append(run.start, run.end, run.format);
+      else if (run.start >= index) append(run.start + count, run.end + count, run.format);
+      else append(run.start, run.end + count, run.format);
+    } else {
+      append(run.start, Math.min(run.end, index - 1), run.format);
+      append(Math.max(run.start, index + count) - count, run.end - count, run.format);
+    }
+  }
+  return ownData(buildAxisFormatRuns(segments));
 }

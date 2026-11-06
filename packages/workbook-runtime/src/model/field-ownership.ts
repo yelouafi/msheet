@@ -26,6 +26,8 @@ export const SHEET_FIELD_OWNERSHIP = {
   cells: "cell-store",
   borderEdges: "authored",
   merges: "authored",
+  rowFormats: "authored",
+  columnFormats: "authored",
   columnWidths: "authored",
   defaultRowHeight: "authored",
   rowHeights: "authored",

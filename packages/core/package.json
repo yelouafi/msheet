@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./axis-formats": "./src/axis-formats.ts",
     "./borders": "./src/borders.ts",
     "./bounds": "./src/bounds.ts",
     "./charts": "./src/charts.ts",

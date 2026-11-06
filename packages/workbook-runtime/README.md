@@ -23,6 +23,37 @@ recomputing non-custom heights on load, column defaults, explicit custom-height
 rows never auto-growing, and XLSX font points rendered as pixels. XLSX default
 row-height parsing, mapping and diagnostics belong to slice A5b.
 
+## Row and column formats
+
+`rowFormats` and `columnFormats` retain sparse inclusive runs in worksheet
+coordinates, independently of the finite grid. Runs never enlarge the grid.
+Empty coverage omits the metadata key; native decoding rejects empty run arrays,
+overlaps, unsorted runs, empty formats and adjacent identical formats. Native saves
+preserve the canonical runs. Axis formats accept
+ordinary editable fields except centre-across-selection and derived data bars or
+icons. No per-cell records are generated for axis coverage.
+
+Effective screen formatting uses whole-format precedence: an authored cell
+format, then a row format, then a column format. A value, note or hyperlink
+without an authored format falls through, as do spill children and generated
+cells. Generated number formatting, table styling, conditional formatting and
+workbook colors retain their existing composition. Session and renderer consume
+the effective read model; sheet details do not expose the raw runs.
+
+Whole-axis insertion inherits the format immediately above/left of the insertion
+point (none at zero), shifts subsequent runs and clips at worksheet limits.
+Deletion trims coverage and coalesces adjacent equal survivors. The existing
+structural command path, including session entire-row/column insertion, owns
+this projection; duplicate-sheet preserves both catalogs.
+
+Known RC-S2 gaps: automatic row-height measurement, status-bar source number
+formatting, cell-input inference, format patch writers, inherited protection,
+and toolbar/Format Cells reads still need the effective axis base. Editing
+inheritance and explicit-default cell markers are also deferred to RC-S2.
+Print fill runs and selection tint are deferred to RC-S3; print is unchanged in
+RC-S1. Whole-axis formatting commands are deferred to RC-S4. XLSX axis mapping
+and its compatibility diagnostics are the remaining RC-S1b work.
+
 ## Workbook color themes
 
 The bounded model supports a complete twelve-slot workbook color palette and
