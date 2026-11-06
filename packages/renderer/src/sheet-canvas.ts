@@ -13,6 +13,8 @@ import {
   drawCellIconSet,
   drawCellLeadingGrid,
   drawCellText,
+  getCanvasOverflowHiddenGridBoundaries,
+  type CanvasHiddenGridBoundaries,
   type SheetCanvasCellPaintCaches,
 } from "./sheet-canvas-cell-paint";
 import { drawCanvasTableBorders } from "./sheet-canvas-table-paint";
@@ -94,6 +96,7 @@ export function paintSheetCanvasContext(
     layout,
     cells,
     viewport,
+    caches,
     pixelRatio,
     showGridlines,
   );
@@ -116,8 +119,11 @@ export function paintSheetCanvasBackgroundContext(
   layout: GridLayoutMetrics,
   cells: readonly CanvasCell[],
   viewport: SheetCanvasPaintViewport,
+  caches: SheetCanvasPaintCaches,
   pixelRatio: number = 1,
   showGridlines: boolean = true,
+  hiddenBoundaries: CanvasHiddenGridBoundaries = showGridlines
+    ? getCanvasOverflowHiddenGridBoundaries(ctx, caches, layout, cells) : new Map(),
 ) {
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, viewport.width, viewport.height);
@@ -131,7 +137,7 @@ export function paintSheetCanvasBackgroundContext(
 
   if (showGridlines) {
     for (const cell of cells) {
-      drawCellGrid(ctx, layout, cell, scrollLeft, scrollTop, pixelRatio);
+      drawCellGrid(ctx, layout, cell, scrollLeft, scrollTop, pixelRatio, hiddenBoundaries);
     }
   }
 
@@ -146,8 +152,11 @@ export function paintSheetCanvasCellBackgroundsContext(
   layout: GridLayoutMetrics,
   cells: readonly CanvasCell[],
   viewport: SheetCanvasPaintViewport,
+  caches: SheetCanvasPaintCaches,
   pixelRatio: number = 1,
   showGridlines: boolean = true,
+  hiddenBoundaries: CanvasHiddenGridBoundaries = showGridlines
+    ? getCanvasOverflowHiddenGridBoundaries(ctx, caches, layout, cells) : new Map(),
 ) {
   const { scrollLeft, scrollTop } = viewport;
 
@@ -171,8 +180,8 @@ export function paintSheetCanvasCellBackgroundsContext(
       // Clearing a cell also clears the portion of its centered top/left
       // gridlines that lies inside the cell. Restore only that erased portion
       // so cached neighboring backgrounds remain untouched.
-      drawCellLeadingGrid(ctx, layout, cell, scrollLeft, scrollTop, pixelRatio);
-      drawCellGrid(ctx, layout, cell, scrollLeft, scrollTop, pixelRatio);
+      drawCellLeadingGrid(ctx, layout, cell, scrollLeft, scrollTop, pixelRatio, hiddenBoundaries);
+      drawCellGrid(ctx, layout, cell, scrollLeft, scrollTop, pixelRatio, hiddenBoundaries);
     }
   }
 

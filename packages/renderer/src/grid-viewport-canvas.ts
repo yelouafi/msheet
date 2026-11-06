@@ -1,3 +1,4 @@
+import { getCanvasOverflowHiddenGridBoundaries } from "./sheet-canvas-cell-paint";
 import type { GridLayoutMetrics, GridWindow, LayoutRect } from "@msheet/grid-layout";
 import {
   prepareGridCanvasContext,
@@ -652,6 +653,7 @@ function paintGridViewportForegroundCanvas({
           scrollTop: pane.sheetViewport.top,
           width: pane.viewportRect.width,
         },
+        paintCaches,
         pixelRatio,
         showGridlines,
       );
@@ -800,8 +802,10 @@ function paintGridViewportForegroundCanvasIncremental({
         scrollTop: pane.sheetViewport.top,
         width: pane.viewportRect.width,
       },
+      paintCaches,
       pixelRatio,
       showGridlines,
+      showGridlines ? getCanvasOverflowHiddenGridBoundaries(ctx, paintCaches, layout, cells) : new Map(),
     );
     // Foreground outside the cleared cells is still on the cached canvas.
     // Repainting it would darken antialiased text, so clip to the dirty union.
@@ -1006,6 +1010,7 @@ export function paintGridViewportCanvasContext({
             scrollTop: pane.sheetViewport.top,
             width: pane.viewportRect.width,
           },
+          paintCaches,
           pixelRatio,
           showGridlines,
         );

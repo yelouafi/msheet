@@ -173,12 +173,17 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 3,918,745 -> 3,919,520 B (+775);
 // - before-grid gzip: 795,615 -> 795,701 B (+86);
 // - total gzip: 1,052,443 -> 1,052,642 B (+199).
+// Owner decision, 2026-11-06: ship gridlines hidden under overflowing text on the canvas (Milestone B, B0). Raise
+// only the three exceeded ceilings to exactly the measured values; all other ceilings stay unchanged:
+// - total raw JS: 3,919,520 -> 3,920,967 B (+1,447);
+// - before-grid gzip: 795,701 -> 796,187 B (+486);
+// - total gzip: 1,052,642 -> 1,053,131 B (+489).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_553_893,
   largestJavaScriptGzipBytes: 417_773,
-  totalJavaScriptBytes: 3_919_520,
-  beforeGridUsableJavaScriptGzipBytes: 795_701,
-  totalJavaScriptGzipBytes: 1_052_642,
+  totalJavaScriptBytes: 3_920_967,
+  beforeGridUsableJavaScriptGzipBytes: 796_187,
+  totalJavaScriptGzipBytes: 1_053_131,
   largestCssBytes: 60_083,
 });
 

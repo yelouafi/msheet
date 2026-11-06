@@ -7,6 +7,8 @@ import {
 } from "../sheet-canvas-cell-model";
 import { getCanvasOverflowTextClipRect, getCanvasOverflowTextClipRectForReader } from "../sheet-canvas-overflow-clip";
 import { createWorkbookSession } from "@msheet/session";
+import { createSheetCanvasPaintCaches, paintSheetCanvas } from "../sheet-canvas";
+import { CanvasRasterFake } from "./canvas-raster-fake";
 import { createWorkbookGridFrame } from "../workbook-grid-frame";
 
 const layout = buildGridLayoutMetrics({
@@ -166,7 +168,7 @@ describe("pane-bounded overflow clipping", () => {
     const session = createWorkbookSession({ rows: 1, cols: 20 }, error => { throw error; });
     try {
       expect((await session.execute({ kind: "workbook.batch", commands: [
-        { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 0, input: "Frozen heading" }] },
+        { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 0, input: "Frozen heading across boundaries" }] },
         { kind: "sheet.setFreeze", sheetId: "sheet-1", rows: 0, cols: 3 },
       ] })).status).toBe("committed");
       const { frame } = createWorkbookGridFrame(session.snapshot(), {
@@ -177,6 +179,85 @@ describe("pane-bounded overflow clipping", () => {
       expect(frozen.pane.window).toEqual({ rowStart: 0, rowEnd: 0, colStart: 0, colEnd: 2 });
       expect(frozen.cells).toHaveLength(3);
       expect(frozen.cells[0].textClipRect).toEqual({ left: 0, width: 300 });
+      const canvases = frame.cellPanes.map(({pane, cells}) => {
+        const canvas = new CanvasRasterFake();
+        paintSheetCanvas({canvas, caches: createSheetCanvasPaintCaches(), cells, layout: frame.layout, tables: [],
+          viewport: {width: pane.viewportRect.width, height: pane.viewportRect.height,
+            scrollLeft: pane.sheetViewport.left, scrollTop: pane.sheetViewport.top}});
+        return {id: pane.id, verticals: canvas.paints.filter(p => p.color === "#e5e7eb" && p.width === 1).map(p => p.left)};
+      });
+      expect(canvases).toEqual([
+        {id: "body", verticals: [100, 200, 300, 400]},
+        {id: "frozen-columns", verticals: [300]},
+      ]);
+
     } finally { session.dispose(); }
   });
+  it("keeps scrolled-pane left overflow out of frozen-pane grid suppression", async () => {
+    const session = createWorkbookSession({rows: 1, cols: 20}, error => {throw error;});
+    try {
+      expect((await session.execute({kind: "workbook.batch", commands: [
+        {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 3, input: "Right aligned heading across frozen columns"}]},
+        {kind: "cells.format", sheetId: "sheet-1", writes: [{row: 0, col: 3, format: {align: "right"}}]},
+        {kind: "sheet.setFreeze", sheetId: "sheet-1", rows: 0, cols: 3},
+      ]})).status).toBe("committed");
+      const {frame} = createWorkbookGridFrame(session.snapshot(), {width: 660, height: 48, scrollLeft: 0, scrollTop: 0},
+        {chrome: {rowHeaderWidth: 50, columnHeaderHeight: 24}, overscan: {x: 0, y: 0}});
+      expect(frame.cellPanes).toHaveLength(2);
+      expect(frame.cellPanes[0].cells).toHaveLength(4);
+      expect(frame.cellPanes[0].cells[0].textClipRect).toEqual({left: 200, width: 200});
+      const frozen = frame.cellPanes[1];
+      expect(frozen.cells).toHaveLength(3);
+      const canvas = new CanvasRasterFake();
+      paintSheetCanvas({canvas, caches: createSheetCanvasPaintCaches(), cells: frozen.cells, layout: frame.layout, tables: [],
+        viewport: {width: 300, height: 24, scrollLeft: 0, scrollTop: 0}});
+      expect(canvas.paints.filter(p => p.color === "#e5e7eb" && p.width === 1).map(p => p.left)).toEqual([100, 200, 300]);
+      expect(canvas.texts).toHaveLength(0);
+    } finally {session.dispose();}
+  });
+
+  it.each([{rows: 1, height: 24, count: 14}, {rows: 2, height: 48, count: 12}])("leaves a $rows-row merged owner's existing overflow and gridlines unchanged", async ({rows, height, count}) => {
+    const session = createWorkbookSession({rows: 3, cols: 5}, error => {throw error;});
+    try {
+      expect((await session.execute({kind: "workbook.batch", commands: [
+        {kind: "cells.merge", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: rows - 1, col: 1}}, mode: "all", coveredContent: "reject"},
+        {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Merged heading overflows into neighbours"}]},
+      ]})).status).toBe("committed");
+      const {frame} = createWorkbookGridFrame(session.snapshot(), {width: 550, height: 96, scrollLeft: 0, scrollTop: 0},
+        {chrome: {rowHeaderWidth: 50, columnHeaderHeight: 24}, overscan: {x: 0, y: 0}});
+      expect(frame.cellPanes).toHaveLength(1);
+      const cells = frame.cellPanes[0].cells;
+      expect(cells).toHaveLength(count);
+      expect(cells[0]).toMatchObject({rect: {left: 0, top: 0, width: 200, height}, textClipRect: {left: 0, width: 500}});
+      const canvas = new CanvasRasterFake();
+      paintSheetCanvas({canvas, caches: createSheetCanvasPaintCaches(), cells, layout: frame.layout, tables: [],
+        viewport: {width: 500, height: 72, scrollLeft: 0, scrollTop: 0}});
+      expect(canvas.texts).toHaveLength(1);
+      expect(canvas.paints.filter(p => p.color === "#e5e7eb" && p.width === 1 && p.top === 0).map(p => p.left)).toEqual([200, 300, 400, 500]);
+    } finally {session.dispose();}
+  });
+
+  it("leaves neighbouring grid segments unchanged in both rows of a single-column A1:A2 merged overflow owner", async () => {
+    const session = createWorkbookSession({rows: 3, cols: 5}, error => {throw error;});
+    try {
+      expect((await session.execute({kind: "workbook.batch", commands: [
+        {kind: "cells.merge", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, mode: "all", coveredContent: "reject"},
+        {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Merged heading overflows into neighbours"}]},
+      ]})).status).toBe("committed");
+      const {frame} = createWorkbookGridFrame(session.snapshot(), {width: 550, height: 96, scrollLeft: 0, scrollTop: 0},
+        {chrome: {rowHeaderWidth: 50, columnHeaderHeight: 24}, overscan: {x: 0, y: 0}});
+      expect(frame.cellPanes).toHaveLength(1);
+      const cells = frame.cellPanes[0].cells;
+      expect(cells).toHaveLength(14);
+      expect(cells[0]).toMatchObject({bounds: {topLeft: {row: 0, col: 0}, bottomRight: {row: 1, col: 0}},
+        rect: {left: 0, top: 0, width: 100, height: 48}, textClipRect: {left: 0, width: 500}});
+      const canvas = new CanvasRasterFake();
+      paintSheetCanvas({canvas, caches: createSheetCanvasPaintCaches(), cells, layout: frame.layout, tables: [],
+        viewport: {width: 500, height: 72, scrollLeft: 0, scrollTop: 0}});
+      expect(canvas.texts).toHaveLength(1);
+      expect(canvas.paints.filter(p => p.color === "#e5e7eb" && p.width === 1 && p.top === 0).map(p => p.left)).toEqual([100, 200, 300, 400, 500]);
+      expect(canvas.paints.filter(p => p.color === "#e5e7eb" && p.width === 1 && p.top === 24).map(p => p.left)).toEqual([200, 300, 400, 500]);
+    } finally {session.dispose();}
+  });
+
 });

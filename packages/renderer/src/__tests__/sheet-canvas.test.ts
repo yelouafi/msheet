@@ -124,6 +124,7 @@ describe("sheet canvas renderer", () => {
       layout,
       [cell],
       { height: 40, scrollLeft: 0, scrollTop: 0, width: 200 },
+      createSheetCanvasPaintCaches(),
       2,
     );
 
