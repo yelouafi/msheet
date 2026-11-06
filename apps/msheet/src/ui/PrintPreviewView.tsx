@@ -1,6 +1,6 @@
 import {getPrintTextFontCss} from "@msheet/renderer";
 import { useEffect, useRef, useState } from "react";
-import type { SpreadsheetPrintPreviewPageViewModel, SpreadsheetPrintPreviewViewModel } from "@msheet/renderer";
+import type { SpreadsheetPrintPreviewPageViewModel, SpreadsheetPrintPreviewTextViewModel, SpreadsheetPrintPreviewViewModel } from "@msheet/renderer";
 import { useFocusScope } from "./kit/use-focus-scope";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -370,8 +370,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
           {item.text}
         </div>
       ))}
-      {/* Cell divs must not create stacking contexts: overflow text (zIndex 1)
-          must stack above later cells’ fills. */}
+      {/* Text is an independent layer above cell fills and controls. */}
       {page.cells.map((cell) => (
         <div
           key={cell.key}
@@ -384,6 +383,8 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
             backgroundColor: cell.backgroundColor,
           }}
           data-testid="print-cell"
+          data-row={cell.row}
+          data-col={cell.col}
           data-merged={cell.isMerged || undefined}
           data-merge-clipped={cell.mergeClipped || undefined}
           data-structured-style={cell.structuredStyleKind}
@@ -434,49 +435,10 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
               data-icon-direction={cell.iconSet.direction}
             />
           ) : null}
-          <div
-            className="absolute overflow-hidden"
-            style={{
-              left: `${cell.textClipLeftMm - cell.leftMm}mm`,
-              top: 0,
-              width: `${cell.textClipWidthMm}mm`,
-              height: `${cell.heightMm}mm`,
-              zIndex: 1,
-            }}
-            data-testid="print-cell-text-clip"
-          >
-            <div
-              className="absolute flex"
-              style={{
-                left: `${cell.textBoxLeftMm - cell.textClipLeftMm}mm`,
-                top: 0,
-                width: `${cell.textBoxWidthMm}mm`,
-                height: `${cell.heightMm}mm`,
-                color: cell.textColor,
-                paddingLeft: `${cell.textPaddingMm}mm`,
-                paddingRight: `${cell.textPaddingMm}mm`,
-                font: getPrintTextFontCss({family: cell.fontFamily, sizePt: cell.fontSizePt, weight: cell.fontWeight, style: cell.fontStyle}, 1.25),
-                textDecoration: cell.textDecoration,
-                justifyContent: cell.paintTextAlign === "center" ? "center" : cell.paintTextAlign === "right" ? "flex-end" : "flex-start",
-                alignItems: cell.verticalAlign === "top" ? "flex-start" : cell.verticalAlign === "bottom" ? "flex-end" : "center",
-                textAlign: cell.paintTextAlign,
-              }}
-              data-testid="print-cell-text"
-            >
-              <span
-                style={{
-                  flexShrink: cell.wrapStyle === "wrap" ? 1 : 0,
-                  overflowWrap: cell.wrapStyle === "wrap" ? "break-word" : "normal",
-                  whiteSpace: cell.wrapStyle === "wrap" ? "pre-wrap" : "pre",
-                  width: cell.wrapStyle === "wrap" ? "100%" : undefined,
-                }}
-              >
-                {cell.text}
-              </span>
-            </div>
-          </div>
+          {cell.mergedText ? <PrintText text={cell.mergedText} /> : null}
         </div>
       ))}
+      {page.texts.map(text => <PrintText key={text.key} text={text} />)}
       {page.sheetObjects.map((object) => (
         <div
           key={object.id}
@@ -1008,6 +970,54 @@ function PrintPreviewScreen({
             </div>
           ))}
         </main>
+      </div>
+    </div>
+  );
+}
+
+function PrintText({text}: {text: SpreadsheetPrintPreviewTextViewModel}) {
+  return (
+    <div
+      className="absolute overflow-hidden"
+      style={{
+        left: `${text.clipLeftMm}mm`,
+        top: `${text.topMm}mm`,
+        width: `${text.clipWidthMm}mm`,
+        height: `${text.heightMm}mm`,
+        zIndex: 1,
+      }}
+      data-testid="print-cell-text-clip"
+      data-row={text.row}
+      data-col={text.col}
+    >
+      <div
+        className="absolute flex"
+        style={{
+          left: `${text.textBoxLeftMm - text.clipLeftMm}mm`,
+          top: 0,
+          width: `${text.textBoxWidthMm}mm`,
+          height: `${text.heightMm}mm`,
+          color: text.textColor,
+          paddingLeft: `${text.textPaddingMm}mm`,
+          paddingRight: `${text.textPaddingMm}mm`,
+          font: getPrintTextFontCss({family: text.fontFamily, sizePt: text.fontSizePt, weight: text.fontWeight, style: text.fontStyle}, 1.25),
+          textDecoration: text.textDecoration,
+          justifyContent: text.paintTextAlign === "center" ? "center" : text.paintTextAlign === "right" ? "flex-end" : "flex-start",
+          alignItems: text.verticalAlign === "top" ? "flex-start" : text.verticalAlign === "bottom" ? "flex-end" : "center",
+          textAlign: text.paintTextAlign,
+        }}
+        data-testid="print-cell-text"
+      >
+        <span
+          style={{
+            flexShrink: text.wrapStyle === "wrap" ? 1 : 0,
+            overflowWrap: text.wrapStyle === "wrap" ? "break-word" : "normal",
+            whiteSpace: text.wrapStyle === "wrap" ? "pre-wrap" : "pre",
+            width: text.wrapStyle === "wrap" ? "100%" : undefined,
+          }}
+        >
+          {text.text}
+        </span>
       </div>
     </div>
   );

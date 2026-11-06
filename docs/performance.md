@@ -94,6 +94,15 @@ after that callback; it does not explain WebKit. The WebKit delay remains
 unattributed. Do not replace the failed metric with early canvas completion
 or infer a rendering, GC or scheduler fix from these observations.
 
+## Print context lookup
+
+Print context lookup enumerates all non-blank cells in printed rows × up to
+256 physical columns per side of every column block before keeping its few
+owners/blockers. `maxContextCells` counts only kept cells, not enumerated
+candidates. A wide dense sheet with a narrow print area can therefore stall
+preview generation despite a small context budget. Reproduce with generated
+dense rows and a narrow central print area before choosing an optimization.
+
 ## Reproduction and provenance
 
 The commands above use tracked source to generate fixtures, builds and

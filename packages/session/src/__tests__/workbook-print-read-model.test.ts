@@ -3,6 +3,78 @@ import {createWorkbookSession, loadWorkbookSession} from "../workbook-session";
 import {getWorkbookPrintReadModel, getWorkbookPageLayoutReadModel} from "../workbook-print-read-model";
 import {createWorkbookPrintSettingsCommand} from "../workbook-print-settings";
 const sheetId = "sheet-1";
+it("selects two left and one right content context per visible printed row and repeat block", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 20}, () => {});
+  await session.execute({kind: "cells.write", sheetId, writes: [
+    {row: 0, col: 0, input: "too far"}, {row: 0, col: 1, input: "second"}, {row: 0, col: 2, input: "nearest"},
+    {row: 0, col: 3, input: "printed"}, {row: 0, col: 6, input: "right"}, {row: 0, col: 7, input: "beyond right"},
+    {row: 1, col: 2, input: "hidden row"}, {row: 2, col: 1, input: "repeat context"},
+  ]});
+  await session.execute({kind: "cells.format", sheetId, writes: [{row: 0, col: 2, format: {bold: true, bgColor: "#ff0000"}}]});
+  await session.execute({kind: "sheet.setAxisVisibility", sheetId, axis: "row", writes: [{index: 1, hidden: true}]});
+  await session.execute({kind: "sheet.setPrintSettings", sheetId, settings: {orientation: "portrait", paperSize: {kind: "preset", id: "a4"}, margins: {kind: "preset", id: "normal"}, scaling: {kind: "actual"}, printGridlines: true, printHeadings: false, printArea: [{start: {row: 0, col: 3}, end: {row: 1, col: 5}}], repeatRows: {start: 2, end: 2}}});
+  const before = session.snapshot(), sheet = getWorkbookPrintReadModel(before).sheets[0];
+  expect(sheet.cells.map(cell => [cell.row, cell.col, cell.text])).toEqual([[0, 3, "printed"]]);
+  expect(sheet.contextCells.map(cell => [cell.row, cell.col, cell.text])).toEqual([[0, 1, "second"], [0, 2, "nearest"], [0, 6, "right"], [2, 1, "repeat context"]]);
+  expect(sheet.contextCells[1]).toMatchObject({hasContent: true, textAlign: "left", format: {bold: true, bgColor: "#ff0000"}});
+  expect(session.snapshot()).toBe(before);
+  session.dispose();
+});
+
+it("bounds context at 256 physical columns including hidden margins", async () => {
+  const session = createWorkbookSession({rows: 5, cols: 520}, () => {});
+  await session.execute({kind: "cells.write", sheetId, writes: [
+    {row: 0, col: 0, input: "257 away"}, {row: 1, col: 1, input: "256 away"},
+    {row: 2, col: 2, input: "255 away"}, {row: 3, col: 1, input: "hidden"}, {row: 3, col: 2, input: "visible"},
+    {row: 4, col: 514, input: "257 right"}, {row: 2, col: 513, input: "256 right"},
+  ]});
+  await session.execute({kind: "sheet.setAxisVisibility", sheetId, axis: "column", writes: [{index: 1, hidden: true}]});
+  await session.execute({kind: "sheet.setPrintSettings", sheetId, settings: {orientation: "portrait", paperSize: {kind: "preset", id: "a4"}, margins: {kind: "preset", id: "normal"}, scaling: {kind: "actual"}, printGridlines: true, printHeadings: false, printArea: [{start: {row: 0, col: 257}, end: {row: 4, col: 257}}]}});
+  const sheet = getWorkbookPrintReadModel(session.snapshot()).sheets[0];
+  expect(sheet.cells).toEqual([]);
+  expect(sheet.contextCells.map(cell => [cell.row, cell.col, cell.text])).toEqual([[2, 2, "255 away"], [2, 513, "256 right"], [3, 2, "visible"]]);
+  session.dispose();
+});
+
+it("charges context to its own budget and rejects the whole preview at its limit", async () => {
+  const session = createWorkbookSession({rows: 5, cols: 10}, () => {});
+  await session.execute({kind: "cells.write", sheetId, writes: [
+    {row: 0, col: 0, input: "second"}, {row: 0, col: 1, input: "nearest"}, {row: 0, col: 2, input: "printed"}, {row: 0, col: 3, input: "right"},
+  ]});
+  await session.execute({kind: "sheet.setPrintSettings", sheetId, settings: {orientation: "portrait", paperSize: {kind: "preset", id: "a4"}, margins: {kind: "preset", id: "normal"}, scaling: {kind: "actual"}, printGridlines: true, printHeadings: false, printArea: [{start: {row: 0, col: 2}, end: {row: 0, col: 2}}]}});
+  expect(() => getWorkbookPrintReadModel(session.snapshot(), {maxCells: 1})).toThrow("Print preview exceeds 1 context cells. Choose a smaller print area.");
+  expect(() => getWorkbookPrintReadModel(session.snapshot(), {maxCells: 1, maxContextCells: 2})).toThrow("Print preview exceeds 2 context cells. Choose a smaller print area.");
+  const model = getWorkbookPrintReadModel(session.snapshot(), {maxCells: 1, maxContextCells: 3});
+  expect(model.sheets).toHaveLength(1);
+  expect(model.sheets[0].cells).toHaveLength(1);
+  expect(model.sheets[0].contextCells).toHaveLength(3);
+  expect(() => getWorkbookPrintReadModel(session.snapshot(), {maxContextCells: 0})).toThrow("Print context cell limit must be a positive integer.");
+  session.dispose();
+});
+
+it("crosses disjoint repeat columns and title rows while excluding filtered context rows", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 15}, () => {});
+  await session.execute({kind: "cells.write", sheetId, writes: [
+    {row: 0, col: 2, input: "corner context"}, {row: 1, col: 11, input: "Filter"},
+    {row: 2, col: 2, input: "title right"}, {row: 2, col: 4, input: "second"}, {row: 2, col: 5, input: "nearest"},
+    {row: 2, col: 7, input: "printed"}, {row: 2, col: 10, input: "right"}, {row: 2, col: 11, input: "1"},
+    {row: 3, col: 2, input: "filtered context"}, {row: 3, col: 7, input: "filtered printed"}, {row: 3, col: 11, input: "0"},
+    {row: 4, col: 11, input: "1"},
+  ]});
+  expect((await session.execute({kind: "filter.set", target: {kind: "range", sheetId, filterId: "context"},
+    range: {start: {row: 1, col: 11}, end: {row: 4, col: 11}}, hasHeaders: true, hasTotals: false,
+    criteria: {11: {type: "greaterThan", value: 0}}})).status).toBe("committed");
+  expect((await session.execute(createWorkbookPrintSettingsCommand(session.snapshot(), {kind: "setActiveSheetPrintSettings", settings: {
+    printArea: [{start: {row: 2, col: 7}, end: {row: 4, col: 8}}], repeatRows: {start: 0, end: 0}, repeatColumns: {start: 0, end: 0},
+  }}))).status).toBe("committed");
+  const sheet = getWorkbookPrintReadModel(session.snapshot()).sheets[0];
+  expect(sheet.filteredRows[3]).toBe(true);
+  expect(sheet.cells.map(cell => [cell.row, cell.col, cell.text])).toEqual([[2, 7, "printed"]]);
+  expect(sheet.contextCells.map(cell => [cell.row, cell.col, cell.text])).toEqual([
+    [0, 2, "corner context"], [2, 2, "title right"], [2, 4, "second"], [2, 5, "nearest"], [2, 10, "right"], [4, 11, "1"],
+  ]);
+  session.dispose();
+});
 it("prints formulas, spills, formatted blanks and conditional formatting from retained versions", async () => {
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
   await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "={1.5,2}"}]});
@@ -125,4 +197,47 @@ it("passes the resolved worksheet default through both print geometry read model
     expect(getWorkbookPrintReadModel(loaded.session.snapshot()).sheets.map(sheet => sheet.defaultRowHeight)).toEqual([17]);
     expect(getWorkbookPageLayoutReadModel(loaded.session.snapshot()).defaultRowHeight).toBe(17);
   } finally {loaded.session.dispose();}
+});
+
+it.each([
+  {side: "left", owner: 0, headers: 1, start: 3, end: 5, align: "left" as const},
+  {side: "right", owner: 5, headers: 3, start: 0, end: 2, align: "right" as const},
+])("does not charge hidden headers to $side context walk slots", async ({owner, headers, start, end, align}) => {
+  const session = createWorkbookSession({rows: 4, cols: 8}, () => {});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [
+      {row: 0, col: owner, input: "abcdefghijklmnopqrstuvwx"},
+      {row: 0, col: headers, input: "Header1"}, {row: 0, col: headers + 1, input: "Header2"},
+    ]})).status).toBe("committed");
+    expect((await session.execute({kind: "cells.format", sheetId, writes: [{row: 0, col: owner, format: {align, fontSize: 16}}]})).status).toBe("committed");
+    expect((await session.execute({kind: "table.create", sheetId, name: "Hidden", start: {row: 0, col: headers}, end: {row: 1, col: headers + 1}, hasHeaders: true})).status).toBe("committed");
+    expect((await session.execute({kind: "table.setStyle", tableId: "table-1", options: {showHeaderRow: false}})).status).toBe("committed");
+    expect((await session.execute({kind: "sheet.setPrintSettings", sheetId, settings: {
+      orientation: "portrait", paperSize: {kind: "preset", id: "a4"}, margins: {kind: "preset", id: "normal"},
+      scaling: {kind: "actual"}, printGridlines: true, printHeadings: false,
+      printArea: [{start: {row: 0, col: start}, end: {row: 0, col: end}}],
+    }})).status).toBe("committed");
+    const model = getWorkbookPrintReadModel(session.snapshot(), {maxContextCells: 1});
+    expect(model.sheets).toHaveLength(1);
+    expect(model.sheets[0].cells).toEqual([]);
+    expect(model.sheets[0].contextCells.map(cell => [cell.col, cell.text, cell.textAlign])).toEqual([[owner, "abcdefghijklmnopqrstuvwx", align]]);
+  } finally {session.dispose();}
+});
+
+it("retains a generated spill context child and removes it after the spill shrinks", async () => {
+  const session = createWorkbookSession({rows: 4, cols: 8}, () => {});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 1, input: '={1,"abcdefghijklmnopqrstuvwx"}'}]})).status).toBe("committed");
+    expect((await session.execute({kind: "sheet.setPrintSettings", sheetId, settings: {
+      orientation: "portrait", paperSize: {kind: "preset", id: "a4"}, margins: {kind: "preset", id: "normal"},
+      scaling: {kind: "actual"}, printGridlines: true, printHeadings: false,
+      printArea: [{start: {row: 0, col: 3}, end: {row: 0, col: 5}}],
+    }})).status).toBe("committed");
+    const captured = session.snapshot(), before = getWorkbookPrintReadModel(captured);
+    expect(before.sheets[0].cells).toEqual([]);
+    expect(before.sheets[0].contextCells.map(cell => [cell.col, cell.text])).toEqual([[1, "1"], [2, "abcdefghijklmnopqrstuvwx"]]);
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 1, input: "={1}"}]})).status).toBe("committed");
+    expect(getWorkbookPrintReadModel(session.snapshot()).sheets[0].contextCells.map(cell => [cell.col, cell.text])).toEqual([[1, "1"]]);
+    expect(getWorkbookPrintReadModel(captured)).toEqual(before);
+  } finally {session.dispose();}
 });

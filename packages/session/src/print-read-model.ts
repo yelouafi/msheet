@@ -19,6 +19,8 @@ export interface SpreadsheetPrintCellReadModel {
   col: number;
   text: string;
   hasContent: boolean;
+  hidden?: boolean;
+  isNumeric?: boolean;
   textAlign: "left" | "center" | "right";
   hyperlink?: boolean;
   format?: ConcreteCellFormat;
@@ -58,6 +60,8 @@ export interface SpreadsheetPrintSheetReadModel {
   tables: SpreadsheetTable[];
   sheetObjects: SpreadsheetPrintSheetObjectReadModel[];
   cells: SpreadsheetPrintCellReadModel[];
+  /** Text owners and blockers outside the printed blocks; never cell presentation. */
+  contextCells: SpreadsheetPrintCellReadModel[];
 }
 
 export type SpreadsheetPageLayoutReadModel = Pick<

@@ -32,6 +32,7 @@ export interface CanvasCell {
   iconSet?: CellFormatIconSet;
   hasNote?: boolean;
   displayValue: string;
+  isNumeric?: boolean;
   font: string;
   fontSize: number;
   indentLevel?: number;

@@ -30,7 +30,8 @@ it("keeps a hidden zero as a canvas and print overflow blocker", async () => {
     expect(print.sheets[0].cells[1]).toMatchObject({text: "", hasContent: true});
     const preview = createSpreadsheetPrintPreviewViewModel(print, {measureTextWidthPx: (text, font) => text.length * font.sizePt});
     expect(preview.pages).toHaveLength(1); expect(preview.pages[0].cells).toHaveLength(2);
-    expect(preview.pages[0].cells[0]).toMatchObject({textClipLeftMm: 17.78, textClipWidthMm: 26.458333333333332});
+    expect(preview.pages[0].texts).toHaveLength(1);
+    expect(preview.pages[0].texts[0]).toMatchObject({clipLeftMm: 17.78, clipWidthMm: 26.458333333333332});
   } finally {session.dispose();}
 });
 it.each([false, true])("sizes rows and auto-fits headers from displayed zero text with showZeros=%s", async showZeros => {

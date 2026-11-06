@@ -1,3 +1,4 @@
+import {isNumericValue} from "@msheet/core/numeric";
 import {presentationColor} from "./presentation-color";
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
@@ -39,6 +40,7 @@ export interface CanvasCellModelSource {
   iconSet?: CanvasCell["iconSet"];
   hasNote?: boolean;
   displayText: string;
+  isNumeric?: boolean;
   explicitBackgroundColor: string | null;
   font: string;
   fontSize: number;
@@ -181,6 +183,7 @@ export function createCanvasCellModelSource({
     dataBar: cell?.format?.dataBar,
     iconSet: cell?.format?.iconSet,
     displayText,
+    isNumeric: isNumericValue(cell?.value),
     explicitBackgroundColor: presentationColor(cell?.format?.bgColor) ?? null,
     font: getCanvasCellFont(cell, false, scale),
     fontSize: getCanvasCellTextSize(cell) * scale,
@@ -333,6 +336,7 @@ export function createCanvasCellModel(
       || source.iconSet?.showValue === false
       ? ""
       : source.displayText,
+    isNumeric: source.isNumeric,
     font: hiddenByTable
       ? source.hiddenFont
       : structuredStyle?.bold

@@ -49,7 +49,7 @@ export async function exercisePrintSetup(view: Bun.WebView, origin: string) {
   await ui.wait(quarters(), "4"); await ui.wait(`document.querySelectorAll('[data-merged="true"]').length`, "2");
   await ui.wait(`document.querySelector('[data-merged="true"]')?.textContent.trim()`, "Summary");
   await ui.wait(`document.querySelectorAll('[data-testid="print-border"]').length > 0`);
-  await ui.wait(`(() => {const cell = Array.from(document.querySelectorAll('[data-testid="print-preview-page"] div')).find(entry => entry.textContent.trim() === '1250'); return cell && getComputedStyle(cell).backgroundColor;})()`, "rgb(254, 243, 199)");
+  await ui.wait(`(() => {const cell = document.querySelector('[data-testid="print-cell"][data-row="1"][data-col="1"]'); return cell && getComputedStyle(cell).backgroundColor;})()`, "rgb(254, 243, 199)");
   await ui.select("header-left-field-kind", "text"); await ui.wait(`!!document.querySelector('[data-testid="header-left-custom-text"]')`);
   await ui.ready();
   await view.evaluate(`(() => {const input = document.querySelector('[data-testid="header-left-custom-text"]'); input.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Quarterly report'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
@@ -92,13 +92,14 @@ export async function exercisePrintTableText(view: Bun.WebView, origin: string) 
     {kind: "cells.format", sheetId, writes: [{row: 4, col: 0, format: {wrapStyle: "clip"}}, {row: 5, col: 0, format: {wrapStyle: "wrap"}}]},
   ]);
   const before = await ui.document(); await ui.open();
-  const cell = (text: string) => `Array.from(document.querySelectorAll('[data-testid="print-cell"]')).find(entry => entry.textContent.trim() === ${JSON.stringify(text)})`;
+  const textClip = (text: string) => `Array.from(document.querySelectorAll('[data-testid="print-cell-text-clip"]')).find(entry => entry.textContent.trim() === ${JSON.stringify(text)})`;
+  const cell = (text: string) => `(() => {const clip = ${textClip(text)}; return clip && Array.from(clip.closest('[data-testid="print-preview-page"]').querySelectorAll('[data-testid="print-cell"]')).find(entry => entry.dataset.row === clip.dataset.row && entry.dataset.col === clip.dataset.col);})()`;
   await ui.wait(`(() => {const cell = ${cell("Region")}; return cell?.getAttribute('data-structured-style') + ':' + (cell && getComputedStyle(cell).backgroundColor);})()`, "table:rgb(31, 95, 122)");
-  await ui.wait(`(() => {const cell = ${cell("A long value that overflows")}, clip = cell?.querySelector('[data-testid="print-cell-text-clip"]'); return !!clip && parseFloat(clip.style.width) > parseFloat(cell.style.width);})()`);
+  await ui.wait(`(() => {const cell = ${cell("A long value that overflows")}, clip = ${textClip("A long value that overflows")}; return !!clip && parseFloat(clip.style.width) > parseFloat(cell.style.width);})()`);
   await ui.wait(`(${cell("A long clipped value")})?.getAttribute('data-wrap-style')`, "clip");
-  await ui.wait(`(() => {const cell = ${cell("A long clipped value")}, clip = cell?.querySelector('[data-testid="print-cell-text-clip"]'); return !!clip && parseFloat(clip.style.width) === parseFloat(cell.style.width);})()`);
+  await ui.wait(`(() => {const cell = ${cell("A long clipped value")}, clip = ${textClip("A long clipped value")}; return !!clip && parseFloat(clip.style.width) === parseFloat(cell.style.width);})()`);
   await ui.wait(`(${cell("A long wrapped value")})?.getAttribute('data-wrap-style')`, "wrap");
-  await ui.wait(`getComputedStyle((${cell("A long wrapped value")}).querySelector('[data-testid="print-cell-text"] span')).whiteSpace`, "pre-wrap");
+  await ui.wait(`getComputedStyle((${textClip("A long wrapped value")}).querySelector('[data-testid="print-cell-text"] span')).whiteSpace`, "pre-wrap");
   expect(await ui.document()).toEqual(before);
 }
 
@@ -148,7 +149,7 @@ export async function exercisePrintPivotPalette(view: Bun.WebView, origin: strin
   await ui.wait(`document.querySelector('[data-testid="workbook-sheet-tabs"] [role="tab"][aria-selected="true"]')?.textContent.trim()`, "Printed Pivot");
   const before = await ui.document(); await ui.open();
   await ui.wait(`document.querySelectorAll('[data-structured-style="pivot-table"]').length > 0`);
-  await ui.wait(`(() => {const cell = Array.from(document.querySelectorAll('[data-testid="print-cell"]')).find(entry => entry.textContent.trim() === 'Sum of Units'); return cell && getComputedStyle(cell).backgroundColor;})()`, "rgb(217, 234, 211)");
+  await ui.wait(`(() => {const clip = Array.from(document.querySelectorAll('[data-testid="print-cell-text-clip"]')).find(entry => entry.textContent.trim() === 'Sum of Units'); const cell = clip && Array.from(document.querySelectorAll('[data-testid="print-cell"]')).find(entry => entry.dataset.row === clip.dataset.row && entry.dataset.col === clip.dataset.col); return cell && getComputedStyle(cell).backgroundColor;})()`, "rgb(217, 234, 211)");
   for (const value of ["East", "West", "Sum of Sales", "5", "50"]) await ui.wait(`Array.from(document.querySelectorAll('[data-testid="print-cell-text"]')).some(entry => entry.textContent.trim() === ${JSON.stringify(value)})`);
   await Bun.write(new URL("../../../../.tmp/print-pivot-palette-preview.png", import.meta.url), await view.screenshot({format: "png"}));
   expect(await ui.document()).toEqual(before);

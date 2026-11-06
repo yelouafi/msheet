@@ -23,6 +23,7 @@ export {
 export type {
   SpreadsheetPrintPreviewBorderViewModel,
   SpreadsheetPrintPreviewCellViewModel,
+  SpreadsheetPrintPreviewTextViewModel,
   SpreadsheetPrintPreviewColumnViewModel,
   SpreadsheetPrintPreviewContext,
   SpreadsheetPrintPreviewHeaderFooterItemViewModel,

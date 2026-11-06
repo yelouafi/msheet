@@ -8,6 +8,37 @@ import {WorkbookPrintPreview} from "../WorkbookPrintPreview";
 afterEach(() => {cleanup(); vi.restoreAllMocks();});
 // Round CSS serialization noise only; expectations remain literal millimetres.
 const mm = (style: string) => `${Number(Number.parseFloat(style).toFixed(6))}mm`;
+it("renders an outside owner in the independent text layer at its page-window clip", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {}), sheetId = "sheet-1";
+  expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 2, input: "abcdefghijklmnopqrstuvwxyzabcdefghij"}]})).status).toBe("committed");
+  expect((await session.execute({kind: "cells.format", sheetId, writes: [{row: 0, col: 2, format: {fontSize: 16, bgColor: "#ff0000", strikethrough: true}}]})).status).toBe("committed");
+  expect((await session.execute({kind: "sheet.setPrintSettings", sheetId, settings: {
+    orientation: "portrait", paperSize: {kind: "preset", id: "a4"}, margins: {kind: "custom", topMm: 0, leftMm: 5, bottomMm: 0, rightMm: 0},
+    scaling: {kind: "actual"}, printGridlines: true, printHeadings: false,
+    printArea: [{start: {row: 0, col: 3}, end: {row: 1, col: 7}}],
+  }})).status).toBe("committed");
+  expect((await session.execute({kind: "cells.annotate", sheetId, writes: [{row: 0, col: 2, hyperlink: {kind: "external", target: "https://example.com"}}]})).status).toBe("committed");
+  const view = render(<WorkbookPrintPreview session={session} onClose={() => {}} measureTextWidthPx={(text, font) => text.length * font.sizePt} />);
+  expect(view.getAllByTestId("print-preview-page")).toHaveLength(1);
+  expect(view.queryAllByTestId("print-cell")).toHaveLength(0);
+  const clips = view.getAllByTestId("print-cell-text-clip");
+  expect(clips).toHaveLength(1);
+  expect(mm(clips[0].style.left)).toBe("5mm");
+  expect(mm(clips[0].style.width)).toBe("132.291667mm");
+  const text = view.getByText("abcdefghijklmnopqrstuvwxyzabcdefghij").parentElement!;
+  expect(mm(text.style.left)).toBe("-26.458333mm");
+  expect(text.style.textDecoration).toBe("underline line-through");
+  expect(text.style.color).toBe("rgb(5, 99, 193)");
+  expect(text.closest('[data-testid="print-cell"]')).toBeNull();
+  const lines = view.getAllByTestId("print-gridline-vertical");
+  expect(lines).toHaveLength(6);
+  expect(lines.map(line => [line.getAttribute("data-segment-key"), mm(line.style.top), mm(line.style.height)])).toEqual([
+    ["v:0:0", "0mm", "12.7mm"], ["v:1:1", "6.35mm", "6.35mm"], ["v:2:1", "6.35mm", "6.35mm"],
+    ["v:3:1", "6.35mm", "6.35mm"], ["v:4:0", "0mm", "12.7mm"], ["v:5:0", "0mm", "12.7mm"],
+  ]);
+  expect(view.container.querySelector('[data-segment-key="v:1:0"]')).toBeNull();
+  view.unmount(); session.dispose();
+});
 it("blocks printing an oversized preview and recovers when the scope is reduced", async () => {
   const session = createWorkbookSession({rows: 200_000, cols: 10}, () => {});
   await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "First"}, {row: 150_000, col: 0, input: "Last"}]});
@@ -45,7 +76,7 @@ it("renders each gridline segment and uses renderer text placement and font", as
     {row: 1, col: 1, input: "abcdefghijkl"}, {row: 2, col: 0, input: "block"}, {row: 2, col: 1, input: "right blocked"},
   ]})).status).toBe("committed");
   expect((await session.execute({kind: "cells.format", sheetId, writes: [
-    {row: 1, col: 1, format: {align: "center", fontSize: 16, fontFamily: "Georgia", bold: true, italic: true}},
+    {row: 1, col: 1, format: {align: "center", fontSize: 16, fontFamily: "Georgia", bold: true, italic: true, strikethrough: true}},
     {row: 2, col: 1, format: {align: "right", fontSize: 16}},
   ]})).status).toBe("committed");
   expect((await session.execute({kind: "sheet.setPrintSettings", sheetId, settings: {
@@ -58,8 +89,8 @@ it("renders each gridline segment and uses renderer text placement and font", as
   expect(lines).toHaveLength(7);
   expect(lines.map(line => [line.getAttribute("data-segment-key"), mm(line.style.left), mm(line.style.top), mm(line.style.height)])).toEqual([
     ["v:0:0", "5mm", "10mm", "19.05mm"], ["v:1:0", "31.458333mm", "10mm", "6.35mm"],
-    ["v:1:2", "31.458333mm", "22.7mm", "6.35mm"], ["v:2:0", "57.916667mm", "10mm", "6.35mm"],
-    ["v:2:2", "57.916667mm", "22.7mm", "6.35mm"], ["v:3:0", "84.375mm", "10mm", "19.05mm"],
+    ["v:1:2", "31.458333mm", "22.7mm", "6.35mm"], ["v:2:0", "57.916667mm", "10mm", "6.35mm"], ["v:2:2", "57.916667mm", "22.7mm", "6.35mm"],
+    ["v:3:0", "84.375mm", "10mm", "19.05mm"],
     ["v:4:0", "110.833333mm", "10mm", "19.05mm"],
   ]);
   expect(view.container.querySelector('[data-segment-key="v:1:1"]')).toBeNull();
@@ -72,16 +103,18 @@ it("renders each gridline segment and uses renderer text placement and font", as
   const centered = view.getByText("abcdefghijkl").parentElement!;
   expect(mm(centered.style.left)).toBe("26.458333mm");
   expect(mm(centered.style.width)).toBe("26.458333mm");
-  expect(mm(centered.parentElement!.style.left)).toBe("-26.458333mm");
+  expect(mm(centered.parentElement!.style.left)).toBe("5mm");
   expect(mm(centered.parentElement!.style.width)).toBe("105.833333mm");
   expect(centered.style.textAlign).toBe("center");
   expect(centered.style.fontFamily).toBe('"Georgia"');
   expect(centered.style.fontSize).toBe("12pt");
   expect(centered.style.fontWeight).toBe("bold");
   expect(centered.style.fontStyle).toBe("italic");
+  expect(centered.style.textDecoration).toBe("line-through");
   expect(centered.style.paddingLeft).toBe("1mm"); expect(centered.style.paddingRight).toBe("1mm");
   const blocked = view.getByText("right blocked").parentElement!;
-  expect(blocked.style.textAlign).toBe("left"); expect(blocked.style.justifyContent).toBe("flex-start");
+  expect(blocked.style.textAlign).toBe("right"); expect(blocked.style.justifyContent).toBe("flex-end");
+  expect(mm(blocked.parentElement!.style.width)).toBe("26.458333mm");
   expect(blocked.style.fontFamily).toBe('ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif');
   expect(blocked.style.left).toBe("0mm"); expect(blocked.style.width).toBe("26.458333333333332mm");
   view.unmount(); session.dispose();
@@ -100,7 +133,7 @@ it("renders an icon-bearing cell's text inset and reduced text-box width", async
   expect(view.getAllByTestId("print-icon-set")).toHaveLength(1);
   const textBox = view.getByText("90").parentElement!;
   expect(textBox).toBe(view.getByTestId("print-cell-text"));
-  expect(mm(textBox.parentElement!.style.left)).toBe("4.497917mm");
+  expect(mm(textBox.parentElement!.style.left)).toBe("22.277917mm");
   expect(mm(textBox.parentElement!.style.width)).toBe("21.960417mm");
   expect(textBox.style.left).toBe("0mm");
   expect(mm(textBox.style.width)).toBe("21.960417mm");

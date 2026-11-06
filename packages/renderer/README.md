@@ -4,7 +4,7 @@
 
 Canvas hides vertical grid segments strictly inside the union of painted overflow
 line spans in that row. Text painting and suppression share font measurement,
-alignment (including the blocked-right fallback), indent, icon slot and clip
+alignment (including the numeric-only blocked-left fallback), indent, icon slot and clip
 geometry. The background pass computes suppression from all cells in the pane,
 including cached owners, before drawing gridlines. Horizontal gridlines, fills,
 explicit border overlays and merged cells retain their existing behavior.
@@ -56,21 +56,46 @@ Accepted divergences from Excel:
 Frozen-pane rule (unprobed in Excel): runs remain sheet-level, but text and run
 grid suppression are painted only in the owner's pane and clipped at the freeze
 line. Follower blocking is independent of the pane. The editor and print retain
-B1a's plain-centre fallback; print runs are deferred to B1c2.
+B1a's plain-centre fallback; print runs are deferred to B1c2b.
 
 ## Print
 
 Print preview and browser printing use the same mm DOM. The renderer owns text
-placement and per-page gridline segments; vertical boundaries strictly inside
-painted overflow spans are hidden per row, while the frame, horizontal lines,
-fills and explicit borders remain unchanged. Print runs remain deferred to B1c2.
+placement and per-page gridline segments. Ordinary text is laid out once per
+sheet/print region at that region's scale, then projected through maximal windows
+of sheet-adjacent page columns. Repeated title columns join adjacent content;
+disjoint title/content windows clip independently. Owners on another page or
+outside the area can paint their intersecting text, without contributing cells,
+fills, controls or objects. Vertical suppression uses the sheet boundary to the
+right of each page column, including a disjoint repeat-title seam. The page frame,
+horizontal lines, fills and explicit borders remain unchanged. Merged text stays
+cell-local; centre-across print runs remain deferred to B1c2b.
+
+Print context searches at most 256 physical columns per side of each printed
+column block (including hidden columns), keeping two left blockers and one
+right blocker per visible printed row under the shared overflow blocking rule.
+Non-blocking content, including hidden table headers, consumes no walk slots.
+Hidden/zero-width columns have no sheet width. The cap is shared with centre-across runs in core's sheet-text
+constant. Excel has no such bound (owner-accepted divergence, 2026-11-06); ordinary canvas
+overflow retains its separate 240px overscan bound, so print can show overflow from an
+owner too far off-screen for the grid to paint. Context has its own materialization budget (defaulting to
+the cell budget), and exceeding either rejects the entire preview.
 
 The required host measurement port returns CSS pixels for the exact printed font
 (family, scaled point size, weight and style). The browser adapter and DOM use the
 same renderer font string; 96 CSS px/in converts to mm without another scale
 factor. Default print text now uses the grid font. Canvas measurement versus DOM
 shaping can differ by sub-pixel rounding. Too-wide right-aligned text blocked on
-the left prints its start, matching canvas's left-alignment fallback.
+the left keeps its right anchor and shows its end, clipped at its own left edge,
+in both canvas and print (Excel probe 9). Numeric values still reach this path
+without width-based hashing or General rounding; only numbers retain the
+leading-digit fallback, within the original clip and without a right rescan.
+Ordinary page cells publish no text-placement fields; `page.texts` owns their
+paint geometry. Merged cells retain a local `mergedText` model.
+
+Hidden columns have zero print width and their content does not block overflow
+(Excel probe 10). Canvas still blocks at a hidden column containing content;
+this is a known canvas bug deferred to a follow-up slice.
 
 Pre-existing limitations: print ignores indentLevel and does not pass hasCheckbox
 to blocksTextOverflow. Canvas excludes vertically clipped lines from its span

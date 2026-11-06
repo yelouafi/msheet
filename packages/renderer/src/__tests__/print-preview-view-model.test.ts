@@ -101,6 +101,7 @@ function createReadModel(
       merges: {},
       tables: [],
       sheetObjects: [],
+      contextCells: [],
       cells: [
         { row: 0, col: 0, text: "Revenue", hasContent: true, textAlign: "left", format: { bold: true, bgColor: "#d1fae5" } },
         { row: 1, col: 1, text: "100", hasContent: true, textAlign: "right" },
@@ -149,8 +150,9 @@ describe("print preview view model", () => {
     expect(preview.pages).toHaveLength(1);
     const cells = preview.pages[0].cells;
     expect(cells).toHaveLength(28);
-    expect(cells.filter(cell => cell.text === "Long heading").map(cell =>
-      ({left: cell.textClipLeftMm, width: cell.textClipWidthMm}))).toEqual([
+    expect(preview.pages[0].texts).toHaveLength(14);
+    expect(preview.pages[0].texts.filter(cell => cell.text === "Long heading").map(cell =>
+      ({left: cell.clipLeftMm, width: cell.clipWidthMm}))).toEqual([
       {left: 17.78, width: 76.19999999999999}, {left: 17.78, width: 25.4},
       {left: 17.78, width: 25.4}, {left: 17.78, width: 25.4}, {left: 17.78, width: 76.19999999999999},
       {left: 17.78, width: 76.19999999999999}, {left: 17.78, width: 76.19999999999999},
@@ -177,8 +179,9 @@ describe("print preview view model", () => {
     const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: (text, font) => text.length * font.sizePt});
     expect(preview.pages).toHaveLength(1);
     expect(preview.pages[0].cells).toHaveLength(2);
-    expect(preview.pages[0].cells.filter(cell => cell.col === 2).map(cell =>
-      ({ left: cell.textClipLeftMm, width: cell.textClipWidthMm }))).toEqual([
+    expect(preview.pages[0].texts).toHaveLength(1);
+    expect(preview.pages[0].texts.filter(cell => cell.col === 2).map(cell =>
+      ({ left: Number(cell.clipLeftMm.toFixed(6)), width: Number(cell.clipWidthMm.toFixed(6)) }))).toEqual([
       { left: 68.58, width: clipWidth },
     ]);
   });
@@ -198,8 +201,9 @@ describe("print preview view model", () => {
     const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: (text, font) => text.length * font.sizePt});
     expect(preview.pages).toHaveLength(1);
     expect(preview.pages[0].cells).toHaveLength(2);
-    expect(preview.pages[0].cells.filter(cell => cell.col === 0).map(cell =>
-      ({ left: cell.textClipLeftMm, width: cell.textClipWidthMm }))).toEqual([
+    expect(preview.pages[0].texts).toHaveLength(1);
+    expect(preview.pages[0].texts.filter(cell => cell.col === 0).map(cell =>
+      ({ left: Number(cell.clipLeftMm.toFixed(6)), width: Number(cell.clipWidthMm.toFixed(6)) }))).toEqual([
       { left: 17.78, width: 25.4 },
     ]);
   });
@@ -210,8 +214,9 @@ describe("print preview view model", () => {
       ...readModel.sheets[0]!.cells[1]!, hyperlink: true,
       format: {underline, strikethrough: true, textColor: "#112233"},
     };
-    const cell = createSpreadsheetPrintPreviewViewModel(readModel, {measureTextWidthPx: (text, font) => text.length * font.sizePt}).pages.flatMap(page => page.cells)
-      .find(candidate => candidate.row === 1 && candidate.col === 1);
+    const texts = createSpreadsheetPrintPreviewViewModel(readModel, {measureTextWidthPx: (text, font) => text.length * font.sizePt}).pages.flatMap(page => page.texts);
+    expect(texts).toHaveLength(2);
+    const cell = texts.find(candidate => candidate.row === 1 && candidate.col === 1);
     expect(cell).toMatchObject({text: "100", textColor: "#112233",
       textDecoration: underline ? "underline line-through" : "line-through"});
   });
@@ -222,9 +227,10 @@ describe("print preview view model", () => {
       ...readModel.sheets[0]!.cells[1]!,
       hyperlink: true,
     };
-    const cell = createSpreadsheetPrintPreviewViewModel(readModel, {measureTextWidthPx: (text, font) => text.length * font.sizePt}).pages
-      .flatMap((page) => page.cells)
-      .find((candidate) => candidate.row === 1 && candidate.col === 1);
+    const texts = createSpreadsheetPrintPreviewViewModel(readModel, {measureTextWidthPx: (text, font) => text.length * font.sizePt}).pages
+      .flatMap((page) => page.texts);
+    expect(texts).toHaveLength(2);
+    const cell = texts.find(candidate => candidate.row === 1 && candidate.col === 1);
     expect(cell).toMatchObject({
       text: "100",
       textColor: "#0563c1",
@@ -474,7 +480,8 @@ describe("print preview view model", () => {
     const positive = page.cells.find((cell) => cell.row === 0 && cell.col === 1)!;
     const negative = page.cells.find((cell) => cell.row === 1 && cell.col === 1)!;
 
-    expect(overflow.textClipWidthMm).toBeCloseTo(overflow.widthMm);
+    expect(page.texts).toHaveLength(2);
+    expect(page.texts.find(text => text.row === 0 && text.col === 0)?.clipWidthMm).toBeCloseTo(overflow.widthMm);
     expect(positive.text).toBe("");
     expect(positive.dataBar).toEqual(expect.objectContaining({
       direction: "positive",
@@ -517,7 +524,8 @@ describe("print preview view model", () => {
 
     const cell = createSpreadsheetPrintPreviewViewModel(readModel, {measureTextWidthPx: (text, font) => text.length * font.sizePt}).pages[0]!.cells[0]!;
     expect(cell.text).toBe("");
-    expect(cell.textInsetLeftMm).toBeGreaterThan(0);
+    expect(cell.iconSet?.offsetLeftMm).toBeCloseTo(0.79375, 6);
+    expect(cell.iconSet?.sizeMm).toBeCloseTo(3.704167, 6);
     expect(cell.iconSet).toMatchObject({
       kind: "trafficLight",
       color: "#16a34a",
@@ -694,7 +702,8 @@ describe("print preview view model", () => {
       fontWeight: "bold",
       structuredStyleKind: "table",
     }));
-    expect(tableHeader.textClipWidthMm).toBeCloseTo(tableHeader.widthMm);
+    expect(page.texts).toHaveLength(3);
+    expect(page.texts.find(text => text.row === 0 && text.col === 0)?.clipWidthMm).toBeCloseTo(tableHeader.widthMm);
     expect(page.cells).toContainEqual(expect.objectContaining({
       row: 0,
       col: 2,
@@ -765,38 +774,21 @@ describe("print preview view model", () => {
       },
     ];
 
-    const cells = createSpreadsheetPrintPreviewViewModel(readModel, {measureTextWidthPx: (text, font) => text.length * font.sizePt}).pages[0]!.cells;
+    const page = createSpreadsheetPrintPreviewViewModel(readModel, {measureTextWidthPx: (text, font) => text.length * font.sizePt}).pages[0]!;
+    const cells = page.cells;
     const overflow = cells.find((cell) => cell.row === 0 && cell.col === 0)!;
     const clipped = cells.find((cell) => cell.row === 1 && cell.col === 0)!;
     const wrapped = cells.find((cell) => cell.row === 2 && cell.col === 0)!;
 
     expect(overflow.wrapStyle).toBe("overflow");
-    expect(overflow.textClipWidthMm).toBeCloseTo(overflow.widthMm * 3);
-    expect(clipped).toMatchObject({
-      wrapStyle: "clip",
-      textClipLeftMm: clipped.leftMm,
-      textClipWidthMm: clipped.widthMm,
+    expect(page.texts).toHaveLength(4);
+    expect(page.texts.find(text => text.row === 0)?.clipWidthMm).toBeCloseTo(overflow.widthMm * 3);
+    expect(page.texts.find(text => text.row === 1)).toMatchObject({
+      wrapStyle: "clip", clipLeftMm: clipped.leftMm, clipWidthMm: clipped.widthMm,
     });
-    expect(wrapped).toMatchObject({
-      wrapStyle: "wrap",
-      textClipLeftMm: wrapped.leftMm,
-      textClipWidthMm: wrapped.widthMm,
+    expect(page.texts.find(text => text.row === 2)).toMatchObject({
+      wrapStyle: "wrap", clipLeftMm: wrapped.leftMm, clipWidthMm: wrapped.widthMm,
     });
-  });
-
-  it("clips overflow at a printed page boundary", () => {
-    const readModel = createReadModel({
-      ...baseSettings,
-      scaling: { kind: "fit-page" },
-      manualColumnBreaks: [2],
-    });
-    readModel.sheets[0]!.cells = [
-      { row: 0, col: 0, text: "Long overflow value", hasContent: true, textAlign: "left" },
-    ];
-
-    const firstPageCell = createSpreadsheetPrintPreviewViewModel(readModel, {measureTextWidthPx: (text, font) => text.length * font.sizePt})
-      .pages[0]!.cells[0]!;
-    expect(firstPageCell.textClipWidthMm).toBeCloseTo(firstPageCell.widthMm * 2);
   });
 
   it("resolves header and footer fields for every page", () => {
@@ -979,23 +971,26 @@ describe("printed overflow boundaries and placement", () => {
     const model = overflowFixture(); model.sheets[0].cells = [textCell(1, 1, "center", text)];
     const page = printOverflow(model).pages[0];
     expect(page.cells).toHaveLength(1);
-    expect(page.cells[0]).toMatchObject({textClipLeftMm: 0, textClipWidthMm: 101.6, paintTextAlign: "center"});
+    expect(page.texts).toHaveLength(1);
+    expect(page.texts[0]).toMatchObject({clipLeftMm: 0, clipWidthMm: 101.6, paintTextAlign: "center"});
     expect(verticalSegments(page)).toEqual([["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 76.2],
       ["v:2:0", 50.8, 0, 76.2], ["v:3:0", 76.2, 0, 76.2], ["v:4:0", 101.6, 0, 76.2]]);
   });
 
-  it("right-aligned blocked-left text paints left even with gridlines off", () => {
+  it("right-aligned blocked-left text keeps its end and every boundary even with gridlines off", () => {
     const model = overflowFixture(), sheet = model.sheets[0];
     sheet.cells = [textCell(1, 1, "right"), textCell(1, 0, "left", "")];
     const on = printOverflow(model).pages[0];
     expect(on.cells).toHaveLength(2);
-    expect(on.cells[0]).toMatchObject({paintTextAlign: "left", textBoxLeftMm: 25.4, textBoxWidthMm: 25.4, textPaddingMm: 1});
+    expect(on.texts).toHaveLength(1);
+    expect(on.texts[0]).toMatchObject({paintTextAlign: "right", textBoxLeftMm: 25.4, textBoxWidthMm: 25.4, textPaddingMm: 1, clipLeftMm: 25.4, clipWidthMm: 25.4});
     expect(verticalSegments(on)).toEqual([["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 76.2],
       ["v:2:0", 50.8, 0, 76.2], ["v:3:0", 76.2, 0, 76.2], ["v:4:0", 101.6, 0, 76.2]]);
     sheet.settings = {...sheet.settings, printGridlines: false};
     const off = printOverflow(model).pages[0];
     expect(off.gridlines).toEqual({vertical: [], horizontal: []});
     expect(off.cells).toEqual(on.cells);
+    expect(off.texts).toEqual(on.texts);
   });
 
   it.each(["wrap", "clip", "merged"])("leaves %s text gridlines unchanged", mode => {
@@ -1033,13 +1028,14 @@ describe("printed overflow boundaries and placement", () => {
     sheet.cells = [textCell(1, 1, "center")];
     const page = printOverflow(model).pages[0];
     expect(page.cells).toHaveLength(1);
-    expect(page.cells[0]).toMatchObject({fontSizePt: 6, textPaddingMm: 1, textBoxLeftMm: 12.7, textBoxWidthMm: 12.7});
+    expect(page.texts).toHaveLength(1);
+    expect(page.texts[0]).toMatchObject({fontSizePt: 6, textPaddingMm: 1, textBoxLeftMm: 12.7, textBoxWidthMm: 12.7});
     expect(verticalSegments(page)).toEqual([["v:0:0", 0, 0, 38.1], ["v:1:0", 12.7, 0, 12.7],
       ["v:1:2", 12.7, 25.4, 12.7], ["v:2:0", 25.4, 0, 12.7], ["v:2:2", 25.4, 25.4, 12.7],
       ["v:3:0", 38.1, 0, 38.1], ["v:4:0", 50.8, 0, 38.1]]);
   });
 
-  it("clips at column page edges and keeps suppression local to the page", () => {
+  it("continues centred text on the next page with sheet-space suppression", () => {
     const model = overflowFixture(), sheet = model.sheets[0];
     sheet.settings = {...sheet.settings, manualColumnBreaks: [2]};
     sheet.cells = [textCell(1, 1, "center", "abcdefghijklmnopqrstuvwxyzabcd")];
@@ -1047,17 +1043,26 @@ describe("printed overflow boundaries and placement", () => {
     expect(preview.pages).toHaveLength(2);
     expect(verticalSegments(preview.pages[0])).toEqual([["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 25.4],
       ["v:1:2", 25.4, 50.8, 25.4], ["v:2:0", 50.8, 0, 76.2]]);
-    expect(verticalSegments(preview.pages[1])).toEqual([["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 76.2], ["v:2:0", 50.8, 0, 76.2]]);
+    expect(verticalSegments(preview.pages[1])).toEqual([["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 25.4], ["v:1:2", 25.4, 50.8, 25.4], ["v:2:0", 50.8, 0, 76.2]]);
+    expect(preview.pages.map(page => page.texts.map(text => [text.col, Number(text.textBoxLeftMm.toFixed(6)), text.clipLeftMm, Number(text.clipWidthMm.toFixed(6))]))).toEqual([[[1, 25.4, 0, 50.8]], [[1, -25.4, 0, 50.8]]]);
     expect(preview.pages[0].cells).toHaveLength(1); expect(preview.pages[1].cells).toHaveLength(0);
-    expect(preview.pages[0].cells[0]).toMatchObject({textClipLeftMm: 0, textClipWidthMm: 50.8});
+    expect(preview.pages[0].cells[0]).not.toHaveProperty("paintTextAlign");
+    expect(preview.pages[0].cells[0]).not.toHaveProperty("textClipLeftMm");
+    expect(preview.pages[0].cells[0]).not.toHaveProperty("textClipWidthMm");
+    expect(preview.pages[0].cells[0]).not.toHaveProperty("textBoxLeftMm");
+    expect(preview.pages[0].cells[0]).not.toHaveProperty("textBoxWidthMm");
+    expect(preview.pages[0].cells[0]).not.toHaveProperty("mergedText");
+    expect(preview.pages[0].texts).toHaveLength(1);
+    expect(preview.pages[0].texts[0]).toMatchObject({clipLeftMm: 0, clipWidthMm: 50.8});
   });
 
-  it("repeated column A overflows into page two's first content column", () => {
+  it("repeated column A is cut at the disjoint seam while its sheet boundary stays hidden", () => {
     const model = overflowFixture(), sheet = model.sheets[0];
     sheet.settings = {...sheet.settings, manualColumnBreaks: [2], repeatColumns: {start: 0, end: 0}};
     sheet.cells = [textCell(1, 0, "left")];
     const preview = printOverflow(model); expect(preview.pages).toHaveLength(2);
     expect(preview.pages.map(page => page.columns.map(column => column.index))).toEqual([[0, 1], [0, 2, 3]]);
+    expect(preview.pages[1].texts.map(text => [text.col, text.clipLeftMm, text.clipWidthMm])).toEqual([[0, 0, 25.4]]);
     expect(verticalSegments(preview.pages[1])).toEqual([["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 25.4],
       ["v:1:2", 25.4, 50.8, 25.4], ["v:2:0", 50.8, 0, 76.2], ["v:3:0", 76.2, 0, 76.2]]);
   });
@@ -1093,7 +1098,8 @@ describe("printed overflow boundaries and placement", () => {
     const preview = printOverflow(model);
     expect(preview.pages).toHaveLength(1);
     expect(preview.pages[0].cells).toHaveLength(1);
-    expect(preview.pages[0].cells[0].paintTextAlign).toBe("center");
+    expect(preview.pages[0].texts).toHaveLength(1);
+    expect(preview.pages[0].texts[0].paintTextAlign).toBe("center");
     expect(verticalSegments(preview.pages[0])).toEqual([
       ["v:0:0", 0, 0, 76.2],
       ["v:1:0", 25.4, 0, 25.4], ["v:1:2", 25.4, 50.8, 25.4],
@@ -1102,14 +1108,15 @@ describe("printed overflow boundaries and placement", () => {
     ]);
   });
 
-  it("uses an earlier wide line for the blocked-left right-aligned fallback", () => {
+  it("keeps all blocked-left multiline text right-aligned without hiding boundaries", () => {
     const model = overflowFixture();
     model.sheets[0].cells = [textCell(1, 1, "right", "abcdefghijkl\nabcd"), textCell(1, 0, "left", "block")];
     const preview = printOverflow(model);
     expect(preview.pages).toHaveLength(1);
     expect(preview.pages[0].cells).toHaveLength(2);
-    expect(preview.pages[0].cells[0]).toMatchObject({
-      text: "abcdefghijkl\nabcd", paintTextAlign: "left", textBoxLeftMm: 25.4, textBoxWidthMm: 25.4,
+    expect(preview.pages[0].texts).toHaveLength(2);
+    expect(preview.pages[0].texts[1]).toMatchObject({
+      text: "abcdefghijkl\nabcd", paintTextAlign: "right", textBoxLeftMm: 25.4, textBoxWidthMm: 25.4, clipLeftMm: 25.4, clipWidthMm: 25.4,
     });
     expect(verticalSegments(preview.pages[0])).toEqual([
       ["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 76.2],
@@ -1123,4 +1130,152 @@ it("strict painted span edges preserve both boundary segments", () => {
     [0, [{left: 10, right: 30}]], [1, [{left: 10, right: 20}]],
   ]));
   expect([...hidden].map(([row, indices]) => [row, [...indices]])).toEqual([[0, [2]]]);
+});
+
+describe("sheet-space print windows", () => {
+  function fixture(start = 0, end = 7) {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.columnWidths = Object.fromEntries(Array.from({length: 8}, (_, col) => [col, 96]));
+    sheet.regions = [{topLeft: {row: 0, col: start}, bottomRight: {row: 2, col: end}}];
+    return model;
+  }
+  const geometry = (page: ReturnType<typeof printOverflow>["pages"][number]) => page.texts.map(text =>
+    [text.row, text.col, text.paintTextAlign, ...[text.textBoxLeftMm, text.textBoxWidthMm, text.clipLeftMm, text.clipWidthMm].map(n => Number(n.toFixed(6)))]);
+
+  it("probe 5 continues C1 across the break and paints E2 left into D2", () => {
+    const model = fixture(0, 5), sheet = model.sheets[0];
+    sheet.settings = {...sheet.settings, manualColumnBreaks: [3]};
+    sheet.cells = [textCell(0, 2, "left", "abcdefghijklmnopqrstuvwxyzabcd"), textCell(1, 4, "right")];
+    const preview = printOverflow(model);
+    expect(preview.pages).toHaveLength(2);
+    expect(preview.pages.map(geometry)).toEqual([
+      [[0, 2, "left", 50.8, 25.4, 50.8, 25.4]],
+      [[0, 2, "left", -25.4, 25.4, 0, 76.2], [1, 4, "right", 25.4, 25.4, 0, 50.8]],
+    ]);
+    expect(preview.pages[1].cells).toHaveLength(1);
+    expect(verticalSegments(preview.pages[1])).toEqual([
+      ["v:0:0", 0, 0, 76.2], ["v:1:2", 25.4, 50.8, 25.4],
+      ["v:2:1", 50.8, 25.4, 50.8], ["v:3:0", 76.2, 0, 76.2],
+    ]);
+  });
+
+  it("probe 6 clips outside C1 and E2 overflow to area D:H without context fills or borders", () => {
+    const model = fixture(3), sheet = model.sheets[0];
+    sheet.contextCells = [{...textCell(0, 2, "left", "abcdefghijklmnopqrstuvwxyzabcdefghij"), format: {fontSize: 16, bgColor: "#ff0000"}}];
+    sheet.borderEdges = {"v:2:0": {start: {order: 1, style: {color: "#ff0000", width: 1, lineStyle: "solid"}}},
+      "h:0:2": {start: {order: 2, style: {color: "#ff0000", width: 1, lineStyle: "solid"}}}};
+    sheet.cells = [textCell(1, 4, "right", "abcdefghijklmnopqrstuvwx")];
+    const preview = printOverflow(model);
+    expect(preview.pages).toHaveLength(1);
+    const page = preview.pages[0];
+    expect(geometry(page)).toEqual([[0, 2, "left", -25.4, 25.4, 0, 127], [1, 4, "right", 25.4, 25.4, 0, 50.8]]);
+    expect(page.cells.map(cell => [cell.row, cell.col, cell.backgroundColor])).toEqual([[1, 4, "transparent"]]);
+    expect(page.borders).toEqual([]);
+    expect(page.sheetObjects).toEqual([]);
+    expect(verticalSegments(page)).toEqual([
+      ["v:0:0", 0, 0, 76.2], ["v:1:2", 25.4, 50.8, 25.4],
+      ["v:2:1", 50.8, 25.4, 50.8], ["v:3:1", 76.2, 25.4, 50.8],
+      ["v:4:0", 101.6, 0, 76.2], ["v:5:0", 127, 0, 76.2],
+    ]);
+  });
+
+  it("transfers hyperlink and strikethrough decoration from an outside owner to the text layer", () => {
+    const model = fixture(3), sheet = model.sheets[0];
+    sheet.contextCells = [{...textCell(0, 2, "left", "abcdefghijklmnopqrstuvwx"), hyperlink: true,
+      format: {fontSize: 16, strikethrough: true}}];
+    const page = printOverflow(model).pages[0];
+    expect(page.cells).toEqual([]);
+    expect(page.texts).toHaveLength(1);
+    expect(page.texts[0]).toMatchObject({row: 0, col: 2, text: "abcdefghijklmnopqrstuvwx", textDecoration: "underline line-through", textColor: "#0563c1"});
+  });
+
+  it("Excel hidden-column content permits print overflow and hides only painted boundaries", () => {
+    const model = fixture(0, 4), sheet = model.sheets[0];
+    sheet.hiddenColumns = {1: true};
+    sheet.cells = [textCell(0, 0, "left", "abcdefghijklmnopqrstuvwx"), textCell(0, 1, "left", "x")];
+    const page = printOverflow(model).pages[0];
+    expect(page.texts).toHaveLength(1);
+    expect(geometry(page)).toEqual([[0, 0, "left", 0, 25.4, 0, 101.6]]);
+    expect(verticalSegments(page)).toEqual([["v:0:0", 0, 0, 76.2], ["v:1:1", 25.4, 25.4, 50.8],
+      ["v:2:1", 50.8, 25.4, 50.8], ["v:3:1", 76.2, 25.4, 50.8], ["v:4:0", 101.6, 0, 76.2]]);
+  });
+
+  it("right context D1 paints left into area A:C", () => {
+    const model = fixture(0, 2), sheet = model.sheets[0];
+    sheet.contextCells = [textCell(0, 3, "right", "abcdefghijklmnopqrstuvwxyzabcdefghij")];
+    const page = printOverflow(model).pages[0];
+    expect(geometry(page)).toEqual([[0, 3, "right", 76.2, 25.4, 0, 76.2]]);
+    expect(page.cells).toEqual([]);
+    expect(verticalSegments(page)).toEqual([["v:0:0", 0, 0, 76.2], ["v:1:1", 25.4, 25.4, 50.8],
+      ["v:2:1", 50.8, 25.4, 50.8], ["v:3:0", 76.2, 0, 76.2]]);
+  });
+
+  it("the nearest left content C1 blocks B1 from area D:H", () => {
+    const model = fixture(3), sheet = model.sheets[0];
+    sheet.contextCells = [textCell(0, 1, "left", "abcdefghijklmnopqrstuvwxyzabcdefghij"), textCell(0, 2, "left", "x")];
+    const page = printOverflow(model).pages[0];
+    expect(page.texts).toEqual([]);
+    expect(page.cells).toEqual([]);
+    expect(page.gridlines.vertical).toHaveLength(6);
+  });
+
+  it.each(["abcdefghijklmnopqrstuvwx", "abcdefghijklmnopqrstuvwx\nabcd"])("blocked outside B1 never paints into C:H: %s", text => {
+    const model = fixture(2), sheet = model.sheets[0];
+    sheet.contextCells = [textCell(0, 0, "left", "x"), textCell(0, 1, "right", text)];
+    const page = printOverflow(model).pages[0];
+    expect(page.texts).toEqual([]);
+    expect(page.cells).toEqual([]);
+    expect(verticalSegments(page)).toEqual([["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 76.2],
+      ["v:2:0", 50.8, 0, 76.2], ["v:3:0", 76.2, 0, 76.2],
+      ["v:4:0", 101.6, 0, 76.2], ["v:5:0", 127, 0, 76.2], ["v:6:0", 152.4, 0, 76.2]]);
+  });
+
+  it("only owners within 256 physical margin columns paint, with hidden columns taking zero width", () => {
+    const model = fixture(257, 257), sheet = model.sheets[0];
+    sheet.columnLimit = 520;
+    sheet.columnWidths = Object.fromEntries(Array.from({length: 520}, (_, col) => [col, 96]));
+    sheet.hiddenColumns = {3: true};
+    sheet.contextCells = [textCell(0, 2, "left", "x".repeat(3000)), textCell(1, 0, "left", "x".repeat(3000)),
+      textCell(2, 1, "left", "x".repeat(3000))];
+    const page = printOverflow(model).pages[0];
+    expect(geometry(page)).toEqual([[0, 2, "left", -6451.6, 25.4, 0, 25.4], [2, 1, "left", -6477, 25.4, 0, 25.4]]);
+    expect(page.cells).toEqual([]);
+    expect(verticalSegments(page)).toEqual([["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 76.2]]);
+  });
+
+  it("adjacent repeat A and B:D share one window, including hidden intervening columns", () => {
+    const model = fixture(1, 3), sheet = model.sheets[0];
+    sheet.settings = {...sheet.settings, repeatColumns: {start: 0, end: 0}};
+    sheet.cells = [textCell(0, 0, "left")];
+    const page = printOverflow(model).pages[0];
+    expect(geometry(page)).toEqual([[0, 0, "left", 0, 25.4, 0, 101.6]]);
+    expect(verticalSegments(page)).toEqual([["v:0:0", 0, 0, 76.2], ["v:1:1", 25.4, 25.4, 50.8],
+      ["v:2:0", 50.8, 0, 76.2], ["v:3:0", 76.2, 0, 76.2], ["v:4:0", 101.6, 0, 76.2]]);
+    sheet.regions[0].topLeft.col = 2;
+    sheet.hiddenColumns = {1: true};
+    expect(geometry(printOverflow(model).pages[0])).toEqual([[0, 0, "left", 0, 25.4, 0, 76.2]]);
+  });
+
+  it("probe 7 cuts A text at a disjoint seam but hides its sheet boundary only for overflowing rows", () => {
+    const model = fixture(4, 6), sheet = model.sheets[0];
+    sheet.settings = {...sheet.settings, repeatColumns: {start: 0, end: 0}};
+    sheet.cells = [textCell(0, 0, "left"), textCell(1, 0, "left", "x")];
+    const on = printOverflow(model).pages[0];
+    expect(geometry(on)).toEqual([[0, 0, "left", 0, 25.4, 0, 25.4], [1, 0, "left", 0, 25.4, 0, 25.4]]);
+    expect(verticalSegments(on)).toEqual([["v:0:0", 0, 0, 76.2], ["v:1:1", 25.4, 25.4, 50.8],
+      ["v:2:0", 50.8, 0, 76.2], ["v:3:0", 76.2, 0, 76.2], ["v:4:0", 101.6, 0, 76.2]]);
+    sheet.settings = {...sheet.settings, printGridlines: false};
+    const off = printOverflow(model).pages[0];
+    expect(off.gridlines).toEqual({vertical: [], horizontal: []});
+    expect(off.texts).toEqual(on.texts);
+  });
+
+  it("projects each disjoint window from its own sheet origin", () => {
+    const model = fixture(4, 6), sheet = model.sheets[0];
+    sheet.settings = {...sheet.settings, repeatColumns: {start: 0, end: 0}};
+    sheet.cells = [textCell(0, 0, "left"), textCell(1, 5, "left", "x")];
+    const page = printOverflow(model).pages[0];
+    expect(geometry(page)).toEqual([[0, 0, "left", 0, 25.4, 0, 25.4], [1, 5, "left", 50.8, 25.4, 50.8, 50.8]]);
+    expect(page.columns.map(column => column.index)).toEqual([0, 4, 5, 6]);
+  });
 });

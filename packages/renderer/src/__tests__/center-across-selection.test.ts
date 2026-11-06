@@ -216,7 +216,7 @@ it.each([0, 100])("keeps frozen runs sheet-level and paints only in the owner's 
     expect(painted[0].texts).toEqual([{text: "Title", x: 250, align: "center"}]);
     // The short title lies entirely beyond the 200px freeze line and is clipped.
     expect(painted[0].pixels.filter(color => color === "#000000")).toHaveLength(0);
-    expect(painted[1].texts).toEqual([{text: "Long heading overflowing left", x: scrollLeft === 0 ? 304 : 204, align: "left"}]);
+    expect(painted[1].texts).toEqual([{text: "Long heading overflowing left", x: scrollLeft === 0 ? 396 : 296, align: "right"}]);
     expect(painted[1].pixels[12 * 400 + 50]).toBe("#fff");
   } finally {session.dispose();}
 });

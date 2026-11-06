@@ -1,3 +1,5 @@
+import {SHEET_TEXT_COLUMN_CAP as CENTER_ACROSS_SELECTION_COLUMN_CAP} from "@msheet/core/spreadsheet-defaults";
+
 /** Sheet-space input shared by canvas and future print projection. Alignment is
  * the session's effective (post-conditional-formatting) fact, never authored format. */
 export interface CenterAcrossSelectionCell {
@@ -13,7 +15,7 @@ export interface CenterAcrossSelectionRun {
   left: number;
   width: number;
 }
-export const CENTER_ACROSS_SELECTION_COLUMN_CAP = 256;
+export {CENTER_ACROSS_SELECTION_COLUMN_CAP};
 
 /** One resolver per sheet/frame, shared by panes. Each candidate is inspected
  * once; a run is bounded from its owner, independently of the requested window.

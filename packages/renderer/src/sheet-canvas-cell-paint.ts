@@ -302,7 +302,7 @@ export function getCanvasCellPaintedTextLayout(
     const {paintAlign: textAlign, anchorX, unclippedLeft, left, right} = getCellTextLineLayout({
       align: cell.textAlign, wrapStyle: cell.wrapStyle, left: rect.left, width: rect.width,
       paddingX: SHEET_CELL_PADDING_X, indent: indentWidth, iconSlot: iconSlotWidth,
-      clipLeft, clipRight, canOverflowLeft: cell.textClipRect.left < cell.rect.left, lineWidth: width,
+      clipLeft, clipRight, isNumeric: cell.isNumeric, canOverflowLeft: cell.textClipRect.left < cell.rect.left, lineWidth: width,
     });
     return { text, width, textAlign, anchorX, unclippedLeft, baselineY,
       top: Math.max(clip.top, baselineY - ascent), bottom: Math.min(clip.top + clip.height, baselineY + descent), left, right };

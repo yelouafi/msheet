@@ -208,12 +208,8 @@ describe("print preview", () => {
     const mergedCell = preview.getByText("Revenue");
     const conditionallyFormattedCell = preview.getByText("200");
     const mergedCellModel = mergedCell.closest('[data-testid="print-cell"]');
-    const conditionallyFormattedCellModel = conditionallyFormattedCell.closest(
-      '[data-testid="print-cell"]',
-    );
-    const conditionallyFormattedText = within(
-      conditionallyFormattedCellModel as HTMLElement,
-    ).getByTestId("print-cell-text");
+    const conditionallyFormattedCellModel = container.querySelector('[data-testid="print-cell"][data-row="1"][data-col="1"]');
+    const conditionallyFormattedText = conditionallyFormattedCell.parentElement!;
 
     expect(mergedCellModel?.getAttribute("data-merged")).toBe("true");
     expect(preview.getAllByTestId("print-border").length).toBeGreaterThan(0);
@@ -275,14 +271,11 @@ describe("print preview", () => {
 
     const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
     const preview = within(container);
-    const tableHeader = preview.getByText("Revenue").closest('[data-testid="print-cell"]');
-    const overflowCell = preview.getByText("A long value that overflows")
-      .closest('[data-testid="print-cell"]')!;
-    const overflowClip = within(overflowCell as HTMLElement).getByTestId("print-cell-text-clip");
-    const clippedCell = preview.getByText("A long clipped value")
-      .closest('[data-testid="print-cell"]')!;
-    const wrappedCell = preview.getByText("A long wrapped value")
-      .closest('[data-testid="print-cell"]')!;
+    const tableHeader = container.querySelector('[data-testid="print-cell"][data-row="0"][data-col="0"]');
+    const overflowCell = container.querySelector('[data-testid="print-cell"][data-row="3"][data-col="0"]')!;
+    const overflowClip = preview.getByText("A long value that overflows").closest('[data-testid="print-cell-text-clip"]') as HTMLElement;
+    const clippedCell = container.querySelector('[data-testid="print-cell"][data-row="4"][data-col="0"]')!;
+    const wrappedCell = container.querySelector('[data-testid="print-cell"][data-row="5"][data-col="0"]')!;
 
     expect(tableHeader?.getAttribute("data-structured-style")).toBe("table");
     expect(tableHeader?.getAttribute("style")).toContain("background-color: rgb(31, 95, 122)");
@@ -301,8 +294,8 @@ describe("print preview", () => {
     insertion.dispose();
 
     const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
-    const pivotHeader = within(container).getByText("Sum of Units")
-      .closest('[data-testid="print-cell"]');
+    const pivotText = within(container).getByText("Sum of Units").closest('[data-testid="print-cell-text-clip"]')!;
+    const pivotHeader = container.querySelector(`[data-testid="print-cell"][data-row="${pivotText.getAttribute("data-row")}"][data-col="${pivotText.getAttribute("data-col")}"]`);
 
     expect(within(container).getByText("East")).toBeTruthy();
     expect(pivotHeader?.getAttribute("data-structured-style")).toBe("pivot-table");

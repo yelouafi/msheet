@@ -194,12 +194,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 3,925,160 -> 3,927,385 B (+2,225);
 // - before-grid gzip: 797,460 -> 798,242 B (+782);
 // - total gzip: 1,054,535 -> 1,055,394 B (+859).
+// Owner decision, 2026-11-06: ship sheet-level print overflow with bounded print context and the Excel right-aligned
+// blocked-text rule (Milestone B, B1c2a). Raise only the three exceeded ceilings to exactly the measured values; all
+// other ceilings stay unchanged:
+// - total raw JS: 3,927,385 -> 3,930,940 B (+3,555);
+// - before-grid gzip: 798,242 -> 799,279 B (+1,037);
+// - total gzip: 1,055,394 -> 1,056,497 B (+1,103).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_553_893,
   largestJavaScriptGzipBytes: 417_773,
-  totalJavaScriptBytes: 3_927_385,
-  beforeGridUsableJavaScriptGzipBytes: 798_242,
-  totalJavaScriptGzipBytes: 1_055_394,
+  totalJavaScriptBytes: 3_930_940,
+  beforeGridUsableJavaScriptGzipBytes: 799_279,
+  totalJavaScriptGzipBytes: 1_056_497,
   largestCssBytes: 60_083,
 });
 

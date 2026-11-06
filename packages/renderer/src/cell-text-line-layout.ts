@@ -4,11 +4,11 @@ export interface PaintedTextSpan {left: number; right: number}
 export function getCellTextLineLayout(input: {
   align: TextAlign; wrapStyle: string; left: number; width: number; paddingX: number;
   indent: number; iconSlot: number; clipLeft: number; clipRight: number;
-  canOverflowLeft: boolean; lineWidth: number;
+  canOverflowLeft: boolean; isNumeric?: boolean; lineWidth: number;
 }) {
   const {align, wrapStyle, left, width, paddingX, indent, iconSlot, clipLeft, clipRight, canOverflowLeft, lineWidth} = input;
   const maxTextWidth = Math.max(0, width - paddingX * 2 - indent - iconSlot);
-  const paintAlign = wrapStyle === "overflow" && align === "right" && lineWidth > maxTextWidth && !canOverflowLeft ? "left" : align;
+  const paintAlign = wrapStyle === "overflow" && align === "right" && lineWidth > maxTextWidth && !canOverflowLeft && input.isNumeric ? "left" : align;
   const anchorX = paintAlign === "center" ? left + iconSlot + (width - iconSlot) / 2
     : paintAlign === "right" ? left + width - paddingX : left + paddingX + indent + iconSlot;
   const unclippedLeft = paintAlign === "center" ? anchorX - lineWidth / 2 : paintAlign === "right" ? anchorX - lineWidth : anchorX;

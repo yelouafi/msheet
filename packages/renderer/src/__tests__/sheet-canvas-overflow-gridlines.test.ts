@@ -43,12 +43,17 @@ describe("overflow gridline segments", () => {
     expect(canvas.texts).toHaveLength(1);
   });
 
-  it("keeps the blocking neighbour boundary and blocked-right fallback", () => {
+  it("keeps blocked right-aligned text at its right anchor with the end visible", () => {
     const blocked = paint(cell(0, {displayValue: "A long heading across cells", textClipRect: {left: 0, width: 200}}));
     expect(verticals(blocked)).toEqual([200, 300, 400]);
     const right = paint(cell(1, {displayValue: "A long heading across cells", textAlign: "right", textClipRect: {left: 100, width: 100}}));
     expect(verticals(right)).toEqual([100, 200, 300, 400]);
-    expect(right.texts).toEqual([{text: "A long heading across cells", x: 104, align: "left"}]);
+    expect(right.texts).toEqual([{text: "A long heading across cells", x: 196, align: "right"}]);
+    expect(right.pixels).toHaveLength(19200);
+    expect(right.pixels[6 * 400 + 101]).toBe("#111");
+    expect(right.pixels[6 * 400 + 195]).toBe("#111");
+    expect(right.pixels[6 * 400 + 196]).toBe("#fff");
+    expect(right.pixels[6 * 400 + 204]).toBe("#fff");
   });
 
   it("keeps gridlines when a long second line is vertically clipped and leaves clip and wrap gridlines alone", () => {
