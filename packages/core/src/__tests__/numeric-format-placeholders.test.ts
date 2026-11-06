@@ -60,8 +60,8 @@ it.each([
   expect(formatNumericForDisplay({kind: 'number', value}, pattern, {locale: 'en-US'})).toBe(expected);
 });
 
-it('keeps interleaved digit literals unsupported', () => {
-  expect(formatNumericForDisplay({kind: 'number', value: 5}, '00"x"0', {locale: 'en-US'})).toBe('5');
+it('renders interleaved digit literals', () => {
+  expect(formatNumericForDisplay({kind: 'number', value: 5}, '00"x"0', {locale: 'en-US'})).toBe('00x5');
 });
 
 it.each([

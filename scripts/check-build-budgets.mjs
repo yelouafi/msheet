@@ -149,12 +149,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 3,912,184 -> 3,915,420 B (+3,236, including the review's elapsed-unit and bare-separator fixes);
 // - before-grid gzip: 793,436 -> 794,828 B (+1,392);
 // - total gzip: 1,050,000 -> 1,051,316 B (+1,316).
+// Owner decision, 2026-11-05: ship the locale milestone's shared number-format renderer breadth (L3b3: literals
+// between digit placeholders, engineering exponents, repeated percent, fraction spacing). Raise only the three
+// exceeded ceilings to exactly the measured values; all other ceilings stay unchanged:
+// - total raw JS: 3,915,420 -> 3,916,474 B (+1,054, including the review's engineering zero-padding fix);
+// - before-grid gzip: 794,828 -> 795,128 B (+300);
+// - total gzip: 1,051,316 -> 1,051,618 B (+302).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_553_893,
   largestJavaScriptGzipBytes: 417_773,
-  totalJavaScriptBytes: 3_915_420,
-  beforeGridUsableJavaScriptGzipBytes: 794_828,
-  totalJavaScriptGzipBytes: 1_051_316,
+  totalJavaScriptBytes: 3_916_474,
+  beforeGridUsableJavaScriptGzipBytes: 795_128,
+  totalJavaScriptGzipBytes: 1_051_618,
   largestCssBytes: 60_083,
 });
 

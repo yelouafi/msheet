@@ -114,9 +114,15 @@ function formatGeneralNumber(value: number): string {
   return normalizeExponent(normalized.toPrecision(GENERAL_PRECISION));
 }
 
-function groupThousands(integerPart: string, separator: string): string {
-  if (!separator) return integerPart;
-  return integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, separator);
+type NumericPatternPart = {kind: "digit"; placeholder: string} | {kind: "literal"; text: string};
+
+function parseDigitPattern(pattern: string): NumericPatternPart[] {
+  return (pattern.match(/[0#?]|[^0#?]+/g) ?? []).map(text =>
+    /^[0#?]$/.test(text) ? {kind: "digit", placeholder: text} : {kind: "literal", text});
+}
+
+function digitWidth(parts: NumericPatternPart[]): number {
+  return parts.filter(part => part.kind === "digit").length;
 }
 
 interface StandardNumberFormat {
@@ -125,8 +131,8 @@ interface StandardNumberFormat {
   suffix: string;
   scale: number;
   useGrouping: boolean;
-  integerPlaceholders: string;
-  fractionPlaceholders: string;
+  integerPlaceholders: NumericPatternPart[];
+  fractionPlaceholders: NumericPatternPart[];
   hasDecimalPoint: boolean;
 }
 
@@ -134,7 +140,8 @@ interface ScientificNumberFormat {
   kind: "scientific";
   prefix: string;
   suffix: string;
-  scale: number;
+  integerDigits: number;
+  minIntegerDigits: number;
   minFractionDigits: number;
   maxFractionDigits: number;
   exponentDigits: number;
@@ -148,7 +155,10 @@ interface FractionNumberFormat {
   scale: number;
   useGrouping: boolean;
   hasWholePart: boolean;
-  wholeMinDigits: number;
+  wholePlaceholders: NumericPatternPart[];
+  separator: string;
+  numeratorPlaceholders: NumericPatternPart[];
+  denominatorPlaceholders: NumericPatternPart[];
   numeratorDigits: number;
   denominatorDigits: number;
   fixedDenominator?: number;
@@ -170,15 +180,17 @@ function countTrailingCommas(text: string): { core: string; count: number } {
 function parseScientificNumberFormat(
   pattern: string,
 ): ScientificNumberFormat | null {
-  const match = pattern.match(/^([^#0?,.E%]*)(0+)(?:\.([#0?]+))?E(\+?)(0+)(%?)([^#0?,.E%]*)$/i);
+  const match = pattern.match(/^([^#0?,.E]*)([0#?]+)(?:\.([#0?]+))?E(\+?)(0+)([^#0?,.E]*)$/i);
   if (!match) return null;
 
-  const [, prefix, , fractionPart = "", exponentSign, exponentDigits, percentSuffix, trailingSuffix = ""] = match;
+  const [, prefix, integerPart, fractionPart = "", exponentSign, exponentDigits, suffix] = match;
   return {
     kind: "scientific",
     prefix,
-    suffix: `${percentSuffix}${trailingSuffix}`,
-    scale: percentSuffix ? 100 : 1,
+    // Excel emits scientific percent signs literally, without scaling.
+    suffix,
+    integerDigits: integerPart.length,
+    minIntegerDigits: [...integerPart].filter((ch) => ch === "0").length,
     minFractionDigits: [...fractionPart].filter((ch) => ch === "0").length,
     maxFractionDigits: fractionPart.length,
     exponentDigits: exponentDigits.length,
@@ -189,10 +201,10 @@ function parseScientificNumberFormat(
 function parseStandardNumberFormat(
   pattern: string,
 ): StandardNumberFormat | null {
-  const match = pattern.match(/^([^#0?,.E%]*)([?#,0]+)(?:\.([?#,0]+))?(%?)([^#0?,.E%]*)$/);
+  const match = pattern.match(/^([^#0?,.E/]*)([?#0](?:[^.E/]*[?#0])?,*)(?:\.([?#0](?:[^.E/]*[?#0])?,*))?([^#0?,.E/]*)$/);
   if (!match) return null;
 
-  const [, prefix, integerPart, fractionPart = "", percentSuffix, trailingSuffix = ""] = match;
+  const [, prefix, integerPart, fractionPart = "", suffix] = match;
   const integerInfo = countTrailingCommas(integerPart);
   const fractionInfo = countTrailingCommas(fractionPart);
   if (!/[#0?]/.test(integerInfo.core)) return null;
@@ -200,11 +212,11 @@ function parseStandardNumberFormat(
   return {
     kind: "standard",
     prefix,
-    suffix: `${percentSuffix}${trailingSuffix}`,
-    scale: (percentSuffix ? 100 : 1) / Math.pow(1000, integerInfo.count + fractionInfo.count),
+    suffix,
+    scale: Math.pow(100, (pattern.match(/%/g) ?? []).length) / Math.pow(1000, integerInfo.count + fractionInfo.count),
     useGrouping: integerInfo.core.includes(","),
-    integerPlaceholders: integerInfo.core.replace(/,/g, ""),
-    fractionPlaceholders: fractionInfo.core.replace(/,/g, ""),
+    integerPlaceholders: parseDigitPattern(integerInfo.core.replace(/,/g, "")),
+    fractionPlaceholders: parseDigitPattern(fractionInfo.core.replace(/,/g, "")),
     hasDecimalPoint: pattern.includes("."),
   };
 }
@@ -212,14 +224,14 @@ function parseStandardNumberFormat(
 function parseFractionNumberFormat(
   pattern: string,
 ): FractionNumberFormat | null {
-  const match = pattern.match(/^([^#0?,.E%/]*)([?#0,]+)?(\s+)?([?#0]+)\/([?#0]+|\d+)(%?)([^#0?,.E%/]*)$/);
+  const match = pattern.match(/^([^#0?,.E/]*)([?#0,]+)?(\s+)?([?#0]+)\/([?#0]+|\d+)(%*)([^#0?,.E/]*)$/);
   if (!match) return null;
 
   const [
     ,
     prefix,
     wholePart = "",
-    ,
+    separator = "",
     numeratorPart,
     denominatorPart,
     percentSuffix,
@@ -239,10 +251,13 @@ function parseFractionNumberFormat(
     kind: "fraction",
     prefix,
     suffix: `${percentSuffix}${trailingSuffix}`,
-    scale: (percentSuffix ? 100 : 1) / Math.pow(1000, wholeInfo.count),
+    scale: Math.pow(100, (pattern.match(/%/g) ?? []).length) / Math.pow(1000, wholeInfo.count),
     useGrouping: wholeInfo.core.includes(","),
     hasWholePart: wholePart !== "",
-    wholeMinDigits: [...wholeInfo.core].filter((ch) => ch === "0").length,
+    wholePlaceholders: parseDigitPattern(wholeInfo.core.replace(/,/g, "")),
+    separator,
+    numeratorPlaceholders: parseDigitPattern(numeratorPart),
+    denominatorPlaceholders: parseDigitPattern(denominatorPart),
     numeratorDigits: numeratorPart.length,
     denominatorDigits: denominatorPart.length,
     fixedDenominator,
@@ -275,6 +290,12 @@ function parseSimpleNumberFormat(pattern: string): DisplayNumberFormat | null {
     if (format) {
       format.prefix = literals.restore(format.prefix, true);
       format.suffix = literals.restore(format.suffix, true);
+      // Only standard digit patterns can contain literal markers; fraction and scientific patterns cannot.
+      if (format.kind === "standard") {
+        for (const part of [...format.integerPlaceholders, ...format.fractionPlaceholders]) {
+          if (part.kind === "literal") part.text = literals.restore(part.text, true);
+        }
+      }
     }
     return format;
   }
@@ -389,6 +410,46 @@ function approximateFraction(
   };
 }
 
+/** Assign digits before grouping so literals never consume a digit position. */
+function renderIntegerPattern(
+  rawDigits: string, parts: NumericPatternPart[], thousandsSeparator: string,
+): string {
+  const digits = rawDigits === "0" ? "" : rawDigits;
+  const width = digitWidth(parts);
+  const overflow = Math.max(0, digits.length - width);
+  const rendered: {text: string; digit: boolean}[] = [...digits.slice(0, overflow)]
+    .map(text => ({text, digit: true}));
+  let index = 0;
+  for (const part of parts) {
+    if (part.kind === "literal") {rendered.push({text: part.text, digit: false}); continue;}
+    const digitIndex = digits.length - width + index++;
+    const text = digitIndex >= 0 ? digits[digitIndex]
+      : part.placeholder === "0" ? "0" : part.placeholder === "?" ? " " : "";
+    rendered.push({text, digit: text !== ""});
+  }
+  let remaining = rendered.filter(part => part.digit).length;
+  let previousDigit = "";
+  return rendered.map(part => {
+    if (!part.digit) return part.text;
+    const boundary = previousDigit !== "" && remaining % 3 === 0 && thousandsSeparator
+      ? (previousDigit === " " || part.text === " " ? " " : thousandsSeparator) : "";
+    remaining--;
+    previousDigit = part.text;
+    return boundary + part.text;
+  }).join("");
+}
+
+function renderFractionPattern(digits: string, parts: NumericPatternPart[]): string {
+  const significantLength = digits.replace(/0+$/, "").length;
+  let index = 0;
+  return parts.map(part => {
+    if (part.kind === "literal") return part.text;
+    const position = index++;
+    return position < significantLength || part.placeholder === "0"
+      ? digits[position] : part.placeholder === "?" ? " " : "";
+  }).join("");
+}
+
 function formatFractionNumber(
   value: number,
   format: FractionNumberFormat,
@@ -436,30 +497,28 @@ function formatFractionNumber(
     denominator /= divisor;
   }
 
-  if (numerator === 0) {
-    const wholeText = format.useGrouping
-      ? groupThousands(formatRoundedNumber(whole, 0, 1), thousandsSeparator)
-      : formatRoundedNumber(whole, 0, 1);
-    return `${sign}${format.prefix}${wholeText}${format.suffix}`;
+  if (format.hasWholePart && numerator === 0) {
+    const wholeText = renderIntegerPattern(formatRoundedNumber(whole, 0, 1), format.wholePlaceholders,
+      format.useGrouping ? thousandsSeparator : "") || "0";
+    const padding = " ".repeat(format.separator.length + format.numeratorDigits + 1 + format.denominatorDigits);
+    return `${sign}${format.prefix}${wholeText}${padding}${format.suffix}`;
   }
 
-  if (!format.hasWholePart) {
-    if (numerator % denominator === 0) {
-      const integerValue = numerator / denominator;
-      const integerText = format.useGrouping
-        ? groupThousands(formatRoundedNumber(integerValue, 0, 1), thousandsSeparator)
-        : formatRoundedNumber(integerValue, 0, 1);
-      return `${sign}${format.prefix}${integerText}${format.suffix}`;
-    }
-    return `${sign}${format.prefix}${numerator}/${denominator}${format.suffix}`;
+  if (!format.hasWholePart && numerator % denominator === 0) {
+    return `${sign}${format.prefix}${formatRoundedNumber(numerator / denominator, 0, 1)}${format.suffix}`;
   }
 
-  const shouldShowWhole = whole !== 0 || format.wholeMinDigits > 0;
-  const wholeText = shouldShowWhole
-    ? (format.useGrouping ? groupThousands(formatRoundedNumber(whole, 0, 1), thousandsSeparator) : formatRoundedNumber(whole, 0, 1))
+  const numeratorText = renderIntegerPattern(String(numerator), format.numeratorPlaceholders, "");
+  const paddedDenominator = format.fixedDenominator ? String(denominator)
+    : renderIntegerPattern(String(denominator), format.denominatorPlaceholders, "");
+  // Denominator ? padding is on the right; # positions reserve no space.
+  const denominatorText = paddedDenominator.trimStart()
+    + " ".repeat(paddedDenominator.length - paddedDenominator.trimStart().length);
+  const wholeText = format.hasWholePart
+    ? renderIntegerPattern(formatRoundedNumber(whole, 0, 1), format.wholePlaceholders,
+      format.useGrouping ? thousandsSeparator : "") + format.separator
     : "";
-  const spacer = shouldShowWhole ? " " : "";
-  return `${sign}${format.prefix}${wholeText}${spacer}${numerator}/${denominator}${format.suffix}`;
+  return `${sign}${format.prefix}${wholeText}${numeratorText}/${denominatorText}${format.suffix}`;
 }
 
 function assertFiniteNumber(value: number, operation: string): number {
@@ -729,13 +788,15 @@ export function formatNumericForDisplay(
   const sign = raw < 0 ? "-" : "";
   if (format.kind === "scientific") {
     const [sourceMantissa, sourceExponent = "0"] = Math.abs(raw).toExponential().split("e");
-    let exponentValue = raw === 0 ? 0 : Number(sourceExponent) + Math.round(Math.log10(format.scale));
-    let roundedMantissa = formatRoundedDecimal(sourceMantissa, 1, format.maxFractionDigits);
-    if (Number(roundedMantissa) >= 10) {
-      exponentValue += 1;
+    const decimalExponent = raw === 0 ? 0 : Number(sourceExponent);
+    let exponentValue = Math.floor(decimalExponent / format.integerDigits) * format.integerDigits;
+    let roundedMantissa = formatRoundedDecimal(sourceMantissa, 1 + decimalExponent - exponentValue, format.maxFractionDigits);
+    if (Number(roundedMantissa) >= Math.pow(10, format.integerDigits)) {
+      exponentValue += format.integerDigits;
       roundedMantissa = formatRoundedNumber(1, format.maxFractionDigits, 1);
     }
-    const [integerPart, rawFractionPart = ""] = roundedMantissa.split(".");
+    const [rawIntegerPart, rawFractionPart = ""] = roundedMantissa.split(".");
+    const integerPart = rawIntegerPart.padStart(raw === 0 ? format.integerDigits : format.minIntegerDigits, "0");
     const fractionPart = trimOptionalFractionDigits(
       rawFractionPart,
       format.minFractionDigits,
@@ -755,39 +816,16 @@ export function formatNumericForDisplay(
     return formatFractionNumber(raw, format, thousandsSeparator);
   }
 
-  const precision = format.fractionPlaceholders.length;
+  const precision = digitWidth(format.fractionPlaceholders);
   const [rawIntegerPart, rawFractionPart = ""] = formatRoundedNumber(
     Math.abs(raw),
     precision,
     format.scale,
   ).split(".");
 
-  // Zero has no significant integer digit. Match the other digits from the
-  // right so each missing position retains its own placeholder's role.
-  const integerDigits = rawIntegerPart === "0" ? "" : rawIntegerPart;
-  const overflow = Math.max(0, integerDigits.length - format.integerPlaceholders.length);
-  let integerPart = integerDigits.slice(0, overflow);
-  for (let index = 0; index < format.integerPlaceholders.length; index++) {
-    const digitIndex = integerDigits.length - format.integerPlaceholders.length + index;
-    const placeholder = format.integerPlaceholders[index];
-    integerPart += digitIndex >= 0 ? integerDigits[digitIndex]
-      : placeholder === "0" ? "0" : placeholder === "?" ? " " : "";
-  }
-
-  const significantFractionLength = rawFractionPart.replace(/0+$/, "").length;
-  let fractionPart = "";
-  for (let index = 0; index < precision; index++) {
-    const placeholder = format.fractionPlaceholders[index];
-    fractionPart += index < significantFractionLength || placeholder === "0"
-      ? rawFractionPart[index] : placeholder === "?" ? " " : "";
-  }
-
-  if (format.useGrouping && thousandsSeparator) {
-    // Group padded zeros along with significant digits. A group boundary in
-    // space padding occupies one space rather than drawing a separator there.
-    integerPart = integerPart.replace(/.(?=(.{3})+$)/g, (digit, _groups, offset: number) =>
-      digit + (digit === " " || integerPart[offset + 1] === " " ? " " : thousandsSeparator));
-  }
+  const integerPart = renderIntegerPattern(rawIntegerPart, format.integerPlaceholders,
+    format.useGrouping ? thousandsSeparator : "");
+  const fractionPart = renderFractionPattern(rawFractionPart, format.fractionPlaceholders);
 
   const numberPortion = format.hasDecimalPoint
     ? `${integerPart}${decimalSeparator}${fractionPart}`

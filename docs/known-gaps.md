@@ -481,10 +481,6 @@ before listing them again.
   seconds are rejected by TEXT; invalid compiled cell formats fall back to
   unformatted display. Broader invalid-format validation, including unquoted
   `Standard`, remains unsupported.
-  L3b3 retains literals between digit placeholders (escaped/quoted punctuation,
-  `000-00-0000`, `0 "x" 0`, and spaces in non-space-grouping workbooks),
-  engineering exponents (`##0,0E+0`), repeated percent (`%%`), and the fraction
-  whole-part spacer (`# ?/?` at 0.25).
   FIXED/DOLLAR use workbook separators and currency. DOLLAR always prefixes the
   currency symbol and puts negatives in parentheses; Excel follows the OS currency
   format (position and negative style). A France region would give `2 360,87 €`
@@ -492,6 +488,13 @@ before listing them again.
   for Settings locales en-US/fr-FR; other locales still depend on host Intl/ICU.
   Localized month names remain unsupported. ARRAYTOTEXT now uses the loc18
   concise and strict separators in both dimensions; no 2-D separator gap remains.
+- **Fraction renderer (Excel loc39, decimal `,`, grouping `.`):** escaped or
+  quoted spaces as the whole/fraction separator remain unsupported:
+  `TEXT(1234.5,"#\ ?/?")` (or `TEXT(1234.5,"#"" ""?/?")`) should return
+  `1234 1/2`; msheet returns `1234,5`. Digit denominators in `0 0/0` also
+  remain unsupported: `TEXT(1234.5,"0 0/0")` should return `1234 1/2`,
+  but returns `1234,5`. Without a whole-part pattern, integers should retain
+  their fraction: `TEXT(2,"?/?")` should return `2/1`; msheet returns `2`.
 - Shared statistics collectors skip referenced text (loc19 MEDIAN/STDEV).
   Array-constant and computed-array text in `collectNumbers` is still converted,
   rather than skipped, as before L2a; conversion is now locale-aware. Excel
