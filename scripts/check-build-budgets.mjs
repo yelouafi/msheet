@@ -164,15 +164,15 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // Owner decision, 2026-11-06: ship the locale milestone's app default regional settings for new and imported
 // workbooks (L4b1). Raise only the three exceeded ceilings to exactly the measured values; all other ceilings stay
 // unchanged:
-// - total raw JS: 3,917,649 -> 3,918,685 B (+1,036);
-// - before-grid gzip: 795,150 -> 795,588 B (+438);
-// - total gzip: 1,052,014 -> 1,052,415 B (+401).
+// - total raw JS: 3,917,649 -> 3,918,745 B (+1,096, including the unsupported-browser-language guard);
+// - before-grid gzip: 795,150 -> 795,615 B (+465);
+// - total gzip: 1,052,014 -> 1,052,443 B (+429).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_553_893,
   largestJavaScriptGzipBytes: 417_773,
-  totalJavaScriptBytes: 3_918_685,
-  beforeGridUsableJavaScriptGzipBytes: 795_588,
-  totalJavaScriptGzipBytes: 1_052_415,
+  totalJavaScriptBytes: 3_918_745,
+  beforeGridUsableJavaScriptGzipBytes: 795_615,
+  totalJavaScriptGzipBytes: 1_052_443,
   largestCssBytes: 60_083,
 });
 
