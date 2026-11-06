@@ -2,6 +2,7 @@ import {expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookDocument} from "@msheet/workbook-runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {readXlsx} from "@msheet/xlsx";
+import {formulaCell, formulaResultFixture} from "./fixtures/formula-result-ooxml";
 import {RuntimeWorkbookXlsxAdapter} from "../runtime";
 
 const message = "Custom workbook locale, formula language, input separators, date-entry order, currency preference and workbook name are not preserved in XLSX. Cell values, formulas and explicit cell formats are exported separately.";
@@ -51,4 +52,25 @@ it("preserves values, canonical formulas and explicit formats when French prefer
     } finally {loaded.runtime.dispose();}
     expect(runtime.snapshot().document()).toEqual(before);
   } finally {runtime.dispose();}
+});
+it("applies French import preferences while preserving XLSX formula and literal grammar", async () => {
+  const input = {locale: "fr-FR", functionLanguage: "fr" as const, dateOrderPreference: "dmy" as const,
+    decimalSeparator: ",", thousandsSeparator: " ", currencySymbol: "€"};
+  const bytes = await formulaResultFixture([{name: "S", cells: `<row r="1"><c r="A1"><v>1.5</v></c>${formulaCell("B1", "A1*1.5", "2.25")}${formulaCell("C1", "SUM(A1,2)", "3.5")}<c r="D1" t="inlineStr"><is><t>1,5</t></is></c></row>`,
+    afterSheetData: '<dataValidations count="1"><dataValidation type="custom" sqref="A2" allowBlank="1"><formula1>A1&gt;1.5</formula1></dataValidation></dataValidations>',
+  }]);
+  const imported = await new RuntimeWorkbookXlsxAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS, importSettings: input}).import(bytes);
+  expect(imported.document.settings).toEqual({...input, workbookName: null});
+  expect(imported.document.sheetOrder).toEqual(["sheet-1"]);
+  expect(imported.document.sheets["sheet-1"].cells.map(cell => cell.data.content)).toEqual([
+    {kind: "literal", input: "1.5", value: {kind: "number", value: 1.5}, source: {kind: "number", fractionDigits: 1, isPercent: false}},
+    {kind: "formula", formula: "=A1*1.5"}, {kind: "formula", formula: "=SUM(A1,2)"},
+    {kind: "literal", input: "1,5", value: "1,5", source: {kind: "text"}},
+  ]);
+  expect(imported.document.results.cells["sheet-1"].map(cell => cell.data.value)).toEqual([
+    {kind: "number", value: 1.5}, {kind: "number", value: 2.25}, {kind: "number", value: 3.5}, "1,5",
+  ]);
+  expect(imported.document.sheets["sheet-1"].dataValidationRules).toHaveLength(1);
+  expect(imported.document.sheets["sheet-1"].dataValidationRules?.[0].condition).toEqual({kind: "customFormula", formula: "=A1>1.5", formulaAnchor: {row: 1, col: 0}});
+  expect(imported.diagnostics).toEqual([]);
 });

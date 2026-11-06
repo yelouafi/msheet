@@ -1,4 +1,4 @@
-import {execFileSync} from "node:child_process";
+import {execFileSync, spawnSync} from "node:child_process";
 import {mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -9,6 +9,9 @@ import {encodeXlsxCoreWorkbook, type XlsxCoreCellRecord, type XlsxCoreWorksheetR
 import {describe, expect, it} from "vitest";
 import {compareXlsxCachedResults, isBlankVsZero, isDecimalSeparator, isErrorVsValue, isNumberMismatch,
   isTextMismatch, isTypeMismatch, isValueVsError} from "./xlsx-cached-diff";
+
+const defaultSettings = {locale: "en-US", functionLanguage: "", dateOrderPreference: "browser", decimalSeparator: "", thousandsSeparator: "", currencySymbol: ""};
+import {formulaCell, formulaResultFixture} from "../src/__tests__/fixtures/formula-result-ooxml";
 
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
 function sheet(name: string, cells: readonly XlsxCoreCellRecord[]): XlsxCoreWorksheetRecord {
@@ -37,7 +40,7 @@ describe("cached-value parity", () => {
       formula(8, 'TEXT(1.5,"0.0")', {kind: "string", value: "1,5"}),
       formula(9, "1+1", {kind: "string", value: "2"}),
     ]), options);
-    expect(report).toEqual({totalFormulaCells: 10, compared: 10, skipped: {}, differing: 6, byCategory: {
+    expect(report).toEqual({importSettings: defaultSettings, totalFormulaCells: 10, compared: 10, skipped: {}, differing: 6, byCategory: {
       "number-mismatch": {count: 1, samples: [{sheet: "Parity", cell: "A2", formula: "=1+1",
         excel: {kind: "number", value: 3}, msheet: {kind: "number", value: 2}}]},
       "text-mismatch": {count: 1, samples: [{sheet: "Parity", cell: "A4", formula: '="a"&"b"',
@@ -62,7 +65,7 @@ describe("cached-value parity", () => {
       formula(4, "B9"),
       formula(5, "TRUE()", {kind: "boolean", value: true}),
       {row: 6, col: 0, value: {kind: "number", value: 123}},
-    ]), options)).toEqual({totalFormulaCells: 6, compared: 6, skipped: {}, differing: 2, byCategory: {
+    ]), options)).toEqual({importSettings: defaultSettings, totalFormulaCells: 6, compared: 6, skipped: {}, differing: 2, byCategory: {
       "type-mismatch": {count: 2, samples: [
         {sheet: "Parity", cell: "A4", formula: "=B9", excel: {kind: "string", value: ""}, msheet: {kind: "number", value: 0}},
         {sheet: "Parity", cell: "A5", formula: "=B9", excel: {kind: "blank"}, msheet: {kind: "number", value: 0}},
@@ -77,7 +80,7 @@ describe("cached-value parity", () => {
       formula(2, "1000000000000", {kind: "number", value: 1000000000001}),
       formula(3, "0", {kind: "number", value: 0.0000000000001}),
     ]), options);
-    expect(report).toEqual({totalFormulaCells: 4, compared: 4, skipped: {}, differing: 3, byCategory: {
+    expect(report).toEqual({importSettings: defaultSettings, totalFormulaCells: 4, compared: 4, skipped: {}, differing: 3, byCategory: {
       "number-mismatch": {count: 3, samples: [
         {sheet: "Parity", cell: "A2", formula: "=1.5", excel: {kind: "number", value: 1.50001}, msheet: {kind: "number", value: 1.5}},
         {sheet: "Parity", cell: "A3", formula: "=1000000000000", excel: {kind: "number", value: 1000000000001}, msheet: {kind: "number", value: 1000000000000}},
@@ -93,7 +96,7 @@ describe("cached-value parity", () => {
       {row: 2, col: 0, formula: {kind: "array", expression: "1+1", reference: "A3"}, value: {kind: "number", value: 2}},
       {row: 3, col: 0, formula: {kind: "dynamic-array", expression: "1+1", reference: "A4"}, value: {kind: "number", value: 2}},
     ], [sheet("Other name", [{...formula(1, "1+1", {kind: "number", value: 3}), col: 26}])]), options);
-    expect(report).toEqual({totalFormulaCells: 5, compared: 4,
+    expect(report).toEqual({importSettings: defaultSettings, totalFormulaCells: 5, compared: 4,
       skipped: {"formula-kind:dynamic-array": 1}, differing: 1,
       byCategory: {"number-mismatch": {count: 1, samples: [{sheet: "Other name", cell: "AA2", formula: "=1+1",
         excel: {kind: "number", value: 3}, msheet: {kind: "number", value: 2}}]}}});
@@ -104,7 +107,7 @@ describe("cached-value parity", () => {
       formula(0, "1+1", {kind: "date", value: "2026-01-01T00:00:00.000Z"}),
       formula(1, "TRUE()", {kind: "boolean", value: false}),
       formula(2, "1/0", {kind: "error", value: "#N/A"}),
-    ]), options)).toEqual({totalFormulaCells: 3, compared: 3, skipped: {}, differing: 3, byCategory: {
+    ]), options)).toEqual({importSettings: defaultSettings, totalFormulaCells: 3, compared: 3, skipped: {}, differing: 3, byCategory: {
       "type-mismatch": {count: 3, samples: [
         {sheet: "Parity", cell: "A1", formula: "=1+1", excel: {kind: "date", value: "2026-01-01T00:00:00.000Z"}, msheet: {kind: "number", value: 2}},
         {sheet: "Parity", cell: "A2", formula: "=TRUE()", excel: {kind: "boolean", value: false}, msheet: {kind: "boolean", value: true}},
@@ -140,8 +143,8 @@ describe("cached-value parity", () => {
     try {
       writeFileSync(file, input);
       const run = (...args: string[]) => execFileSync("bun", [cli, file, ...args], {encoding: "utf8"});
-      expect(run()).toBe('Formula cells: 1; compared: 1; skipped: 0; differing: 1\nnumber-mismatch: 1\n  "Parity"!A1 "=1+1" Excel={"kind":"number","value":3} msheet={"kind":"number","value":2}\n');
-      expect(JSON.parse(run("--json", "--samples", "0"))).toEqual({totalFormulaCells: 1, compared: 1, skipped: {}, differing: 1,
+      expect(run()).toBe(`Regional settings: ${JSON.stringify(defaultSettings)}\n` + 'Formula cells: 1; compared: 1; skipped: 0; differing: 1\nnumber-mismatch: 1\n  "Parity"!A1 "=1+1" Excel={"kind":"number","value":3} msheet={"kind":"number","value":2}\n');
+      expect(JSON.parse(run("--json", "--samples", "0"))).toEqual({importSettings: defaultSettings, totalFormulaCells: 1, compared: 1, skipped: {}, differing: 1,
         byCategory: {"number-mismatch": {count: 1, samples: []}}});
       expect(readdirSync(dir)).toEqual(["small.xlsx"]);
       expect(new Uint8Array(readFileSync(file))).toEqual(input);
@@ -163,7 +166,7 @@ describe("category predicates (Excel, msheet)", () => {
     expect(isBlankVsZero({kind: "string", value: "0"}, {kind: "blank"})).toBe(false);
     expect(isBlankVsZero({kind: "number", value: 0}, {kind: "number", value: 0})).toBe(false);
   });
-  it("decimal-separator swaps punctuation only inside digit runs", () => {
+  it("decimal-separator uses the shared regional punctuation predicate", () => {
     expect(isDecimalSeparator({kind: "string", value: "x 1,5 / 2.7"}, {kind: "string", value: "x 1.5 / 2,7"})).toBe(true);
     expect(isDecimalSeparator({kind: "string", value: "a.b"}, {kind: "string", value: "a,b"})).toBe(false);
     expect(isDecimalSeparator({kind: "string", value: "1,5"}, {kind: "string", value: "1,5"})).toBe(false);
@@ -188,4 +191,53 @@ describe("category predicates (Excel, msheet)", () => {
     expect(isTypeMismatch({kind: "blank"}, {kind: "blank"})).toBe(false);
     expect(isTypeMismatch({kind: "number", value: 3}, {kind: "number", value: 2})).toBe(false);
   });
+});
+
+it("cached-diff applies import settings and records the normalized settings used", async () => {
+  const input = await formulaResultFixture([{name: "S", cells: `<row r="1">${formulaCell("A1", 'TEXT(1.5,"General")', "1,5", 't="str"', 't="array" ref="A1"')}</row>`}]);
+  expect(await compareXlsxCachedResults(input, {...options, importSettings: {locale: "fr-fr", decimalSeparator: ","}})).toEqual({
+    importSettings: {locale: "fr-FR", functionLanguage: "", dateOrderPreference: "browser", decimalSeparator: ",", thousandsSeparator: "", currencySymbol: ""},
+    totalFormulaCells: 1, compared: 1, skipped: {}, differing: 0, byCategory: {},
+  });
+  const control = await compareXlsxCachedResults(input, options);
+  expect(control.differing).toBe(1);
+  expect(control.byCategory).toEqual({"decimal-separator": {count: 1, samples: [{sheet: "S", cell: "A1", formula: '=TEXT(1.5,"General")',
+    excel: {kind: "string", value: "1,5"}, msheet: {kind: "string", value: "1.5"}}]}});
+});
+it("CLI accepts every regional flag and prints only usage for invalid flags", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "msheet-regional-cli-"));
+  const cli = fileURLToPath(new URL("../scripts/xlsx-cached-diff.ts", import.meta.url));
+  const usage = "Usage: bun packages/workbook-xlsx/scripts/xlsx-cached-diff.ts <file.xlsx> [--json] [--samples N] [--locale LOCALE] [--decimal SEP] [--thousands SEP] [--date-order browser|mdy|dmy|ymd] [--currency SYMBOL]\n";
+  try {
+    const file = join(dir, "generated.xlsx");
+    writeFileSync(file, await formulaResultFixture([{name: "S", cells: `<row r="1">${formulaCell("A1", 'TEXT(1.5,"General")', "1,5", 't="str"', 't="array" ref="A1"')}</row>`}]));
+    const run = (...args: string[]) => spawnSync("bun", [cli, file, ...args], {encoding: "utf8"});
+    const valid = run("--json", "--locale", "fr-fr", "--decimal", ",", "--thousands", " ", "--date-order", "dmy", "--currency", "€");
+    expect(valid.status).toBe(0);
+    expect(valid.stderr).toBe("");
+    expect(JSON.parse(valid.stdout)).toEqual({importSettings: {locale: "fr-FR", functionLanguage: "", decimalSeparator: ",", thousandsSeparator: " ", dateOrderPreference: "dmy", currencySymbol: "€"},
+      totalFormulaCells: 1, compared: 1, skipped: {}, differing: 0, byCategory: {}});
+    for (const args of [["--decimal", "1"], ["--decimal", ",", "--thousands", ","], ["--locale", "private_invalid_locale"],
+      ["--date-order", "private-invalid-order"], ["--thousands", "private-invalid-separator"], ["--currency"], ["--unknown", "private-value"]]) {
+      const invalid = run(...args);
+      expect(invalid.status).toBe(1);
+      expect(invalid.stdout).toBe(usage);
+      expect(invalid.stderr).toBe("");
+    }
+  } finally {rmSync(dir, {recursive: true, force: true});}
+});
+it("CLI masks malformed OOXML errors without leaking workbook contents", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "msheet-private-error-cli-"));
+  const cli = fileURLToPath(new URL("../scripts/xlsx-cached-diff.ts", import.meta.url));
+  const sentinel = "GENERATED_SECRET_SENTINEL";
+  try {
+    const file = join(dir, "malformed.xlsx");
+    writeFileSync(file, await formulaResultFixture([{name: "S", cells: `<row r="1">${formulaCell(sentinel, "1+1", "2")}</row>`}]));
+    const result = spawnSync("bun", [cli, file, "--json", "--locale", "fr-FR", "--decimal", ",",
+      "--thousands", " ", "--date-order", "dmy", "--currency", "€"], {encoding: "utf8"});
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("");
+    expect(result.stdout + result.stderr).not.toContain(sentinel);
+    expect(result.stdout).toBe("Unable to compare workbook. Check the input file and arguments.\nUsage: bun packages/workbook-xlsx/scripts/xlsx-cached-diff.ts <file.xlsx> [--json] [--samples N] [--locale LOCALE] [--decimal SEP] [--thousands SEP] [--date-order browser|mdy|dmy|ymd] [--currency SYMBOL]\n");
+  } finally {rmSync(dir, {recursive: true, force: true});}
 });

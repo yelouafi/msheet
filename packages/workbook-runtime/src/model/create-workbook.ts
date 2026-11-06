@@ -1,7 +1,7 @@
 import { isGridSize } from "@msheet/core/cell-address";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { WorkbookSettings, WorkbookState } from "./workbook";
-import { prepareSettings } from "../features/settings";
+import { DEFAULT_WORKBOOK_SETTINGS, prepareSettings } from "../features/settings";
 import { DEFAULT_ROWS, DEFAULT_COLS } from "@msheet/core/spreadsheet-defaults";
 
 export function createEmptyWorkbook(options: {
@@ -15,10 +15,7 @@ export function createEmptyWorkbook(options: {
   if (!isGridSize(rows, cols)) {
     throw new RangeError("Grid dimensions must be positive integers within worksheet limits (1,048,576 rows and 16,384 columns).");
   }
-  const settings = prepareSettings({
-    locale: "en-US", functionLanguage: "", dateOrderPreference: "browser",
-    decimalSeparator: "", thousandsSeparator: "", currencySymbol: "", workbookName: null,
-  }, input.settings ?? {});
+  const settings = prepareSettings(DEFAULT_WORKBOOK_SETTINGS, input.settings ?? {});
   const initialSheetName = settings.workbookName?.toUpperCase() === "SHEET1" ? "Sheet2" : "Sheet1";
   return ownData({
     evaluation: {time: 0, timeZoneOffsetMinutes: 0, randomSeed: 0},

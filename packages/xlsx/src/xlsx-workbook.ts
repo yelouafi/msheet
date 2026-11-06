@@ -26,6 +26,7 @@ export type XlsxWarningCode =
   | "default-hidden-rows"
   | "external-links"
   | "formula-result"
+  | "regional-settings-hint"
   | "hyperlinks"
   | "macros"
   | "named-ranges"

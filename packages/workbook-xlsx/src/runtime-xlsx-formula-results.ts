@@ -21,6 +21,14 @@ function equalResults(cached: XlsxCoreCellValue, computed: XlsxCoreCellValue | u
   return cached.value === computed.value;
 }
 
+/** Regional punctuation may change, but digits and all other text must agree. */
+export function isRegionalSeparatorDifference(cached: unknown, computed: unknown): boolean {
+  return typeof cached === "string" && typeof computed === "string" && cached !== computed
+    && /[0-9]/.test(cached) && /[0-9]/.test(computed)
+    && cached.replace(/[^0-9]/g, "") === computed.replace(/[^0-9]/g, "")
+    && cached.replace(/[., \u00a0\u202f']/g, "") === computed.replace(/[., \u00a0\u202f']/g, "");
+}
+
 /** Comparison is diagnostic only, over the final calculated import snapshot. */
 export function compareFormulaResults(raw: DecodedXlsxWorkbook, reader: WorkbookDocumentReader, warnings: WarningBag): void {
   const workbook = raw.workbook;
@@ -31,6 +39,7 @@ export function compareFormulaResults(raw: DecodedXlsxWorkbook, reader: Workbook
     || workbook.sheets.some(sheet => sheet.cells.some(cell => cell.formula?.expression && hasExternalDefinedNameReference(cell.formula.expression)));
   if (workbook.fullCalculationOnLoad || workbook.calculationMode === "manual" || externalParts || externalExpressions) return;
   const volatile = new Set(reader.volatileDependentFormulas().map(cell => sheetCellKey(cell.sheetId, cell.row, cell.col)));
+  let regionalDifference = false, otherDigitTextDifference = false;
   for (const [index, sheet] of workbook.sheets.entries()) {
     const sheetId = reader.document.sheetOrder[index];
     const cells = new Map(sheet.cells.map(cell => [cellKey(cell.row, cell.col), cell]));
@@ -61,7 +70,17 @@ export function compareFormulaResults(raw: DecodedXlsxWorkbook, reader: Workbook
               workbook.styles[fileCell!.styleIndex ?? 0] ?? {}, workbook.dateSystem)?.value ?? null)!
             : cached!;
           const value = calculated.get(cellKey(row, col))?.value ?? null;
-          if (!equalResults(comparableCache, cellValueToCore(value))) {differs = true; break;}
+          const comparableValue = cellValueToCore(value);
+          if (!equalResults(comparableCache, comparableValue)) {
+            // Keep the first differing pair for each formula, including spills.
+            if (comparableCache.kind === "string" && comparableValue?.kind === "string"
+              && /[0-9]/.test(comparableCache.value) && /[0-9]/.test(comparableValue.value)) {
+              if (isRegionalSeparatorDifference(comparableCache.value, comparableValue.value)) regionalDifference = true;
+              else otherDigitTextDifference = true;
+            }
+            differs = true;
+            break;
+          }
         }
       }
       if (differs) differences.push({row: anchor.row, col: anchor.col});
@@ -71,5 +90,8 @@ export function compareFormulaResults(raw: DecodedXlsxWorkbook, reader: Workbook
       const examples = differences.slice(0, 5).map(coordToLabel).join(", ");
       warnings.add("formula-result", `${differences.length} formula(s) compute differently than the results saved in the file (for example ${examples}). msheet shows its own results.`, sheet.name);
     }
+  }
+  if (regionalDifference && !otherDigitTextDifference) {
+    warnings.add("regional-settings-hint", "The file appears to have been calculated with different decimal/thousands separators. Check the workbook's regional settings.");
   }
 }

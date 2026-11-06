@@ -22,6 +22,26 @@ diagnostic translation, and a small set of externally-authored end-to-end
 fixtures. XLSX package validity and broad vendor-corpus coverage belong to
 `@msheet/xlsx`.
 
+## Regional settings on runtime import
+
+`RuntimeWorkbookXlsxAdapter` and `prepareRuntimeXlsxWorkbook` accept
+`RuntimeXlsxImportOptions.importSettings`: partial regional `WorkbookSettings`,
+excluding `workbookName`. The adapter copies this input; import validates it
+before decoding or progress and rejects invalid/unknown fields with `TypeError`.
+Omitting it retains the runtime defaults. Validated settings belong to the
+imported document before its first recalculation; XLSX formula grammar and text
+cells remain unchanged. Native document loading is independent of this input.
+XLSX export still warns that non-default workbook preferences are not preserved.
+
+Cached-result comparison retains the first differing pair per formula and its
+per-sheet warning. One workbook-level `regional-settings-hint` appears when at
+least one digit-bearing text pair differs only in decimal/grouping punctuation
+(dot, comma, ordinary/nonbreaking/narrow nonbreaking space or apostrophe), with
+equal digit sequences, and no other digit-bearing text pair disagrees. Other
+result kinds do not block it. Skipped comparisons never produce this hint.
+The cached-diff CLI accepts regional flags and records the effective settings
+in its report, using the same separator predicate.
+
 ## Workbook color links
 
 Complete 12-slot source palettes and genuine ordinary font/fill/border references

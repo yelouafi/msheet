@@ -7,12 +7,16 @@ import {ownData} from "@msheet/core/owned-data";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import {cellKey, parseKey} from "@msheet/core/cell-address";
 import type {CellData} from "@msheet/core/types";
-import {captureWorkbookFormulaFunctionPacks, createWorkbookRuntime, prepareWorkbookImportLoad, preparedWorkbookLoadReader, preparedWorkbookLoadDocument, type WorkbookDocument, type WorkbookImportDocument, type WorkbookLoadOptions, type WorkbookOpenCheckpoints} from "@msheet/workbook-runtime";
+import {captureWorkbookFormulaFunctionPacks, createWorkbookRuntime, prepareWorkbookImportLoad, preparedWorkbookLoadReader, preparedWorkbookLoadDocument, type WorkbookDocument, type WorkbookImportDocument, type WorkbookLoadOptions, type WorkbookSettings, type WorkbookOpenCheckpoints} from "@msheet/workbook-runtime";
 import {readXlsx, XlsxWorkbookFormatError} from "@msheet/xlsx";
 import {planMapDecodedXlsxWorkbook} from "./xlsx-codec";
 import {mapRuntimeXlsxPivotCaptures} from "./runtime-xlsx-pivot-captures";
 import {WarningBag} from "./xlsx-codec-shared";
 import {planMapRuntimeXlsxLegacyCells} from "./runtime-xlsx-legacy-formulas";
+
+export type RuntimeXlsxImportOptions = WorkbookLoadOptions & {
+  importSettings?: Omit<Partial<WorkbookSettings>, "workbookName">;
+};
 
 type AuthoredCell = WorkbookDocument["sheets"][string]["cells"][number]["data"];
 function authoredCell(cell: CellData): AuthoredCell {
@@ -31,18 +35,27 @@ function authoredCell(cell: CellData): AuthoredCell {
  * Compatibility warnings from the feature codec are retained. */
 export async function prepareRuntimeXlsxWorkbook(
   bytes: ArrayBuffer | Uint8Array,
-  options: WorkbookLoadOptions = {},
+  options: RuntimeXlsxImportOptions = {},
   evaluation: WorkbookImportDocument["evaluation"] = {...captureEvaluationClock(new Date(Date.now())), randomSeed: Math.floor(Math.random() * 4294967296)},
   checkpoints?: WorkbookOpenCheckpoints,
 ) {
+  const {importSettings, ...loadOptions} = options;
+  if (importSettings !== undefined && (!importSettings || typeof importSettings !== "object" || Array.isArray(importSettings))) {
+    throw new TypeError("Regional import settings must be a record.");
+  }
+  if (importSettings && Object.hasOwn(importSettings, "workbookName")) throw new TypeError("Regional import settings cannot include workbookName.");
   // This function is also a public entry point independent of the adapter.
   // Own its calculation environment before the first asynchronous boundary.
-  options = {...options,
+  options = {...loadOptions,
     numericBackend: options.numericBackend === undefined ? undefined : createOwnedNumericBackend(options.numericBackend),
     calculationLimits: options.calculationLimits === undefined ? undefined : {...options.calculationLimits},
     capturedFormulaFunctionPacks: options.capturedFormulaFunctionPacks ?? (options.formulaFunctionPacks === undefined ? undefined : captureWorkbookFormulaFunctionPacks(options.formulaFunctionPacks)),
     formulaFunctionPacks: undefined};
   evaluation = {...evaluation};
+  // Construction validates settings before decoding or emitting progress.
+  const defaultRuntime = createWorkbookRuntime({...options, settings: importSettings}, () => {});
+  const defaults = defaultRuntime.snapshot().document();
+  defaultRuntime.dispose();
   const raw = await readXlsx(bytes, checkpoints);
   const phase = async (name: string) => {checkpoints?.onProgress?.(name); if (checkpoints?.yieldControl) await checkpoints.yieldControl();};
   const run = async <T>(plan: Generator<void, T, unknown>): Promise<T> => {
@@ -57,9 +70,6 @@ export async function prepareRuntimeXlsxWorkbook(
   const mapped = decoded.document;
   await phase("formulaMapping");
   await run(planMapRuntimeXlsxFormulas(mapped,input=>mapFormulaExpression(input,expression=>normalizeSpreadsheetFormula(expression,{canonicalLocalCalls:true}))));
-  const defaultRuntime = createWorkbookRuntime(options, () => {});
-  const defaults = defaultRuntime.snapshot().document();
-  defaultRuntime.dispose();
   const warnings = new WarningBag();
   warnings.addAll(decoded.warnings);
   await run(planMapRuntimeXlsxLegacyCells(raw, mapped, warnings));

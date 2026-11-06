@@ -1,8 +1,10 @@
 import {cellKey, coordToLabel} from "@msheet/core/cell-address";
 import {readOoxmlArchive} from "@msheet/ooxml";
-import type {WorkbookDocument, WorkbookLoadOptions} from "@msheet/workbook-runtime";
-import {RuntimeWorkbookXlsxAdapter} from "@msheet/workbook-xlsx/runtime";
+import type {WorkbookDocument, WorkbookLoadOptions, WorkbookSettings} from "@msheet/workbook-runtime";
+import {RuntimeWorkbookXlsxAdapter, type RuntimeXlsxImportOptions} from "@msheet/workbook-xlsx/runtime";
 import {decodeXlsxCoreWorkbook, type XlsxCoreCellValue} from "@msheet/xlsx";
+
+import {isRegionalSeparatorDifference} from "../src/runtime-xlsx-formula-results";
 
 export type DiffValue = XlsxCoreCellValue | {readonly kind: "blank"};
 export interface DiffSample {
@@ -13,6 +15,7 @@ export interface DiffSample {
   msheet: DiffValue;
 }
 export interface Report {
+  importSettings: Omit<WorkbookSettings, "workbookName">;
   totalFormulaCells: number;
   compared: number;
   skipped: Record<string, number>;
@@ -23,6 +26,7 @@ export interface Report {
 export interface CompareOptions {
   formulaFunctionPacks: NonNullable<WorkbookLoadOptions["formulaFunctionPacks"]>;
   sampleLimit?: number;
+  importSettings?: RuntimeXlsxImportOptions["importSettings"];
 }
 
 function equal(excel: DiffValue, msheet: DiffValue): boolean {
@@ -48,10 +52,7 @@ export function isBlankVsZero(excel: DiffValue, msheet: DiffValue): boolean {
   return excel.kind === "number" && excel.value === 0 && msheet.kind === "blank";
 }
 export function isDecimalSeparator(excel: DiffValue, msheet: DiffValue): boolean {
-  if (excel.kind !== "string" || msheet.kind !== "string" || excel.value === msheet.value) return false;
-  const swapped = excel.value.replace(/\d+(?:[.,]\d+)+/g,
-    run => run.replace(/[.,]/g, separator => separator === "." ? "," : "."));
-  return swapped === msheet.value;
+  return excel.kind === "string" && msheet.kind === "string" && isRegionalSeparatorDifference(excel.value, msheet.value);
 }
 export function isNumberMismatch(excel: DiffValue, msheet: DiffValue): boolean {
   return excel.kind === "number" && msheet.kind === "number" && !equal(excel, msheet);
@@ -90,8 +91,9 @@ export async function compareXlsxCachedResults(bytes: Uint8Array, options: Compa
   const sampleLimit = options.sampleLimit ?? 5;
   if (!Number.isSafeInteger(sampleLimit) || sampleLimit < 0) throw new RangeError("sampleLimit must be a non-negative safe integer.");
   const {workbook} = decodeXlsxCoreWorkbook(await readOoxmlArchive(bytes));
-  const {document} = await new RuntimeWorkbookXlsxAdapter({formulaFunctionPacks: options.formulaFunctionPacks}).import(bytes);
-  const report: Report = {totalFormulaCells: 0, compared: 0, skipped: {}, differing: 0, byCategory: {}};
+  const {document} = await new RuntimeWorkbookXlsxAdapter({formulaFunctionPacks: options.formulaFunctionPacks, importSettings: options.importSettings}).import(bytes);
+  const {workbookName: _name, ...importSettings} = document.settings;
+  const report: Report = {importSettings, totalFormulaCells: 0, compared: 0, skipped: {}, differing: 0, byCategory: {}};
   const skip = (reason: string) => {report.skipped[reason] = (report.skipped[reason] ?? 0) + 1;};
   for (const [index, sheet] of workbook.sheets.entries()) {
     const sheetId = document.sheetOrder[index];
