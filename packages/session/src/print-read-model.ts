@@ -22,6 +22,7 @@ export interface SpreadsheetPrintCellReadModel {
   hidden?: boolean;
   isNumeric?: boolean;
   textAlign: "left" | "center" | "right";
+  centerAcrossSelection?: true;
   hyperlink?: boolean;
   format?: ConcreteCellFormat;
   defaultTextColor?: string;

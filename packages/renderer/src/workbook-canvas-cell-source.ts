@@ -4,7 +4,7 @@ import type { GridLayoutMetrics, GridWindow } from "@msheet/grid-layout";
 import { buildCanvasCellModelsForWindow, createCanvasCellSourceProvider } from "./sheet-canvas-cell-model";
 import { getCanvasCellWrapStyle } from "./sheet-canvas-cell-style";
 import { getCanvasOverflowTextClipRectForReader } from "./sheet-canvas-overflow-clip";
-import {CENTER_ACROSS_SELECTION_COLUMN_CAP, createCenterAcrossSelectionRunResolver} from "./center-across-selection";
+import {CENTER_ACROSS_SELECTION_COLUMN_CAP, createCenterAcrossSelectionRunResolver, plainCenter} from "./center-across-selection";
 import { DEFAULT_HYPERLINK_TEXT_COLOR } from "./hyperlink-style";
 
 export interface WorkbookCanvasCellSourceOptions {
@@ -65,7 +65,7 @@ export function createWorkbookCanvasCellSource(snapshot: WorkbookSessionSnapshot
       }
       const model = readCell(row, col);
       return {centerAcrossSelection: model.centerAcrossSelection, hasContent: model.hasContent, isMerged: model.isMerged,
-        plainCenter: getCanvasCellWrapStyle(model.cell) === "clip" || Boolean(model.cell?.format?.dataBar || model.cell?.format?.iconSet)};
+        plainCenter: plainCenter(model.cell?.format)};
     },
   });
   const displayText = (model: WorkbookCellReadModel) => model.isEditing || model.hidden || model.checkbox && model.checkbox.state !== "invalid" ? ""

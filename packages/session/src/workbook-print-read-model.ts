@@ -10,6 +10,8 @@ import type {WorkbookSessionSnapshot} from "./workbook-session";
 import {getWorkbookPrintSettings} from "./workbook-print-settings";
 import {getWorkbookPrintControlsReadModel} from "./workbook-print-controls";
 import {getWorkbookCellReadModel} from "./workbook-cell-read-model";
+import {getCellDisplayAlignment} from "./cell-display";
+import {createPrintCenterAcrossIndex} from "./print-center-across-index";
 import {coordInPrintRegionOrTitles, mergeIntersectsPrintRegionOrTitles, mergeHasVisibleAxes} from "./print-regions";
 
 function createPageLayoutReadModel(snapshot: WorkbookSessionSnapshot, sheetId: string, reports: ReturnType<WorkbookSessionSnapshot["workbook"]["pivotReports"]>) {
@@ -70,10 +72,17 @@ export function getWorkbookPrintReadModel(snapshot: WorkbookSessionSnapshot, opt
       if (++cellCount > maxCells) throw new RangeError(`Print preview exceeds ${maxCells} cells. Choose a smaller print area.`);
       candidates.set(key, coord);
     };
+    // No public format-run index exists. Index the sparse authored records already
+    // visited here. workbook-runtime/src/model/authored-cell-format.ts
+    // decodeConcreteRuleFormat forbids CF from introducing centre-across.
+    const centerAcrossCoordinates: {row: number; col: number}[] = [];
     // Authored records include blank cells that carry formatting or annotations.
-    for (const {row, col} of document.sheets[sheetId].cells) {
+    for (const {row, col, data} of document.sheets[sheetId].cells) {
+      if (getCellDisplayAlignment({value: null, format: data.format}).centerAcrossSelection && !hiddenRows[row] && !sheet.filteredRows[row])
+        centerAcrossCoordinates.push({row, col});
       if (regions.some(region => coordInPrintRegionOrTitles(row, col, region, settings))) include({row, col});
     }
+    const centerAcrossIndex = createPrintCenterAcrossIndex(centerAcrossCoordinates);
     // Nonblank reads include spills and generated pivot cells without dense grid walks.
     for (const {row, col} of workbook.nonBlankCells(sheetId, ranges, maxCells)) include({row, col});
     for (const merge of Object.values(sheet.merges)) {
@@ -86,6 +95,7 @@ export function getWorkbookPrintReadModel(snapshot: WorkbookSessionSnapshot, opt
         if (!mergeHasVisibleAxes({start: read.bounds.topLeft, end: read.bounds.bottomRight}, hiddenRows, sheet.filteredRows, hiddenColumns)) return undefined;
       } else if (hiddenRows[coord.row] || hiddenColumns[coord.col] || sheet.filteredRows[coord.row]) return undefined;
       return {...coord, ...(read.defaultTextColor ? {defaultTextColor: read.defaultTextColor} : {}), text: read.display.text, hasContent: read.hasContent, textAlign: read.textAlign,
+        ...(read.centerAcrossSelection ? {centerAcrossSelection: true as const} : {}),
         ...(read.hidden ? {hidden: true} : {}), ...(isNumericValue(read.cell?.value) ? {isNumeric: true} : {}),
         ...(read.cell?.hyperlink ? {hyperlink: true} : {}), ...(read.cell?.format ? {format: read.cell.format} : {}),
         ...(read.pivotTableStyle ? {pivotTableStyle: read.pivotTableStyle} : {})};
@@ -93,6 +103,22 @@ export function getWorkbookPrintReadModel(snapshot: WorkbookSessionSnapshot, opt
     const cells = [...candidates.values()].sort((a, b) => a.row - b.row || a.col - b.col)
       .flatMap(coord => {const cell = readPrintCell(coord); return cell ? [cell] : [];});
     const contextCoords = new Map<string, {row: number; col: number}>();
+    const includeContext = (coord: {row: number; col: number}) => {
+      const key = `${coord.row},${coord.col}`;
+      if (candidates.has(key) || contextCoords.has(key)) return;
+      if (++contextCellCount > maxContextCells) throw new RangeError(`Print preview exceeds ${maxContextCells} context cells. Choose a smaller print area.`);
+      contextCoords.set(key, {row: coord.row, col: coord.col});
+    };
+    const visibleColumn = (col: number) => !hiddenColumns[col] && (sheet.columnWidths[col] ?? DEFAULT_COL_WIDTH) > 0;
+    const carryFollowers = (row: number, first: number, last: number) => {
+      for (let col = first; col <= Math.min(sheet.columns - 1, last); col++) {
+        if (!visibleColumn(col)) continue;
+        if (!centerAcrossIndex.hasColumn(row, col)) break;
+        const read = getWorkbookCellReadModel(snapshot, {row, col}, sheetId);
+        if (!read.centerAcrossSelection || read.isMerged || read.hasContent) break;
+        includeContext({row, col});
+      }
+    };
     for (const range of ranges) {
       for (const side of ["left", "right"] as const) {
         const start = side === "left" ? Math.max(0, range.start.col - SHEET_TEXT_COLUMN_CAP) : range.end.col + 1;
@@ -105,6 +131,7 @@ export function getWorkbookPrintReadModel(snapshot: WorkbookSessionSnapshot, opt
             && (sheet.columnWidths[col] ?? DEFAULT_COL_WIDTH) > 0 && cell.value !== null)
           .sort((a, b) => a.row - b.row || (side === "left" ? b.col - a.col : a.col - b.col));
         const counts = new Map<number, number>();
+        const contentByRow = new Map<number, number[]>();
         for (const entry of entries) {
           const count = counts.get(entry.row) ?? 0;
           if (count >= (side === "left" ? 2 : 1)) continue;
@@ -112,10 +139,38 @@ export function getWorkbookPrintReadModel(snapshot: WorkbookSessionSnapshot, opt
           if (!blocksTextOverflow({hasContent: read.hasContent, isMerged: read.isMerged, hidden: read.hidden,
             hasDataBar: Boolean(read.cell?.format?.dataBar), hasIconSet: Boolean(read.cell?.format?.iconSet)})) continue;
           counts.set(entry.row, count + 1);
-          const key = `${entry.row},${entry.col}`;
-          if (candidates.has(key) || contextCoords.has(key)) continue;
-          if (++contextCellCount > maxContextCells) throw new RangeError(`Print preview exceeds ${maxContextCells} context cells. Choose a smaller print area.`);
-          contextCoords.set(key, {row: entry.row, col: entry.col});
+          contentByRow.set(entry.row, [...(contentByRow.get(entry.row) ?? []), entry.col]);
+          includeContext(entry);
+        }
+        for (const row of centerAcrossIndex.rowsBetween(range.start.row, range.end.row)) {
+          // The two left content cells retain the preceding run too: it may
+          // block overflow from the nearer content cell into the print window.
+          for (const owner of contentByRow.get(row) ?? []) {
+            const read = getWorkbookCellReadModel(snapshot, {row, col: owner}, sheetId);
+            if (read.centerAcrossSelection && !read.isMerged)
+              carryFollowers(row, owner + 1, Math.min(side === "left" ? end : sheet.columns - 1, owner + SHEET_TEXT_COLUMN_CAP - 1));
+          }
+          if (side !== "right") continue;
+          let boundary = range.end.col;
+          const first = Math.max(range.start.col, boundary - SHEET_TEXT_COLUMN_CAP + 1);
+          while (boundary >= first && !visibleColumn(boundary)) boundary--;
+          if (boundary < first || !centerAcrossIndex.hasColumn(row, boundary)) continue;
+          const lastCell = getWorkbookCellReadModel(snapshot, {row, col: boundary}, sheetId);
+          if (!lastCell.centerAcrossSelection || lastCell.isMerged) continue;
+          // A boundary follower may have its owner inside or left of the area.
+          // Recover that owner through the same bounded, unbroken stretch so
+          // the physical cap is owner-relative, just like the canvas resolver.
+          let owner = lastCell.hasContent ? boundary : undefined;
+          for (let col = boundary - 1; owner === undefined && col >= Math.max(0, boundary - SHEET_TEXT_COLUMN_CAP + 1); col--) {
+            if (!visibleColumn(col)) continue;
+            if (!centerAcrossIndex.hasColumn(row, col)) break;
+            const read = getWorkbookCellReadModel(snapshot, {row, col}, sheetId);
+            if (!read.centerAcrossSelection || read.isMerged) break;
+            if (read.hasContent) owner = col;
+          }
+          // With no owner, keep the bounded right stretch as context; the
+          // renderer decides ownership. Never collect ownerless left blanks.
+          carryFollowers(row, start, owner === undefined ? end : owner + SHEET_TEXT_COLUMN_CAP - 1);
         }
       }
     }

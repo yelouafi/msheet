@@ -1,6 +1,11 @@
 import {SHEET_TEXT_COLUMN_CAP as CENTER_ACROSS_SELECTION_COLUMN_CAP} from "@msheet/core/spreadsheet-defaults";
 
-/** Sheet-space input shared by canvas and future print projection. Alignment is
+/** Clip and visual controls keep centre-across owners cell-local in every projection. */
+export function plainCenter(format: {wrapStyle?: string; dataBar?: unknown; iconSet?: unknown} | undefined): boolean {
+  return format?.wrapStyle === "clip" || Boolean(format?.dataBar || format?.iconSet);
+}
+
+/** Sheet-space input shared by canvas and print projection. Alignment is
  * the session's effective (post-conditional-formatting) fact, never authored format. */
 export interface CenterAcrossSelectionCell {
   centerAcrossSelection: boolean;

@@ -36,6 +36,7 @@ import {
 } from "./conditional-format-icon";
 
 import {getSheetTextOverflowClipRect} from "./sheet-text-overflow-clip";
+import {createCenterAcrossSelectionRunResolver, plainCenter} from "./center-across-selection";
 
 export const MM_PER_CSS_PIXEL = 25.4 / 96;
 export const ROW_HEADING_WIDTH_PX = 42;
@@ -928,20 +929,42 @@ function createSheetTextLayout(sheet: SpreadsheetPrintSheetReadModel, region: Sp
       (sheet.rowHeights[cell.row] ?? sheet.defaultRowHeight) * scale * MM_PER_CSS_PIXEL, scale,
       {structuredStyle: getStructuredCellStyle(sheet, cell)}));
   const byCoord = new Map(models.map(cell => [`${cell.row},${cell.col}`, cell]));
+  const readCells = new Map([...sheet.cells, ...sheet.contextCells].map(cell => [`${cell.row},${cell.col}`, cell]));
+  const runs = createCenterAcrossSelectionRunResolver({columnBoundaries: boundaries, readCell: (row, col) => {
+    const cell = readCells.get(`${row},${col}`);
+    return {centerAcrossSelection: cell?.centerAcrossSelection === true, hasContent: cell?.hasContent ?? false,
+      isMerged: isCoordInMerge(sheet, row, col), plainCenter: plainCenter(cell?.format)};
+  }});
+  const rowRanges = new Map<number, {start: number; end: number}[]>();
+  for (const cell of models) {
+    const ranges = rowRanges.get(cell.row) ?? [];
+    const range = ranges.at(-1);
+    if (range && cell.col <= range.end + 1) range.end = cell.col;
+    else ranges.push({start: cell.col, end: cell.col});
+    rowRanges.set(cell.row, ranges);
+  }
+  // Resolve ownership before any overflow scan, including empty-formula owners.
+  // The neighbour callback only consults the memoized follower set.
+  for (const [row, ranges] of rowRanges) for (const range of ranges) runs.ensureRow(row, range.start, range.end);
   const resolveCell = (row: number, col: number) => {
     // Zero-width physical columns consume the context cap, but block no text.
     if (boundaries[col] === boundaries[col + 1]) return {hasContent: false, isMerged: false};
     const cell = byCoord.get(`${row},${col}`);
     return {hasContent: cell?.hasContent ?? false, isMerged: isCoordInMerge(sheet, row, col),
-      hidden: cell?.hidden, dataBar: cell?.dataBar, iconSet: cell?.iconSet};
+      hidden: cell?.hidden, dataBar: cell?.dataBar, iconSet: cell?.iconSet, isRunFollower: runs.isFollower(row, col)};
   };
   const rowSpans = new Map<number, PaintedTextSpan[]>();
   const layouts: PrintSheetTextLayout[] = [];
   for (const cell of models) {
     if (!cell.text) continue;
+    const run = runs.ownerRun(cell.row, cell.col);
+    const rect = run ?? {left: cell.leftMm, width: cell.widthMm};
+    cell.textBoxLeftMm = rect.left + cell.textInsetLeftMm;
+    cell.textBoxWidthMm = Math.max(0, rect.width - cell.textInsetLeftMm);
+    if (run) rowSpans.set(cell.row, [...(rowSpans.get(cell.row) ?? []), {left: run.left, right: run.left + run.width}]);
     const scan = (textAlign: typeof cell.textAlign) => getSheetTextOverflowClipRect({
-      columnBoundaries: boundaries, bounds: {topLeft: {row: cell.row, col: cell.col}, bottomRight: {row: cell.row, col: cell.col}},
-      rect: {left: cell.leftMm, width: cell.widthMm}, resolveCell, textAlign, wrapStyle: cell.wrapStyle,
+      columnBoundaries: boundaries, bounds: {topLeft: {row: cell.row, col: cell.col}, bottomRight: {row: cell.row, col: run?.endCol ?? cell.col}},
+      rect, resolveCell, textAlign, wrapStyle: cell.wrapStyle,
     });
     const setClip = (clip: {left: number; width: number}) => {
       cell.textClipLeftMm = clip.left < cell.leftMm ? clip.left : cell.leftMm + cell.textInsetLeftMm;
@@ -951,15 +974,15 @@ function createSheetTextLayout(sheet: SpreadsheetPrintSheetReadModel, region: Sp
     const font: PrintTextFont = {family: cell.fontFamily, sizePt: cell.fontSizePt, weight: cell.fontWeight, style: cell.fontStyle};
     const widths = cell.text.split(/\r?\n/).map(text => measure(text, font) * MM_PER_CSS_PIXEL);
     const placement = (align: typeof cell.textAlign, lineWidth: number) => getCellTextLineLayout({
-      align, wrapStyle: cell.wrapStyle, left: cell.leftMm, width: cell.widthMm, paddingX: cell.textPaddingMm,
+      align, wrapStyle: cell.wrapStyle, left: rect.left, width: rect.width, paddingX: cell.textPaddingMm,
       indent: 0, iconSlot: cell.textInsetLeftMm, clipLeft: cell.textClipLeftMm,
       clipRight: cell.textClipLeftMm + cell.textClipWidthMm, canOverflowLeft: cell.textClipLeftMm < cell.leftMm, isNumeric: cell.isNumeric, lineWidth,
     });
     cell.paintTextAlign = placement(cell.textAlign, Math.max(...widths)).paintAlign;
     const spans = widths.map(width => placement(cell.paintTextAlign, width)).filter(span => span.right > span.left);
     layouts.push({cell, spans});
-    if (cell.wrapStyle === "overflow" && cell.textClipWidthMm > cell.widthMm
-      && Math.max(...widths) > Math.max(0, cell.widthMm - cell.textPaddingMm * 2 - cell.textInsetLeftMm)) {
+    if (cell.wrapStyle === "overflow" && cell.textClipWidthMm > rect.width
+      && Math.max(...widths) > Math.max(0, rect.width - cell.textPaddingMm * 2 - cell.textInsetLeftMm)) {
       rowSpans.set(cell.row, [...(rowSpans.get(cell.row) ?? []), ...spans]);
     }
   }

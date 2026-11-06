@@ -1279,3 +1279,156 @@ describe("sheet-space print windows", () => {
     expect(page.columns.map(column => column.index)).toEqual([0, 4, 5, 6]);
   });
 });
+
+// Excel print probes 1–4 and 7: 96px columns give literal 25.4mm sheet geometry.
+function centerAcrossFixture(start = 0, end = 7) {
+  const model = overflowFixture(), sheet = model.sheets[0];
+  sheet.columnLimit = 10;
+  sheet.columnWidths = Object.fromEntries(Array.from({length: 10}, (_, col) => [col, 96]));
+  sheet.regions = [{topLeft: {row: 0, col: start}, bottomRight: {row: 2, col: end}}];
+  const run = Array.from({length: 8}, (_, col) => ({...textCell(0, col, "center", col === 0 ? "TITLE" : ""),
+    hasContent: col === 0, centerAcrossSelection: true as const}));
+  sheet.cells = run.filter(cell => cell.col >= start && cell.col <= end);
+  sheet.contextCells = run.filter(cell => cell.col < start || cell.col > end);
+  return model;
+}
+function textBoxes(page: ReturnType<typeof printOverflow>["pages"][number]) {
+  return page.texts.map(text => [text.col, ...[text.textBoxLeftMm, text.textBoxWidthMm, text.clipLeftMm, text.clipWidthMm].map(n => Number(n.toFixed(6)))]);
+}
+function rowVerticals(page: ReturnType<typeof printOverflow>["pages"][number], row = 0) {
+  const y = page.rows.find(item => item.index === row)!.topMm;
+  return page.gridlines.vertical.filter(line => line.topMm <= y && line.topMm + line.heightMm > y)
+    .map(line => Number(line.leftMm.toFixed(6)));
+}
+describe("printed centre-across sheet runs", () => {
+  it("probe full centres on A:H through page A:G and hides every inner run boundary even when text fits", () => {
+    const model = centerAcrossFixture();
+    model.sheets[0].settings = {...model.sheets[0].settings, manualColumnBreaks: [7]};
+    const pages = printOverflow(model).pages;
+    expect(pages).toHaveLength(2);
+    expect(pages[0].columns.map(col => col.index)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(textBoxes(pages[0])).toEqual([[0, 0, 203.2, 0, 177.8]]);
+    expect(rowVerticals(pages[0])).toEqual([0, 177.8]);
+    expect(pages[1].texts).toEqual([]);
+  });
+  it("probe break paints only on D:F without the owner and hides G|H while drawing the page frame", () => {
+    const model = centerAcrossFixture();
+    model.sheets[0].settings = {...model.sheets[0].settings, manualColumnBreaks: [3, 6]};
+    const pages = printOverflow(model).pages;
+    expect(pages).toHaveLength(3);
+    expect(pages[0].texts).toEqual([]);
+    expect(rowVerticals(pages[0])).toEqual([0, 76.2]);
+    expect(textBoxes(pages[1])).toEqual([[0, -76.2, 203.2, 0, 76.2]]);
+    expect(pages[1].cells.map(cell => cell.col)).toEqual([3, 4, 5]);
+    expect(rowVerticals(pages[1])).toEqual([0, 76.2]);
+    expect(pages[2].texts).toEqual([]);
+    expect(rowVerticals(pages[2])).toEqual([0, 50.8]);
+  });
+  it("probe areaAD clips at D without shortening the A:H run", () => {
+    const pages = printOverflow(centerAcrossFixture(0, 3)).pages;
+    expect(pages).toHaveLength(1);
+    expect(textBoxes(pages[0])).toEqual([[0, 0, 203.2, 0, 101.6]]);
+    expect(rowVerticals(pages[0])).toEqual([0, 101.6]);
+  });
+  it("probe areaCH paints the outside owner at the sheet midpoint", () => {
+    const pages = printOverflow(centerAcrossFixture(2, 7)).pages;
+    expect(pages).toHaveLength(1);
+    expect(textBoxes(pages[0])).toEqual([[0, -50.8, 203.2, 0, 152.4]]);
+    expect(pages[0].cells.map(cell => cell.col)).toEqual([2, 3, 4, 5, 6, 7]);
+    expect(rowVerticals(pages[0])).toEqual([0, 152.4]);
+  });
+  it("probe repeat shows the right title half from D, hides A seams inside A:F, and draws F|G", () => {
+    const model = centerAcrossFixture(), sheet = model.sheets[0];
+    sheet.cells = sheet.cells.slice(0, 6).map(cell => ({...cell, row: 1}));
+    sheet.settings = {...sheet.settings, repeatColumns: {start: 0, end: 0}, manualColumnBreaks: [3, 5, 7]};
+    const pages = printOverflow(model).pages;
+    expect(pages).toHaveLength(4);
+    expect(pages[1].columns.map(col => col.index)).toEqual([0, 3, 4]);
+    expect(textBoxes(pages[1])).toEqual([[0, -50.8, 152.4, 25.4, 50.8]]);
+    expect(rowVerticals(pages[1], 1)).toEqual([0, 76.2]);
+    expect(pages[2].columns.map(col => col.index)).toEqual([0, 5, 6]);
+    expect(pages[2].texts).toEqual([]);
+    expect(rowVerticals(pages[2], 1)).toEqual([0, 50.8, 76.2]);
+  });
+});
+
+describe("printed centre-across edge rules", () => {
+  it("overflows wide text on both sides beyond the run and suppresses the painted neighbours", () => {
+    const model = centerAcrossFixture(), sheet = model.sheets[0];
+    sheet.cells = [1, 2].map(col => ({...textCell(0, col, "center", col === 1 ? "x".repeat(40) : ""), hasContent: col === 1, centerAcrossSelection: true}));
+    const pages = printOverflow(model).pages;
+    expect(pages).toHaveLength(1);
+    expect(textBoxes(pages[0])).toEqual([[1, 25.4, 50.8, 0, 203.2]]);
+    expect(rowVerticals(pages[0])).toEqual([0, 127, 152.4, 177.8, 203.2]);
+  });
+  it.each(["Title", ""])("owned B:E followers block G overflow for owner display '%s'", text => {
+    const model = centerAcrossFixture(), sheet = model.sheets[0];
+    sheet.cells = [...sheet.cells.slice(0, 5).map(cell => ({...cell, text: cell.col === 0 ? text : ""})), textCell(0, 6, "right", "x".repeat(40))];
+    const pages = printOverflow(model).pages;
+    expect(pages).toHaveLength(1);
+    expect(textBoxes(pages[0])).toEqual(text ? [[0, 0, 127, 0, 152.4], [6, 152.4, 25.4, 127, 50.8]] : [[6, 152.4, 25.4, 127, 50.8]]);
+    expect(rowVerticals(pages[0])).toEqual(text ? [0, 127, 177.8, 203.2] : [0, 25.4, 50.8, 76.2, 101.6, 127, 177.8, 203.2]);
+  });
+  it("wraps within the run width and hides the whole span even with vertically clipped explicit lines", () => {
+    const model = centerAcrossFixture(), sheet = model.sheets[0];
+    sheet.cells[0] = {...sheet.cells[0], text: "\n\n" + "x".repeat(100), format: {fontSize: 16, wrapStyle: "wrap"}};
+    const pages = printOverflow(model).pages;
+    expect(pages).toHaveLength(1);
+    expect(textBoxes(pages[0])).toEqual([[0, 0, 203.2, 0, 203.2]]);
+    expect(pages[0].texts[0]).toMatchObject({wrapStyle: "wrap", paintTextAlign: "center"});
+    expect(rowVerticals(pages[0])).toEqual([0, 203.2]);
+  });
+  it.each(["clip", "data bar", "icon set"])("keeps a %s owner plain-centred in its cell", kind => {
+    const model = centerAcrossFixture(), sheet = model.sheets[0];
+    sheet.cells[0].format = {fontSize: 16, ...(kind === "clip" ? {wrapStyle: "clip" as const} : kind === "data bar"
+      ? {dataBar: {ratio: 0.5, axisRatio: 0, direction: "positive" as const, color: "#00ff00", axisColor: "#000000", showValue: true}}
+      : {iconSet: {iconSet: "3Arrows" as const, iconIndex: 1, showValue: true}})};
+    const pages = printOverflow(model).pages;
+    expect(pages).toHaveLength(1);
+    expect(pages[0].texts).toHaveLength(1);
+    expect([pages[0].texts[0].textBoxLeftMm, pages[0].texts[0].textBoxWidthMm].map(n => Number(n.toFixed(6))))
+      .toEqual(kind === "icon set" ? [4.497917, 20.902083] : [0, 25.4]);
+    expect(pages[0].texts[0].paintTextAlign).toBe("center");
+    expect(rowVerticals(pages[0])).toEqual([0, 25.4, 50.8, 76.2, 101.6, 127, 152.4, 177.8, 203.2]);
+  });
+  it("keeps a merged owner plain-centred in its merged cell", () => {
+    const model = centerAcrossFixture(), sheet = model.sheets[0];
+    sheet.merges = {"0,0": {start: {row: 0, col: 0}, end: {row: 0, col: 1}}};
+    const pages = printOverflow(model).pages;
+    expect(pages).toHaveLength(1);
+    expect(pages[0].texts).toEqual([]);
+    expect(pages[0].cells).toHaveLength(7);
+    expect(pages[0].cells.find(cell => cell.isMerged)).toMatchObject({widthMm: 50.8, textAlign: "center", mergedText: {textBoxLeftMm: 0, textBoxWidthMm: 50.8}});
+  });
+  it("skips hidden C content and centres A:E over printed A,B,D,E", () => {
+    const model = centerAcrossFixture(0, 4), sheet = model.sheets[0];
+    sheet.contextCells = [];
+    sheet.hiddenColumns = {2: true};
+    sheet.cells[2] = {...sheet.cells[2], text: "x", hasContent: true};
+    const pages = printOverflow(model).pages;
+    expect(pages).toHaveLength(1);
+    expect(pages[0].columns.map(col => col.index)).toEqual([0, 1, 3, 4]);
+    expect(textBoxes(pages[0])).toEqual([[0, 0, 101.6, 0, 101.6]]);
+    expect(rowVerticals(pages[0])).toEqual([0, 101.6]);
+  });
+  it("leaves physical column 257 unowned after a 256-column run", () => {
+    const model = centerAcrossFixture(255, 257), sheet = model.sheets[0];
+    sheet.columnLimit = 260;
+    sheet.columnWidths = Object.fromEntries(Array.from({length: 260}, (_, col) => [col, 96]));
+    const run = Array.from({length: 257}, (_, col) => ({...textCell(0, col, "center", ""), hasContent: col === 0, centerAcrossSelection: true as const}));
+    sheet.contextCells = run.slice(0, 255);
+    sheet.cells = [...run.slice(255), textCell(0, 257, "right", "x".repeat(40))];
+    const pages = printOverflow(model).pages;
+    expect(pages).toHaveLength(1);
+    expect(textBoxes(pages[0])).toEqual([[257, 50.8, 25.4, 25.4, 50.8]]);
+    expect(rowVerticals(pages[0])).toEqual([0, 25.4, 76.2]);
+  });
+  it("takes alignment only from the effective read-model fact", () => {
+    const model = centerAcrossFixture(), sheet = model.sheets[0];
+    sheet.cells = sheet.cells.map(cell => ({...cell, centerAcrossSelection: undefined, format: {fontSize: 16, align: "centerAcrossSelection"}}));
+    const pages = printOverflow(model).pages;
+    expect(pages).toHaveLength(1);
+    expect(textBoxes(pages[0])).toEqual([[0, 0, 25.4, 0, 203.2]]);
+    expect(rowVerticals(pages[0])).toEqual([0, 25.4, 50.8, 76.2, 101.6, 127, 152.4, 177.8, 203.2]);
+  });
+});

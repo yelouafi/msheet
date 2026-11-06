@@ -55,8 +55,8 @@ Accepted divergences from Excel:
 
 Frozen-pane rule (unprobed in Excel): runs remain sheet-level, but text and run
 grid suppression are painted only in the owner's pane and clipped at the freeze
-line. Follower blocking is independent of the pane. The editor and print retain
-B1a's plain-centre fallback; print runs are deferred to B1c2b.
+line. Follower blocking is independent of the pane. The editor retains B1a's plain-centre fallback. These frozen-pane restrictions
+apply only to canvas; print uses the sheet windows below.
 
 ## Print
 
@@ -69,12 +69,37 @@ outside the area can paint their intersecting text, without contributing cells,
 fills, controls or objects. Vertical suppression uses the sheet boundary to the
 right of each page column, including a disjoint repeat-title seam. The page frame,
 horizontal lines, fills and explicit borders remain unchanged. Merged text stays
-cell-local; centre-across print runs remain deferred to B1c2b.
+cell-local. Centre-across runs use the same resolver and plain-centre derivation
+as canvas, over sheet-space mm boundaries and effective session facts. The
+owner's text centres over the whole run, skipping hidden columns, even across
+pages or print-area cuts and with an owner outside the page/area. Areas only
+clip; repeated-column windows keep the sheet position. Excel evidence:
+`excel/b1c2/FINDINGS.md` probes 1–4 and 7 (Excel 16 Mac, 2026-11-06).
 
-Print context searches at most 256 physical columns per side of each printed
+A non-empty displayed owner hides boundaries throughout its run, even when text
+fits, wraps, or paints nothing on a particular page. Painted overflow on either
+side adds hidden boundaries beyond the run. An `=""` owner adds no span but
+still owns followers; those followers block other text's overflow (the accepted
+canvas deviation). Wrap uses the run width. Clip, merged, data-bar and icon-set
+owners remain plain centre in their own cell. The same 256-physical-column run
+cap applies; columns beyond it remain unowned.
+
+Print content context searches at most 256 physical columns per side of each printed
 column block (including hidden columns), keeping two left blockers and one
 right blocker per visible printed row under the shared overflow blocking rule.
 Non-blocking content, including hidden table headers, consumes no walk slots.
+The reader indexes centre-across coordinates from the authored sparse records
+already visited for printed formatted blanks (there is no public format-run
+index), using sorted rows and sorted columns within each row, then checks their
+effective read-model facts. Lookups visit only queried rows and bounded column
+windows. Left context carries only unbroken followers from its retained owners,
+including the preceding run needed to block the nearer content cell. The right
+boundary walk starts only at an effective centre-across last visible area cell;
+it carries the unbroken stretch, plus followers of the first right content
+owner. Known runs use the owner's 256-physical-column cap, even when that owner
+lies beyond the area. An ownerless boundary stretch retains at most 256 right
+context columns and no left blanks. All followers share the context budget.
+Formatted blanks inside the region are ordinary print cells.
 Hidden/zero-width columns have no sheet width. The cap is shared with centre-across runs in core's sheet-text
 constant. Excel has no such bound (owner-accepted divergence, 2026-11-06); ordinary canvas
 overflow retains its separate 240px overscan bound, so print can show overflow from an
