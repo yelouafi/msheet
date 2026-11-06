@@ -167,12 +167,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 3,917,649 -> 3,918,745 B (+1,096, including the unsupported-browser-language guard);
 // - before-grid gzip: 795,150 -> 795,615 B (+465);
 // - total gzip: 1,052,014 -> 1,052,443 B (+429).
+// Owner decision, 2026-11-06: ship the Settings dialog checkbox that saves the default regional settings for new
+// and imported workbooks (L4b2). Raise only the three exceeded ceilings to exactly the measured values; all other
+// ceilings stay unchanged:
+// - total raw JS: 3,918,745 -> 3,919,520 B (+775);
+// - before-grid gzip: 795,615 -> 795,701 B (+86);
+// - total gzip: 1,052,443 -> 1,052,642 B (+199).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_553_893,
   largestJavaScriptGzipBytes: 417_773,
-  totalJavaScriptBytes: 3_918_745,
-  beforeGridUsableJavaScriptGzipBytes: 795_615,
-  totalJavaScriptGzipBytes: 1_052_443,
+  totalJavaScriptBytes: 3_919_520,
+  beforeGridUsableJavaScriptGzipBytes: 795_701,
+  totalJavaScriptGzipBytes: 1_052_642,
   largestCssBytes: 60_083,
 });
 

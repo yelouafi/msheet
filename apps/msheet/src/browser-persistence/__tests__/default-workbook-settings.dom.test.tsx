@@ -2,13 +2,15 @@
 import {afterEach, expect, it, vi} from "vitest";
 import type {ComponentProps, ReactElement} from "react";
 import type {Root} from "react-dom/client";
-import {cleanup, render} from "@testing-library/react";
+import {cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {writeXlsx} from "@msheet/xlsx";
 import type {WorkbookWorkspace} from "../../ui/WorkbookWorkspace";
 import {WorkbookFileWarnings} from "../../ui/WorkbookFileWarnings";
 import {mountWorkbookWorkspace} from "../../mount-workbook-workspace";
 import {installIndexedDb} from "./indexeddb-test-storage";
 import {updatePersistedUiSettings} from "../../store/display-language-persistence";
+import {WorkbookSettingsDialog} from "../../ui/WorkbookSettingsDialog";
+import {getUiStrings} from "../../ui/ui-messages";
 
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear();});
 
@@ -114,5 +116,33 @@ it("wires browser defaults and operation-time preference reads into the mounted 
     expect(next.session).not.toBe(first.session);
     expect(next.session.snapshot().workbook.settings).toEqual({locale: "fr-FR", functionLanguage: "fr", dateOrderPreference: "dmy", decimalSeparator: "", thousandsSeparator: "", currencySymbol: "€", workbookName: null});
     expect(next.session.snapshot().history).toEqual({undoDepth: 0, redoDepth: 0});
+  } finally {dispose();}
+});
+
+it("uses the default saved from the Settings dialog for the next new workbook and XLSX import", async () => {
+  const {workspace, dispose} = await mountImportWorkspace();
+  try {
+    const {t} = getUiStrings("en"), current = workspace().session, close = vi.fn();
+    expect(current.snapshot().workbook.settings).toEqual({...french, workbookName: null});
+    const view = render(<WorkbookSettingsDialog session={current} displayLanguage="en" onDisplayLanguageChange={() => {}} onSaveDefaultWorkbookSettings={workspace().onSaveDefaultWorkbookSettings} onClose={close} returnFocusToGrid={() => {}} onError={() => {}} />);
+    fireEvent.change(view.getByLabelText(t("settings.locale")), {target: {value: "en-US"}});
+    fireEvent.change(view.getByLabelText(t("settings.functionLanguage")), {target: {value: "fr"}});
+    fireEvent.change(view.getByLabelText(t("settings.defaultCurrency")), {target: {value: "CHF"}});
+    fireEvent.click(view.getByRole("checkbox", {name: t("settings.saveRegionalDefault")}));
+    fireEvent.click(view.getByRole("button", {name: t("settings.apply")}));
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    view.unmount();
+    const saved = {...english, functionLanguage: "fr", currencySymbol: "CHF", workbookName: null};
+    await workspace().onNewWorkbook!();
+    const created = workspace().session;
+    expect(created).not.toBe(current);
+    expect(created.snapshot().workbook.settings).toEqual(saved);
+    expect(created.snapshot().history).toEqual({undoDepth: 0, redoDepth: 0});
+    await workspace().onOpenFile!(await regionalXlsx());
+    const imported = workspace().session;
+    expect(imported).not.toBe(created);
+    expect(imported.snapshot().workbook.settings).toEqual(saved);
+    expect(imported.snapshot().workbook.document().sheets["sheet-1"].cells).toHaveLength(2);
+    expect(imported.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.value).toBe("1.50");
   } finally {dispose();}
 });

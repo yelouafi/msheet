@@ -135,6 +135,7 @@ export const EN_UI_MESSAGES = {
     "settings.decimalSeparator": "Decimal separator",
     "settings.thousandsSeparator": "Thousands separator",
     "settings.separatorDefaultsHint": "Leave separator fields empty to follow the locale defaults.",
+    "settings.saveRegionalDefault": "Also use these settings as the default for new and imported workbooks",
     "settings.cancel": "Cancel",
     "settings.apply": "Apply",
     "goTo.dialogLabel": "Go to",

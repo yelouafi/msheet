@@ -85,6 +85,11 @@ export function updatePersistedUiSettings(patch: PersistedUiSettings): void {
   savePersistedUiSettings({...loadUiSettingsRecord(), ...patch});
 }
 
+/** Saves the default regional settings for new and imported workbooks; a UI preference, never a workbook edit. */
+export function savePersistedDefaultWorkbookSettings(settings: WorkbookRegionalSettings): void {
+  updatePersistedUiSettings({defaultWorkbookSettings: normalizeWorkbookRegionalSettings(settings)});
+}
+
 export function loadPersistedDisplayLanguage(): DisplayLanguageSetting {
   return loadPersistedUiSettings().displayLanguage ?? "";
 }

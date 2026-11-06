@@ -3,6 +3,12 @@ import {normalizeWorkbookRegionalSettings} from "@msheet/workbook-runtime";
 
 export type WorkbookRegionalSettings = ReturnType<typeof normalizeWorkbookRegionalSettings>;
 
+/** The regional part of a workbook's settings (everything but its name), as saved for new and imported workbooks.
+ * A plain copy: the persistence save validates it. */
+export function workbookRegionalSettings({workbookName: _name, ...regional}: WorkbookRegionalSettings & {workbookName?: string | null}): WorkbookRegionalSettings {
+  return regional;
+}
+
 /** Browser locale matching is restricted to the Settings locales (en-US/fr-FR).
  * Stored preferences use the runtime validator's full locale contract instead. */
 export function deriveBrowserWorkbookSettings(

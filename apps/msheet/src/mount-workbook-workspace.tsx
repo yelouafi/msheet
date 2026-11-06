@@ -1,6 +1,6 @@
 import {workbookNoticeReason} from "./workbook-open-error";
 import {getUiStrings} from "./ui/ui-messages";
-import {loadPersistedDisplayLanguage, loadPersistedUiSettings, savePersistedDisplayLanguage} from "./store/display-language-persistence";
+import {loadPersistedDisplayLanguage, loadPersistedUiSettings, savePersistedDefaultWorkbookSettings, savePersistedDisplayLanguage} from "./store/display-language-persistence";
 import {createWorkbookFileFormats, type WorkbookFileFormat} from "./workbook-file-formats";
 import type {WorkbookFileNotice} from "./ui/WorkbookFileWarnings";
 import {downloadBytes} from "./workbook-file-download";
@@ -92,6 +92,7 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
         library={{activeId: host.entry.id, list: host.list, open: id => host.open(id), rename: host.rename,
           duplicate: host.duplicate, remove: host.remove, download: id => download("msheet", id), reloadSaved: host.reloadSaved, saveAsNew: host.saveAsNew}}
         displayLanguage={displayLanguage} onDisplayLanguageChange={language => {displayLanguage = language; savePersistedDisplayLanguage(language); render();}}
+        onSaveDefaultWorkbookSettings={savePersistedDefaultWorkbookSettings}
         key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={host.busy && !host.opening ? "saving" : host.state}
         onRetrySave={() => host.retry()} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice}
         unopenableNotice={host.unopenable ? {

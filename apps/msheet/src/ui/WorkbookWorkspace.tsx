@@ -59,6 +59,7 @@ import type {NamedRangeCapture} from "./WorkbookNamedRangePanel";
 
 import type {WorkbookPersistenceState} from "../browser-persistence/workbook-session-persistence";
 import type {WorkbookPositionBinding} from "../browser-persistence/workbook-position";
+import type {WorkbookRegionalSettings} from "../browser-persistence/default-workbook-settings";
 
 // Loaded on first use: the data validation and named-range panels are not needed before the grid is usable.
 // After a failed load the production build imports a panel's chunk under a new URL (lazy-chunk.ts).
@@ -91,13 +92,15 @@ const CAPTURE_SHORTCUTS = WORKSPACE_SHORTCUTS.filter(binding => binding.listener
 const toKeyInput = (event: KeyboardEvent): KeyInput => ({key: event.key, code: event.code, ctrl: event.ctrlKey, meta: event.metaKey,
   shift: event.shiftKey, alt: event.altKey, composing: event.isComposing});
 /** Replacement app composition. The host owns runtime lifetime, dimensions and persistence. */
-export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSaveCopy, onOpenFile, onDownloadXlsx, fileNotice, unopenableNotice, onDisplayLanguageChange, onNewWorkbook, workbookName, workbookId, library, position}: {
+export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSaveCopy, onOpenFile, onDownloadXlsx, fileNotice, unopenableNotice, onDisplayLanguageChange, onSaveDefaultWorkbookSettings, onNewWorkbook, workbookName, workbookId, library, position}: {
   position?: WorkbookPositionBinding;
   onNewWorkbook?: () => void | Promise<void>;
   workbookId?: string;
   library?: WorkbookLibraryControls;
   workbookName?: string;
   onDisplayLanguageChange?: (language: DisplayLanguageSetting) => void;
+  /** Saves the regional settings used by new and imported workbooks (a browser preference). */
+  onSaveDefaultWorkbookSettings?: (settings: WorkbookRegionalSettings) => void;
   persistenceState?: WorkbookPersistenceState;
   onRetrySave?: () => void;
   onOpenFile?: (file: File) => Promise<void>;
@@ -581,7 +584,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {modal?.id === "colorTheme" ? <LazySurfaceBoundary kind="modal" title={t("colorThemes.title")} onClose={() => closeModal("colorTheme")} onReturnFocus={focusSheet}>
       <WorkbookColorThemeDialog.Component session={session} onClose={() => closeModal("colorTheme")} returnFocusToGrid={focusSheet} displayLanguage={displayLanguage} /></LazySurfaceBoundary> : null}
     {modal?.id === "settings" && onDisplayLanguageChange ? <LazySurfaceBoundary kind="modal" title={t("settings.title")} onClose={() => closeModal("settings")} onReturnFocus={focusSheet}>
-      <WorkbookSettingsDialog.Component session={session} displayLanguage={displayLanguage} onDisplayLanguageChange={onDisplayLanguageChange} onClose={() => closeModal("settings")} returnFocusToGrid={focusSheet} onError={onError} /></LazySurfaceBoundary> : null}
+      <WorkbookSettingsDialog.Component session={session} displayLanguage={displayLanguage} onDisplayLanguageChange={onDisplayLanguageChange} onSaveDefaultWorkbookSettings={onSaveDefaultWorkbookSettings} onClose={() => closeModal("settings")} returnFocusToGrid={focusSheet} onError={onError} /></LazySurfaceBoundary> : null}
     {surface.fullscreen?.kind === "print" ? <LazySurfaceBoundary kind="fullscreen" title={t("print.preview")} onClose={() => dispatchSurface({type: "closeFullscreen"})} onReturnFocus={focusGrid}>
       <WorkbookPrintPreview.Component returnFocusToGrid={focusGrid} workbookName={snapshot.workbook.settings.workbookName ?? workbookName} session={session} displayLanguage={displayLanguage} onClose={() => dispatchSurface({type: "closeFullscreen"})} /></LazySurfaceBoundary> : null}
     {modal?.id === "protection" ? <LazySurfaceBoundary kind="modal" title={t(modal.args.mode === "cells" ? "protection.cells" : "protection.protect")} onClose={() => closeModal("protection")} onReturnFocus={focusGrid}>

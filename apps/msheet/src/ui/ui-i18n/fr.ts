@@ -135,6 +135,7 @@ export const FR_UI_MESSAGES = {
     "settings.decimalSeparator": "Séparateur décimal",
     "settings.thousandsSeparator": "Séparateur des milliers",
     "settings.separatorDefaultsHint": "Laissez les séparateurs vides pour suivre les valeurs par défaut du paramètre régional.",
+    "settings.saveRegionalDefault": "Utiliser aussi ces paramètres comme valeurs par défaut pour les nouveaux classeurs et les classeurs importés",
     "settings.cancel": "Annuler",
     "settings.apply": "Appliquer",
     "goTo.dialogLabel": "Atteindre",

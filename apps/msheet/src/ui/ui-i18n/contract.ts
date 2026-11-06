@@ -142,6 +142,7 @@ export type UiMessageKey =
   | "settings.decimalSeparator"
   | "settings.thousandsSeparator"
   | "settings.separatorDefaultsHint"
+  | "settings.saveRegionalDefault"
   | "settings.cancel"
   | "settings.apply"
   | "goTo.dialogLabel"
