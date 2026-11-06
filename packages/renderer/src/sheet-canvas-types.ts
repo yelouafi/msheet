@@ -42,6 +42,9 @@ export interface CanvasCell {
   strikethrough: boolean;
   textAlign: "center" | "left" | "right";
   textClipRect: CanvasCellTextClipRect;
+  /** Run layout leaves the cell background and controls in their own rectangle. */
+  textLayoutRect?: LayoutRect;
+  centerAcrossRun?: CanvasCellTextClipRect;
   textColor: string;
   underline: boolean;
   verticalAlign: CanvasCellVerticalAlign;

@@ -557,6 +557,14 @@ function isGridViewportForegroundCacheScrollCompatible(
     return false;
   }
 
+  // A run can keep painting beyond its owner/window. When its owner enters or
+  // leaves the projected set, discard cached foreground (including suppression)
+  // instead of retaining pixels that the next full frame would not paint.
+  const runOwners = (panes: readonly GridViewportCellPanePaintModel[]) => panes.flatMap(({pane, cells}) =>
+    cells.filter(cell => cell.centerAcrossRun).map(cell => `${pane.id}:${getCanvasCellBoundsKey(cell)}`)).sort();
+  const previousRuns = runOwners(snapshot.cellPanes), nextRuns = runOwners(model.frameModel.cellPanes);
+  if (previousRuns.length !== nextRuns.length || previousRuns.some((key, index) => key !== nextRuns[index])) return false;
+
   const previous = snapshot.renderTransaction;
   const next = model.frameModel.renderTransaction;
   if (
@@ -777,7 +785,7 @@ function paintGridViewportForegroundCanvasIncremental({
     }));
     const foregroundCellsToPaint = cells.filter(cell => {
       if (backgroundCells.has(cell)) return true;
-      if (cell.displayValue === "" || cell.wrapStyle !== "overflow") return false;
+      if (cell.displayValue === "" || cell.wrapStyle !== "overflow" && !cell.centerAcrossRun) return false;
       const foregroundRect = getCanvasCellForegroundViewportRect(cell, pane);
       return dirtyRects.some(rect => doLayoutRectsIntersect(foregroundRect, rect));
     });

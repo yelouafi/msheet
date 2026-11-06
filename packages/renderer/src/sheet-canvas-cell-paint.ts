@@ -283,8 +283,9 @@ export function getCanvasCellPaintedTextLayout(
   ctx.font = cell.font;
   const indentWidth = cell.textAlign === "left"
     ? (cell.indentLevel ?? 0) * SHEET_CELL_INDENT_WIDTH : 0;
+  const rect = cell.textLayoutRect ?? cell.rect;
   const iconSlotWidth = getCanvasCellIconSlotWidth(cell);
-  const maxTextWidth = Math.max(0, cell.rect.width - SHEET_CELL_PADDING_X * 2 - indentWidth - iconSlotWidth);
+  const maxTextWidth = Math.max(0, rect.width - SHEET_CELL_PADDING_X * 2 - indentWidth - iconSlotWidth);
   const clipLeft = iconSlotWidth > 0
     ? Math.max(cell.textClipRect.left, cell.rect.left + iconSlotWidth) : cell.textClipRect.left;
   const clipRight = cell.textClipRect.left + cell.textClipRect.width;
@@ -298,7 +299,7 @@ export function getCanvasCellPaintedTextLayout(
     const baselineY = lineTop + ((cell.lineHeight - textHeight) / 2) + ascent;
     const width = getTextWidth(ctx, caches.textWidths, cell.font, text);
     const textAlign = getPaintTextAlign(cell, width, maxTextWidth);
-    const anchorX = getTextLineAnchorX(textAlign, cell.rect.left, cell.rect.width, indentWidth, iconSlotWidth);
+    const anchorX = getTextLineAnchorX(textAlign, rect.left, rect.width, indentWidth, iconSlotWidth);
     const unclippedLeft = getTextLineLeft(textAlign, anchorX, width);
     return { text, width, textAlign, anchorX, unclippedLeft, baselineY,
       top: Math.max(clip.top, baselineY - ascent), bottom: Math.min(clip.top + clip.height, baselineY + descent),
@@ -342,9 +343,13 @@ export function getCanvasOverflowHiddenGridBoundaries(
 ): CanvasHiddenGridBoundaries {
   const rowSpans = new Map<number, CanvasPaintedTextSpan[]>();
   for (const cell of cells) {
-    if (cell.displayValue === "" || cell.wrapStyle !== "overflow" || cell.textClipRect.width <= cell.rect.width
-      || cell.bounds.topLeft.row !== cell.bounds.bottomRight.row || cell.bounds.topLeft.col !== cell.bounds.bottomRight.col) continue;
-    const spans = getCanvasCellPaintedTextLayout(ctx, caches, cell).lines.filter(line => line.top < line.bottom);
+    if (cell.displayValue === "" || cell.bounds.topLeft.row !== cell.bounds.bottomRight.row
+      || cell.bounds.topLeft.col !== cell.bounds.bottomRight.col) continue;
+    const spans: CanvasPaintedTextSpan[] = [];
+    if (cell.centerAcrossRun) spans.push({left: cell.centerAcrossRun.left, right: cell.centerAcrossRun.left + cell.centerAcrossRun.width});
+    if (cell.wrapStyle === "overflow" && cell.textClipRect.width > (cell.textLayoutRect ?? cell.rect).width) {
+      spans.push(...getCanvasCellPaintedTextLayout(ctx, caches, cell).lines.filter(line => line.top < line.bottom));
+    }
     const row = cell.bounds.topLeft.row;
     const existing = rowSpans.get(row);
     if (existing) existing.push(...spans);

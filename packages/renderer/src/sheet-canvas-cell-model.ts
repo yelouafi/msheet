@@ -54,6 +54,8 @@ export interface CanvasCellModelSource {
   strikethrough: boolean;
   textAlign: CanvasCell["textAlign"];
   textClipRect: CanvasCellTextClipRect;
+  textLayoutRect?: LayoutRect;
+  centerAcrossRun?: CanvasCellTextClipRect;
   textColorOverride: string | null;
   defaultTextColor?: string;
   underline: boolean;
@@ -349,6 +351,8 @@ export function createCanvasCellModel(
     strikethrough: source.strikethrough,
     textAlign: source.textAlign,
     textClipRect: source.textClipRect,
+    ...(source.textLayoutRect ? {textLayoutRect: source.textLayoutRect} : {}),
+    ...(source.centerAcrossRun ? {centerAcrossRun: source.centerAcrossRun} : {}),
     textColor: hiddenByTable
       ? "#000"
       : source.textColorOverride ?? structuredStyle?.textColor ?? source.defaultTextColor ?? "#000",

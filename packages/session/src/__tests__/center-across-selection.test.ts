@@ -79,3 +79,50 @@ it.each(["left", "center", "right"] as const)("uses effective %s CF alignment in
     expect(readAlignment()).toEqual([["center", true], ["center", true]]);
   } finally {session.dispose();}
 });
+
+
+it.each(["left", "center", "right"] as const)("publishes effective %s on an empty follower outside the window batch", async align => {
+  const session = createWorkbookSession({rows: 2, cols: 5}, error => {throw error;});
+  const owner = {row: 0, col: 0}, follower = {row: 0, col: 2};
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{...owner, input: "Title"}]})).status).toBe("committed");
+    expect((await session.execute({kind: "cells.format", sheetId: "sheet-1", writes: [owner, {row: 0, col: 1}, follower, {row: 0, col: 3}]
+      .map(coord => ({...coord, format: {align: "centerAcrossSelection"}}))})).status).toBe("committed");
+    const before = session.snapshot();
+    expect((await session.execute({kind: "conditionalFormat.create", sheetId: "sheet-1", definition: {
+      ranges: [{start: follower, end: follower}], condition: {type: "formula", formula: "=TRUE"}, format: {align},
+    }})).status).toBe("committed");
+    const snapshot = session.snapshot();
+    expect(snapshot.workbook.sheet("sheet-1").conditionalFormats).toHaveLength(1);
+    const batch = getWorkbookCellReadModels(snapshot, {topLeft: owner, bottomRight: {row: 0, col: 1}});
+    expect(batch).toHaveLength(2);
+    expect(batch.map(cell => [cell.hasContent, cell.centerAcrossSelection])).toEqual([[true, true], [false, true]]);
+    expect(getWorkbookCellReadModel(snapshot, follower)).toMatchObject({hasContent: false, textAlign: align, centerAcrossSelection: false});
+    expect(getWorkbookCellReadModel(before, follower)).toMatchObject({hasContent: false, textAlign: "center", centerAcrossSelection: true});
+    await session.undo();
+    expect(getWorkbookCellReadModel(session.snapshot(), follower)).toMatchObject({hasContent: false, centerAcrossSelection: true});
+    await session.redo();
+    expect(getWorkbookCellReadModel(session.snapshot(), follower)).toMatchObject({hasContent: false, centerAcrossSelection: false});
+  } finally {session.dispose();}
+});
+
+it("publishes spill growth and shrinkage into an empty centre-across follower", async () => {
+  const session = createWorkbookSession({rows: 3, cols: 5}, error => {throw error;});
+  const follower = {row: 1, col: 1};
+  try {
+    expect((await session.execute({kind: "cells.format", sheetId: "sheet-1", writes: [{...follower, format: {align: "centerAcrossSelection"}}]})).status).toBe("committed");
+    const read = () => {
+      const snapshot = session.snapshot(), batch = getWorkbookCellReadModels(snapshot, {topLeft: follower, bottomRight: follower});
+      expect(batch).toHaveLength(1);
+      expect(batch[0]).toEqual(getWorkbookCellReadModel(snapshot, follower));
+      return [batch[0].hasContent, batch[0].display.text, batch[0].centerAcrossSelection];
+    };
+    expect(read()).toEqual([false, "", true]);
+    expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 1, input: "={1,2;3,4}"}]})).status).toBe("committed");
+    const grown = session.snapshot();
+    expect(read()).toEqual([true, "3", true]);
+    expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 1, input: "={1,2}"}]})).status).toBe("committed");
+    expect(read()).toEqual([false, "", true]);
+    expect(getWorkbookCellReadModel(grown, follower)).toMatchObject({hasContent: true, display: {text: "3"}, centerAcrossSelection: true});
+  } finally {session.dispose();}
+});

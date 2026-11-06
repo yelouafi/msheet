@@ -10,6 +10,7 @@ import { blocksTextOverflow } from "./text-overflow";
 
 export interface CanvasOverflowClipCellModel {
   hasCheckbox?: boolean;
+  isRunFollower?: boolean;
   hidden?: boolean;
   dataBar?: CanvasCell["dataBar"];
   iconSet?: CanvasCell["iconSet"];
@@ -32,6 +33,7 @@ export interface CanvasOverflowTextClipRectForReaderInput<TReadModel>
   resolveCellDataBar?: (model: TReadModel) => CanvasCell["dataBar"] | undefined;
   resolveCellIconSet?: (model: TReadModel) => CanvasCell["iconSet"] | undefined;
   resolveCellHasContent: (model: TReadModel) => boolean;
+  resolveCellIsRunFollower?: (model: TReadModel) => boolean;
   resolveCellHidden?: (model: TReadModel) => boolean;
   resolveCellIsMerged: (model: TReadModel) => boolean;
   resolveCellHasCheckbox?: (model: TReadModel) => boolean;
@@ -103,6 +105,7 @@ export function getCanvasOverflowTextClipRectForReader<TReadModel>({
   resolveCellIconSet,
   resolveCellHasContent,
   resolveCellHidden,
+  resolveCellIsRunFollower,
   resolveCellIsMerged,
   resolveCellHasCheckbox,
   resolveCellReadModel,
@@ -116,6 +119,7 @@ export function getCanvasOverflowTextClipRectForReader<TReadModel>({
       return {
         hasCheckbox: resolveCellHasCheckbox?.(model),
         hidden: resolveCellHidden?.(model),
+        isRunFollower: resolveCellIsRunFollower?.(model),
         dataBar: resolveCellDataBar?.(model),
         iconSet: resolveCellIconSet?.(model),
         hasContent: resolveCellHasContent(model),

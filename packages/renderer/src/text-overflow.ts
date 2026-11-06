@@ -8,6 +8,7 @@ export function blocksTextOverflow(cell: {
   hasDataBar?: boolean;
   hasIconSet?: boolean;
   hasCheckbox?: boolean;
+  isRunFollower?: boolean;
 }): boolean {
-  return cell.isMerged || !cell.hidden && (cell.hasContent || Boolean(cell.hasDataBar || cell.hasIconSet || cell.hasCheckbox));
+  return cell.isMerged || !cell.hidden && (cell.hasContent || cell.isRunFollower || Boolean(cell.hasDataBar || cell.hasIconSet || cell.hasCheckbox));
 }
