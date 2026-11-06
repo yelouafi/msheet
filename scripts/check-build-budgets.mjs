@@ -161,12 +161,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 3,916,474 -> 3,917,649 B (+1,175);
 // - before-grid gzip: 795,128 -> 795,150 B (+22);
 // - total gzip: 1,051,618 -> 1,052,014 B (+396).
+// Owner decision, 2026-11-06: ship the locale milestone's app default regional settings for new and imported
+// workbooks (L4b1). Raise only the three exceeded ceilings to exactly the measured values; all other ceilings stay
+// unchanged:
+// - total raw JS: 3,917,649 -> 3,918,685 B (+1,036);
+// - before-grid gzip: 795,150 -> 795,588 B (+438);
+// - total gzip: 1,052,014 -> 1,052,415 B (+401).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_553_893,
   largestJavaScriptGzipBytes: 417_773,
-  totalJavaScriptBytes: 3_917_649,
-  beforeGridUsableJavaScriptGzipBytes: 795_150,
-  totalJavaScriptGzipBytes: 1_052_014,
+  totalJavaScriptBytes: 3_918_685,
+  beforeGridUsableJavaScriptGzipBytes: 795_588,
+  totalJavaScriptGzipBytes: 1_052_415,
   largestCssBytes: 60_083,
 });
 

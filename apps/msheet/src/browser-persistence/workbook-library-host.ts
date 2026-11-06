@@ -1,3 +1,4 @@
+import type {WorkbookRegionalSettings} from "./default-workbook-settings";
 import {createWorkbookPreparationScheduler} from "./preparation-scheduler";
 import {createWorkbookSession, loadPreparedWorkbookSession} from "@msheet/session/runtime";
 import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
@@ -11,7 +12,7 @@ export class WorkbookLibrarySaveError extends Error {
   constructor() {super("Save failed. Retry saving or download a copy before switching workbooks.");}
 }
 type Persistence = Awaited<ReturnType<typeof openPersistedWorkbookSession>>;
-type Options = Omit<Parameters<typeof openPersistedWorkbookSession>[0], "backend" | "onState"> & {positionStorage?: WorkbookPositionStorage; yieldControl?: () => Promise<void>};
+type Options = Omit<Parameters<typeof openPersistedWorkbookSession>[0], "backend" | "onState"> & {positionStorage?: WorkbookPositionStorage; yieldControl?: () => Promise<void>; newWorkbookSettings?: () => WorkbookRegionalSettings};
 export type WorkbookOpenStage = "reading" | "preparing" | "calculating" | "saving";
 export interface WorkbookOpenProgress {readonly fileName: string; readonly phase: string; readonly stage: WorkbookOpenStage}
 /**
@@ -46,7 +47,12 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
   const publish = () => {if (!disposed) listeners.forEach(listener => listener());};
   const serialize = async (document: RuntimeWorkbookDocument) => (await adapter.export(document)).bytes;
   const blank = async () => {
-    const session = createWorkbookSession(options.runtime, options.onError);
+    let session;
+    try {session = createWorkbookSession({...options.runtime, settings: options.newWorkbookSettings?.()}, options.onError);}
+    catch (error) {
+      try {options.onError(error);} catch { /* Reporting must not prevent startup recovery. */ }
+      session = createWorkbookSession(options.runtime, options.onError);
+    }
     try {return repository.create(await serialize(session.snapshot().workbook.document()));} finally {session.dispose();}
   };
   const prepare = async (record: StoredWorkbook, open: typeof persistence.open = persistence.open): Promise<OpenWorkbook> => {
@@ -167,7 +173,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
           abortRead = undefined;
           validate();
           const imported = workbookFileFormat(file) === "msheet"
-            ? await persistence.prepareNativeImport(bytes, checkpoints) : await persistence.prepareXlsxImport(bytes, checkpoints);
+            ? await persistence.prepareNativeImport(bytes, checkpoints) : await persistence.prepareXlsxImport(bytes, {importSettings: options.newWorkbookSettings?.()}, checkpoints);
           reportProgress("saving");
           await checkpoints.yieldControl();
           const record = staged = await repository.create(imported.bytes, imported.name, file.name);

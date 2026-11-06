@@ -22,3 +22,14 @@ it.each([
   expect(summary.textContent).not.toMatch(/[▼▶►▸]|\(s\)/);
   expect(summary.querySelectorAll("svg")).toHaveLength(1);
 });
+
+it("renders the regional-settings hint alongside the existing import diagnostics", () => {
+  const view = render(<WorkbookFileWarnings displayLanguage="en" notice={{fileName: "Regional.xlsx", operation: "open", diagnostics: [
+    {code: "formula-result", message: "Cached formula results differ.", sheetName: "Sheet1"},
+    {code: "regional-settings-hint", message: "Check the workbook's regional settings."},
+  ]}} />);
+  expect(view.getByRole("note").textContent).toContain("Opened Regional.xlsx (2 compatibility warnings)");
+  expect(view.getAllByRole("listitem").map(item => item.textContent)).toEqual([
+    "Sheet1: Cached formula results differ.", "Check the workbook's regional settings.",
+  ]);
+});

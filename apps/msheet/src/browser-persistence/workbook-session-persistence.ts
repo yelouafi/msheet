@@ -1,3 +1,4 @@
+import type {RuntimeXlsxImportOptions} from "@msheet/workbook-xlsx/runtime";
 import {createWorkbookSession, loadWorkbookSession, loadPreparedWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
 import {RuntimeMsheetFormatAdapter, type RuntimeMsheetAdapterOptions, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 import type {BrowserPersistenceBackend} from "./backend";
@@ -66,14 +67,14 @@ export function createWorkbookSessionPersistence(options: Omit<WorkbookPersisten
       return connect(backend, onState, openSession(input, navigation), raw !== null);
     },
     prepareNativeImport: (bytes: Uint8Array, checkpoints?: WorkbookOpenCheckpoints) => prepareImport("msheet", bytes, checkpoints),
-    prepareXlsxImport: (bytes: Uint8Array, checkpoints?: WorkbookOpenCheckpoints) => prepareImport("xlsx", bytes, checkpoints),
+    prepareXlsxImport: (bytes: Uint8Array, importOptions?: Pick<RuntimeXlsxImportOptions, "importSettings">, checkpoints?: WorkbookOpenCheckpoints) => prepareImport("xlsx", bytes, checkpoints, importOptions),
   });
 
-  async function prepareImport(format: "msheet" | "xlsx", bytes: Uint8Array, checkpoints?: WorkbookOpenCheckpoints) {
+  async function prepareImport(format: "msheet" | "xlsx", bytes: Uint8Array, checkpoints?: WorkbookOpenCheckpoints, importOptions?: Pick<RuntimeXlsxImportOptions, "importSettings">) {
     // XLSX preparation must use this persistence owner's captured environment,
     // never a file-format factory captured independently by the app.
     const importer = format === "msheet" ? adapter
-      : new (await import("@msheet/workbook-xlsx/runtime")).RuntimeWorkbookXlsxAdapter(runtime);
+      : new (await import("@msheet/workbook-xlsx/runtime")).RuntimeWorkbookXlsxAdapter({...runtime, importSettings: importOptions?.importSettings});
     const load = await importer.prepareImport(bytes, checkpoints);
     const canonical = await adapter.exportPrepared(load.prepared, checkpoints);
     let consumed = false;

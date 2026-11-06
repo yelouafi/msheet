@@ -1,6 +1,6 @@
 import {workbookNoticeReason} from "./workbook-open-error";
 import {getUiStrings} from "./ui/ui-messages";
-import {loadPersistedDisplayLanguage, savePersistedDisplayLanguage} from "./store/display-language-persistence";
+import {loadPersistedDisplayLanguage, loadPersistedUiSettings, savePersistedDisplayLanguage} from "./store/display-language-persistence";
 import {createWorkbookFileFormats, type WorkbookFileFormat} from "./workbook-file-formats";
 import type {WorkbookFileNotice} from "./ui/WorkbookFileWarnings";
 import {downloadBytes} from "./workbook-file-download";
@@ -39,6 +39,7 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
   const exporter = typeof Worker === "undefined" ? undefined : createNativeWorkbookExporter();
   if (import.meta.env.DEV) performance.mark("msheet:persistence-open-start");
   const host = await openWorkbookLibraryHost(repository, {
+    newWorkbookSettings: () => loadPersistedUiSettings().defaultWorkbookSettings,
     exportDocument: exporter?.exportDocument,
     createPivotExecutor: () => createPivotComputationWorkerExecutor(),
     createPreparationScheduler: createWorkbookPreparationScheduler,
