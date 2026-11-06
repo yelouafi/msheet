@@ -1,3 +1,6 @@
+import {getCellTextLineLayout, getHiddenGridBoundaries, type PaintedTextSpan} from "./cell-text-line-layout";
+import {CANVAS_CELL_FONT_FAMILY} from "./cell-text-font";
+import {PRINT_TEXT_PADDING_MM, type PrintTextFont} from "./print-text-font";
 import type {Immutable} from "@msheet/core/owned-data";
 import { colToLetter } from "@msheet/core/cell-address";
 import {
@@ -67,6 +70,7 @@ export interface PrintAxisPartition {
 }
 
 export interface SpreadsheetPrintPreviewContext {
+  measureTextWidthPx(text: string, font: PrintTextFont): number;
   /** Optional host preview limits; failures never return partial pages. */
   maxPages?: number;
   maxAxisItems?: number;
@@ -100,7 +104,11 @@ export interface SpreadsheetPrintPreviewCellViewModel {
   heightMm: number;
   backgroundColor: string;
   textColor: string;
-  fontFamily?: string;
+  fontFamily: string;
+  paintTextAlign: "left" | "center" | "right";
+  textPaddingMm: number;
+  textBoxLeftMm: number;
+  textBoxWidthMm: number;
   fontSizePt: number;
   fontWeight: "normal" | "bold";
   fontStyle: "normal" | "italic";
@@ -215,6 +223,10 @@ export interface SpreadsheetPrintPreviewPageViewModel {
   contentHeightMm: number;
   scale: number;
   printGridlines: boolean;
+  gridlines: {
+    vertical: {key: string; leftMm: number; topMm: number; heightMm: number}[];
+    horizontal: {key: string; leftMm: number; topMm: number; widthMm: number}[];
+  };
   printHeadings: boolean;
   manualRowBreakBefore: boolean;
   manualColumnBreakBefore: boolean;
@@ -501,7 +513,11 @@ function createCellViewModel(
         ?? structuredStyle?.textColor
         ?? cell.defaultTextColor
         ?? (cell.hyperlink ? DEFAULT_HYPERLINK_TEXT_COLOR : "#111827"),
-    ...(format.fontFamily ? { fontFamily: format.fontFamily } : {}),
+    fontFamily: format.fontFamily ?? CANVAS_CELL_FONT_FAMILY,
+    paintTextAlign: cell.textAlign,
+    textPaddingMm: PRINT_TEXT_PADDING_MM,
+    textBoxLeftMm: leftMm + textInsetLeftMm,
+    textBoxWidthMm: Math.max(0, widthMm - textInsetLeftMm),
     fontSizePt: (format.fontSize ?? 13) * 0.75 * scale,
     fontWeight: format.bold || structuredStyle?.bold ? "bold" : "normal",
     fontStyle: format.italic ? "italic" : "normal",
@@ -922,6 +938,62 @@ function resolvePrintCellTextClipGeometry(
   });
 }
 
+function resolvePrintTextPlacement(cells: SpreadsheetPrintPreviewCellViewModel[], measure: SpreadsheetPrintPreviewContext["measureTextWidthPx"]) {
+  const rowSpans = new Map<number, PaintedTextSpan[]>();
+  for (const cell of cells) {
+    if (cell.text === "" || cell.wrapStyle !== "overflow" || cell.isMerged) continue;
+    const font: PrintTextFont = {family: cell.fontFamily, sizePt: cell.fontSizePt, weight: cell.fontWeight, style: cell.fontStyle};
+    const widths = cell.text.split(/\r?\n/).map(text => measure(text, font) * MM_PER_CSS_PIXEL);
+    const placement = (lineWidth: number) => getCellTextLineLayout({
+      align: cell.textAlign, wrapStyle: cell.wrapStyle, left: cell.leftMm, width: cell.widthMm,
+      paddingX: cell.textPaddingMm, indent: 0, iconSlot: cell.textInsetLeftMm,
+      clipLeft: cell.textClipLeftMm, clipRight: cell.textClipLeftMm + cell.textClipWidthMm,
+      canOverflowLeft: cell.textClipLeftMm < cell.leftMm, lineWidth,
+    });
+    cell.paintTextAlign = placement(Math.max(...widths)).paintAlign;
+    if (cell.textClipWidthMm <= cell.widthMm) continue;
+    // DOM preformatted lines share the block alignment, including blocked-left fallback.
+    const spans = widths.map(lineWidth => getCellTextLineLayout({
+      align: cell.paintTextAlign, wrapStyle: cell.wrapStyle, left: cell.leftMm, width: cell.widthMm,
+      paddingX: cell.textPaddingMm, indent: 0, iconSlot: cell.textInsetLeftMm,
+      clipLeft: cell.textClipLeftMm, clipRight: cell.textClipLeftMm + cell.textClipWidthMm,
+      canOverflowLeft: cell.textClipLeftMm < cell.leftMm, lineWidth,
+    }));
+    rowSpans.set(cell.row, [...(rowSpans.get(cell.row) ?? []), ...spans]);
+  }
+  return rowSpans;
+}
+
+function createPrintGridlines(columns: SpreadsheetPrintPreviewColumnViewModel[], rows: SpreadsheetPrintPreviewRowViewModel[],
+  contentLeft: number, contentTop: number, enabled: boolean, rowSpans: ReadonlyMap<number, readonly PaintedTextSpan[]>) {
+  const gridlines: SpreadsheetPrintPreviewPageViewModel["gridlines"] = {vertical: [], horizontal: []};
+  if (!enabled) return gridlines;
+  const left = columns[0]?.leftMm ?? contentLeft, top = rows[0]?.topMm ?? contentTop;
+  const lastColumn = columns.at(-1), lastRow = rows.at(-1);
+  const right = lastColumn ? lastColumn.leftMm + lastColumn.widthMm : contentLeft;
+  const bottom = lastRow ? lastRow.topMm + lastRow.heightMm : contentTop;
+  const boundaries = [...columns.map(column => column.leftMm), right];
+  const hidden = getHiddenGridBoundaries(boundaries, rowSpans);
+  boundaries.forEach((leftMm, boundaryIndex) => {
+    let first = 0;
+    const emit = (end: number) => {
+      if (first < end) gridlines.vertical.push({key: `v:${boundaryIndex}:${first}`, leftMm,
+        topMm: rows[first]!.topMm, heightMm: rows[end - 1]!.topMm + rows[end - 1]!.heightMm - rows[first]!.topMm});
+    };
+    for (let row = 0; row < rows.length; row++) {
+      // The outer frame is always drawn.
+      if (boundaryIndex > 0 && boundaryIndex < boundaries.length - 1 && hidden.get(rows[row]!.index)?.has(boundaryIndex)) {
+        emit(row); first = row + 1;
+      }
+    }
+    emit(rows.length);
+    if (rows.length === 0) gridlines.vertical.push({key: `v:${boundaryIndex}:0`, leftMm, topMm: top, heightMm: Math.max(0, bottom - top)});
+  });
+  gridlines.horizontal = [...rows.map(row => row.topMm), bottom].map((topMm, index) =>
+    ({key: `h:${index}`, leftMm: left, topMm, widthMm: Math.max(0, right - left)}));
+  return gridlines;
+}
+
 function partitionOwnsIndex(
   partition: PrintAxisPartition,
   partitionIndex: number,
@@ -1046,7 +1118,7 @@ function createPageSheetObjectViewModels(
   return { objects, warnings };
 }
 
-function createSheetPages(sheet: SpreadsheetPrintSheetReadModel, charge: (kind: "pages" | "axisItems", count: number) => void) {
+function createSheetPages(sheet: SpreadsheetPrintSheetReadModel, charge: (kind: "pages" | "axisItems", count: number) => void, measure: SpreadsheetPrintPreviewContext["measureTextWidthPx"]) {
   const paper = resolvePaper(sheet.settings);
   const requestedMargins = resolveMargins(sheet.settings, paper);
   const margins = {
@@ -1192,6 +1264,7 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel, charge: (kind: 
           pageColumns,
           columnPositions,
         );
+        const rowSpans = resolvePrintTextPlacement(cells, measure);
         const borders = createBorderViewModels(
           sheet,
           rowPositions,
@@ -1230,6 +1303,7 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel, charge: (kind: 
           contentHeightMm: availableHeightMm,
           scale,
           printGridlines: sheet.settings.printGridlines,
+          gridlines: createPrintGridlines(columnViewModels, rowViewModels, margins.left, margins.top, sheet.settings.printGridlines, rowSpans),
           printHeadings: sheet.settings.printHeadings,
           manualRowBreakBefore: rowPage.manualBreakBefore,
           manualColumnBreakBefore: columnPage.manualBreakBefore,
@@ -1249,7 +1323,7 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel, charge: (kind: 
 
 export function createSpreadsheetPrintPreviewViewModel(
   readModel: SpreadsheetPrintReadModel,
-  context: SpreadsheetPrintPreviewContext = {},
+  context: SpreadsheetPrintPreviewContext,
 ): SpreadsheetPrintPreviewViewModel {
   for (const value of [context.maxPages, context.maxAxisItems])
     if (value !== undefined && (!Number.isSafeInteger(value) || value < 1)) throw new RangeError("Print preview limits must be positive integers.");
@@ -1258,7 +1332,7 @@ export function createSpreadsheetPrintPreviewViewModel(
     remaining[kind] -= count;
     if (remaining[kind] < 0) throw new RangeError(`Print preview exceeds its ${kind === "pages" ? "page" : "row/column"} limit. Choose a smaller print area.`);
   };
-  const pages = readModel.sheets.flatMap(sheet => createSheetPages(sheet, charge));
+  const pages = readModel.sheets.flatMap(sheet => createSheetPages(sheet, charge, context.measureTextWidthPx));
   const resolvedContext = {
     workbookName: context.workbookName ?? "",
     now: context.now ?? new Date(),

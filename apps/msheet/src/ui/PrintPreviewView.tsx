@@ -1,3 +1,4 @@
+import {getPrintTextFontCss} from "@msheet/renderer";
 import { useEffect, useRef, useState } from "react";
 import type { SpreadsheetPrintPreviewPageViewModel, SpreadsheetPrintPreviewViewModel } from "@msheet/renderer";
 import { useFocusScope } from "./kit/use-focus-scope";
@@ -261,14 +262,6 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
   const headingWidth = page.columns[0]
     ? page.columns[0].leftMm - page.contentLeftMm
     : 0;
-  const lastColumn = page.columns[page.columns.length - 1];
-  const lastRow = page.rows[page.rows.length - 1];
-  const gridRight = lastColumn
-    ? lastColumn.leftMm + lastColumn.widthMm
-    : page.contentLeftMm;
-  const gridBottom = lastRow
-    ? lastRow.topMm + lastRow.heightMm
-    : page.contentTopMm;
 
   return (
     <article
@@ -348,40 +341,14 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
           ))}
         </>
       ) : null}
-      {page.printGridlines ? (
-        <div aria-hidden>
-          {page.columns.map((column) => (
-            <div
-              key={`grid-col-${column.index}`}
-              className="absolute border-l border-border-strong"
-              style={{
-                left: `${column.leftMm}mm`,
-                top: `${page.rows[0]?.topMm ?? page.contentTopMm}mm`,
-                height: `${Math.max(0, gridBottom - (page.rows[0]?.topMm ?? page.contentTopMm))}mm`,
-              }}
-            />
-          ))}
-          <div
-            className="absolute border-l border-border-strong"
-            style={{ left: `${gridRight}mm`, top: `${page.rows[0]?.topMm ?? page.contentTopMm}mm`, height: `${Math.max(0, gridBottom - (page.rows[0]?.topMm ?? page.contentTopMm))}mm` }}
-          />
-          {page.rows.map((row) => (
-            <div
-              key={`grid-row-${row.index}`}
-              className="absolute border-t border-border-strong"
-              style={{
-                left: `${page.columns[0]?.leftMm ?? page.contentLeftMm}mm`,
-                top: `${row.topMm}mm`,
-                width: `${Math.max(0, gridRight - (page.columns[0]?.leftMm ?? page.contentLeftMm))}mm`,
-              }}
-            />
-          ))}
-          <div
-            className="absolute border-t border-border-strong"
-            style={{ left: `${page.columns[0]?.leftMm ?? page.contentLeftMm}mm`, top: `${gridBottom}mm`, width: `${Math.max(0, gridRight - (page.columns[0]?.leftMm ?? page.contentLeftMm))}mm` }}
-          />
-        </div>
-      ) : null}
+      <div aria-hidden>
+        {page.gridlines.vertical.map(segment => <div key={segment.key} className="absolute border-l border-border-strong"
+          data-testid="print-gridline-vertical" data-segment-key={segment.key}
+          style={{left: `${segment.leftMm}mm`, top: `${segment.topMm}mm`, height: `${segment.heightMm}mm`}} />)}
+        {page.gridlines.horizontal.map(segment => <div key={segment.key} className="absolute border-t border-border-strong"
+          data-testid="print-gridline-horizontal" data-segment-key={segment.key}
+          style={{left: `${segment.leftMm}mm`, top: `${segment.topMm}mm`, width: `${segment.widthMm}mm`}} />)}
+      </div>
       {page.headerFooterItems.map((item) => (
         <div
           key={item.key}
@@ -479,21 +446,20 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
             data-testid="print-cell-text-clip"
           >
             <div
-              className="absolute flex px-[1mm] leading-tight"
+              className="absolute flex"
               style={{
-                left: `${cell.leftMm - cell.textClipLeftMm + cell.textInsetLeftMm}mm`,
+                left: `${cell.textBoxLeftMm - cell.textClipLeftMm}mm`,
                 top: 0,
-                width: `${Math.max(0, cell.widthMm - cell.textInsetLeftMm)}mm`,
+                width: `${cell.textBoxWidthMm}mm`,
                 height: `${cell.heightMm}mm`,
                 color: cell.textColor,
-                fontFamily: cell.fontFamily,
-                fontSize: `${cell.fontSizePt}pt`,
-                fontWeight: cell.fontWeight,
-                fontStyle: cell.fontStyle,
+                paddingLeft: `${cell.textPaddingMm}mm`,
+                paddingRight: `${cell.textPaddingMm}mm`,
+                font: getPrintTextFontCss({family: cell.fontFamily, sizePt: cell.fontSizePt, weight: cell.fontWeight, style: cell.fontStyle}, 1.25),
                 textDecoration: cell.textDecoration,
-                justifyContent: cell.textAlign === "center" ? "center" : cell.textAlign === "right" ? "flex-end" : "flex-start",
+                justifyContent: cell.paintTextAlign === "center" ? "center" : cell.paintTextAlign === "right" ? "flex-end" : "flex-start",
                 alignItems: cell.verticalAlign === "top" ? "flex-start" : cell.verticalAlign === "bottom" ? "flex-end" : "center",
-                textAlign: cell.textAlign,
+                textAlign: cell.paintTextAlign,
               }}
               data-testid="print-cell-text"
             >

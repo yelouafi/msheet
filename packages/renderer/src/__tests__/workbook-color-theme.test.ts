@@ -51,7 +51,7 @@ it("palette edits preserve implicit hyperlink presentation and update explicit h
         [2, 0, "Explicit hlink", snapshot === old ? "#0563c1" : "#123456", true],
         [3, 0, "Explicit folHlink", snapshot === old ? "#954f72" : "#654321", true],
       ]);
-      const print = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(snapshot));
+      const print = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(snapshot), {measureTextWidthPx: (text, font) => text.length * font.sizePt});
       expect(print.pages).toHaveLength(1);
       expect(print.pages[0].cells).toHaveLength(4);
       expect(print.pages[0].cells.map(cell => [cell.row, cell.col, cell.textColor])).toEqual([
@@ -79,7 +79,7 @@ it("grid and print consume snapshot-resolved font fill and borders as concrete C
   const borders = grid.overlayCommandGroups.flat().filter(item => item.command.kind === "line" && item.command.color === "#2468ac");
   expect(borders).toHaveLength(1);
   expect(borders[0].command).toMatchObject({color: "#2468ac", lineStyle: "double", width: 3});
-  const printed = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(old));
+  const printed = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(old), {measureTextWidthPx: (text, font) => text.length * font.sizePt});
   expect(printed.pages).toHaveLength(1);
   expect(printed.pages[0].cells).toHaveLength(1);
   expect(printed.pages[0].cells[0]).toMatchObject({textColor: "#9f9f9f", backgroundColor: "#606060"});
@@ -102,7 +102,7 @@ it("inherited theme text stays below concrete Pivot headers and supplies ordinar
   const ordinary = frame.cellPanes.flatMap(pane => pane.cells).filter(cell => cell.bounds.topLeft.row === 1 && cell.bounds.topLeft.col === 1);
   expect(headers).toHaveLength(1); expect(ordinary).toHaveLength(1);
   expect(headers[0].textColor).toBe("#ffffff"); expect(ordinary[0].textColor).toBe("#404040");
-  const printed = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(session.snapshot()));
+  const printed = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(session.snapshot()), {measureTextWidthPx: (text, font) => text.length * font.sizePt});
   expect(printed.pages).toHaveLength(1);
   const printHeaders = printed.pages[0].cells.filter(cell => cell.row === 0 && cell.col === 5);
   const printOrdinary = printed.pages[0].cells.filter(cell => cell.row === 1 && cell.col === 1);
@@ -127,7 +127,7 @@ it.each([
   const lines = grid.overlayCommandGroups.flat().filter(item => item.command.kind === "line" && item.command.color === expected);
   expect(lines).toHaveLength(1);
   expect(lines[0].command).toMatchObject({color: expected, lineStyle: "dashed", width: 2});
-  const printed = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(snapshot));
+  const printed = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(snapshot), {measureTextWidthPx: (text, font) => text.length * font.sizePt});
   expect(printed.pages).toHaveLength(1);
   expect(printed.pages[0].borders).toHaveLength(1);
   expect(printed.pages[0].borders[0]).toMatchObject({color: expected, lineStyle: "dashed"});
@@ -151,7 +151,7 @@ it("palette Apply refreshes grid print borders and editor on active and inactive
     const cells = frame.cellPanes.flatMap(pane => pane.cells).filter(cell => cell.bounds.topLeft.row === 0 && cell.bounds.topLeft.col === 0);
     expect(cells).toHaveLength(1);
     expect(cells[0]).toMatchObject(snapshot === old ? {textColor: "#000000", backgroundColor: "#4472c4"} : {textColor: "#cc0000", backgroundColor: "#00aa00"});
-    const print = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(snapshot));
+    const print = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(snapshot), {measureTextWidthPx: (text, font) => text.length * font.sizePt});
     expect(print.pages).toHaveLength(1); expect(print.pages[0].cells).toHaveLength(1); expect(print.pages[0].borders).toHaveLength(1);
     expect(print.pages[0].cells[0].textColor).toBe(snapshot === old ? "#000000" : "#cc0000");
     expect(print.pages[0].borders[0]).toMatchObject({color: snapshot === old ? "#4472c4" : "#00aa00", lineStyle: "dashed"});

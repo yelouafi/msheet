@@ -14,7 +14,7 @@ it("keeps exact number-format whitespace in grid and print cells through history
       const gridCells = createWorkbookGridFrame(snapshot, viewport).frame.cellPanes.flatMap(pane => pane.cells)
         .filter(cell => cell.bounds.topLeft.col === 0 && cell.bounds.topLeft.row < 3);
       const grid = gridCells.map(cell => cell.displayValue);
-      const print = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(snapshot));
+      const print = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(snapshot), {measureTextWidthPx: (text, font) => text.length * font.sizePt});
       expect(print.pages).toHaveLength(1);
       expect(print.pages[0].cells.map(cell => cell.text)).toEqual(grid);
       expect(gridCells[0].textColor).toBe('#ff0000');

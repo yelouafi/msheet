@@ -1,3 +1,4 @@
+import {getCellTextLineLayout, getHiddenGridBoundaries} from "./cell-text-line-layout";
 import {
   getBoundsSideLayoutRect,
   type GridLayoutMetrics,
@@ -298,12 +299,13 @@ export function getCanvasCellPaintedTextLayout(
     const lineTop = cell.rect.top + topInset + index * cell.lineHeight;
     const baselineY = lineTop + ((cell.lineHeight - textHeight) / 2) + ascent;
     const width = getTextWidth(ctx, caches.textWidths, cell.font, text);
-    const textAlign = getPaintTextAlign(cell, width, maxTextWidth);
-    const anchorX = getTextLineAnchorX(textAlign, rect.left, rect.width, indentWidth, iconSlotWidth);
-    const unclippedLeft = getTextLineLeft(textAlign, anchorX, width);
+    const {paintAlign: textAlign, anchorX, unclippedLeft, left, right} = getCellTextLineLayout({
+      align: cell.textAlign, wrapStyle: cell.wrapStyle, left: rect.left, width: rect.width,
+      paddingX: SHEET_CELL_PADDING_X, indent: indentWidth, iconSlot: iconSlotWidth,
+      clipLeft, clipRight, canOverflowLeft: cell.textClipRect.left < cell.rect.left, lineWidth: width,
+    });
     return { text, width, textAlign, anchorX, unclippedLeft, baselineY,
-      top: Math.max(clip.top, baselineY - ascent), bottom: Math.min(clip.top + clip.height, baselineY + descent),
-      left: Math.max(clipLeft, unclippedLeft), right: Math.min(clipRight, unclippedLeft + width) };
+      top: Math.max(clip.top, baselineY - ascent), bottom: Math.min(clip.top + clip.height, baselineY + descent), left, right };
   });
   return { clip, lines, ascent, descent };
 }
@@ -313,25 +315,8 @@ export function getCanvasHiddenGridBoundaries(
   layout: GridLayoutMetrics,
   rowSpans: ReadonlyMap<number, readonly CanvasPaintedTextSpan[]>,
 ): CanvasHiddenGridBoundaries {
-  const hidden = new Map<number, Set<number>>();
-  const boundaries = layout.columnBoundaries;
-  for (const [row, spans] of rowSpans) {
-    const xs = new Set<number>();
-    for (const span of spans) {
-      // Jump to the first crossed boundary; never scan a whole sheet row.
-      let low = 0, high = boundaries.length;
-      while (low < high) {
-        const middle = (low + high) >>> 1;
-        if (boundaries[middle]! <= span.left) low = middle + 1;
-        else high = middle;
-      }
-      for (let index = low; index < boundaries.length && boundaries[index]! < span.right; index++) {
-        xs.add(boundaries[index]!);
-      }
-    }
-    if (xs.size > 0) hidden.set(row, xs);
-  }
-  return hidden;
+  return new Map([...getHiddenGridBoundaries(layout.columnBoundaries, rowSpans)].map(([row, indices]) =>
+    [row, new Set([...indices].map(index => layout.columnBoundaries[index]!))]));
 }
 
 /** Build once from the full pane, including owners whose backgrounds stay cached. */
@@ -452,41 +437,6 @@ export function drawCellCheckbox(
     ctx.stroke();
   }
   ctx.restore();
-}
-
-function getTextLineLeft(
-  textAlign: CanvasCell["textAlign"],
-  textX: number,
-  lineWidth: number,
-) {
-  if (textAlign === "center") return textX - (lineWidth / 2);
-  if (textAlign === "right") return textX - lineWidth;
-  return textX;
-}
-
-function getTextLineAnchorX(
-  textAlign: CanvasCell["textAlign"],
-  left: number,
-  width: number,
-  indentWidth: number,
-  iconSlotWidth: number,
-) {
-  if (textAlign === "center") return left + iconSlotWidth + ((width - iconSlotWidth) / 2);
-  if (textAlign === "right") return left + width - SHEET_CELL_PADDING_X;
-  return left + SHEET_CELL_PADDING_X + indentWidth + iconSlotWidth;
-}
-
-function getPaintTextAlign(
-  cell: CanvasCell,
-  lineWidth: number,
-  maxTextWidth: number,
-): CanvasCell["textAlign"] {
-  if (cell.wrapStyle !== "overflow") return cell.textAlign;
-  if (cell.textAlign !== "right") return cell.textAlign;
-  if (lineWidth <= maxTextWidth) return cell.textAlign;
-
-  const canOverflowLeft = cell.textClipRect.left < cell.rect.left;
-  return canOverflowLeft ? cell.textAlign : "left";
 }
 
 /** A note is discoverable even when its owning cell has no displayed content. */

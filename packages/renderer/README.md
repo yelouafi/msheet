@@ -60,6 +60,18 @@ B1a's plain-centre fallback; print runs are deferred to B1c2.
 
 ## Print
 
-Print preview and printed gridline suppression are deferred to B0b, alongside
-B1's print read-model work. B0 changes canvas only. The per-row painted-span to
-hidden-boundary conversion can also serve centre-across runs.
+Print preview and browser printing use the same mm DOM. The renderer owns text
+placement and per-page gridline segments; vertical boundaries strictly inside
+painted overflow spans are hidden per row, while the frame, horizontal lines,
+fills and explicit borders remain unchanged. Print runs remain deferred to B1c2.
+
+The required host measurement port returns CSS pixels for the exact printed font
+(family, scaled point size, weight and style). The browser adapter and DOM use the
+same renderer font string; 96 CSS px/in converts to mm without another scale
+factor. Default print text now uses the grid font. Canvas measurement versus DOM
+shaping can differ by sub-pixel rounding. Too-wide right-aligned text blocked on
+the left prints its start, matching canvas's left-alignment fallback.
+
+Pre-existing limitations: print ignores indentLevel and does not pass hasCheckbox
+to blocksTextOverflow. Canvas excludes vertically clipped lines from its span
+union, whereas print may include all explicit lines.

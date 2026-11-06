@@ -1,3 +1,4 @@
+import {CANVAS_CELL_FONT_FAMILY} from "./cell-text-font";
 import {
   DEFAULT_CELL_FONT_SIZE,
   normalizeCellIndent,
@@ -17,8 +18,7 @@ export interface CanvasCellPaintData {
 
 export const CANVAS_CELL_TEXT_SIZE = DEFAULT_CELL_FONT_SIZE;
 export const CANVAS_CELL_LINE_HEIGHT = 20;
-export const CANVAS_CELL_FONT_FAMILY =
-  'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+export {CANVAS_CELL_FONT_FAMILY} from "./cell-text-font";
 
 export type CanvasCellTextDecorationLine =
   | "none"

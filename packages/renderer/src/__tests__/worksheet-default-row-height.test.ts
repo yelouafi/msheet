@@ -158,7 +158,7 @@ it("passes 17px default rows through session print models into exact preview and
     }})).status).toBe("committed");
     const snapshot = session.snapshot(), print = getWorkbookPrintReadModel(snapshot), page = getWorkbookPageLayoutReadModel(snapshot);
     expect(print.sheets).toHaveLength(1); expect(print.sheets[0].defaultRowHeight).toBe(17); expect(page.defaultRowHeight).toBe(17);
-    const preview = createSpreadsheetPrintPreviewViewModel(print);
+    const preview = createSpreadsheetPrintPreviewViewModel(print, {measureTextWidthPx: (text, font) => text.length * font.sizePt});
     expect(preview.pages).toHaveLength(5);
     expect(preview.pages.map(p => p.rows.map(r => r.index))).toEqual([
       [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
@@ -189,7 +189,7 @@ it("uses sheet defaults for repeat titles and minimum page capacity", async () =
       margins: {kind: "custom", topMm: 0, bottomMm: 0, leftMm: 0, rightMm: 0},
       printArea: [{start: {row: 5, col: 0}, end: {row: 8, col: 0}}], repeatRows: {start: 0, end: 4},
     }})).status).toBe("committed");
-    const snapshot = session.snapshot(), preview = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(snapshot));
+    const snapshot = session.snapshot(), preview = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(snapshot), {measureTextWidthPx: (text, font) => text.length * font.sizePt});
     expect(preview.pages.map(page => page.rows.map(row => row.index))).toEqual([
       [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 6], [0, 1, 2, 3, 4, 7], [0, 1, 2, 3, 4, 8],
     ]);

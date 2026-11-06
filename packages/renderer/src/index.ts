@@ -208,3 +208,5 @@ export {createWorkbookHeaderAutoFitResolver} from "./workbook-header-auto-fit";
 export {getWorkbookHeaderResizeTarget} from "./workbook-header-resize";
 
 export {hitTestWorkbookTableSelection} from "./workbook-table-selection";
+
+export {getPrintTextFontCss, PRINT_TEXT_PADDING_MM, type PrintTextFont} from "./print-text-font";

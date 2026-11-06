@@ -293,7 +293,7 @@ it("keeps cell backgrounds, editor and print geometry while canvas text uses a r
     const print = getWorkbookPrintReadModel(snapshot);
     expect(print.sheets).toHaveLength(1); expect(print.sheets[0].cells).toHaveLength(2);
     expect(print.sheets[0].cells[0]).toMatchObject({text: "Title", textAlign: "center", format: {align: "centerAcrossSelection"}});
-    const preview = createSpreadsheetPrintPreviewViewModel(print);
+    const preview = createSpreadsheetPrintPreviewViewModel(print, {measureTextWidthPx: (text, font) => text.length * font.sizePt});
     expect(preview.pages).toHaveLength(1); expect(preview.pages[0].cells).toHaveLength(2);
     expect(preview.pages[0].cells[0]).toMatchObject({text: "Title", textAlign: "center", widthMm: 26.458333333333332});
   } finally {session.dispose();}
