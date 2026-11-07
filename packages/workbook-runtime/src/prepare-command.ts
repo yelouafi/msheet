@@ -1,4 +1,4 @@
-import {resolveWholeAxisRanges} from "./features/whole-axis-ranges";
+import {resolveWholeAxisRanges, touchesWholeAxes, type WholeAxisRanges} from "./features/whole-axis-ranges";
 import {captureEvaluationClock, type EvaluationClock} from "@msheet/core/temporal";
 import {normalizeColorTheme, OFFICE_COLOR_THEME} from "@msheet/core/colors";
 import { isCellCoordinate, MAX_SHEET_COUNT } from "@msheet/core/cell-address";
@@ -44,7 +44,7 @@ import { prepareRangeTargets, prepareRangeBounds } from "./features/range-target
 import { prepareClearContent, planSparseClearCells, retainClearedCellFormats, SpillClearError } from "./features/clear-content";
 import { prepareSlicerPresentation } from "./prepare-slicer-presentation";
 import { planSheetCopy } from "./prepare-sheet-copy";
-import { prepareRangeFormatting } from "./features/range-formatting";
+import {prepareFormatAxisFormats} from "./features/format-axis-formats";
 import { prepareBorderPreset } from "./features/border-preset";
 import { planSlicerConnections } from "./prepare-slicer-connections";
 import { planSlicerSelectionCommand } from "./prepare-slicer-selection";
@@ -94,7 +94,9 @@ import { prepareFormulaRewrite, prepareSheetReferenceRename } from "./features/s
 import { CalculationLimitError, createCommandBudget, DEFAULT_CALCULATION_LIMITS, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import type { WorkbookCommand } from "./commands";
-import type { AuthoredCell, CalculatedPivot, WorkbookState } from "./model/workbook";
+import type { AuthoredCell, AuthoredSheet, CalculatedPivot, WorkbookState } from "./model/workbook";
+import type {GeneratedSheet} from "./model/generated-sheet";
+import type {CellCoord} from "@msheet/core/types";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { Version } from "./internal/version-store";
 import type { Preparation } from "./internal/command-coordinator";
@@ -223,6 +225,36 @@ function* planCommand(base: Version<WorkbookState>, command: Immutable<WorkbookC
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     throw error;
   }
+}
+
+/** Check axes before materialising candidates, then concrete targets before writes. */
+function touchesFormatPivot(resolved: WholeAxisRanges, regions: GeneratedSheet["regions"], budget: CalculationBudget,
+  candidates?: readonly CellCoord[]): boolean {
+  if (candidates) {
+    for (const target of candidates) for (const region of regions) {
+      budget.charge("maxCellReads", 1);
+      if (isCoordInBounds(normalizeBounds(region.range), target)) return true;
+    }
+  } else for (const region of regions) {
+    budget.charge("maxExpressionSteps", 1);
+    if (touchesWholeAxes(resolved, normalizeBounds(region.range), budget)) return true;
+  }
+  return false;
+}
+
+/** One publication tail for cell and range formatting, including axis-only edits. */
+function prepareFormattedSheet(state: Immutable<WorkbookState>, sheet: Immutable<AuthoredSheet>,
+  formatted: ReturnType<typeof prepareCellFormatting>, budget: CalculationBudget,
+  axes: Pick<Immutable<AuthoredSheet>, "rowFormats" | "columnFormats"> = sheet): OperationPreparation {
+  if (!formatted.changes.length && axes.rowFormats === sheet.rowFormats && axes.columnFormats === sheet.columnFormats)
+    return {status: "unchanged"};
+  const next = {...sheet, cells: formatted.cells,
+    gridRows: Math.max(sheet.gridRows, formatted.requiredRows), gridCols: Math.max(sheet.gridCols, formatted.requiredCols)};
+  if (axes.rowFormats) next.rowFormats = axes.rowFormats; else delete next.rowFormats;
+  if (axes.columnFormats) next.columnFormats = axes.columnFormats; else delete next.columnFormats;
+  const document = state.document, sheets = {...document.sheets, [sheet.id]: next};
+  const namedRanges = prepareNameGridGrowth(document.namedRanges, document.sheets, sheets, budget);
+  return {status: "prepared", state: {...state, document: {...document, sheets, namedRanges}}};
 }
 
 function* planCommandCore(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView,
@@ -1008,8 +1040,20 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
       try {
         const sheet = document.sheets[command.sheetId];
-        const writes = prepareRangeFormatting(command.ranges, command.format, {rows: sheet.gridRows, cols: sheet.gridCols}, budget, sheet.merges);
-        return yield* planCommand(base, {kind: "cells.format", sheetId: sheet.id, writes}, registry, limits, budget, commandBase, copyOrigins);
+        const resolved = resolveWholeAxisRanges(command.ranges, {rows: sheet.gridRows, cols: sheet.gridCols}, budget);
+        const hasAxes = resolved.wholeSheet || resolved.wholeRows.length || resolved.wholeColumns.length;
+        if (sheet.protection && (hasAxes || resolved.partialRanges.length)
+          && (!sheet.protection.permissions.formatCells || command.format?.locked !== undefined || command.format?.hiddenFormula !== undefined))
+          return {status: "rejected", code: "worksheetProtected", message: "Worksheet protection does not permit this edit."};
+        const regions = base.state.calculation.generated[sheet.id]?.regions ?? [];
+        if (touchesFormatPivot(resolved, regions, budget))
+          return {status: "rejected", code: "pivotResultCell", message: "Use Pivot formatting to change generated result cells."};
+        const axes = prepareFormatAxisFormats(sheet, resolved, command.format, budget);
+        if (touchesFormatPivot(resolved, regions, budget, axes.candidates))
+          return {status: "rejected", code: "pivotResultCell", message: "Use Pivot formatting to change generated result cells."};
+        const writes = axes.candidates.map(target => ({...target, format: command.format}));
+        const formatted = prepareCellFormatting(sheet, writes, budget, axes);
+        return prepareFormattedSheet(base.state, sheet, formatted, budget, axes);
       } catch (error) {
         if (error instanceof TypeError) return {status: "rejected", code: "invalidCellFormat", message: error.message};
         throw error;
@@ -1025,11 +1069,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       const sheet = document.sheets[command.sheetId];
       try {
         const formatted = prepareCellFormatting(sheet, command.writes, budget);
-        if (!formatted.changes.length) return {status: "unchanged"};
-        const sheets = {...document.sheets, [sheet.id]: {...sheet, cells: formatted.cells,
-          gridRows: Math.max(sheet.gridRows, formatted.requiredRows), gridCols: Math.max(sheet.gridCols, formatted.requiredCols)}};
-        const namedRanges = prepareNameGridGrowth(document.namedRanges, document.sheets, sheets, budget);
-        return {status: "prepared", state: {...base.state, document: {...document, sheets, namedRanges}}};
+        return prepareFormattedSheet(base.state, sheet, formatted, budget);
       } catch (error) {
         if (error instanceof TypeError) return {status: "rejected", code: "invalidCellFormat", message: error.message};
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};

@@ -32,6 +32,16 @@ export function axisFormatsEqual(left: DeepReadonly<CellFormat>, right: DeepRead
   return equal(left, right);
 }
 
+/** Canonical deep key for normalised authored formats, including theme colours. */
+export function axisFormatKey(format: DeepReadonly<CellFormat>): string {
+  function sorted(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(sorted);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted((value as Record<string, unknown>)[key])]));
+  }
+  return JSON.stringify(sorted(format));
+}
+
 /** Build canonical runs from ordered, disjoint segments in linear time. The
  * document decoder validates rather than calling this coalescing builder.
  * Empty coverage is absent metadata, never an empty run array. */

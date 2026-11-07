@@ -79,7 +79,7 @@ Cell settlement is bounded to `gridRows × gridCols` and never grows the grid.
 Known divergence: cells beyond that finite grid are never materialized, whereas
 Excel writes them. XLSX imports explicit-default custom-format rows as `{}` only
 when column formats exist, and exports those runs using default XF 0 with
-`customFormat="1"`. An orphan `{}` row run without column runs exports as `s="0" customFormat="1"` and re-imports without a run (semantically identical, no diagnostic). Whole-axis Format and transfers remain deferred to S4b/S4c.
+`customFormat="1"`. An orphan `{}` row run without column runs exports as `s="0" customFormat="1"` and re-imports without a run (semantically identical, no diagnostic). Transfers remain deferred to S4c.
 
 ## Protection
 
@@ -677,3 +677,25 @@ a separate partial-import boundary; retained real Excel fixtures distinguish an
 untouched resave from formulas edited in Excel.
 
 Automatic text color for fixed filter/sort/menu criteria means inherited text or the same color specification as the stored default; a new-document hyperlink default is concrete blue. This follows the Excel 16.114 font-filter probe (inherited/theme1 versus equal-looking RGB). With no stored default only absent composed text is Automatic. Classification is derived separately from presentation provenance; a composed CF/table RGB equal to an RGB stored default also counts as Automatic.
+
+### Whole-axis Format commands
+
+`cells.formatRanges` accepts worksheet-space sentinel ranges: rows
+`0..WHOLE_AXIS_END.row` mean whole columns, columns `0..WHOLE_AXIS_END.col`
+mean whole rows, and both mean the whole sheet. Finite in-grid ranges retain
+per-cell semantics; covering the grid does not imply an axis run.
+
+Whole-column Format patches column runs and materialises intersections with row
+runs. Whole-row Format uses Excel's saved scheme: for a row without an existing
+row run, group the patched pre-column segments (including gaps) by format across
+the entire worksheet width. The largest total width supplies the row format;
+a tie chooses the group whose first segment begins at the lowest column.
+Other segments become exception records. Existing row runs are patched uniformly.
+Stored records retain their own merged formats; value-only records inherit the
+pre-command axes. All record settlement uses the post-command axes.
+
+Exceptions can occur at any worksheet coordinate and grow the finite grid to
+cover their records. Axis runs alone never grow the grid. This differs from
+S4a Clear formatting/all, whose cell work remains grid-bounded until a follow-up.
+A patch with `align: "centerAcrossSelection"` retains the existing in-grid
+per-cell materialisation for whole axes, including the other fields in that patch.

@@ -65,7 +65,7 @@ export type SingleWorkbookCommand =
   | {readonly kind: "range.copy"; readonly sourceSheetId: string; readonly sourceRange: CellRange; readonly targetSheetId: string; readonly targetStart: CellCoord}
   | {readonly kind: "range.move"; readonly sourceSheetId: string; readonly sourceRange: CellRange; readonly targetSheetId: string; readonly targetStart: CellCoord;
       readonly targetPlacement?: {readonly kind: "overwrite"} | {readonly kind: "insertCells"; readonly shift: "down" | "right"}}
-  /** Clear commands encode whole columns with rows 0..WHOLE_AXIS_END.row,
+  /** cells.formatRanges and Clear formatting/all commands encode whole columns with rows 0..WHOLE_AXIS_END.row,
    * whole rows with columns 0..WHOLE_AXIS_END.col, and whole sheet with both.
    * All other ranges must be inside the finite grid. Content clears do not use this encoding. */
   | {readonly kind: "cells.clearFormatting" | "cells.clearAll"; readonly sheetId: string; readonly ranges: readonly CellRange[]}

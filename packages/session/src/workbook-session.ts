@@ -1250,7 +1250,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     return owner.execute({command: {kind: "range.fill", sheetId: selection.activeSheetId, range: selection.selection.ranges[0], options}});
   };
   const formatSelection = (format: CellFormattingPatch) => owner.execute({command: {
-    kind: "cells.formatRanges", sheetId: selection.activeSheetId, ranges: selection.selection.ranges, format,
+    kind: "cells.formatRanges", sheetId: selection.activeSheetId, ranges: toWholeAxisCommandRanges(selection.selection.ranges, runtime.snapshot().sheet(selection.activeSheetId)), format,
   }, clipboardDismissalEpoch: clipboardEpoch});
   const clearSelection = (mode: "content" | "formatting" | "all"): Promise<WorkbookCommandOutcome> => {
     if (disposed) return Promise.reject(new Error("Workbook session is disposed."));
@@ -1269,7 +1269,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     });
   };
   const relativeFormatSelection = (intent: RelativeFormat) => owner.execute({command: {
-    kind: "cells.formatRanges", sheetId: selection.activeSheetId, ranges: selection.selection.ranges, format: {},
+    kind: "cells.formatRanges", sheetId: selection.activeSheetId, ranges: toWholeAxisCommandRanges(selection.selection.ranges, runtime.snapshot().sheet(selection.activeSheetId)), format: {},
   }, relativeFormat: {...intent, cell: selection.selection.activeCell}, clipboardDismissalEpoch: clipboardEpoch});
   const applyBorderPreset = (preset: BorderPreset) => owner.execute({command: {
     kind: "cells.borderPreset", sheetId: selection.activeSheetId, ranges: selection.selection.ranges, preset, style: borderStyle,

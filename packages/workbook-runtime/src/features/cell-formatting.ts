@@ -16,7 +16,8 @@ export interface CellFormattingWrite {readonly row: number; readonly col: number
 
 /** Cell-only metadata preparation. Null removes a property; derived conditional
  * formatting presentations cannot be authored through this command. */
-export function prepareCellFormatting(source: AuthoredFormatSource, writes: readonly CellFormattingWrite[], budget: CalculationBudget) {
+export function prepareCellFormatting(source: AuthoredFormatSource, writes: readonly CellFormattingWrite[], budget: CalculationBudget,
+  post?: Pick<AuthoredFormatSource, "rowFormats" | "columnFormats">) {
   const {cells} = source;
   const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   let requiredRows = 0, requiredCols = 0;
@@ -26,8 +27,10 @@ export function prepareCellFormatting(source: AuthoredFormatSource, writes: read
     const patch = prepareAuthoredFormatPatch(format);
     const previous = editor.read(row, col);
     const base = readAuthoredFormat(source, row, col, previous);
-    const merged = settleRecordFormat(mergeCellFormats(base, patch as Partial<CellFormat>), axisBaseAt(source, row, col));
-    if ((!previous.present || previous.value.format === undefined) && axisFormatsEqual(merged ?? {}, base ?? {})) continue;
+    const mergedFormat = mergeCellFormats(base, patch as Partial<CellFormat>);
+    const postBase = axisBaseAt({cells, ...(post ?? source)}, row, col);
+    if ((!previous.present || previous.value.format === undefined) && axisFormatsEqual(mergedFormat ?? {}, postBase ?? {})) continue;
+    const merged = settleRecordFormat(mergedFormat, postBase);
     if (!previous.present && !merged) continue;
     const next = {...(previous.present ? previous.value : {content: {kind: "literal" as const, input: "", value: null}})};
     if (merged) next.format = merged; else delete next.format;

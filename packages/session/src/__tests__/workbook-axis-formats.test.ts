@@ -204,3 +204,27 @@ it.each(["row", "all"] as const)("widens a %s header for Clear Formats", async k
     expect(Object.hasOwn(sheet, "columnFormats")).toBe(kind === "row"); expect(sheet.cells).toEqual([]);
   } finally {session.dispose();}
 });
+
+it.each(["formatSelection", "toggleTextStyle", "lockCells", "multiArea"] as const)("widens whole-axis Format independently in %s", async producer => {
+  const {createWorkbookProtectionCommand} = await import("../workbook-protection");
+  const session = createWorkbookSession({rows: 100, cols: 26}, error => {throw error;});
+  try {
+    await session.selectHeader(sheetId, {kind: "column", index: producer === "lockCells" ? 12 : 2});
+    if (producer === "multiArea") {
+      await session.selectCell(sheetId, {row: 4, col: 4}, false, true);
+      expect(session.snapshot().selection.ranges).toHaveLength(2);
+    }
+    const before = session.snapshot().workbook.document();
+    const outcome = producer === "toggleTextStyle" ? await session.execute({kind: "session.toggleTextStyle", style: "bold"})
+      : producer === "lockCells" ? await session.execute(createWorkbookProtectionCommand(session.snapshot(), {kind: "lockCells", locked: false}))
+      : await session.formatSelection({bold: true});
+    expect(outcome.status).toBe("committed");
+    const after = session.snapshot().workbook.document(), sheet = after.sheets[sheetId];
+    expect(sheet.columnFormats).toEqual(producer === "lockCells" ? [{start: 12, end: 12, format: {locked: false}}]
+      : [{start: 2, end: 2, format: {bold: true}}]);
+    expect(sheet.cells).toEqual(producer === "multiArea" ? [{row: 4, col: 4,
+      data: {content: {kind: "literal", input: "", value: null}, format: {bold: true}}}] : []);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+  } finally {session.dispose();}
+});

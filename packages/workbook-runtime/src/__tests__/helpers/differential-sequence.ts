@@ -20,7 +20,7 @@ export type HarnessStep = (WorkbookCommand & {
   /** Resolve clipboard contents from the version reached during replay. */
   readonly captureSource?: {readonly sheetId: string; readonly coord: {readonly row: number; readonly col: number}};
 }) | {readonly kind: "@undo"} | {readonly kind: "@redo"};
-export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat" | "wholeAxisClear" | "copy" | "fill" | "autofill" | "paste-special";
+export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat" | "wholeAxisClear" | "wholeAxisFormat" | "copy" | "fill" | "autofill" | "paste-special";
 export const FAMILIES: readonly HarnessFamily[] = ["write", "formula", "spill", "structure", "move", "sort", "history", "copy", "fill", "autofill", "paste-special"];
 
 export interface HarnessFailure {readonly stepIndex: number; readonly step: HarnessStep | "final-undo" | "final-redo"; readonly reason: string}
@@ -91,6 +91,13 @@ export function generateSteps(seed: number, config: HarnessConfig, families: rea
     fill: () => ({kind: "range.fill", sheetId: sheetId(), range: range(), options: {kind: "copy", direction: pick(["down", "right"] as const)}}),
     autofill: () => ({kind: "range.autofill", sheetId: sheetId(), source: range(), target: cell()}),
     format: () => ({kind: "cells.format", sheetId: sheetId(), writes: [{...cell(), format: pick([{bold: true}, {bold: null}, {bgColor: null}] as const)}]}),
+    wholeAxisFormat: () => {
+      const axis = pick(["row", "column", "sheet"] as const), index = int(axis === "row" ? hotRows : hotCols);
+      return {kind: "cells.formatRanges", sheetId: sheetId(), ranges: [{
+        start: {row: axis === "row" ? index : 0, col: axis === "column" ? index : 0},
+        end: {row: axis === "row" ? index : WHOLE_AXIS_END.row, col: axis === "column" ? index : WHOLE_AXIS_END.col},
+      }], format: pick([{bold: true}, {italic: true}, {bgColor: "#ffff00"}, {bold: null}, {bgColor: null}, {displayFormat: "0.00"}] as const)};
+    },
     wholeAxisClear: () => {
       const axis = pick(["row", "column", "sheet"] as const), index = int(axis === "row" ? hotRows : hotCols);
       return {kind: pick(["cells.clearFormatting", "cells.clearAll"] as const), sheetId: sheetId(), ranges: [{

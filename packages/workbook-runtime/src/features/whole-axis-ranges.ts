@@ -1,21 +1,32 @@
 import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
+import type {RectBounds} from "@msheet/core/bounds";
 import type {CellRange} from "@msheet/core/types";
 import type {CalculationBudget} from "../model/calculation-limits";
 
 export interface AxisInterval {readonly start: number; readonly end: number}
 export interface WholeAxisRanges {
+  readonly partialRanges: readonly CellRange[];
   readonly cellRanges: readonly CellRange[];
   readonly wholeRows: readonly AxisInterval[];
   readonly wholeColumns: readonly AxisInterval[];
   readonly wholeSheet: boolean;
 }
 
-/** The sole decoder for the clear commands' worksheet-space sentinel. Ordinary
+/** Whether worksheet-space axis coverage intersects these finite bounds. */
+export function touchesWholeAxes(resolved: WholeAxisRanges, bounds: RectBounds, budget: CalculationBudget): boolean {
+  const intersects = (intervals: readonly AxisInterval[], low: number, high: number) => intervals.some(interval => {
+    budget.charge("maxExpressionSteps", 1); return interval.start <= high && interval.end >= low;
+  });
+  return resolved.wholeSheet || intersects(resolved.wholeRows, bounds.topLeft.row, bounds.bottomRight.row)
+    || intersects(resolved.wholeColumns, bounds.topLeft.col, bounds.bottomRight.col);
+}
+
+/** The sole decoder for the clear/format commands' worksheet-space sentinel. Ordinary
  * finite-grid ranges retain their existing meaning, even if they span the grid. */
 export function resolveWholeAxisRanges(ranges: readonly CellRange[], grid: {readonly rows: number; readonly cols: number},
   budget: CalculationBudget): WholeAxisRanges {
   if (!Array.isArray(ranges)) throw new TypeError("Expected cell ranges.");
-  const cellRanges: CellRange[] = [], wholeRows: AxisInterval[] = [], wholeColumns: AxisInterval[] = [];
+  const partialRanges: CellRange[] = [], cellRanges: CellRange[] = [], wholeRows: AxisInterval[] = [], wholeColumns: AxisInterval[] = [];
   let wholeSheet = false;
   for (const range of ranges) {
     budget.charge("maxExpressionSteps", 1);
@@ -34,6 +45,7 @@ export function resolveWholeAxisRanges(ranges: readonly CellRange[], grid: {read
       if (rows) wholeRows.push({start: top, end: bottom});
       if (columns) wholeColumns.push({start: left, end: right});
     }
+    if (!rows && !columns) partialRanges.push(range);
     const endRow = Math.min(bottom, grid.rows - 1), endCol = Math.min(right, grid.cols - 1);
     if (top <= endRow && left <= endCol) cellRanges.push({start: {row: top, col: left}, end: {row: endRow, col: endCol}});
   }
@@ -48,5 +60,5 @@ export function resolveWholeAxisRanges(ranges: readonly CellRange[], grid: {read
     }
     return result;
   }
-  return {cellRanges, wholeRows: merge(wholeRows), wholeColumns: merge(wholeColumns), wholeSheet};
+  return {partialRanges, cellRanges, wholeRows: merge(wholeRows), wholeColumns: merge(wholeColumns), wholeSheet};
 }

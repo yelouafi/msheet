@@ -47,3 +47,11 @@ it("coalesces explicit-default rows and rejects explicit-default columns", () =>
     .toEqual([{start: 0, end: 1, format: {}}]);
   expect(() => buildColumnFormatRuns([{start: 0, end: 0, format: {}}])).toThrow(TypeError);
 });
+
+it("keys nested theme colours canonically despite different insertion order", async () => {
+  const {axisFormatKey} = await import("../axis-formats");
+  expect(axisFormatKey({bold: true, bgColor: {kind: "theme", slot: "lt1", tint: 0.5}}))
+    .toBe('{"bgColor":{"kind":"theme","slot":"lt1","tint":0.5},"bold":true}');
+  expect(axisFormatKey({bgColor: {tint: 0.5, slot: "lt1", kind: "theme"}, bold: true}))
+    .toBe('{"bgColor":{"kind":"theme","slot":"lt1","tint":0.5},"bold":true}');
+});

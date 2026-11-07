@@ -115,3 +115,17 @@ it("whole-axis seed 73 generates row, column and sheet clears with strict reload
   expect(await runSequence(steps, config, rejections)).toBeNull();
   expect([...new Set(rejections.map(entry => entry.split(":")[1]))]).toEqual(["unchanged"]);
 }, 120_000);
+
+it.each([11, 42, 73])("whole-axis Format seed %i strictly reloads every commit with column and default row runs", async seed => {
+  const {runSequence} = await import("./helpers/differential-sequence");
+  const config = {...configFor(seed), authoredAxes: true, length: 60};
+  const steps = generateSteps(seed, config, ["wholeAxisFormat", "format", "write", "history"]);
+  expect(steps).toHaveLength(60);
+  const formats = steps.flatMap(step => step.kind === "cells.formatRanges" ? [step] : []);
+  expect(formats).toHaveLength(seed === 11 ? 15 : seed === 42 ? 12 : 14);
+  expect([...new Set(formats.map(step => [step.ranges[0].end.row === 1048575, step.ranges[0].end.col === 16383].join(":")))].sort())
+    .toEqual(["false:true", "true:false", "true:true"]);
+  const rejections: string[] = [];
+  expect(await runSequence(steps, config, rejections)).toBeNull();
+  expect(rejections.filter(entry => !entry.endsWith(":unchanged"))).toEqual([]);
+}, 120_000);
