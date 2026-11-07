@@ -720,13 +720,20 @@ function assertRowDimension(dimension: XlsxCoreRowDimensionRecord): void {
   ) invalidFile("A row outline level must be between 1 and 7.");
 }
 
-function writeColumns(sheet: XlsxCoreWorksheetRecord): XmlElementNode | null {
+function assertAxisStyle(styleIndex: number | undefined, styleCount: number): void {
+  if (styleIndex !== undefined && (!Number.isInteger(styleIndex) || styleIndex < 0 || styleIndex >= styleCount))
+    invalidFile("An axis style index is outside the workbook style table.");
+}
+
+function writeColumns(sheet: XlsxCoreWorksheetRecord, styleCount: number): XmlElementNode | null {
   if (sheet.columns.length === 0) return null;
   return element("cols", [], sheet.columns.map((dimension) => {
     assertColumnDimension(dimension);
+    assertAxisStyle(dimension.styleIndex, styleCount);
     return element("col", [
       plainAttribute("min", String(dimension.min + 1)),
       plainAttribute("max", String(dimension.max + 1)),
+      ...(dimension.styleIndex !== undefined ? [plainAttribute("style", String(dimension.styleIndex))] : []),
       ...(dimension.width !== undefined
         ? [plainAttribute("width", String(dimension.width)), plainAttribute("customWidth", "1")]
         : []),
@@ -877,6 +884,7 @@ function writeWorksheet(
   const rowDimensions = new Map<number, XlsxCoreRowDimensionRecord>();
   for (const dimension of sheet.rows) {
     assertRowDimension(dimension);
+    assertAxisStyle(dimension.styleIndex, styleCount);
     if (rowDimensions.has(dimension.index)) invalidFile("A worksheet contains a duplicate row dimension.");
     rowDimensions.set(dimension.index, dimension);
     if (!rows.has(dimension.index)) rows.set(dimension.index, []);
@@ -889,6 +897,8 @@ function writeWorksheet(
         "row",
         [
           plainAttribute("r", String(row + 1)),
+          ...(dimension?.styleIndex !== undefined
+            ? [plainAttribute("s", String(dimension.styleIndex)), plainAttribute("customFormat", "1")] : []),
           ...(dimension?.height !== undefined
             ? [plainAttribute("ht", String(dimension.height)), plainAttribute("customHeight", "1")]
             : []),
@@ -917,7 +927,7 @@ function writeWorksheet(
       [assignment.recordIndex, assignment.relationshipId] as const
     ))),
   );
-  const columns = writeColumns(sheet);
+  const columns = writeColumns(sheet, styleCount);
   const print = sheet.printSettings
     ? writeSpreadsheetMlPrintElements(sheet.printSettings)
     : undefined;

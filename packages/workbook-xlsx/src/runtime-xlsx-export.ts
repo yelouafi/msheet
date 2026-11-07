@@ -1,3 +1,5 @@
+import {resolveAuthoredCellFormat} from "@msheet/core/axis-formats";
+import {hasSeparateFont, INHERITED_FONT_EXPORT_WARNING} from "./xlsx-codec-cells-styles";
 import {resolveChartSeriesSource} from "@msheet/workbook-runtime";
 import {mapRuntimeXlsxFormulas,mapFormulaExpression} from "./runtime-xlsx-formulas";
 import {serializeSpreadsheetFormula} from "@msheet/xlsx";
@@ -97,21 +99,31 @@ async function serializeSnapshot(snapshot: WorkbookSerializationReadModel) {
       refersTo: "=" + source.areas.map(area => `${quoteExcelSheetName(sheetName)}!${absoluteSelectionRangeReference(area)}`).join(",")};
     return {kind: "namedRange", name, ...(source.tooltip === undefined ? {} : {tooltip: source.tooltip}), ...(source.display === undefined ? {} : {display: source.display})};
   }
-  function cell(source: WorkbookCellSnapshot, sheetId: string): CellData {
+  function cell(source: WorkbookCellSnapshot, sheetId: string, row: number, col: number): CellData {
     const {hyperlink: link, formulaHyperlinkTarget: formulaTarget, ...data} = source;
     const converted = link ? hyperlink(link, sheetId) : undefined;
     // Runtime formula snapshots always carry an explicit formula source. A
     // source-less literal may still have formula-looking input; the legacy
     // codec's input fallback must not reinterpret it. XLSX literals use value.
     const input = data.source === undefined && data.input.trimStart().startsWith("=") ? "" : data.input;
-    const format = {...data.format};
-    const separateFont = format.bold || format.italic || format.underline || format.strikethrough || format.fontFamily || format.fontSize !== undefined;
+    const sheet = document.sheets[sheetId];
+    const inherited = link || formulaTarget !== undefined
+      ? resolveAuthoredCellFormat(data.format, sheet.rowFormats, sheet.columnFormats, row, col) : data.format;
+    const format = {...inherited};
+    const separateFont = hasSeparateFont(format);
     if (separateFont && format.textColor === undefined) {
       if (link || formulaTarget !== undefined) {
         warnings.add("hyperlinks", "Colorless hyperlink fonts retain the supported hyperlink presentation; Excel named hyperlink styles are not preserved.");
+        if (data.format === undefined && formulaTarget !== undefined && document.defaultTextColor !== undefined) {
+          // Formula links have no authored hyperlink element on reopen, so a
+          // colorless full font would import as automatic black. Keep the
+          // hyperlink palette link rather than capturing its current RGB.
+          format.textColor = {kind: "theme", slot: "hlink"};
+          warnings.add("hyperlinks", "Inherited formula hyperlink fonts were exported with the hyperlink theme color; their computed color behavior is not preserved.");
+        }
       } else if (document.defaultTextColor !== undefined) {
         format.textColor = document.defaultTextColor;
-        warnings.add("unsupported-cell-style", "Inherited workbook text colors on separate ordinary fonts were exported as explicit copies of the same raw color specification; later default-spec changes will not reach them.");
+        warnings.add("unsupported-cell-style", INHERITED_FONT_EXPORT_WARNING);
       }
     }
     return {...domainData(data) as CellData, input, ...(Object.keys(format).length ? {format} : {}), ...(converted ? {hyperlink: converted} : {})};
@@ -123,12 +135,12 @@ async function serializeSnapshot(snapshot: WorkbookSerializationReadModel) {
       warnings.add("dimensions-approximated", "Rows hidden both manually and by filters may lose their separate manual hiding state in XLSX.", metadata.name);
     const cells: Record<string, CellData> = {};
     for (const entry of snapshot.nonBlankCells(id, [{start: {row: 0, col: 0}, end: {row: metadata.gridRows - 1, col: metadata.gridCols - 1}}]))
-      cells[cellKey(entry.row, entry.col)] = cell(entry.cell, id);
+      cells[cellKey(entry.row, entry.col)] = cell(entry.cell, id, entry.row, entry.col);
     for (const entry of [...authored, ...document.results.cells[id]]) {
       const key = cellKey(entry.row, entry.col);
       if (Object.hasOwn(cells, key)) continue;
       const value = snapshot.cell(id, entry);
-      if (value) cells[key] = cell(value, id);
+      if (value) cells[key] = cell(value, id, entry.row, entry.col);
     }
     const filters = Object.entries(regions ?? {}).sort(([a], [b]) => a.localeCompare(b));
     const selected = filters.find(([, filter]) => filter.hasHeaders)?.[1];

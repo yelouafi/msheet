@@ -213,12 +213,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 3,933,242 -> 3,935,828 B (+2,586);
 // - before-grid gzip: 800,172 -> 800,920 B (+748);
 // - total gzip: 1,057,397 -> 1,058,146 B (+749).
+// Owner decision, 2026-11-07: ship XLSX import/export of row and column styles (RC-S1b). Raise only the five
+// exceeded ceilings to exactly the measured values; all other ceilings stay unchanged:
+// - largest raw JS: 1,556,709 -> 1,556,736 B (+27);
+// - largest JS gzip: 418,516 -> 418,530 B (+14);
+// - total raw JS: 3,935,828 -> 3,942,118 B (+6,290);
+// - before-grid gzip: 800,920 -> 800,925 B (+5);
+// - total gzip: 1,058,146 -> 1,060,095 B (+1,949).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_556_709,
-  largestJavaScriptGzipBytes: 418_516,
-  totalJavaScriptBytes: 3_935_828,
-  beforeGridUsableJavaScriptGzipBytes: 800_920,
-  totalJavaScriptGzipBytes: 1_058_146,
+  largestJavaScriptBytes: 1_556_736,
+  largestJavaScriptGzipBytes: 418_530,
+  totalJavaScriptBytes: 3_942_118,
+  beforeGridUsableJavaScriptGzipBytes: 800_925,
+  totalJavaScriptGzipBytes: 1_060_095,
   largestCssBytes: 60_083,
 });
 

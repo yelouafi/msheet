@@ -648,6 +648,7 @@ export interface XlsxCoreProtectionRecord {
 }
 
 export interface XlsxCoreColumnDimensionRecord {
+  readonly styleIndex?: number;
   readonly min: number;
   readonly max: number;
   readonly width?: number;
@@ -659,6 +660,8 @@ export interface XlsxCoreColumnDimensionRecord {
 }
 
 export interface XlsxCoreRowDimensionRecord {
+  /** Present only when the source row enables customFormat. */
+  readonly styleIndex?: number;
   readonly index: number;
   readonly height?: number;
   readonly hidden?: boolean;
@@ -979,5 +982,6 @@ export interface DecodedXlsxCoreWorkbook {
   readonly warnings: readonly XlsxCompatibilityWarning[];
   /** Read-only source provenance: XFs selecting a nonzero font whose source
    * color is absent or automatic. Not part of the writable workbook model. */
+  // Must stay a subset of workbook.styles indexes, never a separate style table.
   readonly automaticFontStyleIndexes?: readonly number[];
 }

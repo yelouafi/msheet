@@ -52,6 +52,7 @@ adding a second hidden document model and invalidation rules to every edit.
 | What-if data tables | flattened | unsupported | Visible cached values import; the data-table definition is omitted. |
 | Core fonts, fills, alignment, wrapping, number formats | preserved | preserved | Built-ins 14 and 22 map to msheet’s Date (`m/d/yyyy`) and date-time short (`m/d/yyyy h:mm`) forms and export with those built-in IDs. An imported custom `m/d/yyyy` therefore re-exports as built-in 14, which non-US Excel displays as its own locale short date. Other custom date codes (including `m/d/yy` and `mm-dd-yy`) stay custom; conditional-format DXFs keep literal codes. Rich cell text and unsupported style details flatten or warn. |
 | Theme/indexed/tinted colors | preserved / approximated | preserved / approximated | Complete 12-slot palettes and genuine ordinary font/fill/border theme references, including tints, are retained. Incomplete palettes are not retained; usable references source-resolve to concrete RGB, while unresolved references retain fallback diagnostics. Indexed colors and source theme/tint references in other current consumers (CF, tables/Pivots, charts, tabs, filter/sort criteria and MRU) resolve to concrete RGB with loss/unresolved diagnostics. Native saves retain the supported raw palette/default/specifications losslessly; XLSX partial-font materialization and chart defaults retain the [adapter's explicit loss boundaries](../packages/workbook-xlsx/README.md#workbook-color-links). |
+| Row and column formats | approximated | approximated | Sparse column `style` and row `s` with `customFormat="1"` map to canonical axis runs without materialising cells. Whole-format precedence is cell format, row, then column. Axis borders and centerContinuous horizontal alignment are dropped with counted diagnostics; explicit-default value cells inside styled axes currently inherit the axis format (RC-S2 gap). Export partitions columns at all style/dimension boundaries and writes fall-through records with their R1 style. |
 | Borders | approximated | approximated | Common line styles map; diagonal borders do not. |
 | Merges, dimensions, hidden axes, outline groups, frozen panes | preserved | preserved | Row/column outline depth and collapsed state survive; depth beyond Excel's seven levels flattens and warns. Unit conversion can approximate widths/heights; split panes are unsupported. |
 | Named ranges and defined names | preserved | preserved | External, generated, hidden, or unusual definitions may normalize or warn. |
@@ -130,6 +131,64 @@ Failures are atomic and use `XlsxWorkbookFormatError`; compatibility loss uses
 `XlsxCompatibilityWarning`. After open and download, the app reports the
 warning count and keeps an expandable, sheet-qualified detail list available
 until dismissal instead of presenting XLSX as lossless.
+
+## Row and column format policy
+
+The standalone codec retains axis XF indices, including zero and style-only
+records. Row `s` is ignored unless `customFormat="1"` is enabled. Styled empty
+rows are written with both attributes. The adapter maps each source record once
+through the ordinary cell-XF mapping and canonical core run builder. Style-only
+axes never enlarge the finite grid. Excel never writes style-only `<col>`
+records: its width-bearing columns still expand widths per column and grow the
+finite grid, retaining the existing dimension cost. The generated style-only
+fixture isolates the style-storage cost. Materialised intersections (for example,
+Excel's C5 after applying row blue then column yellow) stay authored cell records;
+file-time resolution does not reconstruct command-time field merging.
+
+`unsupported-cell-style` diagnostics prefixed **Axis formats** count source
+`<col>` elements or styled `<row>` elements once per category, irrespective of
+range width. Borders are dropped; centerContinuous drops the unsupported
+horizontal alignment while retaining other supported alignment fields. A style
+left empty after these losses creates no run. Source records are sorted and overlapping column styles are clipped at
+boundaries in O(k log k); later source records win, including mapped-default
+styles that clear earlier coverage. One diagnostic counts later source records
+that overlap any earlier record, once each. Only fields visible through the
+existing style mapping can receive axis-specific diagnostics; unsupported XML
+already discarded by the standalone style reader retains its existing warnings,
+without inventing per-axis provenance. Export reuses the cell mapping's loss
+categories (including clip text and automatic number formats) with the same axis
+prefix and a count of emitted source records. Separate axis fonts follow the
+ordinary-cell color policy: absent/automatic colors import as explicit black
+when the workbook has a text default; export copies the raw workbook text default
+into separate fonts that lack a text color. Both approximations warn with counts.
+
+Value cells whose mapped format is undefined (including nonzero default-equivalent
+XFs, `s="0"` and absent `s`) inside a retained axis format receive a separate
+counted diagnostic. Enabled row styles mapping to nothing also receive a counted
+diagnostic when they cross styled columns. Empty explicit-default `<c/>` records
+are dropped by the standalone reader and remain uncounted. Excel displays their default formatting; msheet
+currently falls through to the axis until RC-S2 supplies explicit-default
+markers. Empty explicit-default records and `row s="0"` crossings likewise show
+the axis format until S2. This is a known display loss, not lossless external resaving.
+
+Default-valued axis formats export a distinct explicit default XF (zero indent)
+when the cell mapping would otherwise return style zero, preserving whole-format
+coverage and unfilled intersections. Existing unsupported-format export losses
+remain counted. Fall-through manual hyperlink fonts use the existing colorless
+policy. Inherited formula-link fonts use the theme `hlink` color with a diagnostic:
+without a hyperlink element, a colorless separate font would reopen as automatic
+black. Formula destinations remain computed, never authored hyperlink elements.
+
+Export writes authored records without a format using R1 (row before column),
+including note/link records and border-only materialisations. It partitions
+columns at width, hidden, outline, collapsed and style boundaries and coalesces
+adjacent equal segments. A D width plus D:XFD style therefore emits D with width
+and style, followed by E:XFD with style. Import/export style storage is bounded
+by runs and records, never covered column coordinates. SpreadsheetML cannot
+range-encode rows: export must emit one record per styled row. Existing sparse
+per-index dimension/outline mappings retain their separate representation costs.
+Pivot output inside styled areas currently exports unfilled; this remains a known
+gap in Pivot materialisation, separate from ordinary authored records.
 
 ## Regression coverage
 

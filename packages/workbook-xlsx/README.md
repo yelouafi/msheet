@@ -180,6 +180,52 @@ unchanged template makes filling/expansion unverified. Correct current cells do
 not establish future table-generation fidelity. Fixed legacy CSE extents still
 use the documented dynamic-spill approximation and retain that warning.
 
+## Row and column formats
+
+The standalone XLSX codec owns axis `styleIndex` records; this adapter owns their
+meaning and losses. Column styles and enabled row styles map once per source
+record to canonical core runs, independent of widths and the finite grid. The
+whole-format R1 order is authored cell format, row, column. Materialised Excel
+intersections remain cell records. Style-only A:XFD is one run and creates no
+cells or dimension entries. Style-only axes never enlarge the finite grid.
+Excel never writes style-only `<col>` records: width-bearing columns still expand
+widths per column and grow the grid, retaining the existing dimension cost.
+Overlapping column styles are clipped in O(k log k), with later source records
+winning; one diagnostic counts each later overlapping source record once.
+
+Axis borders and centerContinuous horizontal alignment are dropped with
+`unsupported-cell-style` diagnostics prefixed **Axis formats**. Counts are source
+axis records per category, not covered coordinates. Other fields visible to the
+existing cell-style mapping reuse its loss categories with that prefix. The
+standalone reader's existing warnings remain for unsupported XML it already
+omits; the adapter does not retain extra source fields to attribute them to axes.
+Separate axis fonts share the ordinary-cell color policy: absent/automatic colors
+import as explicit black under a workbook text default; export copies that raw
+default into separate fonts without a text color. These losses also warn with
+source-record counts. Raw input runs remain unchanged.
+Value cells whose mapped format is undefined (including nonzero default-equivalent
+XFs, `s=0` or absent) in styled areas receive a counted
+warning: Excel displays the default style while msheet inherits the axis until
+RC-S2's explicit-default marker. Enabled row styles mapping to nothing crossing
+styled columns are also counted. Empty `<c/>` records are dropped by the standalone
+reader and remain uncounted. Both empty explicit-default cells and `row s=0`
+crossings show the axis format until S2.
+
+Export sweeps style/dimension boundaries into maximal equal column segments,
+writes styled empty rows with `s` and `customFormat="1"`, and gives records
+without authored formats their R1 style index. No column span is expanded for
+styles. Default-valued formats use a distinct explicit default XF (zero indent)
+to retain coverage over the other axis. Fall-through manual links keep colorless
+fonts; inherited formula links use theme `hlink` with a diagnostic so reopening
+does not replace blue with automatic black. Formula destinations remain computed.
+Pivot output inside styled areas currently exports unfilled, a known gap.
+Rows require one XML record per styled row; existing per-index dimension
+and outline representations retain their own costs. Clip text and automatic
+number-format export losses count emitted axis records. See the full
+[compatibility policy](../../docs/xlsx-compatibility.md#row-and-column-format-policy).
+Editing inheritance/explicit defaults remain RC-S2; print fill runs and selection
+tint remain RC-S3. This slice does not change print.
+
 ## Imported insertion and dimensions
 
 Worksheet `sheetFormatPr@defaultRowHeight` is honoured as stored, even without

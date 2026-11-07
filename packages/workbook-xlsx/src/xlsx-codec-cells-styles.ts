@@ -1,6 +1,6 @@
 import {importNumberFormat, exportNumberFormat} from "./xlsx-codec-number-formats";
 import {DISPLAY_FORMAT_DATE} from "@msheet/formula/display-format";
-import {colorSpecKey} from "@msheet/core/colors";
+import {colorSpecKey, type ColorSpec} from "@msheet/core/colors";
 import type {DecodedXlsxCoreWorkbook, XlsxCoreConcreteStyleRecord} from "@msheet/xlsx";
 import type {WorkbookCellSnapshot} from "@msheet/workbook-runtime";
 import {
@@ -126,6 +126,18 @@ export function pixelsToExcelRowHeight(height: number): number {
 }
 
 
+export const AUTOMATIC_FONT_IMPORT_WARNING = "Excel automatic colors on separate fonts were imported as explicit black because the workbook has a text default; later default changes and computed HYPERLINK blue will not reach them.";
+export const INHERITED_FONT_EXPORT_WARNING = "Inherited workbook text colors on separate ordinary fonts were exported as explicit copies of the same raw color specification; later default-spec changes will not reach them.";
+
+export function hasSeparateFont(format: CellFormat): boolean {
+  return Boolean(format.bold || format.italic || format.underline || format.strikethrough || format.fontFamily || format.fontSize !== undefined);
+}
+
+export function materializeInheritedFontColor(format: CellFormat, defaultTextColor: ColorSpec | undefined): CellFormat {
+  return hasSeparateFont(format) && format.textColor === undefined && defaultTextColor !== undefined
+    ? {...format, textColor: defaultTextColor} : format;
+}
+
 /** Interpret full-font source semantics only at the workbook boundary. */
 export function applyImportedAutomaticFontColors(decoded: DecodedXlsxCoreWorkbook, document: XlsxBridgeDocument, warnings: WarningBag): void {
   const automaticStyles = new Set(decoded.automaticFontStyleIndexes);
@@ -140,13 +152,13 @@ export function applyImportedAutomaticFontColors(decoded: DecodedXlsxCoreWorkboo
       } else if (decoded.workbook.defaultFontColor !== undefined) {
         const key = cellKey(cell.row, cell.col), data = sheet.cells[key] ?? {input: "", value: null};
         sheet.cells[key] = {...data, format: {...data.format, textColor: "#000000"}};
-        warnings.add("unsupported-cell-style", "Excel automatic colors on separate fonts were imported as explicit black because the workbook has a text default; later default changes and computed HYPERLINK blue will not reach them.");
+        warnings.add("unsupported-cell-style", AUTOMATIC_FONT_IMPORT_WARNING);
       }
     }
   });
 }
 
-function coreStyleToCellFormat(style: XlsxCoreStyleRecord): CellFormat | undefined {
+export function coreStyleToCellFormat(style: XlsxCoreStyleRecord): CellFormat | undefined {
   const format: CellFormat = {};
   const font = style.font;
   if (font?.bold) format.bold = true;

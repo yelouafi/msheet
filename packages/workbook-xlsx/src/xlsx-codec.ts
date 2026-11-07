@@ -1,3 +1,5 @@
+import {resolveAuthoredCellFormat} from "@msheet/core/axis-formats";
+import {axisImportWork, importAxisFormats, exportColumnFormats, axisStyleIndex, publishAxisExportLosses} from "./xlsx-codec-axis-formats";
 import {planMapRuntimeXlsxFormulas, renameXlsxSheetReferences} from "./runtime-xlsx-formulas";
 import {fixedPivotStyle} from "./xlsx-pivot-style";
 import {exportNumberFormat} from "./xlsx-codec-number-formats";
@@ -57,6 +59,7 @@ import {
   applyCoreThreadedCommentsToState,
   cellReferenceForMessage,
   cellToCoreStyle,
+  materializeInheritedFontColor,
   coreCellToCellData,
   coreConditionalFormatsToState,
   excelColumnWidthToPixels,
@@ -265,6 +268,7 @@ function* coreWorksheetToWorksheet(
   styles: readonly XlsxCoreStyleRecord[],
   differentialStyles: readonly XlsxCoreConcreteStyleRecord[],
   dateSystem: XlsxCoreDateSystem,
+  automaticAxisFontStyles: ReadonlySet<number>,
 ): Generator<void, Worksheet, unknown> {
   const tabColor = normalizeDocumentColor(source.tabColor);
   const cells: Record<string, CellData> = {};
@@ -379,6 +383,7 @@ function* coreWorksheetToWorksheet(
     cells,
     borderEdges: {},
     merges,
+    ...importAxisFormats(source, styles, warnings, automaticAxisFontStyles),
     columnWidths: {},
     rowHeights: {},
     hiddenColumns: {},
@@ -469,7 +474,9 @@ function* coreWorksheetToWorksheet(
     }
   }
   for (const dimension of source.columns) {
+    if (dimension.width === undefined && !dimension.hidden && !dimension.outlineLevel && !dimension.collapsed) continue;
     for (let col = dimension.min; col <= dimension.max; col++) {
+      axisImportWork.dimensionVisits++;
       if (dimension.width !== undefined) {
         worksheet.columnWidths[col] = excelColumnWidthToPixels(dimension.width);
         warnings.add(
@@ -488,6 +495,7 @@ function* coreWorksheetToWorksheet(
     }
   }
   for (const dimension of source.rows) {
+    if (dimension.height !== undefined || dimension.hidden || dimension.outlineLevel || dimension.collapsed) axisImportWork.dimensionVisits++;
     if (dimension.height !== undefined) {
       worksheet.rowHeights[dimension.index] = excelRowHeightToPixels(dimension.height);
       warnings.add(
@@ -504,7 +512,8 @@ function* coreWorksheetToWorksheet(
         && dimension.index <= group.end
       ))
     ) worksheet.hiddenRows![dimension.index] = true;
-    maxRow = Math.max(maxRow, dimension.index + 1);
+    if (dimension.height !== undefined || dimension.hidden || dimension.outlineLevel || dimension.collapsed)
+      maxRow = Math.max(maxRow, dimension.index + 1);
   }
   worksheet.gridRows = Math.max(DEFAULT_ROWS, maxRow);
   worksheet.gridCols = Math.max(DEFAULT_COLS, maxCol);
@@ -553,7 +562,9 @@ function coreDimensionsToOutlineGroups(
   }>();
   let maximumLevel = 0;
   for (const dimension of dimensions) {
+    if (!dimension.outlineLevel && !dimension.collapsed && !dimension.hidden) continue;
     for (let index = dimension.start; index <= dimension.end; index += 1) {
+      axisImportWork.outlineVisits++;
       const outlineLevel = dimension.outlineLevel ?? 0;
       maximumLevel = Math.max(maximumLevel, outlineLevel);
       byIndex.set(index, {
@@ -763,7 +774,9 @@ function coreDefinedNamesToState(
 function* coreWorkbookToState(
   source: XlsxCoreWorkbookRecord,
   warnings: WarningBag,
+  automaticFontStyleIndexes: readonly number[],
 ): Generator<void, XlsxBridgeDocument, unknown> {
+  const automaticAxisFonts = new Set(source.defaultFontColor === undefined ? [] : automaticFontStyleIndexes);
   const sheets: Record<string, Worksheet> = {};
   const sheetOrder: string[] = [];
   let rows = DEFAULT_ROWS;
@@ -778,6 +791,7 @@ function* coreWorkbookToState(
       source.styles,
       source.differentialStyles ?? [],
       source.dateSystem,
+      automaticAxisFonts,
     );
     sheets[sheetId] = mapped;
     sheetOrder.push(sheetId);
@@ -1104,7 +1118,13 @@ function stateWorksheetToCore(
     }
     const cell = sheet.cells[key];
     const border = exportCellBorder(sheet, coord.row, coord.col);
-    const styleIndex = styleRegistry.add(cellToCoreStyle(cell, border, warnings, sheet.name));
+    // An edge also contributes a candidate coordinate on its unowned side.
+    // Axis coverage alone must not turn that neighbour into a cell record.
+    if (!cell && !border) continue;
+    const format = resolveAuthoredCellFormat(cell?.format, sheet.rowFormats, sheet.columnFormats, coord.row, coord.col);
+    const styledCell = format ? {...(cell ?? {input: "", value: null}),
+      format: cell?.format ? format : materializeInheritedFontColor(format, state.defaultTextColor)} : cell;
+    const styleIndex = styleRegistry.add(cellToCoreStyle(styledCell, border, warnings, sheet.name));
     const record = cell
       ? stateCellToCore(cell, coord.row, coord.col, styleIndex)
       : styleIndex > 0 ? { row: coord.row, col: coord.col, styleIndex } : null;
@@ -1193,7 +1213,8 @@ function stateWorksheetToCore(
     ...Object.keys(sheet.hiddenColumns ?? {}),
     ...columnOutline.keys(),
   ].map(Number));
-  const columns = [...columnIndexes]
+  const axisLosses = new Map<string, number>();
+  const columns = exportColumnFormats(sheet, [...columnIndexes]
     .filter((col) => Number.isInteger(col) && col >= 0)
     .sort((left, right) => left - right)
     .map((col) => {
@@ -1208,7 +1229,8 @@ function stateWorksheetToCore(
         ...(outline?.outlineLevel ? { outlineLevel: outline.outlineLevel } : {}),
         ...(outline?.collapsed ? { collapsed: true } : {}),
       };
-    });
+    }),
+  styleRegistry, axisLosses, state.defaultTextColor);
   const rowOutline = stateOutlineDimensionsToCore(
     sheet.rowGroups ?? [],
     MAX_XLSX_ROWS,
@@ -1229,6 +1251,12 @@ function stateWorksheetToCore(
     ...Object.keys(sheet.filteredRows ?? {}),
     ...rowOutline.keys(),
   ].map(Number));
+  const rowStyles = new Map<number, number>();
+  for (const run of sheet.rowFormats ?? []) {
+    // SpreadsheetML has one <row> per styled row, without a range attribute.
+    const styleIndex = axisStyleIndex(run, styleRegistry, axisLosses, run.end - run.start + 1, state.defaultTextColor);
+    for (let row = run.start; row <= run.end; row++) {rowIndexes.add(row); rowStyles.set(row, styleIndex);}
+  }
   const rows = [...rowIndexes]
     .filter((row) => Number.isInteger(row) && row >= 0)
     .sort((left, right) => left - right)
@@ -1236,6 +1264,7 @@ function stateWorksheetToCore(
       const outline = rowOutline.get(row);
       return {
         index: row,
+        ...(rowStyles.has(row) ? {styleIndex: rowStyles.get(row)!} : {}),
         ...(sheet.rowHeights[row] !== undefined
           ? { height: pixelsToExcelRowHeight(sheet.rowHeights[row]!) }
           : {}),
@@ -1246,6 +1275,7 @@ function stateWorksheetToCore(
         ...(outline?.collapsed ? { collapsed: true } : {}),
       };
     });
+  publishAxisExportLosses(axisLosses, warnings, sheet.name);
   if (Object.keys(sheet.columnWidths).length > 0 || Object.keys(sheet.rowHeights).length > 0) {
     warnings.add(
       "dimensions-approximated",
@@ -1406,7 +1436,7 @@ export async function parseXlsxWorkbook(
 export function* planMapDecodedXlsxWorkbook(decoded: Awaited<ReturnType<typeof readXlsx>>): Generator<void, ParsedXlsxWorkbook, unknown> {
   const warnings = new WarningBag();
   warnings.addAll(decoded.warnings);
-  const document = yield* coreWorkbookToState(decoded.workbook, warnings);
+  const document = yield* coreWorkbookToState(decoded.workbook, warnings, decoded.automaticFontStyleIndexes ?? []);
   applyImportedAutomaticFontColors(decoded, document, warnings);
   // Resolve format references against their original names first; IDs then keep
   // those bindings stable while the runtime receives acceptable sheet names.

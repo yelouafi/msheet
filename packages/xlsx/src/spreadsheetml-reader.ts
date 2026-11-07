@@ -1304,9 +1304,12 @@ function* parseWorksheetPart(
           { maximum: 7 },
         );
         const collapsed = parseBoolean(attribute(token, "collapsed"), false);
-        if (height !== undefined || hidden || (outlineLevel ?? 0) > 0 || collapsed) {
+        const styleIndex = parseBoolean(attribute(token, "customFormat"), false)
+          ? parseUnsignedInteger(attribute(token, "s"), "The row style index", {maximum: styleCount - 1}) : undefined;
+        if (height !== undefined || hidden || (outlineLevel ?? 0) > 0 || collapsed || styleIndex !== undefined) {
           rows.push({
             index: currentRow,
+            ...(styleIndex !== undefined ? {styleIndex} : {}),
             ...(height !== undefined ? { height } : {}),
             ...(hidden ? { hidden: true } : {}),
             ...((outlineLevel ?? 0) > 0 ? { outlineLevel } : {}),
@@ -1396,10 +1399,12 @@ function* parseWorksheetPart(
           { maximum: 7 },
         );
         const collapsed = parseBoolean(attribute(token, "collapsed"), false);
-        if (width !== undefined || hidden || (outlineLevel ?? 0) > 0 || collapsed) {
+        const styleIndex = parseUnsignedInteger(attribute(token, "style"), "The column style index", {maximum: styleCount - 1});
+        if (width !== undefined || hidden || (outlineLevel ?? 0) > 0 || collapsed || styleIndex !== undefined) {
           columns.push({
             min: min - 1,
             max: max - 1,
+            ...(styleIndex !== undefined ? {styleIndex} : {}),
             ...(width !== undefined ? { width } : {}),
             ...(hidden ? { hidden: true } : {}),
             ...((outlineLevel ?? 0) > 0 ? { outlineLevel } : {}),
