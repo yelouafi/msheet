@@ -8,6 +8,7 @@ import { AxisSplice } from "./internal/axis-splice";
 import { reconcileCellChanges } from "./internal/reconcile-cell-changes";
 import type { CalculationBudget } from "./model/calculation-limits";
 import { planStructuralCellPositions } from "./features/structural-cell-positions";
+import { planStructuralInsertedFormats } from "./features/structural-inserted-formats";
 import { planStructuralHyperlinks } from "./features/structural-hyperlinks";
 import { prepareStructuralAxisMetadata } from "./features/structural-axis-metadata";
 import { prepareStructuralOutlines } from "./features/structural-outlines";
@@ -24,7 +25,11 @@ export function* planStructuralSheetBase(sheet: Immutable<AuthoredSheet>, axis: 
   if (axis !== "row" && axis !== "col") throw new TypeError("Invalid worksheet axis.");
   const splice = new AxisSplice(kind, axis === "row" ? sheet.gridRows : sheet.gridCols, index, count);
   const moved = yield* planStructuralCellPositions(sheet.cells, axis, splice, budget);
-  const linked = yield* planStructuralHyperlinks(moved.cells, sheet.id, axis, splice, budget, generatedRegions);
+  const inherited = kind === "insert" && index > 0
+    ? yield* planStructuralInsertedFormats(sheet.cells, moved.cells, axis, splice,
+      axis === "row" ? sheet.gridCols : sheet.gridRows, budget)
+    : {cells: moved.cells, changes: []};
+  const linked = yield* planStructuralHyperlinks(inherited.cells, sheet.id, axis, splice, budget, generatedRegions);
   const metadata = prepareStructuralAxisMetadata(axis === "row"
     ? {sizes: sheet.rowHeights, hidden: sheet.hiddenRows, frozen: sheet.frozenRows}
     : {sizes: sheet.columnWidths, hidden: sheet.hiddenColumns, frozen: sheet.frozenColumns}, splice, budget);
@@ -49,7 +54,7 @@ export function* planStructuralSheetBase(sheet: Immutable<AuthoredSheet>, axis: 
   };
   // Publishable effects must describe original-to-final cells, not intermediate
   // movement followed by separate target rewrites at the same coordinates.
-  const final = reconcileCellChanges<AuthoredCell>(sheet.cells, linked.cells, [moved.changes, linked.changes], budget);
+  const final = reconcileCellChanges<AuthoredCell>(sheet.cells, linked.cells, [moved.changes, inherited.changes, linked.changes], budget);
   return {sheet: ownData({...next, cells: final.cells}), changes: final.changes, splice};
 }
 

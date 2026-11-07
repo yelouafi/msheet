@@ -200,7 +200,9 @@ export function* planCalculation(input: {
         if (content?.kind === "formula") literalEditors = undefined;
         if (literalEditors && !initialLiteralSheets.has(sheetId)) {
           const projection = literalEditors.get(sheetId)!;
-          if (content?.kind === "literal") projection.set(change.row, change.col, literalProjection(content));
+          // Empty authored records carry formatting/annotations, not literal
+          // results. Match the sparse projection rebuilt by native loading.
+          if (content?.kind === "literal" && content.value !== null) projection.set(change.row, change.col, literalProjection(content));
           else projection.delete(change.row, change.col);
         }
       });
@@ -337,7 +339,7 @@ export function* planCalculation(input: {
       const editor = clean.get(sheetId)!;
       for (const change of changes) {
         if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
-        if (change.after.present && change.after.value.content.kind === "literal") {
+        if (change.after.present && change.after.value.content.kind === "literal" && change.after.value.content.value !== null) {
           editor.set(change.row, change.col, literalProjection(change.after.value.content));
         } else editor.delete(change.row, change.col);
       }

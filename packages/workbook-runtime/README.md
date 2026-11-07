@@ -40,11 +40,16 @@ cells. Generated number formatting, table styling, conditional formatting and
 workbook colors retain their existing composition. Session and renderer consume
 the effective read model; sheet details do not expose the raw runs.
 
-Whole-axis insertion inherits the format immediately above/left of the insertion
-point (none at zero), shifts subsequent runs and clips at worksheet limits.
+Whole-axis insertion inherits the axis run and every format-bearing cell record
+immediately above/left of the insertion point (none at zero). Records, including
+explicit defaults `{}`, are copied verbatim with empty literal content; content,
+notes, hyperlinks and comments are not inherited. Subsequent runs shift and copies
+clip at worksheet limits. Copying costs O(records in p−1 × count), with atomic
+rejection when the materialization limit is exceeded. Borders, merges, CF/DV edge
+extension, Insert Options and cell shifts (S5) are outside this inheritance rule.
 Deletion trims coverage and coalesces adjacent equal survivors. The existing
-structural command path, including session entire-row/column insertion, owns
-this projection; duplicate-sheet preserves both catalogs.
+structural command path, including table and session entire-row/column insertion,
+owns this projection; duplicate-sheet preserves both catalogs.
 
 A present cell format `{}` is explicit default and masks both axes. A row run
 with format `{}` masks column formats in the same way; columns cannot contain
@@ -587,7 +592,9 @@ are released on completion, cancellation and failure, including unstarted
 finalization generators. Old roots, traces and history remain immutable.
 
 When the previous version has no formula programs, its literal result projection
-is an immutable seed for private calculated block drafts. Each calculation pass
+is an immutable seed for private calculated block drafts. Format/annotation-only
+records (empty literal) have no calculated result entry; clearing a value while
+retaining its format or annotations deletes its previous result. Each calculation pass
 gets independent drafts with read/overwrite/delete support and a shared 128-entry
 decoded-read cache, rather than a per-cell effect map. Returned reads stay immutable;
 their identity is private to preparation. Initial scalar evaluation shares the domain
