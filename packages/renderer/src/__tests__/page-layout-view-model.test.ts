@@ -38,7 +38,7 @@ function createSheet(
     merges: {},
     tables: [],
     sheetObjects: [],
-    cells: [], contextCells: [],
+    cells: [], contextCells: [], fillRuns: [],
     ...overrides,
   };
 }

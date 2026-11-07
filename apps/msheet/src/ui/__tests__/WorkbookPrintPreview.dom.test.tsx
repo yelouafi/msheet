@@ -2,7 +2,7 @@
 import {cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Replacement print preview must not load the legacy store.");});
-import {createWorkbookSession} from "@msheet/session/runtime";
+import {createWorkbookSession, loadWorkbookSession} from "@msheet/session/runtime";
 import {getPrintTextFontCss, type PrintTextFont} from "@msheet/renderer";
 import {WorkbookPrintPreview} from "../WorkbookPrintPreview";
 afterEach(() => {cleanup(); vi.restoreAllMocks();});
@@ -197,4 +197,57 @@ it("preserves print text line height when scaling an open preview", async () => 
   expect(text.style.lineHeight).toBe("1.25");
   expect(session.snapshot().workbook.sheet(sheetId).printSettings?.scaling).toEqual({kind: "percentage", percentage: 50});
   view.unmount(); session.dispose();
+});
+it("renders every axis fill after gridlines and before every cell", async () => {
+  const seed = createWorkbookSession({rows: 10, cols: 6}, () => {}), sheetId = "sheet-1";
+  const doc = JSON.parse(JSON.stringify(seed.snapshot().workbook.document())); seed.dispose();
+  doc.sheets[sheetId].columnFormats = [{start: 2, end: 2, format: {bgColor: "#ffff00"}}];
+  const loaded = loadWorkbookSession(doc, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session;
+  try {
+    await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "A"}, {row: 1, col: 2, input: "C"}]});
+    await session.execute({kind: "sheet.setPrintSettings", sheetId, settings: {
+      orientation: "portrait", paperSize: {kind: "preset", id: "a4"}, margins: {kind: "preset", id: "normal"},
+      scaling: {kind: "actual"}, printGridlines: true, printHeadings: false,
+    }});
+    const view = render(<WorkbookPrintPreview session={session} onClose={() => {}} measureTextWidthPx={(text, font) => text.length * font.sizePt} />);
+    const pages = view.getAllByTestId("print-preview-page"); expect(pages).toHaveLength(1);
+    const lines = view.getAllByTestId("print-gridlines-container"); expect(lines).toHaveLength(1);
+    const fills = view.getAllByTestId("print-fill-run"); expect(fills).toHaveLength(2);
+    const cells = view.getAllByTestId("print-cell"); expect(cells).toHaveLength(2);
+    for (const fill of fills) {
+      expect(fill.style.backgroundColor).toBe("rgb(255, 255, 0)");
+      expect(lines[0].compareDocumentPosition(fill) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
+      for (const cell of cells) expect(fill.compareDocumentPosition(cell) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
+    }
+    view.unmount();
+  } finally {session.dispose();}
+});
+
+it("passes nonsquare fill geometry to CSS on both column pages", async () => {
+  const seed = createWorkbookSession({rows: 5, cols: 6}, () => {}), sheetId = "sheet-1";
+  const doc = JSON.parse(JSON.stringify(seed.snapshot().workbook.document())); seed.dispose();
+  doc.sheets[sheetId].columnFormats = [{start: 1, end: 4, format: {bgColor: "#ffff00"}}];
+  doc.sheets[sheetId].columnWidths = {0: 96, 1: 96, 2: 96, 3: 96, 4: 96, 5: 96};
+  doc.sheets[sheetId].rowHeights = {0: 24, 1: 48};
+  const loaded = loadWorkbookSession(doc, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session;
+  try {
+    expect((await session.execute({kind: "sheet.setPrintSettings", sheetId, settings: {
+      orientation: "portrait", paperSize: {kind: "preset", id: "a4"},
+      margins: {kind: "custom", topMm: 10, leftMm: 5, bottomMm: 10, rightMm: 5},
+      scaling: {kind: "actual"}, printGridlines: true, printHeadings: false, manualColumnBreaks: [3],
+      printArea: [{start: {row: 0, col: 0}, end: {row: 1, col: 5}}],
+    }})).status).toBe("committed");
+    const view = render(<WorkbookPrintPreview session={session} onClose={() => {}} measureTextWidthPx={(text, font) => text.length * font.sizePt} />);
+    const pages = view.getAllByTestId("print-preview-page"); expect(pages).toHaveLength(2);
+    expect(view.queryAllByTestId("print-cell")).toHaveLength(0);
+    expect(pages.map(page => Array.from(page.querySelectorAll<HTMLElement>('[data-testid="print-fill-run"]'))
+      .map(fill => [mm(fill.style.left), mm(fill.style.top), mm(fill.style.width), mm(fill.style.height)])))
+      .toEqual([[["30.4mm", "10mm", "50.8mm", "6.35mm"], ["30.4mm", "16.35mm", "50.8mm", "12.7mm"]],
+        [["5mm", "10mm", "50.8mm", "6.35mm"], ["5mm", "16.35mm", "50.8mm", "12.7mm"]]]);
+    view.unmount();
+  } finally {session.dispose();}
 });

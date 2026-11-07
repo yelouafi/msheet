@@ -1,4 +1,4 @@
-import {blocksTextOverflow} from "@msheet/core/cell-format";
+import {blocksTextOverflow, presentCellFormat} from "@msheet/core/cell-format";
 import {isNumericValue} from "@msheet/core/numeric";
 import {DEFAULT_COL_WIDTH, SHEET_TEXT_COLUMN_CAP} from "@msheet/core/spreadsheet-defaults";
 import {normalizeBounds, unionBounds, type RectBounds} from "@msheet/core/bounds";
@@ -42,9 +42,10 @@ export function getWorkbookPageLayoutReadModel(snapshot: WorkbookSessionSnapshot
 
 /** Bound preview materialization; an oversized preview fails whole, never truncates. */
 export interface WorkbookPrintReadOptions {maxCells?: number; maxContextCells?: number}
+const DEFAULT_MAX_PRINT_CELLS = 50_000;
 
 export function getWorkbookPrintReadModel(snapshot: WorkbookSessionSnapshot, options: WorkbookPrintReadOptions = {}): Immutable<SpreadsheetPrintReadModel> {
-  const maxCells = options.maxCells ?? 50_000;
+  const maxCells = options.maxCells ?? DEFAULT_MAX_PRINT_CELLS;
   if (!Number.isSafeInteger(maxCells) || maxCells < 1) throw new RangeError("Print cell limit must be a positive integer.");
   const maxContextCells = options.maxContextCells ?? maxCells;
   if (!Number.isSafeInteger(maxContextCells) || maxContextCells < 1) throw new RangeError("Print context cell limit must be a positive integer.");
@@ -102,6 +103,17 @@ export function getWorkbookPrintReadModel(snapshot: WorkbookSessionSnapshot, opt
     };
     const cells = [...candidates.values()].sort((a, b) => a.row - b.row || a.col - b.col)
       .flatMap(coord => {const cell = readPrintCell(coord); return cell ? [cell] : [];});
+    // The raw-run safety cap is independent of a smaller kept-cell allowance.
+    // Only visible runs with a fill consume the shared maxCells counter below.
+    const axisRuns = workbook.axisFormatRuns(sheetId, ranges, Math.max(DEFAULT_MAX_PRINT_CELLS, maxCells));
+    if (axisRuns.exceeded) throw new RangeError(`Print preview exceeds ${maxCells} cells. Choose a smaller print area.`);
+    const fillRuns = axisRuns.runs.flatMap(run => {
+      if (hiddenRows[run.row] || sheet.filteredRows[run.row]) return [];
+      const backgroundColor = presentCellFormat(run.format)?.bgColor;
+      if (backgroundColor === undefined) return [];
+      if (++cellCount > maxCells) throw new RangeError(`Print preview exceeds ${maxCells} cells. Choose a smaller print area.`);
+      return [{row: run.row, startCol: run.startCol, endCol: run.endCol, backgroundColor}];
+    });
     const contextCoords = new Map<string, {row: number; col: number}>();
     const includeContext = (coord: {row: number; col: number}) => {
       const key = `${coord.row},${coord.col}`;
@@ -179,7 +191,7 @@ export function getWorkbookPrintReadModel(snapshot: WorkbookSessionSnapshot, opt
     return {sheetId, sheetName: sheet.name, settings, regions, columnWidths: sheet.columnWidths,
       defaultRowHeight: sheet.defaultRowHeight, rowHeights: sheet.rowHeights, hiddenRows, hiddenColumns, filteredRows: sheet.filteredRows,
       rowLimit: sheet.rows, columnLimit: sheet.columns, borderEdges: workbook.resolvedBorders(sheetId), merges: sheet.merges,
-      tables, cells, contextCells, sheetObjects: objects.filter(object => regions.some(region =>
+      tables, cells, fillRuns, contextCells, sheetObjects: objects.filter(object => regions.some(region =>
         coordInPrintRegionOrTitles(object.anchor.cell.row, object.anchor.cell.col, region, settings)))
         .map(object => ({object, ...(object.kind === "chart" ? {chartData: workbook.chartData(object.id)} : {})})),
     };

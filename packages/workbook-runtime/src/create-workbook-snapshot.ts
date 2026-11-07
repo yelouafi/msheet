@@ -1,4 +1,5 @@
 import {readAuthoredFormat} from "./features/authored-format-base";
+import {readAxisFormatRuns, type WorkbookAxisFormatRun} from "./read-axis-format-runs";
 import {resolveWorksheetDefaultRowHeight} from "@msheet/core/spreadsheet-defaults";
 import {OFFICE_COLOR_THEME, type ColorTheme, type ColorSpec} from "@msheet/core/colors";
 import {resolveBorder} from "./model/resolved-format";
@@ -200,6 +201,10 @@ export interface WorkbookSnapshot {
   /** Authored R1 base plus generated number format/indent, before table/CF/colors. */
   authoredFormat(sheetId: string, coord: Readonly<CellCoord>): Immutable<CellFormat> | undefined;
   format(sheetId: string, coord: Readonly<CellCoord>): WorkbookCellFormatSnapshot;
+  /** Sparse authored axis inheritance, excluding record formats and conditional fills. */
+  axisFormatRuns(sheetId: string, ranges: readonly Immutable<CellRange>[], maxRuns: number): {
+    readonly runs: readonly WorkbookAxisFormatRun[]; readonly exceeded: boolean;
+  };
   /** Dense row-major formatting for a local inclusive rectangle, including
    * blank cells. Evaluation caches and a shared budget live only for this read. */
   formats(sheetId: string, range: Immutable<CellRange>): readonly WorkbookCellFormatEntry[];
@@ -545,6 +550,15 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     format(sheetId: string, coord: Readonly<CellCoord>) {
       validateCoordinate(sheetId, coord);
       return withFormatReader(createCalculationBudget(limits), reader => reader.read(sheetId, coord));
+    },
+    axisFormatRuns(sheetId: string, ranges: readonly Immutable<CellRange>[], maxRuns: number) {
+      const sheet = requireSheet(sheetId), budget = createCalculationBudget(limits);
+      if (!Number.isSafeInteger(maxRuns) || maxRuns < 0) throw new TypeError("Expected a nonnegative axis-format run limit.");
+      for (const range of ranges) {
+        if (!range || range.sheet !== undefined) throw new RangeError("Snapshot range must be local to its worksheet.");
+        validateCoordinate(sheetId, range.start); validateCoordinate(sheetId, range.end);
+      }
+      return readAxisFormatRuns(sheet, ranges, maxRuns, budget, state.document.colorTheme, state.document.defaultTextColor);
     },
     formats(sheetId: string, range: Immutable<CellRange>) {
       const {top, bottom, left, right, budget} = prepareRegionRead(sheetId, range);

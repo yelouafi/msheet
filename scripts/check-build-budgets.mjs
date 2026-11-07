@@ -248,12 +248,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 3,952,937 -> 3,955,095 B (+2,158);
 // - before-grid gzip: 804,274 -> 804,749 B (+475);
 // - total gzip: 1,063,377 -> 1,063,849 B (+472).
+// Owner decision, 2026-11-07: ship printed row/column fill runs (RC-S3b). Raise only the five exceeded
+// ceilings to exactly the measured values; all other ceilings stay unchanged:
+// - largest raw JS: 1,569,976 -> 1,572,446 B (+2,470);
+// - largest JS gzip: 422,340 -> 423,182 B (+842);
+// - total raw JS: 3,955,095 -> 3,958,162 B (+3,067);
+// - before-grid gzip: 804,749 -> 805,694 B (+945);
+// - total gzip: 1,063,849 -> 1,064,824 B (+975).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_569_976,
-  largestJavaScriptGzipBytes: 422_340,
-  totalJavaScriptBytes: 3_955_095,
-  beforeGridUsableJavaScriptGzipBytes: 804_749,
-  totalJavaScriptGzipBytes: 1_063_849,
+  largestJavaScriptBytes: 1_572_446,
+  largestJavaScriptGzipBytes: 423_182,
+  totalJavaScriptBytes: 3_958_162,
+  beforeGridUsableJavaScriptGzipBytes: 805_694,
+  totalJavaScriptGzipBytes: 1_064_824,
   largestCssBytes: 60_083,
 });
 

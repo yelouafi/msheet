@@ -2,7 +2,50 @@ import {expect, it} from "vitest";
 import {createWorkbookSession, loadWorkbookSession} from "../workbook-session";
 import {getWorkbookPrintReadModel, getWorkbookPageLayoutReadModel} from "../workbook-print-read-model";
 import {createWorkbookPrintSettingsCommand} from "../workbook-print-settings";
+import {OFFICE_COLOR_THEME} from "@msheet/core/colors";
 const sheetId = "sheet-1";
+it.each(["bold-only", "two-hidden"] as const)("charges only kept fills at maxCells two: %s", async kind => {
+  const seed = createWorkbookSession({rows: 3, cols: 1}, () => {});
+  const doc = JSON.parse(JSON.stringify(seed.snapshot().workbook.document())); seed.dispose();
+  doc.sheets[sheetId].columnFormats = [{start: 0, end: 0, format: kind === "bold-only" ? {bold: true} : {bgColor: "#ffff00"}}];
+  const loaded = loadWorkbookSession(doc, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session;
+  try {
+    expect((await session.execute(createWorkbookPrintSettingsCommand(session.snapshot(), {kind: "setActiveSheetPrintSettings",
+      settings: {printArea: [{start: {row: 0, col: 0}, end: {row: 2, col: 0}}]}}))).status).toBe("committed");
+    if (kind === "two-hidden") expect((await session.execute({kind: "sheet.setAxisVisibility", sheetId, axis: "row",
+      writes: [{index: 0, hidden: true}, {index: 2, hidden: true}]})).status).toBe("committed");
+    const before = session.snapshot(), model = getWorkbookPrintReadModel(before, {maxCells: 2});
+    expect(model.sheets).toHaveLength(1);
+    expect(model.sheets[0].cells).toEqual([]); expect(model.sheets[0].contextCells).toEqual([]);
+    expect(model.sheets[0].fillRuns).toEqual(kind === "bold-only" ? [] : [
+      {row: 1, startCol: 0, endCol: 0, backgroundColor: "#ffff00"},
+    ]);
+    expect(session.snapshot()).toBe(before);
+  } finally {session.dispose();}
+});
+it("presents custom palette fills and keeps retained print snapshots after palette publication", async () => {
+  const seed = createWorkbookSession({rows: 3, cols: 1}, () => {});
+  const doc = JSON.parse(JSON.stringify(seed.snapshot().workbook.document())); seed.dispose();
+  doc.colorTheme = {colors: {...OFFICE_COLOR_THEME.colors, lt1: "#123456"}};
+  doc.sheets[sheetId].columnFormats = [{start: 0, end: 0, format: {bgColor: {kind: "theme", slot: "lt1"}}}];
+  const loaded = loadWorkbookSession(doc, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session, before = session.snapshot();
+  try {
+    const retained = getWorkbookPrintReadModel(before);
+    expect(retained.sheets).toHaveLength(1); expect(retained.sheets[0].cells).toEqual([]);
+    expect(retained.sheets[0].fillRuns).toEqual([{row: 0, startCol: 0, endCol: 0, backgroundColor: "#123456"}]);
+    expect((await session.execute({kind: "workbook.setColorTheme", expectedColorTheme: before.workbook.colorTheme,
+      colorTheme: {colors: {...before.workbook.colorTheme.colors, lt1: "#654321"}}})).status).toBe("committed");
+    expect(getWorkbookPrintReadModel(session.snapshot()).sheets[0].fillRuns).toEqual([
+      {row: 0, startCol: 0, endCol: 0, backgroundColor: "#654321"},
+    ]);
+    expect(getWorkbookPrintReadModel(before)).toEqual(retained);
+    expect(retained.sheets[0].fillRuns[0].backgroundColor).toBe("#123456");
+  } finally {session.dispose();}
+});
 it("selects two left and one right content context per visible printed row and repeat block", async () => {
   const session = createWorkbookSession({rows: 10, cols: 20}, () => {});
   await session.execute({kind: "cells.write", sheetId, writes: [
@@ -239,5 +282,74 @@ it("retains a generated spill context child and removes it after the spill shrin
     expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 1, input: "={1}"}]})).status).toBe("committed");
     expect(getWorkbookPrintReadModel(session.snapshot()).sheets[0].contextCells.map(cell => [cell.col, cell.text])).toEqual([[1, "1"]]);
     expect(getWorkbookPrintReadModel(captured)).toEqual(before);
+  } finally {session.dispose();}
+});
+
+it("counts 2000 axis fill runs once each in the shared cell budget", () => {
+  const seed = createWorkbookSession({rows: 2000, cols: 26}, () => {});
+  const doc = JSON.parse(JSON.stringify(seed.snapshot().workbook.document())); seed.dispose();
+  doc.sheets[sheetId].columnFormats = [{start: 0, end: 25, format: {bgColor: "#ffff00"}}];
+  doc.sheets[sheetId].cells = [
+    {row: 0, col: 0, data: {content: {kind: "literal", input: "x", value: "x"}}},
+    {row: 1999, col: 25, data: {content: {kind: "literal", input: "z", value: "z"}}},
+  ];
+  const loaded = loadWorkbookSession(doc, {resultAgreement: "recompute"}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session, before = session.snapshot();
+  try {
+    const sheet = getWorkbookPrintReadModel(before).sheets[0];
+    expect(sheet.cells).toHaveLength(2); expect(sheet.contextCells).toEqual([]);
+    expect(sheet.fillRuns).toHaveLength(2000);
+    expect(sheet.fillRuns[0]).toEqual({row: 0, startCol: 0, endCol: 25, backgroundColor: "#ffff00"});
+    expect(sheet.fillRuns[1999]).toEqual({row: 1999, startCol: 0, endCol: 25, backgroundColor: "#ffff00"});
+    expect(getWorkbookPrintReadModel(before, {maxCells: 2002}).sheets[0].fillRuns).toHaveLength(2000);
+    expect(() => getWorkbookPrintReadModel(before, {maxCells: 2001})).toThrow("Print preview exceeds 2001 cells. Choose a smaller print area.");
+    expect(session.snapshot()).toBe(before);
+  } finally {session.dispose();}
+});
+it("omits hidden and filtered row fills and bold-only column runs", async () => {
+  const seed = createWorkbookSession({rows: 10, cols: 3}, () => {});
+  const doc = JSON.parse(JSON.stringify(seed.snapshot().workbook.document())); seed.dispose();
+  doc.sheets[sheetId].columnFormats = [{start: 1, end: 1, format: {bgColor: "#ffff00"}}, {start: 2, end: 2, format: {bold: true}}];
+  const loaded = loadWorkbookSession(doc, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session;
+  try {
+    await session.execute({kind: "cells.write", sheetId, writes: [
+      {row: 0, col: 0, input: "Header"}, {row: 1, col: 0, input: "1"}, {row: 2, col: 0, input: "0"}, {row: 3, col: 0, input: "1"},
+    ]});
+    await session.execute({kind: "sheet.setAxisVisibility", sheetId, axis: "row", writes: [{index: 1, hidden: true}]});
+    expect((await session.execute({kind: "filter.set", target: {kind: "range", sheetId, filterId: "fills"},
+      range: {start: {row: 0, col: 0}, end: {row: 3, col: 2}}, hasHeaders: true, hasTotals: false,
+      criteria: {0: {type: "greaterThan", value: 0}}})).status).toBe("committed");
+    await session.execute(createWorkbookPrintSettingsCommand(session.snapshot(), {kind: "setActiveSheetPrintSettings", settings: {
+      printArea: [{start: {row: 0, col: 0}, end: {row: 3, col: 2}}],
+    }}));
+    const sheet = getWorkbookPrintReadModel(session.snapshot()).sheets[0];
+    expect(sheet.hiddenRows[1]).toBe(true); expect(sheet.filteredRows[2]).toBe(true);
+    expect(sheet.fillRuns).toEqual([
+      {row: 0, startCol: 1, endCol: 1, backgroundColor: "#ffff00"},
+      {row: 3, startCol: 1, endCol: 1, backgroundColor: "#ffff00"},
+    ]);
+  } finally {session.dispose();}
+});
+it("includes filled repeated title rows and their disjoint corner outside the region", async () => {
+  const seed = createWorkbookSession({rows: 10, cols: 6}, () => {});
+  const doc = JSON.parse(JSON.stringify(seed.snapshot().workbook.document())); seed.dispose();
+  doc.sheets[sheetId].rowFormats = [{start: 0, end: 0, format: {bgColor: "#0000ff"}}];
+  const loaded = loadWorkbookSession(doc, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session;
+  try {
+    await session.execute(createWorkbookPrintSettingsCommand(session.snapshot(), {kind: "setActiveSheetPrintSettings", settings: {
+      printArea: [{start: {row: 3, col: 3}, end: {row: 4, col: 5}}], repeatRows: {start: 0, end: 0}, repeatColumns: {start: 0, end: 0},
+    }}));
+    const sheet = getWorkbookPrintReadModel(session.snapshot()).sheets[0];
+    expect(sheet.fillRuns).toEqual([
+      {row: 0, startCol: 0, endCol: 0, backgroundColor: "#0000ff"},
+      {row: 0, startCol: 3, endCol: 5, backgroundColor: "#0000ff"},
+    ]);
+    expect(sheet.cells).toEqual([]); expect(sheet.contextCells).toEqual([]);
+    expect(() => getWorkbookPrintReadModel(session.snapshot(), {maxCells: 1})).toThrow("Print preview exceeds 1 cells. Choose a smaller print area.");
   } finally {session.dispose();}
 });

@@ -341,7 +341,7 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
           ))}
         </>
       ) : null}
-      <div aria-hidden>
+      <div aria-hidden data-testid="print-gridlines-container">
         {page.gridlines.vertical.map(segment => <div key={segment.key} className="absolute border-l border-border-strong"
           data-testid="print-gridline-vertical" data-segment-key={segment.key}
           style={{left: `${segment.leftMm}mm`, top: `${segment.topMm}mm`, height: `${segment.heightMm}mm`}} />)}
@@ -349,6 +349,9 @@ function PrintPage({page, strings}: {page: SpreadsheetPrintPreviewPageViewModel;
           data-testid="print-gridline-horizontal" data-segment-key={segment.key}
           style={{left: `${segment.leftMm}mm`, top: `${segment.topMm}mm`, width: `${segment.widthMm}mm`}} />)}
       </div>
+      {page.fills.map(fill => <div key={fill.key} className="absolute" data-testid="print-fill-run" aria-hidden
+        style={{left: `${fill.leftMm}mm`, top: `${fill.topMm}mm`, width: `${fill.widthMm}mm`, height: `${fill.heightMm}mm`,
+          backgroundColor: fill.backgroundColor}} />)}
       {page.headerFooterItems.map((item) => (
         <div
           key={item.key}

@@ -66,7 +66,7 @@ authored axis base. Fill/autofill series parsing uses the destination's final
 authored format after the effective source format has been transferred and settled.
 Typing `=` in a text-format cell still enters session formula assist; that
 session behavior has not been probed against Excel.
-Print fill runs and selection tint are deferred to RC-S3. Whole-axis commands, including entire-axis
+Whole-axis commands, including entire-axis
 Clear Formats/All, and XLSX explicit-default row records crossing styled columns
 (empty row runs) are deferred to RC-S4.
 
@@ -121,6 +121,16 @@ leaves on hidden/inactive sheets. Its editor captures the session lifetime and
 palette; the app owns detached hex drafts, validation and preview. Cancel/Escape
 discards the draft without publication or history. Autosave failure leaves the
 successful edit committed and requires a reported failure with retry.
+
+Print axis fill runs preserve sparse row/column backgrounds without expanding
+blank cells. A blank cell with a conditional-format (CF) fill inside an axis run
+prints the axis colour: this is a known CF print gap. A follow-up must provide a
+bounded conditional-fill read path rather than adding dense per-cell evaluation
+to axis runs. Axis formats do not change used-range or default print-area
+discovery. Excel extends printed rows to styled rows (p5); pending owner question.
+Session charges only kept fills after hidden/filtered rows and fill-less runs
+are dropped. Runtime raw runs remain bounded separately at max(50,000, maxCells)
+per sheet; exceeding either bound fails the whole preview.
 
 Palette publication invalidates shared font/fill/border resolution for grid,
 editor and print presentation. Grid and print share the border reader; table and

@@ -61,6 +61,7 @@ export interface SpreadsheetPrintSheetReadModel {
   tables: SpreadsheetTable[];
   sheetObjects: SpreadsheetPrintSheetObjectReadModel[];
   cells: SpreadsheetPrintCellReadModel[];
+  fillRuns: {row: number; startCol: number; endCol: number; backgroundColor: string}[];
   /** Text owners and blockers outside the printed blocks; never cell presentation. */
   contextCells: SpreadsheetPrintCellReadModel[];
 }
@@ -233,4 +234,3 @@ export type SpreadsheetPrintCommand =
       alignment: SpreadsheetPrintHeaderFooterAlignment;
     }
   | { kind: "clearHeaderFooter" };
-

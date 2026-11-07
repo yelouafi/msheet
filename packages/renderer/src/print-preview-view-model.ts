@@ -267,6 +267,7 @@ export interface SpreadsheetPrintPreviewPageViewModel {
   columns: SpreadsheetPrintPreviewColumnViewModel[];
   rows: SpreadsheetPrintPreviewRowViewModel[];
   cells: SpreadsheetPrintPreviewCellViewModel[];
+  fills: {key: string; leftMm: number; topMm: number; widthMm: number; heightMm: number; backgroundColor: string}[];
   texts: SpreadsheetPrintPreviewTextViewModel[];
   sheetObjects: SpreadsheetPrintPreviewSheetObjectViewModel[];
   warnings: SpreadsheetPrintPreviewWarningViewModel[];
@@ -837,6 +838,7 @@ function createPageCellViewModels(
   columnPositions: ReadonlyMap<number, { left: number; width: number }>,
   hiddenRows: Record<number, boolean>,
   scale: number,
+  fillRunsByRow: ReadonlyMap<number, readonly SpreadsheetPrintSheetReadModel["fillRuns"][number][]>,
 ): PrintCellLayout[] {
   const cells: PrintCellLayout[] = [];
   const representedCoords = new Set<string>();
@@ -875,6 +877,7 @@ function createPageCellViewModels(
       }
       const columnRect = columnPositions.get(column.index);
       if (!columnRect) continue;
+      const fill = fillRunsByRow.get(row.index)?.find(run => run.startCol <= column.index && run.endCol >= column.index);
       cells.push(createCellViewModel(
         {
           row: row.index,
@@ -882,6 +885,7 @@ function createPageCellViewModels(
           text: "",
           hasContent: false,
           textAlign: "left",
+          ...(fill ? {format: {bgColor: fill.backgroundColor}} : {}),
         },
         columnRect.left,
         rowRect.top,
@@ -989,15 +993,35 @@ function createSheetTextLayout(sheet: SpreadsheetPrintSheetReadModel, region: Sp
   return {boundaries, layouts, hidden: getHiddenGridBoundaries(boundaries, rowSpans)};
 }
 
-function projectPrintTexts(layout: ReturnType<typeof createSheetTextLayout>, columns: SpreadsheetPrintPreviewColumnViewModel[],
-  rowPositions: ReadonlyMap<number, {top: number; height: number}>) {
+function createPrintWindows(boundaries: readonly number[], columns: SpreadsheetPrintPreviewColumnViewModel[]) {
   const windows: {first: SpreadsheetPrintPreviewColumnViewModel; last: SpreadsheetPrintPreviewColumnViewModel}[] = [];
   for (const column of columns) {
     const previous = windows.at(-1);
     // Sheet adjacency ignores hidden/zero-width columns, not visible gaps.
-    if (previous && layout.boundaries[previous.last.index + 1] === layout.boundaries[column.index]) previous.last = column;
+    if (previous && boundaries[previous.last.index + 1] === boundaries[column.index]) previous.last = column;
     else windows.push({first: column, last: column});
   }
+  return windows;
+}
+
+function projectPrintFills(boundaries: readonly number[], windows: ReturnType<typeof createPrintWindows>,
+  rowPositions: ReadonlyMap<number, {top: number; height: number}>,
+  fillRunsByRow: ReadonlyMap<number, readonly SpreadsheetPrintSheetReadModel["fillRuns"][number][]>) {
+  const fills: SpreadsheetPrintPreviewPageViewModel["fills"] = [];
+  for (const [rowIndex, row] of rowPositions) for (const run of fillRunsByRow.get(rowIndex) ?? []) {
+    for (const [index, window] of windows.entries()) {
+      const sheetLeft = boundaries[window.first.index]!, sheetRight = boundaries[window.last.index + 1]!;
+      const left = Math.max(sheetLeft, boundaries[run.startCol]!), right = Math.min(sheetRight, boundaries[run.endCol + 1]!);
+      if (right <= left) continue;
+      fills.push({key: `${rowIndex}:${run.startCol}:${index}`, leftMm: left + window.first.leftMm - sheetLeft,
+        topMm: row.top, widthMm: right - left, heightMm: row.height, backgroundColor: run.backgroundColor});
+    }
+  }
+  return fills;
+}
+
+function projectPrintTexts(layout: ReturnType<typeof createSheetTextLayout>, windows: ReturnType<typeof createPrintWindows>,
+  rowPositions: ReadonlyMap<number, {top: number; height: number}>) {
   const texts: SpreadsheetPrintPreviewTextViewModel[] = [];
   for (const {cell, spans} of layout.layouts) {
     const row = rowPositions.get(cell.row);
@@ -1173,6 +1197,12 @@ function createPageSheetObjectViewModels(
 }
 
 function createSheetPages(sheet: SpreadsheetPrintSheetReadModel, charge: (kind: "pages" | "axisItems", count: number) => void, measure: SpreadsheetPrintPreviewContext["measureTextWidthPx"]) {
+  const fillRunsByRow = new Map<number, SpreadsheetPrintSheetReadModel["fillRuns"][number][]>();
+  for (const run of sheet.fillRuns) {
+    if (sheet.hiddenRows[run.row] || sheet.filteredRows[run.row]) continue;
+    const row = fillRunsByRow.get(run.row);
+    if (row) row.push(run); else fillRunsByRow.set(run.row, [run]);
+  }
   const paper = resolvePaper(sheet.settings);
   const requestedMargins = resolveMargins(sheet.settings, paper);
   const margins = {
@@ -1305,8 +1335,10 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel, charge: (kind: 
           top += height;
           return model;
         });
-        const cells = createPageCellViewModels(sheet, pageRows, pageColumns, rowPositions, columnPositions, hiddenRows, scale).map(projectCell);
-        const texts = projectPrintTexts(textLayout, columnViewModels, rowPositions);
+        const cells = createPageCellViewModels(sheet, pageRows, pageColumns, rowPositions, columnPositions, hiddenRows, scale, fillRunsByRow).map(projectCell);
+        const windows = createPrintWindows(textLayout.boundaries, columnViewModels);
+        const texts = projectPrintTexts(textLayout, windows, rowPositions);
+        const fills = projectPrintFills(textLayout.boundaries, windows, rowPositions, fillRunsByRow);
         const borders = createBorderViewModels(
           sheet,
           rowPositions,
@@ -1354,6 +1386,7 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel, charge: (kind: 
           columns: columnViewModels,
           rows: rowViewModels,
           cells,
+          fills,
           texts,
           sheetObjects: sheetObjects.objects,
           warnings: sheetObjects.warnings,

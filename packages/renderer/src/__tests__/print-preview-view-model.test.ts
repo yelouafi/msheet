@@ -101,7 +101,7 @@ function createReadModel(
       merges: {},
       tables: [],
       sheetObjects: [],
-      contextCells: [],
+      contextCells: [], fillRuns: [],
       cells: [
         { row: 0, col: 0, text: "Revenue", hasContent: true, textAlign: "left", format: { bold: true, bgColor: "#d1fae5" } },
         { row: 1, col: 1, text: "100", hasContent: true, textAlign: "right" },
@@ -1430,5 +1430,93 @@ describe("printed centre-across edge rules", () => {
     expect(pages).toHaveLength(1);
     expect(textBoxes(pages[0])).toEqual([[0, 0, 25.4, 0, 203.2]]);
     expect(rowVerticals(pages[0])).toEqual([0, 25.4, 50.8, 76.2, 101.6, 127, 152.4, 177.8, 203.2]);
+  });
+});
+
+describe("axis fill run page windows", () => {
+  function fixture() {
+    const model = createReadModel({...baseSettings, printHeadings: false,
+      margins: {kind: "custom", leftMm: 5, rightMm: 5, topMm: 10, bottomMm: 10}, manualColumnBreaks: [3]});
+    const sheet = model.sheets[0];
+    sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 5}}];
+    sheet.columnWidths = {0: 96, 1: 96, 2: 96, 3: 96, 4: 96, 5: 96};
+    sheet.cells = [];
+    sheet.fillRuns = [{row: 0, startCol: 0, endCol: 5, backgroundColor: "#ffff00"}];
+    return model;
+  }
+  const preview = (model: SpreadsheetPrintReadModel) => createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: (text, font) => text.length * font.sizePt});
+  const mm = (value: number) => Number(value.toFixed(6));
+  it("clips a spanning run at page one right edge and shifts page two to content left", () => {
+    const pages = preview(fixture()).pages;
+    expect(pages).toHaveLength(2);
+    expect(pages.map(page => page.fills.length)).toEqual([1, 1]);
+    expect(pages.map(page => page.fills.map(fill => [mm(fill.leftMm), mm(fill.topMm), mm(fill.widthMm), mm(fill.heightMm), fill.backgroundColor])))
+      .toEqual([[[5, 10, 76.2, 6.35, "#ffff00"]], [[5, 10, 76.2, 6.35, "#ffff00"]]]);
+    expect(mm(pages[0].fills[0].leftMm + pages[0].fills[0].widthMm)).toBe(81.2);
+    expect(mm(pages[0].columns[2].leftMm + pages[0].columns[2].widthMm)).toBe(81.2);
+    expect(pages[1].contentLeftMm).toBe(5);
+  });
+  it("places unequal nonfirst row fills across a vertical break and repeated title at fifty percent", () => {
+    const model = fixture(), sheet = model.sheets[0];
+    delete sheet.settings.manualColumnBreaks;
+    sheet.settings.scaling = {kind: "percentage", percentage: 50};
+    sheet.settings.manualRowBreaks = [4];
+    sheet.settings.repeatRows = {start: 1, end: 1};
+    sheet.regions = [{topLeft: {row: 2, col: 0}, bottomRight: {row: 5, col: 1}}];
+    sheet.rowHeights = {1: 48, 2: 24, 3: 72, 4: 96, 5: 36};
+    sheet.fillRuns = [1, 3, 4, 5].map(row => ({row, startCol: 0, endCol: 1, backgroundColor: "#ffff00"}));
+    const pages = preview(model).pages;
+    expect(pages).toHaveLength(2);
+    expect(pages.map(page => page.rows.map(row => row.index))).toEqual([[1, 2, 3], [1, 4, 5]]);
+    // 96 px = 25.4 mm; half scale makes the title 6.35 mm high.
+    expect(pages.map(page => page.fills.map(fill => [mm(fill.leftMm), mm(fill.topMm), mm(fill.widthMm), mm(fill.heightMm)])))
+      .toEqual([[[5, 10, 25.4, 6.35], [5, 19.525, 25.4, 9.525]],
+        [[5, 10, 25.4, 6.35], [5, 16.35, 25.4, 12.7], [5, 29.05, 25.4, 4.7625]]]);
+  });
+  it("projects disjoint title A and body D to F into exactly two windows", () => {
+    const model = fixture(), sheet = model.sheets[0];
+    sheet.settings.repeatColumns = {start: 0, end: 0}; delete sheet.settings.manualColumnBreaks;
+    sheet.regions = [{topLeft: {row: 0, col: 3}, bottomRight: {row: 0, col: 5}}];
+    const pages = preview(model).pages;
+    expect(pages).toHaveLength(1); expect(pages[0].columns.map(col => col.index)).toEqual([0, 3, 4, 5]);
+    expect(pages[0].fills.map(fill => [mm(fill.leftMm), mm(fill.widthMm)] )).toEqual([[5, 25.4], [30.4, 76.2]]);
+  });
+  it("coalesces hidden and zero-width columns inside a run into one visible-width rectangle", () => {
+    const model = fixture(), sheet = model.sheets[0]; delete sheet.settings.manualColumnBreaks;
+    sheet.hiddenColumns = {1: true}; sheet.columnWidths[2] = 0;
+    const pages = preview(model).pages;
+    expect(pages).toHaveLength(1); expect(pages[0].columns.map(col => col.index)).toEqual([0, 2, 3, 4, 5]);
+    expect(pages[0].fills.map(fill => [mm(fill.leftMm), mm(fill.widthMm)])).toEqual([[5, 101.6]]);
+  });
+  it("gives synthetic empty table cells the inherited yellow fill over table color", () => {
+    const model = fixture(), sheet = model.sheets[0]; delete sheet.settings.manualColumnBreaks;
+    sheet.fillRuns = [{row: 0, startCol: 2, endCol: 2, backgroundColor: "#ffff00"}];
+    sheet.tables = [{id: "table-1", name: "Sales", sheetId: "sheet-1", range: {start: {row: 0, col: 2}, end: {row: 1, col: 2}},
+      hasHeaders: true, columns: [{id: "column-1", name: "Price", index: 0}],
+      style: {showHeaderRow: true, showFilterButtons: true, bandedRows: true, bandedColumns: false, firstColumn: false, lastColumn: false}}];
+    const pages = preview(model).pages;
+    expect(pages).toHaveLength(1); expect(pages[0].cells).toHaveLength(1);
+    expect(pages[0].cells[0]).toMatchObject({row: 0, col: 2, backgroundColor: "#ffff00", structuredStyleKind: "table"});
+  });
+  it("paints an unfilled B2 to D2 merge white above the yellow C axis run", () => {
+    const model = fixture(), sheet = model.sheets[0]; delete sheet.settings.manualColumnBreaks;
+    sheet.regions = [{topLeft: {row: 1, col: 1}, bottomRight: {row: 1, col: 3}}];
+    sheet.merges = {"1,1": {start: {row: 1, col: 1}, end: {row: 1, col: 3}}};
+    sheet.fillRuns = [{row: 1, startCol: 2, endCol: 2, backgroundColor: "#ffff00"}];
+    sheet.cells = [{row: 1, col: 1, text: "", hasContent: false, textAlign: "left"}];
+    const pages = preview(model).pages;
+    expect(pages).toHaveLength(1); expect(pages[0].fills).toHaveLength(1); expect(pages[0].cells).toHaveLength(1);
+    expect(pages[0].cells[0]).toMatchObject({row: 1, col: 1, isMerged: true, backgroundColor: "#ffffff"});
+  });
+  it("emits no fill rectangle for a hidden or filtered row", () => {
+    for (const hidden of ["hiddenRows", "filteredRows"] as const) {
+      const model = fixture(), sheet = model.sheets[0];
+      sheet.regions[0].bottomRight.row = 1; sheet[hidden] = {0: true};
+      const pages = preview(model).pages;
+      expect(pages).toHaveLength(2); expect(pages.map(page => page.fills)).toEqual([[], []]);
+      sheet.regions[0].bottomRight.row = 0;
+      const hiddenOnly = preview(model).pages;
+      expect(hiddenOnly).toHaveLength(2); expect(hiddenOnly.map(page => page.fills)).toEqual([[], []]);
+    }
   });
 });

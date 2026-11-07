@@ -11,7 +11,12 @@ export interface AuthoredFormatSource {
 }
 /** The sole runtime application of R1, shared by reads and format writers. */
 export function readAuthoredFormat(source: AuthoredFormatSource, row: number, col: number, record: CellPresence<AuthoredCell> = readStoredCell(source.cells, row, col)) {
-  return resolveAuthoredCellFormat(record.present ? record.value.format : undefined, source.rowFormats, source.columnFormats, row, col);
+  return record.present && recordMasksAxisFormat(record.value) ? record.value.format : axisBaseAt(source, row, col);
+}
+/** Any authored format, including the explicit-default {} marker, masks axes.
+ * Value-only records still inherit. Sparse readers use this same R1 boundary. */
+export function recordMasksAxisFormat(record: Immutable<AuthoredCell>) {
+  return record.format !== undefined;
 }
 export function axisBaseAt(source: AuthoredFormatSource, row: number, col: number) {
   return resolveAuthoredCellFormat(undefined, source.rowFormats, source.columnFormats, row, col);
