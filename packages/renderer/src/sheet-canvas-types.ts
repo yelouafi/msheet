@@ -39,7 +39,6 @@ export interface CanvasCell {
   lineHeight: number;
   rect: LayoutRect;
   selectionBackgroundColor?: string;
-  selectionBackgroundBlocked?: boolean;
   strikethrough: boolean;
   textAlign: "center" | "left" | "right";
   textClipRect: CanvasCellTextClipRect;

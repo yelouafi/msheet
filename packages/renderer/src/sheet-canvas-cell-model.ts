@@ -309,12 +309,6 @@ export function createCanvasCellModel(
   const structuredStyle = pivotTableStyle ?? tableStyle;
   const hiddenByTable = !!structuredStyle?.hidden;
   const explicitBackgroundColor = hiddenByTable ? null : source.explicitBackgroundColor;
-  const selectionBackgroundBlocked = Boolean(
-    (structuredStyle && !hiddenByTable) || explicitBackgroundColor,
-  );
-  const selectionBackgroundColor = selectionBackgroundBlocked
-    ? null
-    : getCanvasSelectionBackground(source.isActive, source.isSelected);
   const backgroundColor =
     explicitBackgroundColor
     ?? (hiddenByTable ? null : structuredStyle?.backgroundColor)
@@ -348,10 +342,6 @@ export function createCanvasCellModel(
       : {}),
     lineHeight: source.lineHeight,
     rect: source.rect,
-    ...(selectionBackgroundColor && !source.isActive
-      ? { selectionBackgroundColor }
-      : {}),
-    ...(selectionBackgroundBlocked ? { selectionBackgroundBlocked: true } : {}),
     strikethrough: source.strikethrough,
     textAlign: source.textAlign,
     textClipRect: source.textClipRect,
@@ -364,10 +354,4 @@ export function createCanvasCellModel(
     verticalAlign: source.verticalAlign,
     wrapStyle: source.wrapStyle,
   };
-}
-
-function getCanvasSelectionBackground(isActive: boolean, isSelected: boolean): string | null {
-  if (isActive) return "#fff";
-  if (isSelected) return "#e8f0fe";
-  return null;
 }

@@ -326,7 +326,7 @@ describe("current workspace table commands", () => {
     expect(session.snapshot().history).toEqual(before.history);
   });
 
-  it("keeps table edge selections on table fills instead of the normal range fill", async () => {
+  it("tints non-active table cells after a table edge selection while preserving the active cell fill", async () => {
     const { container } = mount();
     const canvas = getGridCanvas(container);
 
@@ -359,17 +359,30 @@ describe("current workspace table commands", () => {
 
     await waitFor(() => {
       const fillRects = getCurrentCanvasFillRectOperations(canvas);
-      const selectedTableCellFill = fillRects.find((operation) =>
+      const activeTableCellFills = fillRects.filter((operation) =>
         operation.x === DEFAULT_COL_WIDTH
         && operation.y === DEFAULT_ROW_HEIGHT
         && operation.width === DEFAULT_COL_WIDTH
         && operation.height === DEFAULT_ROW_HEIGHT
       );
-      expect(selectedTableCellFill).toBeTruthy();
-      expect(selectedTableCellFill?.fillStyle).not.toBe(NORMAL_RANGE_SELECTION_FILL);
-      expect(getSelectionCanvasFillRects(container).some((operation) =>
+      expect(activeTableCellFills).toEqual([{
+        type: "fillRect",
+        x: 100,
+        y: 24,
+        width: 100,
+        height: 24,
+        fillStyle: "#eef7fb",
+      }]);
+      expect(fillRects.filter((operation) =>
         operation.fillStyle === NORMAL_RANGE_SELECTION_FILL
-      )).toBe(false);
+      )).toEqual([{
+        type: "fillRect",
+        x: 100,
+        y: 48,
+        width: 100,
+        height: 24,
+        fillStyle: "#e8f0fe",
+      }]);
     });
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);

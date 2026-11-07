@@ -1,5 +1,15 @@
 # Renderer
 
+## Selection tint
+
+The frame decorates every selected cell with `#e8f0fe`, except the active cell
+and a merge containing it. Cached document cell panes carry no selection tint.
+Canvas multiplies the tint after text and data bars, over every fill source;
+white and unfilled interiors both become `#e8f0fe`, and yellow `#ffff00` becomes
+`#e8f000`. Dark fills use the same multiply rule with no adaptive contrast;
+the selection outline carries the selection. This is a known divergence pending
+an Excel check.
+
 ## Canvas overflow and gridlines
 
 Canvas hides vertical grid segments strictly inside the union of painted overflow

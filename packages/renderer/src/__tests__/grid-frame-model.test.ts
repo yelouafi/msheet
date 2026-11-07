@@ -4,6 +4,7 @@ import { createBorderEdgeKey } from "@msheet/core/borders";
 import type { BorderOverlayState } from "../border-overlay";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import type { RectBounds } from "@msheet/core/bounds";
+import type { PivotTableCellStyleReadModel } from "@msheet/session";
 import type {
   CellCoord,
   SelectionState,
@@ -35,6 +36,38 @@ const emptyBorderState: BorderOverlayState = {
 };
 
 describe("grid frame model", () => {
+  it("tints table-banded and pivot-styled cells inside the selection", () => {
+    const table = createTable();
+    table.range.end = {row: 3, col: 1};
+    const cellModel = createCellModel([
+      {bounds: {topLeft: {row: 1, col: 1}, bottomRight: {row: 1, col: 1}}, displayText: "table"},
+      {bounds: {topLeft: {row: 2, col: 2}, bottomRight: {row: 2, col: 2}}, displayText: "pivot",
+        pivotTableStyle: {styleId: "lightGreen", role: "value", bodyRowIndex: 0, dataColumnIndex: 0,
+          bandedRows: true, bandedColumns: false, showColumnHeaders: true, showRowHeaders: true}},
+    ]);
+    cellModel.tables = [table];
+    const frame = createSelectionFrame(cellModel, {
+      activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 5, col: 3}}],
+    });
+    expect(frame.cellPanes).toHaveLength(1);
+    expect(frame.cellPanes[0].cells).toHaveLength(2);
+    expect(frame.cellPanes[0].cells).toMatchObject([
+      {backgroundColor: "#eef7fb", selectionBackgroundColor: "#e8f0fe"},
+      {backgroundColor: "#edf6e9", selectionBackgroundColor: "#e8f0fe"},
+    ]);
+  });
+
+  it("leaves a merge containing the active cell untinted and tints another selected merge", () => {
+    const frame = createSelectionFrame(createCellModel([
+      {bounds: {topLeft: {row: 1, col: 1}, bottomRight: {row: 2, col: 2}}, displayText: "active merge"},
+      {bounds: {topLeft: {row: 4, col: 1}, bottomRight: {row: 5, col: 2}}, displayText: "selected merge"},
+    ]), {activeCell: {row: 2, col: 2}, ranges: [{start: {row: 1, col: 1}, end: {row: 5, col: 3}}]});
+    expect(frame.cellPanes).toHaveLength(1);
+    expect(frame.cellPanes[0].cells).toHaveLength(2);
+    expect(frame.cellPanes[0].cells[0]).not.toHaveProperty("selectionBackgroundColor");
+    expect(frame.cellPanes[0].cells[1].selectionBackgroundColor).toBe("#e8f0fe");
+  });
+
   it("assembles cell panes and overlay command groups from frame inputs", () => {
     const layout = createLayout();
     const renderTransaction = buildGridRenderTransaction({
@@ -275,6 +308,7 @@ describe("grid frame model", () => {
 interface TestReadModel {
   bounds: RectBounds;
   displayText: string;
+  pivotTableStyle?: PivotTableCellStyleReadModel;
 }
 
 function createCellModel(readModels: TestReadModel[] = []): GridFrameCellModel<TestReadModel> {
@@ -283,6 +317,7 @@ function createCellModel(readModels: TestReadModel[] = []): GridFrameCellModel<T
       createSource: (model, rect) => ({
         bounds: model.bounds,
         displayText: model.displayText,
+        pivotTableStyle: model.pivotTableStyle,
         explicitBackgroundColor: null,
         font: "400 13px sans-serif",
         fontSize: 13,
@@ -308,6 +343,22 @@ function createCellModel(readModels: TestReadModel[] = []): GridFrameCellModel<T
     },
     tables: [],
   };
+}
+
+function createSelectionFrame(cellModel: GridFrameCellModel<TestReadModel>, selected: SelectionState) {
+  const layout = createLayout();
+  const renderTransaction = buildGridRenderTransaction({chrome, layout,
+    viewport: {width: 700, height: 200, scrollLeft: 0, scrollTop: 0}});
+  return createGridFrameModel({
+    borderState: emptyBorderState, cellModel,
+    clipboardModel: {activeSheetId: "sheet-1", clipboard: null, clipboardMode: null, showClipboardOverlay: false},
+    fillModel: {editingCell: null, selection: selected, spillAnchor: null},
+    headerSelection: selected, layout,
+    refHighlightModel: {activeSheetName: "Sheet1", editingSheetName: "Sheet1", formulaRefs: []},
+    renderTransaction,
+    tableModel: {activeCell: selected.activeCell, activeSheetId: "sheet-1", editingCell: null, tables: cellModel.tables ?? []},
+    visibleWindow: renderTransaction.cellPanes[0].window,
+  });
 }
 
 function createTable(): SpreadsheetTable {
