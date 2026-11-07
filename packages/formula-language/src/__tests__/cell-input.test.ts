@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCellDataFromInput, parseInput } from "../cell-input";
+import { createCellDataFromInput, parseInput, isTextInputDisplayFormat } from "../cell-input";
 import type { CellData } from "@msheet/core/types";
 import { SpreadsheetError } from "@msheet/core/errors";
 import { formatCellDisplay } from "@msheet/formula/display-format";
@@ -97,4 +97,37 @@ it.each([
 it.each(["7", "", "=1+2", "text"])("preserves an explicit-default format while parsing %s", input => {
   expect(createCellDataFromInput(input, {format: {}}).format).toEqual({});
   expect(createCellDataFromInput(input).format).toBeUndefined();
+});
+
+
+describe("Excel text format input", () => {
+  it.each(["@", '"x"@', "General;@"])("stores every nonempty input as text under %s", displayFormat => {
+    const inputs = ["=1+1", "TRUE", "1/2", "00123", "'abc", " 00123 ", "#N/A"];
+    const cells = inputs.map(input => createCellDataFromInput(input, {format: {displayFormat}}));
+    expect(cells.map(cell => [cell.value, cell.source])).toEqual([
+      ["=1+1", {kind: "text"}], ["TRUE", {kind: "text"}], ["1/2", {kind: "text"}],
+      ["00123", {kind: "text"}], ["abc", {kind: "text"}], [" 00123 ", {kind: "text"}], ["#N/A", {kind: "text"}],
+    ]);
+    expect(createCellDataFromInput("", {format: {displayFormat}})).toMatchObject({value: null, source: undefined});
+  });
+  it.each(['"@"', "\\@", "0", "General", "_@0", "*@0"])("does not treat literal or escaped @ as text in %s", displayFormat => {
+    expect(createCellDataFromInput("00123", {format: {displayFormat}}).value).toEqual({kind: "number", value: 123});
+  });
+});
+
+it("recognizes text placeholders without confusing quoted, escaped, spacing or fill literals", () => {
+  expect(["@", '\"x\"@', "General;@", '0;0;0;@', '\"@\"', "\\@", "_@0", "*@0", "General", undefined]
+    .map(isTextInputDisplayFormat)).toEqual([true, true, true, false, false, false, false, false, false, false]);
+});
+
+it.each(["@", '\"x\"@', '\"y\";@', "General;@", "[Red]General;@", "General;General;@", "General;General;General;@"])("fmtprobe TEXT input under %s", displayFormat => {
+  expect(isTextInputDisplayFormat(displayFormat)).toBe(true);
+  expect(createCellDataFromInput("00123", {format: {displayFormat}})).toMatchObject({value: "00123", source: {kind: "text"}});
+});
+it.each(["0;@", "0;0;@", "0;0;0;@", '_-* #,##0.00_-;-* #,##0.00_-;_-* "-"??_-;_-@_-', "#;@", "?;@", "0.00;@", '\"a\"0;@', "@;0", "yyyy;@", "hh:mm;@", "[h];@"])("fmtprobe numeric or temporal format %s keeps numeric parsing", displayFormat => {
+  expect(isTextInputDisplayFormat(displayFormat)).toBe(false);
+  expect(createCellDataFromInput("00123", {format: {displayFormat}})).toMatchObject({value: {kind: "number", value: 123}, source: {kind: "number"}});
+});
+it.each(['"0#?ymdhs";@', "\\0\\#\\?\\y;@", "[Red][>0]General;@"])("ignores quoted, escaped and directive numeric/date characters in %s", displayFormat => {
+  expect(createCellDataFromInput("00123", {format: {displayFormat}}).value).toBe("00123");
 });

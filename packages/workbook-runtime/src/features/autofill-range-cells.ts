@@ -1,3 +1,4 @@
+import {readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {CellCommentThread} from "@msheet/core/types";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
@@ -14,7 +15,7 @@ import {createCellTransferRecord} from "./cell-transfer-record";
 import type {FillRangeGeometry} from "./fill-range-geometry";
 
 /** Capture each complete lane once; mixed/formula/nonarithmetic lanes repeat. */
-export function autofillRangeCells(sheet: {cells: CellStore<AuthoredCell>; sourceCells: CellStore<AuthoredCell>; name: string},
+export function autofillRangeCells(sheet: AuthoredFormatSource & {cells: CellStore<AuthoredCell>; sourceCells: CellStore<AuthoredCell>; name: string},
   geometry: Immutable<FillRangeGeometry>, settings: Immutable<WorkbookSettings>, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend, copyCommentThread?: (thread: Immutable<CellCommentThread>) => Immutable<CellCommentThread>) {
   const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>()), {target, source, axis} = geometry;
   if (!target) return {...editor.finish(), geometry, transferRanges: []};
@@ -60,7 +61,7 @@ export function autofillRangeCells(sheet: {cells: CellStore<AuthoredCell>; sourc
         if (!Number.isFinite(value.value)) throw new RangeError("Autofill series produced a non-finite value.");
         const input = formatSeriesValue(value, numericBackend, values[0].kind, settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.thousandsSeparator);
         budget.charge("maxExpressionSteps", input.length);
-        const parsed = createCellDataFromInput(input, {...settings, numericBackend, format: cell.format});
+        const parsed = createCellDataFromInput(input, {...settings, numericBackend, format: readAuthoredFormat(sheet, destination.row, destination.col, {present: true, value: cell})});
         if (parsed.source?.kind === "formula") throw new TypeError("Autofill series must produce a literal input.");
         content = {kind: "literal", input: parsed.input, value: storeValue(parsed.value), ...(parsed.source ? {source: parsed.source} : {})};
       } else content = copyCellContent(cell.content, donor, destination, sheet.name, budget);

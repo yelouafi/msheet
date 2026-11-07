@@ -88,7 +88,7 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
       || !equalData(target.conditionalFormats ?? [], rules.conditionalFormats);
     const metadataChanged = rulesChanged || borderEdges !== target.borderEdges
       || destination.rows !== target.gridRows || destination.cols !== target.gridCols;
-    const protection = checkCopyRangeProtection({protection: target.protection, before: target.cells, after: cells.cells,
+    const protection = checkCopyRangeProtection({...target, protection: target.protection, before: target.cells, after: cells.cells,
       bounds: {topLeft: start, bottomRight: end}, rulesChanged, bordersChanged: borderEdges !== target.borderEdges}, budget);
     if (protection) return protection;
     const validationSteps = ownData([{command}]);

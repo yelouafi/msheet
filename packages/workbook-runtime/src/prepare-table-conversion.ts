@@ -24,7 +24,7 @@ export function prepareTableConversion(state: Immutable<WorkbookState>, tableId:
   const {document} = state, table = document.tables[tableId];
   if (typeof tableId !== "string" || !Object.hasOwn(document.tables, tableId)) throw new TypeError("The table does not exist.");
   const sheet = document.sheets[table.sheetId], grid = {rows: sheet.gridRows, cols: sheet.gridCols};
-  const formatted = prepareTableCellFormats(table, sheet.cells, hiddenHeaderPolicy, budget);
+  const formatted = prepareTableCellFormats(table, sheet.cells, hiddenHeaderPolicy, budget, sheet);
   const filter = prepareTableRangeFilter(table, grid, budget);
   const borders = prepareTableTotalBorders(table, sheet.borderEdges, state.identities.nextBorderOrder, "preserve", budget);
   const filters = {...sheet.filters};

@@ -1,3 +1,4 @@
+import {readAuthoredFormat} from "./features/authored-format-base";
 import {runPivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import type {CellRange} from "@msheet/core/types";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
@@ -38,10 +39,11 @@ export function* planPasteSpecialFormats(state: Immutable<WorkbookState>, source
   if (sheet.protection) {
     const denied = () => ({status: "rejected" as const, code: "worksheetProtected", message: "Worksheet protection does not permit this format paste."});
     if (!sheet.protection.permissions.formatCells || rulesChanged) return denied();
+    const afterSheet = {...sheet, cells: cells.cells};
     for (const {row, col} of cells.affected) {
       budget.charge("maxCellReads", 2);
       const before = readStoredCell<AuthoredCell>(sheet.cells, row, col), after = readStoredCell<AuthoredCell>(cells.cells, row, col);
-      const oldFormat = before.present ? before.value.format : undefined, newFormat = after.present ? after.value.format : undefined;
+      const oldFormat = readAuthoredFormat(sheet, row, col, before), newFormat = readAuthoredFormat(afterSheet, row, col, after);
       if (oldFormat?.locked !== newFormat?.locked || oldFormat?.hiddenFormula !== newFormat?.hiddenFormula) return denied();
     }
   }

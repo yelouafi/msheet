@@ -1,3 +1,4 @@
+import {readAuthoredFormat} from "./features/authored-format-base";
 import {resolveWorksheetDefaultRowHeight} from "@msheet/core/spreadsheet-defaults";
 import {OFFICE_COLOR_THEME, type ColorTheme, type ColorSpec} from "@msheet/core/colors";
 import {resolveBorder} from "./model/resolved-format";
@@ -338,7 +339,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       const cell = readCandidateDomainCell({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
         generated: state.calculation.generated[sheetId]}, coord.row, coord.col, budget);
       const settings = state.document.settings;
-      return readCellEditorInput(cell, settings, registry, budget);
+      return readCellEditorInput(cell, settings, registry, budget, readAuthoredFormat(sheet, coord.row, coord.col));
     },
     formulaAssist: (sheetId: string, cell: Readonly<CellCoord>, input: string, cursor: number) => readFormulaAssist(state, registry, sheetId, cell, input, cursor, createCalculationBudget(limits)),
     formulaReferences: (sheetId: string, cell: Readonly<CellCoord>, input: string) => readFormulaReferences(state, registry, sheetId, cell, input, createCalculationBudget(limits)),
@@ -412,7 +413,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       if (!range || range.sheet !== undefined) throw new RangeError("Snapshot range must be local to its worksheet.");
       validateCoordinate(sheetId, range.start); validateCoordinate(sheetId, range.end);
       try {
-        return checkSortProtection(sheet.protection, sheet.cells, normalizeBounds(range), createCalculationBudget(limits))
+        return checkSortProtection(sheet.protection, sheet.cells, normalizeBounds(range), createCalculationBudget(limits), sheet)
           ? "worksheetProtected" : "allowed";
       } catch (error) {
         if (error instanceof CalculationLimitError) return "calculationLimit";
@@ -612,7 +613,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
         if (!range || range.sheet !== undefined) throw new RangeError("Snapshot cell range must be local to its worksheet.");
         validateCoordinate(sheetId, range.start); validateCoordinate(sheetId, range.end);
       }
-      const source = {cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null, generated: state.calculation.generated[sheetId]};
+      const source = {rowFormats: sheet.rowFormats, columnFormats: sheet.columnFormats, cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null, generated: state.calculation.generated[sheetId]};
       const ownedFilter = filter === undefined ? undefined : ownData(filter);
       if (ownedFilter) for (const range of ownedFilter.includeRanges ?? []) {
         budget.charge("maxExpressionSteps", 1);

@@ -77,9 +77,9 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
       [...(sheet.dataValidationRules ?? []), ...(sheet.conditionalFormats ?? []).filter(rule => !rule.scope)]
         .some(rule => rule.ranges.some(range => doBoundsIntersect(footprint, normalizeBounds(range))));
     const sourceRules = hasRules(source, bounds);
-    const denied = checkMoveRangeProtection({protection: source.protection, before: source.cells,
+    const denied = checkMoveRangeProtection({...source, protection: source.protection, before: source.cells,
       after: changes.get(source.id)?.cells ?? source.cells, bounds, rulesChanged: sourceRules, bordersChanged: borders.sourceEdges !== source.borderEdges},
-      {protection: target.protection, before: target.cells, after: changes.get(target.id)?.cells ?? target.cells,
+      {...target, protection: target.protection, before: target.cells, after: changes.get(target.id)?.cells ?? target.cells,
         bounds: targetBounds, rulesChanged: sourceRules || hasRules(target, targetBounds), bordersChanged: borders.targetEdges !== target.borderEdges}, budget);
     if (denied) return denied;
     for (const collection of rules.collections) {

@@ -89,7 +89,7 @@ export function *planRangeFill(state: Immutable<WorkbookState>, command: Immutab
       || !equalData(original.conditionalFormats ?? [], rules.conditionalFormats);
     const bordersChanged = borders.edges !== original.borderEdges;
     for (const bounds of targets) {
-      const protection = checkCopyRangeProtection({protection: original.protection, before: original.cells, after: cells.cells,
+      const protection = checkCopyRangeProtection({...original, protection: original.protection, before: original.cells, after: cells.cells,
         bounds, rulesChanged, bordersChanged}, budget);
       if (protection) return {...protection, message: "Worksheet protection does not permit this fill."};
     }

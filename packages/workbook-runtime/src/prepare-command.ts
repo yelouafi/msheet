@@ -191,7 +191,7 @@ function* planCommand(base: Version<WorkbookState>, command: Immutable<WorkbookC
     && typeof command.sheetId === "string" && Object.hasOwn(base.state.document.sheets, command.sheetId)) {
     const sheet = base.state.document.sheets[command.sheetId];
     try {
-      const rejected = checkCellCommandProtection(sheet.protection, sheet.cells, command, budget);
+      const rejected = checkCellCommandProtection(sheet.protection, sheet.cells, command, budget, sheet);
       if (rejected) return rejected;
     } catch (error) {
       if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
@@ -1090,7 +1090,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         }
         const writes = ownData(prepareClearContent(targets, base.state.calculation.cells[sheet.id] ?? null, budget));
         const protection = sheet.protection && checkCellCommandProtection(sheet.protection, sheet.cells, {kind: "cells.write", sheetId: sheet.id,
-          writes: targets.map(target => {budget.charge("maxMaterializedCells", 1); return {...target, input: ""};})}, budget);
+          writes: targets.map(target => {budget.charge("maxMaterializedCells", 1); return {...target, input: ""};})}, budget, sheet);
         if (protection) return protection;
         // Cell preparation and retained validation both capture this list.
         // Seal it once so they can share the same immutable selection.

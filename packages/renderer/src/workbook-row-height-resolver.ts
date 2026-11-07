@@ -54,7 +54,7 @@ export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasureme
       for (const entry of cells) {
         if (isCanceled()) return {updates: [], automaticRows: []};
         if (++traversed % 2048 === 0) {await host.yieldExecution(); if (isCanceled()) return {updates: [], automaticRows: []};}
-        if (!mayRequireHeight(entry.cell.format) && !hasLineBreak(entry.cell.value)
+        if (!mayRequireHeight(candidate.authoredFormat(sheet.id, entry)) && !hasLineBreak(entry.cell.value)
           && !conditionalRanges.some(bounds => isCoordInBounds(bounds, entry))) continue;
         if (++work % 128 === 0) {await host.yieldExecution(); if (isCanceled()) return {updates: [], automaticRows: []};}
         const model = getWorkbookCellTextReadModel(candidate, sheet.id, entry);

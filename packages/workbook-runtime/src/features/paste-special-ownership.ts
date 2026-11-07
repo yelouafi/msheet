@@ -10,14 +10,14 @@ import {isProtectedCellEditable} from "./cell-command-protection";
 
 /** Content paste checks exact prepared membership: gaps and skipped blanks do
  * not acquire write authority, nor can they complete an overwritten spill. */
-export function checkPasteSpecialContentOwnership(sheet: Immutable<Pick<AuthoredSheet, "cells" | "merges" | "protection">> & {readonly calculated: CellStore<CalculatedCell>; readonly generated?: Immutable<GeneratedSheet>},
+export function checkPasteSpecialContentOwnership(sheet: Immutable<Pick<AuthoredSheet, "cells" | "merges" | "protection" | "rowFormats" | "columnFormats">> & {readonly calculated: CellStore<CalculatedCell>; readonly generated?: Immutable<GeneratedSheet>},
   affected: readonly Readonly<CellCoord>[], budget: CalculationBudget) {
   const selected = new Set<CellKey>();
   for (const {row, col} of affected) {budget.charge("maxMaterializedCells", 1); selected.add(packCellKey(row, col));}
   const checked = new Set<CellKey>();
   for (const coord of affected) {
     budget.charge("maxCellReads", 1);
-    if (sheet.protection && !isProtectedCellEditable(sheet.protection, sheet.cells, coord.row, coord.col, budget))
+    if (sheet.protection && !isProtectedCellEditable(sheet.protection, sheet.cells, coord.row, coord.col, budget, sheet))
       return {status: "rejected" as const, code: "worksheetProtected", message: "Worksheet protection does not permit this Paste Special edit."};
     for (const key in sheet.merges) if (Object.hasOwn(sheet.merges, key)) {
       budget.charge("maxCellReads", 1);

@@ -116,3 +116,60 @@ it("keeps a narrow filtered read bounded when unrelated sparse cells are numerou
   const filter = createNonBlankCellFilter(source, {formatFields: ["fontFamily"]}, budget, {rows: 2000, columns: 3});
   expect(readNonBlankCells(source, [{start: {row: 1000, col: 0}, end: {row: 1000, col: 0}}], 1, budget, filter)).toEqual([]);
 });
+it("recomputes axis matches per call over retained stores, including generated and spill content", async () => {
+  const {CellEditor} = await import("../internal/cell-store");
+  const {createNonBlankCellFilter} = await import("../nonblank-cell-filter");
+  const {readNonBlankCells} = await import("../read-nonblank-cells");
+  const {createCalculationBudget, resolveCalculationLimits} = await import("../model/calculation-limits");
+  const authored = new CellEditor<import("../model/workbook").AuthoredCell>(null);
+  authored.set(0, 1, {content: {kind: "literal", input: "7", value: {kind: "number", value: 7}}});
+  authored.set(1, 1, {content: {kind: "literal", input: "7", value: {kind: "number", value: 7}}, format: {}});
+  const calculated = new CellEditor<import("../model/workbook").CalculatedCell>(null);
+  calculated.set(2, 1, {value: {kind: "number", value: 2}, spill: {kind: "child", anchor: {row: 2, col: 0}}});
+  const generated = new CellEditor<import("../model/generated-sheet").GeneratedCell>(null);
+  generated.set(3, 1, {pivotId: "p", value: {kind: "number", value: 5}, displayFormat: "0%"});
+  const source = {cells: authored.finish().cells, calculated: calculated.finish().cells, generated: {cells: generated.finish().cells, regions: []}};
+  const range = {start: {row: 0, col: 0}, end: {row: 999, col: 2}}, filter = {formatFields: ["bold"] as const};
+  const query = (columnFormats?: readonly import("@msheet/core/types").AxisFormatRun[]) => {
+    const budget = createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 200})), sheet = {...source, columnFormats};
+    const prepared = createNonBlankCellFilter(sheet, filter, budget, {rows: 1000, columns: 3});
+    return readNonBlankCells(sheet, [range], 10, budget, prepared).map(({row, col}) => [row, col]);
+  };
+  expect(query()).toEqual([]);
+  expect(query([{start: 1, end: 1, format: {bold: true}}])).toEqual([[0, 1], [2, 1], [3, 1]]);
+  expect(query()).toEqual([]);
+});
+
+it("matches explicit Pivot measure displayFormat in whole-sheet and narrow queries", async () => {
+  const runtime = createWorkbookRuntime({rows: 20, cols: 10}, () => {}), sheetId = "sheet-1";
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId, writes: [["Region", "Sales"], ["North", "10"], ["South", "20"]]
+      .flatMap((values, row) => values.map((input, col) => ({row, col, input})))})).status).toBe("committed");
+    expect((await runtime.execute({kind: "pivot.create", name: "Sales", sheetId, anchor: {row: 5, col: 0},
+      source: {kind: "range", sheetId, range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}, fieldIds: ["source:field:1", "source:field:2"]},
+      definition: {rowFieldIds: ["source:field:1"], columnFieldIds: [], filters: [], measures: [
+        {id: "sum", sourceFieldId: "source:field:2", caption: "Sales", summarizeBy: "sum", displayFormat: "0.00"},
+      ]}})).status).toBe("committed");
+    const snapshot = runtime.snapshot(), filter = {formatFields: ["displayFormat"] as const};
+    expect(snapshot.cell(sheetId, {row: 6, col: 1})).toMatchObject({value: {kind: "number", value: 10}, format: {displayFormat: "0.00"}});
+    expect(snapshot.nonBlankCells(sheetId, [{start: {row: 0, col: 0}, end: {row: 19, col: 9}}], undefined, filter)
+      .map(({row, col}) => [row, col])).toEqual([[6, 1], [7, 1], [8, 1]]);
+    expect(snapshot.nonBlankCells(sheetId, [{start: {row: 6, col: 1}, end: {row: 7, col: 1}}], undefined, filter)
+      .map(({row, col}) => [row, col])).toEqual([[6, 1], [7, 1]]);
+    expect(snapshot.document().sheets[sheetId].cells).toHaveLength(6);
+  } finally {runtime.dispose();}
+});
+
+it("clips inherited-format candidates to the narrow query rectangle", async () => {
+  const {CellEditor} = await import("../internal/cell-store");
+  const {createNonBlankCellFilter} = await import("../nonblank-cell-filter");
+  const {createCalculationBudget, resolveCalculationLimits} = await import("../model/calculation-limits");
+  const editor = new CellEditor<import("../model/workbook").AuthoredCell>(null);
+  for (const [row, col] of [[0, 1], [1, 1], [2, 2], [3, 1], [1000, 1]])
+    editor.set(row, col, {content: {kind: "literal", input: "7", value: {kind: "number", value: 7}}});
+  const source = {cells: editor.finish().cells, calculated: null,
+    columnFormats: [{start: 1, end: 1, format: {bold: true}}]};
+  const budget = createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 100}));
+  const filter = createNonBlankCellFilter(source, {formatFields: ["bold"]}, budget, {rows: 2000, columns: 3});
+  expect([...filter.cells(0, 1, 0, 2, 2)]).toEqual([[1, 1]]);
+});

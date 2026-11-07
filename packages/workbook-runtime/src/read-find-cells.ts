@@ -1,3 +1,4 @@
+import {readAuthoredFormat} from "./features/authored-format-base";
 import { coordToLabel } from "@msheet/core/cell-address";
 import { formatCellDisplayValue } from "@msheet/formula/display-format";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -58,7 +59,7 @@ export function readFindCells(state: Immutable<WorkbookState>, options: Workbook
       budget.charge("maxExpressionSteps", cell.input.length + (typeof cell.value === "string" ? cell.value.length : 1));
       const text = options.lookIn === "values"
         ? formatCellDisplayValue(cell, settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage)
-        : readCellEditorInput(cell, settings, registry, budget);
+        : readCellEditorInput(cell, settings, registry, budget, readAuthoredFormat(sheet, row, col));
       if (!matches(text)) continue;
       budget.charge("maxMaterializedCells", 1);
       const address = coordToLabel({row, col}), name = /^[A-Za-z_][A-Za-z0-9_.]*$/.test(sheet.name) ? sheet.name : `'${sheet.name.replace(/'/g, "''")}'`;

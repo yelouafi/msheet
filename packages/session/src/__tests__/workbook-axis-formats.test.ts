@@ -94,3 +94,52 @@ it("uses authored axis formats for toolbar state, relative commands, status summ
     expect(session.snapshot().workbook.document().sheets[sheetId].cells).toHaveLength(4);
   } finally {session.dispose();}
 });
+
+it("lock reads and protected writes agree on axis inheritance and explicit-default masks", async () => {
+  const {getWorkbookCellLockReadModel} = await import("../workbook-protection");
+  const {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} = await import("@msheet/core/protection");
+  const seed = createWorkbookSession({rows: 20, cols: 26}, () => {}), document = seed.snapshot().workbook.document(); seed.dispose();
+  const loaded = loadWorkbookSession({...document, sheets: {...document.sheets, [sheetId]: {...document.sheets[sheetId],
+    columnFormats: [{start: 12, end: 12, format: {locked: false}}],
+    protection: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, formatCells: true}},
+    cells: [{row: 4, col: 12, data: {content: {kind: "literal", input: "", value: null}, format: {}}}],
+  }}}, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session;
+  try {
+    session.goTo("M1:M3"); expect(getWorkbookCellLockReadModel(session.snapshot())).toBe("unlocked");
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: 2, col: 12, input: "7"}]})).status).toBe("committed");
+    session.goTo("M1:N1"); expect(getWorkbookCellLockReadModel(session.snapshot())).toBe("mixed");
+    const before = session.snapshot().workbook;
+    expect(await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 13, input: "7"}]})).toMatchObject({status: "rejected", code: "worksheetProtected"});
+    session.goTo("M5"); expect(getWorkbookCellLockReadModel(session.snapshot())).toBe("locked");
+    expect(await session.execute({kind: "cells.write", sheetId, writes: [{row: 4, col: 12, input: "7"}]})).toMatchObject({status: "rejected", code: "worksheetProtected"});
+    expect(session.snapshot().workbook).toBe(before);
+    expect(session.snapshot().workbook.document().sheets[sheetId].cells).toHaveLength(2);
+  } finally {session.dispose();}
+});
+
+it("F2 and Enter preserve text-axis values and sources without adding an apostrophe", async () => {
+  const seed = createWorkbookSession({rows: 20, cols: 26}, () => {}), document = seed.snapshot().workbook.document(); seed.dispose();
+  const loaded = loadWorkbookSession({...document, sheets: {...document.sheets, [sheetId]: {...document.sheets[sheetId],
+    columnFormats: [{start: 8, end: 8, format: {displayFormat: "@"}}],
+  }}}, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session;
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId, writes: ["=1+1", "00123", "TRUE"].map((input, row) => ({row, col: 8, input}))})).status).toBe("committed");
+    const before = session.snapshot().workbook.document();
+    for (const [address, literal] of [["I1", "=1+1"], ["I2", "00123"], ["I3", "TRUE"]]) {
+      session.goTo(address); session.beginEdit();
+      expect(session.snapshot().editing?.input).toBe(literal);
+      expect(await session.commitEdit()).toMatchObject({status: "unchanged"});
+    }
+    expect(session.snapshot().workbook.document()).toEqual(before);
+    expect([0, 1, 2].map(row => session.snapshot().workbook.cell(sheetId, {row, col: 8}))).toEqual([
+      {input: "=1+1", value: "=1+1", source: {kind: "text"}},
+      {input: "00123", value: "00123", source: {kind: "text"}},
+      {input: "TRUE", value: "TRUE", source: {kind: "text"}},
+    ]);
+    expect(before.sheets[sheetId].cells).toHaveLength(3);
+  } finally {session.dispose();}
+});

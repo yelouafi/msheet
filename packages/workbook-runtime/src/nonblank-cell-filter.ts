@@ -1,3 +1,4 @@
+import {readAuthoredFormat, type AuthoredFormatSource} from "./features/authored-format-base";
 import type {GeneratedCell} from "./model/generated-sheet";
 import type {CellFormat, CellRange} from "@msheet/core/types";
 import {isCoordInBounds, normalizeBounds} from "@msheet/core/bounds";
@@ -30,7 +31,7 @@ function queryCaches(key: string) {
   return result;
 }
 
-export function createNonBlankCellFilter(source: Parameters<typeof readCandidateCell>[0], filter: WorkbookNonBlankCellFilter, budget: CalculationBudget, dimensions: {readonly rows: number; readonly columns: number}) {
+export function createNonBlankCellFilter(source: Parameters<typeof readCandidateCell>[0] & Pick<AuthoredFormatSource, "rowFormats" | "columnFormats">, filter: WorkbookNonBlankCellFilter, budget: CalculationBudget, dimensions: {readonly rows: number; readonly columns: number}) {
   const fields = filter.formatFields ?? [], ranges = (filter.includeRanges ?? []).map(normalizeBounds);
   if (!Array.isArray(fields) || fields.some(field => typeof field !== "string")) throw new TypeError("Expected formatting field names.");
   budget.charge("maxExpressionSteps", fields.length + ranges.length);
@@ -57,8 +58,36 @@ export function createNonBlankCellFilter(source: Parameters<typeof readCandidate
       || formatMatches(value.displayFormat === undefined ? undefined : {displayFormat: value.displayFormat}), retained[2]),
   ];
   return {
-    cells: (layer: number, top: number, left: number, bottom: number, right: number) => iterators[layer](top, left, bottom, right),
-    matches: (row: number, col: number, cell: CellData) => formatMatches(cell.format)
+    cells: function* (layer: number, top: number, left: number, bottom: number, right: number) {
+      yield* iterators[layer](top, left, bottom, right);
+      // Walk stored cells only in matching axis coverage. The final predicate
+      // excludes record masks; calculated/generated cells can fall through too.
+      const scan = function* (first: number, last: number, l: number, r: number) {
+        if (first > last || l > r) return;
+        const tree = layer === 0 ? source.cells : layer === 1 ? source.calculated : source.generated?.cells ?? null;
+        for (const [row, col] of storedCellsInRange<unknown>(tree, first, l, last, r, () => budget.charge("maxExpressionSteps", 1))) yield [row, col] as const;
+      };
+      let nextRow = top;
+      const columns = function* (first: number, last: number) {
+        if (first > last) return;
+        for (const run of source.columnFormats ?? []) {
+          budget.charge("maxExpressionSteps", 1);
+          if (formatMatches(run.format)) yield* scan(first, last, Math.max(left, run.start), Math.min(right, run.end));
+        }
+      };
+      for (const run of source.rowFormats ?? []) {
+        budget.charge("maxExpressionSteps", 1);
+        if (run.end < top) continue;
+        if (run.start > bottom) break;
+        yield* columns(nextRow, Math.min(bottom, run.start - 1));
+        if (formatMatches(run.format)) yield* scan(Math.max(top, run.start), Math.min(bottom, run.end), left, right);
+        nextRow = Math.min(bottom, run.end) + 1;
+      }
+      yield* columns(nextRow, bottom);
+    },
+    matches: (row: number, col: number, cell: CellData) => formatMatches(readAuthoredFormat(source, row, col))
+      || fields.includes("displayFormat") && cell.format?.displayFormat !== undefined
+      || !!filter.multilineDisplayFormat && hasLineBreak(cell.format?.displayFormat)
       || !!filter.multilineText && hasLineBreak(cell.value)
       || ranges.some(bounds => isCoordInBounds(bounds, {row, col})),
   };
@@ -67,7 +96,8 @@ export function createNonBlankCellFilter(source: Parameters<typeof readCandidate
     return function* (top: number, left: number, bottom: number, right: number): Generator<readonly [number, number]> {
       // A narrow query must not build an index by visiting unrelated cells.
       if (top !== 0 || left !== 0 || bottom !== dimensions.rows - 1 || right !== dimensions.columns - 1) {
-        for (const [row, col] of storedCellsInRange(tree, top, left, bottom, right, () => budget.charge("maxExpressionSteps", 1))) yield [row, col];
+        for (const [row, col, value] of storedCellsInRange(tree, top, left, bottom, right, () => budget.charge("maxExpressionSteps", 1)))
+          if (matches(value) || ranges.some(bounds => isCoordInBounds(bounds, {row, col}))) yield [row, col];
         return;
       }
       yield* storedCellsMatching(tree, matches, cache.subtrees, () => budget.charge("maxExpressionSteps", 1), matchesFields);

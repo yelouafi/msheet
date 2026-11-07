@@ -76,7 +76,7 @@ export function *planRangePasteSpecial(state: Immutable<WorkbookState>, command:
     const prepared = preparePasteSpecialCells({sources, settings: state.document.settings, numericBackend: readEnvironmentNumeric(registry), destination: sheet.cells, target: command.targetRange, options: {...command.options, mode: command.options.mode},
       readDestinationValue: (row, col) => storeValue(readCandidateCell({cells: sheet.cells, calculated: state.calculation.cells[sheet.id] ?? null,
         generated: state.calculation.generated[sheet.id]}, row, col, budget)?.value ?? null)}, budget);
-    const denied = checkPasteSpecialContentOwnership({cells: sheet.cells, merges: sheet.merges, protection: sheet.protection,
+    const denied = checkPasteSpecialContentOwnership({rowFormats: sheet.rowFormats, columnFormats: sheet.columnFormats, cells: sheet.cells, merges: sheet.merges, protection: sheet.protection,
       calculated: state.calculation.cells[sheet.id] ?? null, generated: state.calculation.generated[sheet.id]}, prepared.affected, budget);
     if (denied) return denied;
     const validationSteps = ownData([{command, pasteTargets: prepared.affected}]);

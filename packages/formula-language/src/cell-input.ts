@@ -3,11 +3,20 @@ import { cloneCellFormat, mergeCellFormats } from "@msheet/core/cell-format";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { numberBackend, parseNumericInputDetailsWithSeparators, type NumericBackend } from "@msheet/core/numeric";
 import { parseTemporalInput, type DateOrderPreference } from "@msheet/core/temporal";
+import {parseDisplayFormat} from "@msheet/formula/display-format-parser";
 import { buildInferredPercentDisplayFormat } from "@msheet/formula/display-format";
 import { resolveBooleanLiteral } from "@msheet/formula/localization";
 import { canonicalizeFormulaInput, getFormulaExpression, normalizeFormulaInput } from "./input";
 import { refreshCommittedCellInput } from "./cell-source";
 import type { FormulaFunctionRegistryReadView } from "./function-registry";
+
+/** Excel text input needs @ with no numeric placeholder or date/time token in any section. */
+export function isTextInputDisplayFormat(pattern: string | undefined): boolean {
+  if (pattern === undefined) return false;
+  const tokens = parseDisplayFormat(pattern).sections.flatMap(section => section.parts);
+  return tokens.some(token => token.kind === "text")
+    && !tokens.some(token => token.kind === "date" || token.kind === "duration" || token.kind === "number" && /[0#?]/.test(token.raw));
+}
 
 function applyAutoDisplayFormat(
   cell: CellData,
@@ -88,6 +97,11 @@ export function parseInput(
   formulaMode: "user" | "canonical" = "user",
   functionRegistry?: FormulaFunctionRegistryReadView,
 ): void {
+  if (cell.input !== "" && isTextInputDisplayFormat(cell.format?.displayFormat)) {
+    cell.value = cell.input.startsWith("'") ? cell.input.slice(1) : cell.input;
+    cell.source = {kind: "text"};
+    return;
+  }
   cell.input = normalizeFormulaInput(cell.input);
   const input = cell.input.trim();
 

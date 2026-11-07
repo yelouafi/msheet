@@ -51,10 +51,14 @@ and Clear All materialize it only inside axis coverage. `cells.format` patches
 the authored base; snapshot `authoredFormat` shares that base with effective
 format reads, before table/conditional styling and color resolution.
 
-Known RC-S2 gaps include automatic row-height measurement and transfer/other
-format writers. RC-S2b gaps include cell-input inference and inherited protection
-enforcement; the Clear protection check reads own format. Print fill runs and
-selection tint are deferred to RC-S3. Whole-axis commands, including entire-axis
+Known RC-S2 gaps include transfers and other format writers. Input interpretation,
+protection and automatic row-height measurement consume the authored axis base.
+For the RC-S2c transfer handoff, fill/autofill series parsing must continue to
+use the destination's final authored format: transferred source own format
+resolved over destination axes, after the transfer policy has been applied.
+Typing `=` in a text-format cell still enters session formula assist; that
+session behavior has not been probed against Excel.
+Print fill runs and selection tint are deferred to RC-S3. Whole-axis commands, including entire-axis
 Clear Formats/All, and XLSX explicit-default row records crossing styled columns
 (empty row runs) are deferred to RC-S4.
 

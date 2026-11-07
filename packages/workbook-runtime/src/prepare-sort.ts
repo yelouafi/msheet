@@ -46,7 +46,7 @@ export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Ex
       topLeft: {...entire.topLeft, row: entire.topLeft.row + (command.kind === "range.sort" && command.hasHeaders ? 1 : 0)}, bottomRight: entire.bottomRight,
     };
     if (!body || body.topLeft.row > body.bottomRight.row) return reject("The sort range has no data rows.");
-    const protectedRange = checkSortProtection(sheet.protection, sheet.cells, body, budget);
+    const protectedRange = checkSortProtection(sheet.protection, sheet.cells, body, budget, sheet);
     if (protectedRange) return protectedRange;
     validateRowSortRegion({sheet, calculated: state.calculation.cells[sheetId] ?? null,
       generated: state.calculation.generated[sheetId], tables: Object.values(document.tables)}, body, budget);

@@ -8,7 +8,7 @@ import { equalData } from "../internal/equal-data";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { AuthoredCell, CellContent, WorkbookSettings } from "../model/workbook";
 import { storeValue } from "../model/value";
-import {axisBaseAt, settleRecordFormat, type AuthoredFormatSource} from "./authored-format-base";
+import {readAuthoredFormat, axisBaseAt, settleRecordFormat, type AuthoredFormatSource} from "./authored-format-base";
 
 export interface CellInputWrite { readonly row: number; readonly col: number; readonly input: string; readonly interpretation?: "auto" | "text"; readonly formulaMode?: "user" | "canonical" }
 
@@ -46,7 +46,7 @@ function* planCellInputEditor(
       editor.delete(entry.row, entry.col);
       continue;
     }
-    const format = previous.present ? previous.value.format : undefined;
+    const format = readAuthoredFormat(formatSource, entry.row, entry.col, previous);
     let cache: Map<string, Immutable<AuthoredCell>> | undefined;
     if (format === undefined) {
       const policy = `${entry.interpretation ?? "auto"}:${entry.formulaMode ?? "user"}`;
@@ -72,10 +72,11 @@ function* planCellInputEditor(
     }
     // Share only owned, coordinate-independent parsed data. Settle destination
     // formatting after lookup so removing an inferred format still masks axes.
+    const settled = (!previous.present || previous.value.format === undefined) && equalData(parsedCell.format, format)
+      ? undefined : settleRecordFormat(parsedCell.format, axisBaseAt(formatSource, entry.row, entry.col));
     let next = parsedCell;
-    if (previous.present) {
-      const combined = {...previous.value, ...parsedCell};
-      const settled = settleRecordFormat(parsedCell.format, axisBaseAt(formatSource, entry.row, entry.col));
+    if (previous.present || settled !== parsedCell.format) {
+      const combined = {...(previous.present ? previous.value : {}), ...parsedCell};
       if (settled === undefined) delete combined.format;
       else combined.format = settled;
       next = combined;

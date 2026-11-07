@@ -1,3 +1,4 @@
+import {readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {CellCommentThread} from "@msheet/core/types";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
@@ -23,7 +24,7 @@ type Fill = {readonly kind: "copy"} | {
 };
 /** Detached cell participant. The command owner must still compose protection,
  * formula bindings, borders and range rules before publishing the result. */
-export function* planFillRangeCells(sheet: {readonly cells: CellStore<AuthoredCell>; readonly sourceCells?: CellStore<AuthoredCell>; readonly name: string; readonly rows: number; readonly cols: number},
+export function* planFillRangeCells(sheet: AuthoredFormatSource & {readonly cells: CellStore<AuthoredCell>; readonly sourceCells?: CellStore<AuthoredCell>; readonly name: string; readonly rows: number; readonly cols: number},
   range: Immutable<CellRange>, direction: FillDirection, fill: Fill, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend, copyCommentThread?: (thread: Immutable<CellCommentThread>) => Immutable<CellCommentThread>) {
   let work = 0;
   const geometry = prepareFillRangeGeometry(range, direction, sheet, budget);
@@ -63,7 +64,7 @@ export function* planFillRangeCells(sheet: {readonly cells: CellStore<AuthoredCe
           run = {topLeft: {...destination}, bottomRight: {...destination}}; transferRanges.push(run);
         }
         budget.charge("maxExpressionSteps", input.length);
-        const parsed = createCellDataFromInput(input, {...fill.settings, numericBackend, format: cell.format});
+        const parsed = createCellDataFromInput(input, {...fill.settings, numericBackend, format: readAuthoredFormat(sheet, destination.row, destination.col, {present: true, value: cell})});
         content = parsed.source?.kind === "formula" ? {kind: "formula", formula: parsed.input}
           : {kind: "literal", input: parsed.input, value: storeValue(parsed.value), ...(parsed.source ? {source: parsed.source} : {})};
       }

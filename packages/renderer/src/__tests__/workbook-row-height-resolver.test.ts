@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from "vitest";
-import {createWorkbookSession} from "@msheet/session/runtime";
+import {createWorkbookSession, loadWorkbookSession} from "@msheet/session/runtime";
 import {createWorkbookRowHeightResolver, type WorkbookTextMeasurementViewModel} from "../workbook-row-height-resolver";
 const range = {start: {row: 0, col: 0}, end: {row: 0, col: 0}};
 
@@ -178,3 +178,21 @@ it.each(["range.copy", "range.move"] as const)("%s keeps minimums with row dimen
   expect(session.snapshot().workbook.sheet("sheet-1").rowHeights[0]).toBe(40);
   expect(session.snapshot().workbook.sheet("sheet-1").rowHeights[1]).toBe(60); session.dispose();
 });
+
+it.each([{format: {wrapStyle: "wrap" as const}, expected: 60}, {format: {fontSize: 24}, expected: 41}])(
+  "measures inherited row height for $format with no own format", async ({format, expected}) => {
+    const seed = createWorkbookSession({rows: 20, cols: 3}, () => {});
+    const document = seed.snapshot().workbook.document(); seed.dispose();
+    const loaded = loadWorkbookSession({...document, sheets: {...document.sheets, "sheet-1": {...document.sheets["sheet-1"],
+      columnFormats: [{start: 1, end: 1, format}],
+    }}}, {}, error => {throw error;});
+    if (loaded.status !== "loaded") throw Error(loaded.message);
+    const session = loaded.session;
+    session.attachRowHeightResolver(createWorkbookRowHeightResolver({measureText: () => ({height: 60}), yieldExecution: async () => {}}));
+    try {
+      expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 1, input: "long text to measure under the column format"}]})).status).toBe("committed");
+      expect(session.snapshot().workbook.cell("sheet-1", {row: 1, col: 1})?.format).toBeUndefined();
+      expect(session.snapshot().workbook.sheet("sheet-1").rowHeights).toEqual({1: expected});
+      expect(session.snapshot().workbook.document().results.automaticRows).toEqual([{sheetId: "sheet-1", row: 1, baseSize: null, size: expected}]);
+    } finally {session.dispose();}
+  });

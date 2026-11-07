@@ -1,3 +1,4 @@
+import {readAuthoredFormat} from "./features/authored-format-base";
 import type { CellRange } from "@msheet/core/types";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { WorkbookState } from "./model/workbook";
@@ -33,8 +34,8 @@ export function prepareClearRangeMetadata(state: Immutable<WorkbookState>, sheet
     return {status: "rejected", code: "worksheetProtected", message: "Worksheet protection does not permit clearing formats."};
   if (sheet.protection) for (const {row, col} of targets) {
     budget.charge("maxCellReads", 1);
-    const cell = readStoredCell<AuthoredCell>(sheet.cells, row, col);
-    if (cell.present && (cell.value.format?.locked !== undefined || cell.value.format?.hiddenFormula !== undefined))
+    const format = readAuthoredFormat(sheet, row, col);
+    if (format?.locked !== undefined || format?.hiddenFormula !== undefined)
       return {status: "rejected", code: "worksheetProtected", message: "Remove worksheet protection before clearing cell protection settings."};
   }
   if (mode === "all" && sheet.protection) {
@@ -47,7 +48,7 @@ export function prepareClearRangeMetadata(state: Immutable<WorkbookState>, sheet
         ...(cell.value.hyperlink === undefined ? {} : {hyperlink: null}),
         ...(cell.value.commentThread === undefined ? {} : {commentThread: null})}];
     });
-    const rejected = checkCellCommandProtection(sheet.protection, sheet.cells, {kind: "cells.annotate", sheetId, writes}, budget);
+    const rejected = checkCellCommandProtection(sheet.protection, sheet.cells, {kind: "cells.annotate", sheetId, writes}, budget, sheet);
     if (rejected) return rejected;
   }
   const currentConditional = sheet.conditionalFormats ?? [], currentValidation = sheet.dataValidationRules ?? [];

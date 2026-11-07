@@ -1,7 +1,8 @@
+import {readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
 import type { WorksheetProtection } from "@msheet/core/types";
 import type { SingleWorkbookCommand } from "../commands";
 import type { Immutable } from "../internal/owned-data";
-import { readStoredCell, type CellStore } from "../internal/cell-store";
+import type { CellStore } from "../internal/cell-store";
 import type { AuthoredCell } from "../model/workbook";
 import type { CalculationBudget } from "../model/calculation-limits";
 import type { CommandRejection } from "../command-rejection";
@@ -10,7 +11,7 @@ type CellCommand = Extract<SingleWorkbookCommand, {kind: "cells.write" | "cells.
 /** Edit-safety policy over a single sheet. Password-protected editable ranges
  * remain locked until an explicit verified grant mechanism exists. */
 export function checkCellCommandProtection(protection: Immutable<WorksheetProtection> | undefined, cells: CellStore<AuthoredCell>,
-  command: Immutable<CellCommand>, budget: CalculationBudget): CommandRejection | undefined {
+  command: Immutable<CellCommand>, budget: CalculationBudget, axes: Pick<AuthoredFormatSource, "rowFormats" | "columnFormats"> = {}): CommandRejection | undefined {
   if (!protection || !Array.isArray(command.writes) || !command.writes.length) return undefined;
   const denied = (): CommandRejection => ({status: "rejected", code: "worksheetProtected", message: "Worksheet protection does not permit this edit."});
   if (command.kind === "cells.borders") return protection.permissions.formatCells ? undefined : denied();
@@ -18,7 +19,7 @@ export function checkCellCommandProtection(protection: Immutable<WorksheetProtec
     budget.charge("maxCellReads", 1);
     // Command schema validation owns malformed data; do not read invalid points.
     if (!write || ![write.row, write.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER)) continue;
-    if (command.kind === "cells.write" && !isProtectedCellEditable(protection, cells, write.row, write.col, budget)) return denied();
+    if (command.kind === "cells.write" && !isProtectedCellEditable(protection, cells, write.row, write.col, budget, axes)) return denied();
     if (command.kind === "cells.format") {
       const patch = "format" in write ? write.format : undefined;
       if (!protection.permissions.formatCells || patch && (patch.locked !== undefined || patch.hiddenFormula !== undefined)) return denied();
@@ -27,17 +28,16 @@ export function checkCellCommandProtection(protection: Immutable<WorksheetProtec
       if (("note" in write && write.note !== undefined || "commentThread" in write && write.commentThread !== undefined)
         && !protection.permissions.editObjects) return denied();
       if ("hyperlink" in write && write.hyperlink !== undefined
-        && (!protection.permissions.insertHyperlinks || !isProtectedCellEditable(protection, cells, write.row, write.col, budget))) return denied();
+        && (!protection.permissions.insertHyperlinks || !isProtectedCellEditable(protection, cells, write.row, write.col, budget, axes))) return denied();
     }
   }
   return undefined;
 }
 
 export function isProtectedCellEditable(protection: Immutable<WorksheetProtection>, cells: CellStore<AuthoredCell>,
-  row: number, col: number, budget: CalculationBudget) {
+  row: number, col: number, budget: CalculationBudget, axes: Pick<AuthoredFormatSource, "rowFormats" | "columnFormats"> = {}) {
     budget.charge("maxCellReads", 1);
-    const cell = readStoredCell(cells, row, col);
-    if (cell.present && cell.value.format?.locked === false) return true;
+    if (readAuthoredFormat({cells, rowFormats: axes.rowFormats, columnFormats: axes.columnFormats}, row, col)?.locked === false) return true;
     for (const group of protection.editableRanges ?? []) {
       budget.charge("maxCellReads", 1);
       if (group.access.kind !== "open") continue;
