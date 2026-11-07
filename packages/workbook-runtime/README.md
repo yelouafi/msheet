@@ -46,8 +46,10 @@ Deletion trims coverage and coalesces adjacent equal survivors. The existing
 structural command path, including session entire-row/column insertion, owns
 this projection; duplicate-sheet preserves both catalogs.
 
-A present cell format `{}` is explicit default and masks both axes. Clear Formats
-and Clear All materialize it only inside axis coverage. `cells.format` patches
+A present cell format `{}` is explicit default and masks both axes. A row run
+with format `{}` masks column formats in the same way; columns cannot contain
+empty formats. Clear Formats and Clear All settle cells against post-command
+axes and materialize `{}` only where the remaining axis base is non-empty. `cells.format` patches
 the authored base; snapshot `authoredFormat` shares that base with effective
 format reads, before table/conditional styling and color resolution.
 
@@ -66,9 +68,18 @@ authored axis base. Fill/autofill series parsing uses the destination's final
 authored format after the effective source format has been transferred and settled.
 Typing `=` in a text-format cell still enters session formula assist; that
 session behavior has not been probed against Excel.
-Whole-axis commands, including entire-axis
-Clear Formats/All, and XLSX explicit-default row records crossing styled columns
-(empty row runs) are deferred to RC-S4.
+Clear Formats/All encode whole columns with rows `0..WHOLE_AXIS_END.row`, whole
+rows with columns `0..WHOLE_AXIS_END.col`, and whole sheet with both (the core
+constant names the worksheet maxima). Runtime recognizes only this sentinel;
+session widens each selected whole-axis area independently. Whole-sheet clears
+remove both catalogs; whole-column clears remove column coverage. A whole-row
+clear writes `{}` over those rows iff column formats exist after the command;
+otherwise it removes row coverage. Existing `{}` runs elsewhere are preserved.
+Cell settlement is bounded to `gridRows × gridCols` and never grows the grid.
+Known divergence: cells beyond that finite grid are never materialized, whereas
+Excel writes them. XLSX imports explicit-default custom-format rows as `{}` only
+when column formats exist, and exports those runs using default XF 0 with
+`customFormat="1"`. An orphan `{}` row run without column runs exports as `s="0" customFormat="1"` and re-imports without a run (semantically identical, no diagnostic). Whole-axis Format and transfers remain deferred to S4b/S4c.
 
 ## Protection
 

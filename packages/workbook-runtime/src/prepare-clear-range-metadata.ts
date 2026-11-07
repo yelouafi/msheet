@@ -1,5 +1,6 @@
+import {prepareClearAxisFormats} from "./features/clear-axis-formats";
+import type {WholeAxisRanges} from "./features/whole-axis-ranges";
 import {readAuthoredFormat} from "./features/authored-format-base";
-import type { CellRange } from "@msheet/core/types";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { WorkbookState } from "./model/workbook";
 import type { CalculationBudget } from "./model/calculation-limits";
@@ -13,25 +14,40 @@ import { prepareCellBorders } from "./features/cell-borders";
 import { prepareConditionalFormatClear } from "./features/conditional-format-clear";
 import { prepareDataValidationClear } from "./features/data-validation-clear";
 import { checkCellCommandProtection } from "./features/cell-command-protection";
-import { isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
+import { doBoundsIntersect, normalizeBounds } from "@msheet/core/bounds";
 import { readStoredCell, type CellChange } from "./internal/cell-store";
 import type { AuthoredCell } from "./model/workbook";
 
 /** Root composes metadata owners after any content preparation, without
  * publishing or recalculating an intermediate version. */
 export function prepareClearRangeMetadata(state: Immutable<WorkbookState>, sheetId: string,
-  ranges: readonly Immutable<CellRange>[], mode: "formatting" | "all", budget: CalculationBudget,
+  resolved: WholeAxisRanges, mode: "formatting" | "all", budget: CalculationBudget,
   registry?: FormulaFunctionRegistryReadView): Preparation<WorkbookState> & {readonly cellChanges?: readonly CellChange<AuthoredCell>[]} {
   const document = state.document, sheet = document.sheets[sheetId], grid = {rows: sheet.gridRows, cols: sheet.gridCols};
-  const targets = prepareRangeTargets(ranges, grid, budget, sheet.merges);
-  prepareClearContent(targets, state.calculation.cells[sheetId] ?? null, budget);
-  for (const target of targets) for (const region of state.calculation.generated[sheetId]?.regions ?? []) {
-    budget.charge("maxCellReads", 1);
-    if (isCoordInBounds(normalizeBounds(region.range), target))
+  const {cellRanges: ranges, wholeRows, wholeColumns, wholeSheet} = resolved;
+  const axes = prepareClearAxisFormats(sheet, resolved, budget);
+  const {rowFormats: _rows, columnFormats: _columns, ...baseSheet} = sheet;
+  const postSheet = {...baseSheet, ...(axes.rowFormats ? {rowFormats: axes.rowFormats} : {}),
+    ...(axes.columnFormats ? {columnFormats: axes.columnFormats} : {})};
+  for (const region of state.calculation.generated[sheetId]?.regions ?? []) {
+    budget.charge("maxExpressionSteps", 1);
+    const {topLeft, bottomRight} = normalizeBounds(region.range);
+    const intersects = (intervals: typeof wholeRows, start: number, end: number) => intervals.some(interval => {
+      budget.charge("maxExpressionSteps", 1); return interval.start <= end && interval.end >= start;
+    });
+    if (wholeSheet || intersects(wholeRows, topLeft.row, bottomRight.row) || intersects(wholeColumns, topLeft.col, bottomRight.col)
+      || ranges.some(range => {
+        budget.charge("maxExpressionSteps", 1);
+        return doBoundsIntersect({topLeft, bottomRight}, normalizeBounds(range));
+      }))
       return {status: "rejected", code: "pivotResultCell", message: "Use Pivot formatting to change generated result cells."};
   }
-  if (sheet.protection && targets.length && !sheet.protection.permissions.formatCells)
+  const targets = prepareRangeTargets(ranges, grid, budget, sheet.merges);
+  prepareClearContent(targets, state.calculation.cells[sheetId] ?? null, budget);
+  if (sheet.protection && (targets.length || wholeSheet || wholeRows.length || wholeColumns.length) && !sheet.protection.permissions.formatCells)
     return {status: "rejected", code: "worksheetProtected", message: "Worksheet protection does not permit clearing formats."};
+  if (sheet.protection && axes.removesProtection)
+    return {status: "rejected", code: "worksheetProtected", message: "Remove worksheet protection before clearing cell protection settings."};
   if (sheet.protection) for (const {row, col} of targets) {
     budget.charge("maxCellReads", 1);
     const format = readAuthoredFormat(sheet, row, col);
@@ -56,12 +72,12 @@ export function prepareClearRangeMetadata(state: Immutable<WorkbookState>, sheet
   const dataValidationRules = mode === "all" ? prepareDataValidationClear(currentValidation, ranges, budget) : currentValidation;
   if (sheet.protection && (conditionalFormats !== currentConditional || dataValidationRules !== currentValidation))
     return {status: "rejected", code: "worksheetProtected", message: "Remove worksheet protection before changing range rules."};
-  const cells = prepareClearCellMetadata(sheet, targets, mode, budget);
+  const cells = prepareClearCellMetadata(postSheet, targets, mode, budget);
   const borders = prepareCellBorders(sheet.borderEdges, prepareBorderPreset(ranges, "none", {}, grid, sheet.merges, budget), state.identities.nextBorderOrder, budget);
-  if (!cells.changes.length && borders.edges === sheet.borderEdges && conditionalFormats === currentConditional && dataValidationRules === currentValidation)
+  if (axes.rowFormats === sheet.rowFormats && axes.columnFormats === sheet.columnFormats && !cells.changes.length && borders.edges === sheet.borderEdges && conditionalFormats === currentConditional && dataValidationRules === currentValidation)
     return {status: "unchanged"};
   return {status: "prepared", cellChanges: cells.changes, state: ownData({...state, document: {...document, sheets: {...document.sheets, [sheetId]: {
-    ...sheet, cells: cells.cells, borderEdges: borders.edges,
+    ...postSheet, cells: cells.cells, borderEdges: borders.edges,
     ...(conditionalFormats === currentConditional ? {} : {conditionalFormats}),
     ...(dataValidationRules === currentValidation ? {} : {dataValidationRules}),
   }}}})};

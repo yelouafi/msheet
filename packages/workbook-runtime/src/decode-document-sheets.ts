@@ -48,8 +48,8 @@ export function* planDecodeDocumentSheets(input: unknown, order: unknown, workbo
     nextBorderOrder = Math.max(nextBorderOrder, borders.nextOrder);
     sheets[id] = ownData({ ...header, cells, borderEdges: borders.edges,
       merges: decodeDocumentMerges(source.merges, grid, budget),
-      ...(source.rowFormats === undefined ? {} : {rowFormats: decodeDocumentAxisFormats(source.rowFormats, MAX_ROWS, budget)}),
-      ...(source.columnFormats === undefined ? {} : {columnFormats: decodeDocumentAxisFormats(source.columnFormats, MAX_COLS, budget)}),
+      ...(source.rowFormats === undefined ? {} : {rowFormats: decodeDocumentAxisFormats(source.rowFormats, "row", MAX_ROWS, budget)}),
+      ...(source.columnFormats === undefined ? {} : {columnFormats: decodeDocumentAxisFormats(source.columnFormats, "column", MAX_COLS, budget)}),
       columnWidths: decodeDocumentAxisMap(source.columnWidths, grid.cols, "dimension", budget),
       rowHeights: decodeDocumentAxisMap(source.rowHeights, grid.rows, "dimension", budget),
       ...(source.hiddenRows === undefined ? {} : {hiddenRows: decodeDocumentAxisMap(source.hiddenRows, grid.rows, "visibility", budget)}),

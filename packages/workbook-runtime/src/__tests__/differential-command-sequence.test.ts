@@ -100,3 +100,18 @@ it.each([11, 42])("authored-axis seed %i strictly reloads format, clear-format a
   expect([...new Set(rejections.map(entry => entry.split(":")[1]))]).toEqual(["unchanged"]);
   expect(stats.committedWithExplicitDefault).toBeGreaterThan(0);
 }, 120_000);
+
+it("whole-axis seed 73 generates row, column and sheet clears with strict reload after each step", async () => {
+  const {runSequence} = await import("./helpers/differential-sequence");
+  const config = {...configFor(73), authoredAxes: true, length: 60};
+  const steps = generateSteps(73, config, ["wholeAxisClear", "format", "write"]);
+  expect(steps).toHaveLength(60);
+  const clears = steps.flatMap(step => step.kind === "cells.clearAll" || step.kind === "cells.clearFormatting" ? [{kind: step.kind, ranges: step.ranges}] : []);
+  expect(clears).toHaveLength(20);
+  expect([...new Set(clears.map(step => step.kind))].sort()).toEqual(["cells.clearAll", "cells.clearFormatting"]);
+  expect([...new Set(clears.map(step => [step.ranges[0].end.row === 1048575, step.ranges[0].end.col === 16383].join(":")))].sort())
+    .toEqual(["false:true", "true:false", "true:true"]);
+  const rejections: string[] = [];
+  expect(await runSequence(steps, config, rejections)).toBeNull();
+  expect([...new Set(rejections.map(entry => entry.split(":")[1]))]).toEqual(["unchanged"]);
+}, 120_000);

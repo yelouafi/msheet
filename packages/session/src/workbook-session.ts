@@ -1,3 +1,4 @@
+import {toWholeAxisCommandRanges} from "./workbook-selection-axes";
 import {WorkbookSlicerCommandQueue} from "./workbook-slicer-command-queue";
 import {WorkbookSlicerCommandFeedback, type WorkbookSlicerCommandFeedbackReadModel} from "./workbook-slicer-command-feedback";
 import {WorkbookPivotCommandQueue} from "./workbook-pivot-command-queue";
@@ -1258,7 +1259,8 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     if (editing) return Promise.resolve({status: "unchanged", snapshot: runtime.snapshot()});
     const overlayEpoch = clipboardEpoch;
     const pending = owner.execute({command: {kind: mode === "content" ? "cells.clearContent" : mode === "formatting" ? "cells.clearFormatting" : "cells.clearAll",
-      sheetId: selection.activeSheetId, ranges: selection.selection.ranges}});
+      sheetId: selection.activeSheetId, ranges: mode === "content" ? selection.selection.ranges
+        : toWholeAxisCommandRanges(selection.selection.ranges, runtime.snapshot().sheet(selection.activeSheetId))}});
     return pending.then(outcome => {
       if (outcome.status !== "rejected" && !disposed && clipboardEpoch === overlayEpoch && clipboardOverlayVisible) {
         clipboardOverlayVisible = false; publish();

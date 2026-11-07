@@ -11,11 +11,12 @@ import {RuntimeWorkbookXlsxAdapter} from "../runtime";
 const work = vi.hoisted(() => ({sizes: [] as number[]}));
 vi.mock("@msheet/core/axis-formats", async importOriginal => {
   const original = await importOriginal<typeof import("@msheet/core/axis-formats")>();
-  return {...original, buildAxisFormatRuns: (segments: Parameters<typeof original.buildAxisFormatRuns>[0]) => {
+  const meter = (builder: typeof original.buildRowFormatRuns) => (segments: Parameters<typeof builder>[0]) => {
     work.sizes.push(segments.length);
     if (segments.length > 300) throw Error("Axis builder input exceeds source-record budget (300).");
-    return original.buildAxisFormatRuns(segments);
-  }};
+    return builder(segments);
+  };
+  return {...original, buildRowFormatRuns: meter(original.buildRowFormatRuns), buildColumnFormatRuns: meter(original.buildColumnFormatRuns)};
 });
 beforeEach(() => {work.sizes.length = 0; axisImportWork.dimensionVisits = 0; axisImportWork.outlineVisits = 0;});
 const adapter = new RuntimeWorkbookXlsxAdapter();
@@ -129,7 +130,7 @@ it("coalesces maximal columns across equal widths and hiding while preserving ou
 it("round-trips generated white full-width and 300 custom rows under small host limits without expansion", async () => {
   const bounded = new RuntimeWorkbookXlsxAdapter({calculationLimits: {maxCellReads: 5000, maxMaterializedCells: 5000}});
   const imported = await bounded.import(await source({columns: [{min: 0, max: 16383, styleIndex: 1}], rows: Array.from({length: 300}, (_, index) => ({index: index * 2, styleIndex: 1}))}));
-  expect(work.sizes).toEqual([300, 1]);
+  expect(work.sizes).toEqual([1, 300]);
   expect(axisImportWork).toEqual({dimensionVisits: 0, outlineVisits: 0});
   const sheet = imported.document.sheets["sheet-1"];
   expect(sheet.columnFormats).toEqual([{start: 0, end: 16383, format: {bgColor: "#ffffff"}}]);
@@ -278,7 +279,7 @@ it("keeps style-only row 599 outside the finite grid while a height grows it", a
   expect(dimensioned.document.sheets["sheet-1"].rowHeights).toEqual({598: 27});
 });
 
-it("preserves mapped-empty cell styles and empty c records while diagnosing default row crossings", async () => {
+it("preserves mapped-empty cell styles, empty c records and default row crossings", async () => {
   const archive = await readOoxmlArchive(await source({columns: [{min: 0, max: 1, styleIndex: 1}],
     rows: [{index: 4, styleIndex: 0}, {index: 5, styleIndex: 2}], cells: [
       {row: 0, col: 0, styleIndex: 2, value: {kind: "number", value: 1}},
@@ -289,10 +290,8 @@ it("preserves mapped-empty cell styles and empty c records while diagnosing defa
   parts.set(key, new TextEncoder().encode(new TextDecoder().decode(parts.get(key)).replace('<sheetData>', '<sheetData><row r="4"><c r="A4"/></row>')));
   const imported = await adapter.import(await writeOoxmlArchive(createOoxmlPackage(parts)));
   expect(imported.document.sheets["sheet-1"].cells).toHaveLength(4);
-  expect(imported.document.sheets["sheet-1"].rowFormats).toBeUndefined();
-  expect(imported.diagnostics).toEqual([
-    {severity: "warning", code: "unsupported-cell-style", sheetName: "Axes", message: "Axis formats: 2 explicit-default row record(s) crossing styled columns inherit the column format in msheet; empty row runs are deferred to RC-S4."},
-  ]);
+  expect(imported.document.sheets["sheet-1"].rowFormats).toEqual([{start: 4, end: 5, format: {}}]);
+  expect(imported.diagnostics).toEqual([]);
 });
 
 it("round-trips Excel-shaped width-bearing E:XFD as one column and one style run", async () => {
@@ -408,4 +407,29 @@ it("exports cleared value and record-less cells as explicit default and reloads 
       expect(reloaded.runtime.snapshot().format(id, {row: 5, col: 2}).format?.bgColor).toBeUndefined();
     } finally {reloaded.runtime.dispose();}
   } finally {loaded.runtime.dispose();}
+});
+
+it.each([true, false])("imports customFormat default row sparsely (styled columns=%s)", async columns => {
+  const bytes = await source({columns: columns ? [{min: 2, max: 2, styleIndex: 1}] : [], rows: [{index: 4, styleIndex: 0}],
+    cells: [{row: 4, col: 2, styleIndex: 0, value: {kind: "string", value: "c5"}}]}, [{}, {fillColor: "#ffff00"}]);
+  const result = await adapter.import(bytes), sheet = result.document.sheets["sheet-1"];
+  expect(sheet.rowFormats).toEqual(columns ? [{start: 4, end: 4, format: {}}] : undefined);
+  expect(Object.hasOwn(sheet, "rowFormats")).toBe(columns);
+  expect(sheet.cells).toHaveLength(1); expect(sheet.cells[0].data.format).toBeUndefined();
+  expect(result.diagnostics).toEqual([]);
+  const loaded = loadWorkbookRuntime(result.document, {}, () => {});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  try {expect(loaded.runtime.snapshot().format("sheet-1", {row: 4, col: 2}).format?.bgColor).toBeUndefined();}
+  finally {loaded.runtime.dispose();}
+});
+it("exports explicit-default row 5 with customFormat and s=0 and round-trips its native runs exactly", async () => {
+  const doc = document(), sheet = doc.sheets["sheet-1"];
+  sheet.columnFormats = [{start: 2, end: 2, format: {bgColor: "#ffff00"}}];
+  sheet.rowFormats = [{start: 4, end: 4, format: {}}];
+  const exported = await adapter.export(doc), archive = await readOoxmlArchive(exported.bytes);
+  expect(new TextDecoder().decode(archive.parts.get("xl/worksheets/sheet1.xml"))).toContain('<row customFormat="1" r="5" s="0"/>');
+  const imported = await adapter.import(exported.bytes);
+  expect(imported.document.sheets["sheet-1"].rowFormats).toEqual([{start: 4, end: 4, format: {}}]);
+  expect(imported.document.sheets["sheet-1"].cells).toEqual([]);
+  expect(exported.diagnostics).toEqual([]); expect(imported.diagnostics).toEqual([]);
 });

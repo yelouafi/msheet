@@ -101,7 +101,7 @@ it.each(["rowFormats", "columnFormats"] as const)("rejects noncanonical or unsup
     [{start: 3, end: 4, format: {bold: true}}, {start: 5, end: 6, format: {bold: true}}],
     [{start: 3, end: max, format: {bold: true}}], [{start: 5, end: 4, format: {bold: true}}],
     [{start: -1, end: 4, format: {bold: true}}], [{start: 1.5, end: 4, format: {bold: true}}],
-    [{start: 3, end: 4, format: {}}], [{start: 3, end: 4, format: {align: "centerAcrossSelection"}}],
+    [{start: 3, end: 4, format: {}}, ...(field === "rowFormats" ? [{start: 5, end: 6, format: {}}] : [])], [{start: 3, end: 4, format: {align: "centerAcrossSelection"}}],
     [{start: 3, end: 4, format: {dataBar: {}}}], [{start: 3, end: 4, format: {iconSet: {}}}],
   ];
   expect(invalid).toHaveLength(11);

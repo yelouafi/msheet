@@ -1,0 +1,52 @@
+import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
+import type {CellRange} from "@msheet/core/types";
+import type {CalculationBudget} from "../model/calculation-limits";
+
+export interface AxisInterval {readonly start: number; readonly end: number}
+export interface WholeAxisRanges {
+  readonly cellRanges: readonly CellRange[];
+  readonly wholeRows: readonly AxisInterval[];
+  readonly wholeColumns: readonly AxisInterval[];
+  readonly wholeSheet: boolean;
+}
+
+/** The sole decoder for the clear commands' worksheet-space sentinel. Ordinary
+ * finite-grid ranges retain their existing meaning, even if they span the grid. */
+export function resolveWholeAxisRanges(ranges: readonly CellRange[], grid: {readonly rows: number; readonly cols: number},
+  budget: CalculationBudget): WholeAxisRanges {
+  if (!Array.isArray(ranges)) throw new TypeError("Expected cell ranges.");
+  const cellRanges: CellRange[] = [], wholeRows: AxisInterval[] = [], wholeColumns: AxisInterval[] = [];
+  let wholeSheet = false;
+  for (const range of ranges) {
+    budget.charge("maxExpressionSteps", 1);
+    const columns = range?.start?.row === 0 && range?.end?.row === WHOLE_AXIS_END.row;
+    const rows = range?.start?.col === 0 && range?.end?.col === WHOLE_AXIS_END.col;
+    if (!range?.start || !range.end || range.sheet !== undefined
+      || ![range.start.row, range.end.row].every(n => Number.isSafeInteger(n) && n >= 0 && n <= WHOLE_AXIS_END.row)
+      || ![range.start.col, range.end.col].every(n => Number.isSafeInteger(n) && n >= 0 && n <= WHOLE_AXIS_END.col)
+      || (!rows && !columns) && (range.start.row >= grid.rows || range.end.row >= grid.rows
+        || range.start.col >= grid.cols || range.end.col >= grid.cols))
+      throw new TypeError("Cell ranges must be local and inside the worksheet.");
+    const top = Math.min(range.start.row, range.end.row), bottom = Math.max(range.start.row, range.end.row);
+    const left = Math.min(range.start.col, range.end.col), right = Math.max(range.start.col, range.end.col);
+    if (rows && columns) wholeSheet = true;
+    else {
+      if (rows) wholeRows.push({start: top, end: bottom});
+      if (columns) wholeColumns.push({start: left, end: right});
+    }
+    const endRow = Math.min(bottom, grid.rows - 1), endCol = Math.min(right, grid.cols - 1);
+    if (top <= endRow && left <= endCol) cellRanges.push({start: {row: top, col: left}, end: {row: endRow, col: endCol}});
+  }
+  function merge(intervals: AxisInterval[]): AxisInterval[] {
+    intervals.sort((a, b) => a.start - b.start);
+    const result: AxisInterval[] = [];
+    for (const interval of intervals) {
+      budget.charge("maxExpressionSteps", 1);
+      const previous = result.at(-1);
+      if (previous && interval.start <= previous.end + 1) result[result.length - 1] = {start: previous.start, end: Math.max(previous.end, interval.end)};
+      else result.push(interval);
+    }
+    return result;
+  }
+  return {cellRanges, wholeRows: merge(wholeRows), wholeColumns: merge(wholeColumns), wholeSheet};
+}

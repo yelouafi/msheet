@@ -1,5 +1,5 @@
 import type {ColorSpec} from "@msheet/core/colors";
-import {buildAxisFormatRuns} from "@msheet/core/axis-formats";
+import {buildRowFormatRuns, buildColumnFormatRuns} from "@msheet/core/axis-formats";
 import type {AxisFormatRun, Worksheet} from "@msheet/core/types";
 import type {XlsxCoreColumnDimensionRecord, XlsxCoreStyleRecord, XlsxCoreWorksheetRecord} from "@msheet/xlsx";
 import {AUTOMATIC_FONT_IMPORT_WARNING, INHERITED_FONT_EXPORT_WARNING, materializeInheritedFontColor, cellToCoreStyle, coreStyleToCellFormat, CoreStyleRegistry} from "./xlsx-codec-cells-styles";
@@ -89,22 +89,19 @@ export function importAxisFormats(source: XlsxCoreWorksheetRecord, styles: reado
     }
     return mapped && Object.keys(mapped).length ? mapped : undefined;
   }
-  let mappedDefaultRows = 0;
-  const rowFormats = buildAxisFormatRuns(source.rows.flatMap(row => {
-    const mapped = format(row.styleIndex);
-    if (row.styleIndex !== undefined && mapped === undefined) mappedDefaultRows++;
-    return mapped ? [{start: row.index, end: row.index, format: mapped}] : [];
-  }).sort((a, b) => a.start - b.start));
   const columnSegments = source.columns.flatMap(column => {
     const mapped = format(column.styleIndex);
     return column.styleIndex !== undefined ? [{start: column.min, end: column.max, format: mapped}] : [];
   });
-  const columnFormats = buildAxisFormatRuns(clipColumns(columnSegments, warnings, source.name));
+  const columnFormats = buildColumnFormatRuns(clipColumns(columnSegments, warnings, source.name));
+  const rowFormats = buildRowFormatRuns(source.rows.flatMap(row => {
+    const mapped = format(row.styleIndex);
+    const rowFormat = mapped ?? (row.styleIndex !== undefined && columnFormats ? {} : undefined);
+    return rowFormat ? [{start: row.index, end: row.index, format: rowFormat}] : [];
+  }).sort((a, b) => a.start - b.start));
   if (borders) warnings.add("unsupported-cell-style", `Axis formats: ${borders} source record(s) have borders; axis borders were dropped.`, source.name);
   if (centerContinuous) warnings.add("unsupported-cell-style", `Axis formats: ${centerContinuous} source record(s) use centerContinuous; horizontal alignment was dropped.`, source.name);
   if (automaticFonts) warnings.add("unsupported-cell-style", `Axis formats: ${automaticFonts} source record(s): ${AUTOMATIC_FONT_IMPORT_WARNING}`, source.name);
-  const defaultRows = columnFormats?.length ? mappedDefaultRows : 0;
-  if (defaultRows) warnings.add("unsupported-cell-style", `Axis formats: ${defaultRows} explicit-default row record(s) crossing styled columns inherit the column format in msheet; empty row runs are deferred to RC-S4.`, source.name);
   return {...(rowFormats ? {rowFormats} : {}), ...(columnFormats ? {columnFormats} : {})};
 }
 
@@ -112,6 +109,7 @@ export function importAxisFormats(source: XlsxCoreWorksheetRecord, styles: reado
  * record. The standalone reader intentionally retains no extra source fields. */
 export function axisStyleIndex(run: NonNullable<Worksheet["columnFormats"]>[number], registry: CoreStyleRegistry,
   losses: Map<string, number>, count = 1, defaultTextColor?: ColorSpec): number {
+  if (!Object.keys(run.format).length) return 0;
   const warnings = new WarningBag();
   const format = materializeInheritedFontColor(run.format, defaultTextColor);
   if (format !== run.format) warnings.add("unsupported-cell-style", INHERITED_FONT_EXPORT_WARNING);

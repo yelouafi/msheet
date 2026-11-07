@@ -1,3 +1,4 @@
+import {resolveWholeAxisRanges} from "./features/whole-axis-ranges";
 import {captureEvaluationClock, type EvaluationClock} from "@msheet/core/temporal";
 import {normalizeColorTheme, OFFICE_COLOR_THEME} from "@msheet/core/colors";
 import { isCellCoordinate, MAX_SHEET_COUNT } from "@msheet/core/cell-address";
@@ -1039,12 +1040,14 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       if (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId))
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
       try {
+        const sheet = document.sheets[command.sheetId];
+        const ranges = resolveWholeAxisRanges(command.ranges, {rows: sheet.gridRows, cols: sheet.gridCols}, budget);
         const content = command.kind === "cells.clearAll"
-          ? yield* planCommand(base, {...command, kind: "cells.clearContent"}, registry, limits, budget, commandBase, copyOrigins)
+          ? yield* planCommand(base, {...command, kind: "cells.clearContent", ranges: ranges.cellRanges}, registry, limits, budget, commandBase, copyOrigins)
           : {status: "unchanged" as const};
         if (content.status === "rejected") return content;
         const metadata = prepareClearRangeMetadata(content.status === "prepared" ? ownData(content.state) : base.state,
-          command.sheetId, command.ranges, command.kind === "cells.clearAll" ? "all" : "formatting", budget, registry);
+          command.sheetId, ranges, command.kind === "cells.clearAll" ? "all" : "formatting", budget, registry);
         if (metadata.status === "rejected") return metadata;
         if (metadata.status === "unchanged") return content;
         const prepared = metadata.cellChanges?.length

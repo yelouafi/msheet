@@ -35,16 +35,27 @@ export function axisFormatsEqual(left: DeepReadonly<CellFormat>, right: DeepRead
 /** Build canonical runs from ordered, disjoint segments in linear time. The
  * document decoder validates rather than calling this coalescing builder.
  * Empty coverage is absent metadata, never an empty run array. */
-export function buildAxisFormatRuns(segments: readonly Run[]): Run[] | undefined {
+function buildRuns(segments: readonly Run[]): Run[] | undefined {
   const runs: Run[] = [];
   for (const segment of segments) {
     const previous = runs[runs.length - 1];
     if (!Number.isSafeInteger(segment.start) || !Number.isSafeInteger(segment.end) || segment.start < 0
-      || segment.start > segment.end || !Object.keys(segment.format).length || previous && previous.end >= segment.start)
-      throw new TypeError("Expected ordered disjoint non-empty axis formats.");
+      || segment.start > segment.end || previous && previous.end >= segment.start)
+      throw new TypeError("Expected ordered disjoint axis formats.");
     if (previous && previous.end + 1 === segment.start && axisFormatsEqual(previous.format, segment.format))
       runs[runs.length - 1] = {...previous, end: segment.end};
     else runs.push({...segment});
   }
   return runs.length ? runs : undefined;
+}
+
+/** Rows may explicitly author the default format, masking styled columns. */
+export function buildRowFormatRuns(segments: readonly Run[]): Run[] | undefined {
+  return buildRuns(segments);
+}
+/** Columns have no explicit-default spelling: default coverage is absent. */
+export function buildColumnFormatRuns(segments: readonly Run[]): Run[] | undefined {
+  if (segments.some(segment => !Object.keys(segment.format).length))
+    throw new TypeError("Expected non-empty column formats.");
+  return buildRuns(segments);
 }

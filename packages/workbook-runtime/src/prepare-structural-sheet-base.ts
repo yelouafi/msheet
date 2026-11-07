@@ -1,5 +1,5 @@
 import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
-import {buildAxisFormatRuns} from "@msheet/core/axis-formats";
+import {buildRowFormatRuns, buildColumnFormatRuns} from "@msheet/core/axis-formats";
 import type {AxisFormatRun} from "@msheet/core/types";
 import type { GeneratedReferenceRegion } from "./model/generated-reference-region";
 import type { AuthoredCell, AuthoredSheet } from "./model/workbook";
@@ -33,7 +33,7 @@ export function* planStructuralSheetBase(sheet: Immutable<AuthoredSheet>, axis: 
   const formatKey = axis === "row" ? "rowFormats" : "columnFormats";
   const {[formatKey]: formats, ...base} = sheet;
   const projectedFormats = formats === undefined ? undefined : projectStructuralAxisFormats(formats, kind, index, count,
-    axis === "row" ? MAX_ROWS : MAX_COLS, budget);
+    axis === "row" ? MAX_ROWS : MAX_COLS, budget, axis);
   const next = {...base, cells: linked.cells,
     ...(projectedFormats === undefined ? {} : {[formatKey]: projectedFormats}),
     borderEdges: prepareStructuralBorders(sheet.borderEdges, axis, splice, budget),
@@ -63,7 +63,7 @@ export function prepareStructuralSheetBase(...args: Parameters<typeof planStruct
 /** Axis inheritance is worksheet-space coverage, separate from sparse cell
  * movement. Insertion copies p-1; deletion retains and joins surviving pieces. */
 function projectStructuralAxisFormats(runs: readonly Immutable<AxisFormatRun>[], kind: "insert" | "delete",
-  index: number, count: number, limit: number, budget: CalculationBudget) {
+  index: number, count: number, limit: number, budget: CalculationBudget, axis: "row" | "col") {
   const segments: Immutable<AxisFormatRun>[] = [];
   const append = (start: number, end: number, format: Immutable<AxisFormatRun>["format"]) => {
     end = Math.min(end, limit - 1);
@@ -83,5 +83,5 @@ function projectStructuralAxisFormats(runs: readonly Immutable<AxisFormatRun>[],
       append(Math.max(run.start, index + count) - count, run.end - count, run.format);
     }
   }
-  return ownData(buildAxisFormatRuns(segments));
+  return ownData((axis === "row" ? buildRowFormatRuns : buildColumnFormatRuns)(segments));
 }

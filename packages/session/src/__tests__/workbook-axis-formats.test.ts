@@ -143,3 +143,64 @@ it("F2 and Enter preserve text-axis values and sources without adding an apostro
     expect(before.sheets[sheetId].cells).toHaveLength(3);
   } finally {session.dispose();}
 });
+
+it.each(["formatting", "all"] as const)("widens each area independently for whole-column %s clear", async mode => {
+  const seed = createWorkbookSession({rows: 100, cols: 26}, () => {}), document = seed.snapshot().workbook.document(); seed.dispose();
+  const loaded = loadWorkbookSession({...document, sheets: {...document.sheets, [sheetId]: {...document.sheets[sheetId],
+    columnFormats: [{start: 2, end: 2, format: {bgColor: "#FFFF00"}}],
+  }}}, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session;
+  try {
+    await session.execute({kind: "cells.format", sheetId, writes: [{row: 4, col: 4, format: {bold: true}}, {row: 5, col: 4, format: {bold: true}}]});
+    await session.selectHeader(sheetId, {kind: "column", index: 2});
+    await session.selectCell(sheetId, {row: 4, col: 4}, false, true);
+    expect(session.snapshot().selection.ranges).toHaveLength(2);
+    const before = session.snapshot().workbook.document();
+    expect((await session.clearSelection(mode)).status).toBe("committed");
+    const sheet = session.snapshot().workbook.document().sheets[sheetId];
+    expect(Object.hasOwn(sheet, "columnFormats")).toBe(false);
+    expect(sheet.cells).toEqual([{row: 5, col: 4, data: {content: {kind: "literal", input: "", value: null}, format: {bold: true}}}]);
+    expect(session.snapshot().workbook.authoredFormat(sheetId, {row: 4, col: 4})).toBeUndefined();
+    expect(session.snapshot().workbook.authoredFormat(sheetId, {row: 5, col: 4})).toEqual({bold: true});
+    const after = session.snapshot().workbook.document();
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+  } finally {session.dispose();}
+});
+it("clears a column header and preserves explicit-default rows through cross-workbook clipboard documents", async () => {
+  const seed = createWorkbookSession({rows: 100, cols: 26}, () => {}), document = seed.snapshot().workbook.document(); seed.dispose();
+  const loaded = loadWorkbookSession({...document, sheets: {...document.sheets, [sheetId]: {...document.sheets[sheetId],
+    columnFormats: [{start: 2, end: 2, format: {bgColor: "#FFFF00"}}], rowFormats: [{start: 4, end: 4, format: {}}],
+  }}}, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const source = loaded.session, target = createWorkbookSession({rows: 100, cols: 26}, () => {});
+  try {
+    source.goTo("C4:C6"); source.copySelection();
+    const clipboard = source.exportClipboardDocuments();
+    target.goTo("H4");
+    expect((await target.pasteClipboardDocuments(clipboard)).status).toBe("committed");
+    expect([3, 4, 5].map(row => target.snapshot().workbook.authoredFormat(sheetId, {row, col: 7})))
+      .toEqual([{bgColor: "#ffff00"}, undefined, {bgColor: "#ffff00"}]);
+    expect(target.snapshot().workbook.document().sheets[sheetId].cells).toHaveLength(2);
+    await source.selectHeader(sheetId, {kind: "column", index: 2});
+    expect((await source.clearSelection("formatting")).status).toBe("committed");
+    expect(Object.hasOwn(source.snapshot().workbook.document().sheets[sheetId], "columnFormats")).toBe(false);
+  } finally {source.dispose(); target.dispose();}
+});
+
+it.each(["row", "all"] as const)("widens a %s header for Clear Formats", async kind => {
+  const seed = createWorkbookSession({rows: 100, cols: 26}, () => {}), document = seed.snapshot().workbook.document(); seed.dispose();
+  const loaded = loadWorkbookSession({...document, sheets: {...document.sheets, [sheetId]: {...document.sheets[sheetId],
+    columnFormats: [{start: 2, end: 2, format: {bgColor: "#FFFF00"}}],
+  }}}, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session;
+  try {
+    await session.selectHeader(sheetId, kind === "row" ? {kind, index: 4} : {kind});
+    expect((await session.clearSelection("formatting")).status).toBe("committed");
+    const sheet = session.snapshot().workbook.document().sheets[sheetId];
+    expect(sheet.rowFormats).toEqual(kind === "row" ? [{start: 4, end: 4, format: {}}] : undefined);
+    expect(Object.hasOwn(sheet, "columnFormats")).toBe(kind === "row"); expect(sheet.cells).toEqual([]);
+  } finally {session.dispose();}
+});

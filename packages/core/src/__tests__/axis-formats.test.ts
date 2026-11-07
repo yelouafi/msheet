@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {axisFormatsEqual, buildAxisFormatRuns, findAxisFormat, resolveAuthoredCellFormat} from "../axis-formats";
+import {axisFormatsEqual, buildRowFormatRuns, buildColumnFormatRuns, findAxisFormat, resolveAuthoredCellFormat} from "../axis-formats";
 
 const runs = [{start: 3, end: 6, format: {bgColor: "#ffffff"}}, {start: 10, end: 11, format: {italic: true}},
   {start: 15, end: 16383, format: {bold: true}}];
@@ -20,7 +20,7 @@ it("replaces the column with the row and both with an authored format", () => {
 });
 
 it("coalesces only adjacent deep-equal formats regardless of field order", () => {
-  const result = buildAxisFormatRuns([
+  const result = buildRowFormatRuns([
     {start: 0, end: 2, format: {bold: true, bgColor: {kind: "theme", slot: "lt1", tint: 0.5}}},
     {start: 3, end: 6, format: {bgColor: {tint: 0.5, slot: "lt1", kind: "theme"}, bold: true}},
     {start: 7, end: 8, format: {bold: true, bgColor: {kind: "theme", slot: "lt1"}}},
@@ -35,9 +35,15 @@ it("coalesces only adjacent deep-equal formats regardless of field order", () =>
 });
 
 it("omits empty axis coverage from documents built with canonical runs", () => {
-  const rowFormats = buildAxisFormatRuns([]), columnFormats = buildAxisFormatRuns([]);
+  const rowFormats = buildRowFormatRuns([]), columnFormats = buildColumnFormatRuns([]);
   expect(rowFormats).toBeUndefined();
   expect(columnFormats).toBeUndefined();
   const sheet = {...(rowFormats === undefined ? {} : {rowFormats}), ...(columnFormats === undefined ? {} : {columnFormats})};
   expect(sheet).toEqual({});
+});
+
+it("coalesces explicit-default rows and rejects explicit-default columns", () => {
+  expect(buildRowFormatRuns([{start: 0, end: 0, format: {}}, {start: 1, end: 1, format: {}}]))
+    .toEqual([{start: 0, end: 1, format: {}}]);
+  expect(() => buildColumnFormatRuns([{start: 0, end: 0, format: {}}])).toThrow(TypeError);
 });

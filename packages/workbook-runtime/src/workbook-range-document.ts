@@ -85,8 +85,8 @@ function* planRangeDocument(input: unknown, budget: CalculationBudget): Generato
   if (range.start.row > range.end.row || range.start.col > range.end.col) throw new TypeError("Range document coordinates must be normalized.");
   const axes = root.axisFormats === undefined ? undefined : readDocumentRecord(root.axisFormats, ["rowFormats", "columnFormats"]);
   const axisFormats = axes === undefined ? undefined : {
-    ...(axes.rowFormats === undefined ? {} : {rowFormats: decodeDocumentAxisFormats(axes.rowFormats, range.end.row - range.start.row + 1, budget)}),
-    ...(axes.columnFormats === undefined ? {} : {columnFormats: decodeDocumentAxisFormats(axes.columnFormats, range.end.col - range.start.col + 1, budget)}),
+    ...(axes.rowFormats === undefined ? {} : {rowFormats: decodeDocumentAxisFormats(axes.rowFormats, "row", range.end.row - range.start.row + 1, budget)}),
+    ...(axes.columnFormats === undefined ? {} : {columnFormats: decodeDocumentAxisFormats(axes.columnFormats, "column", range.end.col - range.start.col + 1, budget)}),
   };
   if (axisFormats && !Object.keys(axisFormats).length) throw new TypeError("Range document axis context must not be empty.");
   const contains = (cell: {readonly row: number; readonly col: number}) => cell.row >= range.start.row && cell.row <= range.end.row

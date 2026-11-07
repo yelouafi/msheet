@@ -1,3 +1,4 @@
+import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
 import {FORMULA_FUNCTION_PACKS as fullPreset} from "@msheet/formula-packs-full-preset";
 import type {CalculationLimits} from "../../model/calculation-limits";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand, type WorkbookHistoryChange, type WorkbookRuntime} from "../../index";
@@ -19,7 +20,7 @@ export type HarnessStep = (WorkbookCommand & {
   /** Resolve clipboard contents from the version reached during replay. */
   readonly captureSource?: {readonly sheetId: string; readonly coord: {readonly row: number; readonly col: number}};
 }) | {readonly kind: "@undo"} | {readonly kind: "@redo"};
-export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat" | "copy" | "fill" | "autofill" | "paste-special";
+export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat" | "wholeAxisClear" | "copy" | "fill" | "autofill" | "paste-special";
 export const FAMILIES: readonly HarnessFamily[] = ["write", "formula", "spill", "structure", "move", "sort", "history", "copy", "fill", "autofill", "paste-special"];
 
 export interface HarnessFailure {readonly stepIndex: number; readonly step: HarnessStep | "final-undo" | "final-redo"; readonly reason: string}
@@ -90,6 +91,13 @@ export function generateSteps(seed: number, config: HarnessConfig, families: rea
     fill: () => ({kind: "range.fill", sheetId: sheetId(), range: range(), options: {kind: "copy", direction: pick(["down", "right"] as const)}}),
     autofill: () => ({kind: "range.autofill", sheetId: sheetId(), source: range(), target: cell()}),
     format: () => ({kind: "cells.format", sheetId: sheetId(), writes: [{...cell(), format: pick([{bold: true}, {bold: null}, {bgColor: null}] as const)}]}),
+    wholeAxisClear: () => {
+      const axis = pick(["row", "column", "sheet"] as const), index = int(axis === "row" ? hotRows : hotCols);
+      return {kind: pick(["cells.clearFormatting", "cells.clearAll"] as const), sheetId: sheetId(), ranges: [{
+        start: {row: axis === "row" ? index : 0, col: axis === "column" ? index : 0},
+        end: {row: axis === "row" ? index : WHOLE_AXIS_END.row, col: axis === "column" ? index : WHOLE_AXIS_END.col},
+      }]};
+    },
     clearFormat: () => ({kind: "cells.clearFormatting", sheetId: sheetId(), ranges: [range()]}),
     write: () => random() < 0.15 ? write(String(int(20)), "text") : write(literal()),
     formula: () => write(pick([
@@ -180,7 +188,7 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
       const document = json(runtime.snapshot().document());
       const loaded = loadWorkbookRuntime({...document, sheets: Object.fromEntries(Object.entries(document.sheets).map(([id, sheet]) => [id, {...sheet,
         columnFormats: [{start: 2, end: 2, format: {bgColor: "#00ff00"}}],
-        rowFormats: [{start: 9, end: 9, format: {bgColor: "#0000ff"}}],
+        rowFormats: [{start: 6, end: 6, format: {}}, {start: 9, end: 9, format: {bgColor: "#0000ff"}}],
       }]))}, {formulaFunctionPacks: fullPreset}, () => {});
       if (loaded.status !== "loaded") throw Error(loaded.message);
       runtime.dispose(); runtime = loaded.runtime;

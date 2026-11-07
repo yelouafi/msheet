@@ -1,4 +1,4 @@
-import {findAxisFormat, resolveAuthoredCellFormat} from "@msheet/core/axis-formats";
+import {resolveAuthoredCellFormat} from "@msheet/core/axis-formats";
 import {axisImportWork, importAxisFormats, exportColumnFormats, axisStyleIndex, publishAxisExportLosses} from "./xlsx-codec-axis-formats";
 import {planMapRuntimeXlsxFormulas, renameXlsxSheetReferences} from "./runtime-xlsx-formulas";
 import {fixedPivotStyle} from "./xlsx-pivot-style";
@@ -281,7 +281,8 @@ function* coreWorksheetToWorksheet(
     if (++work % 1024 === 0) yield;
     const style = styles[cell.styleIndex ?? 0] ?? {};
     let data = coreCellToCellData(cell, warnings, source.name, style, dateSystem);
-    if (data?.format === undefined && (findAxisFormat(axes.rowFormats, cell.row) || findAxisFormat(axes.columnFormats, cell.col)))
+    const axisBase = resolveAuthoredCellFormat(undefined, axes.rowFormats, axes.columnFormats, cell.row, cell.col);
+    if (data?.format === undefined && axisBase && Object.keys(axisBase).length)
       data = {...(data ?? {input: "", value: null}), format: {}};
     if (data) cells[cellKey(cell.row, cell.col)] = data;
     borderRecords.push([cell, style.border]);
