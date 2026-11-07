@@ -82,9 +82,9 @@ it("preserves fill, sort, structural, and clear field semantics across their own
 
   const cleared = retainClearedCellFormats(sourceCells, null, [{row: 0, col: 0, input: ""}], budget());
   expect(readCandidateCell({cells: cleared, calculated: null}, 0, 0, budget())).toEqual({input: "", value: null, format: source.format});
-  const unformatted = prepareClearCellMetadata(sourceCells, [{row: 0, col: 0}], "formatting", budget());
+  const unformatted = prepareClearCellMetadata({cells: sourceCells}, [{row: 0, col: 0}], "formatting", budget());
   expect(readCandidateCell({cells: unformatted.cells, calculated: store(originalResult)}, 0, 0, budget())).toEqual({...source, format: undefined});
-  const empty = prepareClearCellMetadata(cleared, [{row: 0, col: 0}], "all", budget());
+  const empty = prepareClearCellMetadata({cells: cleared}, [{row: 0, col: 0}], "all", budget());
   expect(readCandidateCell({cells: empty.cells, calculated: null}, 0, 0, budget()) ?? {input: "", value: null}).toEqual({input: "", value: null});
   // Ownership projections operate on authored records; spill permission checks
   // remain the responsibility of full command preparation.

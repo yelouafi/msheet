@@ -57,7 +57,7 @@ export function createCellDataFromInput(
     input,
     value: null,
   };
-  const format = cloneCellFormat(options.format);
+  const format = options.format && Object.keys(options.format).length === 0 ? {} : cloneCellFormat(options.format);
   if (format) cell.format = format;
   parseInput(
     cell,

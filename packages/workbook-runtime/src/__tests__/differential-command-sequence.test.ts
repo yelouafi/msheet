@@ -85,3 +85,17 @@ it.each(seeds)("indexed range seed %i preserves chart reads, strict reload and e
   expect(await runSequence(steps, config, rejections)).toBeNull();
   expect(rejections.filter(entry => !EXPECTED_REJECTION_CODES.includes(entry.slice(entry.indexOf(":") + 1)))).toEqual([]);
 }, 120_000);
+
+it.each([11, 42])("authored-axis seed %i strictly reloads format, clear-format and write commands after every step", async seed => {
+  const {runSequence} = await import("./helpers/differential-sequence");
+  const config = {...configFor(seed), authoredAxes: true, length: 40};
+  const steps = generateSteps(seed, config, ["format", "clearFormat", "write"]);
+  expect(steps).toHaveLength(40);
+  expect([...new Set(steps.map(step => step.kind))].sort()).toEqual(["cells.clearFormatting", "cells.format", "cells.write"]);
+  const rejections: string[] = [];
+  const stats: HarnessStats = {committedWithResourceError: 0, committedWithExplicitDefault: 0};
+  expect(await runSequence(steps, config, rejections, stats)).toBeNull();
+  expect(rejections.length).toBeGreaterThan(0);
+  expect([...new Set(rejections.map(entry => entry.split(":")[1]))]).toEqual(["unchanged"]);
+  expect(stats.committedWithExplicitDefault).toBeGreaterThan(0);
+}, 120_000);

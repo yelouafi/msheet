@@ -906,7 +906,6 @@ function finishCell(
   if ((cell.styleIndex ?? 0) >= styleCount) {
     invalidFile("A cell references a missing cell style.");
   }
-  if (!value && !cell.formulaSeen && cell.styleIndex === undefined) return null;
 
   const formulaKind = cell.formulaKind === "array"
     && cell.metadataIndex !== undefined

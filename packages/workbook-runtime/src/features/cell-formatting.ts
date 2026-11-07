@@ -1,8 +1,10 @@
+import {axisFormatsEqual} from "@msheet/core/axis-formats";
+import {readAuthoredFormat, axisBaseAt, settleRecordFormat, type AuthoredFormatSource} from "./authored-format-base";
 import { isCellCoordinate } from "@msheet/core/cell-address";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { CellFormat } from "@msheet/core/types";
 import { mergeCellFormats } from "@msheet/core/cell-format";
-import { CellEditor, readStoredCell, type CellStore } from "../internal/cell-store";
+import { CellEditor, readStoredCell } from "../internal/cell-store";
 import { ownData } from "../internal/owned-data";
 import { equalData } from "../internal/equal-data";
 import type { AuthoredCell } from "../model/workbook";
@@ -14,7 +16,8 @@ export interface CellFormattingWrite {readonly row: number; readonly col: number
 
 /** Cell-only metadata preparation. Null removes a property; derived conditional
  * formatting presentations cannot be authored through this command. */
-export function prepareCellFormatting(cells: CellStore<AuthoredCell>, writes: readonly CellFormattingWrite[], budget: CalculationBudget) {
+export function prepareCellFormatting(source: AuthoredFormatSource, writes: readonly CellFormattingWrite[], budget: CalculationBudget) {
+  const {cells} = source;
   const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   let requiredRows = 0, requiredCols = 0;
   for (const {row, col, format} of writes) {
@@ -22,7 +25,9 @@ export function prepareCellFormatting(cells: CellStore<AuthoredCell>, writes: re
     budget.charge("maxMaterializedCells", 1);
     const patch = prepareAuthoredFormatPatch(format);
     const previous = editor.read(row, col);
-    const merged = mergeCellFormats(previous.present ? previous.value.format : undefined, patch as Partial<CellFormat>);
+    const base = readAuthoredFormat(source, row, col, previous);
+    const merged = settleRecordFormat(mergeCellFormats(base, patch as Partial<CellFormat>), axisBaseAt(source, row, col));
+    if ((!previous.present || previous.value.format === undefined) && axisFormatsEqual(merged ?? {}, base ?? {})) continue;
     if (!previous.present && !merged) continue;
     const next = {...(previous.present ? previous.value : {content: {kind: "literal" as const, input: "", value: null}})};
     if (merged) next.format = merged; else delete next.format;

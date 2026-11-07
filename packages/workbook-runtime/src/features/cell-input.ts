@@ -8,6 +8,7 @@ import { equalData } from "../internal/equal-data";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { AuthoredCell, CellContent, WorkbookSettings } from "../model/workbook";
 import { storeValue } from "../model/value";
+import {axisBaseAt, settleRecordFormat, type AuthoredFormatSource} from "./authored-format-base";
 
 export interface CellInputWrite { readonly row: number; readonly col: number; readonly input: string; readonly interpretation?: "auto" | "text"; readonly formulaMode?: "user" | "canonical" }
 
@@ -18,7 +19,9 @@ function* planCellInputEditor(
   writes: readonly CellInputWrite[],
   settings: Immutable<WorkbookSettings>,
   functionRegistry?: FormulaFunctionRegistryReadView,
+  axisFormats: Pick<AuthoredFormatSource, "rowFormats" | "columnFormats"> = {},
 ) {
+  const formatSource = {cells, rowFormats: axisFormats.rowFormats, columnFormats: axisFormats.columnFormats};
   const entries = ownData(writes);
   const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   const unformattedInputs = new Map<string, Map<string, Immutable<AuthoredCell>>>();
@@ -67,12 +70,14 @@ function* planCellInputEditor(
       parsedCell = ownData({content, ...(parsed.format ? {format: parsed.format} : {})});
       cache?.set(entry.input, parsedCell);
     }
-    // Share only owned, coordinate-independent parsed data. Destination metadata
-    // stays separate, and an inferred format removed by parsing must stay removed.
+    // Share only owned, coordinate-independent parsed data. Settle destination
+    // formatting after lookup so removing an inferred format still masks axes.
     let next = parsedCell;
     if (previous.present) {
       const combined = {...previous.value, ...parsedCell};
-      if (!parsedCell.format) delete combined.format;
+      const settled = settleRecordFormat(parsedCell.format, axisBaseAt(formatSource, entry.row, entry.col));
+      if (settled === undefined) delete combined.format;
+      else combined.format = settled;
       next = combined;
     }
     if (entry.input === "" && Object.keys(next).every(key => key === "content")) {

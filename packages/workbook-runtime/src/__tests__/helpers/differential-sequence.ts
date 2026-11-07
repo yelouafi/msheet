@@ -16,12 +16,14 @@ import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand, type W
  * `GENERATORS` (names, tables, sheet add/rename/delete). Nothing else changes.
  */
 export type HarnessStep = WorkbookCommand | {readonly kind: "@undo"} | {readonly kind: "@redo"};
-export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history";
+export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat";
 export const FAMILIES: readonly HarnessFamily[] = ["write", "formula", "spill", "structure", "move", "sort", "history"];
 
 export interface HarnessFailure {readonly stepIndex: number; readonly step: HarnessStep | "final-undo" | "final-redo"; readonly reason: string}
 export interface HarnessConfig {
   readonly rows: number; readonly cols: number; readonly sheets: number; readonly length: number;
+  /** Seed sparse row and column formats for explicit-default command sequences. */
+  readonly authoredAxes?: boolean;
   /** Host calculation limits for the run, the strict reloads included (the low-limit variant). */
   readonly calculationLimits?: Partial<CalculationLimits>;
 }
@@ -29,6 +31,8 @@ export interface HarnessConfig {
 export interface HarnessStats {
   /** Committed steps whose strict reload counted at least one formula over a calculation limit. */
   committedWithResourceError: number;
+  /** Committed versions containing an authored explicit-default cell format. */
+  committedWithExplicitDefault?: number;
 }
 
 export function mulberry32(seed: number): () => number {
@@ -74,6 +78,8 @@ export function generateSteps(seed: number, config: HarnessConfig, families: rea
     () => `2024-0${1 + int(9)}-1${int(9)}`, () => "", () => `${int(9)}.${int(99)}E2`, () => "#N/A", () => "'quoted", () => " padded ",
   ])();
   const GENERATORS: Record<Exclude<HarnessFamily, "history">, () => HarnessStep> = {
+    format: () => ({kind: "cells.format", sheetId: sheetId(), writes: [{...cell(), format: pick([{bold: true}, {bold: null}, {bgColor: null}] as const)}]}),
+    clearFormat: () => ({kind: "cells.clearFormatting", sheetId: sheetId(), ranges: [range()]}),
     write: () => random() < 0.15 ? write(String(int(20)), "text") : write(literal()),
     formula: () => write(pick([
       () => `=SUM(${rangeText()})`, () => `=IF(${ref()}>3,${ref()},"x")`, () => `=${ref()}+${ref()}*2`, () => `=${ref()}&"-"&${ref()}`,
@@ -152,12 +158,21 @@ function strictRoundTrip(runtime: WorkbookRuntime, config: HarnessConfig, stats?
 
 /** Run one step list. Returns the first failure, or null when everything agrees. */
 export async function runSequence(steps: readonly HarnessStep[], config: HarnessConfig, rejections?: string[], stats?: HarnessStats): Promise<HarnessFailure | null> {
-  const runtime = createWorkbookRuntime({rows: config.rows, cols: config.cols, formulaFunctionPacks: fullPreset,
+  let runtime = createWorkbookRuntime({rows: config.rows, cols: config.cols, formulaFunctionPacks: fullPreset,
     ...(config.calculationLimits ? {calculationLimits: config.calculationLimits} : {})}, () => {});
   try {
     for (let index = 1; index < config.sheets; index++) {
       const outcome = await runtime.execute({kind: "sheet.create", name: SHEET_NAMES[index]});
       if (outcome.status !== "committed") return {stepIndex: -1, step: {kind: "@undo"}, reason: `setup failed: ${JSON.stringify(outcome)}`};
+    }
+    if (config.authoredAxes) {
+      const document = json(runtime.snapshot().document());
+      const loaded = loadWorkbookRuntime({...document, sheets: Object.fromEntries(Object.entries(document.sheets).map(([id, sheet]) => [id, {...sheet,
+        columnFormats: [{start: 2, end: 2, format: {bgColor: "#00ff00"}}],
+        rowFormats: [{start: 9, end: 9, format: {bgColor: "#0000ff"}}],
+      }]))}, {formulaFunctionPacks: fullPreset}, () => {});
+      if (loaded.status !== "loaded") throw Error(loaded.message);
+      runtime.dispose(); runtime = loaded.runtime;
     }
     // documents[d] is the exact version after d applied (not undone) commits.
     const stack: WorkbookHistoryChange[] = [], redo: WorkbookHistoryChange[] = [];
@@ -186,6 +201,9 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
         }
       }
       if (committed) {
+        if (stats && Object.values(runtime.snapshot().document().sheets).some(sheet => sheet.cells.some(cell => cell.data.format !== undefined && Object.keys(cell.data.format).length === 0))) {
+          stats.committedWithExplicitDefault = (stats.committedWithExplicitDefault ?? 0) + 1;
+        }
         const reason = strictRoundTrip(runtime, config, stats);
         if (reason) return fail(reason);
       }

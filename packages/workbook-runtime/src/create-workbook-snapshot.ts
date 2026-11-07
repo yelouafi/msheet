@@ -1,7 +1,7 @@
 import {resolveWorksheetDefaultRowHeight} from "@msheet/core/spreadsheet-defaults";
 import {OFFICE_COLOR_THEME, type ColorTheme, type ColorSpec} from "@msheet/core/colors";
 import {resolveBorder} from "./model/resolved-format";
-import type {ResolvedCellFormat, ResolvedBorder} from "@msheet/core/types";
+import type {CellFormat, ResolvedCellFormat, ResolvedBorder} from "@msheet/core/types";
 import {normalizeBounds} from "@msheet/core/bounds";
 import {checkSortProtection} from "./features/sort-protection";
 import {readVolatileDependentFormulas} from "./read-volatile-dependent-formulas";
@@ -196,6 +196,8 @@ export interface WorkbookSnapshot {
   mergeOptions(sheetId: string, range: Immutable<CellRange>): Immutable<WorkbookMergeOptions>;
   /** Authored/table/conditional styling evaluated against this version. */
   resolvedBorders(sheetId: string): Readonly<Record<string, Immutable<ResolvedBorder>>>;
+  /** Authored R1 base plus generated number format/indent, before table/CF/colors. */
+  authoredFormat(sheetId: string, coord: Readonly<CellCoord>): Immutable<CellFormat> | undefined;
   format(sheetId: string, coord: Readonly<CellCoord>): WorkbookCellFormatSnapshot;
   /** Dense row-major formatting for a local inclusive rectangle, including
    * blank cells. Evaluation caches and a shared budget live only for this read. */
@@ -534,6 +536,10 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
         borderViews.set(sheetId, resolved);
       }
       return resolved;
+    },
+    authoredFormat(sheetId: string, coord: Readonly<CellCoord>) {
+      validateCoordinate(sheetId, coord);
+      return withFormatReader(createCalculationBudget(limits), reader => reader.authoredFormat(sheetId, coord));
     },
     format(sheetId: string, coord: Readonly<CellCoord>) {
       validateCoordinate(sheetId, coord);

@@ -19,7 +19,7 @@ export function decodeDocumentAxisFormats(input: unknown, limit: number, budget:
     if (![run.start, run.end].every(value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value < limit)
       || (run.start as number) > (run.end as number)) throw new TypeError("Invalid document axis format bounds.");
     const format = decodeDocumentCellFormat(run.format);
-    if (!format || format.align === "centerAcrossSelection") throw new TypeError("Invalid document axis format.");
+    if (!format || !Object.keys(format).length || format.align === "centerAcrossSelection") throw new TypeError("Invalid document axis format.");
     const start = run.start as number, end = run.end as number, previous = runs[runs.length - 1];
     if (previous && (previous.end >= start || previous.end + 1 === start && axisFormatsEqual(previous.format, format)))
       throw new TypeError("Document axis formats must be canonical.");

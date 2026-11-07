@@ -737,7 +737,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
           const sheet = workbook.sheets.find(sheet => sheet.id === sheetId);
           if (sheet && intent.cell.row < sheet.rows && intent.cell.col < sheet.columns) {
             const anchor = resolveMergeAnchor(workbook.sheet(sheetId), intent.cell);
-            const format = workbook.cell(sheetId, anchor)?.format;
+            const format = workbook.authoredFormat(sheetId, anchor);
             command = {...command, format: intent.kind === "session.toggleTextStyle" ? {[intent.style]: !format?.[intent.style]}
               : intent.kind === "session.stepFontSize" ? {fontSize: stepWorkbookFontSize(format?.fontSize, intent.delta)}
               : {displayFormat: stepDisplayFormatFractionDigits(format?.displayFormat, intent.delta)}};

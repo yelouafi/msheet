@@ -26,3 +26,12 @@ it("restores only original formats while retaining cleared metadata and budget c
   expect(DEFAULT_CALCULATION_LIMITS.maxMaterializedCells - budget.remaining("maxMaterializedCells")).toBe(1);
   expect(retainClearedCellFormats(original, restored, writes, createCalculationBudget(DEFAULT_CALCULATION_LIMITS))).toBe(restored);
 });
+
+it("retains an explicit-default format when clearing the last content", () => {
+  const editor = new CellEditor<AuthoredCell>(null);
+  editor.set(4, 2, {content: {kind: "literal", input: "7", value: {kind: "number", value: 7}}, format: {}});
+  const result = retainClearedCellFormats(editor.finish().cells, null, [{row: 4, col: 2, input: ""}],
+    createCalculationBudget(DEFAULT_CALCULATION_LIMITS));
+  expect(readStoredCell(result, 4, 2)).toEqual({present: true,
+    value: {content: {kind: "literal", input: "", value: null}, format: {}}});
+});

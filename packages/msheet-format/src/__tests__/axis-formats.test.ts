@@ -60,3 +60,27 @@ it("omits deleted row coverage through native export and strict reload", async (
     expect(reloaded.document.sheets["sheet-1"].columnFormats).toEqual([{start: 3, end: 16383, format: {bgColor: "#ffffff"}}]);
   } finally {loaded.runtime.dispose();}
 });
+
+it("native export and strict load retain explicit-default value and empty cells after clearing axes", async () => {
+  const seed = createWorkbookRuntime({rows: 20, cols: 26}, () => {}), document = seed.snapshot().document(); seed.dispose();
+  const loaded = loadWorkbookRuntime({...document, sheets: {...document.sheets, "sheet-1": {...document.sheets["sheet-1"],
+    columnFormats: [{start: 2, end: 2, format: {bgColor: "#00FF00"}}],
+  }}}, {}, () => {});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const runtime = loaded.runtime, coord = {row: 4, col: 2};
+  try {
+    await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{...coord, input: "7"}]});
+    await runtime.execute({kind: "cells.clearFormatting", sheetId: "sheet-1", ranges: [{start: coord, end: {row: 5, col: 2}}]});
+    const adapter = new RuntimeMsheetFormatAdapter({resultAgreement: "strict"});
+    const saved = await adapter.export(runtime.snapshot().document()), imported = await adapter.import(saved.bytes);
+    expect(saved.diagnostics).toEqual([]); expect(imported.diagnostics).toEqual([]);
+    expect(imported.document.sheets["sheet-1"].cells).toHaveLength(2);
+    const reloaded = loadWorkbookRuntime(imported.document, {}, () => {});
+    if (reloaded.status !== "loaded") throw Error(reloaded.message);
+    try {
+      expect(reloaded.runtime.snapshot().cell("sheet-1", coord)?.format).toEqual({});
+      expect(reloaded.runtime.snapshot().cell("sheet-1", {row: 5, col: 2})).toMatchObject({input: "", format: {}});
+      expect(reloaded.runtime.snapshot().format("sheet-1", coord).format?.bgColor).toBeUndefined();
+    } finally {reloaded.runtime.dispose();}
+  } finally {runtime.dispose();}
+});

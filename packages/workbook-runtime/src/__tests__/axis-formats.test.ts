@@ -34,7 +34,7 @@ it("resolves authored records then rows then columns by whole replacement, inclu
       {row: 0, col: 3, input: "styled"}, {row: 1, col: 3, input: "value"}, {row: 2, col: 3, input: "=SEQUENCE(2)"},
     ]})).status).toBe("committed");
     expect((await runtime.execute({kind: "cells.format", sheetId, writes: [{row: 0, col: 3, format: {bold: true}}]})).status).toBe("committed");
-    expect(read(0, 3)).toEqual({bold: true, textColor: {hex: "#000000"}});
+    expect(read(0, 3)).toEqual({bgColor: {hex: "#ffffff"}, bold: true, textColor: {hex: "#000000"}});
     expect(read(1, 3)?.bgColor).toEqual({hex: "#ffffff"});
     expect(runtime.snapshot().cell(sheetId, {row: 3, col: 3})?.value).toEqual({kind: "number", value: 2});
     expect(read(3, 3)?.bgColor).toEqual({hex: "#ffffff"});

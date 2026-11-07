@@ -10,8 +10,8 @@ export function getWorkbookStatusBarReadModel(snapshot: WorkbookSessionSnapshot)
   if (snapshot.selection.ranges.length > 128) return Object.freeze({mode, selection: null, limitReached: true});
   try {
     const cells = snapshot.workbook.nonBlankCells(snapshot.activeSheetId, snapshot.selection.ranges, 10_000);
-    return ownData({mode, selection: summarizeStatusBarCells(cells.map(({cell}) => ({
-      value: cell.value, displayFormat: cell.format?.displayFormat,
+    return ownData({mode, selection: summarizeStatusBarCells(cells.map(({row, col, cell}) => ({
+      value: cell.value, displayFormat: snapshot.workbook.authoredFormat(snapshot.activeSheetId, {row, col})?.displayFormat,
     })))});
   } catch (error) {
     if (error instanceof CalculationLimitError) return Object.freeze({mode, selection: null, limitReached: true});

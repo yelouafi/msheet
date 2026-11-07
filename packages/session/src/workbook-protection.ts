@@ -39,12 +39,12 @@ export function getWorkbookCellLockReadModel(snapshot:WorkbookSessionSnapshot):"
   try {
     for(const range of snapshot.selection.ranges){
       const {topLeft,bottomRight}=normalizeBounds(range);
-      const entries=new Map(workbook.cells(sheet.id,range).map(({row,col,cell})=>[`${row},${col}`,cell]));
+      workbook.cells(sheet.id,range); // Retain the bounded selection read.
       for(let row=topLeft.row;row<=bottomRight.row;row++)for(let col=topLeft.col;col<=bottomRight.col;col++){
         const anchor=resolveMergeAnchor(sheet,{row,col}),key=`${anchor.row},${anchor.col}`;
         if(seen.has(key))continue;seen.add(key);
-        const cell=entries.get(key)??workbook.cell(sheet.id,anchor);
-        if(cell?.format?.locked===false)unlocked=true;else locked=true;
+        const format=workbook.authoredFormat(sheet.id,anchor);
+        if(format?.locked===false)unlocked=true;else locked=true;
         if(locked&&unlocked)return "mixed";
       }
     }

@@ -43,3 +43,11 @@ it.each(['-1', '2', 'NaN'])("rejects invalid axis style indices %s", index => {
   expect(() => encodeXlsxCoreWorkbook(workbook({columns: [{min: 0, max: 0, styleIndex: Number(index)}]}))).toThrow();
   expect(() => encodeXlsxCoreWorkbook(workbook({rows: [{index: 0, styleIndex: Number(index)}]}))).toThrow();
 });
+
+it("retains format-neutral empty c records without inventing styles", () => {
+  const decoded = decodeXlsxCoreWorkbook(source('<sheetData><row r="6"><c r="A6"/><c r="K6"/></row></sheetData>'));
+  expect(decoded.workbook.sheets).toHaveLength(1);
+  expect(decoded.workbook.sheets[0].cells).toEqual([{row: 5, col: 0}, {row: 5, col: 10}]);
+  const reloaded = decodeXlsxCoreWorkbook(encodeXlsxCoreWorkbook(decoded.workbook));
+  expect(reloaded.workbook.sheets[0].cells).toEqual([{row: 5, col: 0}, {row: 5, col: 10}]);
+});

@@ -46,13 +46,17 @@ Deletion trims coverage and coalesces adjacent equal survivors. The existing
 structural command path, including session entire-row/column insertion, owns
 this projection; duplicate-sheet preserves both catalogs.
 
-Known RC-S2 gaps: automatic row-height measurement, status-bar source number
-formatting, cell-input inference, format patch writers, inherited protection,
-and toolbar/Format Cells reads still need the effective axis base. Editing
-inheritance and explicit-default cell markers are also deferred to RC-S2.
-Print fill runs and selection tint are deferred to RC-S3; print is unchanged in
-RC-S1. Whole-axis formatting commands are deferred to RC-S4. XLSX axis mapping
-and its compatibility diagnostics are the remaining RC-S1b work.
+A present cell format `{}` is explicit default and masks both axes. Clear Formats
+and Clear All materialize it only inside axis coverage. `cells.format` patches
+the authored base; snapshot `authoredFormat` shares that base with effective
+format reads, before table/conditional styling and color resolution.
+
+Known RC-S2 gaps include automatic row-height measurement and transfer/other
+format writers. RC-S2b gaps include cell-input inference and inherited protection
+enforcement; the Clear protection check reads own format. Print fill runs and
+selection tint are deferred to RC-S3. Whole-axis commands, including entire-axis
+Clear Formats/All, and XLSX explicit-default row records crossing styled columns
+(empty row runs) are deferred to RC-S4.
 
 ## Workbook color themes
 

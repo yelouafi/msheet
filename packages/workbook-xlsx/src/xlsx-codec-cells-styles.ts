@@ -1188,7 +1188,7 @@ export function stateCellToCore(
       `Spill anchor ${cellReferenceForMessage(row, col)} has no formula expression.`,
     );
   }
-  if (!value && styleIndex === 0) return null;
+  if (!value && styleIndex === 0 && cell.format === undefined) return null;
   return {
     row,
     col,

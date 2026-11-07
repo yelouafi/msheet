@@ -34,12 +34,13 @@ export function prepareAuthoredFormatPatch(input: unknown, mode: "patch" | "docu
 }
 
 export function decodeDocumentCellFormat(input: unknown) {
-  return ownData(mergeCellFormats(undefined, prepareAuthoredFormatPatch(input, "document")));
+  return ownData(mergeCellFormats(undefined, prepareAuthoredFormatPatch(input, "document")) ?? {});
 }
 
 /** Conditional rule styles deliberately remain concrete, including portable inputs. */
 export function decodeConcreteRuleFormat(input: unknown): ConcreteCellFormat | undefined {
-  const format = decodeDocumentCellFormat(input);
+  const decoded = decodeDocumentCellFormat(input);
+  const format = Object.keys(decoded).length ? decoded : undefined;
   if (format?.align === "centerAcrossSelection")
     throw new TypeError("Conditional-format rules cannot use centerAcrossSelection alignment.");
   if (format && [format.textColor, format.bgColor].some(color => color !== undefined && typeof color !== "string"))

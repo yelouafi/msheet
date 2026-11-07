@@ -1,5 +1,5 @@
 import type {ColorSpec} from "@msheet/core/colors";
-import {buildAxisFormatRuns, findAxisFormat} from "@msheet/core/axis-formats";
+import {buildAxisFormatRuns} from "@msheet/core/axis-formats";
 import type {AxisFormatRun, Worksheet} from "@msheet/core/types";
 import type {XlsxCoreColumnDimensionRecord, XlsxCoreStyleRecord, XlsxCoreWorksheetRecord} from "@msheet/xlsx";
 import {AUTOMATIC_FONT_IMPORT_WARNING, INHERITED_FONT_EXPORT_WARNING, materializeInheritedFontColor, cellToCoreStyle, coreStyleToCellFormat, CoreStyleRegistry} from "./xlsx-codec-cells-styles";
@@ -103,14 +103,8 @@ export function importAxisFormats(source: XlsxCoreWorksheetRecord, styles: reado
   if (borders) warnings.add("unsupported-cell-style", `Axis formats: ${borders} source record(s) have borders; axis borders were dropped.`, source.name);
   if (centerContinuous) warnings.add("unsupported-cell-style", `Axis formats: ${centerContinuous} source record(s) use centerContinuous; horizontal alignment was dropped.`, source.name);
   if (automaticFonts) warnings.add("unsupported-cell-style", `Axis formats: ${automaticFonts} source record(s): ${AUTOMATIC_FONT_IMPORT_WARNING}`, source.name);
-  let defaults = 0;
-  for (const cell of source.cells) {
-    if (coreStyleToCellFormat(styles[cell.styleIndex ?? 0] ?? {}) === undefined && cell.value !== undefined
-      && (findAxisFormat(rowFormats, cell.row) || findAxisFormat(columnFormats, cell.col))) defaults++;
-  }
-  if (defaults) warnings.add("unsupported-cell-style", `Axis formats: ${defaults} explicit-default value cell(s) inside styled axes inherit the axis format in msheet; Excel displays the default format. Explicit-default markers are deferred to RC-S2.`, source.name);
   const defaultRows = columnFormats?.length ? mappedDefaultRows : 0;
-  if (defaultRows) warnings.add("unsupported-cell-style", `Axis formats: ${defaultRows} explicit-default row record(s) crossing styled columns inherit the column format in msheet; explicit-default markers are deferred to RC-S2.`, source.name);
+  if (defaultRows) warnings.add("unsupported-cell-style", `Axis formats: ${defaultRows} explicit-default row record(s) crossing styled columns inherit the column format in msheet; empty row runs are deferred to RC-S4.`, source.name);
   return {...(rowFormats ? {rowFormats} : {}), ...(columnFormats ? {columnFormats} : {})};
 }
 

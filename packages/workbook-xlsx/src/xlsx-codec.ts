@@ -1,4 +1,4 @@
-import {resolveAuthoredCellFormat} from "@msheet/core/axis-formats";
+import {findAxisFormat, resolveAuthoredCellFormat} from "@msheet/core/axis-formats";
 import {axisImportWork, importAxisFormats, exportColumnFormats, axisStyleIndex, publishAxisExportLosses} from "./xlsx-codec-axis-formats";
 import {planMapRuntimeXlsxFormulas, renameXlsxSheetReferences} from "./runtime-xlsx-formulas";
 import {fixedPivotStyle} from "./xlsx-pivot-style";
@@ -272,6 +272,7 @@ function* coreWorksheetToWorksheet(
 ): Generator<void, Worksheet, unknown> {
   const tabColor = normalizeDocumentColor(source.tabColor);
   const cells: Record<string, CellData> = {};
+  const axes = importAxisFormats(source, styles, warnings, automaticAxisFontStyles);
   let maxRow = 0;
   let maxCol = 0;
   const borderRecords: Array<readonly [XlsxCoreCellRecord, XlsxCoreBorderRecord | undefined]> = [];
@@ -279,7 +280,9 @@ function* coreWorksheetToWorksheet(
   for (const cell of source.cells) {
     if (++work % 1024 === 0) yield;
     const style = styles[cell.styleIndex ?? 0] ?? {};
-    const data = coreCellToCellData(cell, warnings, source.name, style, dateSystem);
+    let data = coreCellToCellData(cell, warnings, source.name, style, dateSystem);
+    if (data?.format === undefined && (findAxisFormat(axes.rowFormats, cell.row) || findAxisFormat(axes.columnFormats, cell.col)))
+      data = {...(data ?? {input: "", value: null}), format: {}};
     if (data) cells[cellKey(cell.row, cell.col)] = data;
     borderRecords.push([cell, style.border]);
     maxRow = Math.max(maxRow, cell.row + 1);
@@ -383,7 +386,7 @@ function* coreWorksheetToWorksheet(
     cells,
     borderEdges: {},
     merges,
-    ...importAxisFormats(source, styles, warnings, automaticAxisFontStyles),
+    ...axes,
     columnWidths: {},
     rowHeights: {},
     hiddenColumns: {},

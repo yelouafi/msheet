@@ -68,7 +68,7 @@ it("uses whole row replacement at empty intersections and retains Excel p2's mat
   } finally {loaded.runtime.dispose();}
   expect(result.diagnostics).toEqual([]);
 });
-it("counts source axis records per dropped category and explicit-default value cells once", async () => {
+it("counts source axis records per dropped category while default cells mask axes", async () => {
   const result = await adapter.import(await source({columns: [{min: 0, max: 100, styleIndex: 1}, {min: 101, max: 16383, styleIndex: 1}], rows: [{index: 4, styleIndex: 1}],
     cells: [{row: 0, col: 0, value: {kind: "number", value: 1}}, {row: 4, col: 2, styleIndex: 0, value: {kind: "number", value: 2}}, {row: 4, col: 3, styleIndex: 1, value: {kind: "number", value: 3}}]},
     [{}, {fillColor: "#ffffff", border: {left: {style: "thin"}}, alignment: {horizontal: "centerContinuous", vertical: "top"}}]));
@@ -79,14 +79,13 @@ it("counts source axis records per dropped category and explicit-default value c
   expect(loaded.status).toBe("loaded");
   if (loaded.status !== "loaded") throw Error(loaded.message);
   try {
-    expect(loaded.runtime.snapshot().format("sheet-1", {row: 0, col: 0}).format?.bgColor).toEqual({hex: "#ffffff"});
-    expect(loaded.runtime.snapshot().format("sheet-1", {row: 4, col: 2}).format?.bgColor).toEqual({hex: "#ffffff"});
+    expect(loaded.runtime.snapshot().format("sheet-1", {row: 0, col: 0}).format?.bgColor).toBeUndefined();
+    expect(loaded.runtime.snapshot().format("sheet-1", {row: 4, col: 2}).format?.bgColor).toBeUndefined();
   } finally {loaded.runtime.dispose();}
 
   expect(result.diagnostics).toEqual([
     {severity: "warning", code: "unsupported-cell-style", sheetName: "Axes", message: "Axis formats: 3 source record(s) have borders; axis borders were dropped."},
     {severity: "warning", code: "unsupported-cell-style", sheetName: "Axes", message: "Axis formats: 3 source record(s) use centerContinuous; horizontal alignment was dropped."},
-    {severity: "warning", code: "unsupported-cell-style", sheetName: "Axes", message: "Axis formats: 2 explicit-default value cell(s) inside styled axes inherit the axis format in msheet; Excel displays the default format. Explicit-default markers are deferred to RC-S2."},
   ]);
 });
 it("partitions columns at dimension and style boundaries, styles fall-through records and empty rows", async () => {
@@ -279,7 +278,7 @@ it("keeps style-only row 599 outside the finite grid while a height grows it", a
   expect(dimensioned.document.sheets["sheet-1"].rowHeights).toEqual({598: 27});
 });
 
-it("counts mapped-empty value styles and default row crossings but drops empty c records", async () => {
+it("preserves mapped-empty cell styles and empty c records while diagnosing default row crossings", async () => {
   const archive = await readOoxmlArchive(await source({columns: [{min: 0, max: 1, styleIndex: 1}],
     rows: [{index: 4, styleIndex: 0}, {index: 5, styleIndex: 2}], cells: [
       {row: 0, col: 0, styleIndex: 2, value: {kind: "number", value: 1}},
@@ -289,11 +288,10 @@ it("counts mapped-empty value styles and default row crossings but drops empty c
   const parts = new Map(archive.parts), key = "xl/worksheets/sheet1.xml";
   parts.set(key, new TextEncoder().encode(new TextDecoder().decode(parts.get(key)).replace('<sheetData>', '<sheetData><row r="4"><c r="A4"/></row>')));
   const imported = await adapter.import(await writeOoxmlArchive(createOoxmlPackage(parts)));
-  expect(imported.document.sheets["sheet-1"].cells).toHaveLength(3);
+  expect(imported.document.sheets["sheet-1"].cells).toHaveLength(4);
   expect(imported.document.sheets["sheet-1"].rowFormats).toBeUndefined();
   expect(imported.diagnostics).toEqual([
-    {severity: "warning", code: "unsupported-cell-style", sheetName: "Axes", message: "Axis formats: 2 explicit-default value cell(s) inside styled axes inherit the axis format in msheet; Excel displays the default format. Explicit-default markers are deferred to RC-S2."},
-    {severity: "warning", code: "unsupported-cell-style", sheetName: "Axes", message: "Axis formats: 2 explicit-default row record(s) crossing styled columns inherit the column format in msheet; explicit-default markers are deferred to RC-S2."},
+    {severity: "warning", code: "unsupported-cell-style", sheetName: "Axes", message: "Axis formats: 2 explicit-default row record(s) crossing styled columns inherit the column format in msheet; empty row runs are deferred to RC-S4."},
   ]);
 });
 
@@ -359,4 +357,55 @@ it("counts a later bridge once and lets a later default column clear older style
     {start: 0, end: 1, format: {bgColor: "#ffffff"}}, {start: 3, end: 4, format: {bgColor: "#ffffff"}},
   ]);
   expect(cleared.diagnostics).toEqual([{severity: "warning", code: "unsupported-cell-style", sheetName: "Axes", message: "Axis formats: 1 overlapping column records; later records win."}]);
+});
+
+it("imports explicit-default C5, empty C6 and Excel probe K5/K6 without axis fill", async () => {
+  const archive = await readOoxmlArchive(await source({columns: [{min: 2, max: 2, styleIndex: 1}, {min: 10, max: 10, styleIndex: 1}],
+    cells: [{row: 4, col: 2, value: {kind: "number", value: 1}}]}, [{}, {fillColor: "#00ff00"}, {border: {left: {style: "thin"}}}]));
+  const parts = new Map(archive.parts), key = "xl/worksheets/sheet1.xml";
+  const xml = new TextDecoder().decode(parts.get(key));
+  parts.set(key, new TextEncoder().encode(xml.replace(/<sheetData>[\s\S]*?<\/sheetData>/,
+    '<sheetData><row r="5"><c r="C5" s="0"><v>1</v></c><c r="K5"><v>1</v></c></row>' +
+    '<row r="6"><c r="A6"/><c r="C6"/><c r="K6"/></row><row r="7"><c r="C7" s="2"><v>2</v></c></row></sheetData>')));
+  const imported = await adapter.import(await writeOoxmlArchive(createOoxmlPackage(parts)));
+  expect(imported.document.sheets["sheet-1"].cells).toHaveLength(5);
+  expect(imported.diagnostics.filter(warning => warning.message.includes("explicit-default"))).toEqual([]);
+  const loaded = loadWorkbookRuntime(imported.document, {}, () => {});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  try {
+    for (const coord of [{row: 4, col: 2}, {row: 5, col: 2}, {row: 4, col: 10}, {row: 5, col: 10}, {row: 6, col: 2}]) {
+      expect(loaded.runtime.snapshot().cell("sheet-1", coord)?.format).toEqual({});
+      expect(loaded.runtime.snapshot().format("sheet-1", coord).format?.bgColor).toBeUndefined();
+    }
+    expect(loaded.runtime.snapshot().cell("sheet-1", {row: 5, col: 0})).toBeUndefined();
+    const saved = await adapter.export(loaded.runtime.snapshot().document());
+    const readback = await readXlsx(saved.bytes);
+    expect(readback.workbook.sheets[0].cells).toHaveLength(5);
+    expect(readback.workbook.sheets[0].cells.find(cell => cell.row === 5 && cell.col === 2)).toEqual({row: 5, col: 2});
+    const roundtrip = await adapter.import(saved.bytes);
+    expect(roundtrip.document.sheets["sheet-1"].cells.map(cell => cell.data.format)).toEqual([{}, {}, {}, {}, {}]);
+  } finally {loaded.runtime.dispose();}
+});
+
+it("exports cleared value and record-less cells as explicit default and reloads without fill", async () => {
+  const doc = document(), id = "sheet-1", c5 = {row: 4, col: 2};
+  doc.sheets[id].columnFormats = [{start: 2, end: 2, format: {bgColor: "#00ff00"}}];
+  const loaded = loadWorkbookRuntime(doc, {}, () => {});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  try {
+    await loaded.runtime.execute({kind: "cells.write", sheetId: id, writes: [{...c5, input: "7"}]});
+    await loaded.runtime.execute({kind: "cells.format", sheetId: id, writes: [{...c5, format: {bold: true}}]});
+    await loaded.runtime.execute({kind: "cells.clearFormatting", sheetId: id, ranges: [{start: c5, end: {row: 5, col: 2}}]});
+    const saved = await adapter.export(loaded.runtime.snapshot().document());
+    const imported = await adapter.import(saved.bytes);
+    expect(imported.document.sheets[id].cells).toHaveLength(2);
+    const reloaded = loadWorkbookRuntime(imported.document, {}, () => {});
+    if (reloaded.status !== "loaded") throw Error(reloaded.message);
+    try {
+      expect(reloaded.runtime.snapshot().cell(id, c5)?.format).toEqual({});
+      expect(reloaded.runtime.snapshot().cell(id, {row: 5, col: 2})).toMatchObject({input: "", format: {}});
+      expect(reloaded.runtime.snapshot().format(id, c5).format?.bgColor).toBeUndefined();
+      expect(reloaded.runtime.snapshot().format(id, {row: 5, col: 2}).format?.bgColor).toBeUndefined();
+    } finally {reloaded.runtime.dispose();}
+  } finally {loaded.runtime.dispose();}
 });

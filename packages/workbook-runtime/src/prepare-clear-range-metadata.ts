@@ -55,7 +55,7 @@ export function prepareClearRangeMetadata(state: Immutable<WorkbookState>, sheet
   const dataValidationRules = mode === "all" ? prepareDataValidationClear(currentValidation, ranges, budget) : currentValidation;
   if (sheet.protection && (conditionalFormats !== currentConditional || dataValidationRules !== currentValidation))
     return {status: "rejected", code: "worksheetProtected", message: "Remove worksheet protection before changing range rules."};
-  const cells = prepareClearCellMetadata(sheet.cells, targets, mode, budget);
+  const cells = prepareClearCellMetadata(sheet, targets, mode, budget);
   const borders = prepareCellBorders(sheet.borderEdges, prepareBorderPreset(ranges, "none", {}, grid, sheet.merges, budget), state.identities.nextBorderOrder, budget);
   if (!cells.changes.length && borders.edges === sheet.borderEdges && conditionalFormats === currentConditional && dataValidationRules === currentValidation)
     return {status: "unchanged"};

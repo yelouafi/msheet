@@ -93,3 +93,8 @@ it.each([
   expect(cell.value).toEqual(value);
   expect(cell.source).toEqual(source);
 });
+
+it.each(["7", "", "=1+2", "text"])("preserves an explicit-default format while parsing %s", input => {
+  expect(createCellDataFromInput(input, {format: {}}).format).toEqual({});
+  expect(createCellDataFromInput(input).format).toBeUndefined();
+});

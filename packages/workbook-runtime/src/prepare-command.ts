@@ -1023,7 +1023,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         return {status: "rejected", code: "pivotResultCell", message: "Use Pivot formatting to change generated result cells."};
       const sheet = document.sheets[command.sheetId];
       try {
-        const formatted = prepareCellFormatting(sheet.cells, command.writes, budget);
+        const formatted = prepareCellFormatting(sheet, command.writes, budget);
         if (!formatted.changes.length) return {status: "unchanged"};
         const sheets = {...document.sheets, [sheet.id]: {...sheet, cells: formatted.cells,
           gridRows: Math.max(sheet.gridRows, formatted.requiredRows), gridCols: Math.max(sheet.gridCols, formatted.requiredCols)}};
@@ -1166,7 +1166,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       }
       const sheet = document.sheets[command.sheetId];
       if (!Object.values(document.tables).some(table => table.sheetId === sheet.id)) {
-        const prepared = yield* planCellInputProjection(sheet.cells, command.writes, document.settings, registry);
+        const prepared = yield* planCellInputProjection(sheet.cells, command.writes, document.settings, registry, sheet);
         if (!prepared.changed) return {status: "unchanged"};
         const sheets = {...document.sheets, [sheet.id]: {...sheet, cells: prepared.cells,
           gridRows: Math.max(sheet.gridRows, prepared.requiredRows), gridCols: Math.max(sheet.gridCols, prepared.requiredCols)}};
@@ -1175,7 +1175,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
           {[sheet.id]: prepared.changes}, registry, limits, budget, true,
           {initialLiteralProjectionSheets: sheet.cells === null ? [sheet.id] : []});
       }
-      const prepared = yield* planCellInputs(sheet.cells, command.writes, document.settings, registry);
+      const prepared = yield* planCellInputs(sheet.cells, command.writes, document.settings, registry, sheet);
       if (prepared.changes.length === 0) return { status: "unchanged" };
       return yield* planAuthoredCellChanges(base.state, command.sheetId, prepared, registry, limits, budget);
     }

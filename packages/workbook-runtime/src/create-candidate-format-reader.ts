@@ -1,5 +1,4 @@
-import {resolveAuthoredCellFormat} from "@msheet/core/axis-formats";
-import {readStoredCell} from "./internal/cell-store";
+import {readAuthoredFormat} from "./features/authored-format-base";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import {colorSpecsEqual} from "@msheet/core/colors";
 import {DEFAULT_CELL_HYPERLINK_TEXT_COLOR} from "@msheet/core/cell-format";
@@ -209,7 +208,22 @@ function createFormatReader(prepare: (budget: CalculationBudget) => PreparedForm
     createRandomSource: (owner: {sheetId: string; cell: Readonly<CellCoord>; ruleId: string; expression: string}) =>
       createEvaluationRandom(state.evaluation.randomSeed, ["conditionalFormat", owner.sheetId, owner.cell.row, owner.cell.col, owner.ruleId, owner.expression]),
     ...(settings.workbookName === null ? {} : {workbookName: settings.workbookName})};
+  function authoredBase(sheetId: string, coord: Immutable<CellCoord>, cell: ReturnType<typeof readCandidateCell>) {
+    const grid = state.document.sheets[sheetId];
+    if (grid.rowFormats === undefined && grid.columnFormats === undefined) return cell?.format;
+    budget.charge("maxCellReads", 1);
+    const base = readAuthoredFormat(grid, coord.row, coord.col);
+    // Generated displayFormat/indent compose over the same authored base.
+    return cell?.format ? {...base, ...cell.format} : base;
+  }
+  function authoredFormat(sheetId: string, coord: Immutable<CellCoord>) {
+    const grid = state.document.sheets[sheetId];
+    const cell = readCandidateCell({cells: grid.cells, calculated: state.calculation.cells[sheetId] ?? null,
+      generated: state.calculation.generated[sheetId]}, coord.row, coord.col, budget);
+    return ownData(authoredBase(sheetId, coord, cell));
+  }
   return Object.freeze({
+    authoredFormat,
     read(sheetId: string, coord: Immutable<CellCoord>) {
       if (allocationFailure) throw allocationFailure;
       const sheet = Object.hasOwn(sheets, sheetId) ? sheets[sheetId] : undefined;
@@ -222,16 +236,7 @@ function createFormatReader(prepare: (budget: CalculationBudget) => PreparedForm
       const conditional = getConditionalFormatPatch(sheet, coord, options);
       budget.charge("maxCellReads", tables.length);
       const table = getSpreadsheetTableCellStyle(tables.filter(item => item.sheetId === sheetId), coord);
-      let baseFormat = cell?.format;
-      if (grid.rowFormats !== undefined || grid.columnFormats !== undefined) {
-        budget.charge("maxCellReads", 1);
-        const authored = readStoredCell(grid.cells, coord.row, coord.col);
-        const base = resolveAuthoredCellFormat(authored.present ? authored.value.format : undefined,
-          grid.rowFormats, grid.columnFormats, coord.row, coord.col);
-        // Generated displayFormat/indent still compose over authored presentation
-        // as before. Generated/spill presence alone is never an authored format.
-        baseFormat = cell?.format ? {...base, ...cell.format} : base;
-      }
+      const baseFormat = authoredBase(sheetId, coord, cell);
       const composed = resolveSpreadsheetTableCellFormat(baseFormat, table, conditional);
       const rawText = composed.format?.textColor, defaultText = state.document.defaultTextColor;
       const hyperlink = !!cell?.hyperlink || cell?.formulaHyperlinkTarget !== undefined;

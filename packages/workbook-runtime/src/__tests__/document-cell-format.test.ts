@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createWorkbookRuntime } from "@msheet/workbook-runtime";
-import { decodeDocumentCellFormat, prepareAuthoredFormatPatch } from "../model/authored-cell-format";
+import { decodeConcreteRuleFormat, decodeDocumentCellFormat, prepareAuthoredFormatPatch } from "../model/authored-cell-format";
 
 it("shares canonical formatting semantics with commands across every authored field", async () => {
   const runtime = createWorkbookRuntime({}, () => {});
@@ -26,7 +26,8 @@ it("keeps deletion markers command-only while retaining false and omitted values
   expect(prepareAuthoredFormatPatch({bold: null, italic: false})).toEqual({bold: undefined, italic: false});
   expect(() => decodeDocumentCellFormat({bold: null})).toThrow(TypeError);
   expect(decodeDocumentCellFormat({bold: false, italic: undefined})).toEqual({bold: false});
-  expect(decodeDocumentCellFormat({})).toBeUndefined();
+  expect(decodeDocumentCellFormat({})).toEqual({});
+  expect(decodeConcreteRuleFormat({})).toBeUndefined();
 });
 
 it("rejects accessors without executing them in either path", () => {

@@ -33,7 +33,7 @@ export function getWorkbookNumberFormatPreviewReadModel(snapshot: WorkbookSessio
 export function getWorkbookToolbarFormattingReadModel(snapshot: WorkbookSessionSnapshot) {
   const {workbook, selection, activeSheetId} = snapshot;
   const sheet = workbook.sheet(activeSheetId), anchor = resolveMergeAnchor(sheet, selection.activeCell);
-  const activeCellData = workbook.cell(activeSheetId, anchor), activeCellFormat = activeCellData?.format;
+  const activeCellData = workbook.cell(activeSheetId, anchor), activeCellFormat = workbook.authoredFormat(activeSheetId, anchor);
   const settings = workbook.settings, protection = sheet.protection;
   const enabled = !snapshot.editing && (!protection || protection.permissions.formatCells);
   const command = (format: CellFormattingPatch) => ({kind: "session.formatSelection" as const, format});
