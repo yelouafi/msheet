@@ -70,6 +70,24 @@ Print fill runs and selection tint are deferred to RC-S3. Whole-axis commands, i
 Clear Formats/All, and XLSX explicit-default row records crossing styled columns
 (empty row runs) are deferred to RC-S4.
 
+## Protection
+
+On protected sheets, copy/paste (including clipboard paste), cut destinations,
+fill and autofill refuse locked destinations, even when the transfer would change
+nothing. With `formatCells` permission, transfers carry the source's authored
+format except `locked` and `hiddenFormula`, which stay destination-owned. Without
+that permission, transfers carry content only and keep the destination's entire
+R1 format, including number format. Inherited destination formats remain sparse.
+A cut's vacated source keeps its protection so individually unlocked cells remain
+editable.
+
+Paste Special Formats (also used by format painter) requires `formatCells` and
+can format locked destinations while keeping their protection. Without permission,
+it rejects format targets, including unchanged targets; skipped blank donors
+remain no-ops. Conditional-format rule transfers still reject on protected sheets.
+Unprotected transfers continue carrying all source format fields, including
+protection. Protected sorting keeps its existing behavior.
+
 ## Workbook color themes
 
 The bounded model supports a complete twelve-slot workbook color palette and

@@ -1,4 +1,4 @@
-import {axisBaseAt, readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
+import {axisBaseAt, readAuthoredFormat} from "./authored-format-base";
 import {planBlankTransferFormats} from "./blank-transfer-formats";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {ReferenceMoveCellFields} from "./reference-move-contract";
@@ -10,13 +10,13 @@ import {equalData} from "../internal/equal-data";
 import type {AuthoredCell} from "../model/workbook";
 import type {CalculationBudget} from "../model/calculation-limits";
 import {getCopyRangeGeometry} from "./copy-range-geometry";
-import {createCellTransferRecord, createFormatOnlyTransferRecord} from "./cell-transfer-record";
+import {createCellTransferRecord, createFormatOnlyTransferRecord, settleCellTransferFormat, type CellTransferDestination} from "./cell-transfer-record";
 import {moveCellContent} from "./move-cell-content";
 import {moveCellHyperlink} from "./move-cell-hyperlink";
 import {rewriteMovedFormulaNames, type MoveFormulaNameScope} from "./move-formula-name-scope";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 
-interface MoveSheetCells extends AuthoredFormatSource {
+interface MoveSheetCells extends CellTransferDestination {
   readonly id: string;
   readonly name: string;
   readonly rows: number;
@@ -57,10 +57,18 @@ export function* planMoveRangeCells(sheets: readonly MoveSheetCells[], sourceShe
   // Clear before installing any moved data. In overlapping moves this removes
   // vacated source cells but never erases newly installed destination cells.
   for (const [sheet, range] of [[source, bounds], [target, targetBounds]] as const)
-    for (const [row, col] of storedCellsInRange(sheet.cells, range.topLeft.row, range.topLeft.col,
+    for (const [row, col, cell] of storedCellsInRange(sheet.cells, range.topLeft.row, range.topLeft.col,
       range.bottomRight.row, range.bottomRight.col, visit)) {
       if (++work % 128 === 0) yield;
-      budget.charge("maxMaterializedCells", 1); editorFor(sheet).delete(row, col);
+      budget.charge("maxMaterializedCells", 1);
+      // Vacating protected source cells must retain their editability. The same
+      // settlement owner preserves all R1 fields when formatting is forbidden.
+      const format = sheet === source && source.protection ? settleCellTransferFormat({
+        destinationBase: readAuthoredFormat(source, row, col, {present: true, value: cell}),
+        destinationAxisBase: axisBaseAt(source, row, col), destinationProtection: source.protection,
+      }) : undefined;
+      if (format === undefined) editorFor(sheet).delete(row, col);
+      else editorFor(sheet).set(row, col, createFormatOnlyTransferRecord(format));
     }
   for (const sheet of sheets) for (const [row, col, cell] of storedCells(sheet.cells)) {
     if (++work % 128 === 0) yield;
@@ -80,14 +88,15 @@ export function* planMoveRangeCells(sheets: readonly MoveSheetCells[], sourceShe
     const references = {content, hyperlink: link} satisfies ReferenceMoveCellFields;
     const next = createCellTransferRecord({operation: "move", source: link === cell.hyperlink ? cell : {...cell, hyperlink: references.hyperlink},
       destination: previous.present ? previous.value : undefined, content: references.content,
-      sourceBase: readAuthoredFormat(sheet, row, col), destinationAxisBase: axisBaseAt(destination, at.row, at.col)});
+      sourceBase: readAuthoredFormat(sheet, row, col), destinationAxisBase: axisBaseAt(destination, at.row, at.col),
+      destinationBase: readAuthoredFormat(destination, at.row, at.col, previous), destinationProtection: moves ? destination.protection : undefined});
     if (!moves && equalData(cell, next)) continue;
     budget.charge("maxMaterializedCells", 1);
     editorFor(destination).set(at.row, at.col, previous.present && equalData(previous.value, next) ? previous.value : next);
   }
   for (const cell of planBlankTransferFormats(source, target, bounds, targetBounds, budget)) {
     if (++work % 128 === 0) yield;
-    editorFor(target).set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
+    if (cell.format !== undefined) editorFor(target).set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
   }
   const results = [];
   for (const [sheetId, editor] of editors) {

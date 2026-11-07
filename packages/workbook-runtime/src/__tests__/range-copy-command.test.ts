@@ -61,12 +61,14 @@ it("copies spill anchors with regenerated children and rejects partial destinati
   expect((await runtime.execute({...copy, targetStart: {row: 6, col: 0}})).status).toBe("rejected");
   expect(runtime.read()).toBe(before);
 });
-it("uses original protection and rejects copied lock changes even with formatting permission", async () => {
+it("uses original destination protection for rejection and blank-copy no-ops", async () => {
   const runtime = new WorkbookRuntime({rows: 20, cols: 20}, () => {});
   await runtime.execute({kind: "cells.format", sheetId: id, writes: [{row: 0, col: 0, format: {locked: false}}, {row: 5, col: 0, format: {locked: false}}]});
   await runtime.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: {...defaults, formatCells: true}}});
   const before = runtime.read();
   expect(await runtime.execute({...copy, sourceRange: {start: {row: 0, col: 0}, end: {row: 0, col: 0}}, targetStart: {row: 6, col: 0}})).toMatchObject({status: "rejected", code: "worksheetProtected"});
-  expect(await runtime.execute({...copy, sourceRange: {start: {row: 8, col: 0}, end: {row: 8, col: 0}}, targetStart: {row: 5, col: 0}})).toMatchObject({status: "rejected", code: "worksheetProtected"});
+  expect((await runtime.execute({...copy, sourceRange: {start: {row: 8, col: 0}, end: {row: 8, col: 0}}, targetStart: {row: 5, col: 0}})).status).toBe("unchanged");
   expect(runtime.read()).toBe(before);
+  expect(runtime.snapshot().authoredFormat(id, {row: 5, col: 0})).toEqual({locked: false});
+  expect(runtime.snapshot().document().sheets[id].cells).toHaveLength(2);
 });

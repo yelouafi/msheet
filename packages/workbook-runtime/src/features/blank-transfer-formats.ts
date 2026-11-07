@@ -4,7 +4,8 @@ import {readStoredCell, storedCellsInRange} from "../internal/cell-store";
 import {equalData} from "../internal/equal-data";
 import type {Immutable} from "../internal/owned-data";
 import type {CalculationBudget} from "../model/calculation-limits";
-import {axisBaseAt, settleRecordFormat, type AuthoredFormatSource} from "./authored-format-base";
+import {axisBaseAt, readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
+import {settleCellTransferFormat, type CellTransferDestination} from "./cell-transfer-record";
 
 /** Project run boundaries, including periodic fill lanes. A uniformly formatted
  * source axis contributes no repeated boundaries, however long the target. */
@@ -35,10 +36,10 @@ function boundaries(source: readonly Immutable<AxisFormatRun>[] | undefined, des
 /** Only differing base rectangles enumerate cells. Equal runs cost boundaries,
  * never their area. Preflight a whole differing rectangle before materializing;
  * stored donors are handled by the ordinary record-transfer participant. */
-export function* planBlankTransferFormats(source: AuthoredFormatSource, destination: AuthoredFormatSource,
+export function* planBlankTransferFormats(source: AuthoredFormatSource, destination: CellTransferDestination,
   bounds: Immutable<RectBounds>, target: Immutable<RectBounds>, budget: CalculationBudget,
   mapFormat: (format: Immutable<CellFormat> | undefined) => Immutable<CellFormat> | undefined = format => format, transpose = false):
-  Generator<{row: number; col: number; format: Immutable<CellFormat>}, void, unknown> {
+  Generator<{row: number; col: number; format: Immutable<CellFormat> | undefined}, void, unknown> {
   const projected = transpose ? {topLeft: {row: bounds.topLeft.col, col: bounds.topLeft.row}, bottomRight: {row: bounds.bottomRight.col, col: bounds.bottomRight.row}} : bounds;
   const rows = boundaries(transpose ? source.columnFormats : source.rowFormats, destination.rowFormats, projected.topLeft.row, projected.bottomRight.row, target.topLeft.row, target.bottomRight.row, budget);
   const cols = boundaries(transpose ? source.rowFormats : source.columnFormats, destination.columnFormats, projected.topLeft.col, projected.bottomRight.col, target.topLeft.col, target.bottomRight.col, budget);
@@ -47,6 +48,18 @@ export function* planBlankTransferFormats(source: AuthoredFormatSource, destinat
       col: projected.topLeft.col + (col - target.topLeft.col) % (projected.bottomRight.col - projected.topLeft.col + 1)};
     return transpose ? {row: at.col, col: at.row} : at;
   };
+  // Stored destination protection may differ even when both axis bands match.
+  // Visit those records separately; equal blank bands still cost no area scan.
+  if (destination.protection) for (const [row, col, cell] of storedCellsInRange(destination.cells,
+    target.topLeft.row, target.topLeft.col, target.bottomRight.row, target.bottomRight.col, () => budget.charge("maxCellReads", 1))) {
+    const from = donor(row, col);
+    budget.charge("maxCellReads", 1);
+    if (readStoredCell(source.cells, from.row, from.col).present) continue;
+    const format = settleCellTransferFormat({sourceBase: mapFormat(axisBaseAt(source, from.row, from.col)),
+      destinationAxisBase: axisBaseAt(destination, row, col), destinationBase: readAuthoredFormat(destination, row, col, {present: true, value: cell}),
+      destinationProtection: destination.protection});
+    budget.charge("maxMaterializedCells", 1); yield {row, col, format};
+  }
   // Translation (including a transposed tile) assigns each stored donor to one
   // partition. Build this lazily so equal blank bands never read source cells.
   const singleTile = target.bottomRight.row - target.topLeft.row <= projected.bottomRight.row - projected.topLeft.row
@@ -78,7 +91,8 @@ export function* planBlankTransferFormats(source: AuthoredFormatSource, destinat
     budget.charge("maxExpressionSteps", 1);
     const at = donor(rows[r], cols[c]), sourceBase = mapFormat(axisBaseAt(source, at.row, at.col)), destinationBase = axisBaseAt(destination, rows[r], cols[c]);
     if (equalData(sourceBase, destinationBase)) continue;
-    const format = settleRecordFormat(sourceBase, destinationBase);
+    const format = settleCellTransferFormat({sourceBase, destinationAxisBase: destinationBase,
+      destinationBase, destinationProtection: destination.protection});
     if (format === undefined) continue;
     // Repeated fill lanes have small sources; count their periodic donors here.
     const repetitions = (position: number, sourceStart: number, sourceEnd: number, targetStart: number, low: number, high: number) => {
@@ -99,7 +113,12 @@ export function* planBlankTransferFormats(source: AuthoredFormatSource, destinat
     budget.charge("maxCellReads", (rows[r + 1] - rows[r]) * (cols[c + 1] - cols[c]));
     for (let row = rows[r]; row < rows[r + 1]; row++) for (let col = cols[c]; col < cols[c + 1]; col++) {
       const from = donor(row, col);
-      if (!readStoredCell(source.cells, from.row, from.col).present) yield {row, col, format};
+      if (readStoredCell(source.cells, from.row, from.col).present) continue;
+      if (destination.protection) {
+        budget.charge("maxCellReads", 1);
+        if (readStoredCell(destination.cells, row, col).present) continue;
+      }
+      yield {row, col, format};
     }
   }
 }

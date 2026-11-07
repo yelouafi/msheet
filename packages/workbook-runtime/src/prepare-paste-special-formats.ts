@@ -37,8 +37,6 @@ export function* planPasteSpecialFormats(state: Immutable<WorkbookState>, source
     rows: Math.max(sheet.gridRows, requiredRows), cols: Math.max(sheet.gridCols, requiredCols)}, transfers, state.identities.nextRule, occupiedIds(), budget, registry);
   const rulesChanged = !equalData(sheet.conditionalFormats ?? [], rules.rules);
   const borders = preparePasteSpecialBorders(sheet.borderEdges, transfers, options.transpose, state.identities.nextBorderOrder, budget);
-  if (!cells.changes.length && !rulesChanged && borders.edges === sheet.borderEdges && requiredRows <= sheet.gridRows && requiredCols <= sheet.gridCols)
-    return {status: "unchanged" as const, validationSteps: []};
   if (sheet.protection) {
     const denied = () => ({status: "rejected" as const, code: "worksheetProtected", message: "Worksheet protection does not permit this format paste."});
     if (!sheet.protection.permissions.formatCells || rulesChanged) return denied();
@@ -50,6 +48,8 @@ export function* planPasteSpecialFormats(state: Immutable<WorkbookState>, source
       if (oldFormat?.locked !== newFormat?.locked || oldFormat?.hiddenFormula !== newFormat?.hiddenFormula) return denied();
     }
   }
+  if (!cells.changes.length && !rulesChanged && borders.edges === sheet.borderEdges && requiredRows <= sheet.gridRows && requiredCols <= sheet.gridCols)
+    return {status: "unchanged" as const, validationSteps: []};
   const candidate = ownData({...state, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder},
     document: {...state.document, sheets: {...state.document.sheets, [sheetId]: {...sheet, borderEdges: borders.edges,
       ...(rulesChanged ? {conditionalFormats: rules.rules as readonly Immutable<AuthoredConditionalFormatRule>[]} : {})}}}});

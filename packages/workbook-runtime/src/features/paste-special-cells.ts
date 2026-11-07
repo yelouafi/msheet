@@ -1,7 +1,7 @@
 import {planBlankTransferFormats} from "./blank-transfer-formats";
 import {capturedFormatSource} from "./captured-axis-formats";
-import {axisBaseAt, readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
-import {createCellTransferRecord} from "./cell-transfer-record";
+import {axisBaseAt, readAuthoredFormat} from "./authored-format-base";
+import {createCellTransferRecord, type CellTransferDestination} from "./cell-transfer-record";
 import {copyDefaultText} from "./copy-default-text";
 import type {ColorSpec} from "@msheet/core/colors";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
@@ -51,7 +51,7 @@ export function preparePasteSpecialCells(input: {
   readonly settings?: Immutable<WorkbookSettings>;
   readonly numericBackend?: NumericBackend;
   readonly destination: CellStore<AuthoredCell>;
-  readonly destinationAxes?: Omit<AuthoredFormatSource, "cells">;
+  readonly destinationAxes?: Omit<CellTransferDestination, "cells">;
   readonly defaultTextColor?: ColorSpec;
   readonly target: Immutable<CellRange>;
   readonly options: PasteSpecialCellOptions;
@@ -89,7 +89,8 @@ export function preparePasteSpecialCells(input: {
     const {format: _format, ...rest} = old ?? {content: literal(null)};
     const transferred = createCellTransferRecord({operation: "copy", source: cell, destination: old, content: rest.content,
       sourceBase: copyDefaultText(readAuthoredFormat(formatSource, row, col), source.colorContext?.defaultTextColor, input.defaultTextColor, !!cell?.hyperlink || formulaLinksBySource.get(source)!.has(`${row}:${col}`)),
-      destinationAxisBase: axisBaseAt({cells: input.destination, ...input.destinationAxes}, to.row, to.col)});
+      destinationAxisBase: axisBaseAt({cells: input.destination, ...input.destinationAxes}, to.row, to.col),
+      destinationBase: readAuthoredFormat({cells: input.destination, ...input.destinationAxes}, to.row, to.col, previous), destinationProtection: input.destinationAxes?.protection});
     const next = ownData({...rest, ...(transferred.format === undefined ? {} : {format: transferred.format})});
     budget.charge("maxMaterializedCells", 2); affected.push(to);
     if (next.content.kind === "literal" && next.content.value === null && next.content.input === "" && next.content.source === undefined && Object.keys(next).length === 1) editor.delete(to.row, to.col);

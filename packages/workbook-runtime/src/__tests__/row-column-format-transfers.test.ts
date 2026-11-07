@@ -391,14 +391,14 @@ it.each(["fill-series", "autofill-series"])("%s transfers blank-lane axis format
   } finally {runtime.dispose();}
 });
 
-it("no-op format paste on a protected sheet needs no formatCells permission", async () => {
+it("no-op format paste on a protected sheet still requires formatCells permission", async () => {
   const runtime = load();
   try {
     const source = runtime.snapshot().captureRange(id, range(1, 2, 3));
     await step(runtime, {kind: "sheet.protect", sheetId: id, definition: {permissions: {...protectionDefaults, formatCells: false}}});
     const before = runtime.snapshot();
-    await step(runtime, {kind: "range.pasteSpecial", sources: [source], targetSheetId: id, targetRange: range(5, 2, 7),
-      options: {mode: "formats", operation: "none", transpose: false, skipBlanks: false}}, "unchanged");
+    expect(await runtime.execute({kind: "range.pasteSpecial", sources: [source], targetSheetId: id, targetRange: range(5, 2, 7),
+      options: {mode: "formats", operation: "none", transpose: false, skipBlanks: false}})).toMatchObject({status: "rejected", code: "worksheetProtected"});
     expect(runtime.snapshot()).toBe(before);
     expect(runtime.snapshot().document().sheets[id].cells).toHaveLength(0);
     expect(await runtime.execute({kind: "range.pasteSpecial", sources: [source], targetSheetId: id, targetRange: range(5, 6, 7),

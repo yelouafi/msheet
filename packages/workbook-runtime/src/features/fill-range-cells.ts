@@ -1,5 +1,5 @@
 import {planBlankTransferFormats} from "./blank-transfer-formats";
-import {axisBaseAt, readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
+import {axisBaseAt, readAuthoredFormat} from "./authored-format-base";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {CellCommentThread} from "@msheet/core/types";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
@@ -13,7 +13,7 @@ import type {CalculationBudget} from "../model/calculation-limits";
 import type {AuthoredCell, CellContent, WorkbookSettings} from "../model/workbook";
 import {storeValue} from "../model/value";
 import {copyCellContent} from "./copy-cell-content";
-import {createCellTransferRecord, createFormatOnlyTransferRecord} from "./cell-transfer-record";
+import {createCellTransferRecord, createFormatOnlyTransferRecord, type CellTransferDestination} from "./cell-transfer-record";
 import {prepareFillRangeGeometry, type FillDirection} from "./fill-range-geometry";
 import {readFillSeriesInput, type FillSeriesOptions, type FillSeriesSeed} from "./fill-series-input";
 
@@ -25,7 +25,7 @@ type Fill = {readonly kind: "copy"} | {
 };
 /** Detached cell participant. The command owner must still compose protection,
  * formula bindings, borders and range rules before publishing the result. */
-export function* planFillRangeCells(sheet: AuthoredFormatSource & {readonly cells: CellStore<AuthoredCell>; readonly sourceCells?: CellStore<AuthoredCell>; readonly name: string; readonly rows: number; readonly cols: number},
+export function* planFillRangeCells(sheet: CellTransferDestination & {readonly cells: CellStore<AuthoredCell>; readonly sourceCells?: CellStore<AuthoredCell>; readonly name: string; readonly rows: number; readonly cols: number},
   range: Immutable<CellRange>, direction: FillDirection, fill: Fill, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend, copyCommentThread?: (thread: Immutable<CellCommentThread>) => Immutable<CellCommentThread>) {
   let work = 0;
   const geometry = prepareFillRangeGeometry(range, direction, sheet, budget);
@@ -56,8 +56,10 @@ export function* planFillRangeCells(sheet: AuthoredFormatSource & {readonly cell
       budget.charge("maxCellReads", 1);
       const destination = {row, col, [geometry.axis]: index};
       const destinationAxisBase = axisBaseAt(sheet, destination.row, destination.col);
+      const previous = readStoredCell(sheet.cells, destination.row, destination.col);
+      const destinationBase = readAuthoredFormat(sheet, destination.row, destination.col, previous);
       const transferred = createCellTransferRecord({operation: fill.kind === "copy" ? "fillCopy" : "fillSeries", source: cell, destination: undefined,
-        content: cell.content, sourceBase, destinationAxisBase});
+        content: cell.content, sourceBase, destinationAxisBase, destinationBase, destinationProtection: sheet.protection});
       let content: Immutable<CellContent>;
       if (fill.kind === "copy") content = copyCellContent(cell.content, {row, col}, destination, sheet.name, budget);
       else {
@@ -74,9 +76,8 @@ export function* planFillRangeCells(sheet: AuthoredFormatSource & {readonly cell
           : {kind: "literal", input: parsed.input, value: storeValue(parsed.value), ...(parsed.source ? {source: parsed.source} : {})};
       }
       budget.charge("maxMaterializedCells", 1);
-      const previous = readStoredCell(sheet.cells, destination.row, destination.col);
       let next = createCellTransferRecord({operation: fill.kind === "copy" ? "fillCopy" : "fillSeries",
-        source: cell, destination: previous.present ? previous.value : undefined, content, sourceBase, destinationAxisBase});
+        source: cell, destination: previous.present ? previous.value : undefined, content, sourceBase, destinationAxisBase, destinationBase, destinationProtection: sheet.protection});
       if (fill.kind === "copy" && next.commentThread && copyCommentThread) next = {...next, commentThread: copyCommentThread(next.commentThread)};
       editor.set(destination.row, destination.col, previous.present && equalData(previous.value, next) ? previous.value : next);
     }
@@ -88,7 +89,10 @@ export function* planFillRangeCells(sheet: AuthoredFormatSource & {readonly cell
       // Blank lanes transfer format without generating series content. Include
       // their coverage in the command owner's protection and publication plan.
       const previous = readStoredCell(sheet.cells, cell.row, cell.col);
-      editor.set(cell.row, cell.col, previous.present ? {...previous.value, format: cell.format} : createFormatOnlyTransferRecord(cell.format));
+      if (previous.present) {
+        const {format: _format, ...rest} = previous.value;
+        editor.set(cell.row, cell.col, cell.format === undefined ? rest : {...rest, format: cell.format});
+      } else if (cell.format !== undefined) editor.set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
       const run = blankLanes.get(cell[other]);
       if (run && run.bottomRight[geometry.axis] + 1 === cell[geometry.axis]) run.bottomRight[geometry.axis] = cell[geometry.axis];
       else {
@@ -96,7 +100,7 @@ export function* planFillRangeCells(sheet: AuthoredFormatSource & {readonly cell
         const next = {topLeft: {row: cell.row, col: cell.col}, bottomRight: {row: cell.row, col: cell.col}};
         blankLanes.set(cell[other], next); transferRanges.push(next);
       }
-    } else editor.set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
+    } else if (cell.format !== undefined) editor.set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
   }
   return yield* finish();
 }

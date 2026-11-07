@@ -1,5 +1,5 @@
 import {planBlankTransferFormats} from "./blank-transfer-formats";
-import {axisBaseAt, readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
+import {axisBaseAt, readAuthoredFormat} from "./authored-format-base";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {CellCommentThread} from "@msheet/core/types";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
@@ -12,11 +12,11 @@ import type {CalculationBudget} from "../model/calculation-limits";
 import type {AuthoredCell, WorkbookSettings, CellContent} from "../model/workbook";
 import {storeValue} from "../model/value";
 import {copyCellContent} from "./copy-cell-content";
-import {createCellTransferRecord, createFormatOnlyTransferRecord} from "./cell-transfer-record";
+import {createCellTransferRecord, createFormatOnlyTransferRecord, type CellTransferDestination} from "./cell-transfer-record";
 import type {FillRangeGeometry} from "./fill-range-geometry";
 
 /** Capture each complete lane once; mixed/formula/nonarithmetic lanes repeat. */
-export function autofillRangeCells(sheet: AuthoredFormatSource & {cells: CellStore<AuthoredCell>; sourceCells: CellStore<AuthoredCell>; name: string},
+export function autofillRangeCells(sheet: CellTransferDestination & {cells: CellStore<AuthoredCell>; sourceCells: CellStore<AuthoredCell>; name: string},
   geometry: Immutable<FillRangeGeometry>, settings: Immutable<WorkbookSettings>, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend, copyCommentThread?: (thread: Immutable<CellCommentThread>) => Immutable<CellCommentThread>) {
   const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>()), {target, source, axis} = geometry;
   if (!target) return {...editor.finish(), geometry, transferRanges: []};
@@ -56,8 +56,10 @@ export function autofillRangeCells(sheet: AuthoredFormatSource & {cells: CellSto
       budget.charge("maxCellReads", 1);
       const destination = {...donor, [axis]: index};
       const sourceBase = readAuthoredFormat({...sheet, cells: sheet.sourceCells}, row, col), destinationAxisBase = axisBaseAt(sheet, destination.row, destination.col);
+      const previous = readStoredCell(sheet.cells, destination.row, destination.col);
+      const destinationBase = readAuthoredFormat(sheet, destination.row, destination.col, previous);
       const transferred = createCellTransferRecord({operation: values ? "fillSeries" : "fillCopy", source: cell, destination: undefined,
-        content: cell.content, sourceBase, destinationAxisBase});
+        content: cell.content, sourceBase, destinationAxisBase, destinationBase, destinationProtection: sheet.protection});
       let content: Immutable<CellContent>;
       if (values) {
         const step = numericBackend.sub(values[1].value, values[0].value);
@@ -69,8 +71,7 @@ export function autofillRangeCells(sheet: AuthoredFormatSource & {cells: CellSto
         if (parsed.source?.kind === "formula") throw new TypeError("Autofill series must produce a literal input.");
         content = {kind: "literal", input: parsed.input, value: storeValue(parsed.value), ...(parsed.source ? {source: parsed.source} : {})};
       } else content = copyCellContent(cell.content, donor, destination, sheet.name, budget);
-      const previous = readStoredCell(sheet.cells, destination.row, destination.col);
-      let next = createCellTransferRecord({operation: values ? "fillSeries" : "fillCopy", source: cell, destination: previous.present ? previous.value : undefined, content, sourceBase, destinationAxisBase});
+      let next = createCellTransferRecord({operation: values ? "fillSeries" : "fillCopy", source: cell, destination: previous.present ? previous.value : undefined, content, sourceBase, destinationAxisBase, destinationBase, destinationProtection: sheet.protection});
       if (!values && next.commentThread && copyCommentThread) next = {...next, commentThread: copyCommentThread(next.commentThread)};
       budget.charge("maxMaterializedCells", 1);
       editor.set(destination.row, destination.col, previous.present && equalData(previous.value, next) ? previous.value : next);
@@ -86,6 +87,6 @@ export function autofillRangeCells(sheet: AuthoredFormatSource & {cells: CellSto
     ...(target.topLeft[axis] + firstLength <= target.bottomRight[axis] ? [{from: source, to: {...target, topLeft: {...target.topLeft, [axis]: target.topLeft[axis] + firstLength}}}] : []),
   ] : [{from: source, to: target}];
   for (const {from, to} of segments) for (const cell of planBlankTransferFormats({...sheet, cells: sheet.sourceCells}, sheet, from, to, budget))
-    editor.set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
+    if (cell.format !== undefined) editor.set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
   return {...editor.finish(), geometry, transferRanges: [target]};
 }

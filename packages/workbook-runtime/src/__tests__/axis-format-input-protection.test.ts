@@ -152,7 +152,7 @@ it.each(["locked", "hiddenFormula"] as const)("Clear Formats rejects inherited %
     expect(runtime.snapshot().document().sheets[sheetId].cells).toEqual([]);
   } finally {runtime.dispose();}
 });
-it("format paste compares R1 protection before and after, rejecting removal and permitting equal inherited locks", async () => {
+it("format paste preserves destination R1 protection while carrying source styling", async () => {
   const doc = fixture();
   doc.sheets[sheetId].cells = [
     {row: 0, col: 0, data: {content: {kind: "literal", input: "7", value: {kind: "number", value: 7}}, format: {bold: true}}},
@@ -163,15 +163,15 @@ it("format paste compares R1 protection before and after, rejecting removal and 
   const paste = (row: number): SingleWorkbookCommand => ({kind: "range.pasteSpecial", sources: [runtime.snapshot().captureRange(sheetId, band(row, 0))],
     targetSheetId: sheetId, targetRange: band(1, 12), options: {mode: "formats", operation: "none", transpose: false, skipBlanks: false}});
   try {
-    const before = runtime.snapshot();
-    expect(await runtime.execute(paste(0))).toMatchObject({status: "rejected", code: "worksheetProtected"});
-    expect(runtime.snapshot()).toBe(before);
+    expect((await runtime.execute(paste(0))).status).toBe("committed");
+    expect(runtime.snapshot().authoredFormat(sheetId, {row: 1, col: 12})).toEqual({bold: true, locked: false});
+    expect(runtime.snapshot().cell(sheetId, {row: 1, col: 12})?.value).toBeNull();
     expect((await runtime.execute(paste(1))).status).toBe("committed");
     expect(runtime.snapshot().authoredFormat(sheetId, {row: 1, col: 12})).toEqual({locked: false, italic: true});
     expect(runtime.snapshot().document().sheets[sheetId].cells).toHaveLength(3);
   } finally {runtime.dispose();}
 });
-it("content paste retains inherited unlocks while full copy checks transferred protection", async () => {
+it("content paste and full copy retain inherited unlocks", async () => {
   const doc = fixture();
   doc.sheets[sheetId].cells = [{row: 0, col: 0, data: {content: {kind: "literal", input: "7", value: {kind: "number", value: 7}}}}];
   doc.sheets[sheetId].protection = {permissions: {...defaults, formatCells: true}};
@@ -180,10 +180,9 @@ it("content paste retains inherited unlocks while full copy checks transferred p
     const source = runtime.snapshot().captureRange(sheetId, band(0, 0));
     expect((await runtime.execute({kind: "range.pasteSpecial", sources: [source], targetSheetId: sheetId, targetRange: band(1, 12),
       options: {mode: "values", operation: "none", transpose: false, skipBlanks: false}})).status).toBe("committed");
-    const before = runtime.snapshot();
-    expect(await runtime.execute({kind: "range.copy", sourceSheetId: sheetId, targetSheetId: sheetId, sourceRange: band(0, 0), targetStart: {row: 2, col: 12}})).toMatchObject({status: "rejected", code: "worksheetProtected"});
-    expect(runtime.snapshot()).toBe(before);
-    expect((await runtime.execute({kind: "range.copy", sourceSheetId: sheetId, targetSheetId: sheetId, sourceRange: band(1, 12), targetStart: {row: 2, col: 12}})).status).toBe("committed");
+    expect((await runtime.execute({kind: "range.copy", sourceSheetId: sheetId, targetSheetId: sheetId, sourceRange: band(0, 0), targetStart: {row: 2, col: 12}})).status).toBe("committed");
+    expect(runtime.snapshot().authoredFormat(sheetId, {row: 2, col: 12})).toEqual({locked: false});
+    expect((await runtime.execute({kind: "range.copy", sourceSheetId: sheetId, targetSheetId: sheetId, sourceRange: band(1, 12), targetStart: {row: 2, col: 12}})).status).toBe("unchanged");
     expect(runtime.snapshot().authoredFormat(sheetId, {row: 2, col: 12})).toEqual({locked: false});
     expect([1, 2].map(row => runtime.snapshot().cell(sheetId, {row, col: 12})?.value)).toEqual([{kind: "number", value: 7}, {kind: "number", value: 7}]);
     expect(runtime.snapshot().document().sheets[sheetId].cells).toHaveLength(3);
@@ -250,7 +249,7 @@ it.each(["fill", "autofill"] as const)("%s parses the final transferred format o
     } finally {runtime.dispose();}
   }
 });
-it("range copy rejects inherited protection changes but allows equal authored protection", async () => {
+it("range copy preserves inherited protection while carrying source styling", async () => {
   const doc = fixture();
   doc.sheets[sheetId].protection = {permissions: {...defaults, formatCells: true}};
   doc.sheets[sheetId].cells = [
@@ -260,9 +259,9 @@ it("range copy rejects inherited protection changes but allows equal authored pr
   const runtime = load(doc);
   const copy = (row: number): SingleWorkbookCommand => ({kind: "range.copy", sourceSheetId: sheetId, targetSheetId: sheetId, sourceRange: band(row, 0), targetStart: {row: 1, col: 12}});
   try {
-    const before = runtime.snapshot();
-    expect(await runtime.execute(copy(0))).toMatchObject({status: "rejected", code: "worksheetProtected"});
-    expect(runtime.snapshot()).toBe(before);
+    expect((await runtime.execute(copy(0))).status).toBe("committed");
+    expect(runtime.snapshot().authoredFormat(sheetId, {row: 1, col: 12})).toEqual({bold: true, locked: false});
+    expect(runtime.snapshot().cell(sheetId, {row: 1, col: 12})?.value).toEqual({kind: "number", value: 7});
     expect((await runtime.execute(copy(1))).status).toBe("committed");
     expect(runtime.snapshot().authoredFormat(sheetId, {row: 1, col: 12})).toEqual({locked: false, italic: true});
     expect(runtime.snapshot().cell(sheetId, {row: 1, col: 12})?.value).toEqual({kind: "number", value: 8});

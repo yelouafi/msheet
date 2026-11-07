@@ -1,4 +1,4 @@
-import {axisBaseAt, readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
+import {axisBaseAt, readAuthoredFormat} from "./authored-format-base";
 import {planBlankTransferFormats} from "./blank-transfer-formats";
 import {copyDefaultText} from "./copy-default-text";
 import {colorSpecsEqual, type ColorSpec} from "@msheet/core/colors";
@@ -12,9 +12,9 @@ import type {AuthoredCell} from "../model/workbook";
 import type {CalculationBudget} from "../model/calculation-limits";
 import type {Immutable} from "../internal/owned-data";
 import {copyCellContent} from "./copy-cell-content";
-import {createCellTransferRecord, createFormatOnlyTransferRecord} from "./cell-transfer-record";
+import {createCellTransferRecord, createFormatOnlyTransferRecord, type CellTransferDestination} from "./cell-transfer-record";
 
-type SheetCells = AuthoredFormatSource & {readonly cells: CellStore<AuthoredCell>; readonly rows: number; readonly cols: number; readonly defaultTextColor?: ColorSpec};
+type SheetCells = CellTransferDestination & {readonly cells: CellStore<AuthoredCell>; readonly rows: number; readonly cols: number; readonly defaultTextColor?: ColorSpec};
 /** Authored-cell participant only. The root must compose protection, generated
  * ownership, formula bindings and range metadata before publishing these edits. */
 export function* planCopyRangeCells(source: SheetCells & {readonly name: string; readonly formulaHyperlinkCells?: readonly Immutable<CellCoord>[]}, destination: SheetCells,
@@ -42,13 +42,14 @@ export function* planCopyRangeCells(source: SheetCells & {readonly name: string;
     const previous = readStoredCell(destination.cells, target.row, target.col);
     const content = copyCellContent(cell.content, {row, col}, target, source.name, budget);
     const next = createCellTransferRecord({operation: "copy", source: cell, destination: previous.present ? previous.value : undefined, content,
-      sourceBase: copyDefaultText(readAuthoredFormat(source, row, col), source.defaultTextColor, destination.defaultTextColor, !!cell.hyperlink || formulaLinks.has(`${row}:${col}`)), destinationAxisBase: axisBaseAt(destination, target.row, target.col)});
+      sourceBase: copyDefaultText(readAuthoredFormat(source, row, col), source.defaultTextColor, destination.defaultTextColor, !!cell.hyperlink || formulaLinks.has(`${row}:${col}`)), destinationAxisBase: axisBaseAt(destination, target.row, target.col),
+      destinationBase: readAuthoredFormat(destination, target.row, target.col, previous), destinationProtection: destination.protection});
     editor.set(target.row, target.col, previous.present && equalData(previous.value, next) ? previous.value : next);
   }
   for (const cell of planBlankTransferFormats(source, destination, bounds, {topLeft: start, bottomRight: end}, budget,
     format => copyDefaultText(format, source.defaultTextColor, destination.defaultTextColor))) {
     if (++work % 128 === 0) yield;
-    editor.set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
+    if (cell.format !== undefined) editor.set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
   }
   return yield* editor.planFinish();
 }

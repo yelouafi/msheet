@@ -241,12 +241,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 3,945,131 -> 3,952,937 B (+7,806);
 // - before-grid gzip: 801,825 -> 804,274 B (+2,449);
 // - total gzip: 1,060,921 -> 1,063,377 B (+2,456).
+// Owner decision, 2026-11-07: ship Excel-matching transfers on protected sheets (PROT-COPY). Raise only the five
+// exceeded ceilings to exactly the measured values; all other ceilings stay unchanged:
+// - largest raw JS: 1,567,818 -> 1,569,976 B (+2,158);
+// - largest JS gzip: 421,874 -> 422,340 B (+466);
+// - total raw JS: 3,952,937 -> 3,955,095 B (+2,158);
+// - before-grid gzip: 804,274 -> 804,749 B (+475);
+// - total gzip: 1,063,377 -> 1,063,849 B (+472).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_567_818,
-  largestJavaScriptGzipBytes: 421_874,
-  totalJavaScriptBytes: 3_952_937,
-  beforeGridUsableJavaScriptGzipBytes: 804_274,
-  totalJavaScriptGzipBytes: 1_063_377,
+  largestJavaScriptBytes: 1_569_976,
+  largestJavaScriptGzipBytes: 422_340,
+  totalJavaScriptBytes: 3_955_095,
+  beforeGridUsableJavaScriptGzipBytes: 804_749,
+  totalJavaScriptGzipBytes: 1_063_849,
   largestCssBytes: 60_083,
 });
 

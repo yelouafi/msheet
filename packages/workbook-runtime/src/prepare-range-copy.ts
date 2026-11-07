@@ -54,7 +54,11 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
     const {end} = getCopyRangeGeometry(source, destination, bounds, start);
     validateCopyRangeOwners(source, {...destination, calculated: state.calculation.cells[target.id] ?? null,
       generated: state.calculation.generated[target.id]}, bounds, start, budget, options.destinationCoverage);
-    if (command.kind === "range.copy" && source.id === target.id && equalData(bounds.topLeft, start)) return {status: "unchanged"};
+    if (command.kind === "range.copy" && source.id === target.id && equalData(bounds.topLeft, start)) {
+      const denied = checkCopyRangeProtection({...target, before: target.cells, after: target.cells,
+        bounds, rulesChanged: false, bordersChanged: false}, budget);
+      return denied ?? {status: "unchanged"};
+    }
     const captured = retained ? source.cells : prepareCopyRangeSource({...source, calculated: state.calculation.cells[source.id] ?? null,
       generated: state.calculation.generated[source.id]}, bounds, budget);
     function* residentThreads() {
