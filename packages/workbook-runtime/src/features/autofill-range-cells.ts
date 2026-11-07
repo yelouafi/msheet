@@ -1,4 +1,5 @@
-import {readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
+import {planBlankTransferFormats} from "./blank-transfer-formats";
+import {axisBaseAt, readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {CellCommentThread} from "@msheet/core/types";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
@@ -11,7 +12,7 @@ import type {CalculationBudget} from "../model/calculation-limits";
 import type {AuthoredCell, WorkbookSettings, CellContent} from "../model/workbook";
 import {storeValue} from "../model/value";
 import {copyCellContent} from "./copy-cell-content";
-import {createCellTransferRecord} from "./cell-transfer-record";
+import {createCellTransferRecord, createFormatOnlyTransferRecord} from "./cell-transfer-record";
 import type {FillRangeGeometry} from "./fill-range-geometry";
 
 /** Capture each complete lane once; mixed/formula/nonarithmetic lanes repeat. */
@@ -54,6 +55,9 @@ export function autofillRangeCells(sheet: AuthoredFormatSource & {cells: CellSto
     for (let index = first; index <= target.bottomRight[axis]; index += period) {
       budget.charge("maxCellReads", 1);
       const destination = {...donor, [axis]: index};
+      const sourceBase = readAuthoredFormat({...sheet, cells: sheet.sourceCells}, row, col), destinationAxisBase = axisBaseAt(sheet, destination.row, destination.col);
+      const transferred = createCellTransferRecord({operation: values ? "fillSeries" : "fillCopy", source: cell, destination: undefined,
+        content: cell.content, sourceBase, destinationAxisBase});
       let content: Immutable<CellContent>;
       if (values) {
         const step = numericBackend.sub(values[1].value, values[0].value);
@@ -61,16 +65,27 @@ export function autofillRangeCells(sheet: AuthoredFormatSource & {cells: CellSto
         if (!Number.isFinite(value.value)) throw new RangeError("Autofill series produced a non-finite value.");
         const input = formatSeriesValue(value, numericBackend, values[0].kind, settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.thousandsSeparator);
         budget.charge("maxExpressionSteps", input.length);
-        const parsed = createCellDataFromInput(input, {...settings, numericBackend, format: readAuthoredFormat(sheet, destination.row, destination.col, {present: true, value: cell})});
+        const parsed = createCellDataFromInput(input, {...settings, numericBackend, format: transferred.format ?? destinationAxisBase});
         if (parsed.source?.kind === "formula") throw new TypeError("Autofill series must produce a literal input.");
         content = {kind: "literal", input: parsed.input, value: storeValue(parsed.value), ...(parsed.source ? {source: parsed.source} : {})};
       } else content = copyCellContent(cell.content, donor, destination, sheet.name, budget);
       const previous = readStoredCell(sheet.cells, destination.row, destination.col);
-      let next = createCellTransferRecord({operation: values ? "fillSeries" : "fillCopy", source: cell, destination: previous.present ? previous.value : undefined, content});
+      let next = createCellTransferRecord({operation: values ? "fillSeries" : "fillCopy", source: cell, destination: previous.present ? previous.value : undefined, content, sourceBase, destinationAxisBase});
       if (!values && next.commentThread && copyCommentThread) next = {...next, commentThread: copyCommentThread(next.commentThread)};
       budget.charge("maxMaterializedCells", 1);
       editor.set(destination.row, destination.col, previous.present && equalData(previous.value, next) ? previous.value : next);
     }
   }
+  // Align the repeating donor tile with the target, including upward/left fills.
+  const offset = ((target.topLeft[axis] - source.topLeft[axis]) % period + period) % period;
+  // Split at the wrap so each helper call retains the same periodic mapping.
+  const firstLength = offset ? Math.min(period - offset, target.bottomRight[axis] - target.topLeft[axis] + 1) : 0;
+  const segments = firstLength ? [
+    {from: {...source, topLeft: {...source.topLeft, [axis]: source.topLeft[axis] + offset}},
+      to: {...target, bottomRight: {...target.bottomRight, [axis]: target.topLeft[axis] + firstLength - 1}}},
+    ...(target.topLeft[axis] + firstLength <= target.bottomRight[axis] ? [{from: source, to: {...target, topLeft: {...target.topLeft, [axis]: target.topLeft[axis] + firstLength}}}] : []),
+  ] : [{from: source, to: target}];
+  for (const {from, to} of segments) for (const cell of planBlankTransferFormats({...sheet, cells: sheet.sourceCells}, sheet, from, to, budget))
+    editor.set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
   return {...editor.finish(), geometry, transferRanges: [target]};
 }

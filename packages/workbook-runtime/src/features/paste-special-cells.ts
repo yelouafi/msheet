@@ -1,3 +1,7 @@
+import {planBlankTransferFormats} from "./blank-transfer-formats";
+import {capturedFormatSource} from "./captured-axis-formats";
+import {axisBaseAt, readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
+import {createCellTransferRecord} from "./cell-transfer-record";
 import {copyDefaultText} from "./copy-default-text";
 import type {ColorSpec} from "@msheet/core/colors";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
@@ -6,7 +10,7 @@ import type {NumericBackend} from "@msheet/core/numeric";
 import {isPasteSpecialRange, preparePasteSpecialSourceGeometry} from "./paste-special-geometry";
 import {ErrorType} from "@msheet/core/errors";
 import type {CellRange} from "@msheet/core/types";
-import {CellEditor, readStoredCell, type CellStore} from "../internal/cell-store";
+import {CellEditor, readStoredCell, storedCellsInRange, type CellStore} from "../internal/cell-store";
 import {equalData} from "../internal/equal-data";
 import {ownData, type Immutable} from "../internal/owned-data";
 import type {CalculationBudget} from "../model/calculation-limits";
@@ -47,6 +51,7 @@ export function preparePasteSpecialCells(input: {
   readonly settings?: Immutable<WorkbookSettings>;
   readonly numericBackend?: NumericBackend;
   readonly destination: CellStore<AuthoredCell>;
+  readonly destinationAxes?: Omit<AuthoredFormatSource, "cells">;
   readonly defaultTextColor?: ColorSpec;
   readonly target: Immutable<CellRange>;
   readonly options: PasteSpecialCellOptions;
@@ -73,10 +78,56 @@ export function preparePasteSpecialCells(input: {
   }));
   const editor = new CellEditor<AuthoredCell>(input.destination, new PackedCellCodec<AuthoredCell>());
   const affected: {row: number; col: number}[] = [];
+  let hasFormatTargets = false;
+  const installFormat = (source: CapturedRangeCopySource, formatSource: ReturnType<typeof capturedFormatSource>, row: number, col: number, to: {row: number; col: number}) => {
+    budget.charge("maxCellReads", 2);
+    const entry = readStoredCell(source.sheet.cells, row, col), cell = entry.present ? entry.value : undefined;
+    const captured = source.values === undefined ? undefined : readStoredCell(source.values, row, col);
+    if (options.skipBlanks && (!cell || cell.content.kind === "literal" && cell.content.input === "") && (!captured?.present || captured.value === null)) return;
+    hasFormatTargets = true;
+    const previous = readStoredCell(input.destination, to.row, to.col), old = previous.present ? previous.value : undefined;
+    const {format: _format, ...rest} = old ?? {content: literal(null)};
+    const transferred = createCellTransferRecord({operation: "copy", source: cell, destination: old, content: rest.content,
+      sourceBase: copyDefaultText(readAuthoredFormat(formatSource, row, col), source.colorContext?.defaultTextColor, input.defaultTextColor, !!cell?.hyperlink || formulaLinksBySource.get(source)!.has(`${row}:${col}`)),
+      destinationAxisBase: axisBaseAt({cells: input.destination, ...input.destinationAxes}, to.row, to.col)});
+    const next = ownData({...rest, ...(transferred.format === undefined ? {} : {format: transferred.format})});
+    budget.charge("maxMaterializedCells", 2); affected.push(to);
+    if (next.content.kind === "literal" && next.content.value === null && next.content.input === "" && next.content.source === undefined && Object.keys(next).length === 1) editor.delete(to.row, to.col);
+    else if (!previous.present || !equalData(previous.value, next)) editor.set(to.row, to.col, next);
+  };
   for (let tileRow = target.start.row; tileRow <= target.end.row; tileRow += tileRows) {
     for (let tileCol = target.start.col; tileCol <= target.end.col; tileCol += tileCols) {
       budget.charge("maxExpressionSteps", 1);
       for (const source of sources) {
+        const formatSource = capturedFormatSource(source);
+        if (options.mode === "formats") {
+          const from = source.range, to = (row: number, col: number) => ({row: tileRow + (options.transpose ? col - firstCol : row - firstRow),
+            col: tileCol + (options.transpose ? row - firstRow : col - firstCol)});
+          const targetBounds = {topLeft: to(from.start.row, from.start.col), bottomRight: to(from.end.row, from.end.col)};
+          const visited = new Set<string>();
+          const apply = (row: number, col: number) => {
+            const key = `${row}:${col}`;
+            if (visited.has(key)) return;
+            budget.charge("maxMaterializedCells", 1); visited.add(key);
+            installFormat(source, formatSource, row, col, to(row, col));
+          };
+          const visit = () => budget.charge("maxCellReads", 1);
+          for (const store of [source.sheet.cells, source.values ?? null])
+            for (const [row, col] of storedCellsInRange<AuthoredCell | StoredValue>(store, from.start.row, from.start.col, from.end.row, from.end.col, visit)) apply(row, col);
+          for (const [row, col] of storedCellsInRange(input.destination, targetBounds.topLeft.row, targetBounds.topLeft.col, targetBounds.bottomRight.row, targetBounds.bottomRight.col, visit))
+            apply(from.start.row + (options.transpose ? col - targetBounds.topLeft.col : row - targetBounds.topLeft.row),
+              from.start.col + (options.transpose ? row - targetBounds.topLeft.row : col - targetBounds.topLeft.col));
+          if (!options.skipBlanks) {
+            hasFormatTargets = true;
+            for (const at of planBlankTransferFormats(formatSource, {cells: input.destination, ...input.destinationAxes},
+              {topLeft: from.start, bottomRight: from.end}, targetBounds, budget,
+              format => copyDefaultText(format, source.colorContext?.defaultTextColor, input.defaultTextColor), options.transpose)) {
+              apply(from.start.row + (options.transpose ? at.col - targetBounds.topLeft.col : at.row - targetBounds.topLeft.row),
+                from.start.col + (options.transpose ? at.row - targetBounds.topLeft.row : at.col - targetBounds.topLeft.col));
+            }
+          }
+          continue;
+        }
         for (let row = source.range.start.row; row <= source.range.end.row; row++) {
           for (let col = source.range.start.col; col <= source.range.end.col; col++) {
             budget.charge("maxCellReads", 2);
@@ -90,18 +141,11 @@ export function preparePasteSpecialCells(input: {
             budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 2);
             affected.push(to);
             const previous = readStoredCell(input.destination, to.row, to.col), old = previous.present ? previous.value : undefined;
-            let next: Immutable<AuthoredCell>;
-            if (options.mode === "formats") {
-              const {format: _format, ...rest} = old ?? {content: literal(null)};
-              const format = copyDefaultText(cell?.format, source.colorContext?.defaultTextColor, input.defaultTextColor, !!cell?.hyperlink || formulaLinksBySource.get(source)!.has(`${row}:${col}`));
-              next = ownData({...rest, ...(format === undefined ? {} : {format})});
-            } else {
-              const content = options.operation !== "none" ? literal(arithmetic(input.readDestinationValue(to.row, to.col), value, options.operation))
+            const content = options.operation !== "none" ? literal(arithmetic(input.readDestinationValue(to.row, to.col), value, options.operation))
                 : options.mode === "values" ? cell?.content.kind === "formula" ? pasteFormulaValue(cell, value, input.settings ?? {}, budget, input.numericBackend)
                   : cell?.content.kind === "literal" && equalData(cell.content.value, value) ? cell.content : literal(value)
                 : cell ? copyCellContent(cell.content, {row, col}, to, source.sheet.name, budget) : literal(null);
-              next = ownData({...old, content});
-            }
+            const next = ownData({...old, content});
             if (next.content.kind === "literal" && next.content.value === null && next.content.input === "" && next.content.source === undefined
               && Object.keys(next).length === 1) editor.delete(to.row, to.col);
             else if (!previous.present || !equalData(previous.value, next)) editor.set(to.row, to.col, next);
@@ -110,5 +154,5 @@ export function preparePasteSpecialCells(input: {
       }
     }
   }
-  return {...editor.finish(), affected: ownData(affected)};
+  return {...editor.finish(), affected: ownData(affected), hasFormatTargets};
 }

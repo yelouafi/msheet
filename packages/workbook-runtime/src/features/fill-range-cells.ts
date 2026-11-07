@@ -1,4 +1,5 @@
-import {readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
+import {planBlankTransferFormats} from "./blank-transfer-formats";
+import {axisBaseAt, readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {CellCommentThread} from "@msheet/core/types";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
@@ -12,7 +13,7 @@ import type {CalculationBudget} from "../model/calculation-limits";
 import type {AuthoredCell, CellContent, WorkbookSettings} from "../model/workbook";
 import {storeValue} from "../model/value";
 import {copyCellContent} from "./copy-cell-content";
-import {createCellTransferRecord} from "./cell-transfer-record";
+import {createCellTransferRecord, createFormatOnlyTransferRecord} from "./cell-transfer-record";
 import {prepareFillRangeGeometry, type FillDirection} from "./fill-range-geometry";
 import {readFillSeriesInput, type FillSeriesOptions, type FillSeriesSeed} from "./fill-series-input";
 
@@ -48,11 +49,15 @@ export function* planFillRangeCells(sheet: AuthoredFormatSource & {readonly cell
     source.bottomRight.row, source.bottomRight.col, visit)) {
     if (++work % 128 === 0) yield;
     const seed = fill.kind === "series" ? fill.readSeed({row, col}, cell) : null;
+    const sourceBase = readAuthoredFormat({...sheet, cells: sheet.sourceCells === undefined ? sheet.cells : sheet.sourceCells}, row, col);
     let run: RectBounds | undefined;
     for (let index = target.topLeft[geometry.axis]; index <= target.bottomRight[geometry.axis]; index++) {
       if (++work % 128 === 0) yield;
       budget.charge("maxCellReads", 1);
       const destination = {row, col, [geometry.axis]: index};
+      const destinationAxisBase = axisBaseAt(sheet, destination.row, destination.col);
+      const transferred = createCellTransferRecord({operation: fill.kind === "copy" ? "fillCopy" : "fillSeries", source: cell, destination: undefined,
+        content: cell.content, sourceBase, destinationAxisBase});
       let content: Immutable<CellContent>;
       if (fill.kind === "copy") content = copyCellContent(cell.content, {row, col}, destination, sheet.name, budget);
       else {
@@ -64,17 +69,34 @@ export function* planFillRangeCells(sheet: AuthoredFormatSource & {readonly cell
           run = {topLeft: {...destination}, bottomRight: {...destination}}; transferRanges.push(run);
         }
         budget.charge("maxExpressionSteps", input.length);
-        const parsed = createCellDataFromInput(input, {...fill.settings, numericBackend, format: readAuthoredFormat(sheet, destination.row, destination.col, {present: true, value: cell})});
+        const parsed = createCellDataFromInput(input, {...fill.settings, numericBackend, format: transferred.format ?? destinationAxisBase});
         content = parsed.source?.kind === "formula" ? {kind: "formula", formula: parsed.input}
           : {kind: "literal", input: parsed.input, value: storeValue(parsed.value), ...(parsed.source ? {source: parsed.source} : {})};
       }
       budget.charge("maxMaterializedCells", 1);
       const previous = readStoredCell(sheet.cells, destination.row, destination.col);
       let next = createCellTransferRecord({operation: fill.kind === "copy" ? "fillCopy" : "fillSeries",
-        source: cell, destination: previous.present ? previous.value : undefined, content});
+        source: cell, destination: previous.present ? previous.value : undefined, content, sourceBase, destinationAxisBase});
       if (fill.kind === "copy" && next.commentThread && copyCommentThread) next = {...next, commentThread: copyCommentThread(next.commentThread)};
       editor.set(destination.row, destination.col, previous.present && equalData(previous.value, next) ? previous.value : next);
     }
+  }
+  const blankLanes = new Map<number, RectBounds>(), other = geometry.axis === "row" ? "col" : "row";
+  for (const cell of planBlankTransferFormats({...sheet, cells: sheet.sourceCells === undefined ? sheet.cells : sheet.sourceCells}, sheet, source, target, budget)) {
+    if (++work % 128 === 0) yield;
+    if (fill.kind === "series") {
+      // Blank lanes transfer format without generating series content. Include
+      // their coverage in the command owner's protection and publication plan.
+      const previous = readStoredCell(sheet.cells, cell.row, cell.col);
+      editor.set(cell.row, cell.col, previous.present ? {...previous.value, format: cell.format} : createFormatOnlyTransferRecord(cell.format));
+      const run = blankLanes.get(cell[other]);
+      if (run && run.bottomRight[geometry.axis] + 1 === cell[geometry.axis]) run.bottomRight[geometry.axis] = cell[geometry.axis];
+      else {
+        budget.charge("maxMaterializedCells", 1);
+        const next = {topLeft: {row: cell.row, col: cell.col}, bottomRight: {row: cell.row, col: cell.col}};
+        blankLanes.set(cell[other], next); transferRanges.push(next);
+      }
+    } else editor.set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
   }
   return yield* finish();
 }

@@ -51,11 +51,19 @@ and Clear All materialize it only inside axis coverage. `cells.format` patches
 the authored base; snapshot `authoredFormat` shares that base with effective
 format reads, before table/conditional styling and color resolution.
 
-Known RC-S2 gaps include transfers and other format writers. Input interpretation,
-protection and automatic row-height measurement consume the authored axis base.
-For the RC-S2c transfer handoff, fill/autofill series parsing must continue to
-use the destination's final authored format: transferred source own format
-resolved over destination axes, after the transfer policy has been applied.
+Range copy, cut, fill/autofill, Paste Special Formats (also format painter), and
+sort carry the source's effective R1 format and settle explicit defaults against
+the destination axes. Blank transfers partition axis-run boundaries, skip equal
+bases, and precharge differing rectangles before materialization. Sort carries
+only stored records; blank cells' axis formats stay at their original rows.
+Nonrepeating transfers bucket stored donors into the partition once using binary
+search on its cuts; tiled fill lanes count their small source per rectangle.
+Clipboard captures retain clipped, range-local axis context without transferring
+worksheet axis ownership. Cell shifts and remove-duplicates remain deferred to S5.
+
+Input interpretation, protection and automatic row-height measurement consume the
+authored axis base. Fill/autofill series parsing uses the destination's final
+authored format after the effective source format has been transferred and settled.
 Typing `=` in a text-format cell still enters session formula assist; that
 session behavior has not been probed against Excel.
 Print fill runs and selection tint are deferred to RC-S3. Whole-axis commands, including entire-axis

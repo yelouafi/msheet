@@ -58,7 +58,7 @@ export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Ex
         formats ??= createCandidateFormatReader(state, registry, budget, limits);
         return concreteEffectiveFormat(formats.read(sheetId, {row, col}));
       }}, budget);
-    const cells = yield* planRowCellPermutation(sheet.cells, body, plan.sourceRows, budget);
+    const cells = yield* planRowCellPermutation(sheet.cells, body, plan.sourceRows, budget, sheet);
     const borderEdges = prepareRowBorderPermutation(sheet.borderEdges, body, plan.sourceRows, budget);
     const dataValidationRules = sheet.dataValidationRules && prepareRowValidationPermutation(sheet.dataValidationRules, body, plan.sourceRows, budget, registry);
     const conditionalFormats = sheet.conditionalFormats && prepareRowConditionalFormatPermutation(sheet.conditionalFormats, body, plan.sourceRows, budget, registry);

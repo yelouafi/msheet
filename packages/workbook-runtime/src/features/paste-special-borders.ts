@@ -1,4 +1,5 @@
-import {createBorderEdgeKey, getCellBorderEdgeRef, getBorderEdgeOwnerForSide, type BorderSide} from "@msheet/core/borders";
+import {createBorderEdgeKey, getCellBorderEdgeRef, getBorderEdgeOwnerForSide, parseBorderEdgeKey, type BorderSide} from "@msheet/core/borders";
+import {isCoordInBounds, type RectBounds} from "@msheet/core/bounds";
 import type {BorderContribution, BorderEdge} from "@msheet/core/types";
 import {ownData, type Immutable} from "../internal/owned-data";
 import {equalData} from "../internal/equal-data";
@@ -12,6 +13,27 @@ const transposed: Record<BorderSide, BorderSide> = {top: "left", right: "bottom"
 export function preparePasteSpecialBorders(current: Readonly<Record<string, Immutable<BorderEdge>>>,
   transfers: readonly PasteSpecialTransfer[], transpose: boolean, nextOrder: number, budget: CalculationBudget) {
   if (!Number.isSafeInteger(nextOrder) || nextOrder < 0) throw new TypeError("Invalid Paste Special border cursor.");
+  const hasOwnedBorders = (edges: Readonly<Record<string, Immutable<BorderEdge>>>, bounds: RectBounds) => {
+    for (const key in edges) if (Object.hasOwn(edges, key)) {
+      budget.charge("maxCellReads", 1);
+      const edge = parseBorderEdgeKey(key);
+      if (!edge) continue;
+      for (const owner of ["start", "end"] as const) {
+        if (!edges[key][owner]) continue;
+        const coord = {row: edge.axis === "horizontal" ? edge.line - (owner === "start" ? 1 : 0) : edge.offset,
+          col: edge.axis === "vertical" ? edge.line - (owner === "start" ? 1 : 0) : edge.offset};
+        if (isCoordInBounds(bounds, coord)) return true;
+      }
+    }
+    return false;
+  };
+  // Empty source borders still clear selected destination owners. Test both
+  // sparse stores before enumerating any cells, preserving neighboring owners.
+  const hasBorders = transfers.some(transfer => hasOwnedBorders(transfer.source.sheet.borderEdges,
+    {topLeft: transfer.range.start, bottomRight: transfer.range.end}) || hasOwnedBorders(current,
+    {topLeft: transfer.targetStart, bottomRight: {row: transfer.targetStart.row + transfer.range.end.row - transfer.range.start.row,
+      col: transfer.targetStart.col + transfer.range.end.col - transfer.range.start.col}}));
+  if (!hasBorders) return {edges: current, nextOrder};
   const next: Record<string, Immutable<BorderEdge>> = {};
   for (const key in current) if (Object.hasOwn(current, key)) {budget.charge("maxMaterializedCells", 1); next[key] = current[key];}
   const copied: {key: string; owner: "start" | "end"; contribution: Immutable<BorderContribution>}[] = [];

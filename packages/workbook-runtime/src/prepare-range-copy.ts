@@ -1,3 +1,4 @@
+import {capturedFormatSource} from "./features/captured-axis-formats";
 import {resolveCapturedRangeOrigin} from "./features/resolve-captured-range-origin";
 import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
@@ -40,7 +41,7 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
     if (!sourceRange?.start || !sourceRange.end || sourceRange.sheet !== undefined || !command.targetStart) return reject("Range copy requires local source and destination coordinates.");
     if (![sourceRange.start.row, sourceRange.start.col, sourceRange.end.row, sourceRange.end.col]
       .every(value => Number.isSafeInteger(value) && value >= 0)) return reject("Range copy requires integer source coordinates.");
-    const original = retained ? retained.sheet : document.sheets[command.kind === "range.copy" ? command.sourceSheetId : ""];
+    const original = retained ? capturedFormatSource(retained) : document.sheets[command.kind === "range.copy" ? command.sourceSheetId : ""];
     const target = document.sheets[command.targetSheetId];
     const source = {...original, rows: original.gridRows, cols: original.gridCols};
     const bounds = normalizeBounds(sourceRange), start = command.targetStart;

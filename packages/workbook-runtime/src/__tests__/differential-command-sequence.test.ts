@@ -1,6 +1,6 @@
 import {expect, it} from "vitest";
 import {FAMILIES, LOW_CALCULATION_LIMITS, LOW_LIMIT_EXPECTED_REJECTION_CODES, checkSeed, configFor, generateSteps, firstDifference, harnessEnv,
-  type HarnessStats} from "./helpers/differential-sequence";
+  type HarnessFamily, type HarnessStats} from "./helpers/differential-sequence";
 
 // HARNESS_SEEDS=<n> widens the run (test:harness script); HARNESS_SEED=<n> replays one seed.
 const single = harnessEnv.HARNESS_SEED, count = Number(harnessEnv.HARNESS_SEEDS ?? 8);
@@ -17,7 +17,7 @@ it("generates deterministic sequences of 20-60 steps covering every command fami
   expect(config.length).toBeLessThanOrEqual(60);
   expect(first.length).toBe(config.length);
   const kinds = new Set(Array.from({length: 40}, (_, i) => generateSteps(i, configFor(i)).map(step => step.kind)).flat());
-  expect([...kinds].sort()).toEqual(["@redo", "@undo", "cells.write", "range.move", "range.sort", "sheet.spliceAxis"]);
+  expect([...kinds].sort()).toEqual(["@redo", "@undo", "cells.write", "range.autofill", "range.copy", "range.fill", "range.move", "range.pasteSpecial", "range.sort", "sheet.spliceAxis"]);
   expect(generateSteps(8, configFor(8))).not.toEqual(generateSteps(9, configFor(9)));
 });
 
@@ -35,8 +35,9 @@ it.each(seeds)("seed %i: every committed step survives strict export->load and u
 // (S1: stale #CYCLE! through a replaced anchor's old range, reads made before a spill landed;
 // S2: cycles through spill extents, which used to differ live vs reload or throw "did not stabilize";
 // S3: which of two colliding spills shows, seeds 83, 269, 673, 719 and 1387).
-it.each([80, 83, 102, 110, 122, 129, 134, 141, 156, 160, 172, 174, 182, 190, 192, 228, 230, 269, 293, 465, 673, 719, 1054, 1387])("pinned spill regression seed %i passes with every family", async seed => {
-  const report = await checkSeed(seed, FAMILIES);
+const spillRegressionFamilies: readonly HarnessFamily[] = ["write", "formula", "spill", "structure", "move", "sort", "history"];
+it.each([80, 83, 102, 110, 122, 129, 134, 141, 156, 160, 172, 174, 182, 190, 192, 228, 230, 269, 293, 465, 673, 719, 1054, 1387])("pinned spill regression seed %i passes with its original families", async seed => {
+  const report = await checkSeed(seed, spillRegressionFamilies);
   expect(report, report ?? "").toBeNull();
 }, 120_000);
 

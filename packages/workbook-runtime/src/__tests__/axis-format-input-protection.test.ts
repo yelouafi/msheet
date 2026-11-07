@@ -65,7 +65,7 @@ it("text axes suppress formulas and dependencies, swallow apostrophes and retain
     expect(runtime.snapshot().document().sheets[sheetId].cells).toHaveLength(7);
   } finally {runtime.dispose();}
 });
-it.each(["fill", "autofill"] as const)("%s series parses with the destination text base", async kind => {
+it.each(["fill", "autofill"] as const)("%s series parses with the transferred numeric base", async kind => {
   const runtime = load();
   try {
     await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 6, input: "1"}, {row: 0, col: 7, input: "2"}]});
@@ -73,7 +73,8 @@ it.each(["fill", "autofill"] as const)("%s series parses with the destination te
       ? {kind: "range.fill", sheetId, range: band(0, 7, 0, 8), options: {kind: "series", direction: "right", seriesType: "number", step: 1}}
       : {kind: "range.autofill", sheetId, source: band(0, 6, 0, 7), target: {row: 0, col: 8}};
     expect((await runtime.execute(command)).status).toBe("committed");
-    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 8})).toMatchObject({value: "3", source: {kind: "text"}});
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 8})).toMatchObject({value: {kind: "number", value: 3}, source: {kind: "number"}});
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 8})?.format).toEqual(kind === "fill" ? {displayFormat: "0%"} : {});
     expect(runtime.snapshot().document().sheets[sheetId].cells).toHaveLength(3);
   } finally {runtime.dispose();}
 });
@@ -170,7 +171,7 @@ it("format paste compares R1 protection before and after, rejecting removal and 
     expect(runtime.snapshot().document().sheets[sheetId].cells).toHaveLength(3);
   } finally {runtime.dispose();}
 });
-it("content paste and range copy authorize inherited unlocked destinations", async () => {
+it("content paste retains inherited unlocks while full copy checks transferred protection", async () => {
   const doc = fixture();
   doc.sheets[sheetId].cells = [{row: 0, col: 0, data: {content: {kind: "literal", input: "7", value: {kind: "number", value: 7}}}}];
   doc.sheets[sheetId].protection = {permissions: {...defaults, formatCells: true}};
@@ -179,7 +180,11 @@ it("content paste and range copy authorize inherited unlocked destinations", asy
     const source = runtime.snapshot().captureRange(sheetId, band(0, 0));
     expect((await runtime.execute({kind: "range.pasteSpecial", sources: [source], targetSheetId: sheetId, targetRange: band(1, 12),
       options: {mode: "values", operation: "none", transpose: false, skipBlanks: false}})).status).toBe("committed");
-    expect((await runtime.execute({kind: "range.copy", sourceSheetId: sheetId, targetSheetId: sheetId, sourceRange: band(0, 0), targetStart: {row: 2, col: 12}})).status).toBe("committed");
+    const before = runtime.snapshot();
+    expect(await runtime.execute({kind: "range.copy", sourceSheetId: sheetId, targetSheetId: sheetId, sourceRange: band(0, 0), targetStart: {row: 2, col: 12}})).toMatchObject({status: "rejected", code: "worksheetProtected"});
+    expect(runtime.snapshot()).toBe(before);
+    expect((await runtime.execute({kind: "range.copy", sourceSheetId: sheetId, targetSheetId: sheetId, sourceRange: band(1, 12), targetStart: {row: 2, col: 12}})).status).toBe("committed");
+    expect(runtime.snapshot().authoredFormat(sheetId, {row: 2, col: 12})).toEqual({locked: false});
     expect([1, 2].map(row => runtime.snapshot().cell(sheetId, {row, col: 12})?.value)).toEqual([{kind: "number", value: 7}, {kind: "number", value: 7}]);
     expect(runtime.snapshot().document().sheets[sheetId].cells).toHaveLength(3);
   } finally {runtime.dispose();}
@@ -219,8 +224,8 @@ it("Accounting axis input stays numeric", async () => {
   } finally {runtime.dispose();}
 });
 it.each(["fill", "autofill"] as const)("%s parses the final transferred format over destination axes", async kind => {
-  // The destination's own text/default formats are replaced by the source's
-  // absent format. A source's own fill masks the destination text axis entirely.
+  // S2c carries the source R1 format: plain sources mask target text axes with
+  // explicit default, and an own source fill replaces the target text format.
   for (const scenario of ["targetText", "targetDefault", "sourceFill", "inheritedText"] as const) {
     const doc = fixture();
     delete doc.sheets[sheetId].rowFormats;
@@ -237,12 +242,10 @@ it.each(["fill", "autofill"] as const)("%s parses the final transferred format o
         ? {kind: "range.fill", sheetId, range: band(5, 3, 5, 4), options: {kind: "series", direction: "right", seriesType: "number", step: 1}}
         : {kind: "range.autofill", sheetId, source: band(5, 2, 5, 3), target: {row: 5, col: 4}};
       expect((await runtime.execute(command)).status).toBe("committed");
-      const snapshot = runtime.snapshot(), text = scenario === "targetDefault" || scenario === "inheritedText";
-      expect(snapshot.cell(sheetId, {row: 5, col: 4})).toMatchObject(text
-        ? {value: "3", source: {kind: "text"}}
-        : {value: {kind: "number", value: 3}, source: {kind: "number"}});
-      expect(snapshot.cell(sheetId, {row: 5, col: 4})?.format).toEqual(scenario === "sourceFill" ? {bgColor: "#00ff00"} : undefined);
-      expect(snapshot.authoredFormat(sheetId, {row: 5, col: 4})).toEqual(scenario === "sourceFill" ? {bgColor: "#00ff00"} : text ? {displayFormat: "@"} : undefined);
+      const snapshot = runtime.snapshot();
+      expect(snapshot.cell(sheetId, {row: 5, col: 4})).toMatchObject({value: {kind: "number", value: 3}, source: {kind: "number"}});
+      expect(snapshot.cell(sheetId, {row: 5, col: 4})?.format).toEqual(scenario === "sourceFill" ? {bgColor: "#00ff00"} : scenario === "targetText" ? undefined : {});
+      expect(snapshot.authoredFormat(sheetId, {row: 5, col: 4})).toEqual(scenario === "sourceFill" ? {bgColor: "#00ff00"} : scenario === "targetText" ? undefined : {});
       expect(snapshot.document().sheets[sheetId].cells).toHaveLength(3);
     } finally {runtime.dispose();}
   }

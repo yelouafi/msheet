@@ -15,9 +15,12 @@ import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand, type W
  * Extension point (second run): add a family to `FAMILIES` with a generator in
  * `GENERATORS` (names, tables, sheet add/rename/delete). Nothing else changes.
  */
-export type HarnessStep = WorkbookCommand | {readonly kind: "@undo"} | {readonly kind: "@redo"};
-export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat";
-export const FAMILIES: readonly HarnessFamily[] = ["write", "formula", "spill", "structure", "move", "sort", "history"];
+export type HarnessStep = (WorkbookCommand & {
+  /** Resolve clipboard contents from the version reached during replay. */
+  readonly captureSource?: {readonly sheetId: string; readonly coord: {readonly row: number; readonly col: number}};
+}) | {readonly kind: "@undo"} | {readonly kind: "@redo"};
+export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat" | "copy" | "fill" | "autofill" | "paste-special";
+export const FAMILIES: readonly HarnessFamily[] = ["write", "formula", "spill", "structure", "move", "sort", "history", "copy", "fill", "autofill", "paste-special"];
 
 export interface HarnessFailure {readonly stepIndex: number; readonly step: HarnessStep | "final-undo" | "final-redo"; readonly reason: string}
 export interface HarnessConfig {
@@ -78,6 +81,14 @@ export function generateSteps(seed: number, config: HarnessConfig, families: rea
     () => `2024-0${1 + int(9)}-1${int(9)}`, () => "", () => `${int(9)}.${int(99)}E2`, () => "#N/A", () => "'quoted", () => " padded ",
   ])();
   const GENERATORS: Record<Exclude<HarnessFamily, "history">, () => HarnessStep> = {
+    "paste-special": () => {
+      const captureSource = {sheetId: sheetId(), coord: cell()}, targetSheetId = sheetId(), at = cell();
+      return {kind: "range.pasteSpecial", captureSource, sources: [], targetSheetId, targetRange: {start: at, end: at},
+        options: {mode: "formats", operation: "none", skipBlanks: false, transpose: false}};
+    },
+    copy: () => {const r = range(), sid = sheetId(); return {kind: "range.copy", sourceSheetId: sid, sourceRange: r, targetSheetId: sid, targetStart: cell()};},
+    fill: () => ({kind: "range.fill", sheetId: sheetId(), range: range(), options: {kind: "copy", direction: pick(["down", "right"] as const)}}),
+    autofill: () => ({kind: "range.autofill", sheetId: sheetId(), source: range(), target: cell()}),
     format: () => ({kind: "cells.format", sheetId: sheetId(), writes: [{...cell(), format: pick([{bold: true}, {bold: null}, {bgColor: null}] as const)}]}),
     clearFormat: () => ({kind: "cells.clearFormatting", sheetId: sheetId(), ranges: [range()]}),
     write: () => random() < 0.15 ? write(String(int(20)), "text") : write(literal()),
@@ -192,7 +203,17 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
         if (diff) return fail(`${step.kind} did not restore the exact recorded version ${depth}: ${diff}`);
         committed = true;
       } else {
-        const outcome = await runtime.execute(step);
+        // Capture at this step's version, so shrinking and replaying a seed uses
+        // the same public clipboard path as a user copying then pasting formats.
+        const command: WorkbookCommand = step.kind === "range.pasteSpecial" && step.captureSource ? (() => {
+          const {captureSource, ...command} = step, sheet = runtime.snapshot().document().sheets[captureSource.sheetId];
+          const at = {row: Math.min(captureSource.coord.row, sheet.gridRows - 1), col: Math.min(captureSource.coord.col, sheet.gridCols - 1)};
+          return {...command, sources: [runtime.snapshot().captureRange(captureSource.sheetId, {start: at, end: at})]};
+        })() : step;
+        const outcome = await runtime.execute(command);
+        if (outcome.status === "rejected" && ["invalidRangeCopy", "invalidRangeFill"].includes(outcome.code)
+          && !["Range copy destination must contain the complete overwritten spill footprint.", "Fill destination must contain the complete overwritten spill footprint."].includes(outcome.message))
+          return fail(`Unexpected transfer rejection: ${JSON.stringify(outcome)}`);
         if (outcome.status !== "committed") rejections?.push(`${stepIndex}:${outcome.status === "rejected" ? outcome.code : outcome.status}`);
         if (outcome.status === "committed") {
           stack.push(outcome.commit.history); redo.length = 0;
@@ -201,6 +222,13 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
         }
       }
       if (committed) {
+        if (["range.copy", "range.paste", "range.move", "range.fill", "range.autofill", "range.pasteSpecial", "range.sort"].includes(step.kind)) {
+          for (const sheet of Object.values(runtime.snapshot().document().sheets)) for (const {row, col, data} of sheet.cells) {
+            if (data.format === undefined || Object.keys(data.format).length) continue;
+            if (!sheet.rowFormats?.some(run => row >= run.start && row <= run.end) && !sheet.columnFormats?.some(run => col >= run.start && col <= run.end))
+              return fail(`Explicit default outside axis coverage: ${sheet.id}!${row}:${col}`);
+          }
+        }
         if (stats && Object.values(runtime.snapshot().document().sheets).some(sheet => sheet.cells.some(cell => cell.data.format !== undefined && Object.keys(cell.data.format).length === 0))) {
           stats.committedWithExplicitDefault = (stats.committedWithExplicitDefault ?? 0) + 1;
         }
@@ -246,8 +274,9 @@ export async function shrink(steps: readonly HarnessStep[], config: HarnessConfi
   return current;
 }
 
-/** Codes the generator legitimately produces: a write that changes nothing, and structural/move/sort commands whose random geometry is invalid. */
-export const EXPECTED_REJECTION_CODES: readonly string[] = ["unchanged", "invalidStructuralEdit", "invalidRangeMove", "invalidSort"];
+/** Random transfers may partially overwrite spills; runSequence checks their
+ * precise guard messages before accepting these two additional codes. */
+export const EXPECTED_REJECTION_CODES: readonly string[] = ["unchanged", "invalidStructuralEdit", "invalidRangeMove", "invalidSort", "invalidRangeCopy", "invalidRangeFill"];
 
 /** The low-limit variant: ranges of the hot area exceed these per-formula limits, so formulas show #CALC!. */
 export const LOW_CALCULATION_LIMITS: Partial<CalculationLimits> = {maxCellReads: 40, maxExpressionSteps: 150, maxArrayCells: 12};

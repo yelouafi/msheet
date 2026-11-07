@@ -1,3 +1,4 @@
+import {captureAxisFormats, type CapturedAxisFormats} from "./features/captured-axis-formats";
 import type {ColorSpec, ColorTheme} from "@msheet/core/colors";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
 import type {RangeTransferSheetStores} from "./range-transfer-contract";
@@ -27,6 +28,7 @@ export interface WorkbookRangeCopySource {
   readonly cols: number;
 }
 export interface CapturedRangeCopySource {
+  readonly axisFormats?: CapturedAxisFormats;
   readonly colorContext?: {readonly defaultTextColor: ColorSpec; readonly colorTheme?: ColorTheme; readonly formulaHyperlinkCells?: readonly Immutable<CellCoord>[]};
   readonly sheet: Immutable<Pick<AuthoredSheet, "id" | "name" | "gridRows" | "gridCols" | "merges"> & RangeTransferSheetStores>;
   readonly values?: CellStore<StoredValue>;
@@ -48,7 +50,7 @@ export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId:
   // Source Pivot values are copyable. Reuse the geometry/merge guard with a blank
   // synthetic destination so no generated source owner is treated as a write.
   validateCopyRangeOwners({...grid, merges: original.merges}, {...grid, merges: {}, calculated: null}, bounds, bounds.topLeft, budget);
-  const materialized = prepareCopyRangeSource({...grid, cells: original.cells, calculated: state.calculation.cells[sheetId] ?? null,
+  const materialized = prepareCopyRangeSource({...grid, rowFormats: original.rowFormats, columnFormats: original.columnFormats, cells: original.cells, calculated: state.calculation.cells[sheetId] ?? null,
     generated: state.calculation.generated[sheetId]}, bounds, budget);
   const formulaHyperlinkCells: CellCoord[] = [];
   const cells = new CellEditor<AuthoredCell>(null, new PackedCellCodec<AuthoredCell>());
@@ -74,7 +76,8 @@ export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId:
   }
   const rules = captureRangeRules(original, bounds, budget);
   const borderEdges = copyRangeBorders({...grid, edges: original.borderEdges}, {...grid, edges: {}}, bounds, bounds.topLeft, budget);
-  return registerRangeCopySource(ownData({colorContext: {defaultTextColor: state.document.defaultTextColor ?? "#000000",
+  const axisFormats = captureAxisFormats(original, capturedRange, budget);
+  return registerRangeCopySource(ownData({...(axisFormats ? {axisFormats} : {}), colorContext: {defaultTextColor: state.document.defaultTextColor ?? "#000000",
     ...(formulaHyperlinkCells.length ? {formulaHyperlinkCells} : {}),
     ...(state.document.colorTheme ? {colorTheme: state.document.colorTheme} : {})}, sheet: {id: original.id, name: original.name, gridRows: original.gridRows, gridCols: original.gridCols,
     cells: cells.finish().cells, merges: {}, borderEdges, columnWidths, ...rules}, range: capturedRange, values}), origin);

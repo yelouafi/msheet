@@ -1,3 +1,5 @@
+import {axisBaseAt, readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
+import {planBlankTransferFormats} from "./blank-transfer-formats";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {ReferenceMoveCellFields} from "./reference-move-contract";
 import {isCoordInBounds, type RectBounds} from "@msheet/core/bounds";
@@ -8,13 +10,13 @@ import {equalData} from "../internal/equal-data";
 import type {AuthoredCell} from "../model/workbook";
 import type {CalculationBudget} from "../model/calculation-limits";
 import {getCopyRangeGeometry} from "./copy-range-geometry";
-import {createCellTransferRecord} from "./cell-transfer-record";
+import {createCellTransferRecord, createFormatOnlyTransferRecord} from "./cell-transfer-record";
 import {moveCellContent} from "./move-cell-content";
 import {moveCellHyperlink} from "./move-cell-hyperlink";
 import {rewriteMovedFormulaNames, type MoveFormulaNameScope} from "./move-formula-name-scope";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 
-interface MoveSheetCells {
+interface MoveSheetCells extends AuthoredFormatSource {
   readonly id: string;
   readonly name: string;
   readonly rows: number;
@@ -77,10 +79,15 @@ export function* planMoveRangeCells(sheets: readonly MoveSheetCells[], sourceShe
     const link = moveCellHyperlink(cell.hyperlink, {sourceSheetId, targetSheetId, targetSheetName: target.name, bounds, start}, budget);
     const references = {content, hyperlink: link} satisfies ReferenceMoveCellFields;
     const next = createCellTransferRecord({operation: "move", source: link === cell.hyperlink ? cell : {...cell, hyperlink: references.hyperlink},
-      destination: previous.present ? previous.value : undefined, content: references.content});
+      destination: previous.present ? previous.value : undefined, content: references.content,
+      sourceBase: readAuthoredFormat(sheet, row, col), destinationAxisBase: axisBaseAt(destination, at.row, at.col)});
     if (!moves && equalData(cell, next)) continue;
     budget.charge("maxMaterializedCells", 1);
     editorFor(destination).set(at.row, at.col, previous.present && equalData(previous.value, next) ? previous.value : next);
+  }
+  for (const cell of planBlankTransferFormats(source, target, bounds, targetBounds, budget)) {
+    if (++work % 128 === 0) yield;
+    editorFor(target).set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
   }
   const results = [];
   for (const [sheetId, editor] of editors) {

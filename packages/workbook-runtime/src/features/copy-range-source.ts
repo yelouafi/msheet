@@ -1,3 +1,4 @@
+import {readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {isCoordInBounds, normalizeBounds, type RectBounds} from "@msheet/core/bounds";
 import {CellEditor, readStoredCell, storedCellsInRange, type CellStore} from "../internal/cell-store";
@@ -17,7 +18,7 @@ function literal(value: Immutable<StoredValue>): Immutable<CellContent> {
 /** Captured source content for rich copy. Generated owners become literals;
  * children whose formula anchor is copied remain blank so the new formula can
  * spill. Sparse owner scans also cover authored records under blank Pivot cells. */
-export function prepareCopyRangeSource(input: {
+export function prepareCopyRangeSource(input: AuthoredFormatSource & {
   readonly cells: CellStore<AuthoredCell>; readonly calculated: CellStore<CalculatedCell>;
   readonly generated?: Immutable<GeneratedSheet>; readonly rows: number; readonly cols: number;
 }, bounds: Immutable<RectBounds>, budget: CalculationBudget): CellStore<AuthoredCell> {
@@ -37,7 +38,7 @@ export function prepareCopyRangeSource(input: {
     const cell = readStoredCell(input.cells, row, col);
     const {content: _content, ...metadata} = cell.present ? cell.value : {content: literal(null)};
     editor.set(row, col, ownData({...metadata, content: literal(value),
-      ...(displayFormat === undefined && indentLevel === undefined ? {} : {format: {...metadata.format,
+      ...(displayFormat === undefined && indentLevel === undefined ? {} : {format: {...readAuthoredFormat(input, row, col, cell),
         ...(displayFormat === undefined ? {} : {displayFormat}), ...(indentLevel === undefined ? {} : {indent: indentLevel})}})}));
   };
   for (const [row, col] of storedCellsInRange(input.cells, from.row, from.col, through.row, through.col, visit))

@@ -1,7 +1,7 @@
 import {expect, it} from "vitest";
 import {prepareCopyRangeSource} from "../features/copy-range-source";
 import {copyRangeCells} from "../features/copy-range-cells";
-import {CellEditor, readStoredCell, type CellStore} from "../internal/cell-store";
+import {CellEditor, readStoredCell, storedCells, type CellStore} from "../internal/cell-store";
 import {createCalculationBudget, resolveCalculationLimits} from "../model/calculation-limits";
 import type {AuthoredCell, CalculatedCell} from "../model/workbook";
 import type {GeneratedCell} from "../model/generated-sheet";
@@ -34,4 +34,11 @@ it("copies generated values and formats, masking authored input beneath blank Pi
   expect(read(result, 999999)).toEqual({content: {kind: "literal", value: null, input: ""}, format: {bold: true}});
   expect(() => prepareCopyRangeSource(input, bounds, createCalculationBudget(resolveCalculationLimits({maxMaterializedCells: 1})))).toThrow(/limit/);
   expect(read(cells, 999999)?.content).toMatchObject({kind: "formula"});
+});
+it("generated display formats retain the source R1 fill during capture", () => {
+  const generated = {cells: store<GeneratedCell>([[0, 0, {pivotId: "p", value: {kind: "number", value: 0.5}, displayFormat: "0%"}]]), regions: []};
+  const result = prepareCopyRangeSource({...grid, cells: null, calculated: null, generated, columnFormats: [{start: 0, end: 0, format: {bgColor: "#ffff00"}}]},
+    {topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 0}}, budget());
+  expect(read(result, 0)).toEqual({content: {kind: "literal", input: "0.5", value: {kind: "number", value: 0.5}}, format: {bgColor: "#ffff00", displayFormat: "0%"}});
+  expect([...storedCells(result)]).toHaveLength(1);
 });

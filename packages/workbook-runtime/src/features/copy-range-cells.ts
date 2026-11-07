@@ -1,3 +1,5 @@
+import {axisBaseAt, readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
+import {planBlankTransferFormats} from "./blank-transfer-formats";
 import {copyDefaultText} from "./copy-default-text";
 import {colorSpecsEqual, type ColorSpec} from "@msheet/core/colors";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
@@ -10,9 +12,9 @@ import type {AuthoredCell} from "../model/workbook";
 import type {CalculationBudget} from "../model/calculation-limits";
 import type {Immutable} from "../internal/owned-data";
 import {copyCellContent} from "./copy-cell-content";
-import {createCellTransferRecord} from "./cell-transfer-record";
+import {createCellTransferRecord, createFormatOnlyTransferRecord} from "./cell-transfer-record";
 
-type SheetCells = {readonly cells: CellStore<AuthoredCell>; readonly rows: number; readonly cols: number; readonly defaultTextColor?: ColorSpec};
+type SheetCells = AuthoredFormatSource & {readonly cells: CellStore<AuthoredCell>; readonly rows: number; readonly cols: number; readonly defaultTextColor?: ColorSpec};
 /** Authored-cell participant only. The root must compose protection, generated
  * ownership, formula bindings and range metadata before publishing these edits. */
 export function* planCopyRangeCells(source: SheetCells & {readonly name: string; readonly formulaHyperlinkCells?: readonly Immutable<CellCoord>[]}, destination: SheetCells,
@@ -24,7 +26,7 @@ export function* planCopyRangeCells(source: SheetCells & {readonly name: string;
   const {from, through, end} = getCopyRangeGeometry(source, destination, bounds, start);
   let work = 0;
   const editor = new CellEditor<AuthoredCell>(destination.cells, new PackedCellCodec<AuthoredCell>());
-  if (source.cells === destination.cells && from.row === start.row && from.col === start.col
+  if (source.cells === destination.cells && source.rowFormats === destination.rowFormats && source.columnFormats === destination.columnFormats && from.row === start.row && from.col === start.col
     && colorSpecsEqual(source.defaultTextColor ?? "#000000", destination.defaultTextColor ?? "#000000")) return yield* editor.planFinish();
   const visit = () => budget.charge("maxCellReads", 1);
   // Both traversals retain the original source, so overlapping copies cannot
@@ -39,21 +41,14 @@ export function* planCopyRangeCells(source: SheetCells & {readonly name: string;
     budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1);
     const previous = readStoredCell(destination.cells, target.row, target.col);
     const content = copyCellContent(cell.content, {row, col}, target, source.name, budget);
-    const next = createCellTransferRecord({operation: "copy", source: cell, destination: previous.present ? previous.value : undefined, content});
-    const format = copyDefaultText(next.format, source.defaultTextColor, destination.defaultTextColor, !!cell.hyperlink || formulaLinks.has(`${row}:${col}`));
-    const formatted = format === next.format ? next : {...next, format};
-    editor.set(target.row, target.col, previous.present && equalData(previous.value, formatted) ? previous.value : formatted);
+    const next = createCellTransferRecord({operation: "copy", source: cell, destination: previous.present ? previous.value : undefined, content,
+      sourceBase: copyDefaultText(readAuthoredFormat(source, row, col), source.defaultTextColor, destination.defaultTextColor, !!cell.hyperlink || formulaLinks.has(`${row}:${col}`)), destinationAxisBase: axisBaseAt(destination, target.row, target.col)});
+    editor.set(target.row, target.col, previous.present && equalData(previous.value, next) ? previous.value : next);
   }
-  if (!colorSpecsEqual(source.defaultTextColor ?? "#000000", destination.defaultTextColor ?? "#000000")) {
-    const area = (through.row - from.row + 1) * (through.col - from.col + 1);
-    budget.charge("maxCellReads", area);
-    for (let row = from.row; row <= through.row; row++) for (let col = from.col; col <= through.col; col++) {
-      if (++work % 128 === 0) yield;
-      if (readStoredCell(source.cells, row, col).present) continue;
-      budget.charge("maxMaterializedCells", 1);
-      editor.set(start.row + row - from.row, start.col + col - from.col, {content: {kind: "literal", input: "", value: null},
-        format: copyDefaultText(undefined, source.defaultTextColor, destination.defaultTextColor)});
-    }
+  for (const cell of planBlankTransferFormats(source, destination, bounds, {topLeft: start, bottomRight: end}, budget,
+    format => copyDefaultText(format, source.defaultTextColor, destination.defaultTextColor))) {
+    if (++work % 128 === 0) yield;
+    editor.set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
   }
   return yield* editor.planFinish();
 }
