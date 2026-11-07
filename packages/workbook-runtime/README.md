@@ -75,9 +75,11 @@ session widens each selected whole-axis area independently. Whole-sheet clears
 remove both catalogs; whole-column clears remove column coverage. A whole-row
 clear writes `{}` over those rows iff column formats exist after the command;
 otherwise it removes row coverage. Existing `{}` runs elsewhere are preserved.
-Cell settlement is bounded to `gridRows × gridCols` and never grows the grid.
-Known divergence: cells beyond that finite grid are never materialized, whereas
-Excel writes them. XLSX imports explicit-default custom-format rows as `{}` only
+Whole-column clears write `{}` wherever a cleared column crosses a non-empty
+post-command row run, at any worksheet coordinate; the grid grows to cover them.
+Whole-row and whole-sheet clears never write records. Tall row runs cost
+O(run height) and may hit `calculationLimit`. XLSX imports explicit-default
+custom-format rows as `{}` only
 when column formats exist, and exports those runs using default XF 0 with
 `customFormat="1"`. An orphan `{}` row run without column runs exports as `s="0" customFormat="1"` and re-imports without a run (semantically identical, no diagnostic). Transfers remain deferred to S4c.
 
@@ -695,7 +697,6 @@ Stored records retain their own merged formats; value-only records inherit the
 pre-command axes. All record settlement uses the post-command axes.
 
 Exceptions can occur at any worksheet coordinate and grow the finite grid to
-cover their records. Axis runs alone never grow the grid. This differs from
-S4a Clear formatting/all, whose cell work remains grid-bounded until a follow-up.
+cover their records. Axis runs alone never grow the grid.
 A patch with `align: "centerAcrossSelection"` retains the existing in-grid
 per-cell materialisation for whole axes, including the other fields in that patch.

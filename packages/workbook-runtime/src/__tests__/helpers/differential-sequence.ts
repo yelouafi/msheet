@@ -195,7 +195,8 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
       const document = json(runtime.snapshot().document());
       const loaded = loadWorkbookRuntime({...document, sheets: Object.fromEntries(Object.entries(document.sheets).map(([id, sheet]) => [id, {...sheet,
         columnFormats: [{start: 2, end: 2, format: {bgColor: "#00ff00"}}],
-        rowFormats: [{start: 6, end: 6, format: {}}, {start: 9, end: 9, format: {bgColor: "#0000ff"}}],
+        rowFormats: [{start: 6, end: 6, format: {}}, {start: 9, end: 9, format: {bgColor: "#0000ff"}},
+          {start: sheet.gridRows + 3, end: sheet.gridRows + 3, format: {bgColor: "#ff00ff"}}],
       }]))}, {formulaFunctionPacks: fullPreset}, () => {});
       if (loaded.status !== "loaded") throw Error(loaded.message);
       runtime.dispose(); runtime = loaded.runtime;

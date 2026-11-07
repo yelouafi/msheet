@@ -104,10 +104,13 @@ it.each([11, 42])("authored-axis seed %i strictly reloads format, clear-format a
 it("whole-axis seed 73 generates row, column and sheet clears with strict reload after each step", async () => {
   const {runSequence} = await import("./helpers/differential-sequence");
   const config = {...configFor(73), authoredAxes: true, length: 60};
-  const steps = generateSteps(73, config, ["wholeAxisClear", "format", "write"]);
-  expect(steps).toHaveLength(60);
+  const steps = [
+    {kind: "cells.clearFormatting" as const, sheetId: "sheet-1", ranges: [{start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}]},
+    ...generateSteps(73, config, ["wholeAxisClear", "format", "write"]),
+  ];
+  expect(steps).toHaveLength(61);
   const clears = steps.flatMap(step => step.kind === "cells.clearAll" || step.kind === "cells.clearFormatting" ? [{kind: step.kind, ranges: step.ranges}] : []);
-  expect(clears).toHaveLength(20);
+  expect(clears).toHaveLength(21);
   expect([...new Set(clears.map(step => step.kind))].sort()).toEqual(["cells.clearAll", "cells.clearFormatting"]);
   expect([...new Set(clears.map(step => [step.ranges[0].end.row === 1048575, step.ranges[0].end.col === 16383].join(":")))].sort())
     .toEqual(["false:true", "true:false", "true:true"]);

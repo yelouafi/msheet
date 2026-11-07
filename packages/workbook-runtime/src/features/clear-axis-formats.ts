@@ -1,5 +1,5 @@
 import {buildRowFormatRuns, buildColumnFormatRuns} from "@msheet/core/axis-formats";
-import type {AxisFormatRun} from "@msheet/core/types";
+import type {AxisFormatRun, CellCoord} from "@msheet/core/types";
 import type {Immutable} from "../internal/owned-data";
 import {equalData} from "../internal/equal-data";
 import type {CalculationBudget} from "../model/calculation-limits";
@@ -7,8 +7,9 @@ import type {AuthoredFormatSource} from "./authored-format-base";
 import type {AxisInterval, WholeAxisRanges} from "./whole-axis-ranges";
 
 /** Sweep sorted coverage, preserving explicit defaults outside the requested
- * rows. No worksheet-coordinate expansion and no secondary cleanup pass. */
-export function prepareClearAxisFormats(source: AuthoredFormatSource, ranges: WholeAxisRanges, budget: CalculationBudget) {
+ * rows. Candidate expansion is limited to outside-grid POST intersections. */
+export function prepareClearAxisFormats(source: AuthoredFormatSource, ranges: WholeAxisRanges,
+  grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget) {
   let removesProtection = false;
   const charge = () => budget.charge("maxExpressionSteps", 1);
   function clear(runs: readonly Immutable<AxisFormatRun>[] | undefined, intervals: readonly AxisInterval[], axis: "row" | "column", defaults: boolean) {
@@ -47,5 +48,21 @@ export function prepareClearAxisFormats(source: AuthoredFormatSource, ranges: Wh
   }
   const columnFormats = clear(source.columnFormats, ranges.wholeColumns, "column", false);
   const rowFormats = clear(source.rowFormats, ranges.wholeRows, "row", !!columnFormats);
-  return {rowFormats, columnFormats, removesProtection};
+  // POST row coverage bounds the candidates; the cell metadata owner decides
+  // whether each coordinate needs a record. These rectangles exclude the grid.
+  const outsideGrid: CellCoord[] = [];
+  function rectangle(top: number, bottom: number, left: number, right: number) {
+    if (top > bottom || left > right) return;
+    budget.charge("maxMaterializedCells", (bottom - top + 1) * (right - left + 1));
+    for (let row = top; row <= bottom; row++) for (let col = left; col <= right; col++) outsideGrid.push({row, col});
+  }
+  if (!ranges.wholeSheet) for (const run of rowFormats ?? []) {
+    if (!Object.keys(run.format).length) continue;
+    for (const interval of ranges.wholeColumns) {
+      charge();
+      rectangle(Math.max(run.start, grid.rows), run.end, interval.start, interval.end);
+      rectangle(run.start, Math.min(run.end, grid.rows - 1), Math.max(interval.start, grid.cols), interval.end);
+    }
+  }
+  return {rowFormats, columnFormats, removesProtection, outsideGrid};
 }

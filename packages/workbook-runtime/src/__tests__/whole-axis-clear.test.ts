@@ -49,17 +49,156 @@ it("removes whole-row coverage without columns and preserves unrelated explicit 
     expect(runtime.snapshot().document().sheets[sheetId].cells).toEqual([]);
   } finally {runtime.dispose();}
 });
-it("B1 materializes only the in-grid row intersections when clearing a whole column", async () => {
+it("B1 materializes all row intersections beyond the grid with exact undo and redo", async () => {
+  const doc = fixture(); delete doc.sheets[sheetId].columnFormats;
+  doc.sheets[sheetId].rowFormats = [{start: 6, end: 6, format: {bgColor: "#0000FF"}}, {start: 500, end: 500, format: {bold: true}}];
+  const runtime = load(doc), before = runtime.snapshot().document();
+  try {
+    const result = await runtime.execute({kind: "cells.clearFormatting", sheetId, ranges: [column(2)]});
+    expect(result.status).toBe("committed"); if (result.status !== "committed") throw Error("Expected commit");
+    const snapshot = runtime.snapshot(), post = snapshot.document(), sheet = post.sheets[sheetId];
+    strictReload(runtime, {});
+    expect(sheet.cells).toEqual([
+      {row: 500, col: 2, data: {content: {kind: "literal", input: "", value: null}, format: {}}},
+      {row: 6, col: 2, data: {content: {kind: "literal", input: "", value: null}, format: {}}},
+    ]);
+    expect([sheet.gridRows, sheet.gridCols]).toEqual([501, 26]);
+    expect(snapshot.authoredFormat(sheetId, {row: 500, col: 2})).toEqual({});
+    expect(snapshot.authoredFormat(sheetId, {row: 500, col: 3})).toEqual({bold: true});
+    expect(Object.hasOwn(sheet, "columnFormats")).toBe(false);
+    expect((await runtime.restore(result.commit.history, "undo")).status).toBe("committed");
+    expect(runtime.snapshot().document()).toEqual(before);
+    expect((await runtime.restore(result.commit.history, "redo")).status).toBe("committed");
+    expect(runtime.snapshot().document()).toEqual(post);
+    expect((await runtime.execute({kind: "cells.clearFormatting", sheetId, ranges: [column(2)]})).status).toBe("unchanged");
+  } finally {runtime.dispose();}
+});
+it("clears a column beyond gridCols at in-grid row intersections", async () => {
+  const doc = fixture();
+  doc.sheets[sheetId].columnFormats = [{start: 40, end: 40, format: {italic: true}}];
+  doc.sheets[sheetId].rowFormats = [{start: 4, end: 4, format: {bgColor: "#0000FF"}}];
+  const runtime = load(doc);
+  try {
+    expect((await runtime.execute({kind: "cells.clearFormatting", sheetId, ranges: [column(40)]})).status).toBe("committed");
+    const snapshot = runtime.snapshot(), sheet = snapshot.document().sheets[sheetId];
+    expect(sheet.cells).toEqual([{row: 4, col: 40, data: {content: {kind: "literal", input: "", value: null}, format: {}}}]);
+    expect([sheet.gridRows, sheet.gridCols]).toEqual([100, 41]);
+    expect(Object.hasOwn(sheet, "columnFormats")).toBe(false);
+    expect(snapshot.authoredFormat(sheetId, {row: 4, col: 3})).toEqual({bgColor: "#0000ff"});
+    strictReload(runtime, {});
+  } finally {runtime.dispose();}
+});
+it("clears an intersection beyond both grid dimensions with exact undo and redo", async () => {
+  const doc = fixture(); delete doc.sheets[sheetId].columnFormats;
+  doc.sheets[sheetId].rowFormats = [{start: 500, end: 500, format: {bold: true}}];
+  const runtime = load(doc), before = runtime.snapshot().document();
+  try {
+    const result = await runtime.execute({kind: "cells.clearFormatting", sheetId, ranges: [column(40)]});
+    expect(result.status).toBe("committed"); if (result.status !== "committed") throw Error("Expected commit");
+    const snapshot = runtime.snapshot(), post = snapshot.document(), sheet = post.sheets[sheetId];
+    expect(sheet.cells).toEqual([{row: 500, col: 40, data: {content: {kind: "literal", input: "", value: null}, format: {}}}]);
+    expect([sheet.gridRows, sheet.gridCols]).toEqual([501, 41]);
+    expect(snapshot.authoredFormat(sheetId, {row: 500, col: 40})).toEqual({});
+    expect(snapshot.authoredFormat(sheetId, {row: 500, col: 39})).toEqual({bold: true});
+    strictReload(runtime, {});
+    expect((await runtime.restore(result.commit.history, "undo")).status).toBe("committed");
+    expect(runtime.snapshot().document()).toEqual(before);
+    expect((await runtime.restore(result.commit.history, "redo")).status).toBe("committed");
+    expect(runtime.snapshot().document()).toEqual(post);
+  } finally {runtime.dispose();}
+});
+it("Clear All removes C2 and settles row intersections beyond the grid", async () => {
   const doc = fixture(); delete doc.sheets[sheetId].columnFormats;
   doc.sheets[sheetId].rowFormats = [{start: 6, end: 6, format: {bgColor: "#0000FF"}}, {start: 500, end: 500, format: {bold: true}}];
   const runtime = load(doc);
   try {
+    expect((await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 1, col: 2, input: "c2"}]})).status).toBe("committed");
+    expect((await runtime.execute({kind: "cells.clearAll", sheetId, ranges: [column(2)]})).status).toBe("committed");
+    expect(runtime.snapshot().cell(sheetId, {row: 1, col: 2})).toBeUndefined();
+    const sheet = runtime.snapshot().document().sheets[sheetId];
+    expect(sheet.cells).toEqual([
+      {row: 500, col: 2, data: {content: {kind: "literal", input: "", value: null}, format: {}}},
+      {row: 6, col: 2, data: {content: {kind: "literal", input: "", value: null}, format: {}}},
+    ]);
+    expect([sheet.gridRows, sheet.gridCols]).toEqual([501, 26]);
+    strictReload(runtime, {});
+  } finally {runtime.dispose();}
+});
+it("settles two whole-axis areas against POST axes without growth", async () => {
+  const doc = fixture(); doc.sheets[sheetId].columnFormats = [{start: 2, end: 2, format: {bgColor: "#FFFF00"}}];
+  doc.sheets[sheetId].rowFormats = [{start: 500, end: 500, format: {bold: true}}];
+  const runtime = load(doc);
+  try {
+    expect((await runtime.execute({kind: "cells.clearFormatting", sheetId, ranges: [row(500), column(2)]})).status).toBe("committed");
+    const sheet = runtime.snapshot().document().sheets[sheetId];
+    expect(Object.hasOwn(sheet, "columnFormats")).toBe(false); expect(Object.hasOwn(sheet, "rowFormats")).toBe(false);
+    expect(sheet.cells).toEqual([]); expect([sheet.gridRows, sheet.gridCols]).toEqual([100, 26]);
+    strictReload(runtime, {});
+  } finally {runtime.dispose();}
+});
+it("protects a beyond-grid row intersection when clearing a whole column", async () => {
+  const doc = fixture(); delete doc.sheets[sheetId].columnFormats;
+  doc.sheets[sheetId].rowFormats = [{start: 500, end: 500, format: {locked: false}}];
+  doc.sheets[sheetId].protection = {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, formatCells: true}};
+  const runtime = load(doc), before = runtime.snapshot();
+  try {
+    expect(await runtime.execute({kind: "cells.clearFormatting", sheetId, ranges: [column(2)]}))
+      .toMatchObject({status: "rejected", code: "worksheetProtected"});
+    expect(runtime.snapshot()).toBe(before);
+  } finally {runtime.dispose();}
+});
+it("permits a protected beyond-grid row intersection without protection metadata", async () => {
+  const doc = fixture(); delete doc.sheets[sheetId].columnFormats;
+  doc.sheets[sheetId].rowFormats = [{start: 500, end: 500, format: {bold: true}}];
+  doc.sheets[sheetId].protection = {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, formatCells: true}};
+  const runtime = load(doc);
+  try {
     expect((await runtime.execute({kind: "cells.clearFormatting", sheetId, ranges: [column(2)]})).status).toBe("committed");
-    const snapshot = runtime.snapshot(), sheet = snapshot.document().sheets[sheetId];
-    expect(snapshot.authoredFormat(sheetId, {row: 6, col: 2})).toEqual({});
-    expect(snapshot.authoredFormat(sheetId, {row: 6, col: 3})).toEqual({bgColor: "#0000ff"});
-    expect(sheet.cells).toEqual([{row: 6, col: 2, data: {content: {kind: "literal", input: "", value: null}, format: {}}}]);
-    expect(Object.hasOwn(sheet, "columnFormats")).toBe(false);
+    const sheet = runtime.snapshot().document().sheets[sheetId];
+    expect(sheet.cells).toEqual([{row: 500, col: 2, data: {content: {kind: "literal", input: "", value: null}, format: {}}}]);
+    expect([sheet.gridRows, sheet.gridCols]).toEqual([501, 26]);
+  } finally {runtime.dispose();}
+});
+it.each([false, true])("extends named-formula caller bindings through whole-column Clear growth (captured=%s)", async captured => {
+  const doc = fixture(); delete doc.sheets[sheetId].columnFormats;
+  doc.sheets[sheetId].rowFormats = [{start: 6, end: 6, format: {bgColor: "#0000FF"}}, {start: 500, end: 500, format: {bold: true}}];
+  const runtime = load(doc);
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "7"}]})).status).toBe("committed");
+    expect((await runtime.execute({kind: "name.setFormula", name: "Value", sheetId, baseCell: {row: 0, col: 0}, refersTo: "=$A$1"})).status).toBe("committed");
+    if (captured) {
+      // Capture historical caller bindings while restoring the original axes.
+      // Structural deletion retains the grid growth from the insertion.
+      expect((await runtime.execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "insert", index: 50, count: 1})).status).toBe("committed");
+      expect((await runtime.execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "delete", index: 50, count: 1})).status).toBe("committed");
+      expect(runtime.snapshot().document().sheets[sheetId].gridRows).toBe(101);
+    }
+    expect((await runtime.execute({kind: "cells.clearFormatting", sheetId, ranges: [column(2)]})).status).toBe("committed");
+    strictReload(runtime, {});
+    expect((await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 500, col: 3, input: "=Value"}]})).status).toBe("committed");
+    expect(runtime.snapshot().cell(sheetId, {row: 500, col: 3})?.value).toEqual({kind: "number", value: 7});
+  } finally {runtime.dispose();}
+});
+it("precharges a tall outside-grid intersection before materialization", async () => {
+  const doc = fixture(); delete doc.sheets[sheetId].columnFormats;
+  doc.sheets[sheetId].rowFormats = [{start: 0, end: 999, format: {bold: true}}];
+  const runtime = load(doc, {maxMaterializedCells: 2000}), before = runtime.snapshot();
+  try {
+    expect(await runtime.execute({kind: "cells.clearFormatting", sheetId, ranges: [column(2)]}))
+      .toMatchObject({status: "rejected", code: "calculationLimit"});
+    expect(runtime.snapshot()).toBe(before);
+  } finally {runtime.dispose();}
+});
+it("commits a bounded row intersection within the materialization budget", async () => {
+  const doc = fixture(); delete doc.sheets[sheetId].columnFormats;
+  doc.sheets[sheetId].rowFormats = [{start: 0, end: 99, format: {bold: true}}];
+  const runtime = load(doc, {maxMaterializedCells: 2000});
+  try {
+    expect((await runtime.execute({kind: "cells.clearFormatting", sheetId, ranges: [column(2)]})).status).toBe("committed");
+    const sheet = runtime.snapshot().document().sheets[sheetId];
+    expect(sheet.cells).toHaveLength(100);
+    expect([...sheet.cells].sort((a, b) => a.row - b.row).map(cell => [cell.row, cell.col, cell.data])).toEqual(Array.from({length: 100}, (_, row) =>
+      [row, 2, {content: {kind: "literal", input: "", value: null}, format: {}}]));
     expect([sheet.gridRows, sheet.gridCols]).toEqual([100, 26]);
   } finally {runtime.dispose();}
 });
@@ -305,8 +444,10 @@ it.each([true, false])("clears one interval spanning several row runs with colum
     expect(runtime.snapshot().authoredFormat(sheetId, {row: 4, col: 2})).toEqual(columns ? {} : undefined);
   } finally {runtime.dispose();}
 });
-it("rejects pivot intersections geometrically before whole-sheet materialization", async () => {
-  const runtime = load(fixture(), {maxMaterializedCells: 2000});
+it("rejects pivot intersections geometrically before whole-sheet and outside-grid materialization", async () => {
+  const doc = fixture();
+  doc.sheets[sheetId].rowFormats = [{start: 0, end: 4999, format: {bold: true}}];
+  const runtime = load(doc, {maxMaterializedCells: 2000});
   try {
     expect((await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "5"}]})).status).toBe("committed");
     expect((await runtime.execute({kind: "pivot.create", name: "Summary", sheetId, anchor: {row: 0, col: 4},
@@ -314,6 +455,9 @@ it("rejects pivot intersections geometrically before whole-sheet materialization
       definition: {rowFieldIds: [], columnFieldIds: [], filters: [], measures: [{id: "sum", sourceFieldId: "amount", caption: "Sum", summarizeBy: "sum"}]}})).status).toBe("committed");
     const before = runtime.snapshot();
     expect(await runtime.execute({kind: "cells.clearFormatting", sheetId, ranges: [wholeSheet]}))
+      .toMatchObject({status: "rejected", code: "pivotResultCell"});
+    expect(runtime.snapshot()).toBe(before);
+    expect(await runtime.execute({kind: "cells.clearFormatting", sheetId, ranges: [column(4)]}))
       .toMatchObject({status: "rejected", code: "pivotResultCell"});
     expect(runtime.snapshot()).toBe(before);
     expect(await runtime.execute({kind: "cells.clearFormatting", sheetId, ranges: [area(0, 4)]}))

@@ -269,12 +269,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 3,961,588 -> 3,966,039 B (+4,451);
 // - before-grid gzip: 806,587 -> 807,985 B (+1,398);
 // - total gzip: 1,065,747 -> 1,067,148 B (+1,401).
+// Owner decision, 2026-11-07: whole-column Clear writes explicit defaults beyond the grid (RC-S4d). Raise only the
+// five exceeded ceilings to exactly the measured values; all other ceilings stay unchanged:
+// - largest raw JS: 1,580,351 -> 1,581,059 B (+708);
+// - largest JS gzip: 425,413 -> 425,686 B (+273);
+// - total raw JS: 3,966,039 -> 3,966,747 B (+708);
+// - before-grid gzip: 807,985 -> 808,254 B (+269);
+// - total gzip: 1,067,148 -> 1,067,413 B (+265).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_580_351,
-  largestJavaScriptGzipBytes: 425_413,
-  totalJavaScriptBytes: 3_966_039,
-  beforeGridUsableJavaScriptGzipBytes: 807_985,
-  totalJavaScriptGzipBytes: 1_067_148,
+  largestJavaScriptBytes: 1_581_059,
+  largestJavaScriptGzipBytes: 425_686,
+  totalJavaScriptBytes: 3_966_747,
+  beforeGridUsableJavaScriptGzipBytes: 808_254,
+  totalJavaScriptGzipBytes: 1_067_413,
   largestCssBytes: 60_083,
 });
 

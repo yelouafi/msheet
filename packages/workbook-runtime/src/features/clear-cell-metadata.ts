@@ -26,5 +26,10 @@ export function prepareClearCellMetadata(source: AuthoredFormatSource, targets: 
     if (empty) editor.delete(row, col);
     else editor.set(row, col, ownData(next));
   }
-  return editor.finish();
+  const prepared = editor.finish();
+  let requiredRows = 0, requiredCols = 0;
+  for (const change of prepared.changes) if (change.after.present) {
+    requiredRows = Math.max(requiredRows, change.row + 1); requiredCols = Math.max(requiredCols, change.col + 1);
+  }
+  return {...prepared, requiredRows, requiredCols};
 }

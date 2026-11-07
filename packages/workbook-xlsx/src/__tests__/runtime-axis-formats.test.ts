@@ -433,3 +433,28 @@ it("exports explicit-default row 5 with customFormat and s=0 and round-trips its
   expect(imported.document.sheets["sheet-1"].cells).toEqual([]);
   expect(exported.diagnostics).toEqual([]); expect(imported.diagnostics).toEqual([]);
 });
+
+it("round-trips whole-column Clear defaults beyond the original grid", async () => {
+  const seed = createWorkbookRuntime({rows: 100, cols: 26}, () => {});
+  const doc: WorkbookDocument = JSON.parse(JSON.stringify(seed.snapshot().document())); seed.dispose();
+  const sheetId = "sheet-1";
+  doc.sheets[sheetId].rowFormats = [{start: 6, end: 6, format: {bgColor: "#0000FF"}}, {start: 500, end: 500, format: {bold: true}}];
+  const loaded = loadWorkbookRuntime(doc, {}, () => {});
+  expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
+  try {
+    expect((await loaded.runtime.execute({kind: "cells.clearFormatting", sheetId,
+      ranges: [{start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}]})).status).toBe("committed");
+    const saved = loaded.runtime.snapshot().document().sheets[sheetId];
+    const imported = await adapter.import((await adapter.export(loaded.runtime.snapshot().document())).bytes);
+    const sheet = imported.document.sheets[sheetId];
+    // XLSX full fonts materialize the workbook text default (documented loss).
+    expect(saved.rowFormats).toEqual([{start: 6, end: 6, format: {bgColor: "#0000ff"}}, {start: 500, end: 500, format: {bold: true}}]);
+    expect(sheet.rowFormats).toEqual([{start: 6, end: 6, format: {bgColor: "#0000ff"}},
+      {start: 500, end: 500, format: {bold: true, textColor: {kind: "theme", slot: "dk1"}}}]);
+    expect(sheet.cells).toEqual([
+      {row: 500, col: 2, data: {content: {kind: "literal", input: "", value: null}, format: {}}},
+      {row: 6, col: 2, data: {content: {kind: "literal", input: "", value: null}, format: {}}},
+    ]);
+    expect(sheet.cells).toEqual(saved.cells);
+  } finally {loaded.runtime.dispose();}
+});
