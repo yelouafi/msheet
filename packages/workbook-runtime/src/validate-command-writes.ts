@@ -127,6 +127,16 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
           for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col++) yield {row, col};
         return;
       }
+      if (member.kind === "range.paste" && step.copyTargets) {
+        for (const bounds of step.copyTargets) for (const rule of sheet.dataValidationRules ?? []) for (const range of rule.ranges) {
+          budget.charge("maxExpressionSteps", 1);
+          const covered = normalizeBounds(range);
+          const top = Math.max(bounds.topLeft.row, covered.topLeft.row), bottom = Math.min(bounds.bottomRight.row, covered.bottomRight.row);
+          const left = Math.max(bounds.topLeft.col, covered.topLeft.col), right = Math.min(bounds.bottomRight.col, covered.bottomRight.col);
+          for (let row = top; row <= bottom; row++) for (let col = left; col <= right; col++) yield {row, col};
+        }
+        return;
+      }
       const bounds = normalizeBounds(member.kind === "range.paste" ? readRangeCopySource(member.source).range : member.sourceRange), start = member.targetStart;
       const lastRow = start.row + bounds.bottomRight.row - bounds.topLeft.row;
       const lastCol = start.col + bounds.bottomRight.col - bounds.topLeft.col;

@@ -22,7 +22,7 @@ export function prepareWorkbookClipboardDocuments(input: unknown) {
     }
     const rows = range.end.row - range.start.row + 1, cols = range.end.col - range.start.col + 1;
     if (rows > WORKBOOK_TEXT_PASTE_MAX_FIELDS / cols) throw new RangeError("Clipboard selection exceeds the paste limit.");
-    const readModel = ownData({mode: "copy" as const, sheetId, range, ranges, rows, cols});
+    const readModel = ownData({mode: "copy" as const, sheetId, range, ranges, rows, cols, ...(captures.length === 1 && captures[0].axis ? {axis: captures[0].axis} : {})});
     const source: WorkbookClipboardSource = Object.freeze({readModel, captures});
     return {status: "prepared" as const, source};
   } catch (error) {

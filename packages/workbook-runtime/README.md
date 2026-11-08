@@ -65,8 +65,24 @@ bases, and precharge differing rectangles before materialization. Sort carries
 only stored records; blank cells' axis formats stay at their original rows.
 Nonrepeating transfers bucket stored donors into the partition once using binary
 search on its cuts; tiled fill lanes count their small source per rectangle.
-Clipboard captures retain clipped, range-local axis context without transferring
-worksheet axis ownership. Cell shifts and remove-duplicates remain deferred to S5.
+Finite clipboard captures retain clipped, range-local axis context. Whole-row,
+column and sheet COPY captures carry explicit axis intent, transferred runs and
+full cross-axis context. Paste replaces destination lane runs, including source
+gaps, then settles records and differing blank rectangles against POST axes.
+Clearing and ownership use the union of source and destination grid extents;
+format partitions span worksheet bounds. Grid growth covers the finite source grid
+and any written partition records, never worksheet maxima merely for axis intent.
+Columns paste only at row 0, rows at column 0, and sheets at (0,0). Protected
+sheets refuse axis paste, and intersecting Pivot reports refuse geometrically.
+Session tiles matching whole-axis selections in one undo entry and refuses
+nonmatching multi-cell selection kinds for axis clipboards. Single-cell targets
+retain the edge requirement. A finite range
+spanning the grid still has finite semantics. Cut remains finite (S4c2);
+Paste Special/format painter and widths/heights remain finite (S4c3). Insert
+Copied/Cut with axis captures and multi-area axis transfers are unsupported.
+Paste Special ignores captured axis intent and uses its finite capture range.
+Explicit format-only records still extend used range and default print regions;
+axis catalogs alone do not. Cell shifts and remove-duplicates remain deferred to S5.
 
 Input interpretation, protection and automatic row-height measurement consume the
 authored axis base. Fill/autofill series parsing uses the destination's final
@@ -86,7 +102,7 @@ Whole-row and whole-sheet clears never write records. Tall row runs cost
 O(run height) and may hit `calculationLimit`. XLSX imports explicit-default
 custom-format rows as `{}` only
 when column formats exist, and exports those runs using default XF 0 with
-`customFormat="1"`. An orphan `{}` row run without column runs exports as `s="0" customFormat="1"` and re-imports without a run (semantically identical, no diagnostic). Transfers remain deferred to S4c.
+`customFormat="1"`. An orphan `{}` row run without column runs exports as `s="0" customFormat="1"` and re-imports without a run (semantically identical, no diagnostic).
 
 ## Protection
 

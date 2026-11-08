@@ -1,3 +1,4 @@
+export {axisSpans, AXIS_PASTE_EDGE_MESSAGE} from "./features/whole-axis-ranges";
 export {captureWorkbookDocument} from "./capture-workbook-document";
 // Development replacement surface. Storage, preparation and implementation
 // classes deliberately remain package-private; consumer migration is ongoing.

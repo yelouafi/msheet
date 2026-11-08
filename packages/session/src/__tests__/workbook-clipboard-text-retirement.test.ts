@@ -49,13 +49,14 @@ it("restores exact table documents when undoing an outside-table paste", async (
     await history(s, before.workbook);
   } finally {s.dispose();}
 });
-it("expands the original two-column sheet for internal clipboard paste with exact history", async () => {
-  const s = create(2, 2);
+it("expands a finite internal clipboard paste beyond the current sheet with exact history", async () => {
+  // Two of three columns retain finite intent under whole-axis clipboard capture.
+  const s = create(2, 3);
   try {
-    await s.pasteText("A1\tB1"); s.goTo("A1:B1"); s.copySelection(); s.goTo("B2"); const before = s.snapshot().workbook;
+    await s.pasteText("A1\tB1"); s.goTo("A1:B1"); s.copySelection(); s.goTo("C2"); const before = s.snapshot().workbook;
     expect(await s.pasteClipboard()).toMatchObject({status: "committed"});
-    expect(s.snapshot().workbook.sheet(sheetId)).toMatchObject({rows: 2, columns: 3});
-    expect(cell(s, 1, 1)?.input).toBe("A1"); expect(cell(s, 1, 2)?.input).toBe("B1");
+    expect(s.snapshot().workbook.sheet(sheetId)).toMatchObject({rows: 2, columns: 4});
+    expect(cell(s, 1, 2)?.input).toBe("A1"); expect(cell(s, 1, 3)?.input).toBe("B1");
     await history(s, before);
   } finally {s.dispose();}
 });

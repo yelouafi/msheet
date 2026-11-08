@@ -3,6 +3,12 @@ import type {RectBounds} from "@msheet/core/bounds";
 import type {CellRange} from "@msheet/core/types";
 import type {CalculationBudget} from "../model/calculation-limits";
 
+/** Dimensions covered to the worksheet edge by a captured axis. */
+export function axisSpans(axis: "columns" | "rows" | "sheet" | undefined) {
+  return {rows: axis === "columns" || axis === "sheet", cols: axis === "rows" || axis === "sheet"};
+}
+export const AXIS_PASTE_EDGE_MESSAGE = "Axis paste must start at the worksheet edge.";
+
 export interface AxisInterval {readonly start: number; readonly end: number}
 export interface WholeAxisRanges {
   readonly partialRanges: readonly CellRange[];

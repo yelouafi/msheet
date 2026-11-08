@@ -92,6 +92,7 @@ import {
   captureWorkbookClipboard,
   captureWorkbookFormatting,
   prepareWorkbookClipboardPaste,
+  completeWorkbookClipboardSelection,
   type WorkbookClipboardSource,
   type WorkbookInsertCutCommand,
   type WorkbookInsertCopiedCommand,
@@ -1056,7 +1057,8 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       }
       if (executing?.selectionCompletion?.epoch === navigationEpoch && !editing) {
         const target = executing.selectionCompletion.target;
-        let next = target.selection;
+        let next = executing.pasteClipboard ? completeWorkbookClipboardSelection(commit.after, executing.pasteClipboard.source,
+          target.activeSheetId, target.selection) : target.selection;
         if (executing.structuralSelection) {
           const sheet = commit.after.sheet(target.activeSheetId);
           next = {activeCell: resolveMergeAnchor(sheet, next.activeCell), ranges: next.ranges.map(range => {
@@ -1225,7 +1227,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     const prepared = prepareWorkbookClipboardDocuments(input);
     if (prepared.status === "rejected") return Promise.resolve(prepared);
     return owner.execute({command: {kind: "workbook.batch", commands: []}, pasteClipboard: {
-      source: prepared.source, sheetId: selection.activeSheetId, start: {...selection.selection.activeCell}, epoch: navigationEpoch, retainForSpecialAtClipboardEpoch: clipboardEpoch}});
+      source: prepared.source, sheetId: selection.activeSheetId, start: {...selection.selection.activeCell}, selection: selection.selection, epoch: navigationEpoch, retainForSpecialAtClipboardEpoch: clipboardEpoch}});
   };
   const dismissClipboardOverlay = () => {
     if (disposed) throw new Error("Workbook session is disposed.");

@@ -1,3 +1,5 @@
+import {axisSpans, resolveWholeAxisRanges} from "./features/whole-axis-ranges";
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import {captureAxisFormats, type CapturedAxisFormats} from "./features/captured-axis-formats";
 import type {ColorSpec, ColorTheme} from "@msheet/core/colors";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
@@ -22,12 +24,14 @@ declare const rangeCopySourceBrand: unique symbol;
  * a document or a browser clipboard serialization format. */
 export interface WorkbookRangeCopySource {
   readonly [rangeCopySourceBrand]: true;
+  readonly axis?: "columns" | "rows" | "sheet";
   readonly sheetId: string;
   readonly range: Immutable<CellRange>;
   readonly rows: number;
   readonly cols: number;
 }
 export interface CapturedRangeCopySource {
+  readonly axis?: WorkbookRangeCopySource["axis"];
   readonly axisFormats?: CapturedAxisFormats;
   readonly colorContext?: {readonly defaultTextColor: ColorSpec; readonly colorTheme?: ColorTheme; readonly formulaHyperlinkCells?: readonly Immutable<CellCoord>[]};
   readonly sheet: Immutable<Pick<AuthoredSheet, "id" | "name" | "gridRows" | "gridCols" | "merges"> & RangeTransferSheetStores>;
@@ -45,7 +49,10 @@ export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId:
   if (!range?.start || !range.end || range.sheet !== undefined || ![range.start.row, range.start.col, range.end.row, range.end.col].every(value => Number.isSafeInteger(value) && value >= 0))
     throw new TypeError("Invalid copy source range.");
   const original = state.document.sheets[sheetId], grid = {rows: original.gridRows, cols: original.gridCols};
-  const bounds = normalizeBounds(range);
+  const resolved = resolveWholeAxisRanges([range], grid, budget);
+  const axis = resolved.wholeSheet ? "sheet" : resolved.wholeColumns.length === 1 ? "columns" : resolved.wholeRows.length === 1 ? "rows" : undefined;
+  if (resolved.cellRanges.length !== 1 || axis && resolved.partialRanges.length) throw new TypeError("Copy requires one contiguous source range.");
+  const bounds = normalizeBounds(resolved.cellRanges[0]);
   getCopyRangeGeometry(grid, grid, bounds, bounds.topLeft);
   // Source Pivot values are copyable. Reuse the geometry/merge guard with a blank
   // synthetic destination so no generated source owner is treated as a write.
@@ -76,8 +83,11 @@ export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId:
   }
   const rules = captureRangeRules(original, bounds, budget);
   const borderEdges = copyRangeBorders({...grid, edges: original.borderEdges}, {...grid, edges: {}}, bounds, bounds.topLeft, budget);
-  const axisFormats = captureAxisFormats(original, capturedRange, budget);
-  return registerRangeCopySource(ownData({...(axisFormats ? {axisFormats} : {}), colorContext: {defaultTextColor: state.document.defaultTextColor ?? "#000000",
+  const spans = axisSpans(axis);
+  const axisFormats = captureAxisFormats(original, {start: capturedRange.start, end: {
+    row: spans.rows ? MAX_ROWS - 1 : capturedRange.end.row,
+    col: spans.cols ? MAX_COLS - 1 : capturedRange.end.col}}, budget);
+  return registerRangeCopySource(ownData({...(axis ? {axis} : {}), ...(axisFormats ? {axisFormats} : {}), colorContext: {defaultTextColor: state.document.defaultTextColor ?? "#000000",
     ...(formulaHyperlinkCells.length ? {formulaHyperlinkCells} : {}),
     ...(state.document.colorTheme ? {colorTheme: state.document.colorTheme} : {})}, sheet: {id: original.id, name: original.name, gridRows: original.gridRows, gridCols: original.gridCols,
     cells: cells.finish().cells, merges: {}, borderEdges, columnWidths, ...rules}, range: capturedRange, values}), origin);
@@ -91,7 +101,7 @@ export function readRangeCopySource(token: WorkbookRangeCopySource): CapturedRan
 /** Internal registration accepts only completed, validated range ownership. */
 export function registerRangeCopySource(captured: CapturedRangeCopySource, origin?: object): WorkbookRangeCopySource {
   const range = captured.range;
-  const token = ownData({sheetId: captured.sheet.id, range,
+  const token = ownData({...(captured.axis ? {axis: captured.axis} : {}), sheetId: captured.sheet.id, range,
     rows: range.end.row - range.start.row + 1, cols: range.end.col - range.start.col + 1}) as unknown as WorkbookRangeCopySource;
   captures.set(token, ownData(captured));
   if (origin) origins.set(token, origin);

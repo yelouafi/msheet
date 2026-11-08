@@ -1,0 +1,191 @@
+import {expect, it} from "vitest";
+import {createWorkbookSession} from "../workbook-session";
+import {captureWorkbookClipboard, captureWorkbookFormatting, getWorkbookInsertCopiedReadModel} from "../workbook-clipboard";
+import {getWorkbookPageLayoutReadModel} from "../workbook-print-read-model";
+import {parseTSV} from "../clipboard-text";
+const id = "sheet-1", Y = {bgColor: "#ffff00"}, B = {bgColor: "#0000ff"};
+const area = (row: number, col: number, endRow = row, endCol = col) => ({start: {row, col}, end: {row: endRow, col: endCol}});
+async function fixture() {
+  const session = createWorkbookSession({rows: 100, cols: 26}, () => {});
+  expect((await session.execute({kind: "cells.formatRanges", sheetId: id, ranges: [area(0, 2, 1048575, 2)], format: Y})).status).toBe("committed");
+  expect((await session.execute({kind: "cells.formatRanges", sheetId: id, ranges: [area(3, 0, 3, 16383)], format: B})).status).toBe("committed");
+  expect((await session.execute({kind: "cells.write", sheetId: id, writes: [{row: 1, col: 2, input: "c2"}]})).status).toBe("committed");
+  return session;
+}
+it("K3 tiles whole-column copy across E:F in one history entry and undo restores the exact export", async () => {
+  const session = await fixture();
+  try {
+    await session.selectHeader(id, {kind: "column", index: 2});
+    const copied = session.copySelection();
+    expect(copied.status).toBe("copied");
+    if (copied.status !== "copied") throw Error(copied.message);
+    expect(copied.clipboard).toMatchObject({axis: "columns", range: area(0, 2, 99, 2), rows: 100, cols: 1});
+    const text = parseTSV(copied.text); expect(text).toHaveLength(100); expect(text[1]).toEqual(["c2"]);
+    await session.selectHeader(id, {kind: "column", index: 4});
+    await session.selectHeader(id, {kind: "column", index: 5}, true);
+    expect(getWorkbookInsertCopiedReadModel(session.snapshot()).options.map(option => option.enabled)).toEqual([false, false]);
+    const before = session.snapshot().workbook.document(), depth = session.snapshot().history.undoDepth;
+    expect((await session.pasteClipboard()).status).toBe("committed");
+    expect(session.snapshot().workbook.cell(id, {row: 1, col: 4})?.value).toBe("c2");
+    expect(session.snapshot().workbook.cell(id, {row: 1, col: 5})?.value).toBe("c2");
+    expect(session.snapshot().workbook.authoredFormat(id, {row: 9, col: 4})).toEqual(Y);
+    expect(session.snapshot().workbook.authoredFormat(id, {row: 9, col: 5})).toEqual(Y);
+    expect(session.snapshot().selection.ranges).toEqual([area(0, 4, 99, 5)]);
+    expect(session.snapshot().history.undoDepth).toBe(depth + 1);
+    const after = session.snapshot().workbook.document();
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+  } finally {session.dispose();}
+});
+it("tiles rows, selects whole destination rows, and uses selection top-left instead of the active cell", async () => {
+  const session = await fixture();
+  try {
+    await session.selectHeader(id, {kind: "row", index: 3}); session.copySelection();
+    session.select(id, {activeCell: {row: 8, col: 10}, ranges: [area(7, 0, 8, 25)]});
+    const before = session.snapshot().workbook.document(), depth = session.snapshot().history.undoDepth;
+    expect((await session.pasteClipboard()).status).toBe("committed");
+    expect(session.snapshot().workbook.document().sheets[id].rowFormats).toEqual([{start: 3, end: 3, format: B}, {start: 7, end: 8, format: B}]);
+    expect(session.snapshot().selection.ranges).toEqual([area(7, 0, 8, 25)]);
+    expect(session.snapshot().history.undoDepth).toBe(depth + 1);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+  } finally {session.dispose();}
+});
+it("keeps cut, format-painter and multi-area captures finite while select-all captures sheet intent", async () => {
+  const session = await fixture();
+  try {
+    const snapshot = session.snapshot().workbook, selection = {activeCell: {row: 0, col: 2}, ranges: [area(0, 2, 99, 2)]};
+    const cut = captureWorkbookClipboard(snapshot, id, selection, "cut"), paint = captureWorkbookFormatting(snapshot, id, selection);
+    const multi = captureWorkbookClipboard(snapshot, id, {...selection, ranges: [area(0, 2, 99, 2), area(0, 5, 99, 5)]});
+    for (const result of [cut, paint, multi]) {
+      expect(result.status).toBe("captured");
+      if (result.status !== "captured") throw Error(result.message);
+      expect(result.source.captures).toHaveLength(result === multi ? 2 : 1);
+      expect(result.source.captures.map(source => source.axis)).toEqual(result === multi ? [undefined, undefined] : [undefined]);
+    }
+    await session.selectHeader(id, {kind: "all"}); session.copySelection();
+    expect(session.snapshot().clipboard).toMatchObject({axis: "sheet", rows: 100, cols: 26});
+    expect(getWorkbookInsertCopiedReadModel(session.snapshot()).options.map(option => option.enabled)).toEqual([false, false]);
+  } finally {session.dispose();}
+});
+it("carries imported axis intent, pastes at an edge cell and rejects an interior active cell", async () => {
+  const source = await fixture(), destination = createWorkbookSession({rows: 100, cols: 26}, () => {});
+  try {
+    await source.selectHeader(id, {kind: "column", index: 2}); source.copySelection();
+    const exported = source.exportClipboardDocuments();
+    expect(exported).toHaveLength(1);
+    if (!exported) throw Error("Expected export");
+    await destination.selectCell(id, {row: 0, col: 7});
+    expect((await destination.pasteClipboardDocuments(JSON.parse(JSON.stringify(exported)))).status).toBe("committed");
+    expect(destination.snapshot().selection.ranges).toEqual([area(0, 7, 99, 7)]);
+    expect(destination.snapshot().workbook.authoredFormat(id, {row: 3, col: 7})).toEqual(B);
+    await source.selectCell(id, {row: 4, col: 9});
+    const before = source.snapshot().workbook.document();
+    expect(await source.pasteClipboard()).toMatchObject({status: "rejected", code: "invalidRangePaste"});
+    expect(source.snapshot().workbook.document()).toEqual(before);
+  } finally {source.dispose(); destination.dispose();}
+});
+it("K9d default print region follows the existing explicit-format used range", async () => {
+  const session = await fixture();
+  try {
+    expect((await session.execute({kind: "cells.formatRanges", sheetId: id, ranges: [area(500, 0, 500, 16383)], format: B})).status).toBe("committed");
+    await session.selectHeader(id, {kind: "column", index: 2}); session.copySelection();
+    await session.execute({kind: "sheet.create", name: "Destination"}); await session.selectCell("sheet-2", {row: 0, col: 7});
+    expect((await session.pasteClipboard()).status).toBe("committed");
+    expect(session.snapshot().selection.ranges).toEqual([area(0, 7, 500, 7)]);
+    expect(getWorkbookPageLayoutReadModel(session.snapshot()).regions).toEqual([{topLeft: {row: 1, col: 7}, bottomRight: {row: 500, col: 7}}]);
+  } finally {session.dispose();}
+});
+
+
+it("encodes a finite selection spanning the two-column grid as whole-row intent", async () => {
+  const session = createWorkbookSession({rows: 2, cols: 2}, () => {});
+  try {
+    expect((await session.pasteText("A1\tB1")).status).toBe("committed");
+    session.goTo("A1:B1");
+    expect(session.copySelection()).toMatchObject({status: "copied", clipboard: {axis: "rows", range: area(0, 0, 0, 1)}});
+    session.goTo("B2"); const before = session.snapshot();
+    expect(await session.pasteClipboard()).toMatchObject({status: "rejected", code: "invalidRangePaste"});
+    expect(session.snapshot()).toBe(before);
+    expect(session.snapshot().workbook.sheet(id)).toMatchObject({rows: 2, columns: 2});
+  } finally {session.dispose();}
+});
+
+
+it.each([
+  ["row into columns", "row", 3, "column", 0],
+  ["column into rows", "column", 2, "row", 0],
+  ["sheet into columns", "all", 0, "column", 0],
+] as const)("refuses mismatched selection kinds: %s without publishing", async (_label, sourceKind, index, targetKind, targetIndex) => {
+  const session = await fixture();
+  try {
+    await session.selectHeader(id, sourceKind === "all" ? {kind: "all"} : {kind: sourceKind, index});
+    expect(session.copySelection().status).toBe("copied");
+    expect((await session.execute({kind: "sheet.create", name: "Destination"})).status).toBe("committed");
+    await session.selectHeader("sheet-2", {kind: targetKind, index: targetIndex});
+    const before = session.snapshot(), documentBefore = before.workbook.document();
+    expect(await session.pasteClipboard()).toMatchObject({status: "rejected", code: "invalidRangePaste",
+      message: "Axis paste must start at the worksheet edge."});
+    expect(session.snapshot().workbook).toBe(before.workbook);
+    expect(session.snapshot().workbook.document()).toEqual(documentBefore);
+    expect(session.snapshot().selection).toBe(before.selection);
+    expect(session.snapshot()).toBe(before);
+  } finally {session.dispose();}
+});
+
+it.each(["header", "interior active cell"])("K3 imported columns tile E:F with %s and exact one-entry undo/redo", async mode => {
+  const source = await fixture(), destination = createWorkbookSession({rows: 100, cols: 26}, () => {});
+  try {
+    await source.selectHeader(id, {kind: "column", index: 2});
+    expect(source.copySelection().status).toBe("copied");
+    const exported = JSON.parse(JSON.stringify(source.exportClipboardDocuments()));
+    expect(exported).toHaveLength(1);
+    if (mode === "header") {
+      await destination.selectHeader(id, {kind: "column", index: 4});
+      await destination.selectHeader(id, {kind: "column", index: 5}, true);
+    } else destination.select(id, {activeCell: {row: 8, col: 5}, ranges: [area(0, 4, 99, 5)]});
+    const before = destination.snapshot().workbook.document(), depth = destination.snapshot().history.undoDepth;
+    expect((await destination.pasteClipboardDocuments(exported)).status).toBe("committed");
+    expect(destination.snapshot().workbook.cell(id, {row: 1, col: 4})?.value).toBe("c2");
+    expect(destination.snapshot().workbook.cell(id, {row: 1, col: 5})?.value).toBe("c2");
+    expect(destination.snapshot().workbook.authoredFormat(id, {row: 9, col: 4})).toEqual(Y);
+    expect(destination.snapshot().workbook.authoredFormat(id, {row: 9, col: 5})).toEqual(Y);
+    expect(destination.snapshot().selection).toEqual({activeCell: {row: 0, col: 4}, ranges: [area(0, 4, 99, 5)]});
+    expect(destination.snapshot().history.undoDepth).toBe(depth + 1);
+    const after = destination.snapshot().workbook.document();
+    expect((await destination.undo())?.status).toBe("committed");
+    expect(destination.snapshot().workbook.document()).toEqual(before);
+    expect((await destination.redo())?.status).toBe("committed");
+    expect(destination.snapshot().workbook.document()).toEqual(after);
+  } finally {source.dispose(); destination.dispose();}
+});
+
+it("retains column intent through a source sheet rename and writes the H run", async () => {
+  const session = await fixture();
+  try {
+    await session.selectHeader(id, {kind: "column", index: 2});
+    expect(session.copySelection().status).toBe("copied");
+    expect((await session.execute({kind: "sheet.rename", sheetId: id, name: "Renamed"})).status).toBe("committed");
+    expect(session.snapshot().clipboard?.axis).toBe("columns");
+    await session.selectCell(id, {row: 0, col: 7});
+    expect((await session.pasteClipboard()).status).toBe("committed");
+    expect(session.snapshot().workbook.document().sheets[id].columnFormats).toEqual([
+      {start: 2, end: 2, format: Y}, {start: 7, end: 7, format: Y}]);
+    expect(session.snapshot().workbook.authoredFormat(id, {row: 9, col: 7})).toEqual(Y);
+  } finally {session.dispose();}
+});
+
+it("copies two columns once into a nonmultiple E:G selection and selects E:F", async () => {
+  const session = await fixture();
+  try {
+    await session.selectHeader(id, {kind: "column", index: 2});
+    await session.selectHeader(id, {kind: "column", index: 3}, true);
+    expect(session.copySelection().status).toBe("copied");
+    session.select(id, {activeCell: {row: 9, col: 6}, ranges: [area(0, 4, 99, 6)]});
+    expect((await session.pasteClipboard()).status).toBe("committed");
+    expect(session.snapshot().selection.ranges).toEqual([area(0, 4, 99, 5)]);
+    expect(session.snapshot().workbook.document().sheets[id].columnFormats).toEqual([
+      {start: 2, end: 2, format: Y}, {start: 4, end: 4, format: Y}]);
+    expect(session.snapshot().workbook.cell(id, {row: 1, col: 4})?.value).toBe("c2");
+    expect(session.snapshot().workbook.cell(id, {row: 1, col: 6})).toBeUndefined();
+  } finally {session.dispose();}
+});

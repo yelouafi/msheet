@@ -1,9 +1,11 @@
+import {axisSpans, AXIS_PASTE_EDGE_MESSAGE} from "./features/whole-axis-ranges";
+import {prepareWholeAxisTransfer, isUnchangedWholeAxisCapture} from "./features/whole-axis-transfer";
 import {capturedFormatSource} from "./features/captured-axis-formats";
 import {resolveCapturedRangeOrigin} from "./features/resolve-captured-range-origin";
 import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
-import {readRangeCopySource} from "./range-copy-source";
-import {normalizeBounds, type RectBounds} from "@msheet/core/bounds";
+import {captureRangeCopySource, readRangeCopySource} from "./range-copy-source";
+import {doBoundsIntersect, normalizeBounds, type RectBounds} from "@msheet/core/bounds";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import type {SingleWorkbookCommand} from "./commands";
 import type {AuthoredCell, WorkbookState} from "./model/workbook";
@@ -36,22 +38,42 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
   try {
     if (command.kind === "range.copy" && (typeof command.sourceSheetId !== "string" || !Object.hasOwn(document.sheets, command.sourceSheetId)))
       return reject("Range copy requires an existing source worksheet.");
-    const retained = command.kind === "range.paste" ? readRangeCopySource(resolveCapturedRangeOrigin(command.source, document.sheets, options.copyOrigins, budget)) : undefined;
+    const token = command.kind === "range.paste" ? resolveCapturedRangeOrigin(command.source, document.sheets, options.copyOrigins, budget) : undefined;
+    const retained = token ? readRangeCopySource(token) : undefined;
     const sourceRange = retained ? retained.range : command.kind === "range.copy" ? command.sourceRange : undefined;
     if (!sourceRange?.start || !sourceRange.end || sourceRange.sheet !== undefined || !command.targetStart) return reject("Range copy requires local source and destination coordinates.");
     if (![sourceRange.start.row, sourceRange.start.col, sourceRange.end.row, sourceRange.end.col]
       .every(value => Number.isSafeInteger(value) && value >= 0)) return reject("Range copy requires integer source coordinates.");
     const original = retained ? capturedFormatSource(retained) : document.sheets[command.kind === "range.copy" ? command.sourceSheetId : ""];
     const target = document.sheets[command.targetSheetId];
-    const source = {...original, rows: original.gridRows, cols: original.gridCols};
-    const bounds = normalizeBounds(sourceRange), start = command.targetStart;
+    let source = {...original, rows: original.gridRows, cols: original.gridCols};
+    let bounds = normalizeBounds(sourceRange);
+    const start = command.targetStart, axis = retained?.axis, spans = axisSpans(axis);
     if (![start.row, start.col].every(value => Number.isSafeInteger(value) && value >= 0)) return reject("Range copy requires integer destination coordinates.");
-    const requiredRows = start.row + (bounds.bottomRight.row - bounds.topLeft.row + 1);
-    const requiredCols = start.col + (bounds.bottomRight.col - bounds.topLeft.col + 1);
+    if (axis && (spans.rows && start.row !== 0
+      || spans.cols && start.col !== 0))
+      return {status: "rejected", code: "invalidRangePaste", message: AXIS_PASTE_EDGE_MESSAGE};
+    if (axis && target.protection) return {status: "rejected", code: "worksheetProtected", message: "Axis paste is unavailable on protected worksheets."};
+    const axes = axis ? prepareWholeAxisTransfer(source, target, axis, bounds, start, budget) : undefined;
+    if (axis) {
+      const rows = spans.rows ? Math.max(source.rows, target.gridRows) : source.rows;
+      const cols = spans.cols ? Math.max(source.cols, target.gridCols) : source.cols;
+      source = {...source, rows, cols};
+      bounds = {...bounds, bottomRight: {row: spans.rows ? rows - 1 : bounds.bottomRight.row,
+        col: spans.cols ? cols - 1 : bounds.bottomRight.col}};
+    }
+    let requiredRows = start.row + (bounds.bottomRight.row - bounds.topLeft.row + 1);
+    let requiredCols = start.col + (bounds.bottomRight.col - bounds.topLeft.col + 1);
     if (![requiredRows, requiredCols].every(value => Number.isSafeInteger(value) && value > 0 && value < Number.MAX_SAFE_INTEGER))
       return reject("Range copy exceeds valid worksheet dimensions.");
-    const destination = {...target, rows: Math.max(target.gridRows, requiredRows), cols: Math.max(target.gridCols, requiredCols)};
+    const destination = {...target, ...(axes ? {rowFormats: axes.rowFormats, columnFormats: axes.columnFormats} : {}), rows: Math.max(target.gridRows, requiredRows), cols: Math.max(target.gridCols, requiredCols)};
     const {end} = getCopyRangeGeometry(source, destination, bounds, start);
+    const footprint = {topLeft: start, bottomRight: end};
+    if (axis) for (const region of state.calculation.generated[target.id]?.regions ?? []) {
+      budget.charge("maxExpressionSteps", 1);
+      if (doBoundsIntersect(footprint, normalizeBounds(region.range)))
+        return {status: "rejected", code: "pivotResultCell", message: "Axis paste intersects a generated Pivot result."};
+    }
     validateCopyRangeOwners(source, {...destination, calculated: state.calculation.cells[target.id] ?? null,
       generated: state.calculation.generated[target.id]}, bounds, start, budget, options.destinationCoverage);
     if (command.kind === "range.copy" && source.id === target.id && equalData(bounds.topLeft, start)) {
@@ -59,6 +81,11 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
         bounds, rulesChanged: false, bordersChanged: false}, budget);
       return denied ?? {status: "unchanged"};
     }
+    if (axis && retained && source.id === target.id && equalData(bounds.topLeft, start)
+      && equalData(destination.rowFormats, target.rowFormats) && equalData(destination.columnFormats, target.columnFormats)
+      && equalData(retained.colorContext?.defaultTextColor ?? "#000000", document.defaultTextColor ?? "#000000")
+      && isUnchangedWholeAxisCapture(token!, options.copyOrigins?.get(target.id),
+        range => captureRangeCopySource(state, target.id, range, budget), budget)) return {status: "unchanged"};
     const captured = retained ? source.cells : prepareCopyRangeSource({...source, calculated: state.calculation.cells[source.id] ?? null,
       generated: state.calculation.generated[source.id]}, bounds, budget);
     function* residentThreads() {
@@ -72,7 +99,12 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
     }
     const comments = prepareCopyRangeComments(captured, bounds, residentThreads(), budget);
     const cells = yield* planCopyRangeCells({...source, cells: comments, formulaHyperlinkCells: retained?.colorContext?.formulaHyperlinkCells, defaultTextColor: retained ? retained.colorContext?.defaultTextColor : document.defaultTextColor},
-      {...destination, defaultTextColor: document.defaultTextColor}, bounds, start, budget);
+      {...destination, defaultTextColor: document.defaultTextColor}, bounds, start, budget, axes);
+    if (axis) {
+      for (const change of cells.changes) if (change.after.present) {
+        requiredRows = Math.max(requiredRows, change.row + 1); requiredCols = Math.max(requiredCols, change.col + 1);
+      }
+    }
     const borders = prepareCopyRangeBorders({...source, edges: source.borderEdges}, {...destination, edges: destination.borderEdges}, bounds, start, state.identities.nextBorderOrder, budget);
     const borderEdges = borders.edges;
     function* occupiedIds() {
@@ -92,26 +124,36 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
     const rulesChanged = !equalData(target.dataValidationRules ?? [], rules.dataValidationRules)
       || !equalData(target.conditionalFormats ?? [], rules.conditionalFormats);
     const metadataChanged = rulesChanged || borderEdges !== target.borderEdges
-      || destination.rows !== target.gridRows || destination.cols !== target.gridCols;
+      || Math.max(target.gridRows, requiredRows) !== target.gridRows || Math.max(target.gridCols, requiredCols) !== target.gridCols
+      || !!axes && (!equalData(target.rowFormats, axes.rowFormats) || !equalData(target.columnFormats, axes.columnFormats));
     const protection = checkCopyRangeProtection({...target, protection: target.protection, before: target.cells, after: cells.cells,
       bounds: {topLeft: start, bottomRight: end}, rulesChanged, bordersChanged: borderEdges !== target.borderEdges}, budget);
     if (protection) return protection;
-    const validationSteps = ownData([{command}]);
+    const validationSteps = ownData([{command, ...(axis ? {copyTargets: [{topLeft: start, bottomRight: {
+      row: spans.rows ? requiredRows - 1 : end.row,
+      col: spans.cols ? requiredCols - 1 : end.col}}]} : {})}]);
     const coords = new Map<string, {row: number; col: number}>();
     for (const store of [target.cells, cells.cells]) for (const [row, col] of storedCellsInRange(store,
-      start.row, start.col, end.row, end.col, () => budget.charge("maxCellReads", 1))) {
+      start.row, start.col, Math.max(end.row, spans.rows ? requiredRows - 1 : end.row),
+      Math.max(end.col, spans.cols ? requiredCols - 1 : end.col), () => budget.charge("maxCellReads", 1))) {
       const key = `${row}:${col}`;
       if (!coords.has(key)) {budget.charge("maxMaterializedCells", 1); coords.set(key, {row, col});}
     }
     const tableEditCoords = [...coords.values()].sort((a, b) => {
       budget.charge("maxExpressionSteps", 1); return a.row - b.row || a.col - b.col;
     });
+    const {rowFormats: _rows, columnFormats: _cols, ...targetWithoutAxes} = target;
+    const axisSheet = axes ? {...targetWithoutAxes, ...(axes.rowFormats ? {rowFormats: axes.rowFormats} : {}),
+      ...(axes.columnFormats ? {columnFormats: axes.columnFormats} : {})} : target;
     const candidate = ownData({...state, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder}, document: {...document,
-      sheets: {...document.sheets, [target.id]: {...target, borderEdges,
+      sheets: {...document.sheets, [target.id]: {...axisSheet, borderEdges,
         ...(rulesChanged ? {dataValidationRules: rules.dataValidationRules, conditionalFormats: rules.conditionalFormats} : {})}}}});
     // Multi-region ownership keeps this state private and settles every authored
     // write together. In particular, a header rename must see later regions'
     // final formulas, rather than rewriting an intermediate workbook.
+    // pasteRegions is the sole deferred caller and rejects axis tokens before
+    // reaching here; its finite geometry cannot grow from axis partitions.
+    if (options.deferSettlement && axis) throw new TypeError("Axis captures cannot defer settlement.");
     if (options.deferSettlement) return {...(!cells.changes.length && !metadataChanged ? {status: "unchanged" as const}
       : {status: "prepared" as const, state: ownData({...candidate, document: {...candidate.document,
         sheets: {...candidate.document.sheets, [target.id]: {...candidate.document.sheets[target.id],

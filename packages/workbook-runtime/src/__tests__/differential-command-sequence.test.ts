@@ -132,3 +132,17 @@ it.each([11, 42, 73])("whole-axis Format seed %i strictly reloads every commit w
   expect(await runSequence(steps, config, rejections)).toBeNull();
   expect(rejections.filter(entry => !entry.endsWith(":unchanged"))).toEqual([]);
 }, 120_000);
+
+
+it.each([11, 42, 73])("whole-axis COPY seed %i strictly reloads sentinel captures and pastes after every step", async seed => {
+  const {runSequence} = await import("./helpers/differential-sequence");
+  const config = {...configFor(seed), authoredAxes: true, length: 40};
+  const steps = generateSteps(seed, config, ["wholeAxisCopy", "write", "format", "history"]);
+  expect(steps).toHaveLength(40);
+  const copies = steps.flatMap(step => step.kind === "range.copy" && step.captureAxis ? [step] : []);
+  expect(copies).toHaveLength(seed === 11 ? 6 : 9);
+  expect([...new Set(copies.map(step => step.sourceRange.end.row === 1048575 ? step.sourceRange.end.col === 16383 ? "sheet" : "columns" : "rows"))].sort()).toEqual(seed === 11 ? ["columns", "sheet"] : ["columns", "rows", "sheet"]);
+  const rejections: string[] = [];
+  expect(await runSequence(steps, config, rejections)).toBeNull();
+  expect(rejections.filter(entry => !entry.endsWith(":unchanged"))).toEqual([]);
+}, 120_000);

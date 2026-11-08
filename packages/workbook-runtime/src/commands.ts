@@ -60,6 +60,8 @@ export type SingleWorkbookCommand =
   | {readonly kind: "range.autofill"; readonly sheetId: string; readonly source: CellRange; readonly target: CellCoord}
   | {readonly kind: "range.fill"; readonly sheetId: string; readonly range: CellRange; readonly options: WorkbookFillOptions}
   | {readonly kind: "range.pasteRegions"; readonly sources: readonly WorkbookRangeCopySource[]; readonly targetSheetId: string; readonly targetStart: CellCoord}
+  // snapshot.captureRange accepts whole-axis sentinels and returns finite range
+  // geometry plus axis intent. Paste destinations are ordinary edge coordinates.
   | {readonly kind: "range.paste"; readonly source: WorkbookRangeCopySource; readonly targetSheetId: string; readonly targetStart: CellCoord;
       readonly targetPlacement?: {readonly kind: "overwrite"} | {readonly kind: "insertCells"; readonly shift: "down" | "right"}}
   | {readonly kind: "range.copy"; readonly sourceSheetId: string; readonly sourceRange: CellRange; readonly targetSheetId: string; readonly targetStart: CellCoord}

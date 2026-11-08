@@ -1,3 +1,5 @@
+import {axisSpans} from "./features/whole-axis-ranges";
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import {decodeDocumentAxisFormats} from "./features/document-axis-formats";
 import type {CapturedAxisFormats} from "./features/captured-axis-formats";
 import {normalizeColorSpec, normalizeColorTheme} from "@msheet/core/colors";
@@ -24,6 +26,7 @@ import {reanchorExportedRangeRules} from "./features/reanchor-exported-range-rul
 /** Format-neutral selected data. Adapters own serialization and envelope versions.
  * Import always produces a detached copy; this data grants no source-move authority. */
 export interface WorkbookRangeDocument {
+  readonly axis?: WorkbookRangeCopySource["axis"];
   readonly axisFormats?: CapturedAxisFormats;
   readonly colorContext?: CapturedRangeCopySource["colorContext"];
   readonly range: Immutable<CellRange>;
@@ -53,7 +56,7 @@ export function exportWorkbookRangeDocument(source: WorkbookRangeCopySource, lim
     budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1); values.push({row, col, data});
   }
   budget.charge("maxMaterializedCells", captured.colorContext?.formulaHyperlinkCells?.length ?? 0);
-  return ownData({...(captured.axisFormats ? {axisFormats: captured.axisFormats} : {}), ...(captured.colorContext ? {colorContext: captured.colorContext} : {}), range: captured.range, sheet: {...sheet, cells,
+  return ownData({...(captured.axis ? {axis: captured.axis} : {}), ...(captured.axisFormats ? {axisFormats: captured.axisFormats} : {}), ...(captured.colorContext ? {colorContext: captured.colorContext} : {}), range: captured.range, sheet: {...sheet, cells,
     ...(configuration.ruleFormulaAnchors === "first-covered-cell" ? reanchorExportedRangeRules(captured.sheet, budget) : {})},
     ...(values === undefined ? {} : {values})});
 }
@@ -65,7 +68,7 @@ export function importWorkbookRangeDocument(input: unknown, limits: Partial<Calc
 }
 
 function* planRangeDocument(input: unknown, budget: CalculationBudget): Generator<void, WorkbookRangeCopySource, unknown> {
-  const root = readDocumentRecord(input, ["range", "sheet", "values", "colorContext", "axisFormats"]);
+  const root = readDocumentRecord(input, ["range", "sheet", "values", "colorContext", "axisFormats", "axis"]);
   const context = root.colorContext === undefined ? undefined : readDocumentRecord(root.colorContext, ["defaultTextColor", "colorTheme", "formulaHyperlinkCells"]);
   let colorContext: CapturedRangeCopySource["colorContext"] = context === undefined ? undefined : {defaultTextColor: normalizeColorSpec(context.defaultTextColor),
     ...(context.colorTheme === undefined ? {} : {colorTheme: normalizeColorTheme(context.colorTheme)})};
@@ -83,10 +86,16 @@ function* planRangeDocument(input: unknown, budget: CalculationBudget): Generato
   };
   const range = {start: coord(rawRange.start), end: coord(rawRange.end)};
   if (range.start.row > range.end.row || range.start.col > range.end.col) throw new TypeError("Range document coordinates must be normalized.");
+  const axis = root.axis;
+  if (axis !== undefined && axis !== "columns" && axis !== "rows" && axis !== "sheet") throw new TypeError("Invalid range document axis.");
+  const spans = axisSpans(axis);
+  if (spans.rows && (range.start.row !== 0 || range.end.row !== grid.rows - 1)
+    || spans.cols && (range.start.col !== 0 || range.end.col !== grid.cols - 1))
+    throw new TypeError("Range document axis must span its source grid.");
   const axes = root.axisFormats === undefined ? undefined : readDocumentRecord(root.axisFormats, ["rowFormats", "columnFormats"]);
   const axisFormats = axes === undefined ? undefined : {
-    ...(axes.rowFormats === undefined ? {} : {rowFormats: decodeDocumentAxisFormats(axes.rowFormats, "row", range.end.row - range.start.row + 1, budget)}),
-    ...(axes.columnFormats === undefined ? {} : {columnFormats: decodeDocumentAxisFormats(axes.columnFormats, "column", range.end.col - range.start.col + 1, budget)}),
+    ...(axes.rowFormats === undefined ? {} : {rowFormats: decodeDocumentAxisFormats(axes.rowFormats, "row", spans.rows ? MAX_ROWS : range.end.row - range.start.row + 1, budget)}),
+    ...(axes.columnFormats === undefined ? {} : {columnFormats: decodeDocumentAxisFormats(axes.columnFormats, "column", spans.cols ? MAX_COLS : range.end.col - range.start.col + 1, budget)}),
   };
   if (axisFormats && !Object.keys(axisFormats).length) throw new TypeError("Range document axis context must not be empty.");
   const contains = (cell: {readonly row: number; readonly col: number}) => cell.row >= range.start.row && cell.row <= range.end.row
@@ -139,7 +148,7 @@ function* planRangeDocument(input: unknown, budget: CalculationBudget): Generato
       if (!contains(area.start) || !contains(area.end)) throw new TypeError("Range document contains outside rule coverage.");
     }
   }
-  return registerRangeCopySource(ownData({...(axisFormats ? {axisFormats} : {}), ...(colorContext ? {colorContext} : {}), range, ...(values === undefined ? {} : {values}), sheet: {id: sheet.id, name: sheet.name, gridRows: grid.rows, gridCols: grid.cols,
+  return registerRangeCopySource(ownData({...(axis ? {axis} : {}), ...(axisFormats ? {axisFormats} : {}), ...(colorContext ? {colorContext} : {}), range, ...(values === undefined ? {} : {values}), sheet: {id: sheet.id, name: sheet.name, gridRows: grid.rows, gridCols: grid.cols,
     cells, merges: {}, borderEdges, dataValidationRules, conditionalFormats, ...(columnWidths === undefined ? {} : {columnWidths})}}));
 }
 
@@ -156,7 +165,7 @@ export function createWorkbookRangeDocumentImportTask(input: unknown, limits: Pa
   const resolved = resolveCalculationLimits(limits);
   // Bound the largest retained arrays before copying caller-owned input. The
   // decoder still accounts for every record and derived allocation independently.
-  const root = readDocumentRecord(input, ["range", "sheet", "values", "colorContext", "axisFormats"]);
+  const root = readDocumentRecord(input, ["range", "sheet", "values", "colorContext", "axisFormats", "axis"]);
   const sheet = readDocumentRecord(root.sheet, ["id", "name", "gridRows", "gridCols", "cells", "borderEdges", "dataValidationRules", "conditionalFormats", "columnWidths"]);
   const captureBudget = createCalculationBudget(resolved);
   const axes = root.axisFormats === undefined ? undefined : readDocumentRecord(root.axisFormats, ["rowFormats", "columnFormats"]);

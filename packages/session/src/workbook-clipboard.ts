@@ -6,6 +6,7 @@ import {ownData, type Immutable} from "@msheet/core/owned-data";
 import type {CellCoord, CellRange, SelectionState} from "@msheet/core/types";
 import {
   CalculationLimitError,
+  axisSpans, AXIS_PASTE_EDGE_MESSAGE,
   type CommandRejection,
   type WorkbookRangeCopySource,
   type WorkbookSnapshot,
@@ -14,11 +15,12 @@ import {coalesceSelectionRanges} from "@msheet/core/selection";
 import {SpreadsheetError} from "@msheet/core/errors";
 import {applySheetZeroDisplay} from "./sheet-zero-display";
 import {formatCellDisplay} from "./cell-display";
-import {getWholeAxisSelection} from "./workbook-selection-axes";
+import {getWholeAxisSelection, toWholeAxisCommandRanges} from "./workbook-selection-axes";
 import {stringifyTSV} from "./clipboard-text";
 import {WORKBOOK_TEXT_PASTE_MAX_FIELDS, WORKBOOK_TEXT_COPY_MAX_LENGTH} from "./workbook-text-paste";
 export interface WorkbookClipboardReadModel {
   readonly mode: "copy" | "cut";
+  readonly axis?: WorkbookRangeCopySource["axis"];
   readonly sheetId: string;
   readonly range: Immutable<CellRange>;
   readonly ranges: readonly Immutable<CellRange>[];
@@ -78,6 +80,7 @@ export function captureWorkbookFormatting(workbook: WorkbookSnapshot, sheetId: s
 }
 function captureSelectionSource(workbook: WorkbookSnapshot, sheetId: string, selection: Immutable<SelectionState>, mode: "copy" | "cut", includeText: boolean) {
   try {
+    const axisCopy = mode === "copy" && includeText;
     let work = 0;
     const ranges = coalesceSelectionRanges(selection.ranges, {charge(units) {
       work += units;
@@ -107,8 +110,13 @@ function captureSelectionSource(workbook: WorkbookSnapshot, sheetId: string, sel
         }
       }
     }
-    const readModel = ownData({mode, sheetId, range, ranges, rows, cols, ...(mode === "cut" ? {cutRevision: workbook.revision} : {})});
-    const captures = ranges.map(range => workbook.captureRange(sheetId, range));
+    const captures = ranges.map(area => workbook.captureRange(sheetId, axisCopy && ranges.length === 1
+      ? toWholeAxisCommandRanges([area], workbook.sheet(sheetId))[0] : area));
+    const finiteRanges = captures.map(capture => capture.range);
+    const finiteRange = captures.length === 1 ? captures[0].range : range;
+    const readModel = ownData({mode, sheetId, range: finiteRange, ranges: finiteRanges,
+      rows: finiteRange.end.row - finiteRange.start.row + 1, cols: finiteRange.end.col - finiteRange.start.col + 1,
+      ...(captures[0].axis ? {axis: captures[0].axis} : {}), ...(mode === "cut" ? {cutRevision: workbook.revision} : {})});
     const text = includeText ? clipboardText(workbook, readModel) : "";
     const source: WorkbookClipboardSource = Object.freeze({readModel, captures: Object.freeze(captures), ...(mode === "cut" ? {cutRevision: workbook.revision} : {})});
     return {status: "captured" as const, source, text, readModel};
@@ -125,10 +133,38 @@ export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source
     return {status: "rejected" as const, code: "invalidInsertClipboard", message: "Cell insertion requires one clipboard range and a down or right shift."};
   if (model.mode === "cut" && source.cutRevision !== workbook.revision)
     return {status: "rejected" as const, code: "staleCutSource", message: "The workbook changed after cutting. Cut the range again before pasting."};
+  const axis = model.mode === "copy" && source.captures.length === 1 ? source.captures[0].axis : undefined;
+  if (axis && selection?.ranges.length === 1) {
+    const bounds = normalizeBounds(selection.ranges[0]), whole = getWholeAxisSelection([bounds], sheet ?? {rows: 0, columns: 0});
+    if (bounds.topLeft.row !== bounds.bottomRight.row || bounds.topLeft.col !== bounds.bottomRight.col) {
+      const matches = axis === "columns" ? whole.columns : axis === "rows" ? whole.rows : whole.rows && whole.columns;
+      if (!matches) return {status: "rejected" as const, code: "invalidRangePaste", message: AXIS_PASTE_EDGE_MESSAGE};
+      start = bounds.topLeft;
+    }
+  }
   const end = {row: start.row + model.rows - 1, col: start.col + model.cols - 1};
   if (!sheet || ![start.row, start.col, end.row, end.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER - 1)
     || start.row >= sheet.rows || start.col >= sheet.columns)
     return {status: "rejected" as const, code: "invalidPasteTarget", message: "The paste target is no longer available."};
+  if (axis && !insertShift) {
+    const bounds = selection?.ranges.length === 1 ? normalizeBounds(selection.ranges[0]) : undefined;
+    const whole = bounds ? getWholeAxisSelection([bounds], sheet) : {rows: false, columns: false};
+    const width = bounds ? bounds.bottomRight.col - bounds.topLeft.col + 1 : 0;
+    const height = bounds ? bounds.bottomRight.row - bounds.topLeft.row + 1 : 0;
+    const tileColumns = axis === "columns" && whole.columns && width % model.cols === 0;
+    const tileRows = axis === "rows" && whole.rows && height % model.rows === 0;
+    const commands = [];
+    const first = bounds && (tileColumns || tileRows) ? bounds.topLeft : start;
+    const count = tileColumns ? width / model.cols : tileRows ? height / model.rows : 1;
+    if (count > WORKBOOK_TEXT_PASTE_MAX_FIELDS) return {status: "rejected" as const, code: "clipboardLimit", message: "Clipboard selection exceeds the paste limit."};
+    for (let index = 0; index < count; index++) commands.push({kind: "range.paste" as const, source: source.captures[0],
+      targetSheetId: sheetId, targetStart: {row: first.row + (tileRows ? index * model.rows : 0), col: first.col + (tileColumns ? index * model.cols : 0)}});
+    const targetStart = first;
+    const targetEnd = {row: first.row + model.rows * (tileRows ? count : 1) - 1,
+      col: first.col + model.cols * (tileColumns ? count : 1) - 1};
+    return {status: "prepared" as const, command: count === 1 ? commands[0] : {kind: "workbook.batch" as const, commands},
+      target: {activeSheetId: sheetId, selection: {activeCell: targetStart, ranges: [{start: targetStart, end: targetEnd}]}}};
+  }
   // Repeat a contiguous copy only for an exact rectangular selection. Cut and
   // insert retain their single-destination semantics.
   if (model.mode === "copy" && !insertShift && source.captures.length === 1 && selection?.ranges.length === 1) {
@@ -160,12 +196,24 @@ export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source
       ranges: model.ranges.map(range => ({start: offset(range.start), end: offset(range.end)}))}}};
 }
 
+/** Complete whole-axis selection against the published grid, which may have
+ * grown for differing cross-axis formats beyond the original capture grid. */
+export function completeWorkbookClipboardSelection(workbook: WorkbookSnapshot, source: WorkbookClipboardSource,
+  sheetId: string, selection: Immutable<SelectionState>): Immutable<SelectionState> {
+  const axis = source.readModel.mode === "copy" && source.captures.length === 1 ? source.captures[0].axis : undefined;
+  if (!axis) return selection;
+  const sheet = workbook.sheet(sheetId), spans = axisSpans(axis);
+  return ownData({...selection, ranges: selection.ranges.map(range => ({start: range.start, end: {
+    row: spans.rows ? sheet.rows - 1 : range.end.row,
+    col: spans.cols ? sheet.columns - 1 : range.end.col}}))});
+}
+
 export type WorkbookInsertCutCommand = {readonly kind: "session.insertCutCells"; readonly shift: "down" | "right"};
 export type WorkbookInsertCopiedCommand = {readonly kind: "session.insertCopiedCells"; readonly shift: "down" | "right"};
 export function getWorkbookInsertCopiedReadModel(snapshot: WorkbookSessionSnapshot) {
   const source = snapshot.clipboard, sheet = snapshot.workbook.sheet(snapshot.activeSheetId), start = snapshot.selection.activeCell;
   return ownData({options: (["down", "right"] as const).map(shift => ({shift,
-    enabled: !snapshot.editing && source?.mode === "copy" && source.ranges.length === 1
+    enabled: !snapshot.editing && source?.mode === "copy" && !source.axis && source.ranges.length === 1
       && start.row + source.rows <= sheet.rows && start.col + source.cols <= sheet.columns
       && (!sheet.protection || sheet.protection.permissions[shift === "down" ? "insertRows" : "insertColumns"]),
     command: {kind: "session.insertCopiedCells" as const, shift},

@@ -7,6 +7,8 @@ import {ownData} from "./internal/owned-data";
 export const RANGE_TRANSFER_SHEET_FIELD_POLICY = ownData({
   id: "host", name: "host", gridRows: "host", gridCols: "host",
   cells: "include", borderEdges: "include", conditionalFormats: "include", dataValidationRules: "include", columnWidths: "include",
+  // Axis captures separately include transferred runs and the full cross-axis
+  // catalog; finite captures retain only clipped context, never sheet ownership.
   rowFormats: "exclude", columnFormats: "exclude",
   merges: "guard", visibility: "exclude", showGridlines: "exclude", showZeros: "exclude", tabColor: "exclude", rowHeights: "exclude", defaultRowHeight: "exclude",
   hiddenColumns: "exclude", hiddenRows: "exclude", rowGroups: "exclude", columnGroups: "exclude",

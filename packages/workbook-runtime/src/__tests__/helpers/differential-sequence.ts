@@ -18,9 +18,10 @@ import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand, type W
  */
 export type HarnessStep = (WorkbookCommand & {
   /** Resolve clipboard contents from the version reached during replay. */
+  readonly captureAxis?: true;
   readonly captureSource?: {readonly sheetId: string; readonly coord: {readonly row: number; readonly col: number}};
 }) | {readonly kind: "@undo"} | {readonly kind: "@redo"};
-export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat" | "wholeAxisClear" | "wholeAxisFormat" | "copy" | "fill" | "autofill" | "paste-special";
+export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat" | "wholeAxisClear" | "wholeAxisFormat" | "wholeAxisCopy" | "copy" | "fill" | "autofill" | "paste-special";
 export const FAMILIES: readonly HarnessFamily[] = ["write", "formula", "spill", "structure", "move", "sort", "history", "copy", "fill", "autofill", "paste-special"];
 
 export interface HarnessFailure {readonly stepIndex: number; readonly step: HarnessStep | "final-undo" | "final-redo"; readonly reason: string}
@@ -86,6 +87,14 @@ export function generateSteps(seed: number, config: HarnessConfig, families: rea
       const captureSource = {sheetId: sheetId(), coord: cell()}, targetSheetId = sheetId(), at = cell();
       return {kind: "range.pasteSpecial", captureSource, sources: [], targetSheetId, targetRange: {start: at, end: at},
         options: {mode: "formats", operation: "none", skipBlanks: false, transpose: false}};
+    },
+    wholeAxisCopy: () => {
+      const axis = pick(["rows", "columns", "sheet"] as const);
+      const index = int(axis === "rows" ? hotRows : hotCols);
+      return {kind: "range.copy", captureAxis: true, sourceSheetId: sheetId(), sourceRange: {
+        start: {row: axis === "rows" ? index : 0, col: axis === "columns" ? index : 0},
+        end: {row: axis === "rows" ? index : WHOLE_AXIS_END.row, col: axis === "columns" ? index : WHOLE_AXIS_END.col}},
+        targetSheetId: sheetId(), targetStart: {row: axis === "rows" ? int(hotRows) : 0, col: axis === "columns" ? int(hotCols) : 0}};
     },
     copy: () => {const r = range(), sid = sheetId(); return {kind: "range.copy", sourceSheetId: sid, sourceRange: r, targetSheetId: sid, targetStart: cell()};},
     fill: () => ({kind: "range.fill", sheetId: sheetId(), range: range(), options: {kind: "copy", direction: pick(["down", "right"] as const)}}),
@@ -221,7 +230,10 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
       } else {
         // Capture at this step's version, so shrinking and replaying a seed uses
         // the same public clipboard path as a user copying then pasting formats.
-        const command: WorkbookCommand = step.kind === "range.pasteSpecial" && step.captureSource ? (() => {
+        const command: WorkbookCommand = step.kind === "range.copy" && step.captureAxis ? {
+          kind: "range.paste", source: runtime.snapshot().captureRange(step.sourceSheetId, step.sourceRange),
+          targetSheetId: step.targetSheetId, targetStart: step.targetStart,
+        } : step.kind === "range.pasteSpecial" && step.captureSource ? (() => {
           const {captureSource, ...command} = step, sheet = runtime.snapshot().document().sheets[captureSource.sheetId];
           const at = {row: Math.min(captureSource.coord.row, sheet.gridRows - 1), col: Math.min(captureSource.coord.col, sheet.gridCols - 1)};
           return {...command, sources: [runtime.snapshot().captureRange(captureSource.sheetId, {start: at, end: at})]};

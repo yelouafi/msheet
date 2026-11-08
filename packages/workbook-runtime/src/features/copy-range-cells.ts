@@ -18,7 +18,8 @@ type SheetCells = CellTransferDestination & {readonly cells: CellStore<AuthoredC
 /** Authored-cell participant only. The root must compose protection, generated
  * ownership, formula bindings and range metadata before publishing these edits. */
 export function* planCopyRangeCells(source: SheetCells & {readonly name: string; readonly formulaHyperlinkCells?: readonly Immutable<CellCoord>[]}, destination: SheetCells,
-  bounds: Immutable<RectBounds>, start: Readonly<CellCoord>, budget: CalculationBudget) {
+  bounds: Immutable<RectBounds>, start: Readonly<CellCoord>, budget: CalculationBudget,
+  blank?: {readonly blankBounds: Immutable<RectBounds>; readonly blankTarget: Immutable<RectBounds>}) {
   const formulaLinks = new Set<string>();
   for (const cell of source.formulaHyperlinkCells ?? []) {
     budget.charge("maxMaterializedCells", 1); formulaLinks.add(`${cell.row}:${cell.col}`);
@@ -46,7 +47,7 @@ export function* planCopyRangeCells(source: SheetCells & {readonly name: string;
       destinationBase: readAuthoredFormat(destination, target.row, target.col, previous), destinationProtection: destination.protection});
     editor.set(target.row, target.col, previous.present && equalData(previous.value, next) ? previous.value : next);
   }
-  for (const cell of planBlankTransferFormats(source, destination, bounds, {topLeft: start, bottomRight: end}, budget,
+  for (const cell of planBlankTransferFormats(source, destination, blank?.blankBounds ?? bounds, blank?.blankTarget ?? {topLeft: start, bottomRight: end}, budget,
     format => copyDefaultText(format, source.defaultTextColor, destination.defaultTextColor))) {
     if (++work % 128 === 0) yield;
     if (cell.format !== undefined) editor.set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));

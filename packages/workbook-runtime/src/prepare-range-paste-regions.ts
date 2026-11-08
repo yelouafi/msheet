@@ -52,6 +52,7 @@ export function* planRangePasteRegions(base: Immutable<WorkbookState>, command: 
     budget.charge("maxMaterializedCells", command.sources.length);
     const tokens = command.sources.map(source => resolveCapturedRangeOrigin(source, base.document.sheets, copyOrigins, budget));
     const sources = tokens.map(readRangeCopySource), first = sources[0].sheet;
+    if (sources.some(source => source.axis)) return {status: "rejected" as const, code: "invalidRangePaste", message: "Axis captures cannot paste as regions."};
     const start = {row: Infinity, col: Infinity};
     for (let index = 0; index < sources.length; index++) {
       const source = sources[index], sheet = source.sheet;
