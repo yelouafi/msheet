@@ -44,7 +44,10 @@ it("uses one source tile for incompatible selections and whole-row selections", 
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
   await session.pasteText("1\t2"); session.copySelection();
   for (const selected of [range(3, 2, 3, 4), range(3, 0, 3, 9)]) {
-    session.select(id, {activeCell: {row: 3, col: 2}, ranges: [selected]});
+    if (selected.end.col === 9) {
+      session.goTo("4:4");
+      session.select(id, {...session.snapshot().selection, activeCell: {row: 3, col: 2}});
+    } else session.select(id, {activeCell: {row: 3, col: 2}, ranges: [selected]});
     expect((await session.pasteSpecial(options)).status).not.toBe("rejected");
     expect(session.snapshot().selection.ranges).toEqual([range(3, 2, 3, 3)]);
   }

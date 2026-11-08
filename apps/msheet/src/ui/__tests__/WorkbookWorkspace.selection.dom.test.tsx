@@ -99,7 +99,7 @@ describe("current workspace pointer selection", () => {
     mouseDownColumnHeader(container, 1);
 
     expect(session.snapshot().selection.activeCell).toEqual({ row: 0, col: 1 });
-    expect(session.snapshot().selection.ranges[0]).toEqual({
+    expect(session.snapshot().selection.ranges[0]).toEqual({whole: "columns",
       start: { row: 0, col: 1 },
       end: { row: 19, col: 1 },
     });
@@ -109,7 +109,7 @@ describe("current workspace pointer selection", () => {
     });
 
     expect(session.snapshot().selection.activeCell).toEqual({ row: 0, col: 1 });
-    expect(session.snapshot().selection.ranges[0]).toEqual({
+    expect(session.snapshot().selection.ranges[0]).toEqual({whole: "columns",
       start: { row: 0, col: 1 },
       end: { row: 19, col: 3 },
     });
@@ -121,7 +121,7 @@ describe("current workspace pointer selection", () => {
     mouseDownRowHeader(container, 2);
 
     expect(session.snapshot().selection.activeCell).toEqual({ row: 2, col: 0 });
-    expect(session.snapshot().selection.ranges[0]).toEqual({
+    expect(session.snapshot().selection.ranges[0]).toEqual({whole: "rows",
       start: { row: 2, col: 0 },
       end: { row: 2, col: 9 },
     });
@@ -131,7 +131,7 @@ describe("current workspace pointer selection", () => {
     });
 
     expect(session.snapshot().selection.activeCell).toEqual({ row: 2, col: 0 });
-    expect(session.snapshot().selection.ranges[0]).toEqual({
+    expect(session.snapshot().selection.ranges[0]).toEqual({whole: "rows",
       start: { row: 2, col: 0 },
       end: { row: 4, col: 9 },
     });
@@ -149,7 +149,7 @@ describe("current workspace pointer selection", () => {
     fireEvent.pointerUp(grid(container), {...pointer, buttons: 0, clientX: ROW_HEADER_WIDTH + (DEFAULT_COL_WIDTH * 3) + 10, clientY: COL_HEADER_HEIGHT / 2});
 
     expect(session.snapshot().selection.activeCell).toEqual({ row: 0, col: 1 });
-    expect(session.snapshot().selection.ranges[0]).toEqual({
+    expect(session.snapshot().selection.ranges[0]).toEqual({whole: "columns",
       start: { row: 0, col: 1 },
       end: { row: 19, col: 3 },
     });
@@ -167,7 +167,7 @@ describe("current workspace pointer selection", () => {
     fireEvent.pointerUp(grid(container), {...pointer, buttons: 0, clientX: ROW_HEADER_WIDTH / 2, clientY: COL_HEADER_HEIGHT + (DEFAULT_ROW_HEIGHT * 4) + 6});
 
     expect(session.snapshot().selection.activeCell).toEqual({ row: 2, col: 0 });
-    expect(session.snapshot().selection.ranges[0]).toEqual({
+    expect(session.snapshot().selection.ranges[0]).toEqual({whole: "rows",
       start: { row: 2, col: 0 },
       end: { row: 4, col: 9 },
     });
@@ -184,11 +184,11 @@ describe("current workspace pointer selection", () => {
     expect(session.snapshot().selection).toEqual({
       activeCell: { row: 0, col: 3 },
       ranges: [
-        {
+        {whole: "columns",
           start: { row: 0, col: 1 },
           end: { row: 19, col: 1 },
         },
-        {
+        {whole: "columns",
           start: { row: 0, col: 3 },
           end: { row: 19, col: 3 },
         },
@@ -213,11 +213,11 @@ describe("current workspace pointer selection", () => {
     expect(session.snapshot().selection).toEqual({
       activeCell: { row: 3, col: 0 },
       ranges: [
-        {
+        {whole: "rows",
           start: { row: 1, col: 0 },
           end: { row: 1, col: 9 },
         },
-        {
+        {whole: "rows",
           start: { row: 3, col: 0 },
           end: { row: 4, col: 9 },
         },
@@ -241,7 +241,7 @@ describe("current workspace pointer selection", () => {
     expect(session.snapshot().selection).toEqual({
       activeCell: { row: 0, col: 0 },
       ranges: [
-        {
+        {whole: "sheet",
           start: { row: 0, col: 0 },
           end: { row: 19, col: 9 },
         },
@@ -257,10 +257,10 @@ describe("current workspace pointer selection", () => {
       {start: {row: 0, col: 0}, end: {row: 0, col: 0}}, {start: {row: 2, col: 2}, end: {row: 2, col: 2}}]);
     mouseDownColumnHeader(container, 4, {metaKey: true});
     expect(session.snapshot().selection.ranges).toHaveLength(3);
-    expect(session.snapshot().selection.ranges[2]).toEqual({start: {row: 0, col: 4}, end: {row: 19, col: 4}});
+    expect(session.snapshot().selection.ranges[2]).toEqual({whole: "columns",start: {row: 0, col: 4}, end: {row: 19, col: 4}});
     mouseDownRowHeader(container, 6, {metaKey: true});
     expect(session.snapshot().selection.ranges).toHaveLength(4);
-    expect(session.snapshot().selection.ranges[3]).toEqual({start: {row: 6, col: 0}, end: {row: 6, col: 9}});
+    expect(session.snapshot().selection.ranges[3]).toEqual({whole: "rows",start: {row: 6, col: 0}, end: {row: 6, col: 9}});
   });
   it("extends the selection when the drag leaves the grid", () => {
     const { container } = mount();

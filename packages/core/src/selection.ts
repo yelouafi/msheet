@@ -35,11 +35,16 @@ export function coalesceSelectionRanges(
 ): SelectionRange[] {
   if (ranges.length === 0) return [];
 
-  type ColumnInterval = { startCol: number; endCol: number };
+  type ColumnInterval = { startCol: number; endCol: number; whole?: SelectionRange["whole"] };
+  const commonWhole = (a: SelectionRange["whole"], b: SelectionRange["whole"]): SelectionRange["whole"] => {
+    if (a === b || b === "sheet") return a;
+    return a === "sheet" ? b : undefined;
+  };
   type RangeEvent = { add: number[]; remove: number[] };
 
   work?.charge(ranges.length);
   const normalized = ranges.map(normalizeRange);
+  let wholeTop = Infinity, wholeBottom = -Infinity, wholeLeft = Infinity, wholeRight = -Infinity;
   const events = new Map<number, RangeEvent>();
   const eventForRow = (row: number): RangeEvent => {
     const existing = events.get(row);
@@ -50,6 +55,13 @@ export function coalesceSelectionRanges(
   };
 
   normalized.forEach((bounds, index) => {
+    const whole = ranges[index].whole;
+    if (whole === "columns" || whole === "sheet") {
+      wholeTop = Math.min(wholeTop, bounds.topLeft.row); wholeBottom = Math.max(wholeBottom, bounds.bottomRight.row);
+    }
+    if (whole === "rows" || whole === "sheet") {
+      wholeLeft = Math.min(wholeLeft, bounds.topLeft.col); wholeRight = Math.max(wholeRight, bounds.bottomRight.col);
+    }
     eventForRow(bounds.topLeft.row).add.push(index);
     eventForRow(bounds.bottomRight.row + 1).remove.push(index);
   });
@@ -75,6 +87,7 @@ export function coalesceSelectionRanges(
       const previous = merged[merged.length - 1];
       if (previous && interval.startCol <= previous.endCol + 1) {
         previous.endCol = Math.max(previous.endCol, interval.endCol);
+        previous.whole = commonWhole(previous.whole, interval.whole);
       } else {
         merged.push({ ...interval });
       }
@@ -87,12 +100,15 @@ export function coalesceSelectionRanges(
       const openIndex = openRanges.get(key);
       if (openIndex !== undefined && output[openIndex]?.end.row === startRow - 1) {
         output[openIndex]!.end.row = endRow;
+        const whole = commonWhole(output[openIndex]!.whole, interval.whole);
+        if (whole) output[openIndex]!.whole = whole; else delete output[openIndex]!.whole;
         nextOpenRanges.set(key, openIndex);
         continue;
       }
 
       const outputIndex = output.length;
       output.push({
+        ...(interval.whole ? {whole: interval.whole} : {}),
         start: { row: startRow, col: interval.startCol },
         end: { row: endRow, col: interval.endCol },
       });
@@ -116,6 +132,7 @@ export function coalesceSelectionRanges(
     for (const index of event.add) {
       const bounds = normalized[index]!;
       active.set(index, {
+        whole: ranges[index].whole,
         startCol: bounds.topLeft.col,
         endCol: bounds.bottomRight.col,
       });
@@ -123,6 +140,12 @@ export function coalesceSelectionRanges(
     previousEventRow = row;
   }
 
+  // A union decomposition may split a header band into finite pieces. Keep
+  // intent only when the piece still covers the input's full flagged extent.
+  for (const range of output) {
+    if ((range.whole === "columns" || range.whole === "sheet") && (range.start.row !== wholeTop || range.end.row !== wholeBottom)
+      || (range.whole === "rows" || range.whole === "sheet") && (range.start.col !== wholeLeft || range.end.col !== wholeRight)) delete range.whole;
+  }
   return output;
 }
 

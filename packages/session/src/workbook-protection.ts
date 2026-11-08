@@ -66,7 +66,7 @@ export function prepareWorkbookProtection(snapshot:WorkbookSessionSnapshot,comma
   if(current)return reject("worksheetProtected","Deliberately unprotect the sheet before changing protection or cell locking.");
   if(change.kind==="lockCells"){
     if(typeof change.locked!=="boolean")return reject("invalidProtection","Choose locked or unlocked cells.");
-    return {status:"prepared" as const,command:{kind:"cells.formatRanges" as const,sheetId:command.sheetId,ranges:toWholeAxisCommandRanges(command.selection.ranges,snapshot.workbook.sheet(command.sheetId)),format:{locked:change.locked}}};
+    return {status:"prepared" as const,command:{kind:"cells.formatRanges" as const,sheetId:command.sheetId,ranges:toWholeAxisCommandRanges(command.selection.ranges),format:{locked:change.locked}}};
   }
   const permissions={...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS};
   for(const key of WORKBOOK_PROTECTION_PERMISSIONS){

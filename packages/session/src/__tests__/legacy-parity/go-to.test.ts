@@ -18,10 +18,11 @@ it("resolves Go To references across cells, ranges, sheets, and whole axes", asy
       ] as const) {
         subject.activateSheet(sheetId);
         const document = subject.snapshot().workbook.document();
-        expect(subject.goTo(input)).toEqual({ok: true, sheetId: targetSheetId, range: {start, end}});
+        const intent = input === "A:C" ? {whole: "columns" as const} : input === "2:4" ? {whole: "rows" as const} : {};
+        expect(subject.goTo(input)).toEqual({ok: true, sheetId: targetSheetId, range: {start, end, ...intent}, ...intent});
         expect(subject.snapshot().recentGoToTargets[0]).toBe(label);
         expect(subject.snapshot().activeSheetId).toBe(targetSheetId);
-        expect(subject.snapshot().selection.ranges).toEqual([{start, end}]);
+        expect(subject.snapshot().selection.ranges).toEqual([{start, end, ...intent}]);
         expect(subject.snapshot().workbook.document()).toEqual(document);
       }
     });

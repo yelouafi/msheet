@@ -4,6 +4,7 @@ import {ownData, type Immutable} from "@msheet/core/owned-data";
 import type {SelectionState, CellRange} from "@msheet/core/types";
 import type {WorkbookPasteSpecialOptions, WorkbookSnapshot} from "@msheet/workbook-runtime";
 import type {WorkbookClipboardSource, WorkbookClipboardReadModel} from "./workbook-clipboard";
+import {completeWorkbookPasteRange} from "./workbook-clipboard";
 import {WORKBOOK_TEXT_PASTE_MAX_FIELDS} from "./workbook-text-paste";
 import {getWholeAxisSelection} from "./workbook-selection-axes";
 
@@ -36,7 +37,7 @@ function resolvePasteTarget(workbook: WorkbookSnapshot, model: WorkbookClipboard
   if (options.mode !== "column-width" && selection.ranges.length === 1) {
     const bounds = normalizeBounds(selection.ranges[0]);
     const targetRows = bounds.bottomRight.row - bounds.topLeft.row + 1, targetCols = bounds.bottomRight.col - bounds.topLeft.col + 1;
-    const {rows: wholeRows, columns: wholeColumns} = getWholeAxisSelection([bounds], sheet);
+    const {rows: wholeRows, columns: wholeColumns} = getWholeAxisSelection([selection.ranges[0]]);
     if (!wholeRows && !wholeColumns && targetRows >= rows && targetCols >= cols && targetRows % rows === 0 && targetCols % cols === 0)
       targetRange = {start: {...bounds.topLeft}, end: {...bounds.bottomRight}};
   }
@@ -44,7 +45,9 @@ function resolvePasteTarget(workbook: WorkbookSnapshot, model: WorkbookClipboard
     return reject("Paste Special exceeds valid worksheet coordinates.");
   if (options.mode !== "column-width" && targetRange.end.row - targetRange.start.row + 1 > WORKBOOK_TEXT_PASTE_MAX_FIELDS / (targetRange.end.col - targetRange.start.col + 1))
     return {status: "rejected" as const, code: "clipboardLimit", message: "Paste Special selection exceeds the paste limit."};
-  const selectedRange = options.mode === "column-width" ? {...targetRange, end: {...targetRange.end, row: Math.min(sheet.rows - 1, targetRange.end.row)}} : targetRange;
+  const selectedRange = completeWorkbookPasteRange(options.mode === "column-width"
+    ? {...targetRange, end: {...targetRange.end, row: Math.min(sheet.rows - 1, targetRange.end.row)}} : targetRange,
+    options.transpose ? undefined : model.axis);
   return {status: "prepared" as const, targetRange, selectedRange};
 }
 function rangeLabel(range: Immutable<CellRange>) {

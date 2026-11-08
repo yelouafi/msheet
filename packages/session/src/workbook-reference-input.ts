@@ -3,11 +3,11 @@ import { getNamedRangeStorageKey } from "@msheet/core/named-ranges";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { ownData } from "@msheet/core/owned-data";
 import type { Immutable } from "@msheet/core/owned-data";
-import type { CellRange } from "@msheet/core/types";
+import type { CellRange, SelectionRange } from "@msheet/core/types";
 import { CalculationLimitError, type WorkbookSnapshot } from "@msheet/workbook-runtime";
 
 export type WorkbookReferenceInputResult =
-  | {readonly ok: true; readonly sheetId: string; readonly range: Immutable<CellRange>}
+  | {readonly ok: true; readonly sheetId: string; readonly range: Immutable<CellRange>; readonly whole?: SelectionRange["whole"]}
   | {readonly ok: false; readonly code: "empty" | "invalidReference" | "unknownName" | "unknownSheet" | "calculationLimit"};
 
 /** Resolve one rectangular input against a captured workbook. Multi-area and
@@ -29,13 +29,13 @@ export function resolveWorkbookReferenceInput(workbook: WorkbookSnapshot, active
   const sheet = sheetName === undefined ? workbook.sheets.find(sheet => sheet.id === activeSheetId)
     : workbook.sheets.find(sheet => sheet.name.toUpperCase() === sheetName.toUpperCase());
   if (!sheet) return {ok: false, code: "unknownSheet"};
-  const finish = (sheetId: string, range: Immutable<CellRange>): WorkbookReferenceInputResult => {
+  const finish = (sheetId: string, range: Immutable<CellRange>, whole?: SelectionRange["whole"]): WorkbookReferenceInputResult => {
     const target = workbook.sheets.find(sheet => sheet.id === sheetId);
     if (!target) return {ok: false, code: "unknownSheet"};
     if (![range.start, range.end].every(coord => Number.isSafeInteger(coord.row) && Number.isSafeInteger(coord.col)
       && coord.row >= 0 && coord.col >= 0 && coord.row < target.rows && coord.col < target.columns)) return {ok: false, code: "invalidReference"};
     const bounds = normalizeBounds(range);
-    return ownData({ok: true, sheetId, range: {start: bounds.topLeft, end: bounds.bottomRight}});
+    return ownData({ok: true, sheetId, range: {start: bounds.topLeft, end: bounds.bottomRight}, whole});
   };
   const parts = reference.split(":").map(part => part.trim());
   if (sheetName === undefined && (Object.hasOwn(workbook.namedRanges, getNamedRangeStorageKey(reference))
@@ -56,10 +56,10 @@ export function resolveWorkbookReferenceInput(workbook: WorkbookSnapshot, active
   }
   if (parts.length === 2 && parts.every(part => /^\$?[A-Z]+$/i.test(part)))
     return finish(sheet.id, {start: {row: 0, col: letterToCol(parts[0].replace(/\$/g, "").toUpperCase())},
-      end: {row: sheet.rows - 1, col: letterToCol(parts[1].replace(/\$/g, "").toUpperCase())}});
+      end: {row: sheet.rows - 1, col: letterToCol(parts[1].replace(/\$/g, "").toUpperCase())}}, "columns");
   if (parts.length === 2 && parts.every(part => /^\$?\d+$/.test(part)))
     return finish(sheet.id, {start: {row: Number(parts[0].replace(/\$/g, "")) - 1, col: 0},
-      end: {row: Number(parts[1].replace(/\$/g, "")) - 1, col: sheet.columns - 1}});
+      end: {row: Number(parts[1].replace(/\$/g, "")) - 1, col: sheet.columns - 1}}, "rows");
   if (sheetName !== undefined || parts.length !== 1) return {ok: false, code: "invalidReference"};
   try {
     const named = workbook.staticNamedReference(activeSheetId, reference);

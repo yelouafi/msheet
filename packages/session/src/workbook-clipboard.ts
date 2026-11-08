@@ -3,10 +3,10 @@ import {packCellKey, type CellKey} from "@msheet/core/cell-address";
 import {doBoundsIntersect, normalizeBounds} from "@msheet/core/bounds";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
-import type {CellCoord, CellRange, SelectionState} from "@msheet/core/types";
+import type {CellCoord, CellRange, SelectionRange, SelectionState} from "@msheet/core/types";
 import {
   CalculationLimitError,
-  axisSpans, AXIS_PASTE_EDGE_MESSAGE,
+  AXIS_PASTE_EDGE_MESSAGE,
   type CommandRejection,
   type WorkbookRangeCopySource,
   type WorkbookSnapshot,
@@ -15,7 +15,7 @@ import {coalesceSelectionRanges} from "@msheet/core/selection";
 import {SpreadsheetError} from "@msheet/core/errors";
 import {applySheetZeroDisplay} from "./sheet-zero-display";
 import {formatCellDisplay} from "./cell-display";
-import {getWholeAxisSelection, toWholeAxisCommandRanges} from "./workbook-selection-axes";
+import {getWholeAxisSelection, toWholeAxisCommandRanges, toRuntimeCellRange} from "./workbook-selection-axes";
 import {stringifyTSV} from "./clipboard-text";
 import {WORKBOOK_TEXT_PASTE_MAX_FIELDS, WORKBOOK_TEXT_COPY_MAX_LENGTH} from "./workbook-text-paste";
 export interface WorkbookClipboardReadModel {
@@ -111,7 +111,7 @@ function captureSelectionSource(workbook: WorkbookSnapshot, sheetId: string, sel
       }
     }
     const captures = ranges.map(area => workbook.captureRange(sheetId, axisCopy && ranges.length === 1
-      ? toWholeAxisCommandRanges([area], workbook.sheet(sheetId))[0] : area));
+      ? toWholeAxisCommandRanges([area])[0] : toRuntimeCellRange(area)));
     const finiteRanges = captures.map(capture => capture.range);
     const finiteRange = captures.length === 1 ? captures[0].range : range;
     const readModel = ownData({mode, sheetId, range: finiteRange, ranges: finiteRanges,
@@ -135,7 +135,7 @@ export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source
     return {status: "rejected" as const, code: "staleCutSource", message: "The workbook changed after cutting. Cut the range again before pasting."};
   const axis = model.mode === "copy" && source.captures.length === 1 ? source.captures[0].axis : undefined;
   if (axis && selection?.ranges.length === 1) {
-    const bounds = normalizeBounds(selection.ranges[0]), whole = getWholeAxisSelection([bounds], sheet ?? {rows: 0, columns: 0});
+    const bounds = normalizeBounds(selection.ranges[0]), whole = getWholeAxisSelection([selection.ranges[0]]);
     if (bounds.topLeft.row !== bounds.bottomRight.row || bounds.topLeft.col !== bounds.bottomRight.col) {
       const matches = axis === "columns" ? whole.columns : axis === "rows" ? whole.rows : whole.rows && whole.columns;
       if (!matches) return {status: "rejected" as const, code: "invalidRangePaste", message: AXIS_PASTE_EDGE_MESSAGE};
@@ -148,7 +148,7 @@ export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source
     return {status: "rejected" as const, code: "invalidPasteTarget", message: "The paste target is no longer available."};
   if (axis && !insertShift) {
     const bounds = selection?.ranges.length === 1 ? normalizeBounds(selection.ranges[0]) : undefined;
-    const whole = bounds ? getWholeAxisSelection([bounds], sheet) : {rows: false, columns: false};
+    const whole = bounds ? getWholeAxisSelection(selection?.ranges ?? []) : {rows: false, columns: false};
     const width = bounds ? bounds.bottomRight.col - bounds.topLeft.col + 1 : 0;
     const height = bounds ? bounds.bottomRight.row - bounds.topLeft.row + 1 : 0;
     const tileColumns = axis === "columns" && whole.columns && width % model.cols === 0;
@@ -163,7 +163,7 @@ export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source
     const targetEnd = {row: first.row + model.rows * (tileRows ? count : 1) - 1,
       col: first.col + model.cols * (tileColumns ? count : 1) - 1};
     return {status: "prepared" as const, command: count === 1 ? commands[0] : {kind: "workbook.batch" as const, commands},
-      target: {activeSheetId: sheetId, selection: {activeCell: targetStart, ranges: [{start: targetStart, end: targetEnd}]}}};
+      target: {activeSheetId: sheetId, selection: {activeCell: targetStart, ranges: [completeWorkbookPasteRange({start: targetStart, end: targetEnd}, axis)]}}};
   }
   // Repeat a contiguous copy only for an exact rectangular selection. Cut and
   // insert retain their single-destination semantics.
@@ -171,7 +171,7 @@ export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source
     const bounds = normalizeBounds(selection.ranges[0]);
     const rows = bounds.bottomRight.row - bounds.topLeft.row + 1;
     const cols = bounds.bottomRight.col - bounds.topLeft.col + 1;
-    const {rows: wholeRows, columns: wholeColumns} = getWholeAxisSelection([bounds], sheet);
+    const {rows: wholeRows, columns: wholeColumns} = getWholeAxisSelection([selection.ranges[0]]);
     if (!wholeRows && !wholeColumns && rows >= model.rows && cols >= model.cols
       && rows % model.rows === 0 && cols % model.cols === 0 && (rows > model.rows || cols > model.cols)) {
       if (rows > WORKBOOK_TEXT_PASTE_MAX_FIELDS / cols)
@@ -196,18 +196,6 @@ export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source
       ranges: model.ranges.map(range => ({start: offset(range.start), end: offset(range.end)}))}}};
 }
 
-/** Complete whole-axis selection against the published grid, which may have
- * grown for differing cross-axis formats beyond the original capture grid. */
-export function completeWorkbookClipboardSelection(workbook: WorkbookSnapshot, source: WorkbookClipboardSource,
-  sheetId: string, selection: Immutable<SelectionState>): Immutable<SelectionState> {
-  const axis = source.readModel.mode === "copy" && source.captures.length === 1 ? source.captures[0].axis : undefined;
-  if (!axis) return selection;
-  const sheet = workbook.sheet(sheetId), spans = axisSpans(axis);
-  return ownData({...selection, ranges: selection.ranges.map(range => ({start: range.start, end: {
-    row: spans.rows ? sheet.rows - 1 : range.end.row,
-    col: spans.cols ? sheet.columns - 1 : range.end.col}}))});
-}
-
 export type WorkbookInsertCutCommand = {readonly kind: "session.insertCutCells"; readonly shift: "down" | "right"};
 export type WorkbookInsertCopiedCommand = {readonly kind: "session.insertCopiedCells"; readonly shift: "down" | "right"};
 export function getWorkbookInsertCopiedReadModel(snapshot: WorkbookSessionSnapshot) {
@@ -230,4 +218,9 @@ export function getWorkbookInsertCutReadModel(snapshot: WorkbookSessionSnapshot)
       && (source.sheetId !== sheet.id || !doBoundsIntersect(normalizeBounds(source.range), lane));
     return {shift, enabled: !!enabled, command: {kind: "session.insertCutCells" as const, shift}};
   })});
+}
+
+/** Paste completions share the capture's intent; the general selection pin owns extents. */
+export function completeWorkbookPasteRange(range: Immutable<CellRange>, whole: SelectionRange["whole"]): SelectionRange {
+  return {...toRuntimeCellRange(range), ...(whole ? {whole} : {})};
 }

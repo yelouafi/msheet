@@ -222,3 +222,19 @@ it("defaults to the delimiter sniffed from the source cells, and an explicit del
     expect(read(plain.snapshot()).input.delimiter).toBe(",");
   } finally {semicolons.dispose(); pipes.dispose(); plain.dispose();}
 });
+
+it.each(["finite", "header"] as const)("previews and converts a %s column selection without sending selection metadata to the reference reader", async kind => {
+  const session = createWorkbookSession({rows: 20, cols: 26}, () => {});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 2, input: "a,b"}]})).status).toBe("committed");
+    if (kind === "header") await session.selectHeader(sheetId, {kind: "column", index: 2});
+    else session.goTo("C1:C20");
+    const model = read(session.snapshot());
+    expect(model.canApply).toBe(true);
+    expect(model.preview).toEqual({rowCount: 20, columnCount: 2, rows: [["a", "b"], [""], [""], [""], [""], [""], [""], [""]], rowsTruncated: true, columnsTruncated: false});
+    expect((await session.execute(model.command!)).status).toBe("committed");
+    expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 2})?.input).toBe("a");
+    expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 3})?.input).toBe("b");
+    expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 2}, end: {row: 19, col: 3}}]);
+  } finally {session.dispose();}
+});

@@ -1,23 +1,29 @@
+import {axisSpans} from "@msheet/workbook-runtime";
 import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
-import {normalizeBounds, type BoundsLike} from "@msheet/core/bounds";
+import type {Immutable} from "@msheet/core/owned-data";
+import {normalizeBounds} from "@msheet/core/bounds";
+import type {CellRange, SelectionRange} from "@msheet/core/types";
 
-/** Which whole axes every selected area spans: `rows` when each area covers every column (whole rows), `columns`
- * when each covers every row (whole columns). A select-all is both; an empty list is neither. */
-export function getWholeAxisSelection(areas: readonly BoundsLike[], sheet: {readonly rows: number; readonly columns: number}) {
-  const bounds = areas.map(normalizeBounds), any = bounds.length > 0;
+/** Whole-axis intent is authoritative per area, independently of grid size. */
+export function getWholeAxisSelection(areas: readonly SelectionRange[]) {
   return {
-    rows: any && bounds.every(area => area.topLeft.col === 0 && area.bottomRight.col === sheet.columns - 1),
-    columns: any && bounds.every(area => area.topLeft.row === 0 && area.bottomRight.row === sheet.rows - 1),
+    rows: areas.length > 0 && areas.every(area => axisSpans(area.whole).cols),
+    columns: areas.length > 0 && areas.every(area => axisSpans(area.whole).rows),
   };
 }
 
-/** Encode each area's whole-axis intent independently for format/all clears. */
-export function toWholeAxisCommandRanges(areas: readonly BoundsLike[], sheet: {readonly rows: number; readonly columns: number}) {
+/** Encode each area's intent only at the runtime command boundary. */
+export function toWholeAxisCommandRanges(areas: readonly SelectionRange[]) {
   return areas.map(area => {
-    const {topLeft, bottomRight} = normalizeBounds(area);
+    const {topLeft, bottomRight} = normalizeBounds(area), spans = axisSpans(area.whole);
     return {start: {...topLeft}, end: {
-      row: topLeft.row === 0 && bottomRight.row === sheet.rows - 1 ? WHOLE_AXIS_END.row : bottomRight.row,
-      col: topLeft.col === 0 && bottomRight.col === sheet.columns - 1 ? WHOLE_AXIS_END.col : bottomRight.col,
+      row: spans.rows ? WHOLE_AXIS_END.row : bottomRight.row,
+      col: spans.cols ? WHOLE_AXIS_END.col : bottomRight.col,
     }};
   });
+}
+
+/** Project session intent out of finite runtime commands and snapshot reads. */
+export function toRuntimeCellRange(range: Immutable<CellRange>): CellRange {
+  return {start: {...range.start}, end: {...range.end}};
 }

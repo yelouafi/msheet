@@ -1,3 +1,4 @@
+import {getWholeAxisSelection} from "./workbook-selection-axes";
 import {normalizeBounds} from "@msheet/core/bounds";
 import {ownData} from "@msheet/core/owned-data";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
@@ -5,13 +6,11 @@ import type {WorkbookSessionSnapshot} from "./workbook-session";
 type Band = {start: number; end: number};
 /** Whole-axis selections eligible for a shared dimension change, kept sparse. */
 export function getWorkbookHeaderResizeReadModel(snapshot: WorkbookSessionSnapshot) {
-  const sheet = snapshot.workbook.sheet(snapshot.activeSheetId);
   const bands = (axis: "row" | "column") => {
     const result: Band[] = [];
     for (const range of snapshot.selection.ranges) {
       const {topLeft, bottomRight} = normalizeBounds(range);
-      if (axis === "row" ? topLeft.col === 0 && bottomRight.col === sheet.columns - 1
-        : topLeft.row === 0 && bottomRight.row === sheet.rows - 1) {
+      if (getWholeAxisSelection([range])[`${axis}s`]) {
         const key = axis === "row" ? "row" : "col";
         result.push({start: topLeft[key], end: bottomRight[key]});
       }

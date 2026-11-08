@@ -7,9 +7,8 @@ it("inserts disjoint whole rows using each original preceding row and one histor
     expect((await session.execute({kind: "cells.format", sheetId, writes: [
       {row: 1, col: 0, format: {bold: true}}, {row: 4, col: 1, format: {italic: true}},
     ]})).status).toBe("committed");
-    session.select(sheetId, {activeCell: {row: 2, col: 0}, ranges: [
-      {start: {row: 2, col: 0}, end: {row: 2, col: 4}}, {start: {row: 5, col: 0}, end: {row: 5, col: 4}},
-    ]});
+    await session.selectHeader(sheetId, {kind: "row", index: 2});
+    await session.selectHeader(sheetId, {kind: "row", index: 5}, false, true);
     session.clearHistory(); const before = session.snapshot().workbook.document();
     expect((await session.execute({kind: "session.spliceSelection", axis: "row", operation: "insertBefore"})).status).toBe("committed");
     const after = session.snapshot();
@@ -22,7 +21,7 @@ it("inserts disjoint whole rows using each original preceding row and one histor
       {row: 6, col: 1, data: {content: {kind: "literal", input: "", value: null}, format: {italic: true}}},
     ]);
     expect(after.selection.ranges).toEqual([
-      {start: {row: 2, col: 0}, end: {row: 2, col: 4}}, {start: {row: 6, col: 0}, end: {row: 6, col: 4}},
+      {whole: "rows", start: {row: 2, col: 0}, end: {row: 2, col: 4}}, {whole: "rows", start: {row: 6, col: 0}, end: {row: 6, col: 4}},
     ]);
     expect(after.history).toMatchObject({undoDepth: 1, redoDepth: 0});
     await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);

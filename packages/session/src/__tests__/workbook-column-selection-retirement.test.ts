@@ -18,13 +18,13 @@ it.each([false,true])("inserts before selected columns and shifts width, merge a
     if (header) await session.selectHeader(sheetId,{kind:"column",index:1});
     else session.select(sheetId,{activeCell:{row:0,col:1},ranges:[{start:{row:0,col:1},end:{row:19,col:1}}]});
     const count=header?2:1;
-    expect(session.snapshot().selection.ranges).toEqual([{start:{row:0,col:1},end:{row:19,col:count}}]);
+    expect(session.snapshot().selection.ranges).toEqual([{...(header ? {whole:"columns" as const} : {}),start:{row:0,col:1},end:{row:19,col:count}}]);
     await history(session,{kind:"session.spliceSelection",axis:"column",operation:"insertBefore"});
     const snapshot=session.snapshot(), sheet=snapshot.workbook.sheet(sheetId);
     expect(sheet.columnWidths[1]).toBeUndefined(); expect(sheet.columnWidths[1+count]).toBe(160);
     expect(snapshot.workbook.document().sheets[sheetId].merges[`0,${1+count}`]).toEqual({start:{row:0,col:1+count},end:{row:0,col:2+count}});
     expect(snapshot.workbook.cell(sheetId,{row:1,col:2+count})?.input).toBe(header?"=SUM(D1:E1)":"=SUM(C1:D1)");
-    expect(snapshot.selection.ranges).toEqual([{start:{row:0,col:1},end:{row:19,col:count}}]);
+    expect(snapshot.selection.ranges).toEqual([{...(header ? {whole:"columns" as const} : {}),start:{row:0,col:1},end:{row:19,col:count}}]);
   } finally {session.dispose();}
 });
 it("deletes the active column and shrinks same-sheet ranges while retaining selection and exact history",async()=>{

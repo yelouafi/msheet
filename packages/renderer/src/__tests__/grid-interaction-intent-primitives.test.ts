@@ -3,7 +3,6 @@ import type { SelectionState } from "@msheet/core/types";
 import type { GridInteractionBodyOverlayHit } from "../grid-interaction-hit-testing";
 import type { GridHeaderHit } from "../header-hit-testing";
 import {
-  resolveGridBodyContextMenuTarget,
   resolveGridBodyOverlayCursor,
   resolveGridBodyOverlayPointerDownIntent,
   resolveGridHeaderContextMenuIntent,
@@ -94,26 +93,7 @@ describe("grid interaction intent primitives", () => {
     });
   });
 
-  it("resolves body context menu target from surface cell hits", () => {
-    const selection: SelectionState = {
-      activeCell: { row: 1, col: 2 },
-      ranges: [{
-        start: { row: 1, col: 0 },
-        end: { row: 1, col: 4 },
-      }],
-    };
 
-    expect(resolveGridBodyContextMenuTarget({
-      cols: 5,
-      coord: { row: 1, col: 2 },
-      rows: 5,
-      selection,
-    })).toEqual({
-      coord: { row: 1, col: 2 },
-      kind: "row",
-      selected: true,
-    });
-  });
 });
 
 function createBounds(top: number, left: number, bottom: number, right: number) {

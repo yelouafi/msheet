@@ -263,8 +263,8 @@ it("applies a typed fill color from Format > Text and cell style and closes it",
 });
 
 it.each([
-  ["row", "rows", "A2:J3", "A1:J4", "hiddenRows", "rowGroups", "Row outline", "Collapse rows 2–3", "Show row outline level 2"],
-  ["column", "columns", "B1:C20", "A1:D20", "hiddenColumns", "columnGroups", "Column outline", "Collapse columns B–C", "Show column outline level 2"],
+  ["row", "rows", "2:3", "1:4", "hiddenRows", "rowGroups", "Row outline", "Collapse rows 2–3", "Show row outline level 2"],
+  ["column", "columns", "B:C", "A:D", "hiddenColumns", "columnGroups", "Column outline", "Collapse columns B–C", "Show column outline level 2"],
 ] as const)("hides, shows, groups and outlines %ss from the Format and Data menus",
   async (_axis, noun, selected, around, hiddenField, groupField, outlineName, collapse, level) => {
   const host = await mount(session => {session.goTo(selected);});

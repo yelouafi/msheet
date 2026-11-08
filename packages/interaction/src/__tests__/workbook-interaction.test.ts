@@ -50,14 +50,14 @@ it("extends header drags on their original axis through headers and body cells",
   expect(session.snapshot().selectionFocus).toMatchObject({row: 2, axis: "row"});
   await controller.moveHeaderPointer(1, "sheet-1", {kind: "row", index: 5});
   await controller.moveCellPointer(1, "sheet-1", {row: 6, col: 4});
-  expect(session.snapshot().selection.ranges).toEqual([{start: {row: 2, col: 0}, end: {row: 6, col: 9}}]);
+  expect(session.snapshot().selection.ranges).toEqual([{whole: "rows", start: {row: 2, col: 0}, end: {row: 6, col: 9}}]);
   controller.endCellPointer(1);
   expect(controller.getSelectionPointer(1)).toBeNull();
   await controller.moveHeaderPointer(1, "sheet-1", {kind: "row", index: 8});
   expect(session.snapshot().selectionFocus).toMatchObject({row: 6, axis: "row"});
   await controller.beginHeaderPointer(3, "sheet-1", {kind: "column", index: 4});
   await controller.moveHeaderPointer(3, "sheet-1", {kind: "column", index: 1});
-  expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 4}, end: {row: 9, col: 1}}]);
+  expect(session.snapshot().selection.ranges).toEqual([{whole: "columns", start: {row: 0, col: 4}, end: {row: 9, col: 1}}]);
   expect(session.snapshot().history.undoDepth).toBe(0); dispose();
 });
 
@@ -84,7 +84,7 @@ it("retains a released header drag across draft commit and invalidates it on new
   await controller.moveHeaderPointer(1, "sheet-1", {kind: "column", index: 5});
   controller.endCellPointer(1);
   expect((await begin)?.status).toBe("committed");
-  expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 2}, end: {row: 9, col: 5}}]);
+  expect(session.snapshot().selection.ranges).toEqual([{whole: "columns", start: {row: 0, col: 2}, end: {row: 9, col: 5}}]);
   expect(controller.getState().cellSelectionPointerId).toBeNull();
   expect(session.snapshot().history.undoDepth).toBe(1);
   await controller.beginHeaderPointer(2, "sheet-1", {kind: "row", index: 1});
@@ -644,7 +644,7 @@ it("drags an added range while preserving earlier ranges and pending edit histor
   await controller.beginHeaderPointer(5, "sheet-1", {kind: "row", index: 6}, false, true);
   await controller.moveHeaderPointer(5, "sheet-1", {kind: "row", index: 7});
   expect(session.snapshot().selection.ranges).toHaveLength(3);
-  expect(session.snapshot().selection.ranges[2]).toEqual({start: {row: 6, col: 0}, end: {row: 7, col: 9}});
+  expect(session.snapshot().selection.ranges[2]).toEqual({whole: "rows", start: {row: 6, col: 0}, end: {row: 7, col: 9}});
   session.select("sheet-1", createSelection({row: 9, col: 9}));
   await controller.moveHeaderPointer(5, "sheet-1", {kind: "row", index: 8});
   expect(session.snapshot().selection.activeCell).toEqual({row: 9, col: 9}); dispose();

@@ -8,7 +8,7 @@ it("hides the original row, selects the next visible row and shows its adjacent 
   await s.selectHeader(sheetId, {kind: "row", index: 2}); const before = s.snapshot();
   expect(await s.execute({kind: "session.setSelectedAxisVisibility", axis: "row", operation: "hide"})).toMatchObject({status: "committed"});
   const hidden = s.snapshot(); expect(hidden.workbook.sheet(sheetId).hiddenRows).toEqual({2: true});
-  expect(hidden.selection.ranges).toEqual([{start: {row: 3, col: 0}, end: {row: 3, col: 9}}]);
+  expect(hidden.selection.ranges).toEqual([{whole: "rows", start: {row: 3, col: 0}, end: {row: 3, col: 9}}]);
   expect(hidden.history.undoDepth).toBe(before.history.undoDepth + 1);
   await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document()); expect(s.snapshot().selection).toEqual(before.selection);
   await s.redo(); expect(s.snapshot().workbook.document()).toEqual(hidden.workbook.document()); expect(s.snapshot().selection).toEqual(hidden.selection);

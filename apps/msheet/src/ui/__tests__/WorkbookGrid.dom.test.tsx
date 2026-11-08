@@ -211,13 +211,13 @@ it("selects row, column and corner headers through renderer hits", async () => {
   expect(f.root.style.cursor).toBe("col-resize");
   fireEvent.pointerLeave(f.root); expect(f.root.style.cursor).toBe("");
   fireEvent.pointerDown(f.root, {button: 0, clientX: 20, clientY: 65});
-  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 1, col: 0}, end: {row: 1, col: 9}}]));
+  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{whole: "rows", start: {row: 1, col: 0}, end: {row: 1, col: 9}}]));
   fireEvent.pointerDown(f.root, {button: 0, clientX: 20, clientY: 115, shiftKey: true});
   await waitFor(() => expect(f.session.snapshot().selection.ranges[0].end.row).toBe(3));
   fireEvent.pointerDown(f.root, {button: 0, clientX: 260, clientY: 10});
-  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 2}, end: {row: 9, col: 2}}]));
+  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{whole: "columns", start: {row: 0, col: 2}, end: {row: 9, col: 2}}]));
   fireEvent.pointerDown(f.root, {button: 0, clientX: 20, clientY: 10});
-  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 9, col: 9}}]));
+  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{whole: "sheet", start: {row: 0, col: 0}, end: {row: 9, col: 9}}]));
   expect(f.session.snapshot().history.undoDepth).toBe(0);
   expect(f.onError).not.toHaveBeenCalled(); f.dispose();
 });
@@ -226,7 +226,7 @@ it("extends header drags through header and body hits until cancellation", async
   const f = fixture();
   fireEvent.pointerDown(f.root, {pointerId: 7, button: 0, clientX: 20, clientY: 65});
   fireEvent.pointerMove(f.root, {pointerId: 7, clientX: 20, clientY: 115});
-  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 1, col: 0}, end: {row: 3, col: 9}}]));
+  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{whole: "rows", start: {row: 1, col: 0}, end: {row: 3, col: 9}}]));
   fireEvent.pointerMove(f.root, {pointerId: 7, clientX: 260, clientY: 140});
   await waitFor(() => expect(f.session.snapshot().selection.ranges[0].end.row).toBe(4));
   fireEvent.pointerCancel(f.root, {pointerId: 7});
@@ -1287,7 +1287,7 @@ it("converts client coordinates relative to an offset grid for cells and headers
   fireEvent.pointerUp(f.root, {pointerId: 71, clientX: 272, clientY: 254});
   fireEvent.pointerDown(f.root, {button: 0, pointerId: 72, clientX: 372, clientY: 230});
   await act(async () => {});
-  expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 2}, end: {row: 9, col: 2}}]);
+  expect(f.session.snapshot().selection.ranges).toEqual([{whole: "columns", start: {row: 0, col: 2}, end: {row: 9, col: 2}}]);
   fireEvent.pointerUp(f.root, {pointerId: 72, clientX: 372, clientY: 230});
   f.view.unmount();
   const before = f.session.snapshot();

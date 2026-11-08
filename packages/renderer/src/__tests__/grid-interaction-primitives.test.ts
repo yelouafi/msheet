@@ -1,5 +1,5 @@
 import { createTableResizeDragController, findActiveTable } from "../table-resize-overlay";
-import { isGridSelectionWholeColumn, resolveGridBodyContextMenuTarget, resolveGridHeaderCursor, resolveGridHeaderMouseDownIntent, resolveGridBodyOverlayCursor, resolveGridTableSelectionCursor } from "../grid-interaction-intents";
+import { resolveGridHeaderCursor, resolveGridHeaderMouseDownIntent, resolveGridBodyOverlayCursor, resolveGridTableSelectionCursor } from "../grid-interaction-intents";
 import { resolveGridInteractionFrameCellHit, resolveGridCellHit, resolveGridInteractionFrameColumnHeaderAtPoint } from "../grid-interaction-hit-testing";
 import { describe, expect, it } from "vitest";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
@@ -38,23 +38,6 @@ describe("grid interaction primitives", () => {
   });
 
   it("resolves non-drag interaction intents", () => {
-    const selection = {
-      activeCell: { row: 0, col: 0 },
-      ranges: [{ start: { row: 0, col: 1 }, end: { row: 9, col: 1 } }],
-    };
-
-    expect(isGridSelectionWholeColumn(selection, 1, 10)).toBe(true);
-    expect(resolveGridBodyContextMenuTarget({
-      cols: 5,
-      coord: { row: 3, col: 1 },
-      rows: 10,
-      selection,
-    })).toEqual({
-      coord: { row: 3, col: 1 },
-      kind: "column",
-      selected: true,
-    });
-
     expect(resolveGridHeaderCursor({
       col: 2,
       kind: "column",

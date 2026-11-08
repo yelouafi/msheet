@@ -290,12 +290,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 3,967,445 -> 3,973,726 B (+6,281);
 // - before-grid gzip: 808,487 -> 810,358 B (+1,871);
 // - total gzip: 1,067,651 -> 1,069,542 B (+1,891).
+// Owner decision, 2026-11-08: whole-row/column/sheet intent comes from the gesture, not the grid span (RC-S4g1).
+// Raise only the five exceeded ceilings to exactly the measured values; all other ceilings stay unchanged:
+// - largest raw JS: 1,588,062 -> 1,588,189 B (+127);
+// - largest JS gzip: 427,813 -> 428,154 B (+341);
+// - total raw JS: 3,973,726 -> 3,973,853 B (+127);
+// - before-grid gzip: 810,358 -> 810,697 B (+339);
+// - total gzip: 1,069,542 -> 1,069,879 B (+337).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_588_062,
-  largestJavaScriptGzipBytes: 427_813,
-  totalJavaScriptBytes: 3_973_726,
-  beforeGridUsableJavaScriptGzipBytes: 810_358,
-  totalJavaScriptGzipBytes: 1_069_542,
+  largestJavaScriptBytes: 1_588_189,
+  largestJavaScriptGzipBytes: 428_154,
+  totalJavaScriptBytes: 3_973_853,
+  beforeGridUsableJavaScriptGzipBytes: 810_697,
+  totalJavaScriptGzipBytes: 1_069_879,
   largestCssBytes: 60_083,
 });
 

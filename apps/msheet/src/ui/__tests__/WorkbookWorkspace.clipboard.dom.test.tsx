@@ -107,7 +107,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     await waitFor(() => {
       const state = session.snapshot();
       expect(getActiveSheet().hiddenRows?.[2]).toBe(true);
-      expect(state.selection.ranges[0]).toEqual({
+      expect(state.selection.ranges[0]).toEqual({whole: "rows",
         start: { row: 3, col: 0 },
         end: { row: 3, col: 9 },
       });
@@ -121,7 +121,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     await waitFor(() => {
       const state = session.snapshot();
       expect(getActiveSheet().hiddenRows?.[2]).toBeUndefined();
-      expect(state.selection.ranges[0]).toEqual({
+      expect(state.selection.ranges[0]).toEqual({whole: "rows",
         start: { row: 3, col: 0 },
         end: { row: 3, col: 9 },
       });
@@ -144,7 +144,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
       const state = session.snapshot();
       expect(getActiveSheet().hiddenColumns).toEqual({2: true});
       expect(state.selection.ranges).toHaveLength(1);
-      expect(state.selection.ranges[0]).toEqual({
+      expect(state.selection.ranges[0]).toEqual({whole: "columns",
         start: { row: 0, col: 3 },
         end: { row: 19, col: 3 },
       });
@@ -163,7 +163,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
       const state = session.snapshot();
       expect(getActiveSheet().hiddenColumns ?? {}).toEqual({});
       expect(state.selection.ranges).toHaveLength(1);
-      expect(state.selection.ranges[0]).toEqual({
+      expect(state.selection.ranges[0]).toEqual({whole: "columns",
         start: { row: 0, col: 3 },
         end: { row: 19, col: 3 },
       });
@@ -863,10 +863,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     const { container } = mount();
 
     await act(async () => {
-      setSelection(
-        { row: 0, col: 1 },
-        { row: 19, col: 1 },
-      );
+      await session.selectHeader(sheetId, {kind: "column", index: 1});
     });
 
     const before = session.snapshot();
@@ -890,10 +887,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     const { container } = mount();
 
     await act(async () => {
-      setSelection(
-        { row: 4, col: 0 },
-        { row: 4, col: 9 },
-      );
+      await session.selectHeader(sheetId, {kind: "row", index: 4});
     });
 
     const before = session.snapshot();
@@ -1119,7 +1113,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
       const state = session.snapshot();
       expect(cell(2, 0)?.input).toBe("20");
       expect(cell(1, 0)).toBeUndefined();
-      expect(state.selection.ranges[0]).toEqual({
+      expect(state.selection.ranges[0]).toEqual({whole: "rows",
         start: { row: 1, col: 0 },
         end: { row: 1, col: 9 },
       });
@@ -1155,7 +1149,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
       const state = session.snapshot();
       expect(cell(0, 2)?.input).toBe("20");
       expect(cell(0, 1)).toBeUndefined();
-      expect(state.selection.ranges[0]).toEqual({
+      expect(state.selection.ranges[0]).toEqual({whole: "columns",
         start: { row: 0, col: 1 },
         end: { row: 19, col: 1 },
       });

@@ -43,7 +43,7 @@ export function resolveWorkbookContextMenuSelection(snapshot: WorkbookSessionSna
   if (!["cell", "row", "column", "all", "selection"].includes(target.kind)) throw new RangeError("Unknown context menu target.");
   const sameSheet = sheetId === snapshot.activeSheetId;
   const selectionKind = (): WorkbookContextMenuKind => {
-    const {rows, columns} = getWholeAxisSelection(snapshot.selection.ranges, sheet);
+    const {rows, columns} = getWholeAxisSelection(snapshot.selection.ranges);
     return rows && columns ? "all" : rows ? "row" : columns ? "column" : "cell";
   };
   if (target.kind === "selection") {
@@ -55,17 +55,17 @@ export function resolveWorkbookContextMenuSelection(snapshot: WorkbookSessionSna
   if (![cell.row, cell.col].every(value => Number.isSafeInteger(value) && value >= 0) || cell.row >= sheet.rows || cell.col >= sheet.columns)
     throw new RangeError("Context menu target is outside the worksheet.");
   const keep = sameSheet && snapshot.selection.ranges.some(range => {
-    const bounds = normalizeBounds(range);
+    const bounds = normalizeBounds(range), whole = getWholeAxisSelection([range]);
     return target.kind === "cell" ? isCoordInBounds(bounds, cell)
-      : target.kind === "row" ? bounds.topLeft.col === 0 && bounds.bottomRight.col === sheet.columns - 1 && target.index >= bounds.topLeft.row && target.index <= bounds.bottomRight.row
-        : target.kind === "column" ? bounds.topLeft.row === 0 && bounds.bottomRight.row === sheet.rows - 1 && target.index >= bounds.topLeft.col && target.index <= bounds.bottomRight.col
-          : bounds.topLeft.row === 0 && bounds.topLeft.col === 0 && bounds.bottomRight.row === sheet.rows - 1 && bounds.bottomRight.col === sheet.columns - 1;
+      : target.kind === "row" ? whole.rows && target.index >= bounds.topLeft.row && target.index <= bounds.bottomRight.row
+        : target.kind === "column" ? whole.columns && target.index >= bounds.topLeft.col && target.index <= bounds.bottomRight.col
+          : whole.rows && whole.columns;
   });
   if (keep) return {kind: target.kind === "cell" ? selectionKind() : target.kind, selection: snapshot.selection, focus: snapshot.selectionFocus};
   const end = target.kind === "row" ? {row: cell.row, col: sheet.columns - 1} : target.kind === "column" ? {row: sheet.rows - 1, col: cell.col}
     : target.kind === "all" ? {row: sheet.rows - 1, col: sheet.columns - 1} : cell;
   const bounds = expandBoundsToMergedRegions(sheet, {topLeft: cell, bottomRight: end});
-  return {kind: target.kind, selection: {activeCell: resolveMergeAnchor(sheet, cell), ranges: [{start: bounds.topLeft, end: bounds.bottomRight}]},
+  return {kind: target.kind, selection: {activeCell: resolveMergeAnchor(sheet, cell), ranges: [{start: bounds.topLeft, end: bounds.bottomRight, whole: target.kind === "cell" ? undefined : target.kind === "row" ? "rows" as const : target.kind === "column" ? "columns" as const : "sheet" as const}]},
     focus: {...cell, axis: target.kind === "row" ? "row" as const : target.kind === "column" ? "column" as const : "none" as const}};
 }
 export function getWorkbookContextMenuReadModel(snapshot: WorkbookSessionSnapshot, kind: WorkbookContextMenuKind) {

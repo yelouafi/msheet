@@ -1,10 +1,11 @@
+import {toRuntimeCellRange} from "./workbook-selection-axes";
 import { ownData } from "@msheet/core/owned-data";
 import { CalculationLimitError } from "@msheet/workbook-runtime";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
 
 export function getWorkbookToolbarMergeReadModel(snapshot: WorkbookSessionSnapshot) {
   const single = snapshot.selection.ranges.length === 1, sheetId = snapshot.activeSheetId;
-  const range = snapshot.selection.ranges[0];
+  const range = toRuntimeCellRange(snapshot.selection.ranges[0]);
   let inspection: ReturnType<typeof snapshot.workbook.mergeOptions> | undefined, limitReached = false;
   if (single) {
     try { inspection = snapshot.workbook.mergeOptions(sheetId, range); }

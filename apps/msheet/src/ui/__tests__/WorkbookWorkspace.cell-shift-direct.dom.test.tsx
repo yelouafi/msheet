@@ -28,6 +28,14 @@ describe("Insert and Delete cells entry points", () => {
   const columnA = () => Array.from({length: 8}, (_, row) => session.snapshot().workbook.cell(sheetId, {row, col: 0})?.input ?? "");
   const wholeRows = (...rows: number[]): SelectionState => ({activeCell: {row: rows[0], col: 0}, ranges: rows.map(row => ({start: {row, col: 0}, end: {row, col: 3}}))});
   const select = (selection: SelectionState) => act(() => session.select(sheetId, selection));
+  const selectWhole = (selection: SelectionState, axis: "row" | "column" = "row") => act(async () => {
+    const key = axis === "row" ? "row" : "col";
+    for (const [index, range] of selection.ranges.entries()) {
+      await session.selectHeader(sheetId, {kind: axis, index: range.start[key]}, false, index > 0);
+      if (range.end[key] !== range.start[key]) await session.selectHeader(sheetId, {kind: axis, index: range.end[key]}, true);
+    }
+    session.select(sheetId, {...session.snapshot().selection, activeCell: selection.activeCell});
+  });
   const cellsMenuItem = (container: HTMLElement, commandId: "insert-cells" | "delete-cells") => {
     const item = appMenuItem(container, commandId);
     expect(item.textContent).toContain(commandId === "insert-cells" ? "Insert cells…" : "Delete cells…");
@@ -37,7 +45,7 @@ describe("Insert and Delete cells entry points", () => {
 
   it("inserts whole rows from the menu without opening the dialog, as one undo entry", async () => {
     const user = userEvent.setup(), {container} = mount();
-    await select({activeCell: {row: 1, col: 0}, ranges: [{start: {row: 1, col: 0}, end: {row: 2, col: 3}}]});
+    await selectWhole({activeCell: {row: 1, col: 0}, ranges: [{start: {row: 1, col: 0}, end: {row: 2, col: 3}}]});
     await user.click(cellsMenuItem(container, "insert-cells"));
     await waitFor(() => expect(columnA()).toEqual(["11", "", "", "21", "31", "41", "51", "61"]));
     expect(within(document.body).queryByRole("dialog", {name: "Insert cells"})).toBeNull();
@@ -47,7 +55,7 @@ describe("Insert and Delete cells entry points", () => {
   it("deletes whole rows selected apart from the command finder without the dialog", async () => {
     const user = userEvent.setup();
     mount();
-    await select(wholeRows(1, 4));
+    await selectWhole(wholeRows(1, 4));
     fireEvent.keyDown(document, {key: "/", altKey: true});
     const finder = within(document.body).getByRole("dialog", {name: "Command finder"});
     await user.type(within(finder).getByTestId("command-finder-input"), "delete cells");
@@ -73,10 +81,10 @@ describe("Insert and Delete cells entry points", () => {
 
   it("runs Ctrl+Shift+= and Ctrl+- directly for whole rows and opens the dialog otherwise", async () => {
     const {container} = mount();
-    await select(wholeRows(1));
+    await selectWhole(wholeRows(1));
     expect(fireEvent.keyDown(grid(container), {key: "+", code: "Equal", ctrlKey: true, shiftKey: true})).toBe(false);
     await waitFor(() => expect(columnA()).toEqual(["11", "", "21", "31", "41", "51", "61", ""]));
-    await select(wholeRows(1));
+    await selectWhole(wholeRows(1));
     expect(fireEvent.keyDown(grid(container), {key: "-", code: "Minus", metaKey: true})).toBe(false);
     await waitFor(() => expect(columnA()).toEqual(["11", "21", "31", "41", "51", "61", "", ""]));
     expect(session.snapshot().history.undoDepth).toBe(2);
@@ -94,7 +102,7 @@ describe("Insert and Delete cells entry points", () => {
   it("disables the menu item when the direct option is unavailable and leaves the shortcut to the browser", async () => {
     await act(async () => {await session.execute({kind: "sheet.protect", sheetId, definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, insertRows: true}}});});
     const user = userEvent.setup(), {container} = mount();
-    await select(wholeRows(1, 4));
+    await selectWhole(wholeRows(1, 4));
     const remove = cellsMenuItem(container, "delete-cells");
     expect((remove as HTMLButtonElement).disabled).toBe(true);
     await user.keyboard("{Escape}");
@@ -110,7 +118,7 @@ describe("Insert and Delete cells entry points", () => {
     session = createWorkbookSession({rows: 20, cols: 16384}, onError); controller = new WorkbookInteractionController(session, onError);
     await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 16383, input: "last"}]});
     const {container} = mount();
-    await select({activeCell: {row: 0, col: 1}, ranges: [{start: {row: 0, col: 1}, end: {row: 19, col: 1}}]});
+    await selectWhole({activeCell: {row: 0, col: 1}, ranges: [{start: {row: 0, col: 1}, end: {row: 19, col: 1}}]}, "column");
     const before = session.snapshot().workbook.document(), history = session.snapshot().history;
     fireEvent.keyDown(grid(container), {key: "+", code: "Equal", ctrlKey: true, shiftKey: true});
     const message = await within(container).findByTestId("workbook-message-text");
@@ -122,7 +130,7 @@ describe("Insert and Delete cells entry points", () => {
 
   it("offers the row context menu, not the cell dialog, for whole rows and inserts directly", async () => {
     const user = userEvent.setup(), {container} = mount();
-    await select(wholeRows(1, 4));
+    await selectWhole(wholeRows(1, 4));
     fireEvent.contextMenu(grid(container), {clientX: 60, clientY: 34 + 4 * 24});
     const menu = await within(document.body).findByRole("menu", {name: "Row actions"});
     expect(within(menu).queryByRole("menuitem", {name: /Insert cells/})).toBeNull();
@@ -138,11 +146,13 @@ describe("Insert and Delete cells entry points", () => {
         source: {kind: "range", sheetId, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, fieldIds: ["value"], refreshPolicy: "manual"},
         definition: {rowFieldIds: ["value"], columnFieldIds: [], filters: [], measures: []}})).status).toBe("committed");
     });
-    const report = session.snapshot().workbook.pivotReports()[0], columns = session.snapshot().workbook.sheet(report.sheetId).columns;
+    const report = session.snapshot().workbook.pivotReports()[0];
     const top = Math.min(report.range!.start.row, report.range!.end.row), bottom = Math.max(report.range!.start.row, report.range!.end.row);
     const user = userEvent.setup(), {container} = mount();
-    const wholeRow = (row: number) => ({start: {row, col: 0}, end: {row, col: columns - 1}});
-    await act(() => session.select(report.sheetId, {activeCell: {row: bottom + 3, col: 0}, ranges: [wholeRow(top), wholeRow(bottom + 3)]}));
+    await act(async () => {
+      await session.selectHeader(report.sheetId, {kind: "row", index: top});
+      await session.selectHeader(report.sheetId, {kind: "row", index: bottom + 3}, false, true);
+    });
     const before = session.snapshot().workbook.document();
     expect((cellsMenuItem(container, "insert-cells") as HTMLButtonElement).disabled).toBe(true);
     await user.keyboard("{Escape}");

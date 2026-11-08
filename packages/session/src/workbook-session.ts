@@ -1,4 +1,4 @@
-import {toWholeAxisCommandRanges} from "./workbook-selection-axes";
+import {getWholeAxisSelection, toWholeAxisCommandRanges, toRuntimeCellRange} from "./workbook-selection-axes";
 import {WorkbookSlicerCommandQueue} from "./workbook-slicer-command-queue";
 import {WorkbookSlicerCommandFeedback, type WorkbookSlicerCommandFeedbackReadModel} from "./workbook-slicer-command-feedback";
 import {WorkbookPivotCommandQueue} from "./workbook-pivot-command-queue";
@@ -92,7 +92,6 @@ import {
   captureWorkbookClipboard,
   captureWorkbookFormatting,
   prepareWorkbookClipboardPaste,
-  completeWorkbookClipboardSelection,
   type WorkbookClipboardSource,
   type WorkbookInsertCutCommand,
   type WorkbookInsertCopiedCommand,
@@ -1057,21 +1056,18 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       }
       if (executing?.selectionCompletion?.epoch === navigationEpoch && !editing) {
         const target = executing.selectionCompletion.target;
-        let next = executing.pasteClipboard ? completeWorkbookClipboardSelection(commit.after, executing.pasteClipboard.source,
-          target.activeSheetId, target.selection) : target.selection;
+        let next = target.selection;
         if (executing.structuralSelection) {
           const sheet = commit.after.sheet(target.activeSheetId);
           next = {activeCell: resolveMergeAnchor(sheet, next.activeCell), ranges: next.ranges.map(range => {
             const bounds = expandBoundsToMergedRegions(sheet, normalizeBounds(range));
-            return {start: bounds.topLeft, end: bounds.bottomRight};
+            return {...range, start: bounds.topLeft, end: bounds.bottomRight};
           })};
         }
         selection = selectWorkbookSessionRange(commit.after.sheets, target.activeSheetId, next);
         if (executing.structuralSelection?.command.kind === "session.spliceSelection") {
-          const axis = executing.structuralSelection.command.axis, sheet = commit.after.sheet(target.activeSheetId);
-          const range = selection.selection.ranges[0];
-          const wholeAxis = axis === "row" ? range.start.col === 0 && range.end.col === sheet.columns - 1
-            : range.start.row === 0 && range.end.row === sheet.rows - 1;
+          const axis = executing.structuralSelection.command.axis;
+          const wholeAxis = getWholeAxisSelection(selection.selection.ranges)[`${axis}s`];
           if (wholeAxis) navigationFocus = {selection: selection.selection, focus: {...selection.selection.activeCell, axis}};
         }
       }
@@ -1249,10 +1245,10 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     if (editing) return Promise.resolve({status: "rejected", code: "editingUnavailable", message: "Grid fill is unavailable while editing a cell."});
     if (selection.selection.ranges.length !== 1)
       return Promise.resolve({status: "rejected", code: "invalidFillSelection", message: "Fill requires one selected range."});
-    return owner.execute({command: {kind: "range.fill", sheetId: selection.activeSheetId, range: selection.selection.ranges[0], options}});
+    return owner.execute({command: {kind: "range.fill", sheetId: selection.activeSheetId, range: toRuntimeCellRange(selection.selection.ranges[0]), options}});
   };
   const formatSelection = (format: CellFormattingPatch) => owner.execute({command: {
-    kind: "cells.formatRanges", sheetId: selection.activeSheetId, ranges: toWholeAxisCommandRanges(selection.selection.ranges, runtime.snapshot().sheet(selection.activeSheetId)), format,
+    kind: "cells.formatRanges", sheetId: selection.activeSheetId, ranges: toWholeAxisCommandRanges(selection.selection.ranges), format,
   }, clipboardDismissalEpoch: clipboardEpoch});
   const clearSelection = (mode: "content" | "formatting" | "all"): Promise<WorkbookCommandOutcome> => {
     if (disposed) return Promise.reject(new Error("Workbook session is disposed."));
@@ -1261,8 +1257,8 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     if (editing) return Promise.resolve({status: "unchanged", snapshot: runtime.snapshot()});
     const overlayEpoch = clipboardEpoch;
     const pending = owner.execute({command: {kind: mode === "content" ? "cells.clearContent" : mode === "formatting" ? "cells.clearFormatting" : "cells.clearAll",
-      sheetId: selection.activeSheetId, ranges: mode === "content" ? selection.selection.ranges
-        : toWholeAxisCommandRanges(selection.selection.ranges, runtime.snapshot().sheet(selection.activeSheetId))}});
+      sheetId: selection.activeSheetId, ranges: mode === "content" ? selection.selection.ranges.map(toRuntimeCellRange)
+        : toWholeAxisCommandRanges(selection.selection.ranges)}});
     return pending.then(outcome => {
       if (outcome.status !== "rejected" && !disposed && clipboardEpoch === overlayEpoch && clipboardOverlayVisible) {
         clipboardOverlayVisible = false; publish();
@@ -1271,10 +1267,10 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     });
   };
   const relativeFormatSelection = (intent: RelativeFormat) => owner.execute({command: {
-    kind: "cells.formatRanges", sheetId: selection.activeSheetId, ranges: toWholeAxisCommandRanges(selection.selection.ranges, runtime.snapshot().sheet(selection.activeSheetId)), format: {},
+    kind: "cells.formatRanges", sheetId: selection.activeSheetId, ranges: toWholeAxisCommandRanges(selection.selection.ranges), format: {},
   }, relativeFormat: {...intent, cell: selection.selection.activeCell}, clipboardDismissalEpoch: clipboardEpoch});
   const applyBorderPreset = (preset: BorderPreset) => owner.execute({command: {
-    kind: "cells.borderPreset", sheetId: selection.activeSheetId, ranges: selection.selection.ranges, preset, style: borderStyle,
+    kind: "cells.borderPreset", sheetId: selection.activeSheetId, ranges: selection.selection.ranges.map(toRuntimeCellRange), preset, style: borderStyle,
   }, clipboardDismissalEpoch: clipboardEpoch});
   const selectMatchingCells = (query: (workbook: WorkbookSnapshot, sheetId: string, ranges: readonly Immutable<CellRange>[]) => readonly Immutable<CellRange>[]) => {
     if (disposed) throw new Error("Workbook session is disposed.");
@@ -1288,7 +1284,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       const sheet = workbook.sheet(sheetId);
       const ranges = found.map(range => {
         const bounds = expandBoundsToMergedRegions(sheet, normalizeBounds(range));
-        return {start: bounds.topLeft, end: bounds.bottomRight};
+        return {...range, start: bounds.topLeft, end: bounds.bottomRight};
       });
       const next = selectWorkbookSessionRange(workbook.sheets, sheetId,
         {activeCell: resolveMergeAnchor(sheet, found[0].start), ranges});
@@ -1622,6 +1618,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       const retained = header.kind !== "all" && snapshot.activeSheetId === sheetId
         ? add ? snapshot.selection.ranges : extend ? snapshot.selection.ranges.slice(0, -1) : [] : [];
       const target = {activeCell: resolveWorkbookHeaderActiveCell(sheet, active, header.kind), ranges: [...retained, {
+        ...range, whole: header.kind === "row" ? "rows" as const : header.kind === "column" ? "columns" as const : "sheet" as const,
         start: {row: range.start.row <= range.end.row ? expanded.topLeft.row : expanded.bottomRight.row,
           col: range.start.col <= range.end.col ? expanded.topLeft.col : expanded.bottomRight.col},
         end: {row: range.start.row <= range.end.row ? expanded.bottomRight.row : expanded.topLeft.row,
@@ -1806,7 +1803,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         return ownData({ok: false, code: "unknownSheet"});
       const sheet = workbook.sheet(resolved.sheetId);
       const bounds = expandBoundsToMergedRegions(sheet, normalizeBounds(resolved.range));
-      const range = {start: bounds.topLeft, end: bounds.bottomRight};
+      const range = {...resolved.range, whole: resolved.whole, start: bounds.topLeft, end: bounds.bottomRight};
       const next = selectWorkbookSessionRange(workbook.sheets, resolved.sheetId,
         {activeCell: resolveMergeAnchor(sheet, resolved.range.start), ranges: [range]});
       const label = getWorkbookGoToTargetLabel(workbook, selection.activeSheetId, input, resolved);
@@ -1815,7 +1812,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       const wasEditing = editing !== null;
       editing = null;
       applySelection(next, wasEditing || recentChanged);
-      return ownData({ok: true, sheetId: resolved.sheetId, range});
+      return ownData({...resolved, range});
     },
     captureFormatPainter, cancelFormatPainter, paintFormats,
     copySelection, cutSelection, pasteClipboard, pasteSpecial, pasteSpecialDocuments, exportClipboardDocuments, pasteClipboardDocuments, clearClipboard, dismissClipboardOverlay,

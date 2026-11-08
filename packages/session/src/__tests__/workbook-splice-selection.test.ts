@@ -157,9 +157,8 @@ it("keeps a queued target valid when earlier deletion leaves its fixed-axis slot
 it.each(["row", "column"] as const)("retains the entire Insert After %s band crossing the old extent with one exact history entry", async axis => {
   const session = createWorkbookSession({rows: 483, cols: 483}, () => {});
   try {
-    session.select(id, {activeCell: axis === "row" ? {row: 299, col: 0} : {row: 0, col: 299}, ranges: [axis === "row"
-      ? {start: {row: 299, col: 0}, end: {row: 399, col: 482}}
-      : {start: {row: 0, col: 299}, end: {row: 482, col: 399}}]});
+    await session.selectHeader(id, {kind: axis, index: 299});
+    await session.selectHeader(id, {kind: axis, index: 399}, true);
     session.clearHistory();
     const before = session.snapshot();
     expect(getWorkbookStructuralReadModel(before).axes.find(item => item.axis === axis)!.options[1].enabled).toBe(true);
@@ -168,8 +167,8 @@ it.each(["row", "column"] as const)("retains the entire Insert After %s band cro
     expect(after.history).toMatchObject({undoDepth: 1, redoDepth: 0});
     expect(after.workbook.sheet(id)).toMatchObject(axis === "row" ? {rows: 584, columns: 483} : {rows: 483, columns: 584});
     expect(after.selection.ranges).toEqual([axis === "row"
-      ? {start: {row: 400, col: 0}, end: {row: 500, col: 482}}
-      : {start: {row: 0, col: 400}, end: {row: 482, col: 500}}]);
+      ? {whole: "rows", start: {row: 400, col: 0}, end: {row: 500, col: 482}}
+      : {whole: "columns", start: {row: 0, col: 400}, end: {row: 482, col: 500}}]);
     await session.undo();
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().selection).toEqual(before.selection);

@@ -15,14 +15,6 @@ import type {
   TableSelectionHitKind,
 } from "./table-selection-hit-testing";
 
-export type GridBodyContextMenuKind = "cell" | "row" | "column";
-
-export interface GridBodyContextMenuTarget {
-  coord: CellCoord;
-  kind: GridBodyContextMenuKind;
-  selected: boolean;
-}
-
 export type GridHeaderMouseDownIntent =
   | { kind: "select-all" }
   | { col: number; kind: "resize-column"; startWidth: number }
@@ -54,80 +46,11 @@ export const GRID_TABLE_COLUMN_SELECTION_CURSOR =
 export const GRID_TABLE_ROW_SELECTION_CURSOR =
   `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'%3E%3Cpath d='M14 9 7 4v10z' fill='%23111111'/%3E%3C/svg%3E") 9 9, default`;
 
-export function isGridSelectionWholeRow(
-  selection: SelectionState,
-  row: number,
-  cols: number,
-): boolean {
-  return selection.ranges.some((range) => {
-    const bounds = normalizeBounds(range);
-    return (
-      bounds.topLeft.col === 0
-      && bounds.bottomRight.col === cols - 1
-      && row >= bounds.topLeft.row
-      && row <= bounds.bottomRight.row
-    );
-  });
-}
-
-export function isGridSelectionWholeColumn(
-  selection: SelectionState,
-  col: number,
-  rows: number,
-): boolean {
-  return selection.ranges.some((range) => {
-    const bounds = normalizeBounds(range);
-    return (
-      bounds.topLeft.row === 0
-      && bounds.bottomRight.row === rows - 1
-      && col >= bounds.topLeft.col
-      && col <= bounds.bottomRight.col
-    );
-  });
-}
-
 export function isGridSelectionCellSelected(
   selection: SelectionState,
   coord: CellCoord,
 ): boolean {
   return selection.ranges.some((range) => isCoordInBounds(normalizeBounds(range), coord));
-}
-
-export function resolveGridBodyContextMenuTarget({
-  cols,
-  coord,
-  rows,
-  selection,
-}: {
-  cols: number;
-  coord: CellCoord;
-  rows: number;
-  selection: SelectionState;
-}): GridBodyContextMenuTarget {
-  const wholeRowSelected = isGridSelectionWholeRow(selection, coord.row, cols);
-  const wholeColumnSelected = isGridSelectionWholeColumn(selection, coord.col, rows);
-
-  if (wholeRowSelected && !wholeColumnSelected) {
-    return {
-      coord,
-      kind: "row",
-      selected: true,
-    };
-  }
-
-  if (wholeColumnSelected && !wholeRowSelected) {
-    return {
-      coord,
-      kind: "column",
-      selected: true,
-    };
-  }
-
-  return {
-    coord,
-    kind: "cell",
-    selected: isGridSelectionCellSelected(selection, coord),
-  };
 }
 
 export function resolveGridHeaderCursor(hit: GridHeaderHit | null): "col-resize" | "row-resize" | null {

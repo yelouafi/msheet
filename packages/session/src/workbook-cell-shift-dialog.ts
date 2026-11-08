@@ -14,7 +14,7 @@ export function getWorkbookCellShiftDialogReadModel(snapshot: WorkbookSessionSna
   const shifts = getWorkbookCellShiftReadModel(snapshot), structural = getWorkbookStructuralReadModel(snapshot);
   // Whole rows or whole columns (also several apart) have no shift to choose: Excel inserts or deletes them at once
   // (probe, Excel 16.114 Mac, 2026-10-22). The whole sheet is both and still asks.
-  const whole = getWholeAxisSelection(snapshot.selection.ranges, snapshot.workbook.sheet(snapshot.activeSheetId));
+  const whole = getWholeAxisSelection(snapshot.selection.ranges);
   const directId = whole.rows === whole.columns ? null : whole.rows ? "entireRow" as const : "entireColumn" as const;
   const wholeEditable = directId ? isWorkbookCellShiftTargetEditable(snapshot, snapshot.selection.ranges.map(normalizeBounds)) : shifts.targetEditable;
   const options: {id: WorkbookCellShiftDialogOptionId; enabled: boolean; command: WorkbookCellShiftSelectionCommand | WorkbookSpliceSelectionCommand}[] = [];

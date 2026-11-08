@@ -1,3 +1,4 @@
+import {getWholeAxisSelection} from "./workbook-selection-axes";
 import {normalizeBounds} from "@msheet/core/bounds";
 import {expandBoundsToMergedRegions, resolveMergeAnchor} from "@msheet/core/merges";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
@@ -43,12 +44,11 @@ function visibility(sheet: WorkbookSheetDetails, axis: Axis) {
 export function isWorkbookAxisIndexHidden(sheet: WorkbookSheetDetails, axis: Axis, index: number) {
   return visibility(sheet, axis).effective.some(interval => index >= interval.start && index <= interval.end);
 }
-export function getSelectedWorkbookAxisBand(sheet: WorkbookSheetDetails, selection: Immutable<SelectionState>, axis: Axis) {
+export function getSelectedWorkbookAxisBand(_sheet: WorkbookSheetDetails, selection: Immutable<SelectionState>, axis: Axis) {
   const bounds = normalizeBounds(selection.ranges.length === 1 ? selection.ranges[0] : {start: selection.activeCell, end: selection.activeCell});
-  const whole = selection.ranges.length === 1 && (axis === "row" ? bounds.topLeft.col === 0 && bounds.bottomRight.col === sheet.columns - 1
-    : bounds.topLeft.row === 0 && bounds.bottomRight.row === sheet.rows - 1);
+  const whole = selection.ranges.length === 1 && getWholeAxisSelection(selection.ranges)[`${axis}s`];
   const key = axis === "row" ? "row" : "col";
-  return {whole, start: whole ? bounds.topLeft[key] : selection.activeCell[key], end: whole ? bounds.bottomRight[key] : selection.activeCell[key]};
+  return {whole: whole ? selection.ranges[0].whole : undefined, start: whole ? bounds.topLeft[key] : selection.activeCell[key], end: whole ? bounds.bottomRight[key] : selection.activeCell[key]};
 }
 /** Skip whole hidden runs, including collapsed groups, without walking the grid. */
 function nearestVisible(start: number, size: number, hidden: readonly Interval[]): number | null {
@@ -107,12 +107,7 @@ export function completeWorkbookAxisVisibility(workbook: WorkbookSnapshot, sheet
   const sheet = workbook.sheet(sheetId), selected = getSelectedWorkbookAxisBand(sheet, selection, command.axis);
   const next = nearestVisible(selected.start, command.axis === "row" ? sheet.rows : sheet.columns, visibility(sheet, command.axis).effective);
   if (next === null) return null;
-  const cell = {...selection.activeCell, [command.axis === "row" ? "row" : "col"]: next};
-  const start = selected.whole ? command.axis === "row" ? {row: next, col: 0} : {row: 0, col: next} : cell;
-  const end = selected.whole ? command.axis === "row" ? {row: next, col: sheet.columns - 1} : {row: sheet.rows - 1, col: next} : cell;
-  const bounds = expandBoundsToMergedRegions(sheet, {topLeft: start, bottomRight: end});
-  return {activeSheetId: sheetId, selection: {activeCell: resolveMergeAnchor(sheet, start), ranges: [{start: bounds.topLeft, end: bounds.bottomRight}]},
-    focus: {...start, axis: command.axis}};
+  return completeVisibleAxisSelection(sheet, selection, command.axis, next, selected);
 }
 
 /** Evaluate hypothetical outline visibility using sparse metadata only. */
@@ -129,15 +124,22 @@ export function reconcileWorkbookOutlineSelection(workbook: WorkbookSnapshot, sh
   if (next === index || next === null) return null;
   // Preserve whole-axis selection semantics, starting from the active hidden entry.
   const selected = getSelectedWorkbookAxisBand(sheet, selection, axis);
-  const cell = {...selection.activeCell, [axis === "row" ? "row" : "col"]: next};
-  const start = selected.whole ? axis === "row" ? {row: next, col: 0} : {row: 0, col: next} : cell;
-  const end = selected.whole ? axis === "row" ? {row: next, col: sheet.columns - 1} : {row: sheet.rows - 1, col: next} : cell;
-  const bounds = expandBoundsToMergedRegions(sheet, {topLeft: start, bottomRight: end});
-  return {activeSheetId: sheetId, selection: {activeCell: resolveMergeAnchor(sheet, start), ranges: [{start: bounds.topLeft, end: bounds.bottomRight}]},
-    focus: {...start, axis}};
+  return completeVisibleAxisSelection(sheet, selection, axis, next, selected);
 }
 
 export function getWorkbookVisibleAxisEdges(sheet: WorkbookSheetDetails, axis: Axis) {
   const size = axis === "row" ? sheet.rows : sheet.columns, hidden = visibility(sheet, axis).effective;
   return {first: nearestVisible(0, size, hidden), last: nearestVisible(size - 1, size, hidden)};
+}
+
+function completeVisibleAxisSelection(sheet: WorkbookSheetDetails, selection: Immutable<SelectionState>, axis: Axis,
+  next: number, selected: ReturnType<typeof getSelectedWorkbookAxisBand>) {
+  const cell = {...selection.activeCell, [axis === "row" ? "row" : "col"]: next};
+  const start = selected.whole === "sheet" ? {row: 0, col: 0}
+    : selected.whole ? axis === "row" ? {row: next, col: 0} : {row: 0, col: next} : cell;
+  const end = selected.whole === "sheet" ? {row: sheet.rows - 1, col: sheet.columns - 1}
+    : selected.whole ? axis === "row" ? {row: next, col: sheet.columns - 1} : {row: sheet.rows - 1, col: next} : cell;
+  const bounds = expandBoundsToMergedRegions(sheet, {topLeft: start, bottomRight: end});
+  return {activeSheetId: sheet.id, selection: {activeCell: resolveMergeAnchor(sheet, selected.whole === "sheet" ? cell : start), ranges: [{start: bounds.topLeft, end: bounds.bottomRight, whole: selected.whole}]},
+    focus: {...(selected.whole === "sheet" ? cell : start), axis}};
 }

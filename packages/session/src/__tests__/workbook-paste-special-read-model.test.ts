@@ -58,7 +58,7 @@ it("previews the same target as execution for transpose, tiling, axes and width 
       ["D4", {mode: "values", operation: "add", transpose: true, skipBlanks: true}, "D4:E4"],
       ["D4:G5", {mode: "values", operation: "none", transpose: true, skipBlanks: false}, "D4:G5"],
       ["D4:F4", {mode: "values", operation: "none", transpose: true, skipBlanks: false}, "D4:E4"],
-      ["A4:J4", {mode: "values", operation: "none", transpose: true, skipBlanks: false}, "A4:B4"],
+      ["4:4", {mode: "values", operation: "none", transpose: true, skipBlanks: false}, "A4:B4"],
       ["J20", {mode: "column-width", operation: "divide", transpose: true, skipBlanks: true}, "J20"],
     ] as const) {
       session.goTo(selection); const before = session.snapshot();

@@ -48,3 +48,19 @@ it("reuses internal reference navigation, rejects unsupported schemes and retain
   await write('=1+2');expect(destination()).toMatchObject({url:'https://example.test/manual'});
  }finally{session.dispose();}
 });
+
+
+it.each(["formula", "stored"] as const)("preserves whole-column intent in an internal %s hyperlink destination", async origin => {
+ const session = createWorkbookSession({rows: 20, cols: 10, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, error => {throw error;});
+ try {
+  expect((await session.execute(origin === "formula"
+    ? {kind: "cells.write", sheetId, writes: [{...cell, input: '=HYPERLINK("#Sheet1!C:C","Go")'}]}
+    : {kind: "cells.annotate", sheetId, writes: [{...cell, hyperlink: {kind: "namedRange", name: "Sheet1!C:C"}}]})).status).toBe("committed");
+  const destination = getWorkbookHyperlinkDestination(session.snapshot(), {sheetId, cell});
+  expect(destination).toEqual({ok: true, kind: "internal", sheetId, selection: {activeCell: {row: 0, col: 2},
+    ranges: [{start: {row: 0, col: 2}, end: {row: 19, col: 2}, whole: "columns"}]}});
+  if (!destination.ok || destination.kind !== "internal") throw Error("Expected an internal destination");
+  session.select(destination.sheetId, destination.selection);
+  expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 2}, end: {row: 19, col: 2}, whole: "columns"}]);
+ } finally {session.dispose();}
+});

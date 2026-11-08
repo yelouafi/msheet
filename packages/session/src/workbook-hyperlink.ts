@@ -141,7 +141,7 @@ export function getWorkbookHyperlinkDestination(snapshot: WorkbookSessionSnapsho
       const target=resolveWorkbookReferenceInput(workbook,sheetId,formulaTarget.slice(1));
       if(!target.ok)return fail("invalidReference");
       if(!workbook.sheets.some(sheet=>sheet.id===target.sheetId&&sheet.visibility==="visible"))return fail("unknownSheet");
-      return ownData({ok:true as const,kind:"internal" as const,sheetId:target.sheetId,selection:{activeCell:target.range.start,ranges:[target.range]}});
+      return ownData({ok:true as const,kind:"internal" as const,sheetId:target.sheetId,selection:{activeCell:target.range.start,ranges:[{...target.range, ...(target.whole ? {whole: target.whole} : {})}]}});
     }
     return /^https?:/i.test(formulaTarget)&&isSupportedExternalHyperlinkUrl(formulaTarget)
       ?ownData({ok:true as const,kind:"external" as const,url:formulaTarget}):fail("unsafeProtocol");
@@ -182,7 +182,7 @@ export function getWorkbookHyperlinkDestination(snapshot: WorkbookSessionSnapsho
   const target = resolveWorkbookReferenceInput(workbook, sheetId, link.name);
   if (!target.ok) return fail("invalidReference");
   if (!workbook.sheets.some(sheet => sheet.id === target.sheetId && sheet.visibility === "visible")) return fail("unknownSheet");
-  return ownData({ok: true as const, kind: "internal" as const, sheetId: target.sheetId, selection: {activeCell: target.range.start, ranges: [target.range]}});
+  return ownData({ok: true as const, kind: "internal" as const, sheetId: target.sheetId, selection: {activeCell: target.range.start, ranges: [{...target.range, ...(target.whole ? {whole: target.whole} : {})}]}});
 }
 
 export type WorkbookHyperlinkReadModel = ReturnType<typeof getWorkbookHyperlinkReadModel>;

@@ -14,7 +14,7 @@ it("inserts the original whole row and expands the SUM reference and Input name 
   const after = s.snapshot(); expect([0,1,2,3].map(row => after.workbook.cell(sheetId, {row, col: 0})?.input)).toEqual(["10", undefined, "20", "=SUM(A1:A3)"]);
   expect(after.workbook.cell(sheetId, {row: 3, col: 0})?.value).toEqual({kind: "number", value: 30});
   expect(after.workbook.namedRanges[named.id]).toMatchObject({sheetId, start: {row: 0, col: 0}, end: {row: 2, col: 0}});
-  expect(after.selection.ranges).toEqual([{start: {row: 1, col: 0}, end: {row: 1, col: 9}}]); expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
+  expect(after.selection.ranges).toEqual([{whole: "rows", start: {row: 1, col: 0}, end: {row: 1, col: 9}}]); expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
   await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());
   await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after.workbook.document());
  } finally {s.dispose();}

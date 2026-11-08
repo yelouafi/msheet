@@ -34,18 +34,18 @@ export function prepareWorkbookSpliceSelection(workbook: WorkbookSnapshot, sheet
   if (bounds.bottomRight.row >= sheet.rows || bounds.bottomRight.col >= sheet.columns)
     return reject("The selected cells are no longer available.");
   if (selection.ranges.length > 1 && input.operation !== "insertAfter"
-    && getWholeAxisSelection(selection.ranges, sheet)[input.axis === "row" ? "rows" : "columns"])
+    && getWholeAxisSelection(selection.ranges)[`${input.axis}s`])
     return prepareWholeAxisAreas(sheetId, sheet, selection, input.axis, input.operation, reject);
   const count = bounds.bottomRight[key] - bounds.topLeft[key] + 1;
   const index = input.operation === "insertAfter" ? bounds.bottomRight[key] + 1 : bounds.topLeft[key];
   const size = input.axis === "row" ? sheet.rows : sheet.columns;
   if (index >= size || !Number.isSafeInteger(index + count)) return reject("The insertion or deletion must start within the worksheet axis.");
-  const wholeAxis = getWholeAxisSelection([bounds], sheet)[input.axis === "row" ? "rows" : "columns"];
+  const wholeAxis = getWholeAxisSelection(selection.ranges.length === 1 ? selection.ranges : [])[`${input.axis}s`];
   const limit = input.operation === "delete" ? size : input.axis === "row" ? MAX_ROWS : MAX_COLS;
   const start = {...bounds.topLeft, [key]: Math.min(index, limit - 1)};
   const end = {...bounds.bottomRight, [key]: Math.min(index + count - 1, limit - 1)};
   const active = {...selection.activeCell, [key]: start[key]};
-  const range = input.operation === "insertAfter" && !wholeAxis ? {start: active, end: active} : {start, end};
+  const range = input.operation === "insertAfter" && !wholeAxis ? {start: active, end: active} : {...(selection.ranges.length === 1 ? selection.ranges[0] : {}), start, end};
   return {status: "prepared" as const,
     command: {kind: "sheet.spliceAxis" as const, sheetId, axis: input.axis,
       operation: input.operation === "delete" ? "delete" as const : "insert" as const, index, count},
@@ -83,22 +83,22 @@ function prepareWholeAxisAreas(sheetId: string, sheet: {readonly rows: number; r
     shift += operation === "delete" ? -count : count;
   }
   const across = axis === "row" ? sheet.columns - 1 : sheet.rows - 1;
-  const ranges = bands.map(band => axis === "row" ? {start: {row: band.start, col: 0}, end: {row: band.end, col: across}}
-    : {start: {row: 0, col: band.start}, end: {row: across, col: band.end}});
+  const ranges = bands.map(band => axis === "row" ? {whole: "rows" as const, start: {row: band.start, col: 0}, end: {row: band.end, col: across}}
+    : {whole: "columns" as const, start: {row: 0, col: band.start}, end: {row: across, col: band.end}});
   return {status: "prepared" as const, command: {kind: "workbook.batch" as const, commands},
     target: {activeSheetId: sheetId, selection: {activeCell: {...selection.activeCell, [key]: active >= 0 ? active : bands[0].start}, ranges}}};
 }
 
 export function getWorkbookStructuralReadModel(snapshot: WorkbookSessionSnapshot) {
   const sheet = snapshot.workbook.sheet(snapshot.activeSheetId), bounds = selectedBounds(snapshot.selection);
-  const whole = getWholeAxisSelection(snapshot.selection.ranges, sheet);
+  const whole = getWholeAxisSelection(snapshot.selection.ranges);
   return ownData({axes: (["row", "column"] as const).map(axis => {
     const count = axis === "row" ? bounds.bottomRight.row - bounds.topLeft.row + 1 : bounds.bottomRight.col - bounds.topLeft.col + 1;
     const splices = (["insertBefore", "insertAfter", "delete"] as const).map(operation => {
       const permission = axis === "row" ? operation === "delete" ? "deleteRows" : "insertRows"
         : operation === "delete" ? "deleteColumns" : "insertColumns";
       // The areas this splice acts on hold no generated PivotTable: the same rule as Insert/Delete cells' direct path.
-      const areas = snapshot.selection.ranges.length > 1 && operation !== "insertAfter" && whole[axis === "row" ? "rows" : "columns"]
+      const areas = snapshot.selection.ranges.length > 1 && operation !== "insertAfter" && whole[`${axis}s`]
         ? snapshot.selection.ranges.map(normalizeBounds) : [bounds];
       return {operation, enabled: !snapshot.editing && (!sheet.protection || sheet.protection.permissions[permission])
         && isWorkbookCellShiftTargetEditable(snapshot, areas)

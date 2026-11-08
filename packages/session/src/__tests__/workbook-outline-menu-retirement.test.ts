@@ -43,7 +43,7 @@ it.each(["row", "column"] as const)("collapses a whole %s band in one entry and 
     expect((await session.execute(getWorkbookOutlineReadModel(before).axes[index].groups[0].command)).status).toBe("committed");
     const after = session.snapshot(), cell = axis === "row" ? {row: 4, col: 0} : {row: 0, col: 4};
     expect(after.history.undoDepth).toBe(1);
-    expect(after.selection).toEqual({activeCell: cell, ranges: [{start: cell, end: axis === "row" ? {row: 4, col: 7} : {row: 11, col: 4}}]});
+    expect(after.selection).toEqual({activeCell: cell, ranges: [{whole: axis === "row" ? "rows" : "columns", start: cell, end: axis === "row" ? {row: 4, col: 7} : {row: 11, col: 4}}]});
     // Direct address selection can include hidden cells; directional navigation skips them.
     session.goTo("A1"); session.navigate(axis === "row" ? "down" : "right");
     expect(session.snapshot().selection.activeCell).toEqual(cell);
@@ -87,7 +87,7 @@ it("sets nested outline depth in one entry and restores document and selection",
     const after = session.snapshot();
     expect(after.history.undoDepth).toBe(1);
     expect(after.workbook.sheet(id).rowGroups).toMatchObject([{start: 1, end: 6, collapsed: false}, {start: 2, end: 3, collapsed: true}]);
-    expect(after.selection.ranges).toEqual([{start: {row: 4, col: 0}, end: {row: 4, col: 7}}]);
+    expect(after.selection.ranges).toEqual([{whole: "rows", start: {row: 4, col: 0}, end: {row: 4, col: 7}}]);
     await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document()); expect(session.snapshot().selection).toEqual(before.selection);
     await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document()); expect(session.snapshot().selection).toEqual(after.selection);
   } finally {session.dispose();}

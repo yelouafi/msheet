@@ -92,7 +92,7 @@ it("does not change history for no-op show or rejected editing and protection", 
 
 it("rejects over-budget hiding atomically", async () => {
   const session = createWorkbookSession({rows: 1000, cols: 2, calculationLimits: {maxMaterializedCells: 20}}, () => {});
-  session.goTo("A1:B500"); const before = session.snapshot();
+  session.goTo("1:500"); const before = session.snapshot();
   expect(await session.execute(command("row", "hide"))).toMatchObject({status: "rejected", code: "calculationLimit"});
   expect(session.snapshot()).toBe(before); session.dispose();
 });

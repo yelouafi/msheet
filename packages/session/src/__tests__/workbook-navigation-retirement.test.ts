@@ -62,7 +62,7 @@ it.each(["row","column","all"] as const)("anchors %s headers past hidden and col
   const before=s.snapshot();await s.selectHeader(sheetId,kind==="all"?{kind}:{kind,index:4});
   expect(s.snapshot().selection.activeCell).toEqual(kind==="row"?{row:4,col:3}:kind==="column"?{row:3,col:4}:{row:3,col:3});
   expect(s.snapshot().selectionFocus).toMatchObject(s.snapshot().selection.activeCell);
-  expect(s.snapshot().selection.ranges).toEqual([{start:{row:kind==="row"?4:0,col:kind==="column"?4:0},end:{row:kind==="row"?4:19,col:kind==="column"?4:9}}]);
+  expect(s.snapshot().selection.ranges).toEqual([{whole:kind==="row"?"rows":kind==="column"?"columns":"sheet",start:{row:kind==="row"?4:0,col:kind==="column"?4:0},end:{row:kind==="row"?4:19,col:kind==="column"?4:9}}]);
   expect(s.snapshot().workbook).toBe(before.workbook);expect(s.snapshot().history).toEqual(before.history);
  }finally{s.dispose();}
 });
