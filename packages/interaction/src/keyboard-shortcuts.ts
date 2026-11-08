@@ -12,6 +12,8 @@ export interface KeyChord {
   readonly key: string;
   readonly code?: string;
   readonly primary?: boolean;
+  /** Control only on every platform, including Mac. */
+  readonly ctrl?: boolean;
   readonly shift?: boolean;
   readonly alt?: boolean;
 }
@@ -49,6 +51,14 @@ export const WORKBOOK_GRID_SHORTCUTS: readonly ShortcutBinding[] = [
   {commandId: "create-filter", context: "grid", chords: [{key: "l", primary: true, shift: true}]},
 ];
 
+/** Selection gestures are navigation intents, separate from catalog/host commands.
+ * macOS may take Ctrl+Space for input-source switching, as for Excel for Mac. */
+export const WORKBOOK_GRID_SELECTION_SHORTCUTS: readonly ShortcutBinding[] = [
+  {commandId: "select-all", context: "grid", chords: [{key: "a", primary: true}]},
+  {commandId: "select-entire-column", context: "grid", chords: [{key: " ", ctrl: true}]},
+  {commandId: "select-entire-row", context: "grid", chords: [{key: " ", shift: true}]},
+];
+
 /** Keys owned by an active reference pick (`resolveReferencePickKey`); they win over every other use of the key. */
 export const WORKBOOK_REFERENCE_PICK_SHORTCUTS: readonly ShortcutBinding[] = [
   {commandId: "reference-pick-commit", context: "referencePick", chords: [{key: "Enter"}]},
@@ -62,7 +72,8 @@ function normalizedKey(key: string) {
 /** How a key press matches a chord: by its produced `key`, by the Alt chord's `code` fallback, or not at all. */
 export function matchKeyChord(chord: KeyChord, input: KeyInput): "key" | "code" | null {
   if (input.composing) return null;
-  if (!!chord.primary !== !!(input.ctrl || input.meta) || !!chord.shift !== !!input.shift || !!chord.alt !== !!input.alt) return null;
+  if (chord.ctrl ? !input.ctrl || !!input.meta || chord.primary !== undefined : !!chord.primary !== !!(input.ctrl || input.meta)) return null;
+  if (!!chord.shift !== !!input.shift || !!chord.alt !== !!input.alt) return null;
   if (normalizedKey(input.key) === chord.key) return "key";
   return chord.alt && chord.code !== undefined && input.code === chord.code ? "code" : null;
 }
@@ -82,13 +93,13 @@ export function findShortcut<Binding extends ShortcutBinding>(bindings: readonly
 }
 
 function keyLabel(key: string) {
-  return key.length === 1 ? key.toUpperCase() : key;
+  return key === " " ? "Space" : key.length === 1 ? key.toUpperCase() : key;
 }
 
 /** ⌥⇧⌘ symbols in Apple's order on Mac; `Ctrl+Alt+Shift+X` elsewhere. */
 export function formatKeyChord(chord: KeyChord, platform: KeyboardPlatform): string {
-  if (platform === "mac") return `${chord.alt ? "⌥" : ""}${chord.shift ? "⇧" : ""}${chord.primary ? "⌘" : ""}${keyLabel(chord.key)}`;
-  return [chord.primary ? "Ctrl" : "", chord.alt ? "Alt" : "", chord.shift ? "Shift" : "", keyLabel(chord.key)].filter(Boolean).join("+");
+  if (platform === "mac") return `${chord.alt ? "⌥" : ""}${chord.shift ? "⇧" : ""}${chord.ctrl ? "⌃" : chord.primary ? "⌘" : ""}${keyLabel(chord.key)}`;
+  return [chord.primary || chord.ctrl ? "Ctrl" : "", chord.alt ? "Alt" : "", chord.shift ? "Shift" : "", keyLabel(chord.key)].filter(Boolean).join("+");
 }
 
 /** The label of the command's first chord, if any binding names it. */
@@ -99,7 +110,7 @@ export function getShortcutLabel(bindings: readonly ShortcutBinding[], commandId
 
 /** A stable identity for "the same keys": Ctrl and Cmd are one, and an Alt chord is also reachable by its code. */
 export function getKeyChordIdentities(chord: KeyChord): string[] {
-  const modifiers = `${chord.primary ? "P" : ""}${chord.alt ? "A" : ""}${chord.shift ? "S" : ""}`;
+  const modifiers = `${chord.primary || chord.ctrl ? "P" : ""}${chord.alt ? "A" : ""}${chord.shift ? "S" : ""}`;
   return [`${modifiers}:key:${chord.key}`, ...(chord.alt && chord.code ? [`${modifiers}:code:${chord.code}`] : [])];
 }
 

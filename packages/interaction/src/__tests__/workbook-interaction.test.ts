@@ -577,7 +577,15 @@ it("toggles the selected checkbox with Space while preserving history and ignori
     await session.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: {
       ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], condition: {kind: "boolean"}, presentation: {kind: "checkbox"}, allowBlank: true, invalidBehavior: "warn"}});
     const blank = session.snapshot().workbook.document();
-    for (const modifier of [{ctrl: true}, {meta: true}, {alt: true}]) expect(controller.handleGridKey({key: " ", ...modifier})).toBeNull();
+    for (const modifier of [{meta: true}, {alt: true}]) expect(controller.handleGridKey({key: " ", ...modifier})).toBeNull();
+    const column = controller.handleGridKey({key: " ", ctrl: true}); expect(column).not.toBeNull(); await column;
+    expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 9, col: 0}, whole: "columns"}]);
+    expect(session.snapshot().workbook.document()).toEqual(blank);
+    await session.selectCell("sheet-1", {row: 0, col: 0});
+    const row = controller.handleGridKey({key: " ", shift: true}); expect(row).not.toBeNull(); await row;
+    expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 0, col: 9}, whole: "rows"}]);
+    expect(session.snapshot().workbook.document()).toEqual(blank);
+    await session.selectCell("sheet-1", {row: 0, col: 0});
     expect((await controller.handleGridKey({key: " "}))?.status).toBe("committed");
     expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.value).toBe(true);
     const checked = session.snapshot().workbook.document();

@@ -1,6 +1,7 @@
 export type {EditorSurface, KeyboardTarget, KeyInput} from "./input-types";
 export {
   WORKBOOK_GRID_SHORTCUTS,
+  WORKBOOK_GRID_SELECTION_SHORTCUTS,
   WORKBOOK_REFERENCE_PICK_SHORTCUTS,
   findShortcut,
   formatKeyChord,

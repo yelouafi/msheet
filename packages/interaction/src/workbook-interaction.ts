@@ -4,13 +4,15 @@ import type { CellRange, SelectionState } from "@msheet/core/types";
 import type { WorkbookSession, WorkbookNavigationDirection, WorkbookClipboardReadModel } from "@msheet/session/runtime";
 import { getWorkbookHyperlinkDestination, getWorkbookClipboardTextReadModel, getWorkbookCheckboxReadModel, getWorkbookToolbarFilterReadModel } from "@msheet/session/runtime";
 import type { KeyboardTarget, KeyInput, EditorSurface } from "./input-types";
-import { findShortcut, WORKBOOK_GRID_SHORTCUTS } from "./keyboard-shortcuts";
+import { findShortcut, WORKBOOK_GRID_SHORTCUTS, WORKBOOK_GRID_SELECTION_SHORTCUTS } from "./keyboard-shortcuts";
 import { resolveReferencePickKey } from "./reference-pick-keys";
 
 export type WorkbookInteractionIntent =
   | {readonly kind: "selectTable"; readonly sheetId: string; readonly data: Immutable<CellRange>; readonly full: Immutable<CellRange>; readonly add?: boolean; readonly detail?: number}
   | {readonly kind: "clearClipboard"}
   | { readonly kind: "pasteText"; readonly text: string }
+  | { readonly kind: "selectAll" }
+  | { readonly kind: "selectEntire"; readonly axis: "rows" | "columns" }
   | { readonly kind: "navigate"; readonly direction: WorkbookNavigationDirection; readonly extend?: boolean }
   | { readonly kind: "tab"; readonly backwards?: boolean }
   | { readonly kind: "keyboardTarget"; readonly target: KeyboardTarget }
@@ -326,6 +328,9 @@ export class WorkbookInteractionController {
       const command = findShortcut(WORKBOOK_GRID_SHORTCUTS, input)?.commandId;
       if (command === "undo" || command === "redo") return this.dispatch({kind: command});
       if (this.state.keyboardTarget !== "grid") return null;
+      const selectionCommand = findShortcut(WORKBOOK_GRID_SELECTION_SHORTCUTS, input)?.commandId;
+      if (selectionCommand === "select-all") return this.dispatch({kind: "selectAll"});
+      if (selectionCommand === "select-entire-column") return this.dispatch({kind: "selectEntire", axis: "columns"});
       const style = command === "format-bold" ? "bold" : command === "format-italic" ? "italic" : command === "format-underline" ? "underline" : null;
       if (style) return this.session.execute({kind: "session.toggleTextStyle", style});
       if (command === "fill-down" || command === "fill-right")
@@ -342,7 +347,9 @@ export class WorkbookInteractionController {
     };
     const direction = Object.hasOwn(directions, input.key) ? directions[input.key] : undefined;
     if (direction) return this.dispatch({ kind: "navigate", direction, extend: input.shift });
-    if (input.key === " " && this.state.keyboardTarget === "grid") {
+    if (this.state.keyboardTarget === "grid" && findShortcut(WORKBOOK_GRID_SELECTION_SHORTCUTS, input)?.commandId === "select-entire-row")
+      return this.dispatch({kind: "selectEntire", axis: "rows"});
+    if (input.key === " " && !input.shift && this.state.keyboardTarget === "grid") {
       const snapshot = this.session.snapshot();
       const checkbox = getWorkbookCheckboxReadModel(snapshot.workbook, snapshot.activeSheetId, snapshot.selection.activeCell);
       if (checkbox && checkbox.state !== "invalid") return this.session.execute(checkbox.toggleCommand);
@@ -447,6 +454,13 @@ export class WorkbookInteractionController {
       case "clearClipboard": this.session.cancelFormatPainter(); this.session.clearClipboard(); this.setKeyboardTarget("grid"); return null;
       case "pasteText": return this.session.pasteText(intent.text);
       case "tab": return this.session.tab(intent.backwards);
+      case "selectAll": {
+        const result = this.session.selectAll();
+        if (result.ok) this.session.markReferencePickGesture();
+        return !result.ok && result.code === "calculationLimit"
+          ? {status: "rejected", code: "calculationLimit", message: "Current region selection exceeded the calculation limit."} : null;
+      }
+      case "selectEntire": this.session.selectEntire(intent.axis); this.session.markReferencePickGesture(); return null;
       case "navigate":
         this.session.navigate(intent.direction, intent.extend);
         return null;

@@ -116,7 +116,7 @@ import {
 } from "./workbook-find";
 import { prepareWorkbookTableCreation, type WorkbookCreateTableResult } from "./workbook-create-table";
 import { normalizeWorkbookEditSelection, type WorkbookEditReadModel } from "./workbook-edit-state";
-import { navigateWorkbookSelection, resolveWorkbookHeaderActiveCell, type WorkbookNavigationDirection } from "./workbook-navigation";
+import { navigateWorkbookSelection, resolveWholeArea, resolveWorkbookHeaderActiveCell, type WorkbookNavigationDirection } from "./workbook-navigation";
 import { prepareWorkbookTabNavigation } from "./workbook-tab-navigation";
 import { canPickWorkbookFormulaReference, prepareWorkbookReferencePick } from "./workbook-reference-picking";
 import { captureWorkbookReferencePickRequest, getWorkbookReferencePickReadModel, type WorkbookReferencePickCommitResult,
@@ -129,7 +129,7 @@ import { coordToLabel } from "@msheet/core/cell-address";
 import { CalculationLimitError } from "@msheet/workbook-runtime";
 import { createSelection } from "@msheet/core/selection";
 import { resolveMergeAnchor, expandBoundsToMergedRegions } from "@msheet/core/merges";
-import { normalizeBounds } from "@msheet/core/bounds";
+import { areBoundsEqual, normalizeBounds } from "@msheet/core/bounds";
 import { resolveWorkbookReferenceInput, type WorkbookReferenceInputResult } from "./workbook-reference-input";
 import { getWorkbookGoToTargetLabel } from "./workbook-go-to-read-model";
 import { prepareWorkbookNameBoxSubmission, type WorkbookNameBoxCommitResult } from "./workbook-name-box";
@@ -340,6 +340,8 @@ export interface WorkbookSession {
   tab(backwards?: boolean): Promise<WorkbookCommandOutcome | null>;
   selectCellsByKind(kind: WorkbookSpecialCellKind, options?: WorkbookSpecialCellOptions): {readonly ok: true} | {readonly ok: false; readonly code: "noMatchingCells" | "calculationLimit"};
   selectVisibleCells(): {readonly ok: true} | {readonly ok: false; readonly code: "noMatchingCells" | "calculationLimit"};
+  selectEntire(axis: "rows" | "columns"): void;
+  selectAll(): {readonly ok: true; readonly target: "region" | "sheet"} | {readonly ok: false; readonly code: "calculationLimit" | "editing"};
   selectCurrentRegion(): WorkbookReferenceInputResult;
   goToLastCell(): WorkbookReferenceInputResult | {readonly ok: false; readonly code: "noUsedCell"};
   replaceAndFindNext(options: WorkbookSessionReplaceOptions, match?: Pick<WorkbookFindMatch, "sheetId" | "row" | "col">): Promise<WorkbookReplaceAndFindResult>;
@@ -1614,16 +1616,10 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       const range = header.kind === "all" ? {start: {row: 0, col: 0}, end: {row: sheet.rows - 1, col: sheet.columns - 1}}
         : header.kind === "row" ? {start: {row: active.row, col: 0}, end: {row: header.index, col: sheet.columns - 1}}
           : {start: {row: 0, col: active.col}, end: {row: sheet.rows - 1, col: header.index}};
-      const expanded = expandBoundsToMergedRegions(sheet, normalizeBounds(range));
       const retained = header.kind !== "all" && snapshot.activeSheetId === sheetId
         ? add ? snapshot.selection.ranges : extend ? snapshot.selection.ranges.slice(0, -1) : [] : [];
-      const target = {activeCell: resolveWorkbookHeaderActiveCell(sheet, active, header.kind), ranges: [...retained, {
-        ...range, whole: header.kind === "row" ? "rows" as const : header.kind === "column" ? "columns" as const : "sheet" as const,
-        start: {row: range.start.row <= range.end.row ? expanded.topLeft.row : expanded.bottomRight.row,
-          col: range.start.col <= range.end.col ? expanded.topLeft.col : expanded.bottomRight.col},
-        end: {row: range.start.row <= range.end.row ? expanded.bottomRight.row : expanded.topLeft.row,
-          col: range.start.col <= range.end.col ? expanded.bottomRight.col : expanded.topLeft.col},
-      }]};
+      const target = {activeCell: resolveWorkbookHeaderActiveCell(sheet, active, header.kind), ranges: [...retained,
+        resolveWholeArea(sheet, range, header.kind === "row" ? "rows" : header.kind === "column" ? "columns" : "sheet")]};
       const focus = header.kind === "all" ? {...target.activeCell, axis: "none" as const} : header.kind === "row"
         ? {row: header.index, col: target.activeCell.col, axis: "row" as const} : {row: target.activeCell.row, col: header.index, axis: "column" as const};
       if (editing?.view.status === "editing") return commitEdit(selectWorkbookSessionRange(snapshot.workbook.sheets, sheetId, target), undefined, focus);
@@ -1691,7 +1687,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       if (!["up", "down", "left", "right"].includes(direction)) throw new RangeError("Invalid navigation direction.");
       const next = navigateWorkbookSelection(runtime.snapshot().sheet(selection.activeSheetId), selection.selection,
         direction, extend, navigationFocus?.selection === selection.selection ? navigationFocus.focus : undefined);
-      select(selection.activeSheetId, next.selection, next.focus);
+      if (next) select(selection.activeSheetId, next.selection, next.focus);
     },
     createTableFromReference: async (reference: string, hasHeaders: boolean, sheetId?: string): Promise<WorkbookCreateTableResult> => {
       if (disposed) throw new Error("Workbook session is disposed.");
@@ -1741,6 +1737,45 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     selectVisibleCells: () => selectMatchingCells((workbook, sheetId, ranges) => workbook.visibleRanges(sheetId, ranges)),
     selectCellsByKind: (kind: WorkbookSpecialCellKind, options?: WorkbookSpecialCellOptions) =>
       selectMatchingCells((workbook, sheetId, ranges) => workbook.specialCellRanges(sheetId, ranges, kind, options)),
+    selectEntire: (axis: "rows" | "columns") => {
+      if (disposed) throw new Error("Workbook session is disposed.");
+      if (axis !== "rows" && axis !== "columns") throw new RangeError("Invalid whole selection axis.");
+      if (editing) return;
+      const sheet = runtime.snapshot().sheet(selection.activeSheetId);
+      const activeCell = selection.selection.activeCell;
+      const last = selection.selection.ranges[selection.selection.ranges.length - 1];
+      const ranges = selection.selection.ranges.map(range => resolveWholeArea(sheet, range,
+        range.whole && range.whole !== axis ? "sheet" : axis));
+      const focus = axis === "columns" ? {row: activeCell.row, col: last.end.col, axis: "none" as const}
+        : {row: last.end.row, col: activeCell.col, axis: "none" as const};
+      select(selection.activeSheetId, {activeCell, ranges}, focus);
+    },
+    selectAll: (): ReturnType<WorkbookSession["selectAll"]> => {
+      if (disposed) throw new Error("Workbook session is disposed.");
+      if (editing) return {ok: false, code: "editing"};
+      const workbook = runtime.snapshot(), sheetId = selection.activeSheetId, activeCell = selection.selection.activeCell;
+      const sheet = workbook.sheet(sheetId);
+      try {
+        const currentRegion = workbook.currentRegion(sheetId, activeCell);
+        const region = currentRegion ? expandBoundsToMergedRegions(sheet, normalizeBounds(currentRegion)) : null;
+        const ranges = selection.selection.ranges;
+        const target = !region || region.topLeft.row === region.bottomRight.row && region.topLeft.col === region.bottomRight.col
+          || ranges.length === 1 && (ranges[0].whole === "sheet" || areBoundsEqual(normalizeBounds(ranges[0]), region)) ? "sheet" : "region";
+        const range = target === "sheet"
+          ? resolveWholeArea(sheet, {start: {row: 0, col: 0}, end: {row: sheet.rows - 1, col: sheet.columns - 1}}, "sheet")
+          : {start: region!.topLeft, end: region!.bottomRight};
+        const focus = target === "sheet" ? {...activeCell, axis: "none" as const} : {
+          row: activeCell.row === range.end.row && range.start.row !== range.end.row ? range.start.row : range.end.row,
+          col: activeCell.col === range.end.col && range.start.col !== range.end.col ? range.start.col : range.end.col,
+          axis: "none" as const,
+        };
+        select(sheetId, {activeCell, ranges: [range]}, focus);
+        return {ok: true, target};
+      } catch (error) {
+        if (error instanceof CalculationLimitError) return {ok: false, code: "calculationLimit"};
+        throw error;
+      }
+    },
     selectCurrentRegion: () => {
       if (disposed) throw new Error("Workbook session is disposed.");
       try {

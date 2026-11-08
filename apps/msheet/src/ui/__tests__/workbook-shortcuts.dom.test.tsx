@@ -5,7 +5,7 @@
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
-import {WorkbookInteractionController, findShortcut, formatKeyChord, getKeyChordIdentities, matchKeyChord, shortcutContextsOverlap, type KeyInput} from "@msheet/interaction";
+import {WORKBOOK_GRID_SELECTION_SHORTCUTS, WorkbookInteractionController, findShortcut, formatKeyChord, getKeyChordIdentities, matchKeyChord, shortcutContextsOverlap, type KeyInput} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {getWorkbookCommandCatalogReadModel} from "../spreadsheet-ui-session";
 import {APP_MENU_DEFINITIONS, type AppMenuNode} from "../app-menu-schema";
@@ -57,7 +57,8 @@ it("binds each chord once per context across both tables, and only to catalog or
     "find", "replace", "go-to", "insert-hyperlink", "create-table", "insert-cells", "delete-cells",
   ]);
   const clashes: string[] = [];
-  ALL_WORKBOOK_SHORTCUTS.forEach((binding, index) => ALL_WORKBOOK_SHORTCUTS.slice(index + 1).forEach(other => {
+  const selectionAndCommands = [...ALL_WORKBOOK_SHORTCUTS, ...WORKBOOK_GRID_SELECTION_SHORTCUTS];
+  selectionAndCommands.forEach((binding, index) => selectionAndCommands.slice(index + 1).forEach(other => {
     if (!shortcutContextsOverlap(binding.context, other.context)) return;
     const keys = new Set(other.chords.flatMap(getKeyChordIdentities));
     for (const identity of binding.chords.flatMap(getKeyChordIdentities)) if (keys.has(identity)) clashes.push(`${binding.commandId}/${other.commandId}: ${identity}`);
@@ -65,18 +66,18 @@ it("binds each chord once per context across both tables, and only to catalog or
   expect(clashes).toEqual([]);
   // A key press can match one chord by key and another by an Alt chord's code fallback: probe every key/code pairing
   // with the same modifiers and require one winner (a key match beats a code match).
-  const chords = ALL_WORKBOOK_SHORTCUTS.flatMap(binding => binding.chords);
-  const probes: KeyInput[] = chords.flatMap(chord => chords.filter(other => !!other.primary === !!chord.primary && !!other.alt === !!chord.alt && !!other.shift === !!chord.shift)
-    .map(other => ({key: chord.key, code: other.code ?? chord.code, ctrl: chord.primary, alt: chord.alt, shift: chord.shift})));
-  expect(probes).toHaveLength(410);
+  const chords = selectionAndCommands.flatMap(binding => binding.chords);
+  const probes: KeyInput[] = chords.flatMap(chord => chords.filter(other => !!(other.primary || other.ctrl) === !!(chord.primary || chord.ctrl) && !!other.alt === !!chord.alt && !!other.shift === !!chord.shift)
+    .map(other => ({key: chord.key, code: other.code ?? chord.code, ctrl: chord.primary || chord.ctrl, alt: chord.alt, shift: chord.shift})));
+  expect(probes).toHaveLength(491);
   const ambiguous = probes.filter(probe => {
-    const matching = (kind: "key" | "code") => ALL_WORKBOOK_SHORTCUTS.filter(binding => binding.chords.some(chord => matchKeyChord(chord, probe) === kind)).length;
+    const matching = (kind: "key" | "code") => selectionAndCommands.filter(binding => binding.chords.some(chord => matchKeyChord(chord, probe) === kind)).length;
     return matching("key") > 1 || matching("key") === 0 && matching("code") > 1;
   });
   expect(ambiguous).toEqual([]);
   expect(findShortcut(ALL_WORKBOOK_SHORTCUTS, {key: "/", code: "Equal", alt: true})?.commandId).toBe("command-finder");
   expect(findShortcut(ALL_WORKBOOK_SHORTCUTS, {key: "=", code: "Slash", alt: true})?.commandId).toBe("formula-suggestion-sum");
-  expect(new Set(ALL_WORKBOOK_SHORTCUTS.flatMap(binding => binding.chords.flatMap(getKeyChordIdentities))).size).toBe(32);
+  expect(new Set(selectionAndCommands.flatMap(binding => binding.chords.flatMap(getKeyChordIdentities))).size).toBe(35);
 
   const host = await mount();
   try {
@@ -236,5 +237,19 @@ it.each(["other", "mac"] as const)("undoes with Ctrl+Z and Cmd+Z and redoes with
     await press({key: "y", ctrlKey: true}); await waitFor(() => expect(input()).toBe("1"));
     await press({key: "z", ctrlKey: true}); await waitFor(() => expect(input()).toBeUndefined());
     await press({key: "Z", ctrlKey: true, shiftKey: true}); await waitFor(() => expect(input()).toBe("1"));
+  } finally {await host.dispose();}
+});
+
+it("prevents grid Ctrl+A while leaving editor select-all native", async () => {
+  const host = await mount(session => session.selectCell("sheet-1", {row: 1, col: 1}));
+  try {
+    act(() => host.grid.focus());
+    expect(fireEvent.keyDown(host.grid, {key: "a", ctrlKey: true})).toBe(false); await settle();
+    expect(host.session.snapshot().selection).toEqual({activeCell: {row: 1, col: 1}, ranges: [{start: {row: 0, col: 0}, end: {row: 2, col: 1}}]});
+    fireEvent.keyDown(host.grid, {key: "F2"}); await settle();
+    const editor = within(host.view.container).getByRole("textbox", {name: "Cell editor"});
+    const before = host.session.snapshot();
+    expect(fireEvent.keyDown(editor, {key: "a", ctrlKey: true})).toBe(true); await settle();
+    expect(host.session.snapshot()).toBe(before);
   } finally {await host.dispose();}
 });
