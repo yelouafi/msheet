@@ -1,5 +1,6 @@
 import {expect, it} from "vitest";
 import {createWorkbookSession} from "../workbook-session";
+import {getWorkbookChartPanelReadModel} from "../workbook-chart-panel-read-model";
 import {getWorkbookChartSourceCatalogReadModel} from "../workbook-chart-source-catalog";
 import {getWorkbookChartSeriesReadModel} from "../workbook-chart-series-read-model";
 const sheetId = "sheet-1", objectId = "object-1";
@@ -76,4 +77,25 @@ it("offers retained Pivot results at their current placement and keeps old catal
   expect(model.pivotTables[0].range.start).toEqual({row: 5, col: 8});
   expect(session.snapshot().workbook.chartData(objectId)!.series[0].points.map(point => point.y.numericValue)).toContain(30);
   session.dispose();
+});
+
+it("marks whole named chart sources unavailable without changing the chart", async () => {
+  const session = await fixture();
+  try {
+    expect(await session.execute({kind: "name.setFormula", name: "Data", sheetId, baseCell: {row: 0, col: 0},
+      refersTo: "='Sheet1'!$C:$C"})).toMatchObject({status: "committed"});
+    const before = session.snapshot();
+    const model = getWorkbookChartSourceCatalogReadModel(before, objectId)!;
+    expect(model.namedRanges).toHaveLength(1);
+    expect(model.namedRanges[0]).toMatchObject({name: "Data", selectCommand: null, unavailableReason: "wholeAxisUnsupported"});
+    expect(model.errors).toEqual([]);
+    const panel = getWorkbookChartPanelReadModel(before, objectId)!;
+    expect(panel.namedRangeSourceOptions).toHaveLength(1);
+    expect(panel.namedRangeSourceOptions[0]).toMatchObject({name: "Data", unavailableReason: "wholeAxisUnsupported"});
+    expect(await session.execute({kind: "session.setChartSource", objectId, sheetId, expectedRevision: before.workbook.revision,
+      source: {kind: "namedRange", name: "Data", orientation: "columns"}})).toMatchObject({status: "rejected", code: "wholeAxisUnsupported"});
+    expect(session.snapshot().workbook).toBe(before.workbook);
+    expect(session.snapshot().history).toEqual(before.history);
+    expect(session.snapshot().workbook.object(objectId)?.chart?.source).toBeUndefined();
+  } finally {session.dispose();}
 });

@@ -31,6 +31,7 @@ export function prepareWorkbookPivotSourceEdit(snapshot: WorkbookSessionSnapshot
   if (edit.kind !== "range" || !snapshot.workbook.sheets.some(sheet => sheet.id === edit.sheetId && sheet.visibility === "visible")) return reject();
   const resolved = resolveWorkbookReferenceInput(snapshot.workbook, edit.sheetId, edit.range);
   if (!resolved.ok || resolved.sheetId !== edit.sheetId) return reject();
+  if (resolved.whole) return {status: "rejected" as const, code: "wholeAxisUnsupported", message: "Entire rows or columns are not supported here yet."};
   const table = source.kind === "table" ? snapshot.workbook.tables[source.tableId] : null;
   const oldSheetId = source.kind === "table" ? table?.sheetId : source.sheetId;
   const oldRange = source.kind === "range" ? source.range : source.kind === "table" ? table?.range : source.dataRange;

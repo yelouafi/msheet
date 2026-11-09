@@ -3,8 +3,10 @@ import type {SingleWorkbookCommand} from "@msheet/workbook-runtime";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import type {NamedRangeCommand} from "./named-range-types";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
-import {resolveWorkbookReferenceInput} from "./workbook-reference-input";
+import {parseWorkbookReferenceInput, resolveWorkbookReferenceArea} from "./workbook-reference-input";
 import {formatWorkbookNamedRangeReference} from "./workbook-named-range-reference";
+
+import {formatWorkbookReferenceLabel} from "./workbook-reference-pick";
 
 type NameMutation = Extract<SingleWorkbookCommand, {kind: `name.${string}` | "table.rename"}>;
 
@@ -68,17 +70,25 @@ export function prepareWorkbookNamedRangeCommand(snapshot: WorkbookSessionSnapsh
     return mutation(commands, id);
   }
   const expression = reference.replace(/^=/, "").trim();
-  const address = expression.slice(expression.lastIndexOf("!") + 1).trim();
-  // A named rectangle must retain explicit endpoints instead of silently
-  // turning whole-axis shorthand into today's finite worksheet extent.
-  if (/^(?:\$?[A-Z]+\s*:\s*\$?[A-Z]+|\$?\d+\s*:\s*\$?\d+)$/i.test(address)) return reject("invalidReference");
-  const resolved = resolveWorkbookReferenceInput(workbook, snapshot.activeSheetId, reference);
+  const parsedReference = parseWorkbookReferenceInput(workbook, snapshot.activeSheetId, reference);
+  const resolved = parsedReference.ok ? resolveWorkbookReferenceArea(workbook, parsedReference.sheetId, parsedReference.range) : parsedReference;
   const absolute = /^\$[A-Z]+\$\d+(?::\$[A-Z]+\$\d+)?$/i.test(expression.slice(expression.lastIndexOf("!") + 1));
-  if (!reference.startsWith("=") || absolute) {
+  const address = expression.slice(expression.lastIndexOf("!") + 1);
+  const absoluteAxis = /^\$[A-Z]+:\$[A-Z]+$/i.test(address) || /^\$\d+:\$\d+$/.test(address);
+  const whole = parsedReference.ok && parsedReference.whole;
+  if (!whole && (!reference.startsWith("=") || absolute)) {
     if (!resolved.ok) return reject(resolved.code === "unknownSheet" ? "unknownSheet" : "invalidReference");
     commands.push({kind: "name.setRange", name, scope, comment, sheetId: resolved.sheetId, start: resolved.range.start, end: resolved.range.end});
   } else {
-    const parsed = workbook.conditionalFormatFormulaInput(reference, "draft");
+    let formula = reference.startsWith("=") ? reference : `=${reference}`;
+    if (parsedReference.ok && whole) {
+      const targetSheet = workbook.sheets.find(sheet => sheet.id === parsedReference.sheetId)!;
+      formula = !reference.startsWith("=") || absolute || absoluteAxis
+        ? formatWorkbookReferenceLabel(workbook, {mode: "range", style: "absolute", ownerSheetId: targetSheet.id,
+          sheetId: targetSheet.id, ...parsedReference.range, whole})
+        : `='${targetSheet.name.replace(/'/g, "''")}'!${address}`;
+    }
+    const parsed = workbook.conditionalFormatFormulaInput(formula, "draft");
     if (parsed.canonical === null) return reject("invalidReference");
     commands.push({kind: "name.setFormula", name, scope, comment, refersTo: parsed.canonical,
       sheetId: current?.refersTo ? current.sheetId : snapshot.activeSheetId,

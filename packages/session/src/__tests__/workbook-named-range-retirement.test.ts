@@ -82,12 +82,27 @@ it("audits formula values, relative names, comments and table names with atomic 
   const after = s.snapshot().workbook.document(); expect(s.snapshot().history.undoDepth).toBe(depth + 1);
   await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before); await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after);
 });
-it("accepts explicit edge-to-edge rectangles and rejects whole-axis shorthand", async () => {
+it("keeps explicit edge-to-edge rectangles finite and stores whole-axis shorthand as formulas", async () => {
   const s = setup();
   for (const [name, reference] of [["FullColumnRectangle", "A1:A20"], ["FullRowRectangle", "A1:J1"], ["FullGridRectangle", "A1:J20"]]) expect(await create(s, name, reference)).toMatchObject({ok: true});
-  for (const [name, reference] of [["WholeColumns", "A:A"], ["WholeRows", "1:1"], ["QualifiedWholeColumns", "='Sheet1'!$A:$A"], ["QualifiedWholeRows", "='Sheet1'!$1:$1"]]) {
-    const before = s.snapshot(); expect(await create(s, name, reference)).toEqual({ok: false, code: "invalidReference"}); expect(s.snapshot()).toBe(before);
-    expect(await s.dispatchNamedRangeCommand({kind: "updateNamedRange", id: key("FullGridRectangle"), name: "FullGridRectangle", reference, scope})).toEqual({ok: false, code: "invalidReference"});
-    expect(s.snapshot()).toBe(before);
+  expect(Object.keys(s.snapshot().workbook.namedRanges)).toHaveLength(3);
+  expect(s.snapshot().workbook.namedRanges[key("FullColumnRectangle")]).toEqual({name: "FullColumnRectangle", sheetId: first,
+    start: {row: 0, col: 0}, end: {row: 19, col: 0}, scope});
+  expect(s.snapshot().workbook.namedRanges[key("FullRowRectangle")]).toEqual({name: "FullRowRectangle", sheetId: first,
+    start: {row: 0, col: 0}, end: {row: 0, col: 9}, scope});
+  expect(s.snapshot().workbook.namedRanges[key("FullGridRectangle")]).toEqual({name: "FullGridRectangle", sheetId: first,
+    start: {row: 0, col: 0}, end: {row: 19, col: 9}, scope});
+  for (const [name, reference, expected, count] of [
+    ["WholeColumns", "A:A", "='Sheet1'!$A:$A", 4], ["WholeRows", "1:1", "='Sheet1'!$1:$1", 5],
+    ["QualifiedWholeColumns", "='Sheet1'!$A:$A", "='Sheet1'!$A:$A", 6],
+    ["QualifiedWholeRows", "='Sheet1'!$1:$1", "='Sheet1'!$1:$1", 7],
+  ] as const) {
+    expect(await create(s, name, reference)).toEqual({ok: true, id: key(name)});
+    expect(Object.keys(s.snapshot().workbook.namedRanges)).toHaveLength(count);
+    expect(s.snapshot().workbook.namedRanges[key(name)]).toMatchObject({refersTo: expected,
+      start: {row: 0, col: 0}, end: {row: 0, col: 0}});
+    expect(await s.dispatchNamedRangeCommand({kind: "updateNamedRange", id: key("FullGridRectangle"), name: "FullGridRectangle", reference, scope})).toEqual({ok: true, id: key("FullGridRectangle")});
+    expect(s.snapshot().workbook.namedRanges[key("FullGridRectangle")]).toMatchObject({refersTo: expected,
+      start: {row: 0, col: 0}, end: {row: 0, col: 0}});
   }
 });

@@ -1,3 +1,4 @@
+import {classifyWorkbookReferenceArea} from "./workbook-reference-input";
 import {ownData} from "@msheet/core/owned-data";
 import {getNamedRangeStorageKey, getVisibleNamedRanges} from "@msheet/core/named-ranges";
 import type {ChartDataSource} from "@msheet/workbook-runtime";
@@ -30,8 +31,12 @@ function derive(snapshot: WorkbookSessionSnapshot, objectId: string) {
       const scope = name === selectedName ? selectedSource!.scope : undefined;
       const resolved = workbook.staticNamedReference(model.sheetId, name.name, scope);
       if (resolved.status !== "resolved" || !resolved.areas.length) return [];
-      return [{name: name.name, scope: name.scope ?? {kind: "workbook" as const}, areas: resolved.areas,
-        selectCommand: command({kind: "namedRange", name: name.name, orientation, ...(scope ? {scope} : {})})}];
+      const whole = resolved.areas.some(area => {
+        const result = classifyWorkbookReferenceArea(area.sheetId, area.range);
+        return result.ok && result.whole;
+      });
+      return [{unavailableReason: whole ? "wholeAxisUnsupported" as const : null, name: name.name, scope: name.scope ?? {kind: "workbook" as const}, areas: resolved.areas,
+        selectCommand: whole ? null : command({kind: "namedRange", name: name.name, orientation, ...(scope ? {scope} : {})})}];
     } catch (error) {
       errors.push({kind: "namedRange", name: name.name, message: error instanceof Error ? error.message : String(error)});
       return [];

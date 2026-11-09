@@ -7,6 +7,7 @@ import {formatCellDisplayValue} from "@msheet/formula/display-format";
 import {CalculationLimitError} from "@msheet/workbook-runtime";
 import type {NamedRangeItemReadModel, NamedRangeListView} from "./named-range-types";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
+import {formatWorkbookReferenceLabel} from "./workbook-reference-pick";
 import {formatWorkbookNamedRangeReference} from "./workbook-named-range-reference";
 
 /**
@@ -16,8 +17,9 @@ import {formatWorkbookNamedRangeReference} from "./workbook-named-range-referenc
 export function getWorkbookNamedRangeSelectionReference(snapshot: WorkbookSessionSnapshot, sheetId: string, selection: Immutable<SelectionState>) {
   const sheet = snapshot.workbook.sheets.find(candidate => candidate.id === sheetId);
   if (!sheet || selection.ranges.length !== 1) return "";
-  const bounds = normalizeBounds(selection.ranges[0]);
-  return formatWorkbookNamedRangeReference(sheet.name, bounds.topLeft, bounds.bottomRight);
+  const range = selection.ranges[0], bounds = normalizeBounds(range);
+  return formatWorkbookReferenceLabel(snapshot.workbook, {mode: "range", style: "absolute", ownerSheetId: sheetId, sheetId,
+    start: bounds.topLeft, end: bounds.bottomRight, whole: range.whole});
 }
 
 const listKey = (item: NamedRangeItemReadModel, sort: NonNullable<NamedRangeListView["sort"]>) => sort === "scope"

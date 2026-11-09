@@ -89,7 +89,10 @@ export function formatWorkbookReferenceLabel(workbook: WorkbookSnapshot, options
   const {sheetId, ownerSheetId, start, end, editingCell} = options;
   if (options.mode === "range") {
     const sheet = workbook.sheets.find(sheet => sheet.id === sheetId);
-    if (options.style === "absolute" && sheet) return formatWorkbookNamedRangeReference(sheet.name, start, end);
+    if (options.style === "absolute" && sheet) {
+      const whole = formatWorkbookWholeReference(workbook, {...options, ownerSheetId: sheetId, absolute: true});
+      return whole === null ? formatWorkbookNamedRangeReference(sheet.name, start, end) : `='${sheet.name.replace(/'/g, "''")}'!${whole}`;
+    }
     if (options.style === "fixed") {
       const label = (cell: Readonly<CellCoord>) => `$${colToLetter(cell.col)}$${cell.row + 1}`, first = label(start), last = label(end);
       return `${sheet && sheetId !== ownerSheetId ? `${serializeSheetName(sheet.name)}!` : ""}${first}${first === last ? "" : `:${last}`}`;

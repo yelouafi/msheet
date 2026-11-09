@@ -157,7 +157,7 @@ export function createWorkbookChartEditor(session: WorkbookSession, objectId: st
       if (disposed || draft.objectId !== objectId) return Promise.resolve(false);
       const prepared = prepareWorkbookChartReferenceCommand(displayed, draft);
       // An unusable reference rejects (the field shows it as invalid); a resolved false is an unchanged reference.
-      return prepared.ok ? execute(prepared.command) : Promise.reject(new Error(`Invalid chart reference: ${prepared.code}.`));
+      return prepared.ok ? execute(prepared.command) : Promise.reject(Object.assign(new Error(`Invalid chart reference: ${prepared.code}.`), {code: prepared.code}));
     },
     highlight: (source: WorkbookChartReferenceHighlightSource | null) => {
       if (disposed) return;

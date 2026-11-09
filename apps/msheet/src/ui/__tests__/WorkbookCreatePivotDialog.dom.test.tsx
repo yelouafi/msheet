@@ -99,3 +99,21 @@ it("hides the source counts for a typed source and creates the recommended layou
     measures: [{sourceFieldId: "field-3", caption: "Sum of Amount", summarizeBy: "sum"}]});
   view.unmount(); session.dispose();
 });
+
+it.each(["source", "destination"])("retains a rejected whole pivot %s draft with the localized reason", async field => {
+  const session = await fixture();
+  const before = session.snapshot().workbook.document();
+  const view = render(<WorkbookCreatePivotDialog session={session} displayLanguage="en" onClose={() => {}} returnFocusToGrid={() => {}} />);
+  try {
+    await view.findByRole("dialog");
+    if (field === "destination") fireEvent.change(view.getByRole("combobox", {name: "Destination"}), {target: {value: "existingSheet"}});
+    const input = view.getByTestId(field === "source" ? "workbook-pivot-insert-source" : "workbook-pivot-insert-anchor") as HTMLInputElement;
+    fireEvent.change(input, {target: {value: "C:C"}});
+    fireEvent.click(view.getByRole("button", {name: "Create"}));
+    await waitFor(() => expect(view.getByRole("alert").textContent).toBe("Entire rows or columns are not supported here yet."));
+    expect(input.value).toBe("C:C");
+    expect(view.getByRole("dialog")).toBeTruthy();
+    expect(session.snapshot().workbook.pivotReports()).toHaveLength(0);
+    expect(session.snapshot().workbook.document()).toEqual(before);
+  } finally {view.unmount(); session.dispose();}
+});

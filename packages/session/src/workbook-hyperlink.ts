@@ -5,7 +5,7 @@ import {ownData} from "@msheet/core/owned-data";
 import type {CellHyperlink, WorkbookCommand} from "@msheet/workbook-runtime";
 import type {HyperlinkAuthoringDraft, HyperlinkErrorCode} from "./hyperlink-types";
 import {isSupportedExternalHyperlinkUrl, normalizeAuthoredHttpUrl} from "./hyperlink-url";
-import {resolveWorkbookReferenceInput} from "./workbook-reference-input";
+import {resolveWorkbookReferenceInput, resolveWorkbookReferenceArea} from "./workbook-reference-input";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 
 export interface WorkbookHyperlinkCommand {
@@ -51,9 +51,10 @@ function resolveDraft(snapshot: WorkbookSessionSnapshot, draft: Readonly<Hyperli
       const references = draft.targetKind === "sheet" ? ["A1"] : text.split(",").map(value => value.trim());
       const areas = [];
       for (const reference of references) {
-        if (!/^\$?[A-Z]+\$?\d+(?:\s*:\s*\$?[A-Z]+\$?\d+)?$/i.test(reference)) return fail("invalidReference");
         const target = resolveWorkbookReferenceInput(workbook, sheet.id, reference);
         if (!target.ok) return fail("invalidReference");
+        if (target.whole) return fail("wholeAxisUnsupported");
+        if (!/^\$?[A-Z]+\$?\d+(?:\s*:\s*\$?[A-Z]+\$?\d+)?$/i.test(reference)) return fail("invalidReference");
         areas.push(target.range);
       }
       hyperlink = areas.length === 1 ? {kind: "range", sheetId: sheet.id, range: areas[0]}
@@ -66,11 +67,10 @@ function resolveDraft(snapshot: WorkbookSessionSnapshot, draft: Readonly<Hyperli
       const scope = existing?.kind === "namedRange" && existing.name.toUpperCase() === text.toUpperCase() ? existing.scope : undefined;
       const name = scope ? workbook.namedRanges[getNamedRangeStorageKey(text, scope)] : getVisibleNamedRanges(workbook.namedRanges, snapshot.activeSheetId)
         .find(name => name.name.toUpperCase() === text.toUpperCase());
-      if (!name || name.refersTo || name.referenceError) return fail("unknownName");
-      const targetSheet = workbook.sheets.find(sheet => sheet.id === name.sheetId);
-      if (!targetSheet) return fail("unknownSheet");
-      const target = resolveWorkbookReferenceInput(workbook, snapshot.activeSheetId,
-        `${quoteSheet(targetSheet.name)}!${coordToLabel(name.start)}:${coordToLabel(name.end)}`);
+      if (!name || name.referenceError) return fail("unknownName");
+      const resolved = workbook.staticNamedReference(snapshot.activeSheetId, name.name, scope);
+      if (resolved.status !== "resolved" || resolved.areas.length !== 1) return fail("unknownName");
+      const area = resolved.areas[0], target = resolveWorkbookReferenceArea(workbook, area.sheetId, area.range);
       if (!target.ok) return fail("unknownName");
       if (!workbook.sheets.some(sheet => sheet.id === target.sheetId && sheet.visibility === "visible")) return fail("unknownSheet");
       hyperlink = {kind: "namedRange", name: name.name, ...(scope ? {scope} : {})}; fallback = name.name; break;
@@ -99,7 +99,7 @@ export function getWorkbookHyperlinkReadModel(snapshot: WorkbookSessionSnapshot,
     command: !errorCode ? {...base, draft} : null,
     removeCommand: enabled && link ? {...base, draft: null} : undefined,
     sheets: workbook.sheets.filter(sheet => sheet.visibility === "visible").map(sheet => ({id: sheet.id, name: sheet.name})),
-    namedRangeNames: [...new Set([...getVisibleNamedRanges(workbook.namedRanges, sheetId).filter(name => !name.refersTo && !name.referenceError)
+    namedRangeNames: [...new Set([...getVisibleNamedRanges(workbook.namedRanges, sheetId).filter(name => !name.referenceError && resolveWorkbookReferenceInput(workbook, sheetId, name.name).ok)
       .map(name => name.name), ...(link?.kind === "namedRange" && link.scope ? [link.name] : [])])].sort((a, b) => a.localeCompare(b))});
 }
 
@@ -155,10 +155,11 @@ export function getWorkbookHyperlinkDestination(snapshot: WorkbookSessionSnapsho
   const sheet = link.kind === "range" ? workbook.sheets.find(sheet => sheet.id === link.sheetId && sheet.visibility === "visible") : null;
   if (link.kind === "range" && !sheet) return fail("unknownSheet");
   if (link.kind === "range") {
-    const ranges = link.range ? [link.range] : link.areas;
-    for (const range of ranges) {
+    const ranges = [];
+    for (const range of link.range ? [link.range] : link.areas) {
       const result = resolveWorkbookReferenceInput(workbook, sheet!.id, `${quoteSheet(sheet!.name)}!${coordToLabel(range.start)}:${coordToLabel(range.end)}`);
       if (!result.ok) return fail("invalidReference");
+      ranges.push({...result.range, ...(result.whole ? {whole: result.whole} : {})});
     }
     return ownData({ok: true as const, kind: "internal" as const, sheetId: sheet!.id, selection: {activeCell: ranges[0].start, ranges}});
   }
@@ -172,10 +173,9 @@ export function getWorkbookHyperlinkDestination(snapshot: WorkbookSessionSnapsho
     const ranges = [];
     for (const area of resolved.areas) {
       if (area.sheetId !== targetSheet.id) return fail("invalidReference");
-      const target = resolveWorkbookReferenceInput(workbook, sheetId,
-        `${quoteSheet(targetSheet.name)}!${coordToLabel(area.range.start)}:${coordToLabel(area.range.end)}`);
+      const target = resolveWorkbookReferenceArea(workbook, area.sheetId, area.range);
       if (!target.ok) return fail("invalidReference");
-      ranges.push(target.range);
+      ranges.push({...target.range, ...(target.whole ? {whole: target.whole} : {})});
     }
     return ownData({ok: true as const, kind: "internal" as const, sheetId: targetSheet.id, selection: {activeCell: ranges[0].start, ranges}});
   }

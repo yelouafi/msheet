@@ -39,7 +39,7 @@ function derive(snapshot: WorkbookSessionSnapshot, objectId: string) {
     pivotTableSourceOptions: model.sources.pivotTables.map(({id, name, sheetId, sheetName}) => ({id, name, sheetId, sheetName})),
     namedRangeSourceOptions: model.sources.namedRanges.map(name => {
       const sheetId = name.areas.every(area => area.sheetId === name.areas[0].sheetId) ? name.areas[0].sheetId : model.sheetId;
-      return {name: name.name, sheetId, sheetName: snapshot.workbook.sheets.find(sheet => sheet.id === sheetId)?.name ?? "",
+      return {...(name.unavailableReason ? {unavailableReason: name.unavailableReason} : {}), name: name.name, sheetId, sheetName: snapshot.workbook.sheets.find(sheet => sheet.id === sheetId)?.name ?? "",
         sheetNames: [...new Set(name.areas.map(area => snapshot.workbook.sheets.find(sheet => sheet.id === area.sheetId)?.name ?? ""))]};
     }),
     series: model.series.items.map(item => ({index: item.index, name: item.name ?? `Series ${item.index + 1}`, color: item.color,

@@ -180,7 +180,7 @@ export function ChartEditorPanelView({
     const token = {};
     const settle = (command: () => boolean | Promise<boolean>, onSuccess = succeed): boolean | Promise<boolean> => {
       let result: boolean | Promise<boolean>;
-      try { result = command(); } catch { return fail(); }
+      try { result = command(); } catch (error) { return fail(error); }
       // Only a throw or rejection is invalid; a resolved false is an unchanged (equivalent) reference: settled.
       if (typeof result === "boolean") return onSuccess();
       commits.set(key, token);
@@ -188,12 +188,13 @@ export function ChartEditorPanelView({
       return Promise.resolve(result).then(() => {
         if (commits.get(key) !== token) return false;
         return onSuccess();
-      }, () => commits.get(key) === token ? fail() : false).finally(() => {
+      }, error => commits.get(key) === token ? fail(error) : false).finally(() => {
         if (commits.get(key) === token) releaseRangeCommit(key);
       });
     };
-    const fail = () => {
-      putRangeEdit({ ...edit, invalid: true });
+    const fail = (error: unknown) => {
+      const errorCode = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : undefined;
+      putRangeEdit({ ...edit, invalid: true, errorCode });
       return false;
     };
     const succeed = () => {
@@ -390,7 +391,7 @@ export function ChartEditorPanelView({
       });
       return;
     }
-    const namedRange = activeViewModel.namedRangeSourceOptions[0];
+    const namedRange = activeViewModel.namedRangeSourceOptions.find(option => !option.unavailableReason);
     if (!namedRange) return;
     updateSource({
       kind: "namedRange",
@@ -568,7 +569,7 @@ export function ChartEditorPanelView({
             </option>
             <option
               value="namedRange"
-              disabled={activeViewModel.namedRangeSourceOptions.length === 0}
+              disabled={!activeViewModel.namedRangeSourceOptions.some(option => !option.unavailableReason)}
             >
               {t("chartEditor.source.namedRange")}
             </option>
@@ -639,8 +640,8 @@ export function ChartEditorPanelView({
                 })}
               >
                 {activeViewModel.namedRangeSourceOptions.map((option) => (
-                  <option key={option.name} value={option.name}>
-                    {option.name} · {option.sheetNames?.join(", ") ?? option.sheetName}
+                  <option key={option.name} value={option.name} disabled={Boolean(option.unavailableReason)}>
+                    {option.name} · {option.sheetNames?.join(", ") ?? option.sheetName}{option.unavailableReason ? ` · ${t("referenceField.wholeAxisUnsupported")}` : ""}
                   </option>
                 ))}
               </Select>
@@ -667,7 +668,7 @@ export function ChartEditorPanelView({
             <ChartRangeField
               ariaLabel={t("chartEditor.dataRange")}
               cancelLabel={t("chartEditor.cancelPicking")}
-              errorMessage={sourceEdit?.invalid ? t("chartEditor.invalidDataRange") : null}
+              errorMessage={sourceEdit?.invalid ? sourceEdit.errorCode === "wholeAxisUnsupported" ? t("referenceField.wholeAxisUnsupported") : t("chartEditor.invalidDataRange") : null}
               pickingHint={t("chartEditor.pickingHint")}
               inputTestId="chart-editor-source-range-input"
               invalid={Boolean(sourceEdit?.invalid)}
@@ -728,7 +729,7 @@ export function ChartEditorPanelView({
               ariaLabel={t("chartEditor.xAxisLabels")}
               cancelLabel={t("chartEditor.cancelPicking")}
               errorMessage={categoryEdit?.invalid
-                ? t("chartEditor.invalidCategoryRange")
+                ? categoryEdit.errorCode === "wholeAxisUnsupported" ? t("referenceField.wholeAxisUnsupported") : t("chartEditor.invalidCategoryRange")
                 : null}
               hint={countMismatchHint(activeViewModel.categoryRangeText)}
               pickingHint={t("chartEditor.pickingHint")}
@@ -836,7 +837,7 @@ export function ChartEditorPanelView({
                       <ChartRangeField
                         ariaLabel={t("chartEditor.seriesValues")}
                         cancelLabel={t("chartEditor.cancelPicking")}
-                        errorMessage={pendingValuesEdit?.invalid ? invalidRangeMessage : null}
+                        errorMessage={pendingValuesEdit?.invalid ? pendingValuesEdit.errorCode === "wholeAxisUnsupported" ? t("referenceField.wholeAxisUnsupported") : invalidRangeMessage : null}
                         hint={t("chartEditor.pendingSeriesHint")}
                         pickingHint={t("chartEditor.pickingHint")}
                         inputTestId="chart-editor-series-values-new"

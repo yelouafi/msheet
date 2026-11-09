@@ -28,7 +28,7 @@ export function WorkbookCreateTableDialog({session, displayLanguage, onError, re
     const result = await submission.run(() => session.createTableFromReference(reference, hasHeaders, ownerSheetId));
     if (!result || closed.current) return;
     if (result.ok) dialog.current?.close();
-    else setError(result.code === "calculationLimit" ? "goTo.calculationLimit" : result.code === "empty" ? "createTable.empty" : result.code === "otherSheet" ? "createTable.otherSheet" : result.code === "invalidTableRange" ? "createTable.invalidTableRange" : "createTable.invalidReference");
+    else setError(result.code === "wholeAxisUnsupported" ? "referenceField.wholeAxisUnsupported" : result.code === "calculationLimit" ? "goTo.calculationLimit" : result.code === "empty" ? "createTable.empty" : result.code === "otherSheet" ? "createTable.otherSheet" : result.code === "invalidTableRange" ? "createTable.invalidTableRange" : "createTable.invalidReference");
   };
   return <ModalDialog ref={dialog} title={t("createTable.title")} initialFocusRef={input} onInitialFocus={() => input.current?.select()} collapsed={collapsed}
     onClose={() => {closed.current = true; onClose();}} onReturnFocus={returnFocusToGrid} onSubmit={() => {if (!pick.picking) void submit();}}

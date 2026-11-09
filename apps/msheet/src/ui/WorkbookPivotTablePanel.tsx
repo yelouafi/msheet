@@ -73,7 +73,7 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
       const outcome = await queue(command, next => session.execute(next));
       if (active.current !== owner) return false;
       if (outcome.status === "rejected" && outcome.code !== "canceled") return report(
-        outcome.code === "invalidPivotGrouping" && command.kind === "session.editPivotGrouping" && command.edit.kind === "numeric"
+        outcome.code === "wholeAxisUnsupported" ? "referenceField.wholeAxisUnsupported" : outcome.code === "invalidPivotGrouping" && command.kind === "session.editPivotGrouping" && command.edit.kind === "numeric"
           ? "pivotTable.error.invalidNumericGrouping" : outcome.code === "invalidPivotMeasureCaption" ? "pivotTable.error.invalidCaption" : outcome.code === "invalidPivotMeasureFormat" ? "pivotTable.error.invalidNumberFormat" : outcome.code === "duplicatePivotMeasureCaption" ? "pivotTable.error.duplicateCaption" : errorKey);
       return outcome.status === "committed";
     } catch (error) {

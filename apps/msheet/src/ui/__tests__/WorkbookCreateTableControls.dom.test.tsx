@@ -48,3 +48,19 @@ it("submits once and ignores completion after Escape", async () => {
   view.unmount(); real.dispose();
 });
 // The workspace opens Create table in its one modal slot (WorkbookWorkspace.surfaces.dom.test.tsx).
+
+it.each([
+  ["en", "Entire rows or columns are not supported here yet."],
+  ["fr", "Les lignes ou colonnes entières ne sont pas encore prises en charge ici."],
+] as const)("shows the localized whole-axis rejection in %s and retains the draft", async (displayLanguage, message) => {
+  const session = createWorkbookSession({rows: 10, cols: 30}, () => {});
+  const view = render(<WorkbookCreateTableControls session={session} displayLanguage={displayLanguage} onError={() => {}} returnFocusToGrid={() => {}} />);
+  try {
+    fireEvent.click(view.getByRole("button"));
+    fireEvent.change(view.getByTestId("workbook-create-table-range"), {target: {value: "C:C"}});
+    fireEvent.submit(view.getByRole("dialog"));
+    await waitFor(() => expect(view.getByRole("alert").textContent).toBe(message));
+    expect((view.getByTestId("workbook-create-table-range") as HTMLInputElement).value).toBe("C:C");
+    expect(Object.keys(session.snapshot().workbook.tables)).toEqual([]);
+  } finally {view.unmount(); session.dispose();}
+});

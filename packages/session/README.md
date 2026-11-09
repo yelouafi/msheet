@@ -42,7 +42,8 @@ enforced, consistent with header clicks.
 
 Whole areas label as axis references in formula mode: `C:E`, `3:5`, or
 `1:1048576` for the whole sheet, without name or structured-reference substitution.
-Range-mode fields remain finite until their models support whole ranges.
+Absolute-style defined-name picks store qualified whole-axis formulas. Other
+range-mode styles remain finite until their models support whole ranges.
 `WorkbookReferencePickProjection.ranges` stays grid-clipped; `reference` is the
 source of truth for whole areas. Each area is formatted independently and joined
 with the existing formula dialect list separator.
@@ -55,3 +56,44 @@ Cell-editor formula header picks do not merge-expand (row header 5 stays `5:5`).
 The existing maximum-extent selection rule also applies to dialog picks:
 dragging C1:C1048576 on a 1,048,576-row grid selects a whole column and projects
 the equivalent `C:C`. The same cell-editor drag stays finite as `C1:C1048576`.
+
+## Whole-reference inputs
+
+| Field | Whole rows / columns / sheet |
+| --- | --- |
+| Formula fields | Store axis formula text losslessly. |
+| Defined names without `=` or with all-absolute whole addresses | Store qualified absolute axes, e.g. `='Sheet1'!$C:$C`; Name Manager defaults and absolute-style picks use this form. |
+| Defined names with explicit `=` and relative whole addresses | Retain relative formula semantics with a qualified target, e.g. `=C:C` stores `='Sheet1'!C:C`. |
+| Go To and Name Box | Select the grid-clipped area with `whole`, including static formula-backed names. History retains a name's label. |
+| Create Table / Resize Table | Reject `wholeAxisUnsupported`. |
+| Pivot source / destination (insertion and editing) | Reject `wholeAxisUnsupported`. |
+| Chart range-text source / series / category / name-cell references | Reject `wholeAxisUnsupported`, including named and multi-area inputs. |
+| Hyperlink range authoring | Reject `wholeAxisUnsupported`; range annotations store coordinates. |
+| Formula hyperlinks and named hyperlink targets | Retain formula text or name identity; following whole targets is supported. |
+| CF Applies to / DV target ranges | Continue rejecting axis shorthand in their finite-range parsers. |
+
+Finite range fields reject whole references until their models can store them.
+Reference resolution recognizes Excel's full extents before clipping: `C:C`
+becomes whole columns, `$3:$5` whole rows, and `1:1048576` or `A:XFD` the whole
+sheet. Partial out-of-grid rectangles remain invalid.
+
+Defined-name input without `=` or with an all-absolute whole address stores a
+qualified absolute axis formula: `$C:$C`, `=$C:$C`, `C:C`, and
+`$C$1:$C$1048576` become `='Sheet1'!$C:$C`; `$5:$5` becomes
+`='Sheet1'!$5:$5`; the full sheet becomes `='Sheet1'!$1:$1048576`.
+The typed sheet prefix wins, otherwise the active sheet supplies the prefix.
+Explicit `=C:C` stays relative and stores `='Sheet1'!C:C`: it evaluates relative
+to the retained authoring cell and is unavailable for static navigation.
+Routing does not depend on the current grid: `AE:AE` and `=AE:AE` on a 30-column
+grid store `='Sheet1'!$AE:$AE` and `='Sheet1'!AE:AE`, respectively. Go To remains
+`invalidReference` when the target column is outside that grid. Updating a formula
+name retains its original authoring sheet and base cell; the new reference's
+unqualified target still uses the active sheet.
+
+Existing identity-backed chart sources retain the name rather than coordinates.
+Whole names in the chart source catalog have no selection command and report
+`wholeAxisUnsupported`. Existing source readers resolve formula-backed names and
+expose bounds/calculation errors
+through the chart editor's data-unavailable message. DV named list sources also
+resolve formula definitions; a whole list outside the grid reports `invalidRange`
+instead of reading the name's placeholder coordinates.

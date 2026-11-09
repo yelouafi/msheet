@@ -621,6 +621,7 @@ export const EN_UI_MESSAGES = {
     "createTable.cancel": "Cancel",
     "createTable.empty": "Enter a table range.",
     "createTable.otherSheet": "Enter a range on this worksheet.",
+    "referenceField.wholeAxisUnsupported": "Entire rows or columns are not supported here yet.",
     "createTable.invalidReference": "Enter a valid range for this workbook.",
     "createTable.invalidTableRange": "That range cannot be used for a table.",
     "dataValidation.title": "Data validation",

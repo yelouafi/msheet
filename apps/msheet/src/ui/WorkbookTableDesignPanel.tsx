@@ -132,7 +132,7 @@ function TableResizeSection({session, model, run}: {session: WorkbookSession; mo
     if (pick.picking) return;
     const resolved = resolveWorkbookTablePanelResize(session.snapshot(), model.tableId, range);
     if (!resolved.ok) {
-      setError(resolved.code === "movedStart" ? t("tableDesign.resizeKeepStart", {cell: resolved.start}) : t("tableDesign.resizeInvalidRange"));
+      setError(resolved.code === "wholeAxisUnsupported" ? t("referenceField.wholeAxisUnsupported") : resolved.code === "movedStart" ? t("tableDesign.resizeKeepStart", {cell: resolved.start}) : t("tableDesign.resizeInvalidRange"));
       return;
     }
     void run(resolved.command);

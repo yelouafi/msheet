@@ -621,6 +621,7 @@ export const FR_UI_MESSAGES = {
     "createTable.cancel": "Annuler",
     "createTable.empty": "Saisissez une plage de tableau.",
     "createTable.otherSheet": "Entrez une plage de cette feuille de calcul.",
+    "referenceField.wholeAxisUnsupported": "Les lignes ou colonnes entières ne sont pas encore prises en charge ici.",
     "createTable.invalidReference": "Saisissez une plage valide pour ce classeur.",
     "createTable.invalidTableRange": "Cette plage ne peut pas être utilisée pour un tableau.",
     "dataValidation.title": "Validation des données",

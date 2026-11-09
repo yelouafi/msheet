@@ -27,6 +27,7 @@ const ERROR_KEYS: Record<HyperlinkErrorCode, UiMessageKey> = {
   alreadyExists: "hyperlink.error.writeRejected",
   editing: "hyperlink.error.editing",
   invalidEmail: "hyperlink.error.invalidEmail",
+  wholeAxisUnsupported: "referenceField.wholeAxisUnsupported",
   invalidReference: "hyperlink.error.invalidReference",
   invalidUrl: "hyperlink.error.invalidUrl",
   missingTarget: "hyperlink.error.missingTarget",

@@ -228,6 +228,7 @@ export function prepareWorkbookPivotEditor(snapshot: WorkbookSessionSnapshot, co
   if (command.kind === "session.movePivotReport" || command.kind === "session.duplicatePivotReport") {
     const destination = model.placement.destinations.find(sheet => sheet.id === command.destinationSheetId && sheet.enabled);
     const resolved = destination ? resolveWorkbookReferenceInput(snapshot.workbook, destination.id, command.anchor) : null;
+    if (resolved?.ok && resolved.whole) return {status: "rejected" as const, code: "wholeAxisUnsupported", message: "Entire rows or columns are not supported here yet."};
     if (!resolved?.ok || resolved.sheetId !== destination?.id || resolved.range.start.row !== resolved.range.end.row || resolved.range.start.col !== resolved.range.end.col)
       return {status: "rejected" as const, code: "invalidPivotDestination", message: "Choose one cell in a visible, editable destination worksheet."};
     if (command.kind === "session.duplicatePivotReport") return {status: "prepared" as const,

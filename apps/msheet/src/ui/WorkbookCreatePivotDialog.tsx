@@ -44,7 +44,7 @@ function Content({session, insertion, onClose, returnFocusToGrid, displayLanguag
       destination: mode === "newSheet" ? {kind: "newSheet", name: draft.newSheetName} : {kind: "existingSheet", sheetId, anchor}}));
     if (!result) return;
     if (result.status === "committed") dialog.current?.close();
-    else if (result.status !== "rejected" || result.code !== "canceled") submission.setError(t(result.status === "rejected" && result.code === "staleRevision" ? "pivotTable.error.staleSource"
+    else if (result.status !== "rejected" || result.code !== "canceled") submission.setError(t(result.status === "rejected" && result.code === "wholeAxisUnsupported" ? "referenceField.wholeAxisUnsupported" : result.status === "rejected" && result.code === "staleRevision" ? "pivotTable.error.staleSource"
       : result.status === "rejected" && result.code === "invalidPivotDestination" ? "pivotTable.error.invalidDestination"
         : result.status === "rejected" && result.code === "invalidPivotSource" ? "pivotTable.error.invalidChangeSource" : "pivotTable.error.creationFailed"));
   };

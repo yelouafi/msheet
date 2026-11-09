@@ -94,6 +94,7 @@ export function createWorkbookPivotInsertion(session: WorkbookSession) {
         // Without a captured source only a typed or picked one can be created.
         if (draft.source === undefined) return rejected("invalidPivotSource");
         const resolved = resolveWorkbookReferenceInput(snapshot.workbook, base.sourceSheetId, draft.source);
+        if (resolved.ok && resolved.whole) return rejected("wholeAxisUnsupported");
         const preview = resolved.ok && snapshot.workbook.sheets.some(sheet => sheet.id === resolved.sheetId && sheet.visibility === "visible")
           ? snapshot.workbook.pivotSource({kind: "range", sheetId: resolved.sheetId, range: resolved.range, refreshPolicy: "manual"}) : null;
         if (!resolved.ok || !preview?.ok || !preview.rowCount) return rejected("invalidPivotSource");
@@ -110,6 +111,7 @@ export function createWorkbookPivotInsertion(session: WorkbookSession) {
       if (draft.destination?.kind === "newSheet") command = {kind: "pivot.createOnNewSheet", name: draft.name, sheetName: draft.destination.name, source, definition};
       else if (draft.destination?.kind === "existingSheet") {
         const destination = draft.destination, resolved = resolveWorkbookReferenceInput(snapshot.workbook, destination.sheetId, destination.anchor);
+        if (resolved.ok && resolved.whole) return rejected("wholeAxisUnsupported");
         if (!base.destinations.some(sheet => sheet.id === destination.sheetId && sheet.enabled) || !resolved.ok || resolved.sheetId !== destination.sheetId
           || resolved.range.start.row !== resolved.range.end.row || resolved.range.start.col !== resolved.range.end.col) return rejected("invalidPivotDestination");
         command = {kind: "pivot.create", name: draft.name, sheetId: destination.sheetId, anchor: resolved.range.start, source, definition};

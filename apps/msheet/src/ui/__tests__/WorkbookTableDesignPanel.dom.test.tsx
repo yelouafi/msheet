@@ -238,3 +238,17 @@ it("edits only its own table while another sheet, holding another table, is acti
     expect(session.snapshot().workbook.document()).toEqual(original.workbook.document());
   } finally {view.unmount(); session.dispose();}
 });
+
+it("retains a rejected whole table resize draft with the localized reason", async () => {
+  const {session, view} = await setup();
+  try {
+    const before = session.snapshot().workbook.document();
+    const input = view.getByTestId("workbook-table-resize-range") as HTMLInputElement;
+    fireEvent.change(input, {target: {value: "C:C"}});
+    fireEvent.click(view.getByRole("button", {name: "Resize"}));
+    await waitFor(() => expect(view.getByRole("alert").textContent).toBe("Entire rows or columns are not supported here yet."));
+    expect(input.value).toBe("C:C");
+    expect(Object.keys(session.snapshot().workbook.tables)).toHaveLength(1);
+    expect(session.snapshot().workbook.document()).toEqual(before);
+  } finally {view.unmount(); session.dispose();}
+});

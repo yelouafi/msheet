@@ -628,6 +628,7 @@ export type UiMessageKey =
   | "createTable.cancel"
   | "createTable.empty"
   | "createTable.otherSheet"
+  | "referenceField.wholeAxisUnsupported"
   | "createTable.invalidReference"
   | "createTable.invalidTableRange"
   | "dataValidation.title"

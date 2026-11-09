@@ -6,6 +6,7 @@ import {
   isValidNamedRangeName,
   getNamedRangeStorageKey,
 } from "@msheet/core/named-ranges";
+import { getWorkbookNamedRangeSelectionReference } from "./workbook-named-range-manager";
 import { resolveWorkbookReferenceInput } from "./workbook-reference-input";
 import { areBoundsEqual, normalizeBounds } from "@msheet/core/bounds";
 import { CalculationLimitError } from "@msheet/workbook-runtime";
@@ -21,9 +22,11 @@ export function getWorkbookNameBoxReadModel(snapshot: WorkbookSessionSnapshot) {
   let name: string | null = null, limitReached = false;
   if (single) for (const candidate of getVisibleNamedRanges(snapshot.workbook.namedRanges, snapshot.activeSheetId)) {
     try {
-      const reference = snapshot.workbook.staticNamedReference(snapshot.activeSheetId, candidate.name);
-      if (reference.status === "resolved" && reference.areas.length === 1 && reference.areas[0].sheetId === snapshot.activeSheetId
-        && areBoundsEqual(bounds, normalizeBounds(reference.areas[0].range))) {name = candidate.name; break;}
+      const reference = resolveWorkbookReferenceInput(snapshot.workbook, snapshot.activeSheetId, candidate.name);
+      if (reference.ok && reference.sheetId === snapshot.activeSheetId
+        && reference.whole === snapshot.selection.ranges[0].whole
+        && areBoundsEqual(bounds, normalizeBounds(reference.range))) {name = candidate.name; break;}
+      if (!reference.ok && reference.code === "calculationLimit") {limitReached = true; break;}
     } catch (error) {
       if (error instanceof CalculationLimitError) {limitReached = true; break;}
       throw error;
@@ -46,6 +49,10 @@ export function prepareWorkbookNameBoxSubmission(snapshot: WorkbookSessionSnapsh
     return ownData({kind: "rejected" as const, code: "nameAlreadyExists"});
   const bounds = getSelectionBounds(snapshot.selection), range = {start: bounds.topLeft, end: bounds.bottomRight};
   try {
+    if (snapshot.selection.ranges[0].whole) return ownData({kind: "define" as const, command: {
+      kind: "name.setFormula" as const, name: target, sheetId: snapshot.activeSheetId, baseCell: snapshot.selection.activeCell,
+      refersTo: getWorkbookNamedRangeSelectionReference(snapshot, snapshot.activeSheetId, snapshot.selection),
+    }});
     const source = snapshot.workbook.pivotResultForRange(snapshot.activeSheetId, range);
     const command = source ? {kind: "name.setPivotResult" as const, name: target, pivotId: source.pivotTableId}
       : {kind: "name.setRange" as const, name: target, sheetId: snapshot.activeSheetId, start: range.start, end: range.end};

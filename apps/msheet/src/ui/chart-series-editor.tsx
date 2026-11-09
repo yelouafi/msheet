@@ -61,6 +61,7 @@ export type RangeEditTarget =
 
 export interface RangeEdit {
   invalid: boolean;
+  errorCode?: string;
   pickedSheetId: string | null;
   target: RangeEditTarget;
   text: string;
@@ -172,6 +173,9 @@ export function ChartSeriesRow({
   const xValuesTarget: RangeEditTarget = { kind: "xValues", seriesIndex: index };
   const bubbleSizesTarget: RangeEditTarget = { kind: "bubbleSizes", seriesIndex: index };
   const nameTarget: RangeEditTarget = { kind: "nameCell", seriesIndex: index };
+  const nameEdit = rangeEditFor(nameTarget);
+  const nameError = nameEdit?.invalid && nameEdit.errorCode === "wholeAxisUnsupported"
+    ? t("referenceField.wholeAxisUnsupported") : nameField.error;
   const valuesEdit = rangeEditFor(valuesTarget);
   const xValuesEdit = rangeEditFor(xValuesTarget);
   const bubbleSizesEdit = rangeEditFor(bubbleSizesTarget);
@@ -293,9 +297,9 @@ export function ChartSeriesRow({
               ariaLabel={t("chartEditor.seriesNameLabel")}
               cancelLabel={cancelLabel}
               doneLabel={doneLabel}
-              errorMessage={nameField.error}
+              errorMessage={nameError}
               errorTestId={`chart-editor-series-name-${index}-error`}
-              invalid={Boolean(nameField.error)}
+              invalid={Boolean(nameError)}
               inputTestId={`chart-editor-series-name-${index}`}
               pickLabel={t("chartEditor.pickSeriesNameCell", { series: series.name })}
               pickTestId={`chart-editor-series-name-pick-${index}`}
@@ -322,7 +326,7 @@ export function ChartSeriesRow({
             <ChartRangeField
               ariaLabel={t("chartEditor.seriesValues")}
               cancelLabel={cancelLabel}
-              errorMessage={valuesEdit?.invalid ? invalidRangeMessage : null}
+              errorMessage={valuesEdit?.invalid ? valuesEdit.errorCode === "wholeAxisUnsupported" ? t("referenceField.wholeAxisUnsupported") : invalidRangeMessage : null}
               hint={countMismatchHint}
               pickingHint={pickingHint}
               inputTestId={`chart-editor-series-values-${index}`}
@@ -511,7 +515,7 @@ export function ChartSeriesRow({
             <ChartRangeField
               ariaLabel={t("chartEditor.seriesXValues")}
               cancelLabel={cancelLabel}
-              errorMessage={xValuesEdit?.invalid ? invalidRangeMessage : null}
+              errorMessage={xValuesEdit?.invalid ? xValuesEdit.errorCode === "wholeAxisUnsupported" ? t("referenceField.wholeAxisUnsupported") : invalidRangeMessage : null}
               pickingHint={pickingHint}
               inputTestId={`chart-editor-series-x-values-${index}`}
               invalid={Boolean(xValuesEdit?.invalid)}
@@ -531,7 +535,7 @@ export function ChartSeriesRow({
               <ChartRangeField
                 ariaLabel={t("chartEditor.bubbleSizes")}
                 cancelLabel={cancelLabel}
-                errorMessage={bubbleSizesEdit?.invalid ? invalidRangeMessage : null}
+                errorMessage={bubbleSizesEdit?.invalid ? bubbleSizesEdit.errorCode === "wholeAxisUnsupported" ? t("referenceField.wholeAxisUnsupported") : invalidRangeMessage : null}
                 pickingHint={pickingHint}
                 inputTestId={`chart-editor-series-bubble-sizes-${index}`}
                 invalid={Boolean(bubbleSizesEdit?.invalid)}

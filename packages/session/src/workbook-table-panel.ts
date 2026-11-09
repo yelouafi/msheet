@@ -29,7 +29,7 @@ export function getWorkbookTablePanelReadModel(snapshot: WorkbookSessionSnapshot
 export type WorkbookTablePanelResizeResult =
   | {readonly ok: true; readonly command: WorkbookTableResizeCommand}
   /** `invalidReference`: not one range on the table's sheet. */
-  | {readonly ok: false; readonly code: "invalidReference"}
+  | {readonly ok: false; readonly code: "invalidReference" | "wholeAxisUnsupported"}
   /** The range starts elsewhere: the table keeps its top-left cell (`start`). */
   | {readonly ok: false; readonly code: "movedStart"; readonly start: string};
 
@@ -43,6 +43,7 @@ export function resolveWorkbookTablePanelResize(snapshot: WorkbookSessionSnapsho
   if (!table) return {ok: false, code: "invalidReference"};
   const resolved = resolveWorkbookReferenceInput(workbook, table.sheetId, reference);
   if (!resolved.ok || resolved.sheetId !== table.sheetId) return {ok: false, code: "invalidReference"};
+  if (resolved.whole) return {ok: false, code: "wholeAxisUnsupported"};
   const start = normalizeBounds(table.range).topLeft;
   if (resolved.range.start.row !== start.row || resolved.range.start.col !== start.col) return {ok: false, code: "movedStart", start: coordToLabel(start)};
   return ownData({ok: true, command: {kind: "session.resizeTable", tableId, expectedRevision: workbook.revision, end: resolved.range.end}});

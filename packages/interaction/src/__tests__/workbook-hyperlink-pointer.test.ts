@@ -73,3 +73,15 @@ it("routes formula destinations through the same modified-pointer boundary",asyn
   expect(controller.handleHyperlinkPointer(sheetId,cell,true)).toMatchObject({ok:true,kind:'internal'});
   expect(session.snapshot().selection.activeCell).toEqual({row:5,col:3});
 });
+
+it("follows an imported full-column range hyperlink with clipped whole selection", async () => {
+  expect(await session.execute({kind: "cells.annotate", sheetId, writes: [{row: 0, col: 0, hyperlink: {kind: "range", sheetId,
+    range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}}}]})).toMatchObject({status: "committed"});
+  const before = session.snapshot();
+  expect(() => controller.handleHyperlinkPointer(sheetId, {row: 0, col: 0}, true)).not.toThrow();
+  expect(session.snapshot().selection).toEqual({activeCell: {row: 0, col: 2}, ranges: [
+    {start: {row: 0, col: 2}, end: {row: 19, col: 2}, whole: "columns"},
+  ]});
+  expect(session.snapshot().workbook).toBe(before.workbook);
+  expect(session.snapshot().history).toEqual(before.history);
+});

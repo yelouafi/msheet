@@ -41,6 +41,7 @@ export function prepareWorkbookTableCreation(snapshot: WorkbookSessionSnapshot, 
   if (owner !== undefined && !snapshot.workbook.sheets.some(sheet => sheet.id === owner)) return ownData({ok: false as const, code: "unknownSheet" as const});
   const resolved = resolveWorkbookReferenceInput(snapshot.workbook, owner ?? snapshot.activeSheetId, input.reference);
   if (!resolved.ok) return ownData(resolved);
+  if (resolved.whole) return ownData({ok: false as const, code: "wholeAxisUnsupported" as const});
   if (owner !== undefined && resolved.sheetId !== owner) return ownData({ok: false as const, code: "otherSheet" as const});
   if (snapshot.workbook.sheets.find(sheet => sheet.id === resolved.sheetId)?.visibility !== "visible")
     return ownData({ok: false as const, code: "unknownSheet" as const});
