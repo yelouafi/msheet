@@ -146,13 +146,18 @@ export async function waitForMenuCommandEnabled(view: Bun.WebView, commandId: st
  * slot is still loading. A cold dev server can take seconds to serve the surfaces' module on first open.
  */
 export async function waitForSurface(view: Bun.WebView, selector: string, timeoutMs = 15_000) {
-  await waitForExpression(view, `!!document.querySelector(${JSON.stringify(selector)}) && !document.querySelector('[data-testid="lazy-surface-pending"]')`,
-    "true", timeoutMs);
+  await waitForExpression(view, `!!document.querySelector(${JSON.stringify(selector)}) && ${NO_LAZY_SURFACE_LOADING}`, "true", timeoutMs);
 }
+
+/**
+ * True when no lazy slot is loading. A loading modal or full-screen surface mounts its input-holding frame at once but
+ * its status line only after LAZY_SURFACE_VISUAL_DELAY_MS (kit/lazy-surface.tsx), so the frame is checked too.
+ */
+const NO_LAZY_SURFACE_LOADING = `!document.querySelector('[data-testid="lazy-surface-pending"], [data-testid="lazy-surface-frame"]')`;
 
 /** Waits until no lazily loaded surface is still loading (call after a command that may open one). */
 export async function waitForLazySurfaces(view: Bun.WebView, timeoutMs = 15_000) {
-  await waitForExpression(view, `!document.querySelector('[data-testid="lazy-surface-pending"]')`, "true", timeoutMs);
+  await waitForExpression(view, NO_LAZY_SURFACE_LOADING, "true", timeoutMs);
 }
 
 async function waitForMenu(view: Bun.WebView, expression: string, label: string) {
