@@ -10,7 +10,7 @@ export interface WorkbookEditReadModel {
   readonly autocompleteIndex: number;
   readonly signatureOptionIndex: number;
   readonly autocompleteDismissed: boolean;
-  readonly reference: Immutable<FormulaReferenceEditState & {readonly axis?: "row" | "column"}> | null;
+  readonly reference: Immutable<FormulaReferenceEditState & {readonly axis?: "row" | "column" | "all"}> | null;
   readonly status: "editing" | "committing";
   readonly rejectionCode?: string;
 }

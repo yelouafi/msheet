@@ -1,8 +1,8 @@
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import {normalizeBounds} from "@msheet/core/bounds";
-import {colToLetter} from "@msheet/core/cell-address";
+import {colToLetter, MAX_ROWS} from "@msheet/core/cell-address";
 import type {CellCoord, SelectionRange} from "@msheet/core/types";
-import {buildFormulaRangeReferenceLabel, buildFormulaReferenceLabel, isFormulaReferenceInput, serializeSheetName,
+import {buildFormulaAxisReferenceLabel, buildFormulaRangeReferenceLabel, buildFormulaReferenceLabel, isFormulaReferenceInput, serializeSheetName,
   type FormulaReferenceLabelContext} from "@msheet/formula-language";
 import {resolveFormulaDialect} from "@msheet/formula/dialect";
 import type {WorkbookSnapshot} from "@msheet/workbook-runtime";
@@ -64,12 +64,27 @@ export type WorkbookReferencePickCommitResult =
   | {readonly status: "unchanged"; readonly targetId: string}
   | {readonly status: "rejected"; readonly code: "notPicking" | "crossSheet"};
 
+/** Whole selections are formula syntax; finite projections remain clipped to the current grid. */
+export function formatWorkbookWholeReference(workbook: WorkbookSnapshot, options: {
+  readonly ownerSheetId: string; readonly sheetId: string; readonly start: Readonly<CellCoord>; readonly end: Readonly<CellCoord>;
+  readonly whole?: SelectionRange["whole"]; readonly absolute?: boolean;
+}): string | null {
+  if (!options.whole) return null;
+  const {topLeft, bottomRight} = normalizeBounds(options);
+  const columns = options.whole === "columns", sheet = options.whole === "sheet";
+  return buildFormulaAxisReferenceLabel({axis: columns ? "columns" : "rows",
+    start: sheet ? 0 : columns ? topLeft.col : topLeft.row,
+    end: sheet ? MAX_ROWS - 1 : columns ? bottomRight.col : bottomRight.row, absolute: options.absolute ?? false},
+  options.sheetId, {editingSheetId: options.ownerSheetId,
+    sheets: Object.fromEntries(workbook.sheets.map(sheet => [sheet.id, {name: sheet.name}]))});
+}
+
 /** One label rule for picked references: field picks and the formula bar's reference editing. `editingCell` (the
  * formula bar) also names table cells by structured reference and PivotTable cells by GETPIVOTDATA. */
 export function formatWorkbookReferenceLabel(workbook: WorkbookSnapshot, options: {
   readonly mode: WorkbookReferencePickMode; readonly ownerSheetId: string; readonly sheetId: string;
   readonly start: Readonly<CellCoord>; readonly end: Readonly<CellCoord>; readonly editingCell?: Readonly<CellCoord>;
-  readonly style?: WorkbookReferencePickStyle;
+  readonly style?: WorkbookReferencePickStyle; readonly whole?: SelectionRange["whole"];
 }): string {
   const {sheetId, ownerSheetId, start, end, editingCell} = options;
   if (options.mode === "range") {
@@ -81,6 +96,8 @@ export function formatWorkbookReferenceLabel(workbook: WorkbookSnapshot, options
     }
     return `${sheet && sheetId !== ownerSheetId ? `${serializeSheetName(sheet.name)}!` : ""}${formatCellRange({start, end})}`;
   }
+  const whole = formatWorkbookWholeReference(workbook, options);
+  if (whole !== null) return whole;
   // Formula-language label builders are read-only; their option types predate immutable snapshots.
   const context: FormulaReferenceLabelContext = {editingSheetId: ownerSheetId,
     sheets: Object.fromEntries(workbook.sheets.map(sheet => [sheet.id, {name: sheet.name}])),
@@ -114,7 +131,7 @@ export function getWorkbookReferencePickReadModel(snapshot: WorkbookSessionSnaps
   const selected = pick.allowMultiple ? snapshot.selection.ranges : snapshot.selection.ranges.slice(-1);
   const ranges = selected.map(range => {const bounds = normalizeBounds(range); return {start: bounds.topLeft, end: bounds.bottomRight};});
   const separator = `${resolveFormulaDialect(workbook.settings).argumentSeparator} `;
-  const reference = ranges.map(range => formatWorkbookReferenceLabel(workbook, {mode: pick.mode, ownerSheetId: pick.ownerSheetId, sheetId, style: pick.style, ...range}))
+  const reference = ranges.map((range, index) => formatWorkbookReferenceLabel(workbook, {mode: pick.mode, ownerSheetId: pick.ownerSheetId, sheetId, style: pick.style, ...range, whole: selected[index].whole}))
     .join(separator);
   let value = pick.style === "fixed" ? `=${reference}` : reference, cursor = value.length;
   if (pick.mode === "formula") {

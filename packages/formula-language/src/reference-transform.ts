@@ -12,6 +12,7 @@ import { parseAxisRange } from "@msheet/formula/parser";
 import { TokenType } from "@msheet/formula/tokens";
 import { getFormulaInputParts } from "./input";
 import { serializeSheetName } from "./sheet-names";
+import type { FormulaReferenceLabelContext } from "./reference-editing";
 
 const CELL_REF_RE = /^(\$?)([A-Z]+)(\$?)(\d+)$/i;
 
@@ -198,6 +199,19 @@ function axisRangeAt(tokens: readonly FormulaToken[], index: number) {
 function formatAxisRangeToken(ref: ParsedAxisRangeToken): string {
   const label = (index: number) => ref.axis === "row" ? String(index + 1) : colToLetter(index);
   return `${ref.absStart ? "$" : ""}${label(ref.start)}:${ref.absEnd ? "$" : ""}${label(ref.end)}`;
+}
+
+/** Build a whole-axis reference without defined-name or table substitution. Indices are zero-based. */
+export function buildFormulaAxisReferenceLabel(
+  range: {readonly axis: "rows" | "columns"; readonly start: number; readonly end: number; readonly absolute: boolean},
+  refSheetId: string,
+  context: FormulaReferenceLabelContext,
+): string {
+  const label = formatAxisRangeToken({axis: range.axis === "rows" ? "row" : "col", start: range.start, end: range.end,
+    absStart: range.absolute, absEnd: range.absolute});
+  const sheet = context.sheets[refSheetId];
+  return context.editingSheetId && refSheetId !== context.editingSheetId && sheet
+    ? `${serializeSheetName(sheet.name)}!${label}` : label;
 }
 
 function formatCellRefToken(ref: ParsedCellRefToken): string {

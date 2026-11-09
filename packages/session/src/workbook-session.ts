@@ -308,7 +308,7 @@ export interface WorkbookSession {
   applyFormulaCompletion(key: string): boolean;
   applyFormulaSignatureOption(value: string): boolean;
   handleFormulaAssistKey(key: string): boolean;
-  pickFormulaReference(sheetId: string, cell: {readonly row: number; readonly col: number}, extend?: boolean, axis?: "row" | "column"): boolean;
+  pickFormulaReference(sheetId: string, cell: {readonly row: number; readonly col: number}, extend?: boolean, axis?: "row" | "column" | "all"): boolean;
   finishFormulaReference(): void;
   canPickFormulaReference(): boolean;
   moveFormulaReference(direction: WorkbookNavigationDirection, extend?: boolean): boolean;
@@ -1467,7 +1467,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       const next = navigateWorkbookSelection(snapshot.workbook.sheet(sheetId), createSelection(clamped), direction, false);
       return session.pickFormulaReference(sheetId, next.selection.activeCell, extend, reference?.axis);
     },
-    pickFormulaReference: (sheetId: string, cell: {readonly row: number; readonly col: number}, extend = false, axis?: "row" | "column") => {
+    pickFormulaReference: (sheetId: string, cell: {readonly row: number; readonly col: number}, extend = false, axis?: "row" | "column" | "all") => {
       if (disposed) throw new Error("Workbook session is disposed.");
       const result = prepareWorkbookReferencePick(snapshot, sheetId, cell, extend, axis);
       if (!result || !editing) return false;
@@ -1606,7 +1606,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       if (!["row", "column", "all"].includes(header.kind)) throw new RangeError("Unknown header selection.");
       if (header.kind !== "all" && (!Number.isSafeInteger(header.index) || header.index < 0
         || header.index >= (header.kind === "row" ? sheet.rows : sheet.columns))) throw new RangeError("Header is outside its worksheet.");
-      if (header.kind !== "all" && session.canPickFormulaReference()
+      if (session.canPickFormulaReference()
         && session.pickFormulaReference(sheetId, {row: header.kind === "row" ? header.index : 0,
           col: header.kind === "column" ? header.index : 0}, extend, header.kind)) return null;
       const previous = extend && !add && snapshot.activeSheetId === sheetId ? snapshot.selection.activeCell : null;

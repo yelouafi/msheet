@@ -65,16 +65,53 @@ it("drags whole-axis formula references through header and body targets without 
   const {session, controller, dispose} = setup();
   await controller.dispatch({kind: "beginEdit", input: "=SUM("});
   await controller.beginHeaderPointer(4, "sheet-1", {kind: "column", index: 1});
-  expect(session.snapshot().editing?.input).toBe("=SUM(B1:B10");
+  expect(session.snapshot().editing?.input).toBe("=SUM(B:B");
   expect(controller.getSelectionPointer(4)).toEqual({sheetId: "sheet-1", axis: "column"});
   await controller.moveHeaderPointer(4, "sheet-1", {kind: "column", index: 3});
   await controller.moveCellPointer(4, "sheet-1", {row: 6, col: 4});
-  expect(session.snapshot().editing?.input).toBe("=SUM(B1:E10");
+  expect(session.snapshot().editing?.input).toBe("=SUM(B:E");
   controller.endCellPointer(4);
   await controller.moveHeaderPointer(4, "sheet-1", {kind: "column", index: 6});
-  expect(session.snapshot().editing?.input).toBe("=SUM(B1:E10");
+  expect(session.snapshot().editing?.input).toBe("=SUM(B:E");
   expect(controller.getState().keyboardTarget).toBe("editor");
   expect(session.snapshot().history.undoDepth).toBe(0); dispose();
+});
+
+it("picks the corner in formula point mode without starting a drag or committing", async () => {
+  const {session, controller, dispose} = setup();
+  await controller.dispatch({kind: "beginEdit", input: "=SUM("});
+  const before = session.snapshot();
+  await controller.beginHeaderPointer(4, "sheet-1", {kind: "all"});
+  expect(session.snapshot().editing).toMatchObject({input: "=SUM(1:1048576", status: "editing"});
+  expect(controller.getSelectionPointer(4)).toBeNull();
+  expect(controller.getState()).toEqual({keyboardTarget: "editor", formulaReferencePointerId: null, cellSelectionPointerId: null});
+  expect(session.snapshot().workbook).toBe(before.workbook);
+  expect(session.snapshot().history).toBe(before.history);
+  dispose();
+});
+
+it("replaces an existing axis reference with the corner and resets the next Shift header anchor", async () => {
+  const {session, controller, dispose} = setup();
+  await controller.dispatch({kind: "beginEdit", input: "=SUM("});
+  const before = session.snapshot();
+  await controller.beginHeaderPointer(4, "sheet-1", {kind: "column", index: 2});
+  expect(session.snapshot().editing?.input).toBe("=SUM(C:C");
+  await controller.beginHeaderPointer(5, "sheet-1", {kind: "row", index: 4}, true);
+  expect(session.snapshot().editing?.input).toBe("=SUM(5:5");
+  expect(controller.getSelectionPointer(5)).toEqual({sheetId: "sheet-1", axis: "row"});
+  await controller.beginHeaderPointer(6, "sheet-1", {kind: "all"});
+  expect(session.snapshot().editing).toMatchObject({input: "=SUM(1:1048576", status: "editing", reference: {axis: "all"}});
+  expect(controller.getState()).toEqual({keyboardTarget: "editor", formulaReferencePointerId: null, cellSelectionPointerId: null});
+  expect(controller.getSelectionPointer(4)).toBeNull();
+  expect(controller.getSelectionPointer(5)).toBeNull();
+  expect(controller.getSelectionPointer(6)).toBeNull();
+  expect(session.snapshot().workbook).toBe(before.workbook);
+  expect(session.snapshot().history).toBe(before.history);
+  await controller.beginHeaderPointer(7, "sheet-1", {kind: "column", index: 4}, true);
+  expect(session.snapshot().editing).toMatchObject({input: "=SUM(E:E", status: "editing", reference: {axis: "column", anchor: {row: 0, col: 4}}});
+  expect(session.snapshot().workbook).toBe(before.workbook);
+  expect(session.snapshot().history).toBe(before.history);
+  dispose();
 });
 
 it("retains a released header drag across draft commit and invalidates it on newer input", async () => {

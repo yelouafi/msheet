@@ -37,3 +37,21 @@ leaves the keys to the editor. Dialog reference picks project the live selection
 as with header clicks. Excel's three-press table progression is a divergence:
 we use region → sheet. Protected-sheet locked-cell selection rules are not
 enforced, consistent with header clicks.
+
+## Reference picking
+
+Whole areas label as axis references in formula mode: `C:E`, `3:5`, or
+`1:1048576` for the whole sheet, without name or structured-reference substitution.
+Range-mode fields remain finite until their models support whole ranges.
+`WorkbookReferencePickProjection.ranges` stays grid-clipped; `reference` is the
+source of truth for whole areas. Each area is formatted independently and joined
+with the existing formula dialect list separator.
+
+Dialog picks (`beginReferencePick`) mirror the live selection, including Excel's
+merge expansion of header selections: merging B5:B6 then picking row header 5
+produces `5:6`; merging C2:D2 then picking column header C produces `C:D`.
+Cell-editor formula header picks do not merge-expand (row header 5 stays `5:5`).
+
+The existing maximum-extent selection rule also applies to dialog picks:
+dragging C1:C1048576 on a 1,048,576-row grid selects a whole column and projects
+the equivalent `C:C`. The same cell-editor drag stays finite as `C1:C1048576`.

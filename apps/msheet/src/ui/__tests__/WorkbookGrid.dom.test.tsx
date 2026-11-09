@@ -301,7 +301,7 @@ it("picks whole-column references through header dragging while preserving edito
   fireEvent.pointerDown(f.root, {pointerId: 6, button: 0, clientX: 200, clientY: 10});
   fireEvent.pointerMove(f.root, {pointerId: 6, clientX: 400, clientY: 10});
   fireEvent.pointerUp(f.root, {pointerId: 6, clientX: 400, clientY: 10});
-  await waitFor(() => expect(f.session.snapshot().editing?.input).toBe("=B1:D10"));
+  await waitFor(() => expect(f.session.snapshot().editing?.input).toBe("=B:D"));
   expect(document.activeElement).toBe(f.view.getByLabelText("Cell editor"));
   expect(f.session.snapshot().history.undoDepth).toBe(0);
   expect(f.onError).not.toHaveBeenCalled(); f.dispose();

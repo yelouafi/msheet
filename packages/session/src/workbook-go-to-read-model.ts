@@ -1,8 +1,9 @@
 import { getNamedRangeStorageKey, getVisibleNamedRanges } from "@msheet/core/named-ranges";
-import { coordToLabel, colToLetter } from "@msheet/core/cell-address";
+import { coordToLabel } from "@msheet/core/cell-address";
 import { ownData, type Immutable } from "@msheet/core/owned-data";
 import type { CellRange, SelectionRange } from "@msheet/core/types";
 import type { WorkbookSnapshot } from "@msheet/workbook-runtime";
+import { formatWorkbookWholeReference } from "./workbook-reference-pick";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
 
 export function getWorkbookGoToReadModel(snapshot: WorkbookSessionSnapshot) {
@@ -19,9 +20,8 @@ export function getWorkbookGoToTargetLabel(workbook: WorkbookSnapshot, hostSheet
   if (named) return named.name;
   const sheet = workbook.sheets.find(sheet => sheet.id === target.sheetId)!;
   const {start, end} = target.range;
-  let label = target.whole === "columns" ? `${colToLetter(start.col)}:${colToLetter(end.col)}`
-    : target.whole === "rows" ? `${start.row + 1}:${end.row + 1}`
-    : start.row === end.row && start.col === end.col ? coordToLabel(start) : `${coordToLabel(start)}:${coordToLabel(end)}`;
+  let label = formatWorkbookWholeReference(workbook, {ownerSheetId: target.sheetId, sheetId: target.sheetId, start, end, whole: target.whole})
+    ?? (start.row === end.row && start.col === end.col ? coordToLabel(start) : `${coordToLabel(start)}:${coordToLabel(end)}`);
   if (text.includes("!")) {
     const name = /^[A-Za-z_][A-Za-z0-9_.]*$/.test(sheet.name) ? sheet.name : `'${sheet.name.replace(/'/g, "''")}'`;
     label = `${name}!${label}`;

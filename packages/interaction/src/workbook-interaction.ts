@@ -96,7 +96,7 @@ export class WorkbookInteractionController {
   getSelectionPointer(pointerId: number, includePending = false): {sheetId: string; axis: "row" | "column" | "both"} | null {
     if (this.disposed) return null;
     if (this.state.formulaReferencePointerId === pointerId && this.pointerReference?.sheetId)
-      return {sheetId: this.pointerReference.sheetId, axis: this.pointerReference.axis ?? "both"};
+      return {sheetId: this.pointerReference.sheetId, axis: this.pointerReference.axis === "all" ? "both" : this.pointerReference.axis ?? "both"};
     const pointer = this.cellPointer;
     return pointer?.id === pointerId && (pointer.ready || includePending) && !pointer.released
       ? {sheetId: pointer.sheetId, axis: pointer.axis ?? "both"} : null;
@@ -286,7 +286,7 @@ export class WorkbookInteractionController {
     return true;
   }
 
-  private updateFormulaReferencePointer(pointerId: number, sheetId: string, cell: {readonly row: number; readonly col: number}, extend: boolean, axis?: "row" | "column"): boolean {
+  private updateFormulaReferencePointer(pointerId: number, sheetId: string, cell: {readonly row: number; readonly col: number}, extend: boolean, axis?: Parameters<WorkbookSession["pickFormulaReference"]>[3]): boolean {
     const epoch = ++this.epoch;
     this.pointerPublications = 0;
     this.updatingPointer = true;
