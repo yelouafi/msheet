@@ -77,9 +77,15 @@ sheets refuse axis paste, and intersecting Pivot reports refuse geometrically.
 Session tiles matching whole-axis selections in one undo entry and refuses
 nonmatching multi-cell selection kinds for axis clipboards. Single-cell targets
 retain the edge requirement. A finite range
-spanning the grid still has finite semantics. Cut remains finite (S4c2);
-Paste Special/format painter and widths/heights remain finite (S4c3). Insert
-Copied/Cut with axis captures and multi-area axis transfers are unsupported.
+spanning the grid still has finite semantics. Whole-axis cut uses the same sentinel
+and destination format rules, removes source lane runs, and pastes once even into
+multiple selected lanes. Same-sheet overlap removes PRE source ownership before
+installing PRE captured runs. Vacated cells have no records and inherit remaining
+axes. Protected source or destination sheets refuse axis moves; Insert Cut Cells
+is disabled and explicitly refused. Structural axis movement remains deferred.
+Paste Special/format painter and widths/heights remain finite (S4c3). Excel moves
+column widths on whole-column cut; S4c3 must cover cut as well as copy.
+Insert Copied Cells with axis captures and multi-area axis transfers are unsupported.
 Paste Special ignores captured axis intent and uses its finite capture range.
 Explicit format-only records still extend used range and default print regions;
 axis catalogs alone do not. Cell shifts and remove-duplicates remain deferred to S5.
@@ -309,14 +315,18 @@ Whole rows (`1:1`, `$2:$5`) mirror whole columns: column splices and cell shifts
 never change them; row splices, copy and fill move their rows. They read every
 column densely, so a band wider than `maxArrayCells` (about 61 rows) is `#CALC!`.
 
-Cutting whole columns (rows 0 to the last grid row, pasted to row 0) or whole rows
-rewrites whole-axis references as Excel 16.114.1 did when probed with whole-height
-cut ranges (2026-11-02): a reference inside the cut follows it, one wholly inside
-the overwritten destination becomes `#REF!`, and a same-sheet endpoint inside the
-cut moves while the range stays ordered. That the app's whole-column selection
-matches Excel's whole-column cut is assumed, not probed. The move computes this
-geometry once and gives the same formula geometry to cells, names, tables and
-rule bindings; explicit ranges past the grid are then contained like Excel's.
+Cutting whole columns or rows encoded by `WHOLE_AXIS_END` rewrites whole-axis
+references as Excel 16 did in the whole-axis probes: a reference inside the cut
+follows it, one wholly inside the overwritten destination becomes `#REF!`, and a
+same-sheet endpoint inside the cut moves while the range stays ordered. Finite
+ranges spanning the grid do not acquire axis intent. The move decodes the sentinel
+once, uses the union of source and target grid extents for cell/rule ownership,
+and gives worksheet-length reference geometry to cells, names, tables, rule
+bindings, hyperlinks, charts and Pivot sources. Explicit references past the grid
+are contained by that same geometry. Neither source geometry views nor worksheet
+maxima grow the source grid; the destination grows to its union footprint and
+written format partitions. Prepared bounds also own validation coverage, which
+intersects validation rules before enumerating cells.
 
 Internal point maps use the arithmetic keys from `@msheet/core/cell-address`:
 row/column positions occupy 34 bits; adding a worksheet ordinal fits in an exact

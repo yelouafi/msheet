@@ -22,8 +22,11 @@ export function captureAxisFormats(source: CapturedAxisFormats, range: Immutable
   return rowFormats || columnFormats ? {...(rowFormats ? {rowFormats} : {}), ...(columnFormats ? {columnFormats} : {})} : undefined;
 }
 /** Restore only the coordinate frame used by authored-format readers. */
-export function capturedFormatSource(source: CapturedRangeCopySource) {
+export function restoreAxisFormatCoordinates(axes: CapturedAxisFormats | undefined, start: CellRange["start"]) {
   const shift = (runs: readonly Immutable<AxisFormatRun>[] | undefined, start: number) => runs?.map(run => ({...run, start: run.start + start, end: run.end + start}));
-  return {...source.sheet, rowFormats: shift(source.axisFormats?.rowFormats, source.range.start.row),
-    columnFormats: shift(source.axisFormats?.columnFormats, source.range.start.col)};
+  return {rowFormats: shift(axes?.rowFormats, start.row), columnFormats: shift(axes?.columnFormats, start.col)};
+}
+
+export function capturedFormatSource(source: CapturedRangeCopySource) {
+  return {...source.sheet, ...restoreAxisFormatCoordinates(source.axisFormats, source.range.start)};
 }

@@ -1,3 +1,4 @@
+import {resolveWholeAxisRanges} from "./whole-axis-ranges";
 import {doBoundsIntersect, normalizeBounds} from "@msheet/core/bounds";
 import type {SingleWorkbookCommand} from "../commands";
 import type {Immutable} from "../internal/owned-data";
@@ -25,6 +26,11 @@ export function prepareRangeMovePlacement(command: Immutable<Move>, source: Grid
   if (!range?.start || !range.end || range.sheet !== undefined || !start
     || ![range.start.row, range.start.col, range.end.row, range.end.col, start.row, start.col]
       .every(value => Number.isSafeInteger(value) && value >= 0)) return reject("Range move requires local integer coordinates.");
+  try {
+    const resolved = resolveWholeAxisRanges([range], source, budget);
+    if (resolved.wholeSheet || resolved.wholeRows.length || resolved.wholeColumns.length)
+      return reject("Insert Cut Cells is unavailable for whole rows, columns or sheets.");
+  } catch (error) {if (error instanceof TypeError) return reject(error.message); throw error;}
   const bounds = normalizeBounds(range);
   let end;
   try {end = getCopyRangeGeometry(source, target, bounds, start).end;}

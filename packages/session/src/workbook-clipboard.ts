@@ -80,7 +80,7 @@ export function captureWorkbookFormatting(workbook: WorkbookSnapshot, sheetId: s
 }
 function captureSelectionSource(workbook: WorkbookSnapshot, sheetId: string, selection: Immutable<SelectionState>, mode: "copy" | "cut", includeText: boolean) {
   try {
-    const axisCopy = mode === "copy" && includeText;
+    const axisCapture = includeText;
     let work = 0;
     const ranges = coalesceSelectionRanges(selection.ranges, {charge(units) {
       work += units;
@@ -110,7 +110,7 @@ function captureSelectionSource(workbook: WorkbookSnapshot, sheetId: string, sel
         }
       }
     }
-    const captures = ranges.map(area => workbook.captureRange(sheetId, axisCopy && ranges.length === 1
+    const captures = ranges.map(area => workbook.captureRange(sheetId, axisCapture && ranges.length === 1
       ? toWholeAxisCommandRanges([area])[0] : toRuntimeCellRange(area)));
     const finiteRanges = captures.map(capture => capture.range);
     const finiteRange = captures.length === 1 ? captures[0].range : range;
@@ -133,7 +133,7 @@ export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source
     return {status: "rejected" as const, code: "invalidInsertClipboard", message: "Cell insertion requires one clipboard range and a down or right shift."};
   if (model.mode === "cut" && source.cutRevision !== workbook.revision)
     return {status: "rejected" as const, code: "staleCutSource", message: "The workbook changed after cutting. Cut the range again before pasting."};
-  const axis = model.mode === "copy" && source.captures.length === 1 ? source.captures[0].axis : undefined;
+  const axis = source.captures.length === 1 ? source.captures[0].axis : undefined;
   if (axis && selection?.ranges.length === 1) {
     const bounds = normalizeBounds(selection.ranges[0]), whole = getWholeAxisSelection([selection.ranges[0]]);
     if (bounds.topLeft.row !== bounds.bottomRight.row || bounds.topLeft.col !== bounds.bottomRight.col) {
@@ -146,7 +146,7 @@ export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source
   if (!sheet || ![start.row, start.col, end.row, end.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER - 1)
     || start.row >= sheet.rows || start.col >= sheet.columns)
     return {status: "rejected" as const, code: "invalidPasteTarget", message: "The paste target is no longer available."};
-  if (axis && !insertShift) {
+  if (axis && model.mode === "copy" && !insertShift) {
     const bounds = selection?.ranges.length === 1 ? normalizeBounds(selection.ranges[0]) : undefined;
     const whole = bounds ? getWholeAxisSelection(selection?.ranges ?? []) : {rows: false, columns: false};
     const width = bounds ? bounds.bottomRight.col - bounds.topLeft.col + 1 : 0;
@@ -190,10 +190,10 @@ export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source
   const commands = source.captures.map(capture => ({kind: "range.paste" as const, source: capture,
     targetSheetId: sheetId, targetStart: offset(capture.range.start), ...(insertShift ? {targetPlacement: {kind: "insertCells" as const, shift: insertShift}} : {})}));
   return {status: "prepared" as const,
-    command: model.mode === "cut" ? {kind: "range.move" as const, sourceSheetId: model.sheetId, sourceRange: model.range, targetSheetId: sheetId, targetStart: start, ...(insertShift ? {targetPlacement: {kind: "insertCells" as const, shift: insertShift}} : {})}
+    command: model.mode === "cut" ? {kind: "range.move" as const, sourceSheetId: model.sheetId, sourceRange: model.axis ? toWholeAxisCommandRanges([{...model.range, whole: model.axis}])[0] : model.range, targetSheetId: sheetId, targetStart: start, ...(insertShift ? {targetPlacement: {kind: "insertCells" as const, shift: insertShift}} : {})}
       : commands.length === 1 ? commands[0] : {kind: "range.pasteRegions" as const, sources: source.captures, targetSheetId: sheetId, targetStart: start},
     target: {activeSheetId: sheetId, selection: {activeCell: offset(model.ranges[0].start),
-      ranges: model.ranges.map(range => ({start: offset(range.start), end: offset(range.end)}))}}};
+      ranges: model.ranges.map(range => completeWorkbookPasteRange({start: offset(range.start), end: offset(range.end)}, model.axis))}}};
 }
 
 export type WorkbookInsertCutCommand = {readonly kind: "session.insertCutCells"; readonly shift: "down" | "right"};
@@ -212,7 +212,7 @@ export function getWorkbookInsertCutReadModel(snapshot: WorkbookSessionSnapshot)
   return ownData({options: (["down", "right"] as const).map(shift => {
     const end = {row: start.row + (source?.rows ?? 1) - 1, col: start.col + (source?.cols ?? 1) - 1};
     const lane = {topLeft: start, bottomRight: shift === "down" ? {row: sheet.rows - 1, col: end.col} : {row: end.row, col: sheet.columns - 1}};
-    const enabled = !snapshot.editing && source?.mode === "cut" && source.cutRevision === snapshot.workbook.revision
+    const enabled = !snapshot.editing && source?.mode === "cut" && !source.axis && source.cutRevision === snapshot.workbook.revision
       && end.row < sheet.rows && end.col < sheet.columns
       && (!sheet.protection || sheet.protection.permissions[shift === "down" ? "insertRows" : "insertColumns"])
       && (source.sheetId !== sheet.id || !doBoundsIntersect(normalizeBounds(source.range), lane));

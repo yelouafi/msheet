@@ -14,12 +14,13 @@ type Rule = Immutable<AuthoredConditionalFormatRule>;
  * must already be reflected in its grid. Scoped owners bypass rectangle clipping
  * entirely, including rules with no current generated cells. */
 export function prepareMoveConditionalFormats(state: Immutable<WorkbookState>,
-  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope; readonly formulaBounds?: Immutable<RectBounds>},
+  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope; readonly formulaBounds?: Immutable<RectBounds>; readonly sourceGeometry?: {readonly rows: number; readonly cols: number}},
   nextRule: number, budget: CalculationBudget, registry: FormulaFunctionRegistryReadView) {
   const sheets = state.document.sheetOrder.map(id => {
     budget.charge("maxCellReads", 1);
     const sheet = state.document.sheets[id];
-    return {...sheet, rows: sheet.gridRows, cols: sheet.gridCols};
+    return {...sheet, rows: Math.max(sheet.gridRows, id === move.nameScope.sourceSheetId ? move.sourceGeometry?.rows ?? 0 : 0),
+      cols: Math.max(sheet.gridCols, id === move.nameScope.sourceSheetId ? move.sourceGeometry?.cols ?? 0 : 0)};
   });
   const source = sheets.find(sheet => sheet.id === move.nameScope.sourceSheetId);
   const target = sheets.find(sheet => sheet.id === move.nameScope.targetSheetId);

@@ -88,10 +88,8 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
       continue;
     }
     if (member.kind === "range.move") {
-      const source = normalizeBounds(member.sourceRange);
-      const destination = {topLeft: member.targetStart, bottomRight: {
-        row: member.targetStart.row + source.bottomRight.row - source.topLeft.row,
-        col: member.targetStart.col + source.bottomRight.col - source.topLeft.col}};
+      if (!step.moveTargets) throw new TypeError("Move validation requires prepared target coverage.");
+      const {source, destination} = step.moveTargets;
       // A move retires input at vacated and overwritten coordinates. All final
       // destination cells are added below, including prior inputs carried there.
       for (const [sheetId, bounds] of [[member.sourceSheetId, source], [member.targetSheetId, destination]] as const) {
@@ -127,8 +125,9 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
           for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col++) yield {row, col};
         return;
       }
-      if (member.kind === "range.paste" && step.copyTargets) {
-        for (const bounds of step.copyTargets) for (const rule of sheet.dataValidationRules ?? []) for (const range of rule.ranges) {
+      if (member.kind === "range.move" || member.kind === "range.paste" && step.copyTargets) {
+        const coverage = member.kind === "range.move" ? [step.moveTargets!.destination] : step.copyTargets!;
+        for (const bounds of coverage) for (const rule of sheet.dataValidationRules ?? []) for (const range of rule.ranges) {
           budget.charge("maxExpressionSteps", 1);
           const covered = normalizeBounds(range);
           const top = Math.max(bounds.topLeft.row, covered.topLeft.row), bottom = Math.min(bounds.bottomRight.row, covered.bottomRight.row);

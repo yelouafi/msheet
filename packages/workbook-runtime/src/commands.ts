@@ -65,6 +65,8 @@ export type SingleWorkbookCommand =
   | {readonly kind: "range.paste"; readonly source: WorkbookRangeCopySource; readonly targetSheetId: string; readonly targetStart: CellCoord;
       readonly targetPlacement?: {readonly kind: "overwrite"} | {readonly kind: "insertCells"; readonly shift: "down" | "right"}}
   | {readonly kind: "range.copy"; readonly sourceSheetId: string; readonly sourceRange: CellRange; readonly targetSheetId: string; readonly targetStart: CellCoord}
+  // sourceRange accepts WHOLE_AXIS_END sentinels for whole-axis moves; finite
+  // ranges spanning the grid remain finite. Axis moves require edge overwrite.
   | {readonly kind: "range.move"; readonly sourceSheetId: string; readonly sourceRange: CellRange; readonly targetSheetId: string; readonly targetStart: CellCoord;
       readonly targetPlacement?: {readonly kind: "overwrite"} | {readonly kind: "insertCells"; readonly shift: "down" | "right"}}
   /** cells.formatRanges and Clear formatting/all commands encode whole columns with rows 0..WHOLE_AXIS_END.row,

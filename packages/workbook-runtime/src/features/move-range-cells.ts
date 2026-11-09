@@ -1,4 +1,4 @@
-import {axisBaseAt, readAuthoredFormat} from "./authored-format-base";
+import {axisBaseAt, readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
 import {planBlankTransferFormats} from "./blank-transfer-formats";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {ReferenceMoveCellFields} from "./reference-move-contract";
@@ -29,7 +29,10 @@ interface MoveSheetCells extends CellTransferDestination {
  * root still owns protection, generated regions, bindings, metadata and commit. */
 export function* planMoveRangeCells(sheets: readonly MoveSheetCells[], sourceSheetId: string, targetSheetId: string,
   bounds: Immutable<RectBounds>, start: Readonly<CellCoord>, budget: CalculationBudget,
-  nameScope: MoveFormulaNameScope, registry: FormulaFunctionRegistryReadView, formulaBounds?: Immutable<RectBounds>) {
+  nameScope: MoveFormulaNameScope, registry: FormulaFunctionRegistryReadView, formulaBounds?: Immutable<RectBounds>, formats?: {
+    readonly sourceFormatView: AuthoredFormatSource; readonly destinationFormatView: CellTransferDestination;
+    readonly blankBounds?: Immutable<RectBounds>; readonly blankTarget?: Immutable<RectBounds>;
+  }) {
   if (nameScope.sourceSheetId !== sourceSheetId || nameScope.targetSheetId !== targetSheetId)
     throw new TypeError("Cell move name scope does not match the source and destination.");
   let work = 0;
@@ -47,6 +50,7 @@ export function* planMoveRangeCells(sheets: readonly MoveSheetCells[], sourceShe
   const {from, through, end} = getCopyRangeGeometry(source, target, bounds, start);
   if (source === target && from.row === start.row && from.col === start.col) return [];
   const targetBounds = {topLeft: start, bottomRight: end};
+  const sourceFormatView = formats?.sourceFormatView ?? source, destinationFormatView = formats?.destinationFormatView ?? target;
   const editors = new Map<string, CellEditor<AuthoredCell>>();
   const editorFor = (sheet: MoveSheetCells) => {
     let editor = editors.get(sheet.id);
@@ -84,17 +88,17 @@ export function* planMoveRangeCells(sheets: readonly MoveSheetCells[], sourceShe
     if (moves && content.kind === "formula" && source.id !== target.id)
       content = {kind: "formula", formula: rewriteMovedFormulaNames(content.formula, nameScope, budget, registry)};
     const previous = readStoredCell(destination.cells, at.row, at.col);
-    const link = moveCellHyperlink(cell.hyperlink, {sourceSheetId, targetSheetId, targetSheetName: target.name, bounds, start}, budget);
+    const link = moveCellHyperlink(cell.hyperlink, {sourceSheetId, targetSheetId, targetSheetName: target.name, bounds: formulaBounds ?? bounds, start}, budget);
     const references = {content, hyperlink: link} satisfies ReferenceMoveCellFields;
     const next = createCellTransferRecord({operation: "move", source: link === cell.hyperlink ? cell : {...cell, hyperlink: references.hyperlink},
       destination: previous.present ? previous.value : undefined, content: references.content,
-      sourceBase: readAuthoredFormat(sheet, row, col), destinationAxisBase: axisBaseAt(destination, at.row, at.col),
-      destinationBase: readAuthoredFormat(destination, at.row, at.col, previous), destinationProtection: moves ? destination.protection : undefined});
+      sourceBase: readAuthoredFormat(moves ? sourceFormatView : sheet, row, col), destinationAxisBase: axisBaseAt(moves ? destinationFormatView : destination, at.row, at.col),
+      destinationBase: readAuthoredFormat(moves ? destinationFormatView : destination, at.row, at.col, previous), destinationProtection: moves ? destination.protection : undefined});
     if (!moves && equalData(cell, next)) continue;
     budget.charge("maxMaterializedCells", 1);
     editorFor(destination).set(at.row, at.col, previous.present && equalData(previous.value, next) ? previous.value : next);
   }
-  for (const cell of planBlankTransferFormats(source, target, bounds, targetBounds, budget)) {
+  for (const cell of planBlankTransferFormats(sourceFormatView, destinationFormatView, formats?.blankBounds ?? bounds, formats?.blankTarget ?? targetBounds, budget)) {
     if (++work % 128 === 0) yield;
     if (cell.format !== undefined) editorFor(target).set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
   }

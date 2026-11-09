@@ -10,29 +10,30 @@ import {readRangeCopySource, readRangeCopySourceOrigin, type CapturedRangeCopySo
 import {axisSpans} from "./whole-axis-ranges";
 import {equalData} from "../internal/equal-data";
 
+export function replaceAxisFormatRuns(before: readonly Immutable<AxisFormatRun>[] | undefined, captured: readonly Immutable<AxisFormatRun>[] | undefined,
+    from: number, through: number, to: number, rows: boolean, budget: CalculationBudget) {
+  const end = to + through - from, segments: Immutable<AxisFormatRun>[] = [], tail: Immutable<AxisFormatRun>[] = [];
+  for (const run of before ?? []) {
+    budget.charge("maxExpressionSteps", 1);
+    if (run.start < to) segments.push({...run, end: Math.min(run.end, to - 1)});
+    if (run.end > end) tail.push({...run, start: Math.max(run.start, end + 1)});
+  }
+  for (const run of captured ?? []) {
+    budget.charge("maxExpressionSteps", 1);
+    segments.push({...run, start: run.start + to - from, end: run.end + to - from});
+  }
+  budget.charge("maxExpressionSteps", segments.length + tail.length);
+  return (rows ? buildRowFormatRuns : buildColumnFormatRuns)([...segments, ...tail]);
+}
+
 /** Replace lane ownership from PRE, including gaps in the captured catalog. */
 export function prepareWholeAxisTransfer(source: CapturedAxisFormats, target: CapturedAxisFormats,
   axis: NonNullable<WorkbookRangeCopySource["axis"]>, bounds: Immutable<RectBounds>, start: {row: number; col: number}, budget: CalculationBudget) {
-  function replace(before: readonly Immutable<AxisFormatRun>[] | undefined, captured: readonly Immutable<AxisFormatRun>[] | undefined,
-    from: number, through: number, to: number, rows: boolean) {
-    const end = to + through - from, segments: Immutable<AxisFormatRun>[] = [], tail: Immutable<AxisFormatRun>[] = [];
-    for (const run of before ?? []) {
-      budget.charge("maxExpressionSteps", 1);
-      if (run.start < to) segments.push({...run, end: Math.min(run.end, to - 1)});
-      if (run.end > end) tail.push({...run, start: Math.max(run.start, end + 1)});
-    }
-    for (const run of captured ?? []) {
-      budget.charge("maxExpressionSteps", 1);
-      segments.push({...run, start: run.start + to - from, end: run.end + to - from});
-    }
-    budget.charge("maxExpressionSteps", segments.length + tail.length);
-    return (rows ? buildRowFormatRuns : buildColumnFormatRuns)([...segments, ...tail]);
-  }
   const sheet = axis === "sheet", spans = axisSpans(axis);
-  const rowFormats = axis === "columns" ? target.rowFormats : replace(target.rowFormats, source.rowFormats,
-    sheet ? 0 : bounds.topLeft.row, sheet ? MAX_ROWS - 1 : bounds.bottomRight.row, start.row, true);
-  const columnFormats = axis === "rows" ? target.columnFormats : replace(target.columnFormats, source.columnFormats,
-    sheet ? 0 : bounds.topLeft.col, sheet ? MAX_COLS - 1 : bounds.bottomRight.col, start.col, false);
+  const rowFormats = axis === "columns" ? target.rowFormats : replaceAxisFormatRuns(target.rowFormats, source.rowFormats,
+    sheet ? 0 : bounds.topLeft.row, sheet ? MAX_ROWS - 1 : bounds.bottomRight.row, start.row, true, budget);
+  const columnFormats = axis === "rows" ? target.columnFormats : replaceAxisFormatRuns(target.columnFormats, source.columnFormats,
+    sheet ? 0 : bounds.topLeft.col, sheet ? MAX_COLS - 1 : bounds.bottomRight.col, start.col, false, budget);
   const blankBounds = {topLeft: bounds.topLeft, bottomRight: {
     row: spans.rows ? MAX_ROWS - 1 : bounds.bottomRight.row,
     col: spans.cols ? MAX_COLS - 1 : bounds.bottomRight.col}};

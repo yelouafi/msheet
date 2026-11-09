@@ -24,7 +24,7 @@ type Sheet = {readonly id: string; readonly name: string; readonly rows: number;
  * formula basis and direct list sources. Empty collections remove overwritten
  * owners. Named lists retain scope through the existing formula binding history. */
 export function moveValidationRules(placements: readonly MoveRulePlacement<Rule>[], sheets: readonly Sheet[],
-  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope},
+  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope; readonly formulaBounds?: Immutable<RectBounds>},
   budget: CalculationBudget, registry: FormulaFunctionRegistryReadView) {
   const hosts = new Map<string, Sheet>();
   for (const sheet of sheets) {
@@ -56,7 +56,7 @@ export function moveValidationRules(placements: readonly MoveRulePlacement<Rule>
     let condition = anchoredValidationCondition(original);
     if (condition.kind === "list" && condition.source.kind === "range" && !condition.source.broken) {
       condition = {...condition, source: {...condition.source, ...moveDirectRangeReference(condition.source,
-        {...move, sourceSheetId: source.id, targetSheetId: target.id, targetSheetName: target.name}, budget)}};
+        {...move, bounds: move.formulaBounds ?? move.bounds, sourceSheetId: source.id, targetSheetId: target.id, targetSheetName: target.name}, budget)}};
     }
     const formulas = collectRuleFormulas({family: "validation", value: condition}, budget);
 

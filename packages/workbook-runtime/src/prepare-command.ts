@@ -345,7 +345,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         return yield* planCommand(base, {kind: "workbook.batch", commands: expansion.commands}, registry, limits, budget, commandBase, copyOrigins);
       }
       const result = yield* planRangeMove(base.state, command, registry, limits, budget);
-      return result.status === "prepared" ? {...result, validationSteps: ownData([{command}])} : result;
+      return result;
     }
     case "table.spliceRows": {
       const table = typeof command.tableId === "string" && Object.hasOwn(document.tables, command.tableId) ? document.tables[command.tableId] : undefined;

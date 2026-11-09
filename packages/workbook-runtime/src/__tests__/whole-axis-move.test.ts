@@ -1,3 +1,4 @@
+import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
 import {expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookRuntime} from "../index";
@@ -11,7 +12,7 @@ async function cut(formulas: string[], from: [number, number], to: number, rows 
   const writes = [..."1234".split("").map((input, col) => ({row: 0, col, input})), ...formulas.map((input, row) => ({row, col: 9, input}))];
   expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes})).status).toBe("committed");
   const result = await runtime.execute({kind: "range.move", sourceSheetId: "sheet-1", targetSheetId: "sheet-1",
-    sourceRange: {start: {row: 0, col: from[0]}, end: {row: rows - 1, col: from[1]}}, targetStart: {row: 0, col: to}});
+    sourceRange: {start: {row: 0, col: from[0]}, end: {row: rows === 40 ? WHOLE_AXIS_END.row : rows - 1, col: from[1]}}, targetStart: {row: 0, col: to}});
   expect(result, JSON.stringify(result)).toMatchObject({status: "committed"});
   const inputs = formulas.map((_, row) => runtime.snapshot().cell("sheet-1", {row, col: 9})?.input);
   return {runtime, result, inputs};
@@ -41,7 +42,7 @@ it("leaves A:A unchanged when the cut does not cover the whole column, and undo 
       ranges: [{start: {row: 0, col: 9}, end: {row: 0, col: 9}}], condition: {type: "formula", formula: "=SUM($A:$A)>0"}, format: {bold: true}}});
     const before = runtime.snapshot().document();
     const moved = await runtime.execute({kind: "range.move", sourceSheetId: "sheet-1", targetSheetId: "sheet-1",
-      sourceRange: {start: {row: 0, col: 0}, end: {row: 39, col: 0}}, targetStart: {row: 0, col: 3}});
+      sourceRange: {start: {row: 0, col: 0}, end: {row: WHOLE_AXIS_END.row, col: 0}}, targetStart: {row: 0, col: 3}});
     if (moved.status !== "committed") throw Error(JSON.stringify(moved));
     const document = runtime.snapshot().document();
     expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 9})).toMatchObject({input: "=SUM(D:D)", value: {kind: "number", value: 5}});
@@ -58,7 +59,7 @@ it("rewrites whole rows like Excel when whole rows are cut", async () => {
     await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "1"}, {row: 0, col: 1, input: "2"},
       {row: 9, col: 0, input: "=SUM(1:1)"}, {row: 10, col: 0, input: "=SUM(3:3)"}]});
     const result = await runtime.execute({kind: "range.move", sourceSheetId: "sheet-1", targetSheetId: "sheet-1",
-      sourceRange: {start: {row: 0, col: 0}, end: {row: 0, col: 11}}, targetStart: {row: 2, col: 0}});
+      sourceRange: {start: {row: 0, col: 0}, end: {row: 0, col: WHOLE_AXIS_END.col}}, targetStart: {row: 2, col: 0}});
     expect(result.status).toBe("committed");
     expect([9, 10].map(row => runtime.snapshot().cell("sheet-1", {row, col: 0})?.input)).toEqual(["=SUM(3:3)", "=SUM(#REF!)"]);
   } finally {runtime.dispose();}

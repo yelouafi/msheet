@@ -30,6 +30,7 @@ export type ValidationStep = {
   readonly rowPermutation?: Immutable<ValidationRowPermutation>;
   /** Destination-to-source retained rows; absent source rows are retired. */
   readonly rowCompaction?: Immutable<ValidationRowPermutation>;
+  readonly moveTargets?: {readonly source: Immutable<RectBounds>; readonly destination: Immutable<RectBounds>};
   readonly copyTargets?: readonly Immutable<RectBounds>[];
   readonly pasteTargets?: readonly Readonly<import("@msheet/core/types").CellCoord>[];
   readonly fillTargets?: readonly Immutable<RectBounds>[];

@@ -21,7 +21,7 @@ export type HarnessStep = (WorkbookCommand & {
   readonly captureAxis?: true;
   readonly captureSource?: {readonly sheetId: string; readonly coord: {readonly row: number; readonly col: number}};
 }) | {readonly kind: "@undo"} | {readonly kind: "@redo"};
-export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat" | "wholeAxisClear" | "wholeAxisFormat" | "wholeAxisCopy" | "copy" | "fill" | "autofill" | "paste-special";
+export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat" | "wholeAxisClear" | "wholeAxisFormat" | "wholeAxisCopy" | "wholeAxisMove" | "copy" | "fill" | "autofill" | "paste-special";
 export const FAMILIES: readonly HarnessFamily[] = ["write", "formula", "spill", "structure", "move", "sort", "history", "copy", "fill", "autofill", "paste-special"];
 
 export interface HarnessFailure {readonly stepIndex: number; readonly step: HarnessStep | "final-undo" | "final-redo"; readonly reason: string}
@@ -92,6 +92,14 @@ export function generateSteps(seed: number, config: HarnessConfig, families: rea
       const axis = pick(["rows", "columns", "sheet"] as const);
       const index = int(axis === "rows" ? hotRows : hotCols);
       return {kind: "range.copy", captureAxis: true, sourceSheetId: sheetId(), sourceRange: {
+        start: {row: axis === "rows" ? index : 0, col: axis === "columns" ? index : 0},
+        end: {row: axis === "rows" ? index : WHOLE_AXIS_END.row, col: axis === "columns" ? index : WHOLE_AXIS_END.col}},
+        targetSheetId: sheetId(), targetStart: {row: axis === "rows" ? int(hotRows) : 0, col: axis === "columns" ? int(hotCols) : 0}};
+    },
+    wholeAxisMove: () => {
+      const axis = pick(["rows", "columns", "sheet"] as const);
+      const index = int(axis === "rows" ? hotRows : hotCols);
+      return {kind: "range.move", sourceSheetId: sheetId(), sourceRange: {
         start: {row: axis === "rows" ? index : 0, col: axis === "columns" ? index : 0},
         end: {row: axis === "rows" ? index : WHOLE_AXIS_END.row, col: axis === "columns" ? index : WHOLE_AXIS_END.col}},
         targetSheetId: sheetId(), targetStart: {row: axis === "rows" ? int(hotRows) : 0, col: axis === "columns" ? int(hotCols) : 0}};
