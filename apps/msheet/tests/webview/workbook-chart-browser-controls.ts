@@ -29,7 +29,15 @@ export function createChartBrowserControls(view: Bun.WebView, ui: Browser) {
     catch (error) {if (error instanceof SyntaxError) expect(actual).toBe(expected); else throw error;}
   };
   const visibility = async (axis: "row" | "column", operation: "hide" | "show", start: number, count: number) => {
-    await ui.goTo(axis === "row" ? `A${start + 1}:Z${start + count}` : `${ref(0, start)}:${ref(99, start + count - 1)}`);
+    // Whole rows/columns come from the gesture (RC-S4g1): an axis reference, not a cell block that spans the grid.
+    // The name box then shows the full block (A2:Z4, B1:B100), so ui.goTo's echo check does not apply.
+    const letters = (col: number) => ref(0, col).slice(0, -1), first = letters(start), last = letters(start + count - 1);
+    const reference = axis === "row" ? `${start + 1}:${start + count}` : `${first}:${last}`;
+    const label = axis === "row" ? `^A${start + 1}:[A-Z]+${start + count}$` : `^${first}1:${last}[0-9]+$`;
+    await view.evaluate(`(() => {const input = document.querySelector('[data-testid="active-cell-label"]'); input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(reference)});
+      input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));})()`);
+    await ui.wait(`String(new RegExp(${JSON.stringify(label)}).test(document.querySelector('[data-testid="active-cell-label"]')?.value ?? ''))`);
     // Format > Hide and unhide; runMenuCommand waits for the command to be enabled.
     await runMenuCommand(view, `${operation}-${axis === "row" ? "rows" : "columns"}`);
     await ui.saved();

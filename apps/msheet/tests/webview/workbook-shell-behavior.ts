@@ -178,7 +178,7 @@ async function group(view: Bun.WebView, ui: Browser, reference: string, axis: "r
 }
 export async function exerciseWorksheetOutlines(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin); await ui.paste("Keep\n1\n2\n3\n4"); const before = await ui.document();
-  await group(view, ui, "A2:Z4", "row");
+  await group(view, ui, "2:4", "row");
   const rowControl = '[data-testid^="workbook-outline-control-row-"]';
   await ui.wait(`document.querySelector('${rowControl}')?.getAttribute('aria-label')`, "Collapse rows 2–4");
   const grouped = await ui.document(); expect(grouped.sheets[grouped.sheetOrder[0]!]!.rowGroups).toMatchObject([{start: 1, end: 3, collapsed: false}]);
@@ -187,7 +187,7 @@ export async function exerciseWorksheetOutlines(view: Bun.WebView, origin: strin
   await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, "A5:Z5");
   const collapsed = await ui.document(); expect(collapsed.sheets[collapsed.sheetOrder[0]!]!.rowGroups).toMatchObject([{collapsed: true}]);
   await restore(view, ui, grouped, collapsed);
-  await group(view, ui, "B1:E100", "column"); await group(view, ui, "C1:D100", "column");
+  await group(view, ui, "B:E", "column"); await group(view, ui, "C:D", "column");
   await ui.wait(`document.querySelectorAll('[data-testid^="workbook-outline-control-column-"]').length`, "2");
   expect(await view.evaluate(`(() => {const controls = Array.from(document.querySelectorAll('[data-testid^="workbook-outline-control-column-"]')),
     levels = Array.from(document.querySelectorAll('[data-testid^="workbook-outline-level-column-"]'));
@@ -203,7 +203,7 @@ export async function exerciseFrozenOutlines(view: Bun.WebView, origin: string) 
   const ui = await openWorkbookBrowser(view, origin); await ui.paste("Frozen\tData\n1\t2\n3\t4"); await ui.goTo("C4");
   await runMenuCommand(view, "view-freeze-panes");
   await ui.saved(); const before = await ui.document(); expect(before.sheets[before.sheetOrder[0]!]).toMatchObject({frozenRows: 3, frozenColumns: 2});
-  await group(view, ui, "A1:Z3", "row"); await group(view, ui, "A1:B100", "column");
+  await group(view, ui, "1:3", "row"); await group(view, ui, "A:B", "column");
   const rows = '[data-testid^="workbook-outline-control-row-"]', columns = '[data-testid^="workbook-outline-control-column-"]';
   await view.click(rows); await ui.wait(`document.querySelector('${rows}')?.getAttribute('aria-expanded')`, "false");
   await view.click(columns); await ui.wait(`document.querySelector('${columns}')?.getAttribute('aria-expanded')`, "false");
