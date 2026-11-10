@@ -88,3 +88,5 @@ export type {WorkbookOpenCheckpoints} from "./preparation-scheduler";
 
 export {normalizeWorkbookRegionalSettings} from "./features/settings";
 export type {WorkbookSettings} from "./model/workbook";
+
+export type {WorkbookRuleFormulaRunsQuery, WorkbookRuleFormulaRun} from "./read-rule-formula-runs";

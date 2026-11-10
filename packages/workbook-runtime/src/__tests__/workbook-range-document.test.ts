@@ -48,7 +48,22 @@ it("exports equivalent rule formulas at the first covered cell for single-expres
   expect(() => exportWorkbookRangeDocument(capture, {}, options)).toThrow(); expect(invoked).toBe(false);
   await runtime.execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "insert", index: 2, count: 1});
   const historical = runtime.snapshot().captureRange(sheetId, {...selected, end: {row: 3, col: 2}});
-  expect(() => exportWorkbookRangeDocument(historical, {}, {ruleFormulaAnchors: "first-covered-cell"})).toThrow(/retained formula program/);
+  // Uniform structural histories now collapse and can be represented by one expression.
+  const canonical = exportWorkbookRangeDocument(historical, {}, {ruleFormulaAnchors: "first-covered-cell"});
+  expect(canonical.sheet.conditionalFormats).toHaveLength(1);
+  expect(canonical.sheet.conditionalFormats![0]).toMatchObject({formulaAnchor: {row: 2, col: 1}, condition: {formula: "=B3>0"}});
+  expect(canonical.sheet.dataValidationRules).toHaveLength(2);
+  expect(canonical.sheet.dataValidationRules).toMatchObject([
+    {condition: {kind: "customFormula", formula: "=B3>0", formulaAnchor: {row: 2, col: 1}}},
+    {condition: {kind: "number", operand: {formula: "=B3+$A$1"}, formulaAnchor: {row: 2, col: 2}}},
+  ]);
+  // A nonuniform program still cannot be flattened for single-expression consumers.
+  expect((await runtime.execute({kind: "conditionalFormat.create", sheetId, definition: {
+    ranges: [coverage], condition: {type: "formula", formula: "=B3>0"}, format: {italic: true},
+  }})).status).toBe("committed");
+  expect((await runtime.execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "delete", index: 2, count: 1})).status).toBe("committed");
+  const nonuniform = runtime.snapshot().captureRange(sheetId, coverage);
+  expect(() => exportWorkbookRangeDocument(nonuniform, {}, {ruleFormulaAnchors: "first-covered-cell"})).toThrow(/retained formula program/);
 });
 it("round-trips detached cells across runtimes without source or input mutation authority", async () => {
   const {runtime, document} = await fixture();

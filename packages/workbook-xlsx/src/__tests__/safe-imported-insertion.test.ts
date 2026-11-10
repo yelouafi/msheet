@@ -124,26 +124,21 @@ it("reopens grown XLSX owner, record and formula positions without changing the 
     expect(Object.values(document.namedRanges)).toHaveLength(1);
     expect(Object.values(document.namedRanges)[0]).toMatchObject({start: {row: 2, col: 2}, end: {row: 3, col: 2}});
     expect(Object.values(sheet.merges)).toEqual([{start: {row: 6, col: 6}, end: {row: 7, col: 7}}]);
-    // Existing XLSX policy expands historical relative CF bindings into explicit
-    // single-cell records; preserve that policy and check its complete membership.
-    expect(sheet.conditionalFormats).toHaveLength(2475);
-    const rules = sheet.conditionalFormats!;
-    expect(new Set(rules.map(rule => `${rule.ranges[0].start.row},${rule.ranges[0].start.col}`)).size).toBe(2475);
-    for (const rule of rules) {
-      expect(rule.ranges).toHaveLength(1);
-      expect(rule.ranges[0].end).toEqual(rule.ranges[0].start);
-      expect(rule.ranges[0].start.row).toBeGreaterThanOrEqual(2); expect(rule.ranges[0].start.row).toBeLessThanOrEqual(100);
-      expect(rule.ranges[0].start.col).toBeGreaterThanOrEqual(2); expect(rule.ranges[0].start.col).toBeLessThanOrEqual(26);
-    }
-    expect(rules.find(rule => rule.ranges[0].start.row === 2 && rule.ranges[0].start.col === 2)?.condition).toEqual({type: "formula", formula: "=C3>0"});
-    expect(rules.find(rule => rule.ranges[0].start.row === 100 && rule.ranges[0].start.col === 26)?.condition).toEqual({type: "formula", formula: "=AA101>0"});
+    // Both edits are uniform: canonical collapse exports one Excel-like rule,
+    // retaining the entire 99-by-25 coverage and translating from C3.
+    expect(sheet.conditionalFormats).toHaveLength(1);
+    expect(sheet.conditionalFormats![0].ranges).toEqual([{start: {row: 2, col: 2}, end: {row: 100, col: 26}}]);
+    expect(sheet.conditionalFormats![0].condition).toEqual({type: "formula", formula: "=C3>0"});
+    expect(sheet.conditionalFormats![0].formulaBindings).toBeUndefined();
     expect(sheet.dataValidationRules).toHaveLength(1);
     expect(sheet.dataValidationRules![0].ranges).toEqual([{start: {row: 2, col: 4}, end: {row: 100, col: 4}}]);
     const reopened = load(document);
     try {
       expect(reopened.snapshot().cell(id, {row: 100, col: 26})?.input).toBe("footer");
-      await commit(reopened, {kind: "cells.write", sheetId: id, writes: [{row: 2, col: 2, input: "9"}]});
+      await commit(reopened, {kind: "cells.write", sheetId: id, writes: [{row: 2, col: 2, input: "9"}, {row: 100, col: 26, input: "9"}]});
       expect(reopened.snapshot().cell(id, {row: 1, col: 5})?.value).toEqual({kind: "number", value: 18});
+      expect(reopened.snapshot().format(id, {row: 2, col: 2}).format?.bold).toBe(true);
+      expect(reopened.snapshot().format(id, {row: 100, col: 26}).format?.bold).toBe(true);
     } finally {reopened.dispose();}
   } finally {runtime.dispose();}
 });

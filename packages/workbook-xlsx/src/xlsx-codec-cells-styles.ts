@@ -1,3 +1,6 @@
+import {normalizeBounds} from "@msheet/core/bounds";
+import {translateFormulaReferences} from "@msheet/formula-language";
+import {rewriteConditionalFormatConditionFormulas} from "@msheet/core/conditional-format-formulas";
 import {importNumberFormat, exportNumberFormat} from "./xlsx-codec-number-formats";
 import {DISPLAY_FORMAT_DATE} from "@msheet/formula/display-format";
 import {colorSpecKey, type ColorSpec} from "@msheet/core/colors";
@@ -1107,8 +1110,6 @@ export function stateConditionalFormatsToCore(
     ));
   const result: XlsxCoreConditionalFormatRuleRecord[] = [];
   for (const { rule } of ordered) {
-    const condition = stateConditionalConditionToCore(rule.condition, warnings, sheet.name);
-    if (!condition) continue;
     if (rule.scope) {
       warnings.add(
         "conditional-formats",
@@ -1124,6 +1125,25 @@ export function stateConditionalFormatsToCore(
       );
       continue;
     }
+    // XLSX has no independent formula anchor: import uses the top-left of
+    // the first area. Translate every formula slot without splitting aggregate
+    // populations. Domain loss cannot be undone by later caller translation.
+    const start = normalizeBounds(rule.ranges[0]).topLeft;
+    const anchor = rule.formulaAnchor ?? start;
+    let reversible = true;
+    const rebased = rewriteConditionalFormatConditionFormulas(rule.condition, formula => {
+      const translated = translateFormulaReferences(formula, start.row - anchor.row, start.col - anchor.col);
+      const restored = translateFormulaReferences(translated, anchor.row - start.row, anchor.col - start.col);
+      // Translation normalizes reference spelling to uppercase, preserving all
+      // other text. Case alone does not mean a reference left the worksheet.
+      if (restored.toUpperCase() !== formula.toUpperCase()) reversible = false;
+      return translated;
+    });
+    if (!reversible) warnings.add("conditional-formats",
+      "Conditional-format formulas lose references when rebased to the first XLSX range; caller-specific results may change. Save as .msheet to preserve these references.",
+      sheet.name);
+    const condition = stateConditionalConditionToCore(rebased, warnings, sheet.name);
+    if (!condition) continue;
     const differentialStyleIndex = styleRegistry.add(
       conditionalFormatStyleToCore(rule.format, warnings, sheet.name),
     );

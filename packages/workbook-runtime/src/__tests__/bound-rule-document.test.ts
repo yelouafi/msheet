@@ -210,8 +210,11 @@ it.each(["table", "column"] as const)("invalidates bound references when removin
   expect(removed.status).toBe("committed"); if (removed.status !== "committed") throw new Error(JSON.stringify(removed));
   const after = runtime.snapshot();
   expect(after.format("sheet-1", point).format?.bold).not.toBe(true);
-  const binding = after.document().sheets["sheet-1"].dataValidationRules![0].formulaBindings![0].bindings.find(item => item.range.start.row <= 11 && item.range.end.row >= 11)!;
-  expect(readStructuralFormulaBinding(binding, point, budget())).toBe("=#REF!>0");
+  const rules = after.document().sheets["sheet-1"].dataValidationRules!;
+  expect(rules).toHaveLength(1);
+  // The preceding uniform structural edit now collapses the constant rule.
+  expect(rules[0].formulaBindings).toBeUndefined();
+  expect(rules[0].condition).toEqual({kind: "customFormula", formula: "=#REF!>0", formulaAnchor: {row: 0, col: 0}});
   const replay = loadWorkbookRuntime(after.document(), {}, () => {});
   if (replay.status !== "loaded") throw new Error(JSON.stringify(replay));
   expect(replay.runtime.snapshot().format("sheet-1", point).format?.bold).not.toBe(true);

@@ -257,6 +257,12 @@ Production browser regressions use the real file input and UI commands, includin
 native/XLSX reopening and continued editing, the original Sales insertion case
 and an authored-cell rejection at the actual worksheet hard limit.
 
+Unbound conditional formats translate every condition formula from `formulaAnchor`
+to the top-left of the first exported area, Excel's implicit anchor. If translating
+back cannot recover the original references, export writes the translated formula
+(including any resulting `#REF!`) and emits a `conditional-formats` loss warning;
+caller-specific results may change. Native saves preserve the original anchor.
+
 Historical relative conditional formats retain the existing per-cell XLSX export
 policy and resource limits. An unsupported export fails visibly before a download
 is created; the committed edit remains available in the native workbook.

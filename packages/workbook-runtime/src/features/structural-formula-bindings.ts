@@ -291,6 +291,11 @@ export function renameStructuralFormulaBindingWorkbook(current: readonly Immutab
 
 /** Resolve a binding at a destination cell; no calculation or state authority. */
 export function readStructuralFormulaBinding(binding: Immutable<StructuralFormulaBinding>, cell: Immutable<CellCoord>, budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView) {
+  return resolveStructuralFormulaBindingState(binding, cell, budget, registry).formula;
+}
+
+/** Replay once for formula consumers and canonical rebasing, including current hosts. */
+export function resolveStructuralFormulaBindingState(binding: Immutable<StructuralFormulaBinding>, cell: Immutable<CellCoord>, budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView) {
   const {range} = binding;
   if (![cell.row, cell.col].every(Number.isSafeInteger) || cell.row < range.start.row || cell.row > range.end.row
     || cell.col < range.start.col || cell.col > range.end.col) throw new TypeError("Cell outside formula binding coverage.");
@@ -426,6 +431,7 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
       budget.charge("maxExpressionSteps", formula.length + step.oldName.length + step.newName.length);
       formula = renameSheetRefsInFormula(formula, step.oldName, step.newName, {decimalSeparator: "."});
       if (host.id === step.sheetId) host = {...host, name: step.newName};
+      if (cellHost.id === step.sheetId) cellHost = {...cellHost, name: step.newName};
       continue;
     }
     if (step.kind === "copy") {
@@ -465,7 +471,7 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
     point = {...projected.cell}; formula = projected.formula;
   }
   if (point.row !== cell.row || point.col !== cell.col) throw new TypeError("Inconsistent formula binding displacement.");
-  return formula;
+  return {formula, host, cellHost};
 }
 
 export function renameStructuralFormulaBindingName(current: readonly Immutable<StructuralFormulaBinding>[],

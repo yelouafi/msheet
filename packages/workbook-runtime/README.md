@@ -767,17 +767,45 @@ special-cell results are grid-clipped, and visible-range reads remove hidden
 rows for checkbox presentation. Whole rule rectangles contribute nothing to
 used range; finite rectangles contribute only their intersection with the grid.
 
-Formula-instance enumeration and compressed tails are deferred to a2. Whole
-variable-formula move/cut preflight, cell-shift insertion preflight and final
-cell-shift formula preflight reject with `calculationLimit` (`maxCellReads`)
-before enumerating whole coverage. Bound `ruleFormulaInstances` reads throw the
-same limit even with an oversized caller allowance. Fill histories requiring
-per-cell resolution, and detached captured formula reference shifts, also
-refuse whole rectangles before scanning. Finite clipped destinations can still
-be copied/filled; compact structural programs and unbound formula evaluation
-work without enumeration. Proven constant formula text retains its existing
-endpoint-only preflight. Non-formula rules need none of these enumerations.
+CF/DV formula bindings are semantically rebased after whole-axis structural edits.
+A proven uniform run stores its formula at its range start, that start as its
+anchor, the current sheet host, and no transforms. Candidate cuts come from the
+shared structural partitioner; replay checks every other corner before rebasing.
+Adjacent runs merge along the edited axis when forward translation agrees.
+A rule drops its bindings only when every slot agrees with the projected label;
+coverage before the formula anchor also requires reverse agreement to preserve
+reference tombstones. This changes no stored type or native schema. Loading is a
+faithful validator and never canonicalizes programs; native export/load and
+undo/redo preserve their exact values.
 
-XLSX export (`runtime-xlsx-rule-instances.ts` → `ruleFormulaInstances`) throws for
-bound whole formula rules until a2 supplies compressed enumeration. Slice b is
-gated on a2; native saves remain the lossless contract in this slice.
+Eligible histories contain only sheet/workbook/table/name renames or sheet
+deletion before the new whole-axis step, optionally followed by its donor copy.
+Name rename replay requires a function registry; without one the binding is
+ineligible. Cell shifts, move/cut, older coordinate programs, table-column and
+conversion histories, and Pivot generated-reference regions keep exact replay.
+Defined-name bindings are not canonicalized.
+
+`serializationReadModel().ruleFormulaRuns({sheetId, ruleId, family, maxRuns})`
+returns null for unbound rules, otherwise sorted, disjoint worksheet-space runs
+whose union is the rule coverage. All formula slots share the overlay of their
+binding rectangles. Each run's inputs translate from its start to every caller.
+Exact programs, off-start binding anchors and structured references use finite
+one-cell runs; whole program
+coverage (including its structural partitions) and whole structured-reference
+runs throw `CalculationLimitError("maxCellReads")` before scanning. Exceeding
+`maxRuns` throws `maxMaterializedCells`. `ruleFormulaInstances` expands runs for
+finite callers in global row-major order and returns null for unbound rules,
+including whole coverage. Bound whole coverage still rejects, even with a larger
+caller allowance. Canonical bindings followed by one fill step use the existing
+cut path; retained histories still require finite enumeration.
+
+Whole variable-formula move/cut preflight, cell-shift insertion and final
+cell-shift preflight, and detached captured reference shifts still reject before
+whole enumeration. Proven constant formulas retain endpoint-only preflight.
+Non-formula rules need none of these enumerations. Move/cut and cell-shift
+canonicalization remain deferred, as do Pivot generated regions, table histories,
+and whole structured-reference run expansion.
+
+XLSX still exports bound formula rules through finite per-cell instances; export
+by runs is deferred. A finite rule collapsed to unbound exports as one ordinary
+XLSX rule. Bound whole rules still reject; native saves are the lossless contract.

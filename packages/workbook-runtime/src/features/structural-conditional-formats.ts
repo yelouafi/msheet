@@ -1,3 +1,4 @@
+import {canonicalizeRuleFormulaBindings, canCollapseRuleFormulaBindings} from "./canonical-rule-formula-bindings";
 import { projectStructuralPivotFormulaCoordinate } from "./structural-pivot-formula-coordinate";
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -71,7 +72,7 @@ export function prepareStructuralConditionalFormats(current: readonly Immutable<
       const bindings = previous ? extendStructuralFormulaBindings(previous.bindings, target, axis, splice, budget, pivotContext?.generatedRegions)
         : prepareStructuralFormulaBindings({formula, anchor, host, target}, rule.ranges, axis, splice, budget, pivotContext?.generatedRegions);
       budget.charge("maxMaterializedCells", 1);
-      slots.push({formula, bindings});
+      slots.push({formula, bindings: canonicalizeRuleFormulaBindings(bindings, host, axis, budget, registry)});
     }
     const coverage: SelectionRange[] = [];
     if (slots.length) {
@@ -96,8 +97,10 @@ export function prepareStructuralConditionalFormats(current: readonly Immutable<
       && projected.col >= range.start.col && projected.col <= range.end.col);
     budget.charge("maxCellReads", ranges.length);
     const formulaAnchor = covered ? projected : ranges[0].start;
-    result.push(ownData({...rule, ranges, ...(slots.length ? {
-      ...projectConditionalFormatFormulaLabels(rule.condition, slots, formulaAnchor, budget, registry), formulaAnchor} : {})}));
+    const projectedLabels = slots.length ? projectConditionalFormatFormulaLabels(rule.condition, slots, formulaAnchor, budget, registry) : undefined;
+    result.push(ownData({...rule, ranges, ...(projectedLabels ? {...projectedLabels, formulaAnchor,
+      formulaBindings: canCollapseRuleFormulaBindings(projectedLabels.formulaBindings, host, formulaAnchor, budget)
+        ? undefined : projectedLabels.formulaBindings} : {})}));
   }
   return ownData(result);
 }

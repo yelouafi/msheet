@@ -1,11 +1,10 @@
-import {requireFiniteRuleEnumeration} from "./features/rule-enumeration-limit";
-import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
+import {translateFormulaReferences, type FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import type {WorkbookState} from "./model/workbook";
 import type {CalculationBudget} from "./model/calculation-limits";
 import {CalculationLimitError} from "./model/calculation-limits";
 import {ownData, type Immutable} from "./internal/owned-data";
-import {readStructuralFormulaBinding} from "./features/structural-formula-bindings";
-import {prepareTableRangeReferences} from "./features/table-range-references";
+import {requireFiniteRuleEnumeration} from "./features/rule-enumeration-limit";
+import {readRuleFormulaRuns} from "./read-rule-formula-runs";
 
 export interface WorkbookRuleFormulaQuery {
   readonly sheetId: string;
@@ -15,8 +14,8 @@ export interface WorkbookRuleFormulaQuery {
   readonly maxCells: number;
 }
 
-/** Canonical formula instances at their actual caller coordinates. No file
- * format, UI geometry or evaluation result is involved in this read model. */
+/** Expand the run contract for existing finite-instance consumers. Whole-rule
+ * rejection remains independent of the caller's allowance and read budget. */
 export function readRuleFormulaInstances(state: Immutable<WorkbookState>, query: WorkbookRuleFormulaQuery,
   registry: FormulaFunctionRegistryReadView, budget: CalculationBudget) {
   if (!Number.isSafeInteger(query.maxCells) || query.maxCells < 1) throw new TypeError("Invalid rule instance limit.");
@@ -28,6 +27,7 @@ export function readRuleFormulaInstances(state: Immutable<WorkbookState>, query:
   const rule = rules?.find(candidate => candidate.id === query.ruleId);
   if (!rule) throw new RangeError("Unknown rule.");
   if (!rule.formulaBindings?.length) return null;
+  // Bound whole rules still require a finite enumeration domain.
   let count = 0;
   for (const range of rule.ranges) {
     budget.charge("maxCellReads", 1);
@@ -35,36 +35,19 @@ export function readRuleFormulaInstances(state: Immutable<WorkbookState>, query:
     count += (range.end.row - range.start.row + 1) * (range.end.col - range.start.col + 1);
     if (!Number.isSafeInteger(count) || count > query.maxCells) throw new CalculationLimitError("maxMaterializedCells");
   }
-  budget.charge("maxMaterializedCells", count * (rule.formulaBindings.length + 1));
-  const tables: Immutable<WorkbookState>["document"]["tables"][string][] = [];
-  for (const id in state.document.tables) {
-    budget.charge("maxMaterializedCells", 1);
-    tables.push(state.document.tables[id]);
-  }
-  const seen = new Set<string>(), instances = [];
-  for (const range of rule.ranges) for (let row = range.start.row; row <= range.end.row; row++) for (let col = range.start.col; col <= range.end.col; col++) {
+  const runs = readRuleFormulaRuns(state, {...query, maxRuns: query.maxCells}, registry, budget);
+  if (!runs) return null;
+  budget.charge("maxMaterializedCells", count * (rule.formulaBindings!.length + 1));
+  const instances = [];
+  for (const run of runs) for (let row = run.range.start.row; row <= run.range.end.row; row++) for (let col = run.range.start.col; col <= run.range.end.col; col++) {
     budget.charge("maxCellReads", 1);
-    const key = `${row}:${col}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const cell = {row, col};
-    const formulas = rule.formulaBindings.map(slot => {
-      budget.charge("maxCellReads", slot.bindings.length);
-      const binding = slot.bindings.find(candidate => row >= candidate.range.start.row && row <= candidate.range.end.row
-        && col >= candidate.range.start.col && col <= candidate.range.end.col);
-      if (!binding) throw new TypeError("Missing rule formula caller.");
-      let input = readStructuralFormulaBinding(binding, cell, budget, registry);
-      for (const table of tables) {
-        budget.charge("maxCellReads", 1);
-        const includeImplicit = table.sheetId === query.sheetId && row >= table.range.start.row && row <= table.range.end.row
-          && col >= table.range.start.col && col <= table.range.end.col;
-        budget.charge("maxExpressionSteps", input.length);
-        input = prepareTableRangeReferences(input, table, state.document.sheets[table.sheetId].name,
-          {sheetId: query.sheetId, cell, includeImplicit}, budget);
-      }
-      return {formula: slot.formula, input};
+    const formulas = run.formulas.map(({formula, input}) => {
+      budget.charge("maxExpressionSteps", input.length);
+      return {formula, input: translateFormulaReferences(input, row - run.range.start.row, col - run.range.start.col)};
     });
-    instances.push({cell, formulas});
+    instances.push({cell: {row, col}, formulas});
   }
+  // Overlay rectangles may interleave rows. The finite API remains row-major.
+  instances.sort((a, b) => {budget.charge("maxDependencyEdges", 1); return a.cell.row - b.cell.row || a.cell.col - b.cell.col;});
   return ownData(instances);
 }

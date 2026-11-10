@@ -1,3 +1,4 @@
+import {readRuleFormulaRuns, type WorkbookRuleFormulaRunsQuery} from "./read-rule-formula-runs";
 import {readAuthoredFormat} from "./features/authored-format-base";
 import {readAxisFormatRuns, type WorkbookAxisFormatRun} from "./read-axis-format-runs";
 import {resolveWorksheetDefaultRowHeight} from "@msheet/core/spreadsheet-defaults";
@@ -121,6 +122,7 @@ export interface WorkbookSnapshot {
   /** Immediate numeric runs above and left; one shared budget for both scans. */
   adjacentNumericRanges(sheetId: string, cell: Readonly<CellCoord>): Readonly<{column: Immutable<CellRange> | null; row: Immutable<CellRange> | null}>;
   dataValidation(sheetId: string, cell: Readonly<CellCoord>): ReturnType<typeof readDataValidation>;
+  ruleFormulaRuns(query: WorkbookRuleFormulaRunsQuery): ReturnType<typeof readRuleFormulaRuns>;
   ruleFormulaInstances(query: WorkbookRuleFormulaQuery): ReturnType<typeof readRuleFormulaInstances>;
   conditionalFormatFormulaInput(input: string, source?: "authored" | "draft"): ReturnType<typeof readConditionalFormatFormulaInput>;
   conditionalFormatPivotScope(query: ConditionalFormatPivotScopeQuery): ReturnType<typeof readConditionalFormatPivotScope>;
@@ -224,7 +226,7 @@ export interface WorkbookSnapshot {
 }
 
 export type WorkbookSerializationReadModel = Pick<WorkbookSnapshot,
-  "document" | "sheets" | "cell" | "nonBlankCells" | "ruleFormulaInstances" |
+  "document" | "sheets" | "cell" | "nonBlankCells" | "ruleFormulaInstances" | "ruleFormulaRuns" |
   "definedNameFormula" | "staticNamedReference" | "chartSeriesDefinitions" | "isFormulaFunction">;
 
 /** Read authority over one published version. No stores, editors, calculation
@@ -297,6 +299,9 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     dataValidation(sheetId: string, cell: Readonly<CellCoord>) {
       validateCoordinate(sheetId, cell);
       return readDataValidation(state, sheetId, cell, registry, limits, createCalculationBudget(limits));
+    },
+    ruleFormulaRuns(query: WorkbookRuleFormulaRunsQuery) {
+      return readRuleFormulaRuns(state, query, registry, readBudget());
     },
     ruleFormulaInstances(query: WorkbookRuleFormulaQuery) {
       return readRuleFormulaInstances(state, query, registry, readBudget());
@@ -440,7 +445,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     serializationReadModel() {
       const view = createWorkbookSnapshot(version, limits, registry, copyOrigins, committed, true);
       return Object.freeze({document: view.document, sheets: view.sheets, cell: view.cell,
-        nonBlankCells: view.nonBlankCells, ruleFormulaInstances: view.ruleFormulaInstances,
+        nonBlankCells: view.nonBlankCells, ruleFormulaInstances: view.ruleFormulaInstances, ruleFormulaRuns: view.ruleFormulaRuns,
         definedNameFormula: view.definedNameFormula, staticNamedReference: view.staticNamedReference,
         chartSeriesDefinitions: view.chartSeriesDefinitions, isFormulaFunction: view.isFormulaFunction});
     },

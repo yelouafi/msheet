@@ -1,3 +1,4 @@
+import {canonicalizeRuleFormulaBindings, canCollapseRuleFormulaBindings} from "./canonical-rule-formula-bindings";
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {projectValidationFormulaLabels} from "./project-validation-formula-labels";
@@ -37,7 +38,7 @@ export function prepareStructuralValidationRules(current: readonly Immutable<Aut
       const bindings = previous ? extendStructuralFormulaBindings(previous.bindings, target, axis, splice, budget, generatedRegions)
         : prepareStructuralFormulaBindings({formula, anchor, host, target}, rule.ranges, axis, splice, budget, generatedRegions);
       budget.charge("maxMaterializedCells", 1);
-      slots.push({formula, bindings});
+      slots.push({formula, bindings: canonicalizeRuleFormulaBindings(bindings, host, axis, budget, registry)});
     }
     const coverage: SelectionRange[] = [];
     if (slots.length) {
@@ -61,7 +62,10 @@ export function prepareStructuralValidationRules(current: readonly Immutable<Aut
       const covered = projected && ranges.some(range => projected.row >= range.start.row && projected.row <= range.end.row
         && projected.col >= range.start.col && projected.col <= range.end.col);
       const formulaAnchor = covered ? projected : ranges[0].start;
-      result.push(ownData({...rule, ranges, ...projectValidationFormulaLabels(condition, slots, formulaAnchor, budget, registry)}));
+      const projectedLabels = projectValidationFormulaLabels(condition, slots, formulaAnchor, budget, registry);
+      result.push(ownData({...rule, ranges, ...projectedLabels,
+        formulaBindings: canCollapseRuleFormulaBindings(projectedLabels.formulaBindings, host, formulaAnchor, budget)
+          ? undefined : projectedLabels.formulaBindings}));
     } else result.push(ownData({...rule, ranges, ...(slots.length ? {formulaBindings: slots} : {})}));
   }
   return ownData(result);
