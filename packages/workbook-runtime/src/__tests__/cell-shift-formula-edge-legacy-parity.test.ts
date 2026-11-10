@@ -27,7 +27,7 @@ it.each(([
 ] as const).flatMap(owner => [
   {owner, shift: "down", axis: "row" as const, reference: "B5"},
   {owner, shift: "right", axis: "column" as const, reference: "E2"},
-]))("rejects $shift overflow invalidating an external $owner formula reference", async ({owner, axis, reference}) => {
+]))("uses the $owner reference-space policy for $shift insertion overflow", async ({owner, axis, reference}) => {
   const seed = createWorkbookRuntime({rows: 5, cols: 5}, () => {});
   let runtime = seed;
   try {
@@ -62,6 +62,18 @@ it.each(([
     runtime.subscribe(listener);
     const command: WorkbookCommand = {kind: "range.shiftCells", sheetId, axis, operation: "insert",
       range: {start: {row: 1, col: 1}, end: {row: 1, col: 1}}};
+    if (owner === "conditional-format" || owner === "data-validation-custom" || owner === "data-validation-numeric") {
+      expect(await canApply(runtime, command)).toBe(true);
+      expect(runtime.snapshot()).toBe(before);
+      await commit(runtime, command);
+      const sheet = runtime.snapshot().document().sheets[ownerId];
+      const rules = owner === "conditional-format" ? sheet.conditionalFormats! : sheet.dataValidationRules!;
+      expect(rules).toHaveLength(1); expect(rules[0].formulaBindings).toBeUndefined();
+      const shifted = axis === "row" ? "=Sheet1!B6" : "=Sheet1!F2";
+      expect(rules[0].condition).toMatchObject(owner === "data-validation-numeric"
+        ? {operand: {kind: "formula", formula: shifted}} : {formula: `${shifted}>0`});
+      return;
+    }
     expect(await canApply(runtime, command)).toBe(false);
     expect(runtime.snapshot()).toBe(before);
     expect((await runtime.execute(command)).status).toBe("rejected");

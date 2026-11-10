@@ -1,5 +1,6 @@
 import type {CellCoord, SelectionRange} from "@msheet/core/types";
 import {moveReferenceCriticalCoordinates, translateFormulaReferences, type FormulaFunctionRegistryReadView} from "@msheet/formula-language";
+import {CellShift} from "../internal/cell-shift";
 import {AxisSplice} from "../internal/axis-splice";
 import {ownData, type Immutable} from "../internal/owned-data";
 import type {CalculationBudget} from "../model/calculation-limits";
@@ -108,15 +109,31 @@ export function movedRuleFormulaPair(post: Immutable<StructuralFormulaBinding>):
     transforms: post.transforms.slice(0, -1)}};
 }
 
-/** Complete move regions in destination space, shared by proof and preflight.
- * A null result requires exact enumeration; it is never a failed proof. */
+/** Complete endpoint regions in destination space. Move and lane proofs share
+ * this grid and the same corner verification; only geometry providers differ. */
+function endpointRegions(formula: string, anchor: Immutable<CellCoord>, sourceHost: Host,
+  range: Immutable<SelectionRange>, delta: Readonly<CellCoord>,
+  coordinates: {readonly row: readonly number[]; readonly col: readonly number[]}, budget: CalculationBudget) {
+  const cuts = (axis: "row" | "col") => formulaEndpointCuts(formula, anchor, sourceHost.name, axis,
+    coordinates[axis], range.start[axis], range.end[axis], budget).map(c => c + delta[axis]);
+  const rows = cuts("row"), cols = cuts("col"), regions: SelectionRange[] = [];
+  for (let r = 0; r + 1 < rows.length; r++) for (let c = 0; c + 1 < cols.length; c++) {
+    budget.charge("maxMaterializedCells", 1);
+    regions.push({start: {row: rows[r], col: cols[c]}, end: {row: rows[r + 1] - 1, col: cols[c + 1] - 1}});
+  }
+  return regions;
+}
+function eligiblePrefix(pre: Immutable<StructuralFormulaBinding>, registry?: FormulaFunctionRegistryReadView) {
+  return pre.transforms.every(t => t.kind === "renameName" ? !!registry
+    : ["renameSheet", "renameWorkbook", "renameTable", "deleteSheet"].includes(t.kind));
+}
+
+/** A null result requires exact enumeration; it is never a failed proof. */
 export function movedRuleFormulaRegions({pre, post}: MovedRuleFormulaPair, host: Host,
   budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView) {
   const step = post.transforms[post.transforms.length - 1];
-  if (!step || step.kind !== "move" || step.preserveReferenceHost || post.transforms.length !== pre.transforms.length + 1) return null;
-  for (const t of pre.transforms) {
-    if (t.kind === "renameName" ? !registry : !["renameSheet", "renameWorkbook", "renameTable", "deleteSheet"].includes(t.kind)) return null;
-  }
+  if (!step || step.kind !== "move" || step.preserveReferenceHost || post.transforms.length !== pre.transforms.length + 1
+    || !eligiblePrefix(pre, registry)) return null;
   const anchor = pre.basis.anchor;
   const source = resolveStructuralFormulaBindingState({...pre, range: {start: anchor, end: anchor}}, anchor, budget, registry);
   if (!sameHost(source.host, source.cellHost)) return null;
@@ -126,22 +143,59 @@ export function movedRuleFormulaRegions({pre, post}: MovedRuleFormulaPair, host:
     targetSheetName: step.nameScope.targetSheetName, referenceHostSheetName: source.host.name, outputHostSheetName: host.name,
     sourceStart: step.sourceRange.start, sourceEnd: step.sourceRange.end, targetStart: step.targetStart});
   const delta = step.relocate ? {row: step.targetStart.row - step.sourceRange.start.row, col: step.targetStart.col - step.sourceRange.start.col} : {row: 0, col: 0};
-  const cuts = (axis: "row" | "col") => formulaEndpointCuts(source.formula, anchor, source.host.name, axis,
-    coordinates[axis], pre.range.start[axis], pre.range.end[axis], budget).map(c => c + delta[axis]);
-  const rows = cuts("row"), cols = cuts("col"), regions: SelectionRange[] = [];
-  for (let r = 0; r + 1 < rows.length; r++) for (let c = 0; c + 1 < cols.length; c++) {
-    budget.charge("maxMaterializedCells", 1);
-    regions.push({start: {row: rows[r], col: cols[c]}, end: {row: rows[r + 1] - 1, col: cols[c + 1] - 1}});
+  return endpointRegions(source.formula, anchor, source.host, pre.range, delta, coordinates, budget);
+}
+
+/** Lane host cuts are already binding edges. Captured lanes have no host cuts;
+ * their complete endpoint grid also proves that validation throw-ness is constant. */
+export function cellShiftRuleFormulaRegions(post: Immutable<StructuralFormulaBinding>, host: Host,
+  budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView): SelectionRange[] | null {
+  const last = post.transforms[post.transforms.length - 1];
+  const copy = last?.kind === "copy" ? last : undefined;
+  const index = post.transforms.length - (copy ? 2 : 1), step = post.transforms[index];
+  if (!step || step.kind !== "structural" || !step.lane || step.generatedRegions || step.retainNameDonor) return null;
+  const pre = {...post, transforms: post.transforms.slice(0, index)};
+  if (!eligiblePrefix(pre, registry)) return null;
+  budget.charge("maxCellReads", 1);
+  const anchor = pre.basis.anchor;
+  const source = resolveStructuralFormulaBindingState({...pre, range: {start: anchor, end: anchor}}, anchor, budget, registry);
+  if (!sameHost(source.host, source.cellHost) || !sameHost(source.host, host)) return null;
+  if (copy) {
+    const donor = {...post, range: {start: {...post.range.start, [copy.axis]: copy.sourceIndex},
+      end: {...post.range.end, [copy.axis]: copy.sourceIndex}}, transforms: post.transforms.slice(0, -1)};
+    const donors = cellShiftRuleFormulaRegions(donor, host, budget, registry);
+    if (!donors) return null;
+    return donors.flatMap(range => {
+      const state = resolveStructuralFormulaBindingState(donor, range.start, budget, registry);
+      const destination = {start: {...range.start, [copy.axis]: post.range.start[copy.axis]},
+        end: {...range.end, [copy.axis]: post.range.end[copy.axis]}};
+      return endpointRegions(state.formula, range.start, host, destination, {row: 0, col: 0}, {row: [], col: []}, budget);
+    });
   }
-  return regions;
+  const delta = {row: 0, col: 0, [step.axis]: step.destinationStart - step.sourceStart};
+  const range = {start: {row: post.range.start.row - delta.row, col: post.range.start.col - delta.col},
+    end: {row: post.range.end.row - delta.row, col: post.range.end.col - delta.col}};
+  const shift = new CellShift(step.splice.kind, step.axis, step.splice.size, step.splice.index, step.splice.count, step.lane.start, step.lane.end);
+  return endpointRegions(source.formula, anchor, source.host, range, delta, shift.criticalCoordinates(), budget);
+}
+
+export function canonicalizeCellShiftRuleFormulaBindings(bindings: readonly Immutable<StructuralFormulaBinding>[], host: Host,
+  budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView) {
+  const result = canonicalizeRegions(bindings.map(post => ({post, regions: cellShiftRuleFormulaRegions(post, host, budget, registry)})), host, budget, registry);
+  return mergeCanonicalRuleFormulaBindings(mergeCanonicalRuleFormulaBindings(result, "row", budget), "col", budget);
 }
 
 /** Rebase only regions whose exact replay agrees at all four corners. */
 export function canonicalizeMovedRuleFormulaBindings(pairs: readonly MovedRuleFormulaPair[], host: Host,
   budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView) {
+  return canonicalizeRegions(pairs.map(pair => ({post: pair.post, regions: movedRuleFormulaRegions(pair, host, budget, registry)})), host, budget, registry);
+}
+
+function canonicalizeRegions(pairs: readonly {post: Immutable<StructuralFormulaBinding>; regions: readonly SelectionRange[] | null}[],
+  host: Host, budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView) {
   const result: Immutable<StructuralFormulaBinding>[] = [];
   for (const pair of pairs) {
-    const regions = movedRuleFormulaRegions(pair, host, budget, registry);
+    const {regions} = pair;
     if (!regions) {result.push(pair.post); continue;}
     for (const range of regions) {
       const first = resolveStructuralFormulaBindingState(pair.post, range.start, budget, registry);

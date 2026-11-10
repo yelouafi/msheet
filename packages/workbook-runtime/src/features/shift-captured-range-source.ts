@@ -24,7 +24,7 @@ export function shiftCapturedRangeSource(token: WorkbookRangeCopySource, target:
     const {formulas, anchor} = conditionalFormatFormulaBasis(rule, budget);
     const slots = rule.formulaBindings ?? (anchor ? createRuleFormulaSlots(formulas, rule.ranges, anchor, sheet, budget) : undefined);
     return {...rule, ...(slots ? {formulaBindings: slots.map(slot => ({...slot,
-      bindings: shiftCapturedFormulaBindingReferences(slot.bindings, target, shift, budget, registry)}))} : {})};
+      bindings: shiftCapturedFormulaBindingReferences(slot.bindings, target, shift, budget, registry, sheet)}))} : {})};
   });
   const dataValidationRules = sheet.dataValidationRules?.map(rule => {
     budget.charge("maxMaterializedCells", 1);
@@ -40,7 +40,7 @@ export function shiftCapturedRangeSource(token: WorkbookRangeCopySource, target:
       condition = ownData({...condition, source: range ? {...source, range} : {...source, broken: {code: "deletedRange" as const}}});
     }
     return {...rule, condition, ...(slots ? {formulaBindings: slots.map(slot => ({...slot,
-      bindings: shiftCapturedFormulaBindingReferences(slot.bindings, target, shift, budget, registry)}))} : {})};
+      bindings: shiftCapturedFormulaBindingReferences(slot.bindings, target, shift, budget, registry, sheet)}))} : {})};
   });
   return registerRangeCopySource(ownData({...capture, sheet: {...sheet, cells,
     ...(conditionalFormats ? {conditionalFormats} : {}), ...(dataValidationRules ? {dataValidationRules} : {})}}), readRangeCopySourceOrigin(token));

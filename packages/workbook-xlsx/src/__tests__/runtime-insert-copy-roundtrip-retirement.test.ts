@@ -293,7 +293,7 @@ describe("XLSX Insert Copied Cells compatibility", () => {
         ]),
       );
       expect(inputs.sheet.conditionalFormats).toContainEqual(expect.objectContaining({
-        ranges: [{start: SOURCE_RANGE.start, end: SOURCE_RANGE.start}],
+        ranges: [SOURCE_RANGE],
         condition: { type: "formula", formula: `=A2<>Report!${shiftedReference}` },
       }));
       expect(report.sheet.conditionalFormats).toContainEqual(expect.objectContaining({
@@ -305,7 +305,9 @@ describe("XLSX Insert Copied Cells compatibility", () => {
       try {
         for (const [name, target, range] of [["Inputs", inputs, SOURCE_RANGE], ["Report", report, TARGET_RANGE]] as const) {
           const sourceId = Object.values(sourceDocument.sheets).find(sheet => sheet.name === name)!.id;
-          expect(target.sheet.conditionalFormats).toHaveLength(6);
+          // The shifted source collapses to one ordinary rule; the copied
+          // program retains the existing per-instance XLSX export.
+          expect(target.sheet.conditionalFormats).toHaveLength(name === "Inputs" ? 1 : 6);
           for (let row = range.start.row; row <= range.end.row; row++) for (let col = range.start.col; col <= range.end.col; col++) {
             const expected = original.runtime.snapshot().format(sourceId, {row, col}).format;
             const actual = reopened.runtime.snapshot().format(target.id, {row, col}).format;

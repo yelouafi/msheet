@@ -1,3 +1,4 @@
+import {canCollapseRuleFormulaBindings} from "./canonical-rule-formula-bindings";
 import { normalizeBounds } from "@msheet/core/bounds";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {projectValidationFormulaLabels} from "./project-validation-formula-labels";
@@ -22,7 +23,7 @@ export function prepareCellShiftValidationRules(current: readonly Immutable<Auth
     const formulas = collectRuleFormulas({family: "validation", value: condition}, budget);
     const anchor = (condition.kind === "number" || condition.kind === "customFormula" ? condition.formulaAnchor : undefined)
       ?? normalizeBounds(rule.ranges[0]).topLeft;
-    const {ranges, slots} = prepareCellShiftRuleBindings(rule, formulas, anchor, host, target, shift, budget);
+    const {ranges, slots} = prepareCellShiftRuleBindings(rule, formulas, anchor, host, target, shift, budget, registry);
     if (!ranges.length) continue;
     if (condition.kind === "list" && condition.source.kind === "range" && condition.source.sheetId === target.id && !condition.source.broken) {
       const source = condition.source;
@@ -36,7 +37,13 @@ export function prepareCellShiftValidationRules(current: readonly Immutable<Auth
       budget.charge("maxCellReads", ranges.length);
       const covered = projected && ranges.some(range => projected.row >= range.start.row && projected.row <= range.end.row
         && projected.col >= range.start.col && projected.col <= range.end.col);
-      result.push(ownData({...rule, ranges, ...projectValidationFormulaLabels(condition, slots, covered ? projected : ranges[0].start, budget, registry)}));
+      const formulaAnchor = covered ? projected : ranges[0].start;
+      const labels = projectValidationFormulaLabels(condition, slots, formulaAnchor, budget, registry);
+      const next = {...rule, ranges, ...labels};
+      if (canCollapseRuleFormulaBindings(labels.formulaBindings, host, formulaAnchor, budget)) {
+        const {formulaBindings: _bindings, ...collapsed} = next;
+        result.push(ownData(collapsed));
+      } else result.push(ownData(next));
     } else result.push(ownData({...rule, condition, ranges, ...(slots.length ? {formulaBindings: slots} : {})}));
   }
   return ownData(result);

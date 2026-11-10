@@ -56,8 +56,8 @@ export function* planCellShiftCandidate(base: Immutable<WorkbookState>, sheetId:
       Math.max(base.identities.nextTableColumn, reserved.nextTableColumn), Math.max(base.identities.nextPivotField, reserved.nextPivotField), budget, registry);
     for (const host of Object.values(authored.document.sheets)) {
       budget.charge("maxCellReads", 1);
-      for (const rule of host.dataValidationRules ?? []) if (rule.formulaBindings) preflightRuleFormulaBindings(rule.formulaBindings, registry, budget);
-      for (const rule of host.conditionalFormats ?? []) if (rule.formulaBindings) preflightRuleFormulaBindings(rule.formulaBindings, registry, budget);
+      for (const rule of host.dataValidationRules ?? []) if (rule.formulaBindings) preflightRuleFormulaBindings(rule.formulaBindings, registry, budget, true);
+      for (const rule of host.conditionalFormats ?? []) if (rule.formulaBindings) preflightRuleFormulaBindings(rule.formulaBindings, registry, budget, true);
     }
     for (const name of Object.values(authored.document.namedRanges)) for (const owner of name.formulaBindings ?? []) {
       budget.charge("maxCellReads", 1);

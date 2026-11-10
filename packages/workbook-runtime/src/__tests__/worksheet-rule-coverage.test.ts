@@ -353,14 +353,18 @@ it("round trips beyond-grid DV anchors and coverage and restores exact history",
 });
 
 
-it("rejects enumeration of bound whole rules and cell-shift formula preflight with calculationLimit", async () => {
+it("accepts canonical whole cell shifts while rejecting bound whole instance enumeration", async () => {
   const runtime = createWorkbookRuntime({rows: 100, cols: 26}, () => {});
   try {
     await cf(runtime, [column(2)], {type: "formula", formula: "=C2>5"});
     const before = runtime.snapshot();
-    expect(await runtime.execute({kind: "range.shiftCells", sheetId, range: area(1, 2), axis: "row", operation: "insert"}))
-      .toMatchObject({status: "rejected", code: "calculationLimit", message: "Calculation limit exceeded: maxCellReads"});
-    expect(runtime.snapshot()).toBe(before);
+    const shifted = await runtime.execute({kind: "range.shiftCells", sheetId, range: area(1, 2), axis: "row", operation: "insert"});
+    expect(shifted.status).toBe("committed");
+    if (shifted.status !== "committed") throw Error(JSON.stringify(shifted));
+    expect(sheet(runtime).conditionalFormats).toHaveLength(1);
+    expect(sheet(runtime).conditionalFormats![0].ranges).toEqual([column(2)]);
+    expect((await runtime.restore(shifted.commit.history, "undo")).status).toBe("committed");
+    expect(runtime.snapshot().document()).toEqual(before.document());
     await commit(runtime, {kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "delete", index: 2, count: 2});
     expect(sheet(runtime).conditionalFormats).toHaveLength(1);
     // The non-self reference retains four canonical partitions, including a

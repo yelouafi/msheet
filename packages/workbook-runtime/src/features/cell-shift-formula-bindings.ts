@@ -1,20 +1,24 @@
+import {canonicalizeCellShiftRuleFormulaBindings, cellShiftRuleFormulaRegions} from "./canonical-rule-formula-bindings";
 import {requireFiniteRuleEnumeration} from "./rule-enumeration-limit";
-import {isCellCoordinate} from "@msheet/core/cell-address";
+import {isCellCoordinate, MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import type { CellRange, SelectionRange } from "@msheet/core/types";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { StructuralFormulaBinding } from "../model/rule-formula-binding";
-import type { CellShift } from "../internal/cell-shift";
+import { CellShift } from "../internal/cell-shift";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { unionRuleRanges } from "../internal/row-range-permutation";
 import type { CalculationBudget } from "../model/calculation-limits";
 import { inheritInsertedFormulaBindings, readStructuralFormulaBinding } from "./structural-formula-bindings";
 type Basis = StructuralFormulaBinding["basis"];
 
-/** A captured copy is detached from grid movement. Retain its historical program
- * and validate every captured instance before the insertion can be published. */
+/** Detached coverage stays fixed. Complete endpoint regions validate and rebase
+ * eligible programs; retained finite histories keep exact instance validation. */
 export function shiftCapturedFormulaBindingReferences(current: readonly Immutable<StructuralFormulaBinding>[],
-  target: Basis["target"], shift: CellShift, budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView) {
-  return ownData(current.map(binding => {
+  target: Basis["target"], shift: CellShift, budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView, host?: Basis["host"]) {
+  shift = new CellShift(shift.kind, shift.axis, shift.axis === "row" ? MAX_ROWS : MAX_COLS,
+    shift.index, shift.count, shift.orthogonalStart, shift.orthogonalEnd);
+  let coverage: ReturnType<typeof unionRuleRanges> | undefined;
+  const shifted = current.map(binding => {
     budget.charge("maxMaterializedCells", binding.transforms.length + 2);
     const next: StructuralFormulaBinding = {...binding, transforms: [...binding.transforms, {
       kind: "structural", relocate: false, axis: shift.axis, target: {id: target.id, name: target.name},
@@ -22,6 +26,18 @@ export function shiftCapturedFormulaBindingReferences(current: readonly Immutabl
       lane: {start: shift.orthogonalStart, end: shift.orthogonalEnd},
       splice: {kind: shift.kind, size: shift.size, index: shift.index, count: shift.count},
     }]};
+    const regions = cellShiftRuleFormulaRegions(next, host ?? binding.basis.host, budget, registry);
+    if (regions) {
+      for (const region of regions) {
+        budget.charge("maxCellReads", 1);
+        readStructuralFormulaBinding(next, region.start, budget, registry);
+      }
+      return next;
+    }
+    // Earlier retained programs can partition a whole capture into finite
+    // pieces. Its logical coverage must still reject before instance replay.
+    coverage ??= unionRuleRanges(current.map(b => b.range), budget);
+    for (const range of coverage) requireFiniteRuleEnumeration(range);
     requireFiniteRuleEnumeration(binding.range);
     for (let row = binding.range.start.row; row <= binding.range.end.row; row++)
       for (let col = binding.range.start.col; col <= binding.range.end.col; col++) {
@@ -29,7 +45,9 @@ export function shiftCapturedFormulaBindingReferences(current: readonly Immutabl
         readStructuralFormulaBinding(next, {row, col}, budget, registry);
       }
     return next;
-  }));
+  });
+  return host ? canonicalizeCellShiftRuleFormulaBindings(shifted, host, budget, registry)
+    : ownData(shifted.flatMap(binding => canonicalizeCellShiftRuleFormulaBindings([binding], binding.basis.host, budget, registry)));
 }
 
 /** Keep original instance programs. Only host displacement partitions coverage;
@@ -69,8 +87,9 @@ export function extendCellShiftFormulaBindings(current: readonly Immutable<Struc
         if (boundary > range.start[dimension] && boundary <= range.end[dimension]) values.push(boundary);
       return [...new Set(values)].sort((a, b) => a - b);
     };
-    const along = cuts(axis, [shift.index, shift.kind === "delete" ? shift.index + shift.count : shift.size - shift.count]);
-    const across = cuts(other, [shift.orthogonalStart, shift.orthogonalEnd + 1]);
+    const coordinates = shift.criticalCoordinates();
+    const along = cuts(axis, coordinates[axis]);
+    const across = cuts(other, coordinates[other]);
     for (let i = 0; i + 1 < along.length; i++) for (let j = 0; j + 1 < across.length; j++) {
       budget.charge("maxCellReads", 1);
       const source = {start: {...range.start, [axis]: along[i], [other]: across[j]},

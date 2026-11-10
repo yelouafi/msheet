@@ -781,7 +781,7 @@ undo/redo preserve their exact values.
 Eligible histories contain only sheet/workbook/table/name renames or sheet
 deletion before the new whole-axis step, optionally followed by its donor copy.
 Name rename replay requires a function registry; without one the binding is
-ineligible. Cell shifts, older coordinate programs, table-column and
+ineligible. Older coordinate programs, table-column and
 conversion histories, and Pivot generated-reference regions keep exact replay.
 Defined-name bindings are not canonicalized.
 
@@ -811,12 +811,27 @@ rule share the structural merger (rows, then columns); projected labels use the
 same collapse guards. Unrelated moves therefore leave whole ordinary rules
 unbound. Exact replay remains the fallback for unproven regions.
 
-Ineligible whole move histories (including generated regions, tables, cell shifts
-and earlier retained moves), cell-shift insertion and final cell-shift preflight,
-and detached captured reference shifts still reject before whole enumeration. Proven constant formulas retain endpoint-only preflight.
-Non-formula rules need none of these enumerations. Cell-shift
-canonicalization remains deferred, as do Pivot generated regions, table histories,
-and whole structured-reference run expansion.
+Cell shifts use the same two-dimensional endpoint regions as moves, with lane
+and insertion-overflow/deletion boundaries supplied by `CellShift`. Host
+partitions come from the shift projection; detached captured references have no
+host displacement. Eligible lane programs, optionally followed by their donor
+copy, are probed and rebased, then merged along rows and columns. Detached
+partial-lane deletions still reject atomically. CF/DV references use worksheet
+space in replay and validation: references beyond the materialized grid survive,
+and insertion overflow at the worksheet edge becomes `#REF!`. Cell formulas and
+defined-name insertion validation retain their grid semantics.
+
+Insert Copied Cells (`range.paste` with an `insertCells` target placement)
+is the only app route that shifts captured references before placement. Its
+capture is finite even when the source rule covers a whole axis; axis captures
+are rejected on this route. Ordinary detached clipboard captures keep their
+snapshot references across later edits.
+
+Ineligible whole histories (including generated regions, tables and earlier
+unproven coordinate programs) still reject before enumeration. Proven constant
+formulas retain endpoint-only preflight. Non-formula rules need none of these
+enumerations. Pivot generated regions, table histories and whole
+structured-reference run expansion remain deferred.
 
 XLSX still exports bound formula rules through finite per-cell instances; export
 by runs is deferred. A finite rule collapsed to unbound exports as one ordinary

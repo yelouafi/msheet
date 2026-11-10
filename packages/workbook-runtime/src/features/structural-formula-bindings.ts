@@ -460,7 +460,7 @@ export function resolveStructuralFormulaBindingState(binding: Immutable<Structur
       const shift = new CellShift(splice.kind, step.axis, splice.size, splice.index, splice.count, step.lane.start, step.lane.end);
       const destination = step.relocate !== false && cellHost.id === step.target.id ? shift.mapCoordinate(point) : point;
       if (!destination) throw new TypeError("Deleted formula binding instance.");
-      if (step.relocate === false) validateCellShiftFormulaReferences(formula, host.name, step.target.name, shift, budget);
+      if (step.relocate === false && shift.kind === "delete") validateCellShiftFormulaReferences(formula, host.name, step.target.name, shift, budget);
       formula = rewriteCellShiftFormulaReferences(formula, host.name, step.target.name, shift, budget);
       point = {...destination};
       continue;

@@ -1,6 +1,3 @@
-import {readStructuralFormulaBinding} from "../features/structural-formula-bindings";
-import {createCalculationBudget, resolveCalculationLimits} from "../model/calculation-limits";
-import {createFormulaFunctionRegistry} from "@msheet/formula-language";
 import {expect, it, vi} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookRuntime, type WorkbookCommand} from "../index";
 import {FORMULA_FUNCTION_PACK as aggregates} from "@msheet/formula-pack-aggregates";
@@ -77,12 +74,10 @@ it("transforms detached cell, range hyperlink, CF, and DV references before plac
     const formats = runtime.snapshot().document().sheets[sheetId].conditionalFormats!;
     const validation = runtime.snapshot().document().sheets[sheetId].dataValidationRules!;
     for (const rules of [formats, validation]) {
-      const rule = rules.find(rule => rule.ranges.some(range => range.start.row === 4 && range.start.col === 4));
-      expect(rule).toMatchObject({ranges: [range(4, 4)]});
-      const binding = rule?.formulaBindings?.[0]?.bindings[0];
-      expect(binding).toBeDefined(); if (!binding) throw Error("Expected moved formula binding");
-      expect(readStructuralFormulaBinding(binding, {row: 4, col: 4}, createCalculationBudget(resolveCalculationLimits()),
-        createFormulaFunctionRegistry([aggregates], {includeDefaultPacks: false}))).toBe("=E5+E6>0");
+      expect(rules).toHaveLength(1);
+      const rule = rules[0];
+      expect(rule).toMatchObject({ranges: [range(4, 4)], condition: {formula: "=E5+E6>0"}});
+      expect(rule.formulaBindings).toBeUndefined();
     }
   } finally {runtime.dispose();}
 });

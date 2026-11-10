@@ -6,7 +6,7 @@ import type {Immutable} from "../internal/owned-data";
 import {CalculationLimitError, type CalculationBudget} from "../model/calculation-limits";
 import {readStructuralFormulaBinding} from "./structural-formula-bindings";
 import {decodeDocumentFormulaBinding} from "./document-formula-binding";
-import {movedRuleFormulaPair, movedRuleFormulaRegions} from "./canonical-rule-formula-bindings";
+import {cellShiftRuleFormulaRegions, movedRuleFormulaPair, movedRuleFormulaRegions} from "./canonical-rule-formula-bindings";
 import {unionRuleRanges} from "../internal/row-range-permutation";
 
 /** Exact semantic preflight. Eligible moves probe one instance per complete
@@ -14,7 +14,7 @@ import {unionRuleRanges} from "../internal/row-range-permutation";
  * Proven constant text retains endpoint checks after full geometry validation.
  * Limits reject before a large scan starts, never turn into partial validation. */
 export function preflightMoveRuleBindings(slots: readonly Immutable<RuleFormulaBindingSlot>[],
-  registry: FormulaFunctionRegistryReadView, budget: CalculationBudget) {
+  registry: FormulaFunctionRegistryReadView, budget: CalculationBudget, allowCellShifts = false) {
   let checkedInstances = 0;
   for (const slot of slots) {
     let coverage: ReturnType<typeof unionRuleRanges> | undefined;
@@ -26,13 +26,14 @@ export function preflightMoveRuleBindings(slots: readonly Immutable<RuleFormulaB
       const read = (row: number, col: number) => {
         readStructuralFormulaBinding(validated, {row, col}, budget, registry); checkedInstances++;
       };
-      if (constantFormulaText(validated.basis.formula, budget)) {
+      if (allowCellShifts && !validated.transforms.length || constantFormulaText(validated.basis.formula, budget)) {
         read(start.row, start.col);
         if (start.row !== end.row || start.col !== end.col) read(end.row, end.col);
         continue;
       }
       const pair = movedRuleFormulaPair(validated);
-      const regions = pair && movedRuleFormulaRegions(pair, validated.basis.host, budget, registry);
+      const regions = pair ? movedRuleFormulaRegions(pair, validated.basis.host, budget, registry)
+        : allowCellShifts ? cellShiftRuleFormulaRegions(validated, validated.basis.host, budget, registry) : null;
       if (regions) {
         for (const region of regions) read(region.start.row, region.start.col);
         continue;

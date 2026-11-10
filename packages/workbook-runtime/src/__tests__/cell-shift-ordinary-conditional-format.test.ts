@@ -48,6 +48,6 @@ it("retains a single threshold population, selects a surviving anchor and remove
   expect(moved.id).toBe("r"); expect(moved.formulaAnchor).toEqual(moved.ranges[0].start);
   // The surviving anchor is A2, one column left of the original B2 basis.
   expect(moved.condition).toEqual({...rule.condition, min: {type: "formula", value: {kind: "formula", formula: "=A7"}}});
-  expect(moved.formulaBindings).toHaveLength(1);
+  expect(moved.formulaBindings).toBeUndefined();
   expect(prepareCellShiftOrdinaryConditionalFormat(moved, host, host, new CellShift("delete", "row", 10, 0, 10, 0, 9), budget())).toBeNull();
 });
