@@ -283,7 +283,23 @@ and overlapping or touching intervals are merged into connected components.
 A component ending at the worksheet edge contributes no growth on that axis;
 every other component contributes its end plus one. Different cross spans never
 merge, and each range still contributes its cross-axis extent (C:C counts column
-C). The work is O(n log n) per sheet. Other owners' growth policies are unchanged.
+C). The work is O(n log n) per sheet.
+
+Hyperlink grid growth is per record, unlike CF/DV's pooled connected coverage.
+On an axis ending at the worksheet edge, a hyperlink contributes its start plus
+one to grid growth; on the other axis it contributes its end plus one. After all
+sources fix the grid, edge axes are clipped to that grid before applying the
+100,000-cell expansion cap. Finite hyperlinks retain their full extent. Clipping
+emits one `hyperlinks` warning per sheet: "Hyperlinks covering whole rows or
+columns were applied only to cells inside the imported grid." Frozen panes grow
+the grid to at least the frozen count plus one on each frozen axis.
+
+Export still writes one hyperlink record per cell. The standalone writer caps
+records at 65,530 and checks overlap in O(n²) time, so a large whole-column link
+can import successfully but fail export. Coalescing identical adjacent cells
+into range records is a known follow-up. A sheet already at full height or width
+(for example from a whole-column merge or a width set through XFD) can still
+exceed the 100,000-cell import expansion cap with an edge hyperlink.
 
 Excel wraps relative references beyond the final worksheet row/column. msheet
 retains `#REF!` instead. This known semantic divergence affects edge cells; no

@@ -232,8 +232,19 @@ function applyCoreHyperlinksToState(
       sheetName,
     );
     if (!hyperlink) continue;
-    const cellCount = (record.range.end.row - record.range.start.row + 1)
-      * (record.range.end.col - record.range.start.col + 1);
+    const endRow = record.range.end.row === MAX_ROWS - 1
+      ? Math.min(record.range.end.row, sheet.gridRows! - 1) : record.range.end.row;
+    const endCol = record.range.end.col === MAX_COLS - 1
+      ? Math.min(record.range.end.col, sheet.gridCols! - 1) : record.range.end.col;
+    if (endRow < record.range.end.row || endCol < record.range.end.col) {
+      warnings.add(
+        "hyperlinks",
+        "Hyperlinks covering whole rows or columns were applied only to cells inside the imported grid.",
+        sheetName,
+      );
+    }
+    const cellCount = (endRow - record.range.start.row + 1)
+      * (endCol - record.range.start.col + 1);
     expandedCellCount += cellCount;
     if (expandedCellCount > MAX_XLSX_HYPERLINK_CELLS) {
       throw new XlsxWorkbookFormatError(
@@ -241,8 +252,8 @@ function applyCoreHyperlinksToState(
         "Worksheet hyperlinks exceed the supported cell expansion limit.",
       );
     }
-    for (let row = record.range.start.row; row <= record.range.end.row; row += 1) {
-      for (let col = record.range.start.col; col <= record.range.end.col; col += 1) {
+    for (let row = record.range.start.row; row <= endRow; row += 1) {
+      for (let col = record.range.start.col; col <= endCol; col += 1) {
         const key = cellKey(row, col);
         const existing = sheet.cells[key];
         sheet.cells[key] = {
@@ -333,8 +344,12 @@ function* coreWorksheetToWorksheet(
   maxRow = Math.max(maxRow, finiteRuleExtent(ruleRanges, "row", MAX_ROWS));
   maxCol = Math.max(maxCol, finiteRuleExtent(ruleRanges, "col", MAX_COLS));
   for (const hyperlink of source.hyperlinks ?? []) {
-    maxRow = Math.max(maxRow, hyperlink.range.end.row + 1);
-    maxCol = Math.max(maxCol, hyperlink.range.end.col + 1);
+    // Hyperlink records are independent; unlike CF/DV, adjacent records must
+    // not pool coverage. An edge axis retains at least the record's start cell.
+    maxRow = Math.max(maxRow, (hyperlink.range.end.row === MAX_ROWS - 1
+      ? hyperlink.range.start.row : hyperlink.range.end.row) + 1);
+    maxCol = Math.max(maxCol, (hyperlink.range.end.col === MAX_COLS - 1
+      ? hyperlink.range.start.col : hyperlink.range.end.col) + 1);
   }
   for (const note of source.notes ?? []) {
     maxRow = Math.max(maxRow, note.row + 1);
@@ -366,6 +381,8 @@ function* coreWorksheetToWorksheet(
       maxCol = Math.max(maxCol, range.end.col + 1);
     }
   }
+  if (source.frozenRows > 0) maxRow = Math.max(maxRow, source.frozenRows + 1);
+  if (source.frozenColumns > 0) maxCol = Math.max(maxCol, source.frozenColumns + 1);
   if (source.visibility === "very-hidden") {
     warnings.add(
       "sheet-visibility",
