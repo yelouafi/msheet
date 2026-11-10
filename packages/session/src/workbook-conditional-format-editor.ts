@@ -15,6 +15,7 @@ import {
 import type {ConditionalFormatRuleCommand, ConditionalFormatPanelReadModel} from "./conditional-format-types";
 import type {WorkbookConditionalFormatReferenceDraft} from "./workbook-reference-highlights";
 import type {WorkbookSession, WorkbookSessionSnapshot} from "./workbook-session";
+import {toWholeAxisCommandRanges} from "./workbook-selection-axes";
 
 /** The selection the panel works from: while a field picks a reference from the grid, the one captured when the pick
  * began (the pick restores it when it ends), so the panel's scope and new-rule range do not follow the picking. */
@@ -82,7 +83,7 @@ export function createWorkbookConditionalFormatEditor(session: WorkbookSession, 
     getActiveSheetId: () => panelSelection(session.snapshot()).activeSheetId,
     // The owner sheet's selection (the live one while the panel's sheet is the owner, kept by the subscription above;
     // the captured one while another sheet is active), so the ranges shown and the ranges a command uses agree.
-    getCurrentSelectionRanges: () => mutableRanges(captured().selection.ranges),
+    getCurrentSelectionRanges: () => mutableRanges(read()?.ranges ?? []),
     getCurrentSelectionRangeText: () => read()?.selectionRangeText ?? "",
     getRulesMenuAvailability: () => {const model = read(); return {clearAll: model?.clearAll.enabled ?? false, clearSelected: model?.clearSelected.enabled ?? false};},
     subscribeSelectionRanges: (listener: (ranges: SelectionRange[], sheetId: string) => void) => {
@@ -92,17 +93,11 @@ export function createWorkbookConditionalFormatEditor(session: WorkbookSession, 
         // By value: ending a pick restores an equal selection, which is no change for the panel.
         if (next.selection.ranges === previous.selection.ranges && next.activeSheetId === previous.activeSheetId
           || sameWorkbookSessionSelection(next, previous)) return;
-        previous = next; listener(mutableRanges(next.selection.ranges), next.activeSheetId);
+        previous = next; listener(toWholeAxisCommandRanges(next.selection.ranges), next.activeSheetId);
       });
     },
     formatRanges: (ranges: readonly Readonly<CellRange>[], separator: string = read()?.rangeSeparator ?? ",") => formatConditionalFormatRanges(ranges, separator),
-    parseRangeText: (text: string) => {
-      // An unchanged imported Applies-to draft already has validated worksheet
-      // coverage. Preserve it without sending whole ranges through grid parsing.
-      const retained = read()?.rules.find(row => row.rangeText === text)?.rule.ranges;
-      const ranges = retained ?? parseWorkbookConditionalFormatRanges(captured(), text);
-      return ranges ? mutableRanges(ranges) : null;
-    },
+    parseRangeText: (text: string) => parseWorkbookConditionalFormatRanges(captured(), text),
     rulesIntersectRanges: conditionalFormatRulesIntersectRanges,
     getPivotScopeReadModel: (scope: ConditionalFormatPivotScope) => getWorkbookConditionalFormatPivotScopeReadModel(captured(), scope),
     isFormulaOperandInput: isFormulaReferenceInput,

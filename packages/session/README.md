@@ -42,8 +42,9 @@ enforced, consistent with header clicks.
 
 Whole areas label as axis references in formula mode: `C:E`, `3:5`, or
 `1:1048576` for the whole sheet, without name or structured-reference substitution.
-Absolute-style defined-name picks store qualified whole-axis formulas. Other
-range-mode styles remain finite until their models support whole ranges.
+Defined-name defaults use qualified whole-axis formulas. Range-mode
+fields opt into whole labels with `axes: "whole"` (CF Applies to); other fields
+keep finite picks. The flag is rejected in formula mode.
 `WorkbookReferencePickProjection.ranges` stays grid-clipped; `reference` is the
 source of truth for whole areas. Each area is formatted independently and joined
 with the existing formula dialect list separator.
@@ -62,7 +63,7 @@ the equivalent `C:C`. The same cell-editor drag stays finite as `C1:C1048576`.
 | Field | Whole rows / columns / sheet |
 | --- | --- |
 | Formula fields | Store axis formula text losslessly. |
-| Defined names without `=` or with all-absolute whole addresses | Store qualified absolute axes, e.g. `='Sheet1'!$C:$C`; Name Manager defaults and absolute-style picks use this form. |
+| Defined names without `=` or with all-absolute whole addresses | Store qualified absolute axes, e.g. `='Sheet1'!$C:$C`; Name Manager defaults use this form. |
 | Defined names with explicit `=` and relative whole addresses | Retain relative formula semantics with a qualified target, e.g. `=C:C` stores `='Sheet1'!C:C`. |
 | Go To and Name Box | Select the grid-clipped area with `whole`, including static formula-backed names. History retains a name's label. |
 | Create Table / Resize Table | Reject `wholeAxisUnsupported`. |
@@ -70,7 +71,8 @@ the equivalent `C:C`. The same cell-editor drag stays finite as `C1:C1048576`.
 | Chart range-text source / series / category / name-cell references | Reject `wholeAxisUnsupported`, including named and multi-area inputs. |
 | Hyperlink range authoring | Reject `wholeAxisUnsupported`; range annotations store coordinates. |
 | Formula hyperlinks and named hyperlink targets | Retain formula text or name identity; following whole targets is supported. |
-| CF Applies to / DV target ranges | Continue rejecting axis shorthand in their finite-range parsers. |
+| CF Applies to / DV target ranges | Accept whole rows, columns and sheet in worksheet space, including finite ranges beyond the grid. |
+| DV list source | Reject whole-axis shorthand; finite ranges must fit the grid. |
 
 Finite range fields reject whole references until their models can store them.
 Reference resolution recognizes Excel's full extents before clipping: `C:C`

@@ -145,10 +145,39 @@ it("projects keyboard whole picks, the corner, and off-sheet whole formula picks
   expect(projection(session)?.reference).toBe("Sheet2!C:C");
 });
 
-it("keeps whole headers finite for range-mode Applies to fields", async () => {
+it("finite range fields keep header picks finite", async () => {
   const session = fixture(); beginPick(session, "range");
   await session.selectHeader(id, {kind: "column", index: 2});
   expect(projection(session)).toEqual({sheetId: id, ranges: [area(0, 2, 9, 2)], reference: "C1:C10", value: "C1:C10", cursor: 6});
+});
+
+it.each([["fixed", "=$C$1:$C$10"], ["absolute", "='Sheet1'!$C$1:$C$10"]] as const)(
+  "S2 %s range fields keep header picks finite without the whole flag", async (style, expected) => {
+    const session = fixture();
+    session.beginReferencePick({targetId: "finite-field", mode: "range", style, ownerSheetId: id, sheetPolicy: "owner", allowMultiple: false});
+    await session.selectHeader(id, {kind: "column", index: 2});
+    expect(projection(session)?.value).toBe(expected);
+  });
+
+it("S2 whole range fields project column, shifted column, row and corner picks", async () => {
+  const session = fixture();
+  session.beginReferencePick({targetId: "applyRange", mode: "range", axes: "whole", ownerSheetId: id, sheetPolicy: "owner", allowMultiple: true});
+  await session.selectHeader(id, {kind: "column", index: 2});
+  expect(projection(session)?.value).toBe("C:C");
+  await session.selectHeader(id, {kind: "column", index: 4}, true);
+  expect(projection(session)?.value).toBe("C:E");
+  await session.selectHeader(id, {kind: "row", index: 4});
+  expect(projection(session)?.value).toBe("5:5");
+  await session.selectHeader(id, {kind: "all"});
+  expect(projection(session)?.value).toBe("1:1048576");
+  expect(session.commitReferencePick()).toMatchObject({status: "committed", value: "1:1048576", ranges: [area(0, 0, 9, 29)]});
+});
+
+it("S2 rejects the whole axes flag in formula mode without starting a pick", () => {
+  const session = fixture();
+  expect(() => session.beginReferencePick({targetId: "formula", mode: "formula", axes: "whole", ownerSheetId: id,
+    sheetPolicy: "any", allowMultiple: true})).toThrow("Invalid reference pick.");
+  expect(session.snapshot().referencePick).toBeNull();
 });
 
 it("commits a header-built whole formula that includes values after grid growth", async () => {

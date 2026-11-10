@@ -3,7 +3,8 @@ import {doBoundsIntersect, normalizeBounds} from "@msheet/core/bounds";
 import {resolveFormulaDialect} from "@msheet/formula/dialect";
 import type {WorkbookCommand} from "@msheet/workbook-runtime";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
-import {formatConditionalFormatRanges, parseConditionalFormatRangeText} from "./conditional-format-ranges";
+import {formatConditionalFormatRanges, parseRuleRangeText} from "./conditional-format-ranges";
+import {toWholeAxisCommandRanges} from "./workbook-selection-axes";
 
 type ConditionalFormatDefinition = Extract<WorkbookCommand, {kind: "conditionalFormat.create"}>["definition"];
 
@@ -13,10 +14,7 @@ export function getWorkbookConditionalFormatReadModel(snapshot: WorkbookSessionS
   const {workbook, activeSheetId: sheetId, selection} = snapshot, sheet = workbook.sheet(sheetId);
   const enabled = !snapshot.editing && !sheet.protection;
   const rangeSeparator = resolveFormulaDialect(workbook.settings).argumentSeparator;
-  const ranges = selection.ranges.map(range => {
-    const bounds = normalizeBounds(range);
-    return {start: bounds.topLeft, end: bounds.bottomRight};
-  });
+  const ranges = toWholeAxisCommandRanges(selection.ranges);
   const rules = [...(sheet.conditionalFormats ?? [])].sort((left, right) => left.priority - right.priority);
   const intersects = (rule: typeof rules[number]) => rule.ranges.some(range =>
     ranges.some(selected => doBoundsIntersect(normalizeBounds(range), normalizeBounds(selected))));
@@ -45,12 +43,10 @@ export function getWorkbookConditionalFormatReadModel(snapshot: WorkbookSessionS
   });
 }
 
-/** Parsing remains semantic and bounded by the captured active worksheet. */
+/** Parsing uses the captured workbook's dialect and worksheet-space limits. */
 export function parseWorkbookConditionalFormatRanges(snapshot: WorkbookSessionSnapshot, text: string) {
-  const sheet = snapshot.workbook.sheet(snapshot.activeSheetId);
   const separator = resolveFormulaDialect(snapshot.workbook.settings).argumentSeparator;
-  const ranges = parseConditionalFormatRangeText(text, separator, {rows: sheet.rows, cols: sheet.columns});
-  return ranges ? ownData(ranges) : null;
+  return parseRuleRangeText(text, separator);
 }
 
 export function createWorkbookConditionalFormatCommand(snapshot: WorkbookSessionSnapshot,

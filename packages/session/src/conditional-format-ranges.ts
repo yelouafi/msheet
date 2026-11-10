@@ -1,6 +1,7 @@
 import type { DeepReadonly } from "@msheet/core/readonly";
 import { normalizeBounds, doBoundsIntersect, type RectBounds } from "@msheet/core/bounds";
-import { coordToLabel, labelToCoord } from "@msheet/core/cell-address";
+import { coordToLabel, labelToCoord, letterToCol, MAX_ROWS, MAX_COLS, spansWholeAxis } from "@msheet/core/cell-address";
+import {formatWorkbookWholeReference} from "./workbook-reference-pick";
 import type {
   CellCoord,
   CellRange,
@@ -14,6 +15,12 @@ export interface ConditionalFormatGridConfig {
 }
 
 export function formatCellRange(range: Pick<CellRange, "start" | "end">): string {
+  const columns = spansWholeAxis(range, "row"), rows = spansWholeAxis(range, "col");
+  if (columns || rows) {
+    // Rule fields use the same whole labels as formula picks, without a sheet prefix.
+    return formatWorkbookWholeReference({sheets: []}, {...range, ownerSheetId: "", sheetId: "",
+      whole: columns && rows ? "sheet" : columns ? "columns" : "rows"})!;
+  }
   const start = coordToLabel(range.start);
   const end = coordToLabel(range.end);
   return start === end ? start : `${start}:${end}`;
@@ -59,19 +66,27 @@ export function parseCellRangeText(
   return { start, end };
 }
 
-export function parseConditionalFormatRangeText(
-  text: string,
-  separator: string,
-  config: ConditionalFormatGridConfig,
-): SelectionRange[] | null {
-  const parts = text.split(separator).map((part) => part.trim());
+/** Rule coverage is authored in worksheet space, independently of the visible grid. */
+export function parseRuleRangeText(text: string, separator: string): SelectionRange[] | null {
+  const parts = text.trim().replace(/^=/, "").split(separator).map((part) => part.trim().replace(/\$/g, ""));
   if (parts.length === 0 || parts.some((part) => part.length === 0)) return null;
 
   const ranges: SelectionRange[] = [];
   for (const part of parts) {
-    const range = parseCellRangeText(part, config);
+    const refs = part.split(":");
+    let range: SelectionRange | null = null;
+    if (refs.length === 2 && refs.every(ref => /^[A-Z]+$/i.test(ref))) {
+      range = {start: {row: 0, col: letterToCol(refs[0].toUpperCase())},
+        end: {row: MAX_ROWS - 1, col: letterToCol(refs[1].toUpperCase())}};
+    } else if (refs.length === 2 && refs.every(ref => /^\d+$/.test(ref))) {
+      range = {start: {row: Number(refs[0]) - 1, col: 0}, end: {row: Number(refs[1]) - 1, col: MAX_COLS - 1}};
+    } else {
+      range = parseCellRangeText(part, {rows: MAX_ROWS, cols: MAX_COLS});
+    }
     if (!range) return null;
-    ranges.push(range);
+    if (!isCoordInGrid(range.start, {rows: MAX_ROWS, cols: MAX_COLS}) || !isCoordInGrid(range.end, {rows: MAX_ROWS, cols: MAX_COLS})) return null;
+    const bounds = normalizeBounds(range);
+    ranges.push({start: bounds.topLeft, end: bounds.bottomRight});
   }
   return ranges;
 }

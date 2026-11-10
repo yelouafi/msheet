@@ -7,6 +7,7 @@ import {getWorkbookDataValidationReadModel} from "./workbook-data-validation";
 import {createWorkbookDataValidationDraftCommand} from "./workbook-data-validation-draft";
 import {getWorkbookDataValidationListSuggestion} from "./workbook-data-validation-list-suggestion";
 import {parseCellRangeText} from "./conditional-format-ranges";
+import {toWholeAxisCommandRanges} from "./workbook-selection-axes";
 import {reconcileWorkbookSessionSelection} from "./workbook-session-selection";
 import type {DataValidationCommand, DataValidationSelectionReadModel} from "./data-validation-types";
 import type {WorkbookRangeTarget, WorkbookRangeTargetTracker, WorkbookSession, WorkbookSessionSnapshot} from "./workbook-session";
@@ -118,7 +119,7 @@ export function createWorkbookDataValidationEditor(session: WorkbookSession, ini
       if (owner === "lost") return {ok: false, code: "targetLost"};
       const revision = expectedRevision ?? session.snapshot().workbook.revision;
       if (command.kind === "toggleCheckbox" || command.kind === "selectListValue") return {ok: false, code: "writeFailed"};
-      const ranges = owner.selection.ranges.map(range => ({start: {...range.start}, end: {...range.end}}));
+      const ranges = toWholeAxisCommandRanges(owner.selection.ranges);
       const operation = command.kind === "clearSelectedRules"
         ? {kind: "dataValidation.clearRanges" as const, sheetId: owner.sheetId, ranges}
         : createWorkbookDataValidationDraftCommand(captured(owner), {...command, ranges});

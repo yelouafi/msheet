@@ -28,6 +28,7 @@ export interface ReferencePickFieldOptions {
   ownerSheetId: string;
   /** Range mode only: `absolute` picks the defined-name form (`='Sheet1'!$A$1`). */
   style?: WorkbookReferencePickStyle;
+  axes?: "whole";
   /** The picked reference: `result.value` is the field's new text. The field may commit it asynchronously. */
   onCommit(result: ReferencePickCommit): void;
   /**
@@ -82,10 +83,10 @@ export function useReferencePickField(options: ReferencePickFieldOptions): Refer
   const field = useMemo(() => {
     const active = () => latest.current.picker.snapshot().referencePick?.targetId === targetId;
     const begin = () => {
-      const {picker, mode, allowMultiple, sheetPolicy, ownerSheetId, style} = latest.current, element = input.current;
+      const {picker, mode, allowMultiple, sheetPolicy, ownerSheetId, style, axes} = latest.current, element = input.current;
       const value = element?.value ?? "", clamp = (index: number | null | undefined) => Math.min(index ?? value.length, value.length);
       const selection = caret.current ?? {start: clamp(element?.selectionStart), end: clamp(element?.selectionEnd)};
-      picker.beginReferencePick({targetId, mode, allowMultiple, sheetPolicy, ownerSheetId, ...(style ? {style} : {}),
+      picker.beginReferencePick({targetId, mode, allowMultiple, sheetPolicy, ownerSheetId, ...(style ? {style} : {}), ...(axes ? {axes} : {}),
         ...(mode === "formula" ? {input: {value, selectionStart: clamp(selection.start), selectionEnd: clamp(selection.end)}} : {})});
     };
     const commit = () => {

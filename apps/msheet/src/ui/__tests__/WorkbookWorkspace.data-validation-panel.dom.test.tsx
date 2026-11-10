@@ -44,6 +44,19 @@ it("opens from the Data menu on the selection, at Any value, with focus on its f
   } finally {await dispose();}
 });
 
+it("labels a column header target D:D and saves whole-column validation", async () => {
+  const {session, inPanel, open, kind, save, rules, dispose} = await setup();
+  try {
+    await act(async () => {await session.selectHeader(sheetId, {kind: "column", index: 3});});
+    await open();
+    expect(inPanel().getByTestId("panel-target").textContent).toBe("Applies to D:D · Sheet1");
+    fireEvent.change(kind(), {target: {value: "checkbox"}});
+    fireEvent.click(save());
+    await waitFor(() => expect(rules()).toHaveLength(1));
+    expect(rules()[0].ranges).toEqual([{start: {row: 0, col: 3}, end: {row: 1048575, col: 3}}]);
+  } finally {await dispose();}
+});
+
 it("opens from the cell context menu on the right-clicked selection", async () => {
   const {view, panel, inPanel, dispose} = await setup();
   try {

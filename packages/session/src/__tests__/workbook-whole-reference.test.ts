@@ -11,7 +11,7 @@ import {resolveWorkbookTablePanelResize} from "../workbook-table-panel";
 import {createWorkbookPivotInsertion} from "../workbook-pivot-insertion";
 import {getWorkbookPivotEditorReadModel} from "../workbook-pivot-editor";
 import {getWorkbookHyperlinkReadModel, getWorkbookHyperlinkDestination} from "../workbook-hyperlink";
-import {parseCellRangeText, parseConditionalFormatRangeText} from "../conditional-format-ranges";
+import {parseCellRangeText, parseRuleRangeText} from "../conditional-format-ranges";
 
 const sheetId = "sheet-1", scope = {kind: "workbook" as const}, key = getNamedRangeStorageKey("Data");
 const column = {start: {row: 0, col: 2}, end: {row: 9, col: 2}, whole: "columns" as const};
@@ -201,8 +201,8 @@ it("rejects whole pivot insertion sources and destinations and existing report s
   } finally {session.dispose();}
 });
 
-it("rejects whole CF Applies to and DV ranges through their existing parsers", () => {
-  expect(parseConditionalFormatRangeText("$C:$C", ",", {rows: 10, cols: 30})).toBeNull();
+it("accepts whole rule targets while DV list sources remain finite", () => {
+  expect(parseRuleRangeText("$C:$C", ",")).toEqual([{start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}]);
   expect(parseCellRangeText("C:C", {rows: 10, cols: 30})).toBeNull();
 });
 
@@ -296,12 +296,12 @@ it.each([
   } finally {session.dispose();}
 });
 
-it("saves a Name Manager whole header pick as a formula-backed axis name", async () => {
+it("saves an opted-in absolute whole header pick as a formula-backed axis name", async () => {
   const session = create();
   try {
     session.goTo("E7");
     expect(session.beginReferencePick({targetId: "named-range-reference", mode: "range", allowMultiple: false,
-      sheetPolicy: "any", ownerSheetId: sheetId, style: "absolute"})).toBe(true);
+      sheetPolicy: "any", ownerSheetId: sheetId, style: "absolute", axes: "whole"})).toBe(true);
     session.select(sheetId, {activeCell: {row: 0, col: 2}, ranges: [column]});
     const picked = session.commitReferencePick();
     expect(picked).toMatchObject({status: "committed", value: "='Sheet1'!$C:$C"});

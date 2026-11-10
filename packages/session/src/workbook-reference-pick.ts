@@ -1,12 +1,11 @@
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import {normalizeBounds} from "@msheet/core/bounds";
-import {colToLetter, MAX_ROWS} from "@msheet/core/cell-address";
+import {colToLetter, coordToLabel, MAX_ROWS} from "@msheet/core/cell-address";
 import type {CellCoord, SelectionRange} from "@msheet/core/types";
 import {buildFormulaAxisReferenceLabel, buildFormulaRangeReferenceLabel, buildFormulaReferenceLabel, isFormulaReferenceInput, serializeSheetName,
   type FormulaReferenceLabelContext} from "@msheet/formula-language";
 import {resolveFormulaDialect} from "@msheet/formula/dialect";
 import type {WorkbookSnapshot} from "@msheet/workbook-runtime";
-import {formatCellRange} from "./conditional-format-ranges";
 import {startConditionalFormulaReferenceEdit} from "./conditional-format-formulas";
 import {formatWorkbookNamedRangeReference} from "./workbook-named-range-reference";
 import {sameWorkbookSessionSelection, type WorkbookSessionSelection} from "./workbook-session-selection";
@@ -30,6 +29,8 @@ export interface WorkbookReferencePickRequest {
   /** References on this sheet are unqualified; others carry a sheet prefix. */
   readonly ownerSheetId: string;
   readonly style?: WorkbookReferencePickStyle;
+  /** Range mode only: project header intent as whole axes when the field supports it. */
+  readonly axes?: "whole";
   /** Formula mode: the field text and caret the reference is inserted at. */
   readonly input?: {readonly value: string; readonly selectionStart: number; readonly selectionEnd: number};
 }
@@ -64,8 +65,8 @@ export type WorkbookReferencePickCommitResult =
   | {readonly status: "unchanged"; readonly targetId: string}
   | {readonly status: "rejected"; readonly code: "notPicking" | "crossSheet"};
 
-/** Whole selections are formula syntax; finite projections remain clipped to the current grid. */
-export function formatWorkbookWholeReference(workbook: WorkbookSnapshot, options: {
+/** Shared whole-axis labels for formulas and fields; finite pick projections stay grid-clipped. */
+export function formatWorkbookWholeReference(workbook: Pick<WorkbookSnapshot, "sheets">, options: {
   readonly ownerSheetId: string; readonly sheetId: string; readonly start: Readonly<CellCoord>; readonly end: Readonly<CellCoord>;
   readonly whole?: SelectionRange["whole"]; readonly absolute?: boolean;
 }): string | null {
@@ -84,7 +85,7 @@ export function formatWorkbookWholeReference(workbook: WorkbookSnapshot, options
 export function formatWorkbookReferenceLabel(workbook: WorkbookSnapshot, options: {
   readonly mode: WorkbookReferencePickMode; readonly ownerSheetId: string; readonly sheetId: string;
   readonly start: Readonly<CellCoord>; readonly end: Readonly<CellCoord>; readonly editingCell?: Readonly<CellCoord>;
-  readonly style?: WorkbookReferencePickStyle; readonly whole?: SelectionRange["whole"];
+  readonly style?: WorkbookReferencePickStyle; readonly whole?: SelectionRange["whole"]; readonly axes?: "whole";
 }): string {
   const {sheetId, ownerSheetId, start, end, editingCell} = options;
   if (options.mode === "range") {
@@ -93,11 +94,16 @@ export function formatWorkbookReferenceLabel(workbook: WorkbookSnapshot, options
       const whole = formatWorkbookWholeReference(workbook, {...options, ownerSheetId: sheetId, absolute: true});
       return whole === null ? formatWorkbookNamedRangeReference(sheet.name, start, end) : `='${sheet.name.replace(/'/g, "''")}'!${whole}`;
     }
+    if (options.axes === "whole") {
+      const whole = formatWorkbookWholeReference(workbook, options);
+      if (whole !== null) return whole;
+    }
     if (options.style === "fixed") {
       const label = (cell: Readonly<CellCoord>) => `$${colToLetter(cell.col)}$${cell.row + 1}`, first = label(start), last = label(end);
       return `${sheet && sheetId !== ownerSheetId ? `${serializeSheetName(sheet.name)}!` : ""}${first}${first === last ? "" : `:${last}`}`;
     }
-    return `${sheet && sheetId !== ownerSheetId ? `${serializeSheetName(sheet.name)}!` : ""}${formatCellRange({start, end})}`;
+    const first = coordToLabel(start), last = coordToLabel(end);
+    return `${sheet && sheetId !== ownerSheetId ? `${serializeSheetName(sheet.name)}!` : ""}${first}${first === last ? "" : `:${last}`}`;
   }
   const whole = formatWorkbookWholeReference(workbook, options);
   if (whole !== null) return whole;
@@ -116,6 +122,7 @@ export function captureWorkbookReferencePickRequest(workbook: WorkbookSnapshot, 
   if (!request || typeof request.targetId !== "string" || !request.targetId || !["range", "formula"].includes(request.mode)
     || typeof request.allowMultiple !== "boolean" || !["owner", "any"].includes(request.sheetPolicy)
     || request.style !== undefined && (request.mode !== "range" || !["relative", "absolute", "fixed"].includes(request.style))
+    || request.axes !== undefined && (request.mode !== "range" || request.axes !== "whole")
     || !workbook.sheets.some(sheet => sheet.id === request.ownerSheetId)) throw new TypeError("Invalid reference pick.");
   const text = request.input;
   if (text !== undefined && (request.mode !== "formula" || typeof text.value !== "string"
@@ -134,7 +141,8 @@ export function getWorkbookReferencePickReadModel(snapshot: WorkbookSessionSnaps
   const selected = pick.allowMultiple ? snapshot.selection.ranges : snapshot.selection.ranges.slice(-1);
   const ranges = selected.map(range => {const bounds = normalizeBounds(range); return {start: bounds.topLeft, end: bounds.bottomRight};});
   const separator = `${resolveFormulaDialect(workbook.settings).argumentSeparator} `;
-  const reference = ranges.map((range, index) => formatWorkbookReferenceLabel(workbook, {mode: pick.mode, ownerSheetId: pick.ownerSheetId, sheetId, style: pick.style, ...range, whole: selected[index].whole}))
+  const reference = ranges.map((range, index) => formatWorkbookReferenceLabel(workbook, {mode: pick.mode, ownerSheetId: pick.ownerSheetId, sheetId, style: pick.style, axes: pick.axes, ...range,
+    whole: pick.mode === "formula" || pick.axes === "whole" ? selected[index].whole : undefined}))
     .join(separator);
   let value = pick.style === "fixed" ? `=${reference}` : reference, cursor = value.length;
   if (pick.mode === "formula") {

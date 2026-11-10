@@ -208,6 +208,33 @@ it("cancels an active pick when the rule form closes, restoring the selection", 
 });
 
 const rules = (session: WorkbookSession) => session.snapshot().workbook.sheet("sheet-1").conditionalFormats ?? [];
+it("whole Applies-to header picks save and existing rule rows display C:C", async () => {
+  const {session, view, user} = await panel();
+  await user.click(await view.findByRole("button", {name: "New rule"}));
+  const input = view.getByRole("textbox", {name: "Apply to range"}) as HTMLInputElement;
+  fireEvent.click(pickButton(input));
+  await act(async () => {await session.selectHeader("sheet-1", {kind: "column", index: 2});});
+  expect(input.value).toBe("C:C");
+  fireEvent.change(view.getByRole("textbox", {name: "Threshold"}), {target: {value: "5"}});
+  await user.click(view.getByRole("button", {name: "Bold"}));
+  fireEvent.click(view.getByRole("button", {name: "Add rule"}));
+  await waitFor(() => expect(rules(session)).toHaveLength(1));
+  expect(rules(session)[0].ranges).toEqual([range(0, 2, 1048575, 2)]);
+  await waitFor(() => expect(form(view)).toBeNull());
+  expect(view.getByText("Range C:C")).toBeTruthy();
+});
+
+it("typing fr whole Applies-to saves two worksheet columns", async () => {
+  const {session, view, user} = await panel("fr-FR");
+  await user.click(await view.findByRole("button", {name: "New rule"}));
+  fireEvent.change(view.getByRole("textbox", {name: "Apply to range"}), {target: {value: "C:C; E:E"}});
+  fireEvent.change(view.getByRole("textbox", {name: "Threshold"}), {target: {value: "5"}});
+  await user.click(view.getByRole("button", {name: "Bold"}));
+  fireEvent.click(view.getByRole("button", {name: "Add rule"}));
+  await waitFor(() => expect(rules(session)).toHaveLength(1));
+  expect(rules(session)[0].ranges).toEqual([range(0, 2, 1048575, 2), range(0, 4, 1048575, 4)]);
+});
+
 it("Save validates what a picking field shows: a pick repairs an invalid threshold or Apply to range", async () => {
   const {session, view, user} = await panel();
   await user.click(await view.findByRole("button", {name: "New rule"}));
@@ -263,4 +290,19 @@ it("Save directly after picking a threshold or a stop keeps each picked formula;
     thresholds: [{type: "percent", value: 33}, {type: "percent", value: {kind: "formula", formula: "='Data 2'!C1"}}]});
   await act(async () => {await session.undo();});
   expect(rules(session)).toEqual(before);
+});
+
+it("selection-scoped CF manager lists a beyond-grid rule after selecting header C", async () => {
+  const {session, view} = await panel();
+  await act(async () => {
+    expect((await session.execute({kind: "conditionalFormat.create", sheetId: "sheet-1", definition: {
+      ranges: [range(199, 2, 299, 2)], condition: {type: "cellValue", operator: "greaterThan", value: 5}, format: {bold: true},
+    }})).status).toBe("committed");
+  });
+  fireEvent.change(await view.findByRole("combobox", {name: "Show formatting rules for"}), {target: {value: "selection"}});
+  expect(view.queryAllByRole("button", {name: "Edit rule Greater than 5"})).toHaveLength(0);
+  await act(async () => {await session.selectHeader("sheet-1", {kind: "column", index: 2});});
+  expect(view.getAllByRole("button", {name: "Edit rule Greater than 5"})).toHaveLength(1);
+  expect(view.getByText("Range C200:C300")).toBeTruthy();
+  expect(rules(session).map(rule => rule.ranges)).toEqual([[range(199, 2, 299, 2)]]);
 });

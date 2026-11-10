@@ -1,3 +1,5 @@
+import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
+import {axisSpans} from "@msheet/workbook-runtime";
 import {normalizeBounds} from "@msheet/core/bounds";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import type {SelectionState} from "@msheet/core/types";
@@ -11,7 +13,7 @@ type Change = {readonly sheetId: string; readonly axis: "row" | "column"; readon
   /** A cell shift's lane, in cross-axis coordinates (columns for a row shift, rows for a column shift). */
   readonly lane?: {readonly start: number; readonly end: number}};
 type Sheet = {readonly id: string; readonly rows: number; readonly columns: number};
-type Box = {top: number; left: number; bottom: number; right: number};
+type Box = {top: number; left: number; bottom: number; right: number; whole?: SelectionState["ranges"][number]["whole"]};
 
 /** The changes that undo `changes`: the inverse of each, in reverse order. */
 export function invertWorkbookStructuralChanges<T extends Change>(changes: readonly T[]): T[] {
@@ -22,15 +24,19 @@ export function invertWorkbookStructuralChanges<T extends Change>(changes: reado
  * Moves a captured target through committed splices and cell shifts, unlike the selection memory: a range wholly inside
  * a deleted span is dropped (the target is lost once none is left), a partly deleted range shrinks to what remains, and
  * a cell shift whose lane only partly covers a range makes the target lost (its cells no longer form that range).
- * Ranges are then fitted to the worksheet after the commit; a missing worksheet loses the target.
+ * Whole intent is expanded to worksheet space before testing a shift's lane. A whole interval stays whole through
+ * a splice on that axis, matching rule coverage; its orthogonal interval still moves or disappears. Only after the
+ * transform are ranges fitted to the finite grid for selection publication; a missing worksheet loses the target.
  */
 export function rebaseWorkbookRangeTarget(state: WorkbookRangeTargetState, changes: readonly Change[],
   sheets: readonly Sheet[]): WorkbookRangeTargetState {
   if (state.status === "lost") return state;
   const lost = ownData({status: "lost" as const, sheetId: state.sheetId});
   let boxes: Box[] = state.selection.ranges.map(range => {
-    const {topLeft, bottomRight} = normalizeBounds(range);
-    return {top: topLeft.row, left: topLeft.col, bottom: bottomRight.row, right: bottomRight.col};
+    const {topLeft, bottomRight} = normalizeBounds(range), spans = axisSpans(range.whole);
+    return {top: spans.rows ? 0 : topLeft.row, left: spans.cols ? 0 : topLeft.col,
+      bottom: spans.rows ? WHOLE_AXIS_END.row : bottomRight.row, right: spans.cols ? WHOLE_AXIS_END.col : bottomRight.col,
+      ...(range.whole ? {whole: range.whole} : {})};
   });
   let active: {row: number; col: number} | null = {...state.selection.activeCell};
   for (const change of changes) {
@@ -47,6 +53,8 @@ export function rebaseWorkbookRangeTarget(state: WorkbookRangeTargetState, chang
         if (high < first) {next.push(box); continue;}
         return lost;
       }
+      const spans = axisSpans(box.whole);
+      if (rows ? spans.rows : spans.cols) {next.push(box); continue;}
       let start: number, end: number;
       if (change.operation === "insert") {
         start = low < first ? low : low + change.count; end = high < first ? high : high + change.count;
@@ -76,7 +84,8 @@ export function rebaseWorkbookRangeTarget(state: WorkbookRangeTargetState, chang
   const inside = (cell: {row: number; col: number}) => boxes.some(box => cell.row >= box.top && cell.row <= box.bottom && cell.col >= box.left && cell.col <= box.right);
   const activeCell = active && inside(active) ? active : {row: boxes[0].top, col: boxes[0].left};
   return ownData({status: "resolved" as const, sheetId: state.sheetId, selection: {activeCell,
-    ranges: boxes.map(box => ({start: {row: box.top, col: box.left}, end: {row: box.bottom, col: box.right}}))}});
+    ranges: boxes.map(box => ({start: {row: box.top, col: box.left}, end: {row: box.bottom, col: box.right},
+      ...(box.whole ? {whole: box.whole} : {})}))}});
 }
 
 /**

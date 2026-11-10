@@ -11,7 +11,8 @@ it("preserves localized range, formula and named-reference editing contracts", a
     const ranges = editor.parseRangeText("A1:B2; C3");
     expect(ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 1, col: 1}}, {start: {row: 2, col: 2}, end: {row: 2, col: 2}}]);
     expect(editor.formatRanges(ranges!)).toBe("A1:B2; C3");
-    expect(editor.parseRangeText("A1; Z99")).toBeNull();
+    expect(editor.parseRangeText("A1; Z99")).toEqual([{start: {row: 0, col: 0}, end: {row: 0, col: 0}}, {start: {row: 98, col: 25}, end: {row: 98, col: 25}}]);
+    expect(editor.parseRangeText("A1; XFE99")).toBeNull();
     editor.setReferenceHighlight({target: "applyRange", ranges: ranges!});
     expect(getWorkbookReferenceHighlightsReadModel(session.snapshot())).toMatchObject({refs: [{label: "A1:B2", cells: [{row: 0, col: 0}, {row: 1, col: 1}]}, {label: "C3"}]});
     expect(editor.readPanel()?.rangeSeparator).toBe(";");

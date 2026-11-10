@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import type {WorkbookRowHeightResolver} from "@msheet/workbook-runtime";
+import type {WorkbookCommand, WorkbookRowHeightResolver} from "@msheet/workbook-runtime";
 import {createWorkbookSession, type WorkbookSession} from "../workbook-session";
 import {createWorkbookDataValidationEditor} from "../workbook-data-validation-editor";
 import {restoreWorkbookRangeTarget, type WorkbookRangeTargetState} from "../workbook-range-target";
@@ -13,6 +13,20 @@ const rows = (session: WorkbookSession, operation: "insert" | "delete", index: n
   session.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "row", operation, index, count});
 const coverage = (session: WorkbookSession) => (session.snapshot().workbook.sheet("sheet-1").dataValidationRules ?? []).map(rule => rule.ranges);
 const resolved = (value: ReturnType<typeof range>) => ({status: "resolved", sheetId: "sheet-1", selection: {activeCell: value.start, ranges: [value]}});
+
+it("retains per-area whole intent when capturing and publishing a validation target", async () => {
+  const session = createWorkbookSession({rows: 100, cols: 26}, () => {});
+  try {
+    await session.selectHeader("sheet-1", {kind: "column", index: 3});
+    const tracker = session.trackRangeTarget("sheet-1", session.snapshot().selection);
+    const expected = {status: "resolved", sheetId: "sheet-1", selection: {activeCell: {row: 0, col: 3},
+      ranges: [{...range(0, 3, 99, 3), whole: "columns"}]}};
+    expect(tracker.read()).toEqual(expected);
+    expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "7"}]})).status).toBe("committed");
+    expect(tracker.read()).toEqual(expected);
+    tracker.dispose();
+  } finally {session.dispose();}
+});
 
 it("loses a target deleted entirely, refuses writes to it, and finds it again on undo", async () => {
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
@@ -210,4 +224,110 @@ it("clears all captured coverage with Any value when the active cell has none, k
   await session.undo();
   expect(session.snapshot().workbook.document()).toEqual(before);
   session.dispose();
+});
+
+// Whole targets keep worksheet meaning while their published selection remains grid-sized.
+it.each([
+  {name: "D:D", header: {kind: "column", index: 3}, whole: "columns", initial: range(0, 3, 1048575, 3), finite: range(0, 3, 99, 3),
+    edits: [
+      {axis: "row", operation: "delete", index: 0, count: 100, text: "D:D", coverage: [range(0, 3, 1048575, 3)], finite: range(0, 3, 99, 3)},
+      {axis: "row", operation: "insert", index: 0, count: 1, text: "D:D", coverage: [range(0, 3, 1048575, 3)], finite: range(0, 3, 100, 3)},
+      {axis: "column", operation: "insert", index: 0, count: 1, text: "E:E", coverage: [range(0, 4, 1048575, 4)], finite: range(0, 4, 99, 4)},
+      {axis: "column", operation: "delete", index: 0, count: 1, text: "C:C", coverage: [range(0, 2, 1048575, 2)], finite: range(0, 2, 99, 2)},
+      {axis: "column", operation: "delete", index: 3, count: 1, text: "#REF!", coverage: [], finite: null},
+    ]},
+  {name: "5:5", header: {kind: "row", index: 4}, whole: "rows", initial: range(4, 0, 4, 16383), finite: range(4, 0, 4, 25),
+    edits: [
+      {axis: "column", operation: "delete", index: 0, count: 26, text: "5:5", coverage: [range(4, 0, 4, 16383)], finite: range(4, 0, 4, 25)},
+      {axis: "column", operation: "insert", index: 0, count: 1, text: "5:5", coverage: [range(4, 0, 4, 16383)], finite: range(4, 0, 4, 26)},
+      {axis: "row", operation: "insert", index: 0, count: 1, text: "6:6", coverage: [range(5, 0, 5, 16383)], finite: range(5, 0, 5, 25)},
+      {axis: "row", operation: "delete", index: 0, count: 1, text: "4:4", coverage: [range(3, 0, 3, 16383)], finite: range(3, 0, 3, 25)},
+      {axis: "row", operation: "delete", index: 4, count: 1, text: "#REF!", coverage: [], finite: null},
+    ]},
+  {name: "1:1048576", header: {kind: "all"}, whole: "sheet", initial: range(0, 0, 1048575, 16383), finite: range(0, 0, 99, 25),
+    edits: [
+      {axis: "row", operation: "delete", index: 0, count: 100, text: "1:1048576", coverage: [range(0, 0, 1048575, 16383)], finite: range(0, 0, 99, 25)},
+      {axis: "column", operation: "delete", index: 0, count: 26, text: "1:1048576", coverage: [range(0, 0, 1048575, 16383)], finite: range(0, 0, 99, 25)},
+      {axis: "row", operation: "insert", index: 0, count: 1, text: "1:1048576", coverage: [range(0, 0, 1048575, 16383)], finite: range(0, 0, 100, 25)},
+      {axis: "column", operation: "insert", index: 0, count: 1, text: "1:1048576", coverage: [range(0, 0, 1048575, 16383)], finite: range(0, 0, 99, 26)},
+    ]},
+] as const)("rebases whole $name targets through splices, undo and redo while DV is open", async target => {
+  for (const edit of target.edits) {
+    const session = createWorkbookSession({rows: 100, cols: 26}, error => {throw error;});
+    try {
+      await seedWholeRules(session, target.initial);
+      await session.selectHeader("sheet-1", target.header);
+      const tracker = session.trackRangeTarget("sheet-1", session.snapshot().selection);
+      const editor = createWorkbookDataValidationEditor(session, tracker);
+      try {
+        expect((await session.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: edit.axis,
+          operation: edit.operation, index: edit.index, count: edit.count})).status).toBe("committed");
+        const assertEdited = () => {
+          expect(editor.read()).toMatchObject({targetSheetId: "sheet-1", targetLost: edit.finite === null, selectionRangeText: edit.text});
+          expect(tracker.read()).toMatchObject(edit.finite === null ? {status: "lost", sheetId: "sheet-1"}
+            : {status: "resolved", sheetId: "sheet-1", selection: {ranges: [{...edit.finite, whole: target.whole}]}});
+          expect(ruleCoverage(session)).toEqual({cf: edit.coverage.length ? [edit.coverage] : [], dv: edit.coverage.length ? [edit.coverage] : []});
+        };
+        assertEdited();
+        await session.undo();
+        expect(editor.read()).toMatchObject({targetLost: false, selectionRangeText: target.name});
+        expect(tracker.read()).toMatchObject({status: "resolved", selection: {ranges: [{...target.finite, whole: target.whole}]}});
+        expect(ruleCoverage(session)).toEqual({cf: [[target.initial]], dv: [[target.initial]]});
+        await session.redo(); assertEdited();
+        if (edit.finite === null) {
+          expect(await editor.dispatchCommand({kind: "applyCheckboxRule"})).toEqual({ok: false, code: "targetLost"});
+          expect(ruleCoverage(session)).toEqual({cf: [], dv: []});
+        } else {
+          expect(await editor.dispatchCommand({kind: "clearSelectedRules"})).toEqual({ok: true, changed: true});
+          expect(ruleCoverage(session)).toEqual({cf: [edit.coverage], dv: []});
+        }
+      } finally {editor.dispose(); tracker.dispose();}
+    } finally {session.dispose();}
+  }
+});
+
+const ruleCoverage = (session: WorkbookSession) => ({
+  cf: (session.snapshot().workbook.sheet("sheet-1").conditionalFormats ?? []).map(rule => rule.ranges), dv: coverage(session),
+});
+async function seedWholeRules(session: WorkbookSession, target: ReturnType<typeof range>) {
+  expect((await session.execute({kind: "conditionalFormat.create", sheetId: "sheet-1", definition: {ranges: [target],
+    condition: {type: "cellValue", operator: "greaterThan", value: 5}, format: {bold: true}}})).status).toBe("committed");
+  expect((await session.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: {ranges: [target],
+    condition: {kind: "boolean"}, allowBlank: true, invalidBehavior: "reject"}})).status).toBe("committed");
+}
+
+it.each([
+  {name: "D:D", header: {kind: "column", index: 3}, initial: range(0, 3, 1048575, 3), axis: "column", cells: range(0, 3, 99, 3),
+    inserted: [range(0, 4, 99, 4), range(100, 3, 1048575, 3)], deleted: [range(100, 3, 1048575, 3)]},
+  {name: "5:5", header: {kind: "row", index: 4}, initial: range(4, 0, 4, 16383), axis: "row", cells: range(4, 0, 4, 25),
+    inserted: [range(4, 26, 4, 16383), range(5, 0, 5, 25)], deleted: [range(4, 26, 4, 16383)]},
+  {name: "sheet shifted right", header: {kind: "all"}, initial: range(0, 0, 1048575, 16383), axis: "column", cells: range(0, 3, 99, 3),
+    inserted: [range(0, 0, 1048575, 16383)], deleted: [range(0, 0, 1048575, 16383)]},
+  {name: "sheet shifted down", header: {kind: "all"}, initial: range(0, 0, 1048575, 16383), axis: "row", cells: range(4, 0, 4, 25),
+    inserted: [range(0, 0, 1048575, 16383)], deleted: [range(0, 0, 1048575, 16383)]},
+] as const)("loses whole $name targets split by grid-sized shifts and restores them on undo", async target => {
+  for (const operation of ["insert", "delete"] as const) {
+    const session = createWorkbookSession({rows: 100, cols: 26}, error => {throw error;});
+    try {
+      await seedWholeRules(session, target.initial);
+      await session.selectHeader("sheet-1", target.header);
+      const editor = createWorkbookDataValidationEditor(session);
+      try {
+        const before = target.header.kind === "all" ? "1:1048576" : target.name;
+        const command: WorkbookCommand = {kind: "range.shiftCells", sheetId: "sheet-1", range: target.cells, axis: target.axis, operation};
+        expect((await session.execute(command)).status).toBe("committed");
+        const expected = operation === "insert" ? target.inserted : target.deleted;
+        const assertLost = async () => {
+          expect(editor.read()).toMatchObject({targetLost: true, selectionRangeText: "#REF!", targetSheetId: "sheet-1"});
+          expect(await editor.dispatchCommand({kind: "applyCheckboxRule"})).toEqual({ok: false, code: "targetLost"});
+          expect(ruleCoverage(session)).toEqual({cf: [expected], dv: [expected]});
+        };
+        await assertLost();
+        await session.undo();
+        expect(editor.read()).toMatchObject({targetLost: false, selectionRangeText: before});
+        expect(ruleCoverage(session)).toEqual({cf: [[target.initial]], dv: [[target.initial]]});
+        await session.redo(); await assertLost();
+      } finally {editor.dispose();}
+    } finally {session.dispose();}
+  }
 });

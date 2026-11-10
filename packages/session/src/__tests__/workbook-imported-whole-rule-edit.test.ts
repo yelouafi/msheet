@@ -15,13 +15,12 @@ it.each([undefined, 200000])("X11 CF manager retains whole coverage and DV dialo
     const before = session.snapshot(), model = editor.read()!;
     expect(model.rules).toHaveLength(3);
     const row = model.rules[0], rule = row.rule;
-    expect(row.rangeText).toBe("C1:C1048576");
+    expect(row.rangeText).toBe("C:C");
     if (rule.condition.type !== "formula") throw Error("Expected imported formula condition");
-    // The panel hydrates this exact text. Known coverage must survive that
-    // unchanged draft even though general whole-range parsing is deferred.
+    // The panel hydrates this exact text and sends the parsed coverage on Save.
     expect(editor.parseRangeText(row.rangeText)).toEqual([{start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}]);
     expect(await editor.dispatchRuleCommand({kind: "updateConditionalFormatRule", ruleId: rule.id,
-      condition: rule.condition, format: {bold: true}, stopIfTrue: false})).toBe(true);
+      ranges: editor.parseRangeText(row.rangeText)!, condition: rule.condition, format: {bold: true}, stopIfTrue: false})).toBe(true);
     const afterCF = session.snapshot().workbook.document().sheets[sheetId].conditionalFormats!;
     expect(afterCF).toHaveLength(3); expect(afterCF[0]).toMatchObject({ranges: [{start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}], format: {bold: true}}); expect(afterCF[0].stopIfTrue).toBeUndefined();
     const dv = before.workbook.sheet(sheetId).dataValidationRules!;

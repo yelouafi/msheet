@@ -62,7 +62,7 @@ export function useConditionalFormatReferenceEditing({
       pickOptions: (target) => ({
         picker: latest.current.picker, targetId: `${prefix}${target}`, isTopmost,
         ...(target === "applyRange"
-          ? {mode: "range" as const, allowMultiple: true, sheetPolicy: "owner" as const}
+          ? {mode: "range" as const, axes: "whole" as const, allowMultiple: true, sheetPolicy: "owner" as const}
           : {mode: "formula" as const, allowMultiple: true, sheetPolicy: "any" as const}),
         ownerSheetId: latest.current.ownerSheetId,
         onCommit: (result) => latest.current.setReferenceTargetValue(target, result.value),
