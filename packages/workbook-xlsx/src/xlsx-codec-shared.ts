@@ -1,3 +1,4 @@
+import type {CellCoord, CellRange} from "@msheet/core/types";
 import type {
   XlsxCompatibilityWarning,
   XlsxCompatibilityWarningCode,
@@ -69,4 +70,16 @@ export function quoteExcelSheetName(name: string): string {
   return /^[_\p{L}][_\p{L}\p{N}.]*$/u.test(name)
     ? name
     : "'" + name.replace(/'/g, "''") + "'";
+}
+
+/** Excel interprets CF and DV formulas at the sqref bounding-box top-left,
+ * which can lie outside every covered area. Area ordering has no meaning. */
+export function xlsxRuleFormulaAnchor(ranges: readonly CellRange[]): CellCoord | undefined {
+  if (!ranges.length) return undefined;
+  let row = Infinity, col = Infinity;
+  for (const range of ranges) {
+    row = Math.min(row, range.start.row, range.end.row);
+    col = Math.min(col, range.start.col, range.end.col);
+  }
+  return {row, col};
 }

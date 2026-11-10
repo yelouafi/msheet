@@ -22,9 +22,11 @@ it("finds a partial intersection in an interior instance even when both endpoint
   expect(() => preflightMoveRuleBindings(original, registry, budget())).toThrow(/partially intersects/);
   expect(original[0].bindings[0]).toBe(binding);
 });
-it("checks every variable instance on both axes", () => {
-  expect(preflightMoveRuleBindings(slots("=A1", 5, 4), registry, budget())).toEqual({checkedInstances: 30});
-  expect(preflightMoveRuleBindings(slots("=Table1[Amount]", 2, 2), registry, budget())).toEqual({checkedInstances: 9});
+it("checks the complete row/column region grid for eligible moves", () => {
+  expect(preflightMoveRuleBindings(slots("=A1", 5, 4), registry, budget())).toEqual({checkedInstances: 12});
+  const table = slots("=Table1[Amount]", 2, 2);
+  const ineligible = table.map(slot => ({...slot, bindings: slot.bindings.map(b => ({...b, transforms: [...b.transforms, ...b.transforms]}))}));
+  expect(preflightMoveRuleBindings(ineligible, registry, budget())).toEqual({checkedInstances: 9});
 });
 it("proves constant-text programs over a million rows without enumerating them", () => {
   const original = slots("=$A$5+$Z$99", 999_999, 99);
@@ -34,7 +36,9 @@ it("proves constant-text programs over a million rows without enumerating them",
   expect(() => preflightMoveRuleBindings(slots("=SUM($A$4:$A$5)", 999_999), registry, budget())).toThrow(/partially intersects/);
 });
 it("rejects variable scans beyond the budget and malformed programs without changing inputs", () => {
-  const original = slots("=A1", 999_999, 99), before = JSON.stringify(original);
+  const eligible = slots("=A1", 999_999, 99);
+  const original = eligible.map(slot => ({...slot, bindings: slot.bindings.map(b => ({...b, transforms: [...b.transforms, ...b.transforms]}))}));
+  const before = JSON.stringify(original);
   expect(() => preflightMoveRuleBindings(original, registry,
     createCalculationBudget(resolveCalculationLimits({maxCellReads: 100})))).toThrow(/maxCellReads/);
   expect(JSON.stringify(original)).toBe(before);

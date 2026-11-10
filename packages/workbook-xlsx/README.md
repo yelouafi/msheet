@@ -257,14 +257,18 @@ Production browser regressions use the real file input and UI commands, includin
 native/XLSX reopening and continued editing, the original Sales insertion case
 and an authored-cell rejection at the actual worksheet hard limit.
 
-Unbound conditional formats translate every condition formula from `formulaAnchor`
-to the top-left of the first exported area, Excel's implicit anchor. If translating
+Unbound conditional formats and formula validations translate every condition
+formula from `formulaAnchor` to the bounding-box top-left of all exported areas,
+Excel's implicit anchor (which can be outside coverage). Import stores that anchor
+explicitly for both CF and DV. If translating
 back cannot recover the original references, export writes the translated formula
-(including any resulting `#REF!`) and emits a `conditional-formats` loss warning;
+(including any resulting `#REF!`) and emits a `conditional-formats` or `data-validation` loss warning;
 caller-specific results may change. Native saves preserve the original anchor.
 
-Historical relative conditional formats retain the existing per-cell XLSX export
-policy and resource limits. An unsupported export fails visibly before a download
+Canonical whole/edge CF and DV bindings export through formula runs, grouping
+only formulas that translate reversibly to the same bounding-box anchor. Finite
+historical relative rules retain the existing per-cell XLSX export policy and
+resource limits. An unsupported export fails visibly before a download
 is created; the committed edit remains available in the native workbook.
 
 ## Quarterly-report regression input

@@ -200,15 +200,18 @@ describe.each([undefined, 200000])("worksheet rule operations maxCellReads=%s", 
       expect(sheet(runtime).dataValidationRules?.map(rule => rule.ranges)).toEqual([[column(3)]]); reload(runtime);
     } finally {runtime.dispose();}
   });
-  it("rejects whole formula-instance move preflight loudly before publication", async () => {
+  it("commits eligible whole formula-instance moves and preserves the previous snapshot", async () => {
     const runtime = create();
     try {
       await cf(runtime, [column(2)], {type: "formula", formula: "=C1>5"});
       const before = runtime.snapshot();
       expect(await runtime.execute({kind: "range.move", sourceSheetId: sheetId, sourceRange: area(0, 2, 4, 2),
-        targetSheetId: sheetId, targetStart: {row: 0, col: 4}})).toMatchObject({status: "rejected", code: "calculationLimit"});
-      expect(runtime.snapshot()).toBe(before);
-      expect(sheet(runtime).conditionalFormats?.map(rule => rule.ranges)).toEqual([[column(2)]]);
+        targetSheetId: sheetId, targetStart: {row: 0, col: 4}})).toMatchObject({status: "committed"});
+      expect(before.document().sheets[sheetId].conditionalFormats?.map(rule => rule.ranges)).toEqual([[column(2)]]);
+      expect(sheet(runtime).conditionalFormats).toHaveLength(1);
+      expect(sheet(runtime).conditionalFormats![0]).toMatchObject({ranges: [area(0, 4, 4, 4), area(5, 2, 1048575, 2)],
+        formulaAnchor: {row: 0, col: 4}, condition: {type: "formula", formula: "=E1>5"}});
+      expect(sheet(runtime).conditionalFormats![0].formulaBindings).toBeUndefined(); reload(runtime);
     } finally {runtime.dispose();}
   });
 });

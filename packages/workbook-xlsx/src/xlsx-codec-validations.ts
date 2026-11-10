@@ -25,6 +25,7 @@ import {
   MAX_XLSX_DATA_VALIDATION_TITLE_LENGTH,
   MAX_XLSX_ROWS,
   WarningBag,
+  xlsxRuleFormulaAnchor,
   quoteExcelSheetName,
 } from "./xlsx-codec-shared";
 function unquoteExcelSheetName(value: string): string {
@@ -267,8 +268,8 @@ export function coreDataValidationsToState(
       start: { ...range.start },
       end: { ...range.end },
     }));
-    const first = ranges[0]?.start;
-    if (!first) continue;
+    const anchor = xlsxRuleFormulaAnchor(ranges);
+    if (!anchor) continue;
     let condition: DataValidationRule["condition"] | null = null;
     let presentation: DataValidationRule["presentation"] | undefined;
     if (record.type === "list") {
@@ -312,7 +313,7 @@ export function coreDataValidationsToState(
         formula: record.formula1.startsWith("=")
           ? record.formula1
           : `=${record.formula1}`,
-        formulaAnchor: { ...first },
+        formulaAnchor: { ...anchor },
       };
     } else {
       if (!record.formula1 || !record.operator) continue;
@@ -329,7 +330,7 @@ export function coreDataValidationsToState(
         ...(operand.kind === "formula"
           || (between && record.formula2
             && coreDataValidationOperandToState(record.formula2).kind === "formula")
-          ? { formulaAnchor: { ...first } }
+          ? { formulaAnchor: { ...anchor } }
           : {}),
       };
     }
@@ -433,14 +434,21 @@ function stateDataValidationOperandToCore(
   operand: DataValidationOperand,
   formulaAnchor: { row: number; col: number } | undefined,
   targetAnchor: { row: number; col: number },
+  warnings: WarningBag, sheetName: string,
 ): string {
   if (operand.kind === "literal") return String(operand.value);
   const anchor = formulaAnchor ?? targetAnchor;
-  return translateFormulaReferences(
-    operand.formula,
-    targetAnchor.row - anchor.row,
-    targetAnchor.col - anchor.col,
-  ).replace(/^=/, "");
+  return rebaseValidationFormula(operand.formula, anchor, targetAnchor, warnings, sheetName);
+}
+
+
+function rebaseValidationFormula(formula: string, anchor: {row: number; col: number}, target: {row: number; col: number},
+  warnings: WarningBag, sheetName: string) {
+  const translated = translateFormulaReferences(formula, target.row - anchor.row, target.col - anchor.col);
+  const restored = translateFormulaReferences(translated, anchor.row - target.row, anchor.col - target.col);
+  if (restored.toUpperCase() !== formula.toUpperCase()) warnings.add("data-validation",
+    "Data-validation formulas lose references when rebased to the XLSX bounding-box anchor; caller-specific results may change. Save as .msheet to preserve these references.", sheetName);
+  return translated.replace(/^=/, "");
 }
 
 
@@ -510,8 +518,8 @@ export function stateDataValidationsToCore(
   const normalized = normalizeDataValidationRules(sheet.dataValidationRules) ?? [];
   const result: XlsxCoreDataValidationRecord[] = [];
   for (const rule of normalized) {
-    const first = rule.ranges[0]?.start;
-    if (!first) continue;
+    const anchor = xlsxRuleFormulaAnchor(rule.ranges);
+    if (!anchor) continue;
     let type: XlsxCoreDataValidationType;
     let formula1: string;
     let formula2: string | undefined;
@@ -549,11 +557,7 @@ export function stateDataValidationsToCore(
       );
     } else if (condition.kind === "customFormula") {
       type = "custom";
-      formula1 = translateFormulaReferences(
-        condition.formula,
-        first.row - condition.formulaAnchor.row,
-        first.col - condition.formulaAnchor.col,
-      ).replace(/^=/, "");
+      formula1 = rebaseValidationFormula(condition.formula, condition.formulaAnchor, anchor, warnings, sheet.name);
       dialect = dataValidationFormulaRequiresX14(formula1) ? "x14" : "standard";
     } else {
       type = STATE_DATA_VALIDATION_TYPES[condition.mode];
@@ -561,13 +565,15 @@ export function stateDataValidationsToCore(
       formula1 = stateDataValidationOperandToCore(
         condition.operand,
         condition.formulaAnchor,
-        first,
+        anchor,
+        warnings, sheet.name,
       );
       formula2 = condition.operand2
         ? stateDataValidationOperandToCore(
             condition.operand2,
             condition.formulaAnchor,
-            first,
+            anchor,
+            warnings, sheet.name,
           )
         : undefined;
       dialect = dataValidationFormulaRequiresX14(formula1)

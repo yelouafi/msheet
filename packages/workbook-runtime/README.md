@@ -781,7 +781,7 @@ undo/redo preserve their exact values.
 Eligible histories contain only sheet/workbook/table/name renames or sheet
 deletion before the new whole-axis step, optionally followed by its donor copy.
 Name rename replay requires a function registry; without one the binding is
-ineligible. Cell shifts, move/cut, older coordinate programs, table-column and
+ineligible. Cell shifts, older coordinate programs, table-column and
 conversion histories, and Pivot generated-reference regions keep exact replay.
 Defined-name bindings are not canonicalized.
 
@@ -799,11 +799,23 @@ including whole coverage. Bound whole coverage still rejects, even with a larger
 caller allowance. Canonical bindings followed by one fill step use the existing
 cut path; retained histories still require finite enumeration.
 
-Whole variable-formula move/cut preflight, cell-shift insertion and final
-cell-shift preflight, and detached captured reference shifts still reject before
-whole enumeration. Proven constant formulas retain endpoint-only preflight.
-Non-formula rules need none of these enumerations. Move/cut and cell-shift
-canonicalization remain deferred, as do Pivot generated regions, table histories,
+Move/cut uses source and overwritten-target endpoint cuts from the formula
+rewriter on both axes, including strip-containment equality, mixed-absolute
+orientation and worksheet-domain boundaries. Mixed-sheet ranges contribute both
+endpoints without being rewritten as one rectangular reference. Eligible canonical or rename-only histories probe one cell per region
+for safety, then verify all four corners before canonical rebasing. Relocated
+proofs read the pre-move text-only prefix at its basis anchor, preserving endpoints
+that would be invalid at a coverage edge, and use the move
+step's worksheet geometry for whole-axis cuts. Retained and moved pieces of one
+rule share the structural merger (rows, then columns); projected labels use the
+same collapse guards. Unrelated moves therefore leave whole ordinary rules
+unbound. Exact replay remains the fallback for unproven regions.
+
+Ineligible whole move histories (including generated regions, tables, cell shifts
+and earlier retained moves), cell-shift insertion and final cell-shift preflight,
+and detached captured reference shifts still reject before whole enumeration. Proven constant formulas retain endpoint-only preflight.
+Non-formula rules need none of these enumerations. Cell-shift
+canonicalization remains deferred, as do Pivot generated regions, table histories,
 and whole structured-reference run expansion.
 
 XLSX still exports bound formula rules through finite per-cell instances; export

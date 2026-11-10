@@ -70,6 +70,7 @@ import {
   MAX_XLSX_ROWS,
   POINTS_TO_PIXELS,
   WarningBag,
+  xlsxRuleFormulaAnchor,
 } from "./xlsx-codec-shared";
 function countFractionDigits(value: number): number {
   const text = Math.abs(value).toString().toLowerCase();
@@ -406,6 +407,7 @@ export function coreConditionalFormatsToState(
       start: { ...range.start },
       end: { ...range.end },
     })),
+    formulaAnchor: xlsxRuleFormulaAnchor(rule.ranges),
     priority: rule.priority,
     ...(rule.stopIfTrue ? { stopIfTrue: true } : {}),
     condition: coreConditionalConditionToState(rule.condition),
@@ -1125,11 +1127,11 @@ export function stateConditionalFormatsToCore(
       );
       continue;
     }
-    // XLSX has no independent formula anchor: import uses the top-left of
-    // the first area. Translate every formula slot without splitting aggregate
+    // XLSX has no independent formula anchor: Excel uses the bounding-box
+    // top-left of all areas. Translate every formula slot without splitting aggregate
     // populations. Domain loss cannot be undone by later caller translation.
-    const start = normalizeBounds(rule.ranges[0]).topLeft;
-    const anchor = rule.formulaAnchor ?? start;
+    const start = xlsxRuleFormulaAnchor(rule.ranges)!;
+    const anchor = rule.formulaAnchor ?? normalizeBounds(rule.ranges[0]).topLeft;
     let reversible = true;
     const rebased = rewriteConditionalFormatConditionFormulas(rule.condition, formula => {
       const translated = translateFormulaReferences(formula, start.row - anchor.row, start.col - anchor.col);
@@ -1140,7 +1142,7 @@ export function stateConditionalFormatsToCore(
       return translated;
     });
     if (!reversible) warnings.add("conditional-formats",
-      "Conditional-format formulas lose references when rebased to the first XLSX range; caller-specific results may change. Save as .msheet to preserve these references.",
+      "Conditional-format formulas lose references when rebased to the XLSX bounding-box anchor; caller-specific results may change. Save as .msheet to preserve these references.",
       sheet.name);
     const condition = stateConditionalConditionToCore(rebased, warnings, sheet.name);
     if (!condition) continue;

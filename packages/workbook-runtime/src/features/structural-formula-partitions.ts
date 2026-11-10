@@ -5,9 +5,51 @@ import type { AxisSplice } from "../internal/axis-splice";
 import { ownData } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 
-/** Candidate source-axis boundaries for compact formula bindings. Work depends
- * on reference count, not covered cells. These cuts are not independent rules:
- * population, priority and identity remain with the original semantic owner. */
+/** Visit relative endpoints once for both structural and move partitions.
+ * Coordinates may depend on the referenced sheet; domain and orientation cuts
+ * apply even to references on sheets untouched by the edit. */
+export function formulaEndpointCuts(formula: string, anchor: Readonly<CellCoord>, hostName: string,
+  axis: "row" | "col", coordinates: readonly number[] | ((sheetName: string) => readonly number[]),
+  start: number, end: number, budget: CalculationBudget, mixedCrossings = true) {
+  const max = axis === "row" ? MAX_ROWS : MAX_COLS;
+  if (axis !== "row" && axis !== "col" || ![start, end, anchor[axis]].every(n => Number.isSafeInteger(n) && n >= 0 && n < max)
+    || start > end) throw new TypeError("Invalid formula partition interval.");
+  const cuts = new Set<number>();
+  const add = (value: number) => {
+    if (!Number.isSafeInteger(value) || value < start || value > end + 1 || cuts.has(value)) return;
+    budget.charge("maxMaterializedCells", 1); cuts.add(value);
+  };
+  add(start); add(end + 1);
+  const absolute = axis === "row" ? "absRow" : "absCol";
+  const endpoint = (point: Readonly<CellCoord>, flags: {readonly absRow: boolean; readonly absCol: boolean}, sheetName: string) => {
+    if (flags[absolute]) return;
+    const offset = point[axis] - anchor[axis];
+    const critical = typeof coordinates === "function" ? coordinates(sheetName) : coordinates;
+    for (const c of critical) add(c - offset);
+    add(-offset); add(max - offset);
+  };
+  budget.charge("maxExpressionSteps", formula.length + hostName.length);
+  rewriteFormulaReferenceCoordinates(formula, {hostSheetName: hostName, targetSheetName: null,
+    visitMixedSheetEndpoint(point, flags) {
+      budget.charge("maxDependencyEdges", 1);
+      endpoint(point, flags, flags.sheetName);
+    },
+    mapRange(first, last, anchors) {
+      budget.charge("maxDependencyEdges", 1);
+      endpoint(first, anchors.start, anchors.sheetName);
+      endpoint(last, anchors.end, anchors.sheetName);
+      if (mixedCrossings && anchors.start[absolute] !== anchors.end[absolute]) {
+        const fixed = anchors.start[absolute] ? first[axis] : last[axis];
+        const relative = anchors.start[absolute] ? last[axis] : first[axis];
+        const crossing = fixed - (relative - anchor[axis]);
+        add(crossing); add(crossing + 1);
+      }
+      return {start: first, end: last};
+    }});
+  return ownData([...cuts].sort((a, b) => {budget.charge("maxDependencyEdges", 1); return a - b;}));
+}
+
+/** Candidate source-axis boundaries for compact formula bindings. */
 export function partitionStructuralFormulaAxis(input: {
   readonly formula: string; readonly anchor: Readonly<CellCoord>;
   readonly host: {readonly id: string; readonly name: string};
@@ -15,43 +57,14 @@ export function partitionStructuralFormulaAxis(input: {
   readonly target: {readonly id: string; readonly name: string};
   readonly start: number; readonly end: number;
 }, axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget, translationOnly = false) {
-  if (axis !== "row" && axis !== "col" || ![input.start, input.end, input.anchor[axis]].every(n => Number.isSafeInteger(n) && n >= 0 && n < (axis === "row" ? MAX_ROWS : MAX_COLS))
-    || input.start > input.end) throw new TypeError("Invalid formula partition interval.");
-  const cuts = new Set<number>();
-  const add = (value: number) => {
-    if (!Number.isSafeInteger(value) || value < input.start || value > input.end + 1 || cuts.has(value)) return;
-    budget.charge("maxMaterializedCells", 1); cuts.add(value);
-  };
-  add(input.start); add(input.end + 1);
   const boundaries = splice.kind === "insert" ? [splice.index] : [splice.index, splice.index + splice.count];
-  if (!translationOnly && input.host.id === input.target.id) for (const boundary of boundaries) add(boundary);
-  budget.charge("maxExpressionSteps", input.formula.length + (input.referenceHost ?? input.host).name.length + input.target.name.length);
-  rewriteFormulaReferenceCoordinates(input.formula, {hostSheetName: (input.referenceHost ?? input.host).name, targetSheetName: null,
-    mapRange(start, end, anchors) {
-      budget.charge("maxDependencyEdges", 1);
-      const absolute = axis === "row" ? "absRow" : "absCol";
-      for (const [point, flags] of [[start, anchors.start], [end, anchors.end]] as const) {
-        if (flags[absolute]) continue;
-        const offset = point[axis] - input.anchor[axis];
-        if (!translationOnly && anchors.sheetName.toUpperCase() === input.target.name.toUpperCase())
-          for (const boundary of boundaries) add(boundary - offset);
-        // Translation can invalidate a relative reference at the coordinate
-        // domain's edges even when the structural splice is far away.
-        const max = axis === "row" ? MAX_ROWS : MAX_COLS;
-        add(-offset); add(max - offset);
-        if (!translationOnly) {
-          // A point at the final coordinate is not an edge-pinned range.
-          add(max - 1 - offset);
-          if (splice.kind === "insert") add(max - splice.count - offset);
-        }
-      }
-      if (!translationOnly && anchors.start[absolute] !== anchors.end[absolute]) {
-        const fixed = anchors.start[absolute] ? start[axis] : end[axis];
-        const relative = anchors.start[absolute] ? end[axis] : start[axis];
-        const crossing = fixed - (relative - input.anchor[axis]);
-        add(crossing); add(crossing + 1);
-      }
-      return {start, end};
-    }});
-  return ownData([...cuts].sort((a, b) => {budget.charge("maxDependencyEdges", 1); return a - b;}));
+  const max = axis === "row" ? MAX_ROWS : MAX_COLS;
+  budget.charge("maxExpressionSteps", input.target.name.length);
+  const cuts = formulaEndpointCuts(input.formula, input.anchor, (input.referenceHost ?? input.host).name, axis,
+    sheet => translationOnly ? [] : [...(sheet.toUpperCase() === input.target.name.toUpperCase() ? boundaries : []),
+      max - 1, ...(splice.kind === "insert" ? [max - splice.count] : [])], input.start, input.end, budget, !translationOnly);
+  const result = new Set(cuts);
+  if (!translationOnly && input.host.id === input.target.id) for (const c of boundaries)
+    if (c >= input.start && c <= input.end + 1 && !result.has(c)) {budget.charge("maxMaterializedCells", 1); result.add(c);}
+  return ownData([...result].sort((a, b) => {budget.charge("maxDependencyEdges", 1); return a - b;}));
 }

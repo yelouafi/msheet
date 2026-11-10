@@ -10,7 +10,8 @@ import {ownData, type Immutable} from "../internal/owned-data";
 import {unionRuleRanges} from "../internal/row-range-permutation";
 import {conditionalFormatFormulaBasis} from "./copy-conditional-format-rule";
 import {createRuleFormulaSlots} from "./create-rule-formula-slots";
-import {moveRuleFormulaBindings} from "./move-rule-formula-bindings";
+import {canCollapseRuleFormulaBindings, mergeCanonicalRuleFormulaBindings} from "./canonical-rule-formula-bindings";
+import {canonicalizeMovedRuleFormulaSlots, moveRuleFormulaBindings} from "./move-rule-formula-bindings";
 import {decodeDocumentFormulaBindings} from "./document-formula-binding";
 import {projectConditionalFormatFormulaLabels} from "./project-conditional-format-formula-labels";
 import {preflightMoveRuleOwner} from "./preflight-move-rule-owner";
@@ -25,7 +26,7 @@ type Sheet = {readonly id: string; readonly name: string; readonly rows: number;
  * collections explicitly remove fully overwritten owners. Pivot-scoped rules
  * require the Pivot participant and are rejected here. */
 export function moveConditionalFormatRules(placements: readonly MoveRulePlacement<Rule>[], sheets: readonly Sheet[],
-  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope},
+  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope; readonly formulaBounds?: Immutable<RectBounds>},
   budget: CalculationBudget, registry: FormulaFunctionRegistryReadView) {
   const hosts = new Map<string, Sheet>();
   for (const sheet of sheets) {
@@ -69,7 +70,8 @@ export function moveConditionalFormatRules(placements: readonly MoveRulePlacemen
       preflightMoveRuleOwner({kind: "conditionalFormat", id: original.id, sheetId: originalHost.id}, slots,
         {kind: "retained", ranges: original.ranges, host: originalHost}, move, budget, registry);
     }
-    const moved = slots ? moveRuleFormulaBindings(slots, {...placement, host}, move, budget, registry) : [];
+    const moved = slots ? canonicalizeMovedRuleFormulaSlots(
+      moveRuleFormulaBindings(slots, {...placement, host}, move, budget, registry), host, budget, registry) : [];
     const rule = ownData({...original, id: placement.id, ranges: placement.ranges,
       ...(anchor ? {formulaAnchor: anchor} : {}), ...(slots ? {formulaBindings: moved} : {})});
     let byId = groups.get(host.id);
@@ -91,7 +93,8 @@ export function moveConditionalFormatRules(placements: readonly MoveRulePlacemen
       const first = group.pieces[0];
       const ranges = unionRuleRanges(group.pieces.flatMap(piece => piece.rule.ranges.map(range => ({start: {...range.start}, end: {...range.end}}))), budget);
       const formulaBindings = first.slots.map(slot => ({formula: slot.formula,
-        bindings: decodeDocumentFormulaBindings(group.pieces.flatMap(piece => piece.slots.find(candidate => candidate.formula === slot.formula)!.bindings),
+        bindings: decodeDocumentFormulaBindings(mergeCanonicalRuleFormulaBindings(mergeCanonicalRuleFormulaBindings(
+          group.pieces.flatMap(piece => piece.slots.find(candidate => candidate.formula === slot.formula)!.bindings), "row", budget), "col", budget),
           sheetId, ranges, {rows: MAX_ROWS, cols: MAX_COLS}, budget)}));
       budget.charge("maxMaterializedCells", 1);
       // Follow the moved anchor when its original cell belongs to this owner.
@@ -101,8 +104,11 @@ export function moveConditionalFormatRules(placements: readonly MoveRulePlacemen
       const covered = preferred && ranges.some(range => preferred.row >= range.start.row && preferred.row <= range.end.row
         && preferred.col >= range.start.col && preferred.col <= range.end.col);
       const formulaAnchor = covered ? preferred : ranges[0].start;
-      rules.push(ownData({...first.rule, ranges, ...(formulaBindings.length ? {
-        ...projectConditionalFormatFormulaLabels(first.rule.condition, formulaBindings, formulaAnchor, budget, registry), formulaAnchor,
+      const projected = formulaBindings.length
+        ? projectConditionalFormatFormulaLabels(first.rule.condition, formulaBindings, formulaAnchor, budget, registry) : null;
+      rules.push(ownData({...first.rule, ranges, ...(projected ? {...projected, formulaAnchor,
+        formulaBindings: canCollapseRuleFormulaBindings(projected.formulaBindings, hosts.get(sheetId)!, formulaAnchor, budget)
+          ? undefined : projected.formulaBindings,
       } : first.rule.formulaBindings ? {formulaBindings} : {})}));
     }
     result.push({sheetId, rules});

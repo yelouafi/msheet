@@ -37,6 +37,11 @@ export interface FormulaCoordinateRewriteOptions {
   readonly hostSheetName: string;
   /** Null visits every sheet, for syntax analysis with an identity mapper. */
   readonly targetSheetName: string | null;
+  /** Analysis-only visitor: mixed-sheet ranges cannot be rewritten as one
+   * rectangle, but each endpoint still contributes copy-relative boundaries. */
+  readonly visitMixedSheetEndpoint?: (point: Readonly<CellCoord>, flags: {
+    readonly sheetName: string; readonly absRow: boolean; readonly absCol: boolean;
+  }) => void;
   /** Return null when every referenced cell was removed. Anchoring flags and
    * qualification are syntax owned by this module, not by the coordinate map. */
   readonly mapRange: (start: Readonly<CellCoord>, end: Readonly<CellCoord>, anchors: {
@@ -147,6 +152,13 @@ export function rewriteFormulaReferenceCoordinates(input: string, options: Formu
       // structural edits can still proceed without inventing a target sheet.
       if (areSameSheetNames(repeated.startSheetName, repeated.endSheetName) && applies(repeated.startSheetName)) {
         rewrite(tokens[token.type === TokenType.Identifier ? i + 2 : i], repeated.endToken, token, repeated.startSheetName);
+      } else if (!areSameSheetNames(repeated.startSheetName, repeated.endSheetName) && options.visitMixedSheetEndpoint) {
+        const first = tokens[token.type === TokenType.Identifier ? i + 2 : i];
+        for (const [endpoint, sheetName] of [[first, repeated.startSheetName], [repeated.endToken, repeated.endSheetName]] as const) {
+          const ref = parseCellRefToken(endpoint.value);
+          if (ref && isCellCoordinate(ref.row, ref.col)) options.visitMixedSheetEndpoint(
+            {row: ref.row, col: ref.col}, {sheetName, absRow: ref.absRow, absCol: ref.absCol});
+        }
       }
       i = repeated.endTokenIndex;
       continue;
@@ -953,6 +965,22 @@ function moveReferenceBounds(options: MoveFormulaReferenceOptions) {
     row: options.targetStart.row + source.bottomRight.row - source.topLeft.row,
     col: options.targetStart.col + source.bottomRight.col - source.topLeft.col}};
   return {source, target};
+}
+
+/** Endpoint membership can change at either edge of the source or overwritten
+ * target. Keep cut authority beside the rewrite geometry, including whole axes. */
+export function moveReferenceCriticalCoordinates(options: MoveFormulaReferenceOptions) {
+  const {source, target} = moveReferenceBounds(options);
+  const cuts = (axis: "row" | "col") => {
+    const s = source.topLeft[axis], e = source.bottomRight[axis], t = target.topLeft[axis], u = target.bottomRight[axis];
+    const delta = t - s;
+    // Strip shrink is safe only while the translated strip fits its remainder.
+    // For a leading strip: end >= T.end and start + delta >= S.end + 1.
+    // For a trailing strip: start <= T.start and end + delta <= S.start - 1.
+    // Include the equality-to-inequality transitions, not just membership edges.
+    return [s, e + 1, t, u + 1, ...(delta > 0 ? [u, e + 1 - delta] : delta < 0 ? [t + 1, s - delta] : [])];
+  };
+  return {row: cuts("row"), col: cuts("col")};
 }
 
 // Excel 16.114 (2026-10-20): nonoverlapping edge cuts shrink the original

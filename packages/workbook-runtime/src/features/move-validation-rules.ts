@@ -12,7 +12,8 @@ import {anchoredValidationCondition} from "./copy-validation-rule";
 import {collectRuleFormulas} from "./document-rule-formula-slots";
 import {moveDirectRangeReference} from "./move-direct-reference";
 import {createRuleFormulaSlots} from "./create-rule-formula-slots";
-import {moveRuleFormulaBindings} from "./move-rule-formula-bindings";
+import {canCollapseRuleFormulaBindings, mergeCanonicalRuleFormulaBindings} from "./canonical-rule-formula-bindings";
+import {canonicalizeMovedRuleFormulaSlots, moveRuleFormulaBindings} from "./move-rule-formula-bindings";
 import {decodeDocumentFormulaBindings} from "./document-formula-binding";
 import {preflightMoveRuleOwner} from "./preflight-move-rule-owner";
 import type {MoveRulePlacement} from "./move-range-rule-placements";
@@ -75,7 +76,8 @@ export function moveValidationRules(placements: readonly MoveRulePlacement<Rule>
       preflightMoveRuleOwner({kind: "dataValidation", id: original.id, sheetId: originalHost.id}, slots,
         {kind: "retained", ranges: original.ranges, host: originalHost}, move, budget, registry);
     }
-    const moved = slots ? moveRuleFormulaBindings(slots, {...placement, host}, move, budget, registry) : [];
+    const moved = slots ? canonicalizeMovedRuleFormulaSlots(
+      moveRuleFormulaBindings(slots, {...placement, host}, move, budget, registry), host, budget, registry) : [];
     const rule = ownData({...original, id: placement.id, ranges: placement.ranges,
       condition, ...(slots ? {formulaBindings: moved} : {})});
     let byId = groups.get(host.id);
@@ -97,7 +99,8 @@ export function moveValidationRules(placements: readonly MoveRulePlacement<Rule>
       const first = group.pieces[0];
       const ranges = unionRuleRanges(group.pieces.flatMap(piece => piece.rule.ranges.map(range => ({start: {...range.start}, end: {...range.end}}))), budget);
       const formulaBindings = first.slots.map(slot => ({formula: slot.formula,
-        bindings: decodeDocumentFormulaBindings(group.pieces.flatMap(piece => piece.slots.find(candidate => candidate.formula === slot.formula)!.bindings),
+        bindings: decodeDocumentFormulaBindings(mergeCanonicalRuleFormulaBindings(mergeCanonicalRuleFormulaBindings(
+          group.pieces.flatMap(piece => piece.slots.find(candidate => candidate.formula === slot.formula)!.bindings), "row", budget), "col", budget),
           sheetId, ranges, {rows: MAX_ROWS, cols: MAX_COLS}, budget)}));
       budget.charge("maxMaterializedCells", 1);
       const condition = first.rule.condition;
@@ -107,7 +110,10 @@ export function moveValidationRules(placements: readonly MoveRulePlacement<Rule>
         const covered = preferred && ranges.some(range => preferred.row >= range.start.row && preferred.row <= range.end.row
           && preferred.col >= range.start.col && preferred.col <= range.end.col);
         const formulaAnchor = covered ? preferred : ranges[0].start;
-        rules.push(ownData({...first.rule, ranges, ...projectValidationFormulaLabels(condition, formulaBindings, formulaAnchor, budget, registry)}));
+        const projected = projectValidationFormulaLabels(condition, formulaBindings, formulaAnchor, budget, registry);
+        rules.push(ownData({...first.rule, ranges, ...projected,
+          formulaBindings: canCollapseRuleFormulaBindings(projected.formulaBindings, hosts.get(sheetId)!, formulaAnchor, budget)
+            ? undefined : projected.formulaBindings}));
       } else rules.push(ownData({...first.rule, ranges, ...(first.rule.formulaBindings ? {formulaBindings} : {})}));
     }
     result.push({sheetId, rules});

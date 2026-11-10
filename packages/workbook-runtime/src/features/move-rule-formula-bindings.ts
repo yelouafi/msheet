@@ -9,6 +9,7 @@ import type {CalculationBudget} from "../model/calculation-limits";
 import {restrictRuleFormulaBindings} from "./restrict-rule-formula-bindings";
 import {decodeDocumentFormulaMove} from "./document-formula-move";
 import {decodeDocumentFormulaBindings} from "./document-formula-binding";
+import {canonicalizeMovedRuleFormulaBindings, movedRuleFormulaPair} from "./canonical-rule-formula-bindings";
 import {preflightMoveRuleBindings} from "./preflight-move-rule-bindings";
 
 /** Construct exact programs for one retained or moved rule placement. Original
@@ -58,4 +59,14 @@ export function moveRuleFormulaBindings(slots: readonly Immutable<RuleFormulaBin
   }
   preflightMoveRuleBindings(result, registry, budget);
   return ownData(result);
+}
+
+/** Placement proof uses the exact move constructor above as its replay oracle. */
+export function canonicalizeMovedRuleFormulaSlots(slots: readonly Immutable<RuleFormulaBindingSlot>[],
+  host: StructuralFormulaBinding["basis"]["host"], budget: CalculationBudget, registry: FormulaFunctionRegistryReadView) {
+  return ownData(slots.map(slot => ({...slot, bindings: canonicalizeMovedRuleFormulaBindings(slot.bindings.map(post => {
+    const pair = movedRuleFormulaPair(post);
+    if (!pair) throw new TypeError("Expected a just-appended rule move.");
+    return pair;
+  }), host, budget, registry)})));
 }

@@ -84,7 +84,7 @@ it.each([false, true])("rebases multi-area CF from an anchor outside its first a
     expect(decoded.workbook.sheets).toHaveLength(1); expect(decoded.workbook.sheets[0].conditionalFormats).toHaveLength(1);
     expect(decoded.workbook.sheets[0].conditionalFormats![0]).toMatchObject({ranges, condition: {type: "formula", expression: irreversible ? "#REF!>5" : "B1>5"}});
     expect(exported.warnings).toEqual(irreversible ? [{code: "conditional-formats", sheetName: "Sheet1",
-      message: "Conditional-format formulas lose references when rebased to the first XLSX range; caller-specific results may change. Save as .msheet to preserve these references."}] : []);
+      message: "Conditional-format formulas lose references when rebased to the XLSX bounding-box anchor; caller-specific results may change. Save as .msheet to preserve these references."}] : []);
     expect(runtime.snapshot()).toBe(before);
   } finally {runtime.dispose();}
 });

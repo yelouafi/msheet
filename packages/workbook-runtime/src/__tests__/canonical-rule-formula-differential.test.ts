@@ -138,3 +138,16 @@ it("never collapses a transform-free binding whose basis anchor is off its start
   expect(slots).toHaveLength(1); expect(slots[0].bindings).toHaveLength(1);
   expect(canCollapseRuleFormulaBindings(slots, host, {row: 0, col: 2}, budget())).toBe(false);
 });
+
+
+it.each(["row", "col"] as const)("L11 off-start second-area anchor keeps references valid only inside coverage (%s)", axis => {
+  const ranges = axis === "row" ? [area(4, 9), area(0, 3)] : [area(2, 2, 4, 9), area(2, 2, 0, 3)];
+  const anchor = axis === "row" ? {row: 1, col: 2} : {row: 2, col: 1};
+  const formula = axis === "row" ? "=SUM(C1:C1048576)>0" : "=SUM(A3:XFD3)>0";
+  const original = ranges.map(range => ({range, basis: {formula, anchor, host, target: host}, transforms: []}));
+  const exact = extendStructuralFormulaBindings(original, host, axis, new AxisSplice("delete", axis === "row" ? 1048576 : 16384, 20, 1), budget());
+  const canonical = canonicalizeRuleFormulaBindings(exact, host, axis, budget());
+  expect(enumerate(exact)).toHaveLength(10);
+  expect(enumerate(canonical)).toEqual(enumerate(exact));
+  expect(enumerate(canonical).find(([row, col]) => axis === "row" ? row === 1 : col === 1)?.[2]).toBe(formula);
+});

@@ -1,10 +1,10 @@
 import type {CellCoord, SelectionRange} from "@msheet/core/types";
-import {translateFormulaReferences, type FormulaFunctionRegistryReadView} from "@msheet/formula-language";
+import {moveReferenceCriticalCoordinates, translateFormulaReferences, type FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {AxisSplice} from "../internal/axis-splice";
 import {ownData, type Immutable} from "../internal/owned-data";
 import type {CalculationBudget} from "../model/calculation-limits";
 import type {RuleFormulaBindingSlot, StructuralFormulaBinding} from "../model/rule-formula-binding";
-import {partitionStructuralFormulaAxis} from "./structural-formula-partitions";
+import {formulaEndpointCuts, partitionStructuralFormulaAxis} from "./structural-formula-partitions";
 import {resolveStructuralFormulaBindingState} from "./structural-formula-bindings";
 
 type Host = StructuralFormulaBinding["basis"]["host"];
@@ -46,11 +46,14 @@ export function canonicalizeRuleFormulaBindings(bindings: readonly Immutable<Str
     const sourceRange = copy ? {start: {...binding.range.start, [axis]: copy.sourceIndex}, end: {...binding.range.end, [axis]: copy.sourceIndex}}
       : {start: {...binding.range.start, [axis]: binding.range.start[axis] - displacement},
         end: {...binding.range.end, [axis]: binding.range.end[axis] - displacement}};
-    const prefix = {...binding, range: sourceRange, transforms: binding.transforms.slice(0, copy ? index + 1 : index)};
-    const source = resolveStructuralFormulaBindingState(prefix, sourceRange.start, budget, registry);
+    // Text-only prefixes preserve reference offsets at the authored anchor.
+    // Translating to a coverage edge first can irreversibly erase endpoints.
+    const sourceAnchor = copy ? sourceRange.start : binding.basis.anchor;
+    const prefix = {...binding, range: {start: sourceAnchor, end: sourceAnchor}, transforms: binding.transforms.slice(0, copy ? index + 1 : index)};
+    const source = resolveStructuralFormulaBindingState(prefix, sourceAnchor, budget, registry);
     if (!sameHost(source.host, source.cellHost) || !sameHost(source.host, host)) { result.push(binding); continue; }
     const offset = copy ? 0 : displacement;
-    const cuts = partitionStructuralFormulaAxis({formula: source.formula, anchor: sourceRange.start, host: source.host, target: step.target,
+    const cuts = partitionStructuralFormulaAxis({formula: source.formula, anchor: sourceAnchor, host: source.host, target: step.target,
       start: binding.range.start[axis] - offset, end: binding.range.end[axis] - offset}, axis, splice, budget, !!copy);
     for (let i = 0; i + 1 < cuts.length; i++) {
       const range: SelectionRange = {start: {...binding.range.start, [axis]: cuts[i] + offset},
@@ -68,6 +71,13 @@ export function canonicalizeRuleFormulaBindings(bindings: readonly Immutable<Str
         : {...binding, range});
     }
   }
+  return mergeCanonicalRuleFormulaBindings(result, axis, budget);
+}
+
+/** Shared merge for structural edits and grouped retained/moved pieces. */
+export function mergeCanonicalRuleFormulaBindings(bindings: readonly Immutable<StructuralFormulaBinding>[],
+  axis: "row" | "col", budget: CalculationBudget) {
+  const result = [...bindings];
   const other = axis === "row" ? "col" : "row";
   result.sort((a, b) => {budget.charge("maxDependencyEdges", 1); return a.range.start[other] - b.range.start[other]
     || a.range.end[other] - b.range.end[other] || a.range.start[axis] - b.range.start[axis];});
@@ -82,6 +92,72 @@ export function canonicalizeRuleFormulaBindings(bindings: readonly Immutable<Str
     } else merged.push(b);
   }
   return ownData(merged);
+}
+
+export type MovedRuleFormulaPair = {readonly pre: Immutable<StructuralFormulaBinding>; readonly post: Immutable<StructuralFormulaBinding>};
+
+/** Recover caller coordinates before the final move, including the old host.
+ * Relocation has already changed post.basis.host to the destination. */
+export function movedRuleFormulaPair(post: Immutable<StructuralFormulaBinding>): MovedRuleFormulaPair | null {
+  const step = post.transforms[post.transforms.length - 1];
+  if (!step || step.kind !== "move") return null;
+  const delta = {row: step.targetStart.row - step.sourceRange.start.row, col: step.targetStart.col - step.sourceRange.start.col};
+  const source = (p: Immutable<CellCoord>) => ({row: p.row - delta.row, col: p.col - delta.col});
+  return {post, pre: {...post, range: step.relocate ? {start: source(post.range.start), end: source(post.range.end)} : post.range,
+    basis: step.relocate ? {...post.basis, host: {id: step.nameScope.sourceSheetId, name: step.nameScope.sourceSheetName}} : post.basis,
+    transforms: post.transforms.slice(0, -1)}};
+}
+
+/** Complete move regions in destination space, shared by proof and preflight.
+ * A null result requires exact enumeration; it is never a failed proof. */
+export function movedRuleFormulaRegions({pre, post}: MovedRuleFormulaPair, host: Host,
+  budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView) {
+  const step = post.transforms[post.transforms.length - 1];
+  if (!step || step.kind !== "move" || step.preserveReferenceHost || post.transforms.length !== pre.transforms.length + 1) return null;
+  for (const t of pre.transforms) {
+    if (t.kind === "renameName" ? !registry : !["renameSheet", "renameWorkbook", "renameTable", "deleteSheet"].includes(t.kind)) return null;
+  }
+  const anchor = pre.basis.anchor;
+  const source = resolveStructuralFormulaBindingState({...pre, range: {start: anchor, end: anchor}}, anchor, budget, registry);
+  if (!sameHost(source.host, source.cellHost)) return null;
+  const destination = step.relocate ? {id: step.nameScope.targetSheetId, name: step.nameScope.targetSheetName} : source.host;
+  if (!sameHost(destination, host)) return null;
+  const coordinates = moveReferenceCriticalCoordinates({sourceSheetName: step.nameScope.sourceSheetName,
+    targetSheetName: step.nameScope.targetSheetName, referenceHostSheetName: source.host.name, outputHostSheetName: host.name,
+    sourceStart: step.sourceRange.start, sourceEnd: step.sourceRange.end, targetStart: step.targetStart});
+  const delta = step.relocate ? {row: step.targetStart.row - step.sourceRange.start.row, col: step.targetStart.col - step.sourceRange.start.col} : {row: 0, col: 0};
+  const cuts = (axis: "row" | "col") => formulaEndpointCuts(source.formula, anchor, source.host.name, axis,
+    coordinates[axis], pre.range.start[axis], pre.range.end[axis], budget).map(c => c + delta[axis]);
+  const rows = cuts("row"), cols = cuts("col"), regions: SelectionRange[] = [];
+  for (let r = 0; r + 1 < rows.length; r++) for (let c = 0; c + 1 < cols.length; c++) {
+    budget.charge("maxMaterializedCells", 1);
+    regions.push({start: {row: rows[r], col: cols[c]}, end: {row: rows[r + 1] - 1, col: cols[c + 1] - 1}});
+  }
+  return regions;
+}
+
+/** Rebase only regions whose exact replay agrees at all four corners. */
+export function canonicalizeMovedRuleFormulaBindings(pairs: readonly MovedRuleFormulaPair[], host: Host,
+  budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView) {
+  const result: Immutable<StructuralFormulaBinding>[] = [];
+  for (const pair of pairs) {
+    const regions = movedRuleFormulaRegions(pair, host, budget, registry);
+    if (!regions) {result.push(pair.post); continue;}
+    for (const range of regions) {
+      const first = resolveStructuralFormulaBindingState(pair.post, range.start, budget, registry);
+      let uniform = sameHost(first.host, host) && sameHost(first.cellHost, host);
+      for (const q of [{row: range.start.row, col: range.end.col}, {row: range.end.row, col: range.start.col}, range.end]) {
+        if (q.row === range.start.row && q.col === range.start.col) continue;
+        const state = resolveStructuralFormulaBindingState(pair.post, q, budget, registry);
+        if (!sameHost(state.host, host) || !sameHost(state.cellHost, host)
+          || state.formula !== translate(first.formula, range.start, q, budget)) uniform = false;
+      }
+      budget.charge("maxMaterializedCells", 1);
+      result.push(uniform ? {range, basis: {formula: first.formula, anchor: range.start, host: {id: host.id, name: host.name}, target: {id: host.id, name: host.name}}, transforms: []}
+        : {...pair.post, range});
+    }
+  }
+  return ownData(result);
 }
 
 /** A rule is unbound only when every slot agrees with the projected editable
