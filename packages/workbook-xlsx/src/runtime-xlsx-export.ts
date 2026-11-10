@@ -3,7 +3,7 @@ import {hasSeparateFont, INHERITED_FONT_EXPORT_WARNING} from "./xlsx-codec-cells
 import {resolveChartSeriesSource} from "@msheet/workbook-runtime";
 import {mapRuntimeXlsxFormulas,mapFormulaExpression} from "./runtime-xlsx-formulas";
 import {serializeSpreadsheetFormula} from "@msheet/xlsx";
-import {exportBoundConditionalFormat, exportBoundValidation, hasIndependentFormulaCondition} from "./runtime-xlsx-rule-instances";
+import {exportBoundConditionalFormat, exportBoundValidation, hasIndependentFormulaCondition} from "./runtime-xlsx-rule-runs";
 import {hasUniformBoundNameFormula} from "./runtime-xlsx-bound-names";
 import {isNumericValue, numberBackend} from "@msheet/core/numeric";
 import {collectRuntimeXlsxAuxiliaryNames} from "./runtime-xlsx-auxiliary-names";
@@ -11,7 +11,7 @@ import {rewriteWorkbookQualifiedNames} from "./runtime-xlsx-qualified-names";
 import {SpreadsheetError} from "@msheet/core/errors";
 import {cellKey} from "@msheet/core/cell-address";
 import type {CellData, CellHyperlink, NamedRange, SheetObject, SpreadsheetTable, Worksheet} from "@msheet/core/types";
-import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookSnapshot, type WorkbookSerializationReadModel, type WorkbookLoadOptions, type WorkbookCellSnapshot} from "@msheet/workbook-runtime";
+import {createWorkbookRuntime, loadWorkbookRuntime, createCalculationBudget, resolveCalculationLimits, type CalculationBudget, type WorkbookSnapshot, type WorkbookSerializationReadModel, type WorkbookLoadOptions, type WorkbookCellSnapshot} from "@msheet/workbook-runtime";
 import {createPersistedPivotDefinition} from "@msheet/pivot";
 import {XlsxWorkbookFormatError} from "@msheet/xlsx";
 import {serializeXlsxWorkbook, type ParsedXlsxWorkbook} from "./xlsx-codec";
@@ -34,11 +34,11 @@ function domainData(value: unknown): unknown {
 export async function serializeRuntimeXlsxWorkbook(input: ReturnType<WorkbookSnapshot["document"]>, options: WorkbookLoadOptions = {}) {
   const loaded = loadWorkbookRuntime(input, options, () => {});
   if (loaded.status !== "loaded") throw new XlsxWorkbookFormatError("invalid-file", loaded.message);
-  try {return await serializeSnapshot(loaded.runtime.snapshot().serializationReadModel());}
+  try {return await serializeSnapshot(loaded.runtime.snapshot().serializationReadModel(), createCalculationBudget(resolveCalculationLimits(options.calculationLimits)));}
   finally {loaded.runtime.dispose();}
 }
 
-async function serializeSnapshot(snapshot: WorkbookSerializationReadModel) {
+async function serializeSnapshot(snapshot: WorkbookSerializationReadModel, ruleBudget: CalculationBudget) {
   const document = snapshot.document(), warnings = new WarningBag();
   const defaultsRuntime = createWorkbookRuntime({}, () => {});
   const defaultSettings = defaultsRuntime.snapshot().settings;
@@ -158,7 +158,7 @@ async function serializeSnapshot(snapshot: WorkbookSerializationReadModel) {
       ...(conditionalFormats ? {conditionalFormats: conditionalFormats.flatMap(rule => {
         const {formulaBindings, pivotFormulas, ...data} = rule;
         if (formulaBindings?.length && !pivotFormulas && !rule.scope && hasIndependentFormulaCondition(rule.condition))
-          return exportBoundConditionalFormat(snapshot, id, domainData(data) as NonNullable<Worksheet["conditionalFormats"]>[number], conditionalIds);
+          return exportBoundConditionalFormat(snapshot, id, domainData(data) as NonNullable<Worksheet["conditionalFormats"]>[number], conditionalIds, ruleBudget);
         if (formulaBindings?.length || pivotFormulas) warnings.add("conditional-formats", "Historical conditional-format formula bindings are exported using current expressions.", metadata.name);
         return [domainData(data) as NonNullable<Worksheet["conditionalFormats"]>[number]];
       })} : {}),
@@ -166,7 +166,7 @@ async function serializeSnapshot(snapshot: WorkbookSerializationReadModel) {
         const {formulaBindings, ...data} = rule;
         if (formulaBindings?.length && (rule.condition.kind === "customFormula" || rule.condition.kind === "number" || rule.condition.kind === "list")) {
           const expanded = exportBoundValidation(snapshot, id, domainData(data) as NonNullable<Worksheet["dataValidationRules"]>[number], validationIds,
-            formula => defineListName(formula, id));
+            formula => defineListName(formula, id), ruleBudget);
           if (expanded) return expanded;
         }
         if (formulaBindings?.length) warnings.add("data-validation", "Historical validation formula bindings are exported using current expressions.", metadata.name);

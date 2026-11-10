@@ -1,3 +1,4 @@
+import {expandRuns} from "./helpers/expand-rule-runs";
 import {CellShift} from "../internal/cell-shift";
 import {shiftCapturedRangeSource} from "../features/shift-captured-range-source";
 import {readStructuralFormulaBinding} from "../features/structural-formula-bindings";
@@ -116,7 +117,7 @@ describe.each([undefined, 200000])("canonical cell shifts maxCellReads=%s", maxC
     try {
       await cf(rt, "=C2>5", [area(0, 2, 99)]); await history(rt, shift());
       expect(rules(rt)).toHaveLength(1); const rule = rules(rt)[0]; expect(rule.ranges).toEqual([area(0, 2, 100)]);
-      const instances = rt.snapshot().ruleFormulaInstances({sheetId: sid, ruleId: rule.id, family: "conditionalFormat", maxCells: 101});
+      const instances = expandRuns(rt.snapshot().ruleFormulaRuns({sheetId: sid, ruleId: rule.id, family: "conditionalFormat", maxRuns: 101}));
       expect(instances).toHaveLength(101);
       expect(instances!.filter(i => [3, 4, 99, 100].includes(i.cell.row)).map(i => i.formulas[0].input)).toEqual(["=C6>5", "=C7>5", "=C101>5", "=C102>5"]);
     } finally {rt.dispose();}

@@ -1,4 +1,5 @@
 import type {CellCoord, SelectionRange} from "@msheet/core/types";
+import {formulaEndpointCuts} from "./features/structural-formula-partitions";
 import {getStructuredReferenceOccurrences, type FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import type {WorkbookState} from "./model/workbook";
 import type {StructuralFormulaBinding} from "./model/rule-formula-binding";
@@ -51,10 +52,29 @@ export function readRuleFormulaRuns(state: Immutable<WorkbookState>, query: Work
     }
     tiles = overlay;
   }
-  const classified = tiles.map(tile => {
+  // An updated operand can retain an anchor outside its coverage. Translating
+  // first to an invalid edge would erase references recoverable farther inside.
+  // Partition its translation domain before choosing any run input.
+  const partitioned: Tile[] = [];
+  for (const tile of tiles) {
+    const cuts = (axis: "row" | "col") => {
+      const values = new Set([tile.range.start[axis], tile.range.end[axis] + 1]);
+      for (const b of tile.bindings) if (!b.transforms.length
+        && (b.basis.anchor.row !== b.range.start.row || b.basis.anchor.col !== b.range.start.col)) {
+        for (const cut of formulaEndpointCuts(b.basis.formula, b.basis.anchor,
+          (b.basis.referenceHost ?? b.basis.host).name, axis, [], tile.range.start[axis], tile.range.end[axis], budget, false)) values.add(cut);
+      }
+      return [...values].sort((a, b) => {budget.charge("maxDependencyEdges", 1); return a - b;});
+    };
+    const rows = cuts("row"), cols = cuts("col");
+    for (let r = 0; r < rows.length - 1; r++) for (let c = 0; c < cols.length - 1; c++) {
+      budget.charge("maxMaterializedCells", 1);
+      partitioned.push({range: {start: {row: rows[r], col: cols[c]}, end: {row: rows[r + 1] - 1, col: cols[c + 1] - 1}}, bindings: tile.bindings});
+    }
+  }
+  const classified = partitioned.map(tile => {
     const inputs = tile.bindings.map(b => readStructuralFormulaBinding(b, tile.range.start, budget, registry));
-    const expand = tile.bindings.some(b => b.transforms.length > 0
-      || b.basis.anchor.row !== b.range.start.row || b.basis.anchor.col !== b.range.start.col) || inputs.some(input => {
+    const expand = tile.bindings.some(b => b.transforms.length > 0) || inputs.some(input => {
       budget.charge("maxExpressionSteps", input.length);
       return getStructuredReferenceOccurrences(input).length > 0;
     });

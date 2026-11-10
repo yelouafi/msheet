@@ -27,6 +27,8 @@ export type { CellAnnotationWrite } from "./features/cell-annotations";
 export type { CellFormattingPatch } from "./model/authored-cell-format";
 export type { WorkbookMergeOptions, WorkbookMergeAvailability } from "./read-workbook-merge";
 export type { WorksheetProtectionDefinition } from "./features/sheet-protection";
+export {createCalculationBudget, resolveCalculationLimits} from "./model/calculation-limits";
+export type {CalculationBudget} from "./model/calculation-limits";
 export { CalculationLimitError } from "./model/calculation-limits";
 export { CALCULATION_SEMANTICS_VERSION } from "./model/calculation-semantics";
 export type { CalculationLimits } from "./model/calculation-limits";
@@ -74,7 +76,6 @@ export type {WorkbookRowHeightResolver, WorkbookResolvedRowHeights, WorkbookAuto
 
 export type {WorkbookNonBlankCellFilter} from "./nonblank-cell-filter";
 
-export type {WorkbookRuleFormulaQuery} from "./read-rule-formula-instances";
 export {isCommittedWorkbookDocument} from "./internal/committed-document";
 
 export {packAuthoredCellPages, authoredPageFormulaCoordinates} from "./authored-cell-pages";

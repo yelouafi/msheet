@@ -265,11 +265,30 @@ back cannot recover the original references, export writes the translated formul
 (including any resulting `#REF!`) and emits a `conditional-formats` or `data-validation` loss warning;
 caller-specific results may change. Native saves preserve the original anchor.
 
-Canonical whole/edge CF and DV bindings export through formula runs, grouping
-only formulas that translate reversibly to the same bounding-box anchor. Finite
-historical relative rules retain the existing per-cell XLSX export policy and
-resource limits. An unsupported export fails visibly before a download
-is created; the committed edit remains available in the native workbook.
+All bound independent CF and DV rules, finite or edge-reaching, export through
+formula runs. Hash buckets use copy-relative endpoint offsets, retaining absolute
+parts. If the structural key normalizer cannot handle an accepted formula (for
+example a dynamic range endpoint), its run gets a private group with its own
+anchor and unchanged formula. Members merge only after translating to the union's
+bounding-box anchor and back without reference loss; changed anchors recheck existing members.
+The 65,534 limit caps exported groups, not cells or runs. Each candidate comparison
+and translated formula slot charges `maxDependencyEdges` against the export's
+calculation limits. Failed export leaves the committed native edit available.
+
+CF/DV import accepts column (`C:C`, `$C:$D`) and row (`5:5`, `$5:$7`)
+sqref forms as plain worksheet coordinates; export always writes explicit
+endpoints. Grid growth pools all CF and DV ranges, independently of rule or
+family. For each axis, ranges with exactly the same cross-axis span are sorted
+and overlapping or touching intervals are merged into connected components.
+A component ending at the worksheet edge contributes no growth on that axis;
+every other component contributes its end plus one. Different cross spans never
+merge, and each range still contributes its cross-axis extent (C:C counts column
+C). The work is O(n log n) per sheet. Other owners' growth policies are unchanged.
+
+Excel wraps relative references beyond the final worksheet row/column. msheet
+retains `#REF!` instead. This known semantic divergence affects edge cells; no
+per-export warning is emitted. The [Excel scratch fixtures](test-data/whole-rule-ranges/README.md)
+pin whole/edge import, explicit export, bounding-box anchors and split rules.
 
 ## Quarterly-report regression input
 

@@ -296,18 +296,23 @@ describe("XLSX Insert Copied Cells compatibility", () => {
         ranges: [SOURCE_RANGE],
         condition: { type: "formula", formula: `=A2<>Report!${shiftedReference}` },
       }));
-      expect(report.sheet.conditionalFormats).toContainEqual(expect.objectContaining({
-        ranges: [{start: TARGET_RANGE.start, end: TARGET_RANGE.start}],
+      expect(report.sheet.conditionalFormats).toHaveLength(1);
+      expect(report.sheet.conditionalFormats![0]).toMatchObject({
+        ranges: [
+          {start: {row: 4, col: 4}, end: {row: 4, col: 4}}, {start: {row: 4, col: 5}, end: {row: 4, col: 5}},
+          {start: {row: 5, col: 4}, end: {row: 5, col: 4}}, {start: {row: 5, col: 5}, end: {row: 5, col: 5}},
+          {start: {row: 6, col: 4}, end: {row: 6, col: 4}}, {start: {row: 6, col: 5}, end: {row: 6, col: 5}},
+        ],
         condition: { type: "formula", formula: `=E6<>Report!${copiedReference}` },
-      }));
+      });
       const original = loadWorkbookRuntime(sourceDocument, {}, () => {}), reopened = loadWorkbookRuntime(parsed.document, {}, () => {});
       if (original.status !== "loaded" || reopened.status !== "loaded") throw Error("Could not compare rule contexts");
       try {
         for (const [name, target, range] of [["Inputs", inputs, SOURCE_RANGE], ["Report", report, TARGET_RANGE]] as const) {
           const sourceId = Object.values(sourceDocument.sheets).find(sheet => sheet.name === name)!.id;
-          // The shifted source collapses to one ordinary rule; the copied
-          // program retains the existing per-instance XLSX export.
-          expect(target.sheet.conditionalFormats).toHaveLength(name === "Inputs" ? 1 : 6);
+          // The copied historical one-cell runs share one relative formula
+          // group; every caller still agrees with native evaluation below.
+          expect(target.sheet.conditionalFormats).toHaveLength(1);
           for (let row = range.start.row; row <= range.end.row; row++) for (let col = range.start.col; col <= range.end.col; col++) {
             const expected = original.runtime.snapshot().format(sourceId, {row, col}).format;
             const actual = reopened.runtime.snapshot().format(target.id, {row, col}).format;

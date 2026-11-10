@@ -1,3 +1,4 @@
+import {expandRuns} from "./helpers/expand-rule-runs";
 import {expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand, type WorkbookRuntime} from "../index";
 
@@ -25,7 +26,7 @@ function assertInsertedRules(runtime: WorkbookRuntime, endRow: number) {
     {range: area(1), formulas: [{formula: "=C2>5", input: "=C8>5"}]},
     {range: area(7, endRow), formulas: [{formula: "=C2>5", input: "=C9>5"}]},
   ]);
-  const instances = runtime.snapshot().ruleFormulaInstances({sheetId, ruleId: pasted.id, family: "conditionalFormat", maxCells: 5});
+  const instances = expandRuns(runtime.snapshot().ruleFormulaRuns({sheetId, ruleId: pasted.id, family: "conditionalFormat", maxRuns: 5}));
   expect(instances).toEqual([
     {cell: {row: 2, col: 2}, formulas: [{formula: "=C4>5", input: "=C4>5"}]},
     {cell: {row: 3, col: 2}, formulas: [{formula: "=C4>5", input: "=C10>5"}]},

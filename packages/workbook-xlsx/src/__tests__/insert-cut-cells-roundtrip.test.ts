@@ -178,10 +178,15 @@ describe("XLSX insert-cut-cells compatibility", () => {
             }),
           ]),
         );
-        expect(report.sheet.conditionalFormats).toContainEqual(expect.objectContaining({
-          ranges: [{start: TARGET_RANGE.start, end: TARGET_RANGE.start}],
-          condition: { type: "formula", formula: `=E6<>Report!${shiftedReference}` },
-        }));
+        // Export groups equal relative formulas while keeping the moved
+        // source's distinct final-row references in a separate run.
+        expect(report.sheet.conditionalFormats).toHaveLength(2);
+        expect(report.sheet.conditionalFormats!.map(rule => [rule.ranges, rule.condition])).toEqual([
+          [[{start: {row: 4, col: 4}, end: {row: 5, col: 5}}],
+            {type: "formula", formula: `=E6<>Report!${shiftedReference}`}],
+          [[{start: {row: 6, col: 4}, end: {row: 6, col: 5}}],
+            {type: "formula", formula: shift === "down" ? "=Inputs!A4<>Report!E10" : "=Inputs!A4<>Report!G7"}],
+        ]);
         expect(report.sheet.dataValidationRules).toContainEqual(expect.objectContaining({
           ranges: [TARGET_RANGE],
           condition: {
@@ -244,7 +249,7 @@ describe("XLSX insert-cut-cells compatibility", () => {
           expect(snapshot.cell(audit.id, {row: 0, col: 0})?.value).toBe("Eastlane-4-4");
           expect(snapshot.cell(report.id, {row: 6, col: 5})?.value).toMatchObject({kind: "error", type: "#VALUE!"});
           expect(snapshot.document()).toEqual(current.document);
-          expect(report.sheet.conditionalFormats).toHaveLength(6);
+          expect(report.sheet.conditionalFormats).toHaveLength(2);
           for (let row = TARGET_RANGE.start.row; row <= TARGET_RANGE.end.row; row++) for (let col = TARGET_RANGE.start.col; col <= TARGET_RANGE.end.col; col++) {
             const expected = before.format("sheet-2", {row, col}).format, actual = snapshot.format(report.id, {row, col}).format;
             expect({bold: actual?.bold, textColor: actual?.textColor}).toEqual({bold: expected?.bold, textColor: expected?.textColor});

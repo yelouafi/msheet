@@ -1,3 +1,4 @@
+import {expandRuns} from "./helpers/expand-rule-runs";
 import {expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand, type WorkbookRuntime} from "../index";
 
@@ -20,7 +21,7 @@ it.each(["conditionalFormat", "validation"] as const)("retains both between slot
     expect(rules[0].ranges).toEqual(ranges);
     expect(rules[0].formulaBindings).toHaveLength(2);
     expect(rules[0].formulaBindings!.map(slot => slot.bindings.length)).toEqual([1, 2]);
-    const instances = rt.snapshot().ruleFormulaInstances({sheetId, ruleId: rules[0].id, family, maxCells: 100});
+    const instances = expandRuns(rt.snapshot().ruleFormulaRuns({sheetId, ruleId: rules[0].id, family, maxRuns: 100}));
     expect(instances).toHaveLength(100);
     expect(instances!.filter(instance => instance.cell.row === 3)).toEqual([
       {cell: {row: 3, col: 0}, formulas: [{formula: "=$B$1", input: "=$B$1"}, {formula: "=C2", input: "=C6"}]},

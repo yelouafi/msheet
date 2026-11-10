@@ -96,7 +96,13 @@ export function createWorkbookConditionalFormatEditor(session: WorkbookSession, 
       });
     },
     formatRanges: (ranges: readonly Readonly<CellRange>[], separator: string = read()?.rangeSeparator ?? ",") => formatConditionalFormatRanges(ranges, separator),
-    parseRangeText: (text: string) => {const ranges = parseWorkbookConditionalFormatRanges(captured(), text); return ranges ? mutableRanges(ranges) : null;},
+    parseRangeText: (text: string) => {
+      // An unchanged imported Applies-to draft already has validated worksheet
+      // coverage. Preserve it without sending whole ranges through grid parsing.
+      const retained = read()?.rules.find(row => row.rangeText === text)?.rule.ranges;
+      const ranges = retained ?? parseWorkbookConditionalFormatRanges(captured(), text);
+      return ranges ? mutableRanges(ranges) : null;
+    },
     rulesIntersectRanges: conditionalFormatRulesIntersectRanges,
     getPivotScopeReadModel: (scope: ConditionalFormatPivotScope) => getWorkbookConditionalFormatPivotScopeReadModel(captured(), scope),
     isFormulaOperandInput: isFormulaReferenceInput,

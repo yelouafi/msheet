@@ -353,7 +353,7 @@ it("round trips beyond-grid DV anchors and coverage and restores exact history",
 });
 
 
-it("accepts canonical whole cell shifts while rejecting bound whole instance enumeration", async () => {
+it("accepts canonical whole cell shifts and reads the bound whole runs", async () => {
   const runtime = createWorkbookRuntime({rows: 100, cols: 26}, () => {});
   try {
     await cf(runtime, [column(2)], {type: "formula", formula: "=C2>5"});
@@ -368,11 +368,10 @@ it("accepts canonical whole cell shifts while rejecting bound whole instance enu
     await commit(runtime, {kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "delete", index: 2, count: 2});
     expect(sheet(runtime).conditionalFormats).toHaveLength(1);
     // The non-self reference retains four canonical partitions, including a
-    // whole-axis union, so this still exercises bound enumeration rejection.
+    // whole-axis union, now read directly as compact runs.
     expect(sheet(runtime).conditionalFormats![0].formulaBindings).toHaveLength(1);
     expect(sheet(runtime).conditionalFormats![0].formulaBindings![0].bindings).toHaveLength(4);
-    expect(() => runtime.snapshot().ruleFormulaInstances({sheetId, ruleId: "rule-1", family: "conditionalFormat", maxCells: 2000000}))
-      .toThrow("Calculation limit exceeded: maxCellReads");
+    expect(runtime.snapshot().ruleFormulaRuns({sheetId, ruleId: "rule-1", family: "conditionalFormat", maxRuns: 4})).toHaveLength(4);
     expect(sheet(runtime).conditionalFormats![0].ranges).toEqual([column(2)]);
   } finally {runtime.dispose();}
 });

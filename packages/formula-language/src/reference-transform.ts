@@ -1487,3 +1487,35 @@ export function rewriteFormulaReferencesForMove(
   result += body.slice(cursor);
   return `${prefix}${result}`;
 }
+
+/** Hashable copy-relative syntax without translating through an A1 domain
+ * boundary. Absolute coordinates stay literal; relative endpoints become signed
+ * offsets from the caller. Equality is a candidate, not proof of lossless rebasing. */
+export function relativeFormulaKey(input: string, anchor: Readonly<CellCoord>): string {
+  const endpoints: unknown[] = [];
+  const point = (coord: Readonly<CellCoord>, flags: {readonly absRow: boolean; readonly absCol: boolean}) => {
+    endpoints.push([flags.absRow ? coord.row : coord.row - anchor.row,
+      flags.absCol ? coord.col : coord.col - anchor.col, flags.absRow, flags.absCol]);
+    return {row: flags.absRow ? coord.row : 0, col: flags.absCol ? coord.col : 0};
+  };
+  const neutral = rewriteFormulaReferenceCoordinates(input, {hostSheetName: "", targetSheetName: null,
+    mapRange(start, end, flags) {return {start: point(start, flags.start), end: point(end, flags.end)};},
+    visitMixedSheetEndpoint(coord, flags) {point(coord, flags);},
+  });
+  // Mixed-sheet endpoints are analysis-only in the coordinate rewriter. Mask
+  // their relative coordinates too, keeping literal/structured-reference tokens.
+  const parts = getFormulaInputParts(neutral);
+  if (!parts) return JSON.stringify([neutral, endpoints]);
+  let tokens;
+  try {tokens = tokenize(parts.expression, {decimalSeparator: "."});} catch {return JSON.stringify([neutral, endpoints]);}
+  let syntax = neutral.slice(0, parts.prefixIndex + 1), cursor = 0;
+  for (const token of tokens) {
+    if (token.type !== TokenType.CellRef) continue;
+    const ref = parseCellRefToken(token.value);
+    if (!ref) continue;
+    syntax += parts.expression.slice(cursor, token.position)
+      + formatCellRefToken({...ref, row: ref.absRow ? ref.row : 0, col: ref.absCol ? ref.col : 0});
+    cursor = token.position + token.value.length;
+  }
+  return JSON.stringify([syntax + parts.expression.slice(cursor), endpoints]);
+}

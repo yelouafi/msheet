@@ -7,7 +7,7 @@ import type {XlsxCoreConcreteStyleRecord} from "@msheet/xlsx";
 import {fixedTableStyle} from "./xlsx-table-style";
 import {hasExternalDefinedNameReference} from "./defined-name-external-reference";
 import { getOwnerCellForBorderEdge, parseBorderEdgeKey } from "@msheet/core/borders";
-import { cellKey, colToLetter, labelToCoord, parseKey } from "@msheet/core/cell-address";
+import { cellKey, colToLetter, labelToCoord, parseKey, MAX_ROWS, MAX_COLS } from "@msheet/core/cell-address";
 import {
   normalizeDocumentColor,
   normalizeDocumentCustomColors,
@@ -21,6 +21,7 @@ import {
 import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import type {
   CellData,
+  CellRange,
   CellHyperlink,
   NamedRange,
   Worksheet,
@@ -261,6 +262,32 @@ function applyCoreHyperlinksToState(
   }
 }
 
+/** CF/DV fragments can be split between rules (and families). Only connected
+ * coverage with the exact same cross span can inherit an edge endpoint. */
+function finiteRuleExtent(ranges: readonly CellRange[], axis: "row" | "col", limit: number): number {
+  const cross = axis === "row" ? "col" : "row";
+  const groups = new Map<string, CellRange[]>();
+  for (const range of ranges) {
+    const key = `${range.start[cross]}:${range.end[cross]}`;
+    const group = groups.get(key);
+    if (group) group.push(range);
+    else groups.set(key, [range]);
+  }
+  let extent = 0;
+  for (const group of groups.values()) {
+    group.sort((a, b) => a.start[axis] - b.start[axis] || a.end[axis] - b.end[axis]);
+    let end = -1;
+    for (const range of group) {
+      if (range.start[axis] > end + 1) {
+        if (end !== limit - 1) extent = Math.max(extent, end + 1);
+        end = range.end[axis];
+      } else end = Math.max(end, range.end[axis]);
+    }
+    if (end !== limit - 1) extent = Math.max(extent, end + 1);
+  }
+  return extent;
+}
+
 function* coreWorksheetToWorksheet(
   source: XlsxCoreWorksheetRecord,
   sheetId: string,
@@ -302,18 +329,9 @@ function* coreWorksheetToWorksheet(
     maxRow = Math.max(maxRow, table.range.end.row + 1);
     maxCol = Math.max(maxCol, table.range.end.col + 1);
   }
-  for (const rule of source.conditionalFormats ?? []) {
-    for (const range of rule.ranges) {
-      maxRow = Math.max(maxRow, range.end.row + 1);
-      maxCol = Math.max(maxCol, range.end.col + 1);
-    }
-  }
-  for (const rule of source.dataValidations ?? []) {
-    for (const range of rule.ranges) {
-      maxRow = Math.max(maxRow, range.end.row + 1);
-      maxCol = Math.max(maxCol, range.end.col + 1);
-    }
-  }
+  const ruleRanges = [...source.conditionalFormats ?? [], ...source.dataValidations ?? []].flatMap(rule => rule.ranges);
+  maxRow = Math.max(maxRow, finiteRuleExtent(ruleRanges, "row", MAX_ROWS));
+  maxCol = Math.max(maxCol, finiteRuleExtent(ruleRanges, "col", MAX_COLS));
   for (const hyperlink of source.hyperlinks ?? []) {
     maxRow = Math.max(maxRow, hyperlink.range.end.row + 1);
     maxCol = Math.max(maxCol, hyperlink.range.end.col + 1);

@@ -1,3 +1,4 @@
+import {translateFormulaReferences} from "@msheet/formula-language";
 import {expect, it} from "vitest";
 import type {ConditionalFormatCondition, Worksheet} from "@msheet/core/types";
 import {CoreDifferentialStyleRegistry, stateConditionalFormatsToCore} from "../xlsx-codec-cells-styles";
@@ -6,7 +7,7 @@ import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "
 import {readXlsx} from "@msheet/xlsx";
 import {parseRuntimeXlsxWorkbook, serializeRuntimeXlsxWorkbook} from "../runtime";
 
-it.each([["=C1>5", undefined], ["=C1>5", 200000], ["=C2>5", undefined], ["=C2>5", 200000]] as const)("L15 exports canonical finite %s with the correct rule population (maxCellReads=%s)", async (formula, maxCellReads) => {
+it.each([["=C1>5", undefined], ["=C1>5", 200000], ["=C2>5", undefined], ["=C2>5", 200000]] as const)("L15/X6/X10 exports canonical finite %s with the correct rule population (maxCellReads=%s)", async (formula, maxCellReads) => {
   const runtime = createWorkbookRuntime({rows: 100, cols: 26, ...(maxCellReads === undefined ? {} : {calculationLimits: {maxCellReads}})}, () => {}), sheetId = "sheet-1";
   async function commit(command: WorkbookCommand) {expect((await runtime.execute(command)).status).toBe("committed");}
   try {
@@ -14,7 +15,7 @@ it.each([["=C1>5", undefined], ["=C1>5", 200000], ["=C2>5", undefined], ["=C2>5"
       ranges: [{start: {row: 0, col: 2}, end: {row: 9, col: 2}}], condition: {type: "formula", formula}, format: {bold: true},
     }});
     await commit({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "delete", index: formula === "=C1>5" ? 19 : 2, count: 1});
-    const before = runtime.snapshot(), exported = await serializeRuntimeXlsxWorkbook(before.document());
+    const before = runtime.snapshot(), exported = await serializeRuntimeXlsxWorkbook(before.document(), {calculationLimits: {maxCellReads}});
     const decoded = await readXlsx(exported.bytes);
     expect(decoded.workbook.sheets).toHaveLength(1);
     const rules = decoded.workbook.sheets[0].conditionalFormats!;
@@ -23,17 +24,11 @@ it.each([["=C1>5", undefined], ["=C1>5", 200000], ["=C2>5", undefined], ["=C2>5"
       expect(rules[0].ranges).toEqual([{start: {row: 0, col: 2}, end: {row: 9, col: 2}}]);
       expect(rules[0].condition).toEqual({type: "formula", expression: "C1>5"});
     } else {
-      expect(rules).toHaveLength(9);
+      // X6/X10: two relative formula keys, two exported groups, not nine cells.
+      expect(rules).toHaveLength(2);
       expect(rules.map(r => [r.ranges, r.condition])).toEqual([
-        [[{start: {row: 0, col: 2}, end: {row: 0, col: 2}}], {type: "formula", expression: "C2>5"}],
+        [[{start: {row: 0, col: 2}, end: {row: 0, col: 2}}, {start: {row: 2, col: 2}, end: {row: 8, col: 2}}], {type: "formula", expression: "C2>5"}],
         [[{start: {row: 1, col: 2}, end: {row: 1, col: 2}}], {type: "formula", expression: "#REF!>5"}],
-        [[{start: {row: 2, col: 2}, end: {row: 2, col: 2}}], {type: "formula", expression: "C4>5"}],
-        [[{start: {row: 3, col: 2}, end: {row: 3, col: 2}}], {type: "formula", expression: "C5>5"}],
-        [[{start: {row: 4, col: 2}, end: {row: 4, col: 2}}], {type: "formula", expression: "C6>5"}],
-        [[{start: {row: 5, col: 2}, end: {row: 5, col: 2}}], {type: "formula", expression: "C7>5"}],
-        [[{start: {row: 6, col: 2}, end: {row: 6, col: 2}}], {type: "formula", expression: "C8>5"}],
-        [[{start: {row: 7, col: 2}, end: {row: 7, col: 2}}], {type: "formula", expression: "C9>5"}],
-        [[{start: {row: 8, col: 2}, end: {row: 8, col: 2}}], {type: "formula", expression: "C10>5"}],
       ]);
     }
     expect(exported.warnings).toEqual([]);
@@ -89,8 +84,8 @@ it.each([false, true])("rebases multi-area CF from an anchor outside its first a
   } finally {runtime.dispose();}
 });
 
-it("exports updated off-start CF operands at D1 and E1 without reference loss", async () => {
-  const runtime = createWorkbookRuntime({rows: 20, cols: 10}, () => {}), sheetId = "sheet-1";
+it.each([undefined, 200000])("X7 exports updated finite off-start CF operands at D1 and E1 without reference loss (reads=%s)", async maxCellReads => {
+  const runtime = createWorkbookRuntime({rows: 20, cols: 10, calculationLimits: {maxCellReads}}, () => {}), sheetId = "sheet-1";
   async function commit(command: WorkbookCommand) {expect((await runtime.execute(command)).status).toBe("committed");}
   try {
     await commit({kind: "conditionalFormat.create", sheetId, definition: {ranges: [{start: {row: 0, col: 2}, end: {row: 3, col: 4}}], formulaAnchor: {row: 0, col: 4},
@@ -99,15 +94,18 @@ it("exports updated off-start CF operands at D1 and E1 without reference loss", 
     const rule = runtime.snapshot().document().sheets[sheetId].conditionalFormats![0];
     await commit({kind: "conditionalFormat.update", sheetId, ruleId: rule.id, definition: {ranges: rule.ranges, formulaAnchor: rule.formulaAnchor,
       condition: {type: "cellValue", operator: "between", value: {kind: "formula", formula: "=E2"}, value2: {kind: "formula", formula: "=B1"}}, format: {bold: true}}});
-    const before = runtime.snapshot(), exported = await serializeRuntimeXlsxWorkbook(before.document()), decoded = await readXlsx(exported.bytes);
+    const before = runtime.snapshot(), exported = await serializeRuntimeXlsxWorkbook(before.document(), {calculationLimits: {maxCellReads}}), decoded = await readXlsx(exported.bytes);
     expect(decoded.workbook.sheets).toHaveLength(1);
     const rules = decoded.workbook.sheets[0].conditionalFormats!;
-    expect(rules).toHaveLength(9);
-    expect(rules.slice(0, 3).map(r => [r.ranges, r.condition])).toEqual([
-      [[{start: {row: 0, col: 2}, end: {row: 0, col: 2}}], {type: "cellValue", operator: "between", value: {kind: "formula", expression: "C2"}, value2: {kind: "formula", expression: "#REF!"}}],
-      [[{start: {row: 0, col: 3}, end: {row: 0, col: 3}}], {type: "cellValue", operator: "between", value: {kind: "formula", expression: "D2"}, value2: {kind: "formula", expression: "A1"}}],
-      [[{start: {row: 0, col: 4}, end: {row: 0, col: 4}}], {type: "cellValue", operator: "between", value: {kind: "formula", expression: "E2"}, value2: {kind: "formula", expression: "B1"}}],
-    ]);
+    expect(rules).toHaveLength(4);
+    const at = (col: number) => {
+      const matches = rules.filter(r => r.ranges.some(a => a.start.row === 0 && a.start.col <= col && a.end.col >= col));
+      expect(matches).toHaveLength(1);
+      const rule = matches[0], condition = rule.condition;
+      if (condition.type !== "cellValue" || !("value2" in condition) || typeof condition.value2 !== "object" || condition.value2.kind !== "formula") throw Error("Expected formula operand");
+      return translateFormulaReferences("=" + condition.value2.expression, 0, col - Math.min(...rule.ranges.map(a => a.start.col)));
+    };
+    expect([at(3), at(4)]).toEqual(["=A1", "=B1"]);
     expect(exported.warnings).toEqual([]); expect(runtime.snapshot()).toBe(before);
   } finally {runtime.dispose();}
 });

@@ -207,7 +207,11 @@ function parseColor(token: XmlStartElementToken): SpreadsheetMlColorSpec {
 }
 
 function parseRange(reference: string): XlsxCoreMergeRecord {
-  const [startText, endText = startText, extra] = reference.split(":");
+  const columns = /^(\$?[A-Z]{1,3}):(\$?[A-Z]{1,3})$/i.exec(reference);
+  const rows = /^(\$?[1-9]\d*):(\$?[1-9]\d*)$/.exec(reference);
+  const explicit = columns ? `${columns[1]}1:${columns[2]}${MAX_XLSX_ROWS}`
+    : rows ? `A${rows[1]}:XFD${rows[2]}` : reference;
+  const [startText, endText = startText, extra] = explicit.split(":");
   if (
     extra !== undefined
     || !startText

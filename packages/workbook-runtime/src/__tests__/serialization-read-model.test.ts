@@ -1,3 +1,4 @@
+import {expandRuns} from "./helpers/expand-rule-runs";
 import {expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "../index";
 
@@ -15,7 +16,7 @@ it("serializes retained content with document bounds while interactive discovery
     try {
       const snapshot = loaded.runtime.snapshot(), document = snapshot.document(), view = snapshot.serializationReadModel();
       const range = {start: {row: 0, col: 0}, end: {row: 9, col: 3}};
-      expect(Object.keys(view)).toHaveLength(10);
+      expect(Object.keys(view)).toHaveLength(9);
       expect(view.isFormulaFunction("UNREGISTERED_FUNCTION")).toBe(false);
       expect(view.sheets).toHaveLength(1);
       expect(view.document()).toEqual(document);
@@ -61,11 +62,11 @@ it("serializes rule bindings, names and chart vectors without calculation budget
       const snapshot = loaded.runtime.snapshot(), document = snapshot.document(), view = snapshot.serializationReadModel();
       const rules = document.sheets[sheetId].conditionalFormats!;
       expect(rules).toHaveLength(1);
-      const query = {sheetId, ruleId: rules[0].id, family: "conditionalFormat" as const, maxCells: 2};
-      expect(view.ruleFormulaInstances(query)!.map(({cell, formulas}) => [cell, formulas.map(formula => formula.input)]))
+      const query = {sheetId, ruleId: rules[0].id, family: "conditionalFormat" as const, maxRuns: 2};
+      expect(expandRuns(view.ruleFormulaRuns(query))!.map(({cell, formulas}) => [cell, formulas.map(formula => formula.input)]))
         .toEqual([[{row: 2, col: 1}, ["=Sheet1!$B3>0"]], [{row: 2, col: 2}, ["=Sheet1!$B3>0"]]]);
-      expect(() => view.ruleFormulaInstances({...query, maxCells: 1})).toThrow("maxMaterializedCells");
-      expect(() => snapshot.ruleFormulaInstances(query)).toThrow("maxCellReads");
+      expect(() => view.ruleFormulaRuns({...query, maxRuns: 1})).toThrow("maxMaterializedCells");
+      expect(() => snapshot.ruleFormulaRuns(query)).toThrow("maxMaterializedCells");
       expect(Object.keys(document.namedRanges)).toHaveLength(2);
       const key = Object.keys(document.namedRanges).find(key => document.namedRanges[key].name === "CurrentAmount")!;
       expect(view.definedNameFormula(key, sheetId, {row: 2, col: 2})).toEqual({input: "=Sheet1!$B3", referenceSheetId: sheetId});

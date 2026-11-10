@@ -218,7 +218,7 @@ it.each([
       message: expect.stringContaining("Cannot safely update")});
     expect(rt.snapshot()).toBe(before); expect(rt.snapshot().document()).toEqual(before.document());
     expect(rules(rt)).toHaveLength(1);
-    expect(rt.snapshot().ruleFormulaInstances({sheetId: sid, ruleId: rules(rt)[0].id, family: "conditionalFormat", maxCells: 100})).toBeNull();
+    expect(rt.snapshot().ruleFormulaRuns({sheetId: sid, ruleId: rules(rt)[0].id, family: "conditionalFormat", maxRuns: 100})).toBeNull();
     expect(() => rt.snapshot().format(sid, {row: 1, col: 2})).not.toThrow();
   } finally {rt.dispose();}
 });

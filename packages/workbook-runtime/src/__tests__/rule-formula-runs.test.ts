@@ -1,3 +1,5 @@
+import {expandRuns} from "./helpers/expand-rule-runs";
+import {translateFormulaReferences} from "@msheet/formula-language";
 import {expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "../index";
 import {readStructuralFormulaBinding} from "../features/structural-formula-bindings";
@@ -27,7 +29,7 @@ it("overlays all slots into sorted disjoint runs, expands identical instances an
         {range: area(2, 3), formulas: [{formula: "=A1", input: "=#REF!"}, {formula: "=B1", input: "=B3"}]},
         {range: area(2, 3, 3), formulas: [{formula: "=A1", input: "=#REF!"}, {formula: "=B1", input: "=$B$9"}]},
       ]);
-      expect(view.ruleFormulaInstances({...query, maxCells: 8})).toEqual([
+      expect(expandRuns(view.ruleFormulaRuns({...query, maxRuns: 8}))).toEqual([
         {cell: {row: 0, col: 2}, formulas: [{formula: "=A1", input: "=A1"}, {formula: "=B1", input: "=B1"}]},
         {cell: {row: 0, col: 3}, formulas: [{formula: "=A1", input: "=B1"}, {formula: "=B1", input: "=$B$9"}]},
         {cell: {row: 1, col: 2}, formulas: [{formula: "=A1", input: "=A2"}, {formula: "=B1", input: "=B2"}]},
@@ -48,7 +50,7 @@ it("overlays all slots into sorted disjoint runs, expands identical instances an
   } finally {runtime.dispose();}
 });
 
-it.each(["finite", "whole-column", "whole-row", "collapsed"] as const)("returns null runs and instances for unbound %s rules", async coverage => {
+it.each(["finite", "whole-column", "whole-row", "collapsed"] as const)("returns null runs for unbound %s rules", async coverage => {
   const runtime = createWorkbookRuntime({rows: 100, cols: 26}, () => {});
   try {
     const ranges = coverage === "finite" ? [area(0, 9)] : coverage === "whole-row" ? [area(0, 0, 0, 16383)] : [area(0, 1048575)];
@@ -62,7 +64,7 @@ it.each(["finite", "whole-column", "whole-row", "collapsed"] as const)("returns 
     for (const [family, rule] of [["conditionalFormat", sheet.conditionalFormats![0]], ["validation", sheet.dataValidationRules![0]]] as const) {
       expect(rule.formulaBindings).toBeUndefined();
       expect(before.serializationReadModel().ruleFormulaRuns({sheetId, ruleId: rule.id, family, maxRuns: 1})).toBeNull();
-      expect(before.ruleFormulaInstances({sheetId, ruleId: rule.id, family, maxCells: 1})).toBeNull();
+      expect(before.ruleFormulaRuns({sheetId, ruleId: rule.id, family, maxRuns: 1})).toBeNull();
     }
     expect(runtime.snapshot()).toBe(before);
   } finally {runtime.dispose();}
@@ -86,8 +88,8 @@ it("reads every updated off-start operand by direct replay without losing recove
     expect(updated.formulaBindings![1].bindings[0].transforms).toEqual([]);
     const query = {sheetId, ruleId: rule.id, family: "conditionalFormat" as const};
     const runs = before.serializationReadModel().ruleFormulaRuns({...query, maxRuns: 9})!;
-    expect(runs).toHaveLength(9);
-    const instances = before.ruleFormulaInstances({...query, maxCells: 9})!;
+    expect(runs).toHaveLength(6);
+    const instances = expandRuns(before.ruleFormulaRuns({...query, maxRuns: 9}))!;
     expect(instances).toHaveLength(9);
     expect(instances.map(instance => instance.formulas[1].input)).toEqual(["=#REF!", "=A1", "=B1", "=#REF!", "=A2", "=B2", "=#REF!", "=A3", "=B3"]);
     for (const instance of instances) for (const [index, slot] of updated.formulaBindings!.entries()) {
@@ -100,7 +102,7 @@ it("reads every updated off-start operand by direct replay without losing recove
 });
 
 
-it.each(["row", "col"] as const)("rejects whole %s runs with transform-free off-start anchors before expansion", axis => {
+it.each(["row", "col"] as const)("reads whole %s runs with transform-free off-start anchors without expansion", axis => {
   const runtime = createWorkbookRuntime({rows: 100, cols: 26}, () => {});
   try {
     const document = JSON.parse(JSON.stringify(runtime.snapshot().document()));
@@ -113,8 +115,44 @@ it.each(["row", "col"] as const)("rejects whole %s runs with transform-free off-
     try {
       const before = loaded.runtime.snapshot();
       expect(before.document().sheets[sheetId].conditionalFormats).toHaveLength(1);
-      expect(() => before.serializationReadModel().ruleFormulaRuns({sheetId, ruleId: "r", family: "conditionalFormat", maxRuns: 2000000})).toThrow("Calculation limit exceeded: maxCellReads");
+      const runs = before.serializationReadModel().ruleFormulaRuns({sheetId, ruleId: "r", family: "conditionalFormat", maxRuns: 2})!;
+      expect(runs).toHaveLength(2);
+      expect(runs.map(run => run.formulas)).toEqual([[{formula: "=B2>0", input: "=#REF!>0"}], [{formula: "=B2>0", input: "=#REF!>0"}]]);
       expect(loaded.runtime.snapshot()).toBe(before);
     } finally {loaded.runtime.dispose();}
+  } finally {runtime.dispose();}
+});
+
+it.each([undefined, 200000])("X7 partitions updated whole off-start operands at domain edges (reads=%s)", async maxCellReads => {
+  const runtime = createWorkbookRuntime({rows: 100, cols: 26, calculationLimits: {maxCellReads}}, () => {});
+  async function commit(command: WorkbookCommand) {expect((await runtime.execute(command)).status).toBe("committed");}
+  try {
+    await commit({kind: "conditionalFormat.create", sheetId, definition: {ranges: [area(0, 1048575, 2, 4)], formulaAnchor: {row: 0, col: 4},
+      condition: {type: "cellValue", operator: "greaterThan", value: {kind: "formula", formula: "=E2"}}, format: {bold: true}}});
+    await commit({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "delete", index: 2, count: 1});
+    const rule = runtime.snapshot().document().sheets[sheetId].conditionalFormats![0];
+    await commit({kind: "conditionalFormat.update", sheetId, ruleId: rule.id, definition: {ranges: rule.ranges, formulaAnchor: rule.formulaAnchor,
+      condition: {type: "cellValue", operator: "between", value: {kind: "formula", formula: "=E2"}, value2: {kind: "formula", formula: "=B1"}}, format: {bold: true}}});
+    const before = runtime.snapshot(), updated = before.document().sheets[sheetId].conditionalFormats![0];
+    const runs = before.serializationReadModel().ruleFormulaRuns({sheetId, ruleId: rule.id, family: "conditionalFormat", maxRuns: 20})!;
+    expect(runs).toHaveLength(8);
+    const rows = [...Array.from({length: 51}, (_, i) => i), ...Array.from({length: 50}, (_, i) => 1048526 + i)];
+    expect(rows).toHaveLength(101);
+    for (const row of rows) for (let col = 2; col <= 4; col++) {
+      const matches = runs.filter(run => row >= run.range.start.row && row <= run.range.end.row && col >= run.range.start.col && col <= run.range.end.col);
+      expect(matches).toHaveLength(1);
+      const run = matches[0];
+      expect(run.formulas).toHaveLength(2);
+      // Literal oracles expose both the left-domain tombstone and edge row.
+      expect(translateFormulaReferences(run.formulas[0].input, row - run.range.start.row, col - run.range.start.col))
+        .toBe(row === 1 || row >= 1048574 ? "=#REF!" : `=${["C", "D", "E"][col - 2]}${row + 2}`);
+      expect(translateFormulaReferences(run.formulas[1].input, row - run.range.start.row, col - run.range.start.col)).toBe(col === 2 ? "=#REF!" : `=${col === 3 ? "A" : "B"}${row + 1}`);
+      for (const [i, slot] of updated.formulaBindings!.entries()) {
+        const binding = slot.bindings.find(b => row >= b.range.start.row && row <= b.range.end.row && col >= b.range.start.col && col <= b.range.end.col)!;
+        expect(translateFormulaReferences(run.formulas[i].input, row - run.range.start.row, col - run.range.start.col))
+          .toBe(readStructuralFormulaBinding(binding, {row, col}, createUnmeteredBudget()));
+      }
+    }
+    expect(runtime.snapshot()).toBe(before);
   } finally {runtime.dispose();}
 });

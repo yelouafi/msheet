@@ -1,3 +1,4 @@
+import {expandRuns} from "./helpers/expand-rule-runs";
 import {describe, expect, it} from "vitest";
 import type {CellRange} from "@msheet/core/types";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
@@ -116,7 +117,7 @@ describe.each([undefined, 200000])("canonical rule bindings maxCellReads=%s", ma
         const bs = rule.formulaBindings![0].bindings;
         expect(readStructuralFormulaBinding(bs[2], {row: 1048554, col: 2}, createUnmeteredBudget())).toBe("=C1048556>5");
         expect(readStructuralFormulaBinding(bs[3], {row: 1048555, col: 2}, createUnmeteredBudget())).toBe("=#REF!>5");
-        expect(() => runtime.snapshot().ruleFormulaInstances({...query, maxCells: 2000000})).toThrow("Calculation limit exceeded: maxCellReads");
+        expect(runtime.snapshot().ruleFormulaRuns(query)).toHaveLength(4);
       }
       await history(runtime, before, edits);
     } finally {runtime.dispose();}
@@ -191,7 +192,7 @@ describe.each([undefined, 200000])("canonical rule bindings maxCellReads=%s", ma
       expect(sheet(runtime).conditionalFormats![1].condition).toEqual({type: "formula", formula: "=C2>5"});
       const rule = sheet(runtime).conditionalFormats![1];
       expect(rule.formulaAnchor).toEqual({row: 0, col: 2});
-      expect(runtime.snapshot().ruleFormulaInstances({sheetId, ruleId: rule.id, family: "conditionalFormat", maxCells: 2}))
+      expect(expandRuns(runtime.snapshot().ruleFormulaRuns({sheetId, ruleId: rule.id, family: "conditionalFormat", maxRuns: 2})))
         .toEqual([{cell: {row: 1, col: 2}, formulas: [{formula: "=C2>5", input: "=C3>5"}]},
           {cell: {row: 2, col: 2}, formulas: [{formula: "=C2>5", input: "=C4>5"}]}]);
       await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 2, col: 2, input: "9"}, {row: 3, col: 2, input: "9"}]});

@@ -789,15 +789,18 @@ Defined-name bindings are not canonicalized.
 returns null for unbound rules, otherwise sorted, disjoint worksheet-space runs
 whose union is the rule coverage. All formula slots share the overlay of their
 binding rectangles. Each run's inputs translate from its start to every caller.
-Exact programs, off-start binding anchors and structured references use finite
-one-cell runs; whole program
-coverage (including its structural partitions) and whole structured-reference
-runs throw `CalculationLimitError("maxCellReads")` before scanning. Exceeding
-`maxRuns` throws `maxMaterializedCells`. `ruleFormulaInstances` expands runs for
-finite callers in global row-major order and returns null for unbound rules,
-including whole coverage. Bound whole coverage still rejects, even with a larger
-caller allowance. Canonical bindings followed by one fill step use the existing
-cut path; retained histories still require finite enumeration.
+Transform-free off-start bindings split on both axes at formula translation-domain
+edges before inputs are read at each piece's start. This preserves references
+recoverable beyond a leading `#REF!` band. Exact programs and structured
+references use finite one-cell runs; whole program coverage (including its
+structural partitions) and whole structured-reference runs throw
+`CalculationLimitError("maxCellReads")` before scanning. Exceeding `maxRuns`
+throws `maxMaterializedCells`. Canonical bindings followed by one fill step use
+the existing cut path; retained histories still require finite enumeration.
+`resolveCalculationLimits` and `createCalculationBudget` let adapters meter their
+own pure export computations with the same limits, without workbook mutation
+authority. The serialization view is the sole rule-export reader; no per-cell instance
+reader is published.
 
 Move/cut uses source and overwritten-target endpoint cuts from the formula
 rewriter on both axes, including strip-containment equality, mixed-absolute
@@ -833,6 +836,10 @@ formulas retain endpoint-only preflight. Non-formula rules need none of these
 enumerations. Pivot generated regions, table histories and whole
 structured-reference run expansion remain deferred.
 
-XLSX still exports bound formula rules through finite per-cell instances; export
-by runs is deferred. A finite rule collapsed to unbound exports as one ordinary
-XLSX rule. Bound whole rules still reject; native saves are the lossless contract.
+XLSX exports bound independent formula rules through these runs, grouping only
+losslessly rebasable members. Native saves remain the lossless contract.
+
+The session `workbook-conditional-format-editor` temporarily reuses an existing
+rule's ranges in `parseRangeText` when the text is identical to that rule's
+displayed `rangeText`. Delete this shim in slice c when session range parsing
+and display support worksheet-space ranges directly.
