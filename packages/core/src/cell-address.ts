@@ -1,10 +1,15 @@
-import type { CellCoord } from "./types";
+import type { CellCoord, CellRange } from "./types";
 
 export const MAX_ROWS = 2 ** 20;
 export const MAX_COLS = 2 ** 14;
 
 /** Worksheet-space endpoints used to encode whole-axis clear command ranges. */
 export const WHOLE_AXIS_END = Object.freeze({row: MAX_ROWS - 1, col: MAX_COLS - 1});
+/** Whole coverage is derived from worksheet endpoints, never the current grid. */
+export function spansWholeAxis(range: Readonly<CellRange>, axis: "row" | "col"): boolean {
+  return Math.min(range.start[axis], range.end[axis]) === 0
+    && Math.max(range.start[axis], range.end[axis]) === WHOLE_AXIS_END[axis];
+}
 export const MAX_SHEET_COUNT = 2 ** 19;
 const CELL_KEY_SPACE = 2 ** 34;
 declare const cellKeyBrand: unique symbol;

@@ -1,3 +1,4 @@
+import {requireFiniteRuleEnumeration} from "./rule-enumeration-limit";
 import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { CellRange, SelectionRange } from "@msheet/core/types";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -21,6 +22,7 @@ export function shiftCapturedFormulaBindingReferences(current: readonly Immutabl
       lane: {start: shift.orthogonalStart, end: shift.orthogonalEnd},
       splice: {kind: shift.kind, size: shift.size, index: shift.index, count: shift.count},
     }]};
+    requireFiniteRuleEnumeration(binding.range);
     for (let row = binding.range.start.row; row <= binding.range.end.row; row++)
       for (let col = binding.range.start.col; col <= binding.range.end.col; col++) {
         budget.charge("maxCellReads", 1);

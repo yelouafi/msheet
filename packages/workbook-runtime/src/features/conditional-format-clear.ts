@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { CellRange, ConditionalFormatCondition } from "@msheet/core/types";
 import {rewriteConditionalFormatConditionFormulas} from "@msheet/core/conditional-format-formulas";
 import {translateFormulaReferences} from "@msheet/formula-language";
@@ -20,14 +21,14 @@ function overlap(a: Rect, b: Rect) {
 /** Clear rectangular coverage without visiting cells. A semantic Pivot scope is
  * indivisible: touching its materialized coverage removes the whole rule. */
 export function prepareConditionalFormatClear(current: readonly Immutable<ConditionalFormatRule>[],
-  ranges: readonly Immutable<CellRange>[], grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget,
+  ranges: readonly Immutable<CellRange>[], budget: CalculationBudget,
   registry?: FormulaFunctionRegistryReadView) {
   if (!Array.isArray(ranges)) throw new TypeError("Expected conditional-format clear ranges.");
   budget.charge("maxMaterializedCells", ranges.length);
   const cuts = ranges.map(range => {
     if (!range || range.sheet !== undefined || ![range.start, range.end].every(coord => coord
       && Number.isSafeInteger(coord.row) && Number.isSafeInteger(coord.col) && coord.row >= 0 && coord.col >= 0
-      && coord.row < grid.rows && coord.col < grid.cols)) throw new TypeError("Clear ranges must be inside the worksheet.");
+      && isCellCoordinate(coord.row, coord.col))) throw new TypeError("Clear ranges must be inside the worksheet.");
     return normalizeBounds(range);
   });
   if (!cuts.length) return current;

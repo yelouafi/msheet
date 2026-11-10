@@ -1,3 +1,4 @@
+import {requireFiniteRuleEnumeration} from "./rule-enumeration-limit";
 import {translateFormulaReferences, type FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {getNamedRangeScope} from "@msheet/core/named-ranges";
 import type {AuthoredSheet, AuthoredName} from "../model/workbook";
@@ -37,6 +38,7 @@ export function preflightCellShiftFormulaOwners(
           const bindings = slot?.bindings ?? rule.ranges.map(range => ({range, basis: {formula, anchor, host, target}, transforms: []}));
           for (const binding of bindings) {
             const constant = constantFormulaText(binding.basis.formula, budget);
+            if (!constant) requireFiniteRuleEnumeration(binding.range);
             const end = constant ? binding.range.start : binding.range.end;
             for (let row = binding.range.start.row; row <= end.row; row++)
             for (let col = binding.range.start.col; col <= end.col; col++) {

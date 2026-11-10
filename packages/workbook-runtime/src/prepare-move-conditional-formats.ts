@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import type {CellCoord} from "@msheet/core/types";
 import type {RectBounds} from "@msheet/core/bounds";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
@@ -32,8 +33,8 @@ export function prepareMoveConditionalFormats(state: Immutable<WorkbookState>,
       for (const rule of sheet.dataValidationRules ?? []) yield rule.id;
     }
   }
-  const placed = moveRangeRulePlacements(ordinary.get(source.id)!, ordinary.get(target.id)!, source, target,
-    move.bounds, move.start, nextRule, occupied(), budget);
+  const placed = moveRangeRulePlacements(ordinary.get(source.id)!, ordinary.get(target.id)!, {...source, rows: MAX_ROWS, cols: MAX_COLS}, {...target, rows: MAX_ROWS, cols: MAX_COLS},
+    move.formulaBounds ?? move.bounds, move.start, nextRule, occupied(), budget);
   const placements: MoveRulePlacement<Rule>[] = [...placed.placements];
   for (const sheet of sheets) if (sheet.id !== source.id && sheet.id !== target.id) {
     for (const rule of ordinary.get(sheet.id)!) {

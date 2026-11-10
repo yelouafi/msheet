@@ -1,3 +1,4 @@
+import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
 import {prepareNameGridGrowth} from "./features/name-grid-growth";
 import {prepareClearAxisFormats} from "./features/clear-axis-formats";
 import type {WholeAxisRanges} from "./features/whole-axis-ranges";
@@ -70,8 +71,14 @@ export function prepareClearRangeMetadata(state: Immutable<WorkbookState>, sheet
     if (rejected) return rejected;
   }
   const currentConditional = sheet.conditionalFormats ?? [], currentValidation = sheet.dataValidationRules ?? [];
-  const conditionalFormats = prepareConditionalFormatClear(currentConditional, ranges, grid, budget, registry);
-  const dataValidationRules = mode === "all" ? prepareDataValidationClear(currentValidation, ranges, budget) : currentValidation;
+  const ruleRanges = [
+    ...resolved.partialRanges,
+    ...wholeColumns.map(({start, end}) => ({start: {row: 0, col: start}, end: {row: WHOLE_AXIS_END.row, col: end}})),
+    ...wholeRows.map(({start, end}) => ({start: {row: start, col: 0}, end: {row: end, col: WHOLE_AXIS_END.col}})),
+    ...(wholeSheet ? [{start: {row: 0, col: 0}, end: WHOLE_AXIS_END}] : []),
+  ];
+  const conditionalFormats = prepareConditionalFormatClear(currentConditional, ruleRanges, budget, registry);
+  const dataValidationRules = mode === "all" ? prepareDataValidationClear(currentValidation, ruleRanges, budget) : currentValidation;
   if (sheet.protection && (conditionalFormats !== currentConditional || dataValidationRules !== currentValidation))
     return {status: "rejected", code: "worksheetProtected", message: "Remove worksheet protection before changing range rules."};
   const cells = prepareClearCellMetadata(postSheet, settlement, mode, budget);

@@ -36,5 +36,5 @@ it("handles huge rectangles without enumerating their cells and rejects invalid 
   expect(getCopiedRuleRanges([range(0, 0, 999999, 16383)], large, large, all, {row: 0, col: 0},
     createCalculationBudget(resolveCalculationLimits({maxCellReads: 1, maxMaterializedCells: 4})))).toEqual([range(0, 0, 999999, 16383)]);
   expect(() => getRemainingRuleRanges([{...range(0, 0, 1, 1), sheet: "Other"}], grid, bounds, budget())).toThrow("local");
-  expect(() => getRemainingRuleRanges([range(0, 0, 21, 1)], grid, bounds, budget())).toThrow("inside");
+  expect(() => getRemainingRuleRanges([range(0, 0, 1048576, 1)], grid, bounds, budget())).toThrow("inside");
 });

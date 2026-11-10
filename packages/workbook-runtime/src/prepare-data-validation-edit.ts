@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import { prepareDataValidationClear } from "./features/data-validation-clear";
 import {parse, type FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {tokenize} from "@msheet/formula/tokenizer";
@@ -33,7 +34,7 @@ export function prepareDataValidationEdit(state: Immutable<WorkbookState>,
       for (const range of command.ranges) {
         if (!range || range.sheet !== undefined || ![range.start, range.end].every(coord => coord
           && Number.isSafeInteger(coord.row) && Number.isSafeInteger(coord.col) && coord.row >= 0 && coord.col >= 0
-          && coord.row < sheet.gridRows && coord.col < sheet.gridCols))
+          && isCellCoordinate(coord.row, coord.col)))
           throw new TypeError("Clear ranges must be inside the worksheet.");
       }
       rules = prepareDataValidationClear(current, command.ranges, budget);

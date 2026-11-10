@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import type {RectBounds} from "@msheet/core/bounds";
 import type {AuthoredSheet} from "../model/workbook";
 import type {CalculationBudget} from "../model/calculation-limits";
@@ -9,7 +10,7 @@ import {conditionalFormatFormulaBasis} from "./copy-conditional-format-rule";
 
 /** Capture selected rule coverage without rebasing its original formula program. */
 export function captureRangeRules(sheet: Immutable<AuthoredSheet>, bounds: Immutable<RectBounds>, budget: CalculationBudget) {
-  const grid = {rows: sheet.gridRows, cols: sheet.gridCols};
+  const grid = {rows: MAX_ROWS, cols: MAX_COLS};
   const dataValidationRules = (sheet.dataValidationRules ?? []).flatMap(rule => {
     budget.charge("maxCellReads", 1);
     const ranges = getCopiedRuleRanges(rule.ranges, grid, grid, bounds, bounds.topLeft, budget);

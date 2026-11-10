@@ -1,3 +1,4 @@
+import {requireFiniteRuleEnumeration} from "./rule-enumeration-limit";
 import { MAX_ROWS, MAX_COLS } from "@msheet/core/cell-address";
 import type {CellCoord, SelectionRange} from "@msheet/core/types";
 import {rewriteFormulaReferenceCoordinates, translateFormulaReferences, type FormulaFunctionRegistryReadView} from "@msheet/formula-language";
@@ -27,6 +28,7 @@ export function groupFilledFormulaRule(slot: Immutable<RuleFormulaBindingSlot>, 
     budget.charge("maxCellReads", 1);
     const step = binding.transforms[0];
     if (binding.transforms.length > 1 || step && step.kind !== "copy" && step.kind !== "translate") {
+      requireFiniteRuleEnumeration(binding.range);
       // Arbitrary retained histories can contain earlier reference tombstones.
       // Resolve them exactly rather than infer their interior from corner values.
       for (let row = binding.range.start.row; row <= binding.range.end.row; row++)

@@ -21,7 +21,7 @@ export type HarnessStep = (WorkbookCommand & {
   readonly captureAxis?: true;
   readonly captureSource?: {readonly sheetId: string; readonly coord: {readonly row: number; readonly col: number}};
 }) | {readonly kind: "@undo"} | {readonly kind: "@redo"};
-export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat" | "wholeAxisClear" | "wholeAxisFormat" | "wholeAxisCopy" | "wholeAxisMove" | "copy" | "fill" | "autofill" | "paste-special";
+export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat" | "wholeAxisClear" | "wholeAxisFormat" | "wholeAxisCopy" | "wholeAxisMove" | "copy" | "fill" | "autofill" | "paste-special" | "worksheetCF" | "worksheetDV" | "worksheetFormulaCF" | "worksheetFormulaDV";
 export const FAMILIES: readonly HarnessFamily[] = ["write", "formula", "spill", "structure", "move", "sort", "history", "copy", "fill", "autofill", "paste-special"];
 
 export interface HarnessFailure {readonly stepIndex: number; readonly step: HarnessStep | "final-undo" | "final-redo"; readonly reason: string}
@@ -82,7 +82,36 @@ export function generateSteps(seed: number, config: HarnessConfig, families: rea
     () => String(int(100)), () => String(-int(50) / 4), () => pick(["alpha", "beta", "gamma", "delta"]), () => pick(["TRUE", "FALSE"]),
     () => `2024-0${1 + int(9)}-1${int(9)}`, () => "", () => `${int(9)}.${int(99)}E2`, () => "#N/A", () => "'quoted", () => " padded ",
   ])();
+  const ruleCoverage = () => {
+    const rows = random() < 0.5, edge = random() < 0.5;
+    const first = int(rows ? hotRows : hotCols), start = edge ? 1 + int(8) : 0;
+    return {start: {row: rows ? first : start, col: rows ? start : first},
+      end: {row: rows ? first : WHOLE_AXIS_END.row, col: rows ? WHOLE_AXIS_END.col : first}};
+  };
   const GENERATORS: Record<Exclude<HarnessFamily, "history">, () => HarnessStep> = {
+    worksheetFormulaCF: () => {
+      const id = sheetId(), range = ruleCoverage();
+      return {kind: "conditionalFormat.create", sheetId: id, definition: {ranges: [range],
+        condition: {type: "formula", formula: `=${a1(range.start.row, range.start.col)}>5`}, format: {bold: true}}};
+    },
+    worksheetFormulaDV: () => {
+      const id = sheetId(), range = ruleCoverage();
+      return {kind: "dataValidation.create", sheetId: id, definition: {ranges: [range],
+        condition: {kind: "customFormula", formula: `=${a1(range.start.row, range.start.col)}>5`, formulaAnchor: range.start},
+        allowBlank: true, invalidBehavior: "warn"}};
+    },
+    worksheetCF: () => ({kind: "conditionalFormat.create", sheetId: sheetId(), definition: {ranges: [ruleCoverage()],
+      condition: pick([
+        {type: "cellValue", operator: "greaterThan", value: 5},
+        {type: "rankedValues", direction: "top", mode: "count", value: 10},
+        {type: "averageValues", operator: "aboveAverage"},
+        {type: "duplicateValues", operator: "duplicate"},
+        {type: "colorScale", minColor: "#ff0000", maxColor: "#00ff00"},
+        {type: "dataBar", color: "#0000ff"},
+      ] as const), format: {bold: true}}}),
+    worksheetDV: () => ({kind: "dataValidation.create", sheetId: sheetId(), definition: {ranges: [ruleCoverage()],
+      condition: {kind: "number", mode: "wholeNumber", operator: "greaterThan", operand: {kind: "literal", value: 0}},
+      allowBlank: true, invalidBehavior: "warn"}}),
     "paste-special": () => {
       const captureSource = {sheetId: sheetId(), coord: cell()}, targetSheetId = sheetId(), at = cell();
       return {kind: "range.pasteSpecial", captureSource, sources: [], targetSheetId, targetRange: {start: at, end: at},

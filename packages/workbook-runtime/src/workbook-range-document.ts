@@ -145,7 +145,12 @@ function* planRangeDocument(input: unknown, budget: CalculationBudget): Generato
     if ("scope" in rule && rule.scope) throw new TypeError("Range document cannot own a Pivot-scoped rule.");
     for (const area of rule.ranges) {
       budget.charge("maxCellReads", 1);
-      if (!contains(area.start) || !contains(area.end)) throw new TypeError("Range document contains outside rule coverage.");
+      // Axis captures retain worksheet-space rule coverage on the captured
+      // whole axis, just as axis-format runs do. Other dimensions stay finite.
+      const containsRule = (cell: {readonly row: number; readonly col: number}) =>
+        cell.row >= range.start.row && cell.row <= (spans.rows ? MAX_ROWS - 1 : range.end.row)
+        && cell.col >= range.start.col && cell.col <= (spans.cols ? MAX_COLS - 1 : range.end.col);
+      if (!containsRule(area.start) || !containsRule(area.end)) throw new TypeError("Range document contains outside rule coverage.");
     }
   }
   return registerRangeCopySource(ownData({...(axis ? {axis} : {}), ...(axisFormats ? {axisFormats} : {}), ...(colorContext ? {colorContext} : {}), range, ...(values === undefined ? {} : {values}), sheet: {id: sheet.id, name: sheet.name, gridRows: grid.rows, gridCols: grid.cols,

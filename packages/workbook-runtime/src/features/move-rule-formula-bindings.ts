@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import type {CellRange, CellCoord} from "@msheet/core/types";
 import type {RectBounds} from "@msheet/core/bounds";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
@@ -52,7 +53,7 @@ export function moveRuleFormulaBindings(slots: readonly Immutable<RuleFormulaBin
     // This detects holes, overlaps, out-of-grid placement and invalid historical
     // displacement across the entire coverage, without visiting grid cells.
     const verified = decodeDocumentFormulaBindings(bindings, placement.host.id, placement.ranges,
-      {rows: placement.host.rows, cols: placement.host.cols}, budget);
+      {rows: MAX_ROWS, cols: MAX_COLS}, budget);
     result.push({formula: slot.formula, bindings: verified});
   }
   preflightMoveRuleBindings(result, registry, budget);

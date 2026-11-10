@@ -1,5 +1,7 @@
 import { getOwnerCellForBorderEdge, parseBorderEdgeKey } from "@msheet/core/borders";
 import type { CellCoord, CellRange } from "@msheet/core/types";
+import {spansWholeAxis} from "@msheet/core/cell-address";
+import {projectRuleRangeToGrid} from "./features/grid-rule-ranges";
 import { storedCellsInRange, type CellStore } from "./internal/cell-store";
 import { ownData, type Immutable } from "./internal/owned-data";
 import { readCandidateCell } from "./features/candidate-cell";
@@ -36,7 +38,12 @@ export function readUsedRange(sheet: Immutable<Pick<AuthoredSheet, "gridRows" | 
   }
   for (const rules of [sheet.conditionalFormats, sheet.dataValidationRules]) for (const rule of rules ?? []) {
     visit();
-    for (const range of rule.ranges) {visit(); add(range.start); add(range.end);}
+    for (const range of rule.ranges) {
+      visit();
+      if (spansWholeAxis(range, "row") || spansWholeAxis(range, "col")) continue;
+      const clipped = projectRuleRangeToGrid(range, {rows: sheet.gridRows, cols: sheet.gridCols});
+      if (clipped) {add(clipped.start); add(clipped.end);}
+    }
   }
   return bottom < 0 ? null : ownData({start: {row: top, col: left}, end: {row: bottom, col: right}});
 }

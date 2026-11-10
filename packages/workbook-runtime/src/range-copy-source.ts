@@ -81,9 +81,11 @@ export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId:
     const column = Number(key);
     if (column >= bounds.topLeft.col && column <= bounds.bottomRight.col) {budget.charge("maxMaterializedCells", 1); columnWidths[column] = width;}
   }
-  const rules = captureRangeRules(original, bounds, budget);
-  const borderEdges = copyRangeBorders({...grid, edges: original.borderEdges}, {...grid, edges: {}}, bounds, bounds.topLeft, budget);
   const spans = axisSpans(axis);
+  const rules = captureRangeRules(original, {topLeft: bounds.topLeft, bottomRight: {
+    row: spans.rows ? MAX_ROWS - 1 : bounds.bottomRight.row,
+    col: spans.cols ? MAX_COLS - 1 : bounds.bottomRight.col}}, budget);
+  const borderEdges = copyRangeBorders({...grid, edges: original.borderEdges}, {...grid, edges: {}}, bounds, bounds.topLeft, budget);
   const axisFormats = captureAxisFormats(original, {start: capturedRange.start, end: {
     row: spans.rows ? MAX_ROWS - 1 : capturedRange.end.row,
     col: spans.cols ? MAX_COLS - 1 : capturedRange.end.col}}, budget);

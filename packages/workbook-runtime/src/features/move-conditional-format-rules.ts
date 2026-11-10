@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import type {CellCoord} from "@msheet/core/types";
 import type {RectBounds} from "@msheet/core/bounds";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
@@ -50,7 +51,7 @@ export function moveConditionalFormatRules(placements: readonly MoveRulePlacemen
       if (range.sheet !== undefined || ![range.start.row, range.start.col, range.end.row, range.end.col]
         .every(value => Number.isSafeInteger(value) && value >= 0)
         || range.start.row > range.end.row || range.start.col > range.end.col
-        || range.end.row >= host.rows || range.end.col >= host.cols)
+        || range.end.row >= MAX_ROWS || range.end.col >= MAX_COLS)
         throw new TypeError("Invalid conditional-format move coverage.");
     }
     if (original.scope) throw new TypeError("Pivot-scoped conditional formats require the Pivot move participant.");
@@ -85,13 +86,13 @@ export function moveConditionalFormatRules(placements: readonly MoveRulePlacemen
   }
   const result: {sheetId: string; rules: Rule[]}[] = [];
   for (const [sheetId, byId] of groups) {
-    const host = hosts.get(sheetId)!, rules: Rule[] = [];
+    const rules: Rule[] = [];
     for (const group of byId.values()) {
       const first = group.pieces[0];
       const ranges = unionRuleRanges(group.pieces.flatMap(piece => piece.rule.ranges.map(range => ({start: {...range.start}, end: {...range.end}}))), budget);
       const formulaBindings = first.slots.map(slot => ({formula: slot.formula,
         bindings: decodeDocumentFormulaBindings(group.pieces.flatMap(piece => piece.slots.find(candidate => candidate.formula === slot.formula)!.bindings),
-          sheetId, ranges, host, budget)}));
+          sheetId, ranges, {rows: MAX_ROWS, cols: MAX_COLS}, budget)}));
       budget.charge("maxMaterializedCells", 1);
       // Follow the moved anchor when its original cell belongs to this owner.
       // Split-off owners and overwritten anchors fall back to surviving coverage.

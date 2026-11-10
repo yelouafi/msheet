@@ -110,3 +110,32 @@ it("shares a single import budget across regions and rejects array accessors", a
   const documents = [document]; Object.defineProperty(documents, "0", {get() {invoked = true; return document;}});
   expect(() => importWorkbookRangeDocuments(documents)).toThrow(); expect(invoked).toBe(false);
 });
+
+it.each(["column", "row"] as const)("round trips whole-%s CF and DV coverage through JSON and pastes exact worksheet coverage", async axis => {
+  const runtime = createWorkbookRuntime({rows: 100, cols: 26}, () => {});
+  const whole = axis === "column" ? {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}
+    : {start: {row: 4, col: 0}, end: {row: 4, col: 16383}};
+  const targetStart = axis === "column" ? {row: 0, col: 4} : {row: 6, col: 0};
+  const pasted = axis === "column" ? {start: {row: 0, col: 4}, end: {row: 1048575, col: 4}}
+    : {start: {row: 6, col: 0}, end: {row: 6, col: 16383}};
+  try {
+    expect((await runtime.execute({kind: "conditionalFormat.create", sheetId, definition: {ranges: [whole],
+      condition: {type: "cellValue", operator: "greaterThan", value: 5}, format: {bold: true}}})).status).toBe("committed");
+    expect((await runtime.execute({kind: "dataValidation.create", sheetId, definition: {ranges: [whole],
+      condition: {kind: "boolean"}, allowBlank: true, invalidBehavior: "warn"}})).status).toBe("committed");
+    const document = JSON.parse(JSON.stringify(exportWorkbookRangeDocument(runtime.snapshot().captureRange(sheetId, whole))));
+    expect(document.axis).toBe(axis === "column" ? "columns" : "rows");
+    expect(document.sheet.conditionalFormats.map((rule: {ranges: unknown}) => rule.ranges)).toEqual([[whole]]);
+    expect(document.sheet.dataValidationRules.map((rule: {ranges: unknown}) => rule.ranges)).toEqual([[whole]]);
+    const source = importWorkbookRangeDocument(document);
+    expect((await runtime.execute({kind: "range.paste", source, targetSheetId: sheetId, targetStart})).status).toBe("committed");
+    const sheet = runtime.snapshot().document().sheets[sheetId];
+    expect(sheet.conditionalFormats?.map(rule => rule.ranges)).toEqual([[whole], [pasted]]);
+    expect(sheet.dataValidationRules?.map(rule => rule.ranges)).toEqual([[whole], [pasted]]);
+    const outside = JSON.parse(JSON.stringify(document));
+    outside.sheet.conditionalFormats[0].ranges[0].end[axis === "column" ? "col" : "row"]++;
+    expect(() => importWorkbookRangeDocument(outside)).toThrow("Range document contains outside rule coverage.");
+    const finite = {...document, axis: undefined};
+    expect(() => importWorkbookRangeDocument(finite)).toThrow("Range document contains outside rule coverage.");
+  } finally {runtime.dispose();}
+});

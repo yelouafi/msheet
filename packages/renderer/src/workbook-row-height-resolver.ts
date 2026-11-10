@@ -1,6 +1,6 @@
 import {splitCanvasTextLines} from "./sheet-canvas-text";
 import {isCoordInBounds, normalizeBounds} from "@msheet/core/bounds";
-import type {CellFormat} from "@msheet/core/types";
+import type {CellFormat, CellRange} from "@msheet/core/types";
 import {getWorkbookCellTextReadModel, type WorkbookRowHeightResolver, type WorkbookAutomaticRowHeight} from "@msheet/session/runtime";
 import {DEFAULT_COL_WIDTH} from "@msheet/core/spreadsheet-defaults";
 import {getCanvasCellFontFamily, getCanvasCellFontStyle, getCanvasCellFontWeight, getCanvasCellLineHeight,
@@ -40,7 +40,10 @@ export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasureme
         bases.set(old.row, old.baseSize); heights.set(old.row, old.baseSize ?? sheet.defaultRowHeight);
       }
       const conditionalRanges = (sheet.conditionalFormats ?? []).filter(rule => mayRequireHeight(rule.format))
-        .flatMap(rule => rule.ranges.map(normalizeBounds));
+        .flatMap(rule => rule.ranges.flatMap(range => {
+          const bounds = clipRuleRangeToGrid(range, sheet);
+          return bounds ? [bounds] : [];
+        }));
       const scanStarted = host.now?.();
       const cells = candidate.nonBlankCells(sheet.id, [{start: {row: 0, col: 0}, end: {row: sheet.rows - 1, col: sheet.columns - 1}}], undefined,
         {formatFields: ["wrapStyle", "fontSize"], multilineText: true, multilineDisplayFormat: true,
@@ -112,4 +115,12 @@ function hasLineBreak(value: unknown): boolean {return typeof value === "string"
 function mayRequireHeight(format: Readonly<CellFormat> | undefined): boolean {
   return format?.wrapStyle === "wrap" || format?.fontSize !== undefined
     || hasLineBreak(format?.displayFormat);
+}
+
+/** Authored worksheet coverage may extend past the finite grid. Geometry reads
+ * only its visible intersection, without changing the rule or formula basis. */
+function clipRuleRangeToGrid(range: Readonly<CellRange>, sheet: {readonly rows: number; readonly columns: number}) {
+  const {topLeft, bottomRight} = normalizeBounds(range);
+  const end = {row: Math.min(bottomRight.row, sheet.rows - 1), col: Math.min(bottomRight.col, sheet.columns - 1)};
+  return topLeft.row > end.row || topLeft.col > end.col ? null : {topLeft, bottomRight: end};
 }

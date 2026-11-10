@@ -15,6 +15,8 @@ import { prepareCellShiftWorkbookReferences } from "./prepare-cell-shift-workboo
 import {planCalculatedState} from "./prepare-calculated-state";
 import { planWorkbookCandidate } from "./prepare-workbook-candidate";
 import {preflightCellShiftFormulaOwners} from "./features/preflight-cell-shift-formula-owners";
+import {AxisSplice, referenceAxisSplice} from "./internal/axis-splice";
+import {projectStructuralRange} from "./internal/structural-range";
 
 /** A complete private transaction. All participants share the original base,
  * budget and clock; only the dispatcher can publish the settled result. */
@@ -35,14 +37,15 @@ export function* planCellShiftCandidate(base: Immutable<WorkbookState>, sheetId:
     if (laneEnd >= (axis === "row" ? sheet.gridCols : sheet.gridRows)) throw new TypeError("Cell shift lane exceeds the worksheet.");
     const denied = checkCellShiftCommandProtection(sheet, shift, budget);
     if (denied) return denied;
-    // Range projection can clip coverage, but an insertion command must not
-    // discard authored rules at the fixed worksheet edge.
+    // Coverage lives beyond the finite grid. Only a completely lost worksheet
+    // interval prevents insertion; sheet-edge retention belongs to projection.
+    const ruleSplice = referenceAxisSplice(new AxisSplice(kind, shift.size, index, count), axis);
     if (kind === "insert") for (const rules of [sheet.conditionalFormats, sheet.dataValidationRules]) {
       for (const rule of rules ?? []) {
         budget.charge("maxCellReads", 1);
         for (const range of rule.ranges) {
           budget.charge("maxCellReads", 1);
-          if (shift.affects(range) && Math.max(range.start[shift.axis], range.end[shift.axis]) >= shift.size - shift.count)
+          if (shift.affects(range) && !projectStructuralRange(range, axis, ruleSplice, "worksheet"))
             throw new TypeError("Cell insertion would discard rule coverage.");
         }
       }

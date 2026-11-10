@@ -733,3 +733,51 @@ Exceptions can occur at any worksheet coordinate and grow the finite grid to
 cover their records. Axis runs alone never grow the grid.
 A patch with `align: "centerAcrossSelection"` retains the existing in-grid
 per-cell materialisation for whole axes, including the other fields in that patch.
+
+### Conditional-format and validation coverage
+
+Ordinary CF and DV coverage is a list of plain `{start, end}` worksheet-space
+rectangles. Coordinates must fit `MAX_ROWS` / `MAX_COLS`, independently of the
+current grid. Finite ranges beyond the grid are retained without growing it.
+`spansWholeAxis` in core derives whole coverage from `0..MAX-1`; there is no
+stored whole marker, and a range spanning only the current grid stays finite.
+
+Structural projection uses a worksheet-sized axis. One shared interval
+projection pins a whole interval on the edited axis under insert/delete,
+including leading insertion. A surviving interval ending at the worksheet edge
+keeps that endpoint, including a one-cell coverage tail. Reference projection
+shares these pins but keeps single-cell formula references as points. Deleting
+the entire orthogonal interval removes coverage. Cell-formula rewriting also
+retains edge-ending ranges: deleting row 1 changes `=SUM(C11:C1048576)` to
+`=SUM(C10:C1048576)` (Excel s4r3struct).
+Formula programs union their binding partitions into logical rule coverage before
+projecting pins once per rule. They project surviving callers, then copy the
+adjacent surviving row/column's program into gaps between projected coverage and
+surviving partitions, including leading inserted cells and pinned deletion tails.
+Rectangle union, subtraction and displacement also operate in worksheet space
+for clear, move, copy, fill and sort; native export/load and history retain this
+geometry exactly.
+
+The runtime intersects CF coverage with the sheet grid before preparing the CF
+evaluator, retaining the original first area's top-left as an explicit formula
+anchor when one was implicit. This boundary uses the grid, including empty
+cells, rather than the content extent. CF and DV evaluator packages do not
+interpret whole coverage. DV checks use worksheet coverage after grid growth;
+special-cell results are grid-clipped, and visible-range reads remove hidden
+rows for checkbox presentation. Whole rule rectangles contribute nothing to
+used range; finite rectangles contribute only their intersection with the grid.
+
+Formula-instance enumeration and compressed tails are deferred to a2. Whole
+variable-formula move/cut preflight, cell-shift insertion preflight and final
+cell-shift formula preflight reject with `calculationLimit` (`maxCellReads`)
+before enumerating whole coverage. Bound `ruleFormulaInstances` reads throw the
+same limit even with an oversized caller allowance. Fill histories requiring
+per-cell resolution, and detached captured formula reference shifts, also
+refuse whole rectangles before scanning. Finite clipped destinations can still
+be copied/filled; compact structural programs and unbound formula evaluation
+work without enumeration. Proven constant formula text retains its existing
+endpoint-only preflight. Non-formula rules need none of these enumerations.
+
+XLSX export (`runtime-xlsx-rule-instances.ts` → `ruleFormulaInstances`) throws for
+bound whole formula rules until a2 supplies compressed enumeration. Slice b is
+gated on a2; native saves remain the lossless contract in this slice.

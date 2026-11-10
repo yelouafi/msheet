@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import {axisSpans, AXIS_PASTE_EDGE_MESSAGE} from "./features/whole-axis-ranges";
 import {prepareWholeAxisTransfer, isUnchangedWholeAxisCapture} from "./features/whole-axis-transfer";
 import {capturedFormatSource} from "./features/captured-axis-formats";
@@ -119,7 +120,11 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
         for (const rule of sheet.conditionalFormats ?? []) yield rule.id;
       }
     }
-    const rules = copyRangeRules(source, destination, bounds, start, state.identities.nextRule, occupiedIds(), budget,
+    const ruleBounds = {topLeft: bounds.topLeft, bottomRight: {
+      row: spans.rows ? MAX_ROWS - 1 : bounds.bottomRight.row,
+      col: spans.cols ? MAX_COLS - 1 : bounds.bottomRight.col}};
+    const rules = copyRangeRules({...source, rows: MAX_ROWS, cols: MAX_COLS},
+      {...destination, rows: MAX_ROWS, cols: MAX_COLS}, ruleBounds, start, state.identities.nextRule, occupiedIds(), budget,
       {skipOccupiedIds: retained !== undefined, deferFormulaProjection: options.deferSettlement}, registry);
     const rulesChanged = !equalData(target.dataValidationRules ?? [], rules.dataValidationRules)
       || !equalData(target.conditionalFormats ?? [], rules.conditionalFormats);

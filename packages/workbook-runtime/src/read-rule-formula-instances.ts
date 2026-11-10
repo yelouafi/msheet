@@ -1,3 +1,4 @@
+import {requireFiniteRuleEnumeration} from "./features/rule-enumeration-limit";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import type {WorkbookState} from "./model/workbook";
 import type {CalculationBudget} from "./model/calculation-limits";
@@ -30,6 +31,7 @@ export function readRuleFormulaInstances(state: Immutable<WorkbookState>, query:
   let count = 0;
   for (const range of rule.ranges) {
     budget.charge("maxCellReads", 1);
+    requireFiniteRuleEnumeration(range);
     count += (range.end.row - range.start.row + 1) * (range.end.col - range.start.col + 1);
     if (!Number.isSafeInteger(count) || count > query.maxCells) throw new CalculationLimitError("maxMaterializedCells");
   }

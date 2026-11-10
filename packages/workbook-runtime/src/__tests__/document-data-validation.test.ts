@@ -48,7 +48,7 @@ it("preserves both numeric operands and implicit anchors without reparsing formu
 
 it.each([
   {id: " "}, {ranges: []}, {allowBlank: null}, {invalidBehavior: "ignore"},
-  {ranges: [{start: {row: 100, col: 0}, end: {row: 100, col: 1}}]},
+  {ranges: [{start: {row: 1048576, col: 0}, end: {row: 1048576, col: 1}}]},
   {condition: {kind: "boolean", formula: "=TRUE"}},
   {condition: {kind: "customFormula", formula: "TRUE", formulaAnchor: {row: 0, col: 0}}},
   {condition: {kind: "customFormula", formula: "=TRUE"}},
@@ -76,9 +76,8 @@ it("rejects duplicate identities, accessors and sparse lists without executing c
 });
 
 it("bounds work by sparse metadata size, with shared limits across rules and list values", () => {
-  const wideGrid = {rows: 1_000_000_000, cols: 1_000_000_000};
-  const input = [{...rule(), ranges: [{start: {row: 0, col: 0}, end: {row: 999_999_999, col: 999_999_999}}]}];
-  expect(decodeDocumentDataValidation(input, wideGrid, budget({maxMaterializedCells: 2}))).toEqual(input);
+  const input = [{...rule(), ranges: [{start: {row: 0, col: 0}, end: {row: 1048575, col: 16383}}]}];
+  expect(decodeDocumentDataValidation(input, grid, budget({maxMaterializedCells: 2}))).toEqual(input);
   expect(() => decodeDocumentDataValidation([rule({kind: "list", source: {kind: "literal", values: new Array(1000)}})], grid,
     budget({maxMaterializedCells: 10}))).toThrow("maxMaterializedCells");
 });

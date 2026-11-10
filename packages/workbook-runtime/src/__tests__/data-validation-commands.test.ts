@@ -51,7 +51,7 @@ it("supports numeric/custom formulas and rejects malformed geometry or foreign r
   const before = runtime.snapshot();
   for (const input of [
     {...definition(), ranges: []},
-    {...definition(), ranges: [{start: {row: 10, col: 0}, end: {row: 10, col: 1}}]},
+    {...definition(), ranges: [{start: {row: 1048576, col: 0}, end: {row: 1048576, col: 1}}]},
     {...definition(), condition: {kind: "list" as const, source: {kind: "range" as const, sheetId: "missing", range: definition().ranges[0]}}},
   ]) expect((await runtime.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: input})).status).toBe("rejected");
   expect((await runtime.execute({kind: "dataValidation.remove", sheetId: "sheet-1", ruleIds: ["missing"]})).status).toBe("rejected");

@@ -77,7 +77,7 @@ it("rejects missing or overlapping program coverage and mismatched hosts before 
   const duplicated = [{...original[0], bindings: [...original[0].bindings, ...original[0].bindings]}];
   expect(() => moveRuleFormulaBindings(duplicated, {...placement, ranges: [range(5, 5, 2)]}, move, budget())).toThrow(/Overlapping/);
   expect(() => moveRuleFormulaBindings(slots(), {...placement, host: source}, move, budget())).toThrow(/destination host/);
-  expect(() => moveRuleFormulaBindings(slots(), {...placement, host: {...target, rows: 5}}, move, budget())).toThrow(/coverage/);
+  expect(() => moveRuleFormulaBindings(slots(), {...placement, ranges: [range(1048576, 1048576, 2)]}, move, budget())).toThrow(/coordinate/);
   expect(() => moveRuleFormulaBindings(slots(), {...placement, ranges: [range(7, 7, 2)]}, move, budget())).toThrow(/source range/);
   const foreign = [{...original[0], bindings: original[0].bindings.map(binding => ({...binding, basis: {...binding.basis, host: {id: "c", name: "Other"}}}))}];
   expect(() => moveRuleFormulaBindings(foreign, {...placement, ranges: [range(5, 5, 2)]}, move, budget())).toThrow(/different host/);

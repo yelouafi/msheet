@@ -1,4 +1,4 @@
-import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
+import {WHOLE_AXIS_END, spansWholeAxis} from "@msheet/core/cell-address";
 import type {RectBounds} from "@msheet/core/bounds";
 import type {CellRange} from "@msheet/core/types";
 import type {CalculationBudget} from "../model/calculation-limits";
@@ -36,8 +36,8 @@ export function resolveWholeAxisRanges(ranges: readonly CellRange[], grid: {read
   let wholeSheet = false;
   for (const range of ranges) {
     budget.charge("maxExpressionSteps", 1);
-    const columns = range?.start?.row === 0 && range?.end?.row === WHOLE_AXIS_END.row;
-    const rows = range?.start?.col === 0 && range?.end?.col === WHOLE_AXIS_END.col;
+    const columns = !!range?.start && !!range.end && spansWholeAxis(range, "row");
+    const rows = !!range?.start && !!range.end && spansWholeAxis(range, "col");
     if (!range?.start || !range.end || range.sheet !== undefined
       || ![range.start.row, range.end.row].every(n => Number.isSafeInteger(n) && n >= 0 && n <= WHOLE_AXIS_END.row)
       || ![range.start.col, range.end.col].every(n => Number.isSafeInteger(n) && n >= 0 && n <= WHOLE_AXIS_END.col)

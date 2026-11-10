@@ -72,7 +72,7 @@ it("returns explicit empty collections and validates nonformula coverage and res
   expect(moveConditionalFormatRules([], [source, target], move, budget(), registry)).toEqual([
     {sheetId: "s", rules: []}, {sheetId: "t", rules: []}]);
   const original = ownData({...rule(), condition: {type: "duplicateValues" as const, operator: "duplicate" as const}});
-  const placement = {rule: original, id: "r", sheetId: "s", ranges: [range(100, 100)], kind: "retained" as const};
+  const placement = {rule: original, id: "r", sheetId: "s", ranges: [range(1048576, 1048576)], kind: "retained" as const};
   expect(() => moveConditionalFormatRules([placement], [source, target], move, budget(), registry)).toThrow(/coverage/);
   expect(() => moveConditionalFormatRules([{...placement, ranges: original.ranges}], [source, target], move,
     createCalculationBudget(resolveCalculationLimits({maxMaterializedCells: 1})), registry)).toThrow(/maxMaterializedCells/);

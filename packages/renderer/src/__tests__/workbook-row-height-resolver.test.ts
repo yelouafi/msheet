@@ -196,3 +196,23 @@ it.each([{format: {wrapStyle: "wrap" as const}, expected: 60}, {format: {fontSiz
       expect(session.snapshot().workbook.document().results.automaticRows).toEqual([{sheetId: "sheet-1", row: 1, baseSize: null, size: expected}]);
     } finally {session.dispose();}
   });
+
+it.each([
+  {name: "whole column font", ranges: [{start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}], format: {fontSize: 20}, expected: 35},
+  {name: "beyond-grid wrapping", ranges: [{start: {row: 10, col: 2}, end: {row: 1048575, col: 2}},
+    {start: {row: 1999, col: 0}, end: {row: 1999, col: 16383}}], format: {wrapStyle: "wrap" as const}, expected: 60},
+])("commits edits and measures in-grid rows under $name CF", async ({ranges, format, expected}) => {
+  const session = createWorkbookSession({rows: 100, cols: 26}, error => {throw error;});
+  session.attachRowHeightResolver(createWorkbookRowHeightResolver({measureText: () => ({height: 60}), yieldExecution: async () => {}}));
+  try {
+    expect((await session.execute({kind: "conditionalFormat.create", sheetId: "sheet-1", definition: {ranges,
+      condition: {type: "cellValue", operator: "greaterThan", value: 5}, format}})).status).toBe("committed");
+    expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 10, col: 2, input: "9"}]})).status).toBe("committed");
+    const workbook = session.snapshot().workbook;
+    expect(workbook.cell("sheet-1", {row: 10, col: 2})?.value).toEqual({kind: "number", value: 9});
+    expect(workbook.sheet("sheet-1").rowHeights).toEqual({10: expected});
+    expect(workbook.document().results.automaticRows).toEqual([{sheetId: "sheet-1", row: 10, baseSize: null, size: expected}]);
+    expect(workbook.sheet("sheet-1").conditionalFormats?.map(rule => rule.ranges)).toEqual([ranges]);
+    expect(session.snapshot().history.undoDepth).toBe(2);
+  } finally {session.dispose();}
+});

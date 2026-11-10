@@ -160,3 +160,34 @@ it.each([11, 42, 73])("whole-axis CUT seed %i strictly reloads sentinel column, 
   expect(await runSequence(steps, config, rejections)).toBeNull();
   expect(rejections.filter(entry => !entry.endsWith(":unchanged"))).toEqual([]);
 }, 120_000);
+
+
+it.each([11, 42, 73])("worksheet CF/DV seed %i strictly reloads whole and edge rules after every step", async seed => {
+  const {runSequence, EXPECTED_REJECTION_CODES} = await import("./helpers/differential-sequence");
+  const config = {...configFor(seed), length: 60, calculationLimits: {maxCellReads: 200000}};
+  const steps = generateSteps(seed, config, ["worksheetCF", "worksheetDV", "write", "structure", "wholeAxisMove", "wholeAxisCopy", "sort", "history"]);
+  expect(steps).toHaveLength(60);
+  const rules = steps.flatMap(step => step.kind === "conditionalFormat.create" || step.kind === "dataValidation.create" ? [step] : []);
+  expect(rules).toHaveLength(seed === 42 ? 10 : 14);
+  expect([...new Set(rules.map(step => step.kind))].sort()).toEqual(["conditionalFormat.create", "dataValidation.create"]);
+  expect([...new Set(rules.map(step => step.definition.ranges[0].end.row === 1048575 ? "column" : "row"))].sort()).toEqual(["column", "row"]);
+  expect([...new Set(rules.map(step => step.definition.ranges[0].start.row === 0 || step.definition.ranges[0].start.col === 0 ? "whole" : "edge"))].sort()).toEqual(["edge", "whole"]);
+  const rejections: string[] = [];
+  expect(await runSequence(steps, config, rejections)).toBeNull();
+  expect(rejections.filter(entry => !EXPECTED_REJECTION_CODES.includes(entry.slice(entry.indexOf(":") + 1)))).toEqual([]);
+}, 120_000);
+
+it.each([11, 42, 73])("worksheet formula CF/DV seed %i strictly reloads whole and edge rules after structural edits", async seed => {
+  const {runSequence, EXPECTED_REJECTION_CODES} = await import("./helpers/differential-sequence");
+  const config = {...configFor(seed), length: 60, calculationLimits: {maxCellReads: 200000}};
+  const steps = generateSteps(seed, config, ["worksheetFormulaCF", "worksheetFormulaDV", "write", "structure", "history"]);
+  expect(steps).toHaveLength(60);
+  const rules = steps.flatMap(step => step.kind === "conditionalFormat.create" || step.kind === "dataValidation.create" ? [step] : []);
+  expect(rules).toHaveLength(seed === 73 ? 24 : 22);
+  expect([...new Set(rules.map(step => step.kind))].sort()).toEqual(["conditionalFormat.create", "dataValidation.create"]);
+  expect([...new Set(rules.map(step => step.definition.ranges[0].end.row === 1048575 ? "column" : "row"))].sort()).toEqual(["column", "row"]);
+  expect([...new Set(rules.map(step => step.definition.ranges[0].start.row === 0 || step.definition.ranges[0].start.col === 0 ? "whole" : "edge"))].sort()).toEqual(["edge", "whole"]);
+  const rejections: string[] = [];
+  expect(await runSequence(steps, config, rejections)).toBeNull();
+  expect(rejections.filter(entry => !EXPECTED_REJECTION_CODES.includes(entry.slice(entry.indexOf(":") + 1)))).toEqual([]);
+}, 120_000);

@@ -1,4 +1,5 @@
 import {readAuthoredFormat} from "./features/authored-format-base";
+import {projectRuleRangeToGrid} from "./features/grid-rule-ranges";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import {colorSpecsEqual} from "@msheet/core/colors";
 import {DEFAULT_CELL_HYPERLINK_TEXT_COLOR} from "@msheet/core/cell-format";
@@ -60,7 +61,13 @@ function prepareCandidateFormatData(input: Immutable<WorkbookState>, registry: F
       cells: {}, borderEdges: {}, merges: {}, columnWidths: {}, rowHeights: {},
       hiddenRows: sheet.hiddenRows, rowGroups: sheet.rowGroups,
       filteredRows: state.calculation.filteredRows[id],
-      conditionalFormats: prepareConditionalFormatRules(detachData<ConditionalFormatRule[]>(rules), {functionRegistry: registry})};
+      conditionalFormats: prepareConditionalFormatRules(detachData<ConditionalFormatRule[]>(rules).map(rule => ({...rule,
+        formulaAnchor: rule.formulaAnchor ?? (rule.ranges[0] && normalizeBounds(rule.ranges[0]).topLeft),
+        ranges: rule.ranges.flatMap(range => {
+          const clipped = projectRuleRangeToGrid(range, {rows: sheet.gridRows, cols: sheet.gridCols});
+          return clipped ? [clipped] : [];
+        }),
+      })), {functionRegistry: registry})};
   }
   const formulaBindings = createRuleFormulaBindingReader(formulaEntries, budget, registry);
   const tables = Object.values(state.document.tables);

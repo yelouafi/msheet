@@ -485,7 +485,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       const sheet = document.sheets[command.sheetId], current = sheet.conditionalFormats ?? [];
       try {
         const conditionalFormats = command.kind === "conditionalFormat.clearRanges"
-          ? prepareConditionalFormatClear(current, command.ranges, {rows: sheet.gridRows, cols: sheet.gridCols}, budget, registry)
+          ? prepareConditionalFormatClear(current, command.ranges, budget, registry)
           : command.kind === "conditionalFormat.remove"
           ? prepareConditionalFormatRemoval(current, command.ruleIds, budget)
           : prepareConditionalFormatOrder(current, command.ruleIds, budget);

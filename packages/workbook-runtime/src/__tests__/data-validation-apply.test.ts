@@ -8,7 +8,7 @@ it("rejects failed apply batches without clearing coverage or consuming an ident
   await runtime.execute({kind: "dataValidation.create", sheetId, definition});
   const before = runtime.snapshot(); let publications = 0; runtime.subscribe(() => publications++);
   expect((await runtime.execute({kind: "dataValidation.apply", sheetId, sourceRuleId: "missing", definition})).status).toBe("rejected");
-  expect((await runtime.execute({kind: "dataValidation.apply", sheetId, sourceRuleId: "rule-1", definition: {...definition, ranges: [{start: {row: 10, col: 0}, end: {row: 10, col: 0}}]}})).status).toBe("rejected");
+  expect((await runtime.execute({kind: "dataValidation.apply", sheetId, sourceRuleId: "rule-1", definition: {...definition, ranges: [{start: {row: 1048576, col: 0}, end: {row: 1048576, col: 0}}]}})).status).toBe("rejected");
   expect((await runtime.execute({kind: "workbook.batch", commands: [
     {kind: "dataValidation.apply", sheetId, sourceRuleId: "rule-1", definition},
     {kind: "dataValidation.remove", sheetId, ruleIds: ["missing"]},

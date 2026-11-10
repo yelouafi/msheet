@@ -374,7 +374,8 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
         validateCoordinate(sheetId, range.start); validateCoordinate(sheetId, range.end);
       }
       return readSpecialCellRanges({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
-        generated: state.calculation.generated[sheetId]}, sheet.dataValidationRules ?? [], ranges, kind, options, budget);
+        generated: state.calculation.generated[sheetId]}, sheet.dataValidationRules ?? [], ranges, kind, options, budget,
+        {rows: sheet.gridRows, cols: sheet.gridCols});
     },
     visibleRanges(sheetId: string, ranges: readonly Immutable<CellRange>[]) {
       const sheet = requireSheet(sheetId), budget = createCalculationBudget(limits);

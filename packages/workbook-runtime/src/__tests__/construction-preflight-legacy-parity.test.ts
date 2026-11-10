@@ -4,13 +4,13 @@ const sheetId = "sheet-1";
 const range = (row: number, col = 0) => ({start: {row, col}, end: {row, col}});
 const cf = (row: number): WorkbookCommand => ({kind: "conditionalFormat.create", sheetId, definition: {
   ranges: [range(row)], condition: {type: "cellValue", operator: "greaterThan", value: 0}, format: {bold: true}}});
-it("rejects original out-of-grid merge and rule commands without consuming identities", async () => {
+it("rejects out-of-grid merges and out-of-worksheet rule commands without consuming identities", async () => {
   const runtime = createWorkbookRuntime({rows: 4, cols: 4}, () => {}), before = runtime.snapshot().document(), observe = vi.fn();
   const unsubscribe = runtime.subscribe(observe);
   try {
     const commands: WorkbookCommand[] = [
       {kind: "cells.merge", sheetId, range: {start: {row: 3, col: 0}, end: {row: 4, col: 0}}, mode: "all", coveredContent: "reject"},
-      cf(4),
+      cf(1048576),
       {kind: "dataValidation.create", sheetId, definition: {ranges: [range(0)], allowBlank: true, invalidBehavior: "reject",
         condition: {kind: "list", source: {kind: "range", sheetId, range: range(4, 1)}}}},
     ];

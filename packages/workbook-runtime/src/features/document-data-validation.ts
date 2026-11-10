@@ -109,9 +109,9 @@ export function decodeDocumentDataValidation(input: unknown, grid: Grid, budget:
     const value = record(item, ["id", "ranges", "condition", "presentation", "invalidBehavior", "allowBlank", "inputMessage", "errorMessage", "formulaBindings"]);
     if (typeof value.id !== "string" || !value.id.trim() || ids.has(value.id)) throw new TypeError("Invalid validation identity.");
     ids.add(value.id);
-    const ranges = list(value.ranges, budget).map(item => range(item, grid));
+    const ranges = list(value.ranges, budget).map(item => range(item, unboundedGrid));
     if (!ranges.length) throw new TypeError("Validation requires coverage.");
-    const decodedCondition = condition(value.condition, value.formulaBindings === undefined ? grid : unboundedGrid, budget);
+    const decodedCondition = condition(value.condition, unboundedGrid, budget);
     if (value.invalidBehavior !== "allow" && value.invalidBehavior !== "warn" && value.invalidBehavior !== "reject" || typeof value.allowBlank !== "boolean") throw new TypeError("Invalid validation behavior.");
     if (value.presentation !== undefined && record(value.presentation, ["kind"]).kind !== "checkbox") throw new TypeError("Invalid validation presentation.");
     if (value.formulaBindings !== undefined && !hostId) throw new TypeError("Formula bindings require a document sheet owner.");

@@ -1,3 +1,4 @@
+import {requireFiniteRuleEnumeration} from "./rule-enumeration-limit";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {constantFormulaText} from "./constant-formula-text";
 import type {RuleFormulaBindingSlot} from "../model/rule-formula-binding";
@@ -25,6 +26,7 @@ export function preflightMoveRuleBindings(slots: readonly Immutable<RuleFormulaB
       if (start.row !== end.row || start.col !== end.col) read(end.row, end.col);
       continue;
     }
+    requireFiniteRuleEnumeration(validated.range);
     const count = BigInt(end.row - start.row + 1) * BigInt(end.col - start.col + 1);
     if (count > BigInt(Number.MAX_SAFE_INTEGER)) throw new CalculationLimitError("maxCellReads");
     budget.charge("maxCellReads", Number(count));
