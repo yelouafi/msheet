@@ -196,3 +196,17 @@ it("keeps final text rule truthiness but exposes an IF empty-text condition as a
     expect(query.evaluate('=IF(A1,TRUE,FALSE)', "sheet-1", origin, origin, "r")).toEqual({custom: "error", operand: null});
   } finally {runtime.dispose();}
 });
+
+it.each([
+  ["=Sheet1!$C:$C", {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}],
+  ["=Sheet1!$5:$5", {start: {row: 4, col: 0}, end: {row: 4, col: 16383}}],
+] as const)("R3 list formula %s returns its whole reference extent without materializing cells", async (refersTo, range) => {
+  const runtime = new WorkbookRuntime({rows: 100, cols: 26}, () => {});
+  try {
+    expect((await runtime.execute({kind: "name.setFormula", name: "Choices", sheetId: "sheet-1", baseCell: origin, refersTo})).status).toBe("committed");
+    const query = reader(runtime, {maxMaterializedCells: 50_000});
+    expect(query.resolveListFormula(refersTo, "sheet-1", origin, "rule")).toEqual({areas: [{sheetId: "sheet-1", range}]});
+    expect(query.resolveListName("Choices", "sheet-1", origin, "rule")).toEqual({areas: [{sheetId: "sheet-1", range}]});
+    expect(runtime.snapshot().sheet("sheet-1")).toMatchObject({rows: 100, columns: 26});
+  } finally {runtime.dispose();}
+});

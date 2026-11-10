@@ -148,6 +148,7 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
   }
   const issues: WorkbookValidationIssue[] = [];
   let formulas: ReturnType<typeof createCandidateValidationFormulaReader> | undefined;
+  const rangeLists = new Map<object, ReturnType<ReturnType<typeof createCandidateValidationListReader>>>();
   const bindingReaders = new Map<object, ReturnType<typeof createRuleFormulaBindingReader>>();
   for (const [sheetId, cells] of targets) {
     const sheet = state.document.sheets[sheetId];
@@ -183,7 +184,17 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
       }, boundName);
       const decision = checkDataValidation(rule, {input: content.kind === "formula" ? content.formula : content.input,
         content, value: storeValue(cell?.value ?? null)}, state.document.settings.locale,
-      {resolveList: list, evaluateOperand: formula => evaluate(formula).operand, evaluateCustom: formula => evaluate(formula).custom}, budget);
+      {resolveList: source => {
+        // The settled candidate is fixed for this pass. Only explicit ranges
+        // are coordinate independent; relative formula names are not.
+        if (source.kind !== "range") return list(source);
+        const cached = rangeLists.get(rule);
+        if (cached) return cached;
+        const resolved = list(source);
+        budget.charge("maxMaterializedCells", 1);
+        rangeLists.set(rule, resolved);
+        return resolved;
+      }, evaluateOperand: formula => evaluate(formula).operand, evaluateCustom: formula => evaluate(formula).custom}, budget);
       if (!decision.valid) issues.push(ownData({sheetId, ...coord, ruleId: rule.id, constraint: rule.condition.kind === "number" ? rule.condition.mode : rule.condition.kind, behavior: rule.invalidBehavior,
         ...(decision.message ? {message: decision.message} : {}), ...(decision.sourceError ? {sourceError: decision.sourceError} : {}),
         ...(decision.allowedValues ? {allowedValues: decision.allowedValues} : {})}));

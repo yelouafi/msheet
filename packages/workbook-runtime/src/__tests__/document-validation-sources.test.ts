@@ -29,8 +29,8 @@ it("requires live validation range owners and checks both endpoints without rewr
   const source = input.sheets["sheet-1"].dataValidationRules[0].condition.source;
   source.range = {start: range.end, end: range.start};
   expect(prepareWorkbookDocument(input, registry, limits).status).toBe("prepared");
-  for (const patch of [{sheetId: "missing"}, {range: {start: {row: 10, col: 0}, end: range.end}},
-    {range: {start: range.start, end: {row: 3, col: 10}}}]) {
+  for (const patch of [{sheetId: "missing"}, {range: {start: {row: 1048576, col: 0}, end: range.end}},
+    {range: {start: range.start, end: {row: 3, col: 16384}}}]) {
     const broken = JSON.parse(JSON.stringify(input)); Object.assign(broken.sheets["sheet-1"].dataValidationRules[0].condition.source, patch);
     expect(prepareWorkbookDocument(broken, registry, limits)).toMatchObject({status: "rejected", code: "invalidDocument"});
   }

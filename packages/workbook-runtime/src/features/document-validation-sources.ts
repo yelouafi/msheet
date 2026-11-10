@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import type { DataValidationRule } from "@msheet/core/types";
 import type { Immutable } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -15,9 +16,9 @@ export function validateDocumentValidationSources(
     const source = rule.condition.source;
     if (source.broken) continue;
     if (!Object.hasOwn(sheets, source.sheetId)) throw new TypeError("Missing validation list source worksheet.");
-    const sheet = sheets[source.sheetId];
     for (const point of [source.range.start, source.range.end]) {
-      if (point.row >= sheet.gridRows || point.col >= sheet.gridCols) throw new TypeError("Validation list source is outside its worksheet.");
+      if (!Number.isSafeInteger(point.row) || !Number.isSafeInteger(point.col)
+        || point.row < 0 || point.col < 0 || point.row >= MAX_ROWS || point.col >= MAX_COLS) throw new TypeError("Validation list source is outside its worksheet.");
     }
   }
 }

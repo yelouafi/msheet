@@ -15,7 +15,7 @@ it("keeps a dialog's target while picking another worksheet and clearing after n
   expect(await editor.dispatchCommand({kind: "applyCustomFormulaRule", formula: "='Other Sheet'!A1>0"})).toEqual({ok: true, changed: true});
   expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(1);
   expect(session.snapshot().workbook.sheet("sheet-2").dataValidationRules).toHaveLength(0);
-  expect(editor.parseRangeText("sheet-2", "A11")).toBeNull();
+  expect(editor.parseRangeText("sheet-2", "A11")).toEqual({start: {row: 10, col: 0}, end: {row: 10, col: 0}});
   expect(editor.parseRangeText("missing", "A1")).toBeNull();
   expect(await editor.dispatchCommand({kind: "clearSelectedRules"})).toEqual({ok: true, changed: true});
   expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(0);

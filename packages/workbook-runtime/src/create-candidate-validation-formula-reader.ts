@@ -198,7 +198,8 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
       const ast = compile(formula, coord.row - anchor.row, coord.col - anchor.col);
       const result = definedNameKey !== undefined
         ? evaluateDefinition(namedRanges[definedNameKey], context(sheetId, coord))
-        : ast ? evaluate(ast, context(sheetId, coord)) : new SpreadsheetError(ErrorType.VALUE);
+        : ast ? referenceResult ? evaluateReferenceResult(ast, context(sheetId, coord)).value
+          : evaluate(ast, context(sheetId, coord)) : new SpreadsheetError(ErrorType.VALUE);
       if (fatal) throw fatal; // Domain evaluation can catch host exceptions.
       return result;
   }

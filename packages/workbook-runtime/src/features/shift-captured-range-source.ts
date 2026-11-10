@@ -10,7 +10,7 @@ import {createRuleFormulaSlots} from "./create-rule-formula-slots";
 import {conditionalFormatFormulaBasis} from "./copy-conditional-format-rule";
 import {anchoredValidationCondition} from "./copy-validation-rule";
 import {collectRuleFormulas} from "./document-rule-formula-slots";
-import {validateCellShiftRectangularReference} from "./cell-shift-rectangular-reference";
+import {shiftValidationSourceRange} from "./cell-shift-validation-source";
 
 /** Rewrite detached references before relative placement; retain captured cells,
  * coverage, formula history and source identity throughout the private edit. */
@@ -35,8 +35,7 @@ export function shiftCapturedRangeSource(token: WorkbookRangeCopySource, target:
     const slots = rule.formulaBindings ?? createRuleFormulaSlots(formulas, rule.ranges, anchor, sheet, budget);
     if (condition.kind === "list" && condition.source.kind === "range" && condition.source.sheetId === target.id && !condition.source.broken) {
       const source = condition.source;
-      validateCellShiftRectangularReference(source.range, shift);
-      const range = shift.mapRange(source.range);
+      const range = shiftValidationSourceRange(source.range, shift);
       condition = ownData({...condition, source: range ? {...source, range} : {...source, broken: {code: "deletedRange" as const}}});
     }
     return {...rule, condition, ...(slots ? {formulaBindings: slots.map(slot => ({...slot,

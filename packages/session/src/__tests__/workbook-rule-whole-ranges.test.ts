@@ -33,15 +33,15 @@ it.each(["C:C5", "C1:C", "0:0", "XFE:XFE", "1048577:1048577", "Sheet2!C:C", "C:C
   expect(parseWorkbookConditionalFormatRanges(fixture().snapshot(), text)).toBeNull();
 });
 
-it("P2 uses the fr separator and keeps DV list sources grid bounded", async () => {
+it("P2 uses the fr separator for worksheet-space DV list sources", async () => {
   const session = fixture();
   expect((await session.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR"}})).status).toBe("committed");
   expect(parseWorkbookConditionalFormatRanges(session.snapshot(), "C:C; 5:5")).toEqual([area(0, 2, 1048575, 2), area(4, 0, 4, 16383)]);
   expect(parseWorkbookConditionalFormatRanges(session.snapshot(), "C:C, 5:5")).toBeNull();
   const editor = createWorkbookDataValidationEditor(session);
   try {
-    expect(editor.parseRangeText(id, "D:D")).toBeNull();
-    expect(editor.parseRangeText(id, "D200:D300")).toBeNull();
+    expect(editor.parseRangeText(id, "D:D")).toEqual(area(0, 3, 1048575, 3));
+    expect(editor.parseRangeText(id, "D200:D300")).toEqual(area(199, 3, 299, 3));
     expect(editor.parseRangeText(id, "D1:D5")).toEqual(area(0, 3, 4, 3));
     expect(parseCellRangeText("C:C", {rows: 100, cols: 26})).toBeNull();
   } finally {editor.dispose();}

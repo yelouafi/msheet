@@ -1,6 +1,6 @@
-import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
+import {MAX_ROWS, MAX_COLS, spansWholeAxis} from "@msheet/core/cell-address";
 import type {CellCoord} from "@msheet/core/types";
-import type {RectBounds} from "@msheet/core/bounds";
+import {isBoundsContained, normalizeBounds, type RectBounds} from "@msheet/core/bounds";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import type {AuthoredDataValidationRule} from "../model/workbook";
 import type {MoveFormulaNameScope} from "../model/move-formula-name-scope";
@@ -57,8 +57,19 @@ export function moveValidationRules(placements: readonly MoveRulePlacement<Rule>
     }
     let condition = anchoredValidationCondition(original);
     if (condition.kind === "list" && condition.source.kind === "range" && !condition.source.broken) {
-      condition = {...condition, source: {...condition.source, ...moveDirectRangeReference(condition.source,
-        {...move, bounds: move.formulaBounds ?? move.bounds, sourceSheetId: source.id, targetSheetId: target.id, targetSheetName: target.name}, budget)}};
+      const reference = condition.source, bounds = move.formulaBounds ?? move.bounds;
+      const whole = spansWholeAxis(reference.range, "row") || spansWholeAxis(reference.range, "col");
+      const referenceBounds = normalizeBounds(reference.range);
+      if (!whole || (reference.sheetId === source.id && isBoundsContained(bounds, referenceBounds)))
+        condition = {...condition, source: {...condition.source, ...moveDirectRangeReference(condition.source,
+        {...move, bounds, sourceSheetId: source.id, targetSheetId: target.id, targetSheetName: target.name}, budget)}};
+      else if (reference.sheetId === target.id) {
+        const destination = {topLeft: move.start, bottomRight: {
+          row: move.start.row + bounds.bottomRight.row - bounds.topLeft.row,
+          col: move.start.col + bounds.bottomRight.col - bounds.topLeft.col}};
+        if (isBoundsContained(destination, referenceBounds))
+          condition = {...condition, source: {...reference, broken: {code: "deletedRange"}}};
+      }
     }
     const formulas = collectRuleFormulas({family: "validation", value: condition}, budget);
 

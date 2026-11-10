@@ -94,6 +94,17 @@ after that callback; it does not explain WebKit. The WebKit delay remains
 unattributed. Do not replace the failed metric with early canvas completion
 or infer a rendering, GC or scheduler fix from these observations.
 
+## Validation list sources
+
+A write-validation pass memoizes direct range lists per rule against its settled
+candidate. The traversal clips worksheet-space references to the source sheet's
+materialized grid before reserving cells. Named sources still resolve per written
+coordinate: formula names and historical bindings may be relative to that cell.
+For N writes sharing a named whole-column list on R materialized rows this costs
+N × R source reads (within the shared calculation budget). Reproduce with a
+100-row generated sheet, a named `=Sheet1!$C:$C` list and a multi-cell write to
+its rule; compare a direct C:C source before considering a name cache.
+
 ## Print context lookup
 
 Print context lookup enumerates all non-blank cells in printed rows × up to

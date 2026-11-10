@@ -7,7 +7,7 @@ import type { CellShift } from "../internal/cell-shift";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 import { collectRuleFormulas } from "./document-rule-formula-slots";
-import {validateCellShiftRectangularReference} from "./cell-shift-rectangular-reference";
+import {shiftValidationSourceRange} from "./cell-shift-validation-source";
 import { prepareCellShiftRuleBindings } from "./cell-shift-rule-bindings";
 
 /** List references follow their source sheet; coverage follows the rule host.
@@ -27,8 +27,7 @@ export function prepareCellShiftValidationRules(current: readonly Immutable<Auth
     if (!ranges.length) continue;
     if (condition.kind === "list" && condition.source.kind === "range" && condition.source.sheetId === target.id && !condition.source.broken) {
       const source = condition.source;
-      validateCellShiftRectangularReference(source.range, shift);
-      const range = shift.mapRange(source.range);
+      const range = shiftValidationSourceRange(source.range, shift);
       condition = ownData({...condition, source: range ? {...source, range} : {...source, broken: {code: "deletedRange" as const}}});
     }
     budget.charge("maxMaterializedCells", 1);

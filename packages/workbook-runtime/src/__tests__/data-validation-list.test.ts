@@ -26,7 +26,7 @@ it("distinguishes deleted, missing, invalid and empty sources without reading in
   expect(resolveValidationList({kind: "range", sheetId: "gone", range, broken: {code: "deletedRange"}}, "en-US", ports, budget())).toMatchObject({error: "deletedRange"});
   expect(resolveValidationList({kind: "namedRange", name: "Gone"}, "en-US", ports, budget())).toMatchObject({error: "missingNamedRange"});
   expect(resolveValidationList({kind: "range", sheetId: "gone", range}, "en-US", {...ports, sheetSize: () => undefined}, budget())).toMatchObject({error: "missingSheet"});
-  expect(resolveValidationList({kind: "range", sheetId: "s", range: {...range, end: {row: 10, col: 1}}}, "en-US", ports, budget())).toMatchObject({error: "invalidRange"});
+  expect(resolveValidationList({kind: "range", sheetId: "s", range: {...range, end: {row: -1, col: 1}}}, "en-US", ports, budget())).toMatchObject({error: "invalidRange"});
   expect(readDisplayValue).not.toHaveBeenCalled();
   expect(resolveValidationList({kind: "range", sheetId: "s", range}, "en-US", ports, budget())).toEqual({values: [], error: "empty"});
 });
@@ -82,4 +82,21 @@ it("preflights all areas before reads and preserves area order with value dedupl
   expect(read).not.toHaveBeenCalled();
   expect(() => resolveValidationList(source, "en-US", ports, budget({maxMaterializedCells: 7}))).toThrow("Calculation limit");
   expect(read).not.toHaveBeenCalled();
+});
+
+it("clips named whole-axis areas to each source grid before reserving traversal", () => {
+  const source = {kind: "namedRange" as const, name: "StoredChoices"};
+  const ports: ValidationListQueries = {
+    resolveName: () => ({areas: [
+      {sheetId: "short", range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}},
+      {sheetId: "wide", range: {start: {row: 4, col: 0}, end: {row: 4, col: 16383}}},
+      {sheetId: "short", range: {start: {row: 199, col: 2}, end: {row: 299, col: 2}}},
+    ]}),
+    sheetSize: id => id === "short" ? {rows: 20, cols: 4} : {rows: 10, cols: 5},
+    readDisplayValue: (id, row, col) => {
+      if (id === "short" && row >= 20 || id === "wide" && col >= 5) throw Error("Read outside source grid");
+      return id === "short" && row === 1 ? "x" : id === "wide" && col === 4 ? "y" : "";
+    },
+  };
+  expect(resolveValidationList(source, "en-US", ports, budget({maxMaterializedCells: 30}))).toEqual({values: ["x", "y"]});
 });

@@ -1,4 +1,4 @@
-import { cellKey, colToLetter, labelToCoord } from "@msheet/core/cell-address";
+import { cellKey, colToLetter, labelToCoord, letterToCol, spansWholeAxis } from "@msheet/core/cell-address";
 import { isValidNamedRangeName, resolveNamedRange } from "@msheet/core/named-ranges";
 import type {
   DataValidationComparisonOperator,
@@ -90,6 +90,33 @@ export function parseDataValidationRangeSource(
 }
 
 
+/** Axis syntax belongs only to validation lists: hyperlinks and INDIRECT's
+ * single-cell argument keep the shared cell-range parser above. */
+function parseDataValidationListRangeSource(expression: string, currentSheetId: string,
+  sheets: Readonly<Record<string, Worksheet>>): Extract<DataValidationListSource, {kind: "range"}> | null {
+  const cellRange = parseDataValidationRangeSource(expression, currentSheetId, sheets);
+  if (cellRange) return cellRange;
+  const normalized = expression.trim().replace(/^=/, ""), separator = normalized.lastIndexOf("!");
+  const sheetId = separator < 0 ? currentSheetId
+    : findStateSheetIdByName(sheets, unquoteExcelSheetName(normalized.slice(0, separator)));
+  if (!sheetId) return null;
+  const refs = (separator < 0 ? normalized : normalized.slice(separator + 1)).replace(/\$/g, "").split(":");
+  if (refs.length !== 2) return null;
+  let range;
+  if (refs.every(ref => /^[A-Z]{1,3}$/i.test(ref))) {
+    const first = letterToCol(refs[0].toUpperCase()), last = letterToCol(refs[1].toUpperCase());
+    range = {start: {row: 0, col: Math.min(first, last)},
+      end: {row: MAX_XLSX_ROWS - 1, col: Math.max(first, last)}};
+  } else if (refs.every(ref => /^[1-9]\d*$/.test(ref))) {
+    const first = Number(refs[0]) - 1, last = Number(refs[1]) - 1;
+    range = {start: {row: Math.min(first, last), col: 0}, end: {row: Math.max(first, last), col: MAX_XLSX_COLUMNS - 1}};
+  } else return null;
+  if (range.end.row < range.start.row || range.end.col < range.start.col
+    || range.end.row >= MAX_XLSX_ROWS || range.end.col >= MAX_XLSX_COLUMNS) return null;
+  return {kind: "range", sheetId, range};
+}
+
+
 function parseDataValidationCellReference(
   expression: string,
   currentSheetId: string,
@@ -172,7 +199,7 @@ function coreDataValidationListSourceToState(
 ): DataValidationListSource | null {
   const literal = parseLiteralValidationList(formula);
   if (literal) return { kind: "literal", values: literal };
-  const range = parseDataValidationRangeSource(formula, currentSheetId, sheets);
+  const range = parseDataValidationListRangeSource(formula, currentSheetId, sheets);
   if (range) return range;
   const indirect = resolveStaticIndirectValidationSource(
     formula,
@@ -500,7 +527,9 @@ function stateDataValidationListToCore(
     warnings.add("data-validation", "A validation source worksheet is missing.", sheetName);
     return null;
   }
-  const reference = absoluteSelectionRangeReference(source.range);
+  const finite = absoluteSelectionRangeReference(source.range), {start, end} = source.range;
+  const reference = spansWholeAxis(source.range, "col") ? `$${start.row + 1}:$${end.row + 1}`
+    : spansWholeAxis(source.range, "row") ? `$${colToLetter(start.col)}:$${colToLetter(end.col)}` : finite;
   return source.sheetId === currentSheetId
     ? { formula: reference, dialect: "standard" }
     : {

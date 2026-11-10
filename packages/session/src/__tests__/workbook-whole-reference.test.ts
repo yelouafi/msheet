@@ -237,19 +237,26 @@ it("stores a whole named hyperlink by identity and follows both unscoped and sco
   } finally {session.dispose();}
 });
 
-it("reports a formula-backed whole DV list as invalidRange instead of reading its placeholder cell", async () => {
+it("resolves a formula-backed whole DV list without reading its placeholder cell", async () => {
   const session = create();
   try {
+    expect(await session.execute({kind: "cells.write", sheetId, writes: [
+      {row: 1, col: 2, input: "Allowed"}, {row: 6, col: 4, input: "Wrong"},
+    ]})).toMatchObject({status: "committed"});
+    session.goTo("E7");
     expect(await define(session)).toEqual({ok: true, id: key});
+    session.goTo("A1");
     expect(await session.execute({kind: "dataValidation.create", sheetId, definition: {
       ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], allowBlank: false, invalidBehavior: "reject",
       condition: {kind: "list", source: {kind: "namedRange", name: "Data"}},
     }})).toMatchObject({status: "committed"});
-    expect(session.snapshot().workbook.dataValidation(sheetId, {row: 0, col: 0})?.list).toEqual({values: [], error: "invalidRange"});
+    expect(session.snapshot().workbook.dataValidation(sheetId, {row: 0, col: 0})?.list).toEqual({values: ["Allowed"]});
     const before = session.snapshot().workbook;
     expect(await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "Wrong"}]}))
-      .toMatchObject({status: "rejected", code: "dataValidation", validation: [{sourceError: "invalidRange"}]});
+      .toMatchObject({status: "rejected", code: "dataValidation", validation: [{allowedValues: ["Allowed"]}]});
     expect(session.snapshot().workbook).toBe(before);
+    expect(await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "Allowed"}]})).toMatchObject({status: "committed"});
+    expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 0})?.value).toBe("Allowed");
   } finally {session.dispose();}
 });
 

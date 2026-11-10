@@ -1,3 +1,4 @@
+import {resolveFormulaDialect} from "@msheet/formula/dialect";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import {getVisibleNamedRanges} from "@msheet/core/named-ranges";
 import {resolveNumericSeparators} from "@msheet/core/numeric";
@@ -6,7 +7,7 @@ import type {DataValidationOperand, DataValidationNumericMode} from "@msheet/cor
 import {getWorkbookDataValidationReadModel} from "./workbook-data-validation";
 import {createWorkbookDataValidationDraftCommand} from "./workbook-data-validation-draft";
 import {getWorkbookDataValidationListSuggestion} from "./workbook-data-validation-list-suggestion";
-import {parseCellRangeText} from "./conditional-format-ranges";
+import {parseRuleRangeText} from "./conditional-format-ranges";
 import {toWholeAxisCommandRanges} from "./workbook-selection-axes";
 import {reconcileWorkbookSessionSelection} from "./workbook-session-selection";
 import type {DataValidationCommand, DataValidationSelectionReadModel} from "./data-validation-types";
@@ -107,7 +108,9 @@ export function createWorkbookDataValidationEditor(session: WorkbookSession, ini
     },
     parseRangeText: (ownerId: string, text: string) => {
       const owner = session.snapshot().workbook.sheets.find(sheet => sheet.id === ownerId);
-      return owner ? parseCellRangeText(text, {rows: owner.rows, cols: owner.columns}) : null;
+      if (!owner) return null;
+      const ranges = parseRuleRangeText(text, resolveFormulaDialect(session.snapshot().workbook.settings).argumentSeparator);
+      return ranges?.length === 1 ? ranges[0] : null;
     },
     /**
      * Writes only to the captured target, and only if the workbook is still at `expectedRevision` (by default, the
