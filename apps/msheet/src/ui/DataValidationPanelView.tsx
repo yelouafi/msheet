@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useId, useRef, useState, type KeyboardEvent} from "react";
 import type {WorkbookDataValidationDialogReadModel, DataValidationCommand, WorkbookDataValidationEditorResult,
-  DataValidationComparisonOperator, DataValidationNumericMode, SelectionRange} from "./spreadsheet-ui-session";
+  createWorkbookDataValidationEditor, DataValidationComparisonOperator, DataValidationNumericMode, SelectionRange} from "./spreadsheet-ui-session";
 import {formatCellRange} from "./spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "./display-language";
 import {DataValidationFormulaEntry} from "./DataValidationFormulaEntry";
@@ -24,6 +24,7 @@ export interface DataValidationPanelViewProps {
   /** The session's reference-pick API: the source range and formula fields pick from the grid through it. */
   picker: ReferencePicker;
   actions: {
+    sourceRangeFromPick: ReturnType<typeof createWorkbookDataValidationEditor>["sourceRangeFromPick"];
     parseRangeText(sheetId: string, text: string): SelectionRange | null;
     /** Saves to the captured target; `expectedRevision` is the revision the draft was edited on. */
     dispatchCommand(command: DataValidationCommand, expectedRevision: number): Promise<WorkbookDataValidationEditorResult>;
@@ -134,8 +135,11 @@ export function DataValidationPanelView({displayLanguage, viewModel, picker, act
   const formulaPick = (target: FormulaTarget) => ({picker, targetId: `${ids}:${target}`, mode: "formula" as const, allowMultiple: true,
     sheetPolicy: "any" as const, ownerSheetId: viewModel.targetSheetId, onCommit: (result: {value: string}) => update({[target]: result.value})});
   const picks = {
-    sourceRange: useReferencePickField({picker, targetId: `${ids}:sourceRange`, mode: "range", allowMultiple: false, sheetPolicy: "any",
-      ownerSheetId: value.rangeSheetId, onCommit: result => update({rangeSheetId: result.sheetId, rangeText: formatCellRange(result.ranges[0])})}),
+    sourceRange: useReferencePickField({picker, targetId: `${ids}:sourceRange`, mode: "range", axes: "whole", allowMultiple: false, sheetPolicy: "any",
+      ownerSheetId: value.rangeSheetId, onCommit: result => {
+        const source = actions.sourceRangeFromPick(result);
+        if (source) update({rangeSheetId: source.sheetId, rangeText: source.rangeText});
+      }}),
     operand: useReferencePickField(formulaPick("operand")),
     operand2: useReferencePickField(formulaPick("operand2")),
     customFormula: useReferencePickField(formulaPick("customFormula")),

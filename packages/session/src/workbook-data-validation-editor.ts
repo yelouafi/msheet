@@ -7,7 +7,8 @@ import type {DataValidationOperand, DataValidationNumericMode} from "@msheet/cor
 import {getWorkbookDataValidationReadModel} from "./workbook-data-validation";
 import {createWorkbookDataValidationDraftCommand} from "./workbook-data-validation-draft";
 import {getWorkbookDataValidationListSuggestion} from "./workbook-data-validation-list-suggestion";
-import {parseRuleRangeText} from "./conditional-format-ranges";
+import type {WorkbookReferencePickProjection} from "./workbook-reference-pick";
+import {formatCellRange, parseRuleRangeText} from "./conditional-format-ranges";
 import {toWholeAxisCommandRanges} from "./workbook-selection-axes";
 import {reconcileWorkbookSessionSelection} from "./workbook-session-selection";
 import type {DataValidationCommand, DataValidationSelectionReadModel} from "./data-validation-types";
@@ -105,6 +106,10 @@ export function createWorkbookDataValidationEditor(session: WorkbookSession, ini
       if (owned) tracker.dispose();
       tracker = capture(); owned = true; suggestion = null;
       return true;
+    },
+    sourceRangeFromPick: (pick: Pick<WorkbookReferencePickProjection, "sheetId" | "ranges">): {sheetId: string; rangeText: string} | null => {
+      if (!session.snapshot().workbook.sheets.some(sheet => sheet.id === pick.sheetId) || pick.ranges.length !== 1) return null;
+      return {sheetId: pick.sheetId, rangeText: formatCellRange(toWholeAxisCommandRanges([pick.ranges[0]])[0])};
     },
     parseRangeText: (ownerId: string, text: string) => {
       const owner = session.snapshot().workbook.sheets.find(sheet => sheet.id === ownerId);

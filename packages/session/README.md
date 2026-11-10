@@ -43,10 +43,10 @@ enforced, consistent with header clicks.
 Whole areas label as axis references in formula mode: `C:E`, `3:5`, or
 `1:1048576` for the whole sheet, without name or structured-reference substitution.
 Defined-name defaults use qualified whole-axis formulas. Range-mode
-fields opt into whole labels with `axes: "whole"` (CF Applies to); other fields
+fields opt into whole labels with `axes: "whole"` (CF Applies to and DV list source); other fields
 keep finite picks. The flag is rejected in formula mode.
-`WorkbookReferencePickProjection.ranges` stays grid-clipped; `reference` is the
-source of truth for whole areas. Each area is formatted independently and joined
+`WorkbookReferencePickProjection.ranges` stays grid-clipped; `whole` marks areas
+projected as whole labels. Each area is formatted independently and joined
 with the existing formula dialect list separator.
 
 Dialog picks (`beginReferencePick`) mirror the live selection, including Excel's
@@ -72,7 +72,7 @@ the equivalent `C:C`. The same cell-editor drag stays finite as `C1:C1048576`.
 | Hyperlink range authoring | Reject `wholeAxisUnsupported`; range annotations store coordinates. |
 | Formula hyperlinks and named hyperlink targets | Retain formula text or name identity; following whole targets is supported. |
 | CF Applies to / DV target ranges | Accept whole rows, columns and sheet in worksheet space, including finite ranges beyond the grid. |
-| DV list source | Reject whole-axis shorthand; finite ranges must fit the grid. |
+| DV list source | Accept and pick whole rows, columns and sheet in worksheet space. |
 
 Finite range fields reject whole references until their models can store them.
 Reference resolution recognizes Excel's full extents before clipping: `C:C`

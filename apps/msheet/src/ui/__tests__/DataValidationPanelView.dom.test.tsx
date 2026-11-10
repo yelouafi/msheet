@@ -4,24 +4,45 @@ import {StrictMode, startTransition, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("The validation panel must not load the legacy store.");});
-import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
+import {createWorkbookDataValidationEditor, createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
 import {DataValidationPanelView, type DataValidationPanelViewProps} from "../DataValidationPanelView";
+import {WorkbookDataValidationPanel} from "../WorkbookDataValidationPanel";
 
 const sessions: WorkbookSession[] = [];
-afterEach(() => {cleanup(); for (const session of sessions.splice(0)) session.dispose();});
-const makeSession = () => {const session = createWorkbookSession({rows: 20, cols: 10}, () => {}); sessions.push(session); return session;};
+const editors: ReturnType<typeof createWorkbookDataValidationEditor>[] = [];
+afterEach(() => {cleanup(); for (const editor of editors.splice(0)) editor.dispose(); for (const session of sessions.splice(0)) session.dispose();});
+const makeSession = () => {const session = createWorkbookSession({rows: 100, cols: 10}, () => {}); sessions.push(session); return session;};
 type Model = DataValidationPanelViewProps["viewModel"];
 const baseModel: Model = {enabled: true, activeCell: {row: 1, col: 2}, activeSheetId: "sheet-1", activeRule: null, rules: [],
   selectionRangeText: "C2:C5", selectionRanges: [{start: {row: 1, col: 2}, end: {row: 4, col: 2}}], targetSheetId: "sheet-1", targetSheetName: "Sheet1",
   revision: 7, listSuggestion: null, targetLost: false, clearAvailable: false, sourceSheets: [{id: "sheet-1", name: "Sheet1"}], namedRangeNames: []};
-function makeProps(model: Partial<Model> = {}): DataValidationPanelViewProps {
-  return {displayLanguage: "en", viewModel: {...baseModel, ...model}, picker: makeSession(),
-    actions: {dispatchCommand: vi.fn(async () => ({ok: true as const, changed: true})), parseRangeText: () => ({start: {row: 0, col: 5}, end: {row: 2, col: 5}}),
+function makeProps(model: Partial<Model> = {}, picker = makeSession()): DataValidationPanelViewProps {
+  const editor = createWorkbookDataValidationEditor(picker); editors.push(editor);
+  return {displayLanguage: "en", viewModel: {...baseModel, ...model}, picker,
+    actions: {sourceRangeFromPick: editor.sourceRangeFromPick, dispatchCommand: vi.fn(async () => ({ok: true as const, changed: true})), parseRangeText: () => ({start: {row: 0, col: 5}, end: {row: 2, col: 5}}),
       recapture: vi.fn(() => true), currentRevision: vi.fn(() => 9)},
     onClose: vi.fn(), onCancel: vi.fn(), onCollapse: vi.fn(), onNotice: vi.fn(), returnFocusToGrid: vi.fn()};
 }
 const kind = (view: ReturnType<typeof render>) => view.getByTestId("data-validation-source-kind") as HTMLSelectElement;
 const save = (view: ReturnType<typeof render>) => view.getByRole("button", {name: "Save"}) as HTMLButtonElement;
+
+it("production DV panel preserves header C through picking, commit and save", async () => {
+  const session = makeSession();
+  expect(session.snapshot().workbook.sheet("sheet-1").rows).toBe(100);
+  const view = render(<WorkbookDataValidationPanel session={session} displayLanguage="en"
+    onClose={() => {}} onCancel={() => {}} onCollapse={() => {}} onNotice={() => {}} returnFocusToGrid={() => {}} />);
+  fireEvent.change(kind(view), {target: {value: "range"}});
+  fireEvent.click(view.getByTestId("data-validation-source-range-pick"));
+  await act(async () => {await session.selectHeader("sheet-1", {kind: "column", index: 2});});
+  fireEvent.keyDown(document.body, {key: "Enter"});
+  expect(session.snapshot().referencePick).toBeNull();
+  expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("C:C");
+  expect((view.getByTestId("data-validation-source-sheet") as HTMLSelectElement).value).toBe("sheet-1");
+  fireEvent.click(save(view));
+  await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(1));
+  expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules?.[0].condition).toEqual({kind: "list",
+    source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}}});
+});
 
 it("starts a target without a rule at Any value, shows the captured target and focuses the Allow field", async () => {
   const props = makeProps(), view = render(<DataValidationPanelView {...props} />);
@@ -247,4 +268,36 @@ it.each([["plain", false], ["StrictMode", true]] as const)("keeps grid focus whe
     root.unmount(); grid.remove(); container.remove();
     (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
   }
+});
+
+it.each([
+  {name: "header C", sheetId: "sheet-1", drag: false, text: "C:C", endRow: 1048575},
+  {name: "quoted Sheet2 header C", sheetId: "sheet-2", drag: false, text: "C:C", endRow: 1048575},
+  {name: "cell drag C1:C10", sheetId: "sheet-1", drag: true, text: "C1:C10", endRow: 9},
+])("DV list source $name commits field text and saves the source range", async ({sheetId, drag, text, endRow}) => {
+  const session = makeSession(), editor = createWorkbookDataValidationEditor(session); editors.push(editor);
+  if (sheetId === "sheet-2") expect((await session.createSheet("Data 2")).status).toBe("committed");
+  const props = makeProps({}, session);
+  expect(session.snapshot().workbook.sheet(sheetId).rows).toBe(100);
+  props.viewModel = editor.read()!;
+  props.actions = {...props.actions, sourceRangeFromPick: editor.sourceRangeFromPick, parseRangeText: editor.parseRangeText,
+    dispatchCommand: editor.dispatchCommand, currentRevision: () => session.snapshot().workbook.revision};
+  const view = render(<DataValidationPanelView {...props} />);
+  fireEvent.change(kind(view), {target: {value: "range"}});
+  fireEvent.click(view.getByTestId("data-validation-source-range-pick"));
+  await act(async () => {
+    if (drag) {
+      await session.selectCell(sheetId, {row: 0, col: 2});
+      await session.selectCell(sheetId, {row: 9, col: 2}, true);
+    } else await session.selectHeader(sheetId, {kind: "column", index: 2});
+  });
+  fireEvent.keyDown(document.body, {key: "Enter"});
+  expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe(text);
+  expect((view.getByTestId("data-validation-source-sheet") as HTMLSelectElement).value).toBe(sheetId);
+  expect(session.snapshot().referencePick).toBeNull();
+  fireEvent.click(save(view));
+  await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(1));
+  expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules?.[0].condition).toEqual({kind: "list",
+    source: {kind: "range", sheetId, range: {start: {row: 0, col: 2}, end: {row: endRow, col: 2}}}});
+  expect(editor.read()?.rules).toHaveLength(1);
 });

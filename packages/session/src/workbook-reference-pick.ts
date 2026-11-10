@@ -139,10 +139,13 @@ export function getWorkbookReferencePickReadModel(snapshot: WorkbookSessionSnaps
   if (!pick.moved && sameWorkbookSessionSelection(pick.prior, snapshot)) return ownData({...common, projection: null, error: null});
   const sheetId = snapshot.activeSheetId, workbook = snapshot.workbook;
   const selected = pick.allowMultiple ? snapshot.selection.ranges : snapshot.selection.ranges.slice(-1);
-  const ranges = selected.map(range => {const bounds = normalizeBounds(range); return {start: bounds.topLeft, end: bounds.bottomRight};});
+  const ranges = selected.map(range => {
+    const bounds = normalizeBounds(range);
+    const whole = pick.mode === "formula" || pick.axes === "whole" ? range.whole : undefined;
+    return {start: bounds.topLeft, end: bounds.bottomRight, ...(whole ? {whole} : {})};
+  });
   const separator = `${resolveFormulaDialect(workbook.settings).argumentSeparator} `;
-  const reference = ranges.map((range, index) => formatWorkbookReferenceLabel(workbook, {mode: pick.mode, ownerSheetId: pick.ownerSheetId, sheetId, style: pick.style, axes: pick.axes, ...range,
-    whole: pick.mode === "formula" || pick.axes === "whole" ? selected[index].whole : undefined}))
+  const reference = ranges.map(range => formatWorkbookReferenceLabel(workbook, {mode: pick.mode, ownerSheetId: pick.ownerSheetId, sheetId, style: pick.style, axes: pick.axes, ...range}))
     .join(separator);
   let value = pick.style === "fixed" ? `=${reference}` : reference, cursor = value.length;
   if (pick.mode === "formula") {

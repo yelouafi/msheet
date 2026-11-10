@@ -37,3 +37,102 @@ it("localizes authored operands and exposes scoped names and source errors", asy
   expect(editor.read()?.sourceError?.code).toBe("missingNamedRange");
   session.dispose();
 });
+
+const pickCases = [
+  {name: "column C", gesture: "column", sheetId: "sheet-1", text: "C:C", range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}},
+  {name: "Shift column E", gesture: "shift", sheetId: "sheet-1", text: "C:E", range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 4}}},
+  {name: "row 5", gesture: "row", sheetId: "sheet-1", text: "5:5", range: {start: {row: 4, col: 0}, end: {row: 4, col: 16383}}},
+  {name: "corner", gesture: "all", sheetId: "sheet-1", text: "1:1048576", range: {start: {row: 0, col: 0}, end: {row: 1048575, col: 16383}}},
+  {name: "cell drag", gesture: "drag", sheetId: "sheet-1", text: "C1:C10", range: {start: {row: 0, col: 2}, end: {row: 9, col: 2}}},
+  {name: "column C on Sheet2", gesture: "column", sheetId: "sheet-2", text: "C:C", range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}},
+] as const;
+it.each(pickCases)("DV source pick $name commits and parses in worksheet space", async ({gesture, sheetId, text, range}) => {
+  const session = createWorkbookSession({rows: 100, cols: 10}, () => {});
+  const editor = createWorkbookDataValidationEditor(session);
+  try {
+    if (sheetId === "sheet-2") expect((await session.createSheet("Data 2")).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet(sheetId).rows).toBe(100);
+    session.beginReferencePick({targetId: "dv-source", mode: "range", axes: "whole", sheetPolicy: "any", allowMultiple: false, ownerSheetId: "sheet-1"});
+    if (gesture === "drag") {
+      await session.selectCell(sheetId, {row: 0, col: 2});
+      await session.selectCell(sheetId, {row: 9, col: 2}, true);
+    } else if (gesture === "row") await session.selectHeader(sheetId, {kind: "row", index: 4});
+    else if (gesture === "all") await session.selectHeader(sheetId, {kind: "all"});
+    else {
+      await session.selectHeader(sheetId, {kind: "column", index: 2});
+      if (gesture === "shift") await session.selectHeader(sheetId, {kind: "column", index: 4}, true);
+    }
+    const pick = session.commitReferencePick();
+    expect(pick.status).toBe("committed");
+    if (pick.status !== "committed") throw new Error("Expected committed source pick");
+    expect(pick.ranges).toHaveLength(1);
+    const source = editor.sourceRangeFromPick(pick);
+    expect(source).toEqual({sheetId, rangeText: text});
+    if (!source) throw new Error("Expected source range");
+    expect(editor.parseRangeText(source.sheetId, source.rangeText)).toEqual(range);
+    expect(session.snapshot().referencePick).toBeNull();
+  } finally {editor.dispose(); session.dispose();}
+});
+
+it("DV source helper rejects missing sheets, empty picks and multiple areas", () => {
+  const session = createWorkbookSession({rows: 100, cols: 10}, () => {});
+  const editor = createWorkbookDataValidationEditor(session);
+  try {
+    const range = {start: {row: 0, col: 2}, end: {row: 99, col: 2}, whole: "columns" as const};
+    expect(editor.sourceRangeFromPick({sheetId: "missing", ranges: [range]})).toBeNull();
+    expect(editor.sourceRangeFromPick({sheetId: "sheet-1", ranges: []})).toBeNull();
+    expect(editor.sourceRangeFromPick({sheetId: "sheet-1", ranges: [range, range]})).toBeNull();
+  } finally {editor.dispose(); session.dispose();}
+});
+
+it("DV flagged full-grid drag stays finite through commit, helper, parser and save", async () => {
+  const session = createWorkbookSession({rows: 100, cols: 30}, () => {});
+  const editor = createWorkbookDataValidationEditor(session);
+  try {
+    expect(session.snapshot().workbook.sheet("sheet-1").rows).toBe(100);
+    session.beginReferencePick({targetId: "dv-source", mode: "range", axes: "whole", sheetPolicy: "any", allowMultiple: false, ownerSheetId: "sheet-1"});
+    await session.selectCell("sheet-1", {row: 0, col: 2});
+    await session.selectCell("sheet-1", {row: 99, col: 2}, true);
+    const pick = session.commitReferencePick();
+    expect(pick.status).toBe("committed");
+    if (pick.status !== "committed") throw new Error("Expected committed finite drag");
+    expect(pick.ranges).toEqual([{start: {row: 0, col: 2}, end: {row: 99, col: 2}}]);
+    expect(pick.value).toBe("C1:C100");
+    expect(session.snapshot().referencePick).toBeNull();
+    const source = editor.sourceRangeFromPick(pick);
+    expect(source).toEqual({sheetId: "sheet-1", rangeText: "C1:C100"});
+    if (!source) throw new Error("Expected finite source");
+    const range = editor.parseRangeText(source.sheetId, source.rangeText);
+    expect(range).toEqual({start: {row: 0, col: 2}, end: {row: 99, col: 2}});
+    if (!range) throw new Error("Expected parsed finite source");
+    expect(await editor.dispatchCommand({kind: "applyListRule", source: {kind: "range", sheetId: source.sheetId, range}})).toEqual({ok: true, changed: true});
+    const rules = session.snapshot().workbook.sheet("sheet-1").dataValidationRules;
+    expect(rules).toHaveLength(1);
+    expect(rules?.[0].condition).toEqual({kind: "list", source: {kind: "range", sheetId: "sheet-1",
+      range: {start: {row: 0, col: 2}, end: {row: 99, col: 2}}}});
+    expect(editor.read()?.rules).toHaveLength(1);
+  } finally {editor.dispose(); session.dispose();}
+});
+
+it.each(["sheet-1", "sheet-2"])("DV header source on %s survives helper, parser and applyListRule", async sheetId => {
+  const session = createWorkbookSession({rows: 100, cols: 10}, () => {});
+  const editor = createWorkbookDataValidationEditor(session);
+  try {
+    if (sheetId === "sheet-2") expect((await session.createSheet("Data 2")).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet(sheetId).rows).toBe(100);
+    session.beginReferencePick({targetId: "dv-source", mode: "range", axes: "whole", sheetPolicy: "any", allowMultiple: false, ownerSheetId: "sheet-1"});
+    await session.selectHeader(sheetId, {kind: "column", index: 2});
+    const pick = session.commitReferencePick();
+    if (pick.status !== "committed") throw new Error("Expected committed source pick");
+    const source = editor.sourceRangeFromPick(pick);
+    expect(source).toEqual({sheetId, rangeText: "C:C"});
+    const range = source && editor.parseRangeText(source.sheetId, source.rangeText);
+    expect(range).toEqual({start: {row: 0, col: 2}, end: {row: 1048575, col: 2}});
+    if (!source || !range) throw new Error("Expected parsed source");
+    expect(await editor.dispatchCommand({kind: "applyListRule", source: {kind: "range", sheetId: source.sheetId, range}})).toEqual({ok: true, changed: true});
+    const rules = session.snapshot().workbook.sheet("sheet-1").dataValidationRules;
+    expect(rules).toHaveLength(1);
+    expect(rules?.[0].condition).toEqual({kind: "list", source: {kind: "range", sheetId, range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}}});
+    expect(editor.read()?.rules).toHaveLength(1);
+  } finally {editor.dispose(); session.dispose();}
+});

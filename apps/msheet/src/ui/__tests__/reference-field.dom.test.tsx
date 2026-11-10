@@ -6,7 +6,7 @@ import {act, cleanup, fireEvent, render} from "@testing-library/react";
 import {useState} from "react";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("@msheet/session", () => {throw new Error("Reference fields must use the current session entry point.");});
-import {createWorkbookSession, getWorkbookChartPanelReadModel, type WorkbookChartReferenceDraft, type WorkbookSession} from "@msheet/session/runtime";
+import {createWorkbookDataValidationEditor, createWorkbookSession, getWorkbookChartPanelReadModel, type WorkbookChartReferenceDraft, type WorkbookSession} from "@msheet/session/runtime";
 import {ReferenceField} from "../controls/ReferenceField";
 import {announceReferencePickGesture, useReferencePickField, type ReferencePickFieldOptions} from "../controls/use-reference-pick-field";
 import {ChartEditorPanelView} from "../ChartEditorPanelView";
@@ -15,7 +15,8 @@ import type {ChartEditorActions} from "../chart-editor-contract";
 import {WorkbookNamedRangePanel} from "../WorkbookNamedRangePanel";
 
 const sessions: WorkbookSession[] = [];
-afterEach(() => {cleanup(); for (const session of sessions.splice(0)) session.dispose();});
+const editors: ReturnType<typeof createWorkbookDataValidationEditor>[] = [];
+afterEach(() => {cleanup(); for (const editor of editors.splice(0)) editor.dispose(); for (const session of sessions.splice(0)) session.dispose();});
 const nextFrame = () => act(() => new Promise<void>(done => requestAnimationFrame(() => done())));
 const range = (top: number, left: number, bottom: number, right: number) => ({start: {row: top, col: left}, end: {row: bottom, col: right}});
 const select = (session: WorkbookSession, sheetId: string, cells: ReturnType<typeof range>) =>
@@ -197,12 +198,13 @@ it("chart pending series values: adding a series arms the pick, Enter adds it fr
 
 // Data validation: the panel picks from the grid and keeps its draft.
 function dataValidation(session: WorkbookSession) {
+  const editor = createWorkbookDataValidationEditor(session); editors.push(editor);
   const props: DataValidationPanelViewProps = {displayLanguage: "en", onClose: vi.fn(), onCancel: vi.fn(), onCollapse: vi.fn(), onNotice: vi.fn(),
     returnFocusToGrid: vi.fn(), picker: session,
     viewModel: {enabled: true, activeCell: prior.activeCell, activeSheetId: "sheet-1", activeRule: null, rules: [], selectionRangeText: "B2", selectionRanges: prior.ranges,
       targetSheetId: "sheet-1", targetSheetName: "Sheet1", revision: 0, listSuggestion: null, targetLost: false, clearAvailable: false,
       sourceSheets: [{id: "sheet-1", name: "Sheet1"}, {id: "sheet-2", name: "Data 2"}], namedRangeNames: []},
-    actions: {dispatchCommand: vi.fn(async () => ({ok: true as const, changed: true})), parseRangeText: () => null, recapture: () => true, currentRevision: () => 0}};
+    actions: {sourceRangeFromPick: editor.sourceRangeFromPick, dispatchCommand: vi.fn(async () => ({ok: true as const, changed: true})), parseRangeText: () => null, recapture: () => true, currentRevision: () => 0}};
   return {props, view: render(<DataValidationPanelView {...props} />)};
 }
 const dvFields = [
