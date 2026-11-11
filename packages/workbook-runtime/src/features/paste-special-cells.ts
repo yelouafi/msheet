@@ -1,3 +1,4 @@
+import {literal} from "./literal-cell-content";
 import {planBlankTransferFormats} from "./blank-transfer-formats";
 import {capturedFormatSource} from "./captured-axis-formats";
 import {axisBaseAt, readAuthoredFormat} from "./authored-format-base";
@@ -14,7 +15,7 @@ import {CellEditor, readStoredCell, storedCellsInRange, type CellStore} from "..
 import {equalData} from "../internal/equal-data";
 import {ownData, type Immutable} from "../internal/owned-data";
 import type {CalculationBudget} from "../model/calculation-limits";
-import type {AuthoredCell, CellContent, WorkbookSettings} from "../model/workbook";
+import type {AuthoredCell, WorkbookSettings} from "../model/workbook";
 import type {StoredValue} from "../model/value";
 import type {CapturedRangeCopySource} from "../range-copy-source";
 import {copyCellContent} from "./copy-cell-content";
@@ -26,11 +27,6 @@ export interface PasteSpecialCellOptions {
   readonly transpose: boolean;
 }
 
-function literal(value: Immutable<StoredValue>): Immutable<CellContent> {
-  const input = value === null ? "" : typeof value === "string" ? value : typeof value === "boolean" ? value ? "TRUE" : "FALSE"
-    : value.kind === "number" ? String(value.value) : value.type;
-  return ownData({kind: "literal", input, value});
-}
 function arithmetic(left: Immutable<StoredValue>, right: Immutable<StoredValue>, operation: Exclude<PasteSpecialCellOptions["operation"], "none">): Immutable<StoredValue> {
   const operand = (value: Immutable<StoredValue>) => value === null ? {kind: "number" as const, value: 0}
     : typeof value === "object" ? value : {kind: "error" as const, type: ErrorType.VALUE};

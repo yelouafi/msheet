@@ -1,19 +1,15 @@
+import {literal} from "./literal-cell-content";
 import {readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {isCoordInBounds, normalizeBounds, type RectBounds} from "@msheet/core/bounds";
 import {CellEditor, readStoredCell, storedCellsInRange, type CellStore} from "../internal/cell-store";
 import {ownData, type Immutable} from "../internal/owned-data";
-import type {AuthoredCell, CalculatedCell, CellContent} from "../model/workbook";
+import type {AuthoredCell, CalculatedCell} from "../model/workbook";
 import type {GeneratedCell, GeneratedSheet} from "../model/generated-sheet";
 import type {StoredValue} from "../model/value";
 import type {CalculationBudget} from "../model/calculation-limits";
 import {getCopyRangeGeometry} from "./copy-range-geometry";
 
-function literal(value: Immutable<StoredValue>): Immutable<CellContent> {
-  const input = value === null ? "" : typeof value === "string" ? value : typeof value === "boolean" ? value ? "TRUE" : "FALSE"
-    : value.kind === "number" ? String(value.value) : value.type;
-  return ownData({kind: "literal", value, input});
-}
 
 /** Captured source content for rich copy. Generated owners become literals;
  * children whose formula anchor is copied remain blank so the new formula can

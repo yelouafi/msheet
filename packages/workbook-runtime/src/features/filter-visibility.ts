@@ -12,6 +12,35 @@ import { detachData } from "../internal/detach-data";
 import { equalData } from "../internal/equal-data";
 import { ownData, type Immutable } from "../internal/owned-data";
 
+/** Active filter regions are shared by visibility settlement and clipboard capture.
+ * Empty bodies and criteria outside the region do not put a sheet in filter mode. */
+export function activeFilterRegions(sheet: Immutable<Pick<AuthoredSheet, "id" | "filters">>,
+  tables: Iterable<Immutable<SpreadsheetTable>>, budget: CalculationBudget) {
+  const regions: {top: number; bottom: number; left: number; right: number; criteria: Readonly<Record<number, Immutable<WorksheetFilterCriterion>>>}[] = [];
+  for (const range of Object.values(sheet.filters ?? {})) {
+    budget.charge("maxDependencyEdges", 1);
+    const bounds = normalizeBounds(range.range);
+    regions.push({top: bounds.topLeft.row + (range.hasHeaders ? 1 : 0), bottom: bounds.bottomRight.row - (range.hasTotals ? 1 : 0), left: bounds.topLeft.col, right: bounds.bottomRight.col, criteria: range.criteria});
+  }
+  for (const table of tables) {
+    budget.charge("maxDependencyEdges", 1);
+    if (table.sheetId !== sheet.id) continue;
+    if (table.style?.showHeaderRow === false || !table.filter) continue;
+    const bounds = getSpreadsheetTableDataBodyBounds(detachData<SpreadsheetTable>(table));
+    if (bounds) regions.push({top: bounds.topLeft.row, bottom: bounds.bottomRight.row, left: bounds.topLeft.col, right: bounds.bottomRight.col, criteria: table.filter.criteria});
+  }
+  return regions.flatMap(region => {
+    const criteria = Object.entries(region.criteria).filter(([key]) => {
+      budget.charge("maxExpressionSteps", 1);
+      const col = Number(key);
+      return Number.isSafeInteger(col) && col >= region.left && col <= region.right;
+    }).map(([col, criterion]) => [Number(col), criterion] as const);
+    if (!criteria.length || region.top > region.bottom) return [];
+    budget.charge("maxMaterializedCells", criteria.length + 1);
+    return [{...region, criteria}];
+  });
+}
+
 /** Derive visibility from candidate values. Only criterion cells are read;
  * dense excluded-row output and every inspected row consume command budget. */
 export function prepareFilterVisibility(...args: Parameters<typeof planFilterVisibility>): Readonly<Record<number, boolean>> {
@@ -32,25 +61,11 @@ export function* planFilterVisibility(input: {
   /** Read-only composition bound to the current private candidate. */
   readonly readEffectiveFormat: (row: number, col: number) => Immutable<ConcreteCellFormat> | undefined;
 }, budget: CalculationBudget): Generator<void, Readonly<Record<number, boolean>>, unknown> {
-  const regions: {top: number; bottom: number; left: number; right: number; criteria: Readonly<Record<number, Immutable<WorksheetFilterCriterion>>>}[] = [];
-  for (const range of Object.values(input.sheet.filters ?? {})) {
-    budget.charge("maxDependencyEdges", 1);
-    const bounds = normalizeBounds(range.range);
-    regions.push({top: bounds.topLeft.row + (range.hasHeaders ? 1 : 0), bottom: bounds.bottomRight.row - (range.hasTotals ? 1 : 0), left: bounds.topLeft.col, right: bounds.bottomRight.col, criteria: range.criteria});
-  }
-  for (const table of input.tables) {
-    budget.charge("maxDependencyEdges", 1);
-    if (table.sheetId !== input.sheet.id) continue;
-    if (table.style?.showHeaderRow === false || !table.filter) continue;
-    const bounds = getSpreadsheetTableDataBodyBounds(detachData<SpreadsheetTable>(table));
-    if (bounds) regions.push({top: bounds.topLeft.row, bottom: bounds.bottomRight.row, left: bounds.topLeft.col, right: bounds.bottomRight.col, criteria: table.filter.criteria});
-  }
+  const regions = activeFilterRegions(input.sheet, input.tables, budget);
   const filtered: Record<number, boolean> = Object.create(null);
   let inspected = 0;
   for (const region of regions) {
-    const criteria = Object.entries(region.criteria).map(([col, criterion]) => [Number(col), detachData<WorksheetFilterCriterion>(criterion)] as const)
-      .filter(([col]) => Number.isSafeInteger(col) && col >= region.left && col <= region.right);
-    if (!criteria.length || region.top > region.bottom) continue;
+    const criteria = region.criteria.map(([col, criterion]) => [col, detachData<WorksheetFilterCriterion>(criterion)] as const);
     for (let row = region.top; row <= region.bottom; row++) {
       if (++inspected % 1024 === 0) yield;
       budget.charge("maxCellReads", 1);

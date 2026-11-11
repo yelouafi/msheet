@@ -31,7 +31,7 @@ import {readPivotEditor, type WorkbookPivotEditorData} from "./read-pivot-editor
 import {readDataValidation} from "./read-data-validation";
 import {readConditionalFormatFormulaInput, readConditionalFormatPivotScope, type ConditionalFormatPivotScopeQuery} from "./read-conditional-format-editor";
 import { readFindReplacements, type WorkbookReplacementOptions, type WorkbookFindReplacement } from "./read-find-replacements";
-import {captureRangeCopySource, type WorkbookRangeCopySource} from "./range-copy-source";
+import {captureRangeCopySource, captureCopyRanges, type RangeCaptureOptions, type WorkbookRangeCopySource} from "./range-copy-source";
 import { readFormulaAssist, type WorkbookFormulaAssist } from "./read-formula-assist";
 import { readPivotFormulaReference } from "./read-pivot-formula-reference";
 import { readPivotCellStyles } from "./read-pivot-cell-styles";
@@ -213,7 +213,8 @@ export interface WorkbookSnapshot {
   /** Repeated reads from this snapshot preserve retained cell-view identity. */
   cell(sheetId: string, coord: Readonly<CellCoord>): WorkbookCellSnapshot | undefined;
   /** Immutable in-process rich-copy capture from this retained snapshot. */
-  captureRange(sheetId: string, range: Immutable<CellRange>): WorkbookRangeCopySource;
+  captureRange(sheetId: string, range: Immutable<CellRange>, options?: RangeCaptureOptions): WorkbookRangeCopySource;
+  captureCopyRanges(sheetId: string, ranges: readonly Immutable<CellRange>[]): readonly WorkbookRangeCopySource[];
   /** Row-major nonempty cells in a local inclusive rectangle. Bounds may be
    * reversed. Work is bounded by the requested area, including blank cells. */
   cells(sheetId: string, range: Immutable<CellRange>): readonly WorkbookCellEntry[];
@@ -294,7 +295,8 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       };
       return ownData({column: scan(true), row: scan(false)});
     },
-    captureRange: (sheetId: string, range: Immutable<CellRange>) => captureRangeCopySource(state, sheetId, range, createCalculationBudget(limits), copyOrigins?.get(sheetId)),
+    captureRange: (sheetId: string, range: Immutable<CellRange>, options?: RangeCaptureOptions) => captureRangeCopySource(state, sheetId, range, createCalculationBudget(limits), copyOrigins?.get(sheetId), options),
+    captureCopyRanges: (sheetId: string, ranges: readonly Immutable<CellRange>[]) => captureCopyRanges(state, sheetId, ranges, () => createCalculationBudget(limits), copyOrigins?.get(sheetId)),
     dataValidation(sheetId: string, cell: Readonly<CellCoord>) {
       validateCoordinate(sheetId, cell);
       return readDataValidation(state, sheetId, cell, registry, limits, createCalculationBudget(limits));

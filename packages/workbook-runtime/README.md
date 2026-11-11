@@ -101,8 +101,61 @@ states stay separate brackets: a deliberate topology difference with the same
 per-lane depth and hiding. Finite transfers carry no outlines. Portable/cross-window
 clipboard documents do not yet carry outlines; export omits axisOutlines.
 Frozen panes, defaults (defaultRowHeight/default column width), and filter state
-are not transferred. Filter-hidden rows are still copied (Excel skips them;
-follow-up slice). After paste the active cell resolves to a visible lane (a
+are not transferred.
+
+COPY in filter mode takes visible cells only, including outside the filter range.
+Manual hiding, filter hiding and collapsed outlines all exclude rows/columns.
+One visible rectangle is an ordinary finite copy with relative formulas and rules;
+multiple rectangles concatenate visible rows and columns in source order into a
+finite rectangle. Formulas and spill children become `literal(value)` (exact typed
+value, canonical input), the same conversion ordinary copy applies to generated
+Pivot cells: numbers keep their exact captured value, dates keep their numeric
+serial, and strings (including text that looks like a formula, boolean or number)
+remain strings.
+Number formats carry separately; formatted display text is never reparsed here.
+Unpacked Paste Special Values still uses `pasteFormulaValue`, which re-parses
+display text (known precision bug, follow-up). This deliberately deviates from the
+spec's A4 authored-content parity criterion: packed date/percent inputs are
+`45293`/`0.5`, while Paste Special Values produces `1/2/2024`/`50%`.
+The synthetic range starts at the original selection's top-left. The in-process token exposes sorted
+source row/column runs; session keeps the original finite bounds for the copy
+overlay and uses the packed dimensions for TSV, paste selection and tiling.
+The existing portable range document already carries this finite content and
+formatting unchanged; source runs are not serialized.
+
+Filter mode uses the same active-region predicate as visibility settlement:
+at least one criterion column inside the region and a nonempty body, adjusted
+for headers/totals. Table filters count only on this sheet with a filter and
+`showHeaderRow !== false`. A criterion hiding nothing still enables this mode;
+the derived `calculation.filteredRows` map is not the predicate. No active
+criterion means ordinary copy, including hidden lanes and whole-axis intent.
+
+Packed copies retain effective formatting (including inherited axis formats),
+authored hyperlinks and border contributions owned by visible cells. At a packed
+seam both adjacent owners retain their border contributions and source order.
+Notes are dropped (Excel-probed); threaded comments are also dropped (unprobed).
+Formula HYPERLINK results become plain literals. Whole-axis packed copies carry
+no axis intent, heights, hidden flags or outlines; stored column widths are
+re-indexed solely for Paste Special Column widths, not ordinary paste.
+**visible-cells packed copies drop DV/CF until RC-FC2**. Single-rectangle and
+unfiltered copies keep rules as today. **visible-cells copy, like every copy,
+rejects merged sources (follow-up)**, checking the original bounds.
+
+Unprobed defaults: all-hidden selections
+reject with `No visible cells to copy.`; arbitrary multi-area selections retain
+today's gaps and formulas. Areas exactly matching the bounding box's visible
+blocks (Alt+;) use the same capture as plain copy. Format painter is unchanged,
+and Pivot Cut-to-Copy fallback uses the user's original Cut mode and never packs.
+Cut is unchanged: accepted moves carry hidden rows and formulas. Existing
+worksheet-filter move guards require source and destination wholly inside the
+same filter body and reject cross-sheet moves (Excel allows the cross-sheet cut).
+
+Contiguous paste overwrites destination hidden rows. Filter visibility re-settles
+after paste, an existing Excel divergence. Whole-axis packed paste leaves data
+below its finite extent (Excel clears to its own extent). Fill Down / Delete Row
+visible-only behavior in filter mode remains a roadmap item outside this slice.
+
+After paste the active cell resolves to a visible lane (a
 deliberate difference: Excel leaves it on a hidden lane). A paste that would hide
 every row or column rejects with lastVisibleAxisEntry, matching msheet's hide
 command (a deliberate difference: Excel allows it; outline.setCollapsed currently

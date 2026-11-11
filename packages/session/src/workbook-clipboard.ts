@@ -27,6 +27,7 @@ export interface WorkbookClipboardReadModel {
   readonly ranges: readonly Immutable<CellRange>[];
   readonly rows: number;
   readonly cols: number;
+  readonly packed?: true;
   readonly cutRevision?: number;
 }
 export type WorkbookCopyResult = {readonly status: "copied"; readonly clipboard: WorkbookClipboardReadModel; readonly text: string} | CommandRejection;
@@ -52,11 +53,23 @@ export function completeWorkbookClipboardSelection(workbook: WorkbookSnapshot, s
   return {activeCell, ranges: [whole ? resolveWholeArea(sheet, range, whole) : range]};
 }
 
-function clipboardText(workbook: WorkbookSnapshot, source: WorkbookClipboardReadModel) {
+function clipboardText(workbook: WorkbookSnapshot, source: WorkbookClipboardReadModel, visibleSource?: WorkbookRangeCopySource["visibleSource"]) {
   if (source.rows > WORKBOOK_TEXT_PASTE_MAX_FIELDS / source.cols) throw new RangeError("Clipboard text contains too many cells.");
   const rows = Array.from({length: source.rows}, () => Array<string>(source.cols).fill(""));
   const settings = workbook.settings;
-  for (const range of source.ranges) {
+  const blocks: {range: Immutable<CellRange>; rowOffset: number; colOffset: number}[] = [];
+  if (visibleSource) {
+    let rowOffset = 0;
+    for (const row of visibleSource.rows) {
+      let colOffset = 0;
+      for (const col of visibleSource.cols) {
+        blocks.push({range: {start: {row: row.start, col: col.start}, end: {row: row.end, col: col.end}}, rowOffset, colOffset});
+        colOffset += col.end - col.start + 1;
+      }
+      rowOffset += row.end - row.start + 1;
+    }
+  } else for (const range of source.ranges) blocks.push({range, rowOffset: range.start.row - source.range.start.row, colOffset: range.start.col - source.range.start.col});
+  for (const {range, rowOffset, colOffset} of blocks) {
     const formats = new Map<CellKey, ReturnType<WorkbookSnapshot["formats"]>[number]>(workbook.formats(source.sheetId, range).map(entry => [packCellKey(entry.row, entry.col), entry]));
     for (const {row, col, cell} of workbook.cells(source.sheetId, range)) {
       const presentation = formats.get(packCellKey(row, col)), value = cell.value;
@@ -64,7 +77,7 @@ function clipboardText(workbook: WorkbookSnapshot, source: WorkbookClipboardRead
         input: cell.input, source: cell.source, format: presentCellFormat(presentation?.format),
         value: value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value,
       };
-      rows[row - source.range.start.row][col - source.range.start.col] = presentation?.hidden ? "" : applySheetZeroDisplay(formatCellDisplay(displayInput,
+      rows[rowOffset + row - range.start.row][colOffset + col - range.start.col] = presentation?.hidden ? "" : applySheetZeroDisplay(formatCellDisplay(displayInput,
         settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage),
         displayInput, workbook.sheet(source.sheetId).showZeros).text;
     }
@@ -84,17 +97,18 @@ function clipboardText(workbook: WorkbookSnapshot, source: WorkbookClipboardRead
   return stringifyTSV(rows);
 }
 export function captureWorkbookClipboard(workbook: WorkbookSnapshot, sheetId: string, selection: Immutable<SelectionState>, mode: "copy" | "cut" = "copy") {
-  return captureSelectionSource(workbook, sheetId, selection, mode, true);
+  return captureSelectionSource(workbook, sheetId, selection, mode, true, true);
 }
 /** Format painting captures rich source metadata without building browser clipboard text. */
 export function captureWorkbookFormatting(workbook: WorkbookSnapshot, sheetId: string, selection: Immutable<SelectionState>) {
-  const captured = captureSelectionSource(workbook, sheetId, selection, "copy", false);
+  const captured = captureSelectionSource(workbook, sheetId, selection, "copy", false, false);
   if (captured.status === "rejected") return captured;
   return {status: "captured" as const, source: captured.source, readModel: captured.readModel};
 }
-function captureSelectionSource(workbook: WorkbookSnapshot, sheetId: string, selection: Immutable<SelectionState>, mode: "copy" | "cut", includeText: boolean) {
+function captureSelectionSource(workbook: WorkbookSnapshot, sheetId: string, selection: Immutable<SelectionState>, mode: "copy" | "cut", includeText: boolean, visibleCells: boolean) {
   try {
     const axisCapture = includeText;
+    const visibleCopy = visibleCells && mode === "copy";
     let work = 0;
     const ranges = coalesceSelectionRanges(selection.ranges, {charge(units) {
       work += units;
@@ -111,7 +125,7 @@ function captureSelectionSource(workbook: WorkbookSnapshot, sheetId: string, sel
       range.end.col = Math.max(range.end.col, selected.end.col);
     }
     const rows = range.end.row - range.start.row + 1, cols = range.end.col - range.start.col + 1;
-    if (rows > WORKBOOK_TEXT_PASTE_MAX_FIELDS / cols) throw new RangeError("Clipboard text contains too many cells.");
+    if (!visibleCopy && rows > WORKBOOK_TEXT_PASTE_MAX_FIELDS / cols) throw new RangeError("Clipboard text contains too many cells.");
     // Generated report cells cannot be removed by authored-cell movement.
     // Preserve Cut's displayed-value fallback for any selection touching a report.
     if (mode === "cut") {
@@ -124,14 +138,19 @@ function captureSelectionSource(workbook: WorkbookSnapshot, sheetId: string, sel
         }
       }
     }
-    const captures = ranges.map(area => workbook.captureRange(sheetId, axisCapture && ranges.length === 1
-      ? toWholeAxisCommandRanges([area])[0] : toRuntimeCellRange(area)));
-    const finiteRanges = captures.map(capture => capture.range);
-    const finiteRange = captures.length === 1 ? captures[0].range : range;
+    const captureRanges = ranges.map(area => axisCapture && ranges.length === 1 ? toWholeAxisCommandRanges([area])[0] : toRuntimeCellRange(area));
+    const captures = visibleCopy ? workbook.captureCopyRanges(sheetId, captureRanges)
+      : captureRanges.map(area => workbook.captureRange(sheetId, area));
+    const packed = captures.length === 1 && !!captures[0].visibleSource;
+    const finiteRanges = packed ? [range] : captures.map(capture => capture.range);
+    const finiteRange = packed ? range : captures.length === 1 ? captures[0].range : range;
     const readModel = ownData({mode, sheetId, range: finiteRange, ranges: finiteRanges,
-      rows: finiteRange.end.row - finiteRange.start.row + 1, cols: finiteRange.end.col - finiteRange.start.col + 1,
+      rows: packed ? captures[0].rows : finiteRange.end.row - finiteRange.start.row + 1,
+      cols: packed ? captures[0].cols : finiteRange.end.col - finiteRange.start.col + 1,
+      ...(packed ? {packed: true as const} : {}),
       ...(captures[0].axis ? {axis: captures[0].axis} : {}), ...(mode === "cut" ? {cutRevision: workbook.revision} : {})});
-    const text = includeText ? clipboardText(workbook, readModel) : "";
+    if (readModel.rows > WORKBOOK_TEXT_PASTE_MAX_FIELDS / readModel.cols) throw new RangeError("Clipboard text contains too many cells.");
+    const text = includeText ? clipboardText(workbook, readModel, captures[0].visibleSource) : "";
     const source: WorkbookClipboardSource = Object.freeze({readModel, captures: Object.freeze(captures), ...(mode === "cut" ? {cutRevision: workbook.revision} : {})});
     return {status: "captured" as const, source, text, readModel};
   } catch (error) {
@@ -206,8 +225,9 @@ export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source
   return {status: "prepared" as const,
     command: model.mode === "cut" ? {kind: "range.move" as const, sourceSheetId: model.sheetId, sourceRange: model.axis ? toWholeAxisCommandRanges([{...model.range, whole: model.axis}])[0] : model.range, targetSheetId: sheetId, targetStart: start, ...(insertShift ? {targetPlacement: {kind: "insertCells" as const, shift: insertShift}} : {})}
       : commands.length === 1 ? commands[0] : {kind: "range.pasteRegions" as const, sources: source.captures, targetSheetId: sheetId, targetStart: start},
-    target: {activeSheetId: sheetId, selection: {activeCell: offset(model.ranges[0].start),
-      ranges: model.ranges.map(range => completeWorkbookPasteRange({start: offset(range.start), end: offset(range.end)}, model.axis))}}};
+    target: {activeSheetId: sheetId, selection: model.packed ? {activeCell: start, ranges: [{start, end}]}
+      : {activeCell: offset(model.ranges[0].start),
+        ranges: model.ranges.map(range => completeWorkbookPasteRange({start: offset(range.start), end: offset(range.end)}, model.axis))}}};
 }
 
 export type WorkbookInsertCutCommand = {readonly kind: "session.insertCutCells"; readonly shift: "down" | "right"};

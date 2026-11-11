@@ -12,6 +12,22 @@ import { loadWorkbookRuntime } from "../index";
 import { readStoredCell, storedCells } from "../internal/cell-store";
 import type { GeneratedCell } from "../model/generated-sheet";
 import { CommandCoordinator } from "../internal/command-coordinator";
+import { activeFilterRegions } from "../features/filter-visibility";
+
+// Public filter commands reject out-of-range criteria. Pin the shared predicate
+// directly so neither visibility settlement nor copy treats such a region as active.
+it.each([0, 3])("criterion column %s outside the filter region is not filter mode", col => {
+  const sheet = {id: "sheet-1", filters: {filter: {
+    range: {start: {row: 0, col: 1}, end: {row: 5, col: 2}}, hasHeaders: true, hasTotals: false,
+    criteria: {[col]: {type: "notEquals" as const, value: "zzz"}},
+  }}};
+  expect(activeFilterRegions(sheet, [], createUnmeteredBudget())).toEqual([]);
+  expect(activeFilterRegions({...sheet, filters: {filter: {...sheet.filters.filter,
+    criteria: {1: {type: "notEquals", value: "zzz"}},
+  }}}, [], createUnmeteredBudget())).toEqual([
+    {top: 1, bottom: 5, left: 1, right: 2, criteria: [[1, {type: "notEquals", value: "zzz"}]]},
+  ]);
+});
 
 const registry = createFormulaEnvironment([aggregates]);
 const range = {start: {row: 0, col: 0}, end: {row: 3, col: 1}};
