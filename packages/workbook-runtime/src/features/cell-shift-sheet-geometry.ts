@@ -1,4 +1,4 @@
-import { cellKey } from "@msheet/core/cell-address";
+import { cellKey, spansWholeAxis } from "@msheet/core/cell-address";
 import type { SelectionRange, WorksheetFilterCriterion } from "@msheet/core/types";
 import type { AuthoredRangeFilter, AuthoredSheet } from "../model/workbook";
 import type { CellShift } from "../internal/cell-shift";
@@ -59,8 +59,15 @@ export function prepareCellShiftSheetGeometry(sheet: Immutable<AuthoredSheet>, s
   };
   let printSettings = sheet.printSettings, protection = sheet.protection;
   if (printSettings?.printArea) {
-    for (const range of printSettings.printArea) {budget.charge("maxCellReads", 1); validateCellShiftRectangularReference(range, shift);}
-    const printArea = projectRanges(printSettings.printArea);
+    const printArea = [];
+    for (const range of printSettings.printArea) {
+      budget.charge("maxCellReads", 1);
+      if (spansWholeAxis(range, "row") || spansWholeAxis(range, "col")) {
+        budget.charge("maxMaterializedCells", 1); printArea.push(range); continue;
+      }
+      validateCellShiftRectangularReference(range, shift);
+      printArea.push(...projectRanges([range]));
+    }
     if (!equalData(printArea, printSettings.printArea)) printSettings = ownData({...printSettings, printArea});
   }
   if (protection?.editableRanges) {

@@ -586,9 +586,24 @@ function qualifiedReference(
   return value.slice(separator + 1).trim();
 }
 
+const PRINT_ROW_REFERENCE = /^\$?([1-9]\d*):\$?([1-9]\d*)$/;
+const PRINT_COLUMN_REFERENCE = /^\$?([A-Z]{1,3}):\$?([A-Z]{1,3})$/i;
+
 function parsePrintAreaReference(value: string, sheetName: string): SelectionRange | null {
   const rangeText = qualifiedReference(value, sheetName);
   if (!rangeText) return null;
+  const rowMatch = rangeText.match(PRINT_ROW_REFERENCE);
+  if (rowMatch) {
+    const start = Math.min(Number(rowMatch[1]), Number(rowMatch[2])) - 1;
+    const end = Math.max(Number(rowMatch[1]), Number(rowMatch[2])) - 1;
+    return end < MAX_XLSX_ROWS ? {start: {row: start, col: 0}, end: {row: end, col: MAX_XLSX_COLUMNS - 1}} : null;
+  }
+  const columnMatch = rangeText.match(PRINT_COLUMN_REFERENCE);
+  if (columnMatch) {
+    const first = labelToCoord(`${columnMatch[1]}1`)?.col, last = labelToCoord(`${columnMatch[2]}1`)?.col;
+    if (first === undefined || last === undefined || Math.max(first, last) >= MAX_XLSX_COLUMNS) return null;
+    return {start: {row: 0, col: Math.min(first, last)}, end: {row: MAX_XLSX_ROWS - 1, col: Math.max(first, last)}};
+  }
   const [startText, endText = startText, extra] = rangeText.split(":");
   if (extra !== undefined || !startText || !endText) return null;
   if (!/^\$?[A-Z]{1,3}\$?[1-9]\d*$/i.test(startText) || !/^\$?[A-Z]{1,3}\$?[1-9]\d*$/i.test(endText)) {
@@ -611,7 +626,7 @@ function parsePrintTitleReference(
 ): { axis: "row" | "column"; range: WorksheetPrintTitleRange } | null {
   const rangeText = qualifiedReference(value, sheetName);
   if (!rangeText) return null;
-  const rowMatch = rangeText.match(/^\$?([1-9]\d*):\$?([1-9]\d*)$/);
+  const rowMatch = rangeText.match(PRINT_ROW_REFERENCE);
   if (rowMatch) {
     const start = Number(rowMatch[1]) - 1;
     const end = Number(rowMatch[2]) - 1;
@@ -619,7 +634,7 @@ function parsePrintTitleReference(
       ? { axis: "row", range: { start, end } }
       : null;
   }
-  const columnMatch = rangeText.match(/^\$?([A-Z]{1,3}):\$?([A-Z]{1,3})$/i);
+  const columnMatch = rangeText.match(PRINT_COLUMN_REFERENCE);
   if (!columnMatch) return null;
   const start = labelToCoord(`${columnMatch[1]}1`)?.col;
   const end = labelToCoord(`${columnMatch[2]}1`)?.col;
@@ -979,6 +994,10 @@ function quoteSheetName(name: string): string {
 }
 
 function absoluteArea(range: SelectionRange): string {
+  if (range.start.col === 0 && range.end.col === MAX_XLSX_COLUMNS - 1)
+    return `$${range.start.row + 1}:$${range.end.row + 1}`;
+  if (range.start.row === 0 && range.end.row === MAX_XLSX_ROWS - 1)
+    return `$${colToLetter(range.start.col)}:$${colToLetter(range.end.col)}`;
   const start = `$${colToLetter(range.start.col)}$${range.start.row + 1}`;
   const end = `$${colToLetter(range.end.col)}$${range.end.row + 1}`;
   return start === end ? start : `${start}:${end}`;

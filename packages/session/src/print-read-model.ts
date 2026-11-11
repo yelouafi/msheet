@@ -47,6 +47,7 @@ export interface SpreadsheetPrintSheetReadModel {
   sheetId: string;
   sheetName: string;
   settings: WorksheetPrintSettings;
+  /** The only printable geometry; settings.printArea may retain whole-axis bounds. */
   regions: RectBounds[];
   columnWidths: Record<number, number>;
   defaultRowHeight: number;

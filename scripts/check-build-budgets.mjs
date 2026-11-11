@@ -376,12 +376,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // Owner decision, 2026-11-10: whole-column hyperlinks and frozen panes on XLSX import (RC-G1).
 // - total JS: 4,001,861 -> 4,002,310 B (+449).
 // - total gzip: 1,078,856 -> 1,079,008 B (+152).
+//
+// Owner decision, 2026-11-11: whole-row/column print areas (RC-G2).
+// - largest JS: 1,610,918 -> 1,612,510 B (+1,592).
+// - largest JS gzip: 435,335 -> 435,790 B (+455).
+// - total JS: 4,002,310 -> 4,004,471 B (+2,161).
+// - before-grid-usable gzip: 818,058 -> 818,511 B (+453).
+// - total gzip: 1,079,008 -> 1,079,623 B (+615).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_610_918,
-  largestJavaScriptGzipBytes: 435_335,
-  totalJavaScriptBytes: 4_002_310,
-  beforeGridUsableJavaScriptGzipBytes: 818_058,
-  totalJavaScriptGzipBytes: 1_079_008,
+  largestJavaScriptBytes: 1_612_510,
+  largestJavaScriptGzipBytes: 435_790,
+  totalJavaScriptBytes: 4_004_471,
+  beforeGridUsableJavaScriptGzipBytes: 818_511,
+  totalJavaScriptGzipBytes: 1_079_623,
   largestCssBytes: 60_083,
 });
 

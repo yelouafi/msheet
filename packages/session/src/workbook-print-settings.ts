@@ -1,3 +1,4 @@
+import {toWholeAxisCommandRanges} from "./workbook-selection-axes";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import {DEFAULT_WORKSHEET_PRINT_SETTINGS} from "@msheet/core/print-settings";
 import {normalizeBounds} from "@msheet/core/bounds";
@@ -39,9 +40,7 @@ export function prepareWorkbookPrintSettings(snapshot: WorkbookSessionSnapshot, 
     case "setActiveSheetPrintSettings": patch = intent.settings; break;
     case "setPrintAreaFromSelection":
       if (!command.selection.ranges.length) return reject("emptySelection", "Select cells for the print area.");
-      patch = {printArea: command.selection.ranges.map(range => {
-        const bounds = normalizeBounds(range); return {start: bounds.topLeft, end: bounds.bottomRight};
-      })}; break;
+      patch = {printArea: toWholeAxisCommandRanges(command.selection.ranges)}; break;
     case "clearPrintArea": patch = {printArea: undefined}; break;
     case "clearManualPageBreaks": patch = {manualRowBreaks: undefined, manualColumnBreaks: undefined}; break;
     case "clearRepeatTitleRows": patch = {repeatRows: undefined}; break;

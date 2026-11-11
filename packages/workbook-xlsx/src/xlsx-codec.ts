@@ -7,7 +7,7 @@ import type {XlsxCoreConcreteStyleRecord} from "@msheet/xlsx";
 import {fixedTableStyle} from "./xlsx-table-style";
 import {hasExternalDefinedNameReference} from "./defined-name-external-reference";
 import { getOwnerCellForBorderEdge, parseBorderEdgeKey } from "@msheet/core/borders";
-import { cellKey, colToLetter, labelToCoord, parseKey, MAX_ROWS, MAX_COLS } from "@msheet/core/cell-address";
+import { cellKey, colToLetter, labelToCoord, parseKey, spansWholeAxis, MAX_ROWS, MAX_COLS } from "@msheet/core/cell-address";
 import {
   normalizeDocumentColor,
   normalizeDocumentCustomColors,
@@ -360,8 +360,8 @@ function* coreWorksheetToWorksheet(
     maxCol = Math.max(maxCol, comment.col + 1);
   }
   for (const range of source.printSettings?.printArea ?? []) {
-    maxRow = Math.max(maxRow, range.end.row + 1);
-    maxCol = Math.max(maxCol, range.end.col + 1);
+    if (!spansWholeAxis(range, "row")) maxRow = Math.max(maxRow, range.end.row + 1);
+    if (!spansWholeAxis(range, "col")) maxCol = Math.max(maxCol, range.end.col + 1);
   }
   for (const row of source.printSettings?.manualRowBreaks ?? []) {
     maxRow = Math.max(maxRow, row + 1);

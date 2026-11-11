@@ -1,3 +1,4 @@
+import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
 import {readRuleFormulaRuns, type WorkbookRuleFormulaRunsQuery} from "./read-rule-formula-runs";
 import {readAuthoredFormat} from "./features/authored-format-base";
 import {readAxisFormatRuns, type WorkbookAxisFormatRun} from "./read-axis-format-runs";
@@ -180,7 +181,7 @@ export interface WorkbookSnapshot {
   /** Contiguous data region bounded by blank rows/columns; one shared read budget. */
   specialCellRanges(sheetId: string, ranges: readonly Immutable<CellRange>[], kind: WorkbookSpecialCellKind, options?: WorkbookSpecialCellOptions): readonly Immutable<CellRange>[];
   visibleRanges(sheetId: string, ranges: readonly Immutable<CellRange>[]): readonly Immutable<CellRange>[];
-  usedRange(sheetId: string): Immutable<CellRange> | null;
+  usedRange(sheetId: string, within?: Immutable<CellRange>): Immutable<CellRange> | null;
   currentRegion(sheetId: string, coord: Readonly<CellCoord>): Immutable<CellRange> | null;
   /** Stop discovery as soon as the enclosing area exceeds the caller's limit.
    * A truncated rectangle is diagnostic only, never a complete source. */
@@ -386,10 +387,16 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       }
       return readVisibleRanges({...sheet, filteredRows: state.calculation.filteredRows[sheetId]}, ranges, budget);
     },
-    usedRange(sheetId: string) {
+    usedRange(sheetId: string, within?: Immutable<CellRange>) {
       const sheet = requireSheet(sheetId);
+      if (within !== undefined) {
+        if (!within || within.sheet !== undefined) throw new RangeError("Snapshot range must be local to its worksheet.");
+        for (const coord of [within.start, within.end]) for (const axis of ["row", "col"] as const)
+          if (!coord || !Number.isSafeInteger(coord[axis]) || coord[axis] < 0 || coord[axis] > WHOLE_AXIS_END[axis])
+            throw new RangeError("Snapshot range is outside worksheet bounds.");
+      }
       return readUsedRange(sheet, {cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
-        generated: state.calculation.generated[sheetId]}, createCalculationBudget(limits));
+        generated: state.calculation.generated[sheetId]}, createCalculationBudget(limits), within);
     },
     currentRegion(sheetId: string, coord: Readonly<CellCoord>) {
       const sheet = validateCoordinate(sheetId, coord);

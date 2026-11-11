@@ -734,6 +734,32 @@ cover their records. Axis runs alone never grow the grid.
 A patch with `align: "centerAcrossSelection"` retains the existing in-grid
 per-cell materialisation for whole axes, including the other fields in that patch.
 
+### Print-area coverage
+
+Print areas are plain `{start, end}` rectangles. Each axis must either fit the
+current grid or span exactly `0..WHOLE_AXIS_END[axis]`, as derived by core's
+`spansWholeAxis`; there is no stored marker. Partial edge-ending intervals remain
+finite and grid-bounded. Native saves and history retain authored bounds exactly.
+Structural edits pin a whole edited axis, while finite axes use grid projection.
+Insert/delete cells leave an area whole on either axis unchanged.
+
+Session derives printable regions at read time, never storing them. Whole axes
+start at zero and end at the last print content within each area independently
+(or zero when empty); finite axes print as authored. Print content unites
+`usedRange(sheetId, within?)`, table ranges, pivot report ranges and object anchor
+cells, intersecting each source with the area. Runtime used range includes sparse
+cells, explicit cell formats, merges, border owners and finite CF/DV coverage;
+row/column axis formats do not make cells used. The optional local window takes
+worksheet-space corners in either order (0..WHOLE_AXIS_END); it is normalized and
+intersected with the grid for used sources.
+
+Follow-ups: print areas under cut/paste moves remain unchanged (finite or whole);
+finite edge-ending areas such as `$A$5:$C$1048576` retain today's XLSX grid growth;
+repeat titles already use axis ranges. Objects extend print content by anchor
+cell only, not their visual bounds. Excel's column-header formatting can extend
+whole-row print areas, whereas row-header formatting does not extend whole-column
+areas; that column-format asymmetry remains a known gap.
+
 ### Conditional-format and validation coverage
 
 Ordinary CF and DV coverage is a list of plain `{start, end}` worksheet-space

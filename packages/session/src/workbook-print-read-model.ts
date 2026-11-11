@@ -1,3 +1,4 @@
+import {spansWholeAxis} from "@msheet/core/cell-address";
 import {blocksTextOverflow, presentCellFormat} from "@msheet/core/cell-format";
 import {isNumericValue} from "@msheet/core/numeric";
 import {DEFAULT_COL_WIDTH, SHEET_TEXT_COLUMN_CAP} from "@msheet/core/spreadsheet-defaults";
@@ -14,21 +15,40 @@ import {getCellDisplayAlignment} from "./cell-display";
 import {createPrintCenterAcrossIndex} from "./print-center-across-index";
 import {coordInPrintRegionOrTitles, mergeIntersectsPrintRegionOrTitles, mergeHasVisibleAxes} from "./print-regions";
 
-function createPageLayoutReadModel(snapshot: WorkbookSessionSnapshot, sheetId: string, reports: ReturnType<WorkbookSessionSnapshot["workbook"]["pivotReports"]>) {
+/** Print content includes cell/range presentation plus anchored worksheet content. */
+function printContentExtent(snapshot: WorkbookSessionSnapshot, sheetId: string, within?: CellRange): RectBounds | null {
+  const workbook = snapshot.workbook, used = workbook.usedRange(sheetId, within);
+  const candidates = [
+    ...(used ? [normalizeBounds(used)] : []),
+    ...Object.values(workbook.tables).filter(table => table.sheetId === sheetId).map(table => normalizeBounds(table.range)),
+    ...workbook.pivotReports().filter(report => report.sheetId === sheetId && report.range).map(report => normalizeBounds(report.range!)),
+    ...workbook.objects(sheetId).map(object => ({topLeft: {...object.anchor.cell}, bottomRight: {...object.anchor.cell}})),
+  ];
+  const window = within && normalizeBounds(within);
+  return candidates.reduce<RectBounds | null>((bounds, candidate) => {
+    const next = window ? {
+      topLeft: {row: Math.max(candidate.topLeft.row, window.topLeft.row), col: Math.max(candidate.topLeft.col, window.topLeft.col)},
+      bottomRight: {row: Math.min(candidate.bottomRight.row, window.bottomRight.row), col: Math.min(candidate.bottomRight.col, window.bottomRight.col)},
+    } : candidate;
+    if (next.topLeft.row > next.bottomRight.row || next.topLeft.col > next.bottomRight.col) return bounds;
+    return bounds ? unionBounds(bounds, next) : next;
+  }, null);
+}
+
+function createPageLayoutReadModel(snapshot: WorkbookSessionSnapshot, sheetId: string) {
   const workbook = snapshot.workbook, sheet = workbook.sheet(sheetId), settings = getWorkbookPrintSettings(snapshot, sheetId);
-  const tables = Object.values(workbook.tables).filter(table => table.sheetId === sheetId), objects = workbook.objects(sheetId);
   let regions: RectBounds[];
-  if (settings.printArea?.length) regions = settings.printArea.map(normalizeBounds);
-  else {
-    const used = workbook.usedRange(sheetId);
-    const candidates = [
-      ...(used ? [normalizeBounds(used)] : []), ...tables.map(table => normalizeBounds(table.range)),
-      ...reports.filter(report => report.sheetId === sheetId && report.range).map(report => normalizeBounds(report.range!)),
-      ...objects.map(object => ({topLeft: {...object.anchor.cell}, bottomRight: {...object.anchor.cell}})),
-    ];
-    regions = [candidates.reduce<RectBounds | null>((bounds, next) => bounds ? unionBounds(bounds, next) : next, null)
-      ?? {topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 0}}];
-  }
+  // Up to MAX_PRINT_AREAS_PER_SHEET usedRange(within) scans per sheet read.
+  if (settings.printArea?.length) regions = settings.printArea.map(area => {
+    const bounds = normalizeBounds(area), rows = spansWholeAxis(area, "row"), cols = spansWholeAxis(area, "col");
+    if (!rows && !cols) return bounds;
+    const used = printContentExtent(snapshot, sheetId, area);
+    return {topLeft: bounds.topLeft, bottomRight: {
+      row: rows ? used?.bottomRight.row ?? bounds.topLeft.row : bounds.bottomRight.row,
+      col: cols ? used?.bottomRight.col ?? bounds.topLeft.col : bounds.bottomRight.col,
+    }};
+  });
+  else regions = [printContentExtent(snapshot, sheetId) ?? {topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 0}}];
   return {sheetId, settings, regions, columnWidths: sheet.columnWidths, defaultRowHeight: sheet.defaultRowHeight, rowHeights: sheet.rowHeights,
     hiddenRows: {...sheet.hiddenRows, ...getWorksheetOutlineHiddenMap(sheet.rowGroups)},
     hiddenColumns: {...sheet.hiddenColumns, ...getWorksheetOutlineHiddenMap(sheet.columnGroups)},
@@ -37,7 +57,7 @@ function createPageLayoutReadModel(snapshot: WorkbookSessionSnapshot, sheetId: s
 
 /** Pagination needs sheet geometry and print semantics, without materializing cell text or chart data. */
 export function getWorkbookPageLayoutReadModel(snapshot: WorkbookSessionSnapshot): Immutable<SpreadsheetPageLayoutReadModel> {
-  return ownData(createPageLayoutReadModel(snapshot, snapshot.activeSheetId, snapshot.workbook.pivotReports()));
+  return ownData(createPageLayoutReadModel(snapshot, snapshot.activeSheetId));
 }
 
 /** Bound preview materialization; an oversized preview fails whole, never truncates. */
@@ -52,12 +72,12 @@ export function getWorkbookPrintReadModel(snapshot: WorkbookSessionSnapshot, opt
   const workbook = snapshot.workbook, scope = snapshot.printScope;
   const selectedSheets = scope === "workbook" ? workbook.sheets.filter(sheet => sheet.visibility === "visible")
     : workbook.sheets.filter(sheet => sheet.id === snapshot.activeSheetId);
-  const document = workbook.document(), reports = workbook.pivotReports();
+  const document = workbook.document();
   let cellCount = 0, contextCellCount = 0;
   const sheets = selectedSheets.map(({id: sheetId}): Immutable<SpreadsheetPrintSheetReadModel> => {
     const sheet = workbook.sheet(sheetId), settings = getWorkbookPrintSettings(snapshot, sheetId);
     const tables = Object.values(workbook.tables).filter(table => table.sheetId === sheetId), objects = workbook.objects(sheetId);
-    const page = createPageLayoutReadModel(snapshot, sheetId, reports);
+    const page = createPageLayoutReadModel(snapshot, sheetId);
     const regions = scope === "selection" ? snapshot.selection.ranges.map(normalizeBounds) : page.regions;
     const {hiddenRows, hiddenColumns} = page;
     // Cross repeat titles with each region, including the repeat-row/column corner.
