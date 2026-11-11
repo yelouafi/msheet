@@ -1,6 +1,7 @@
 import {presentCellFormat} from "@msheet/core/cell-format";
 import {packCellKey, type CellKey} from "@msheet/core/cell-address";
-import {doBoundsIntersect, normalizeBounds} from "@msheet/core/bounds";
+import {doBoundsIntersect, isCoordInBounds, normalizeBounds} from "@msheet/core/bounds";
+import {resolveWholeArea, resolveWorkbookHeaderActiveCell} from "./workbook-navigation";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import type {CellCoord, CellRange, SelectionRange, SelectionState} from "@msheet/core/types";
@@ -36,6 +37,19 @@ export interface WorkbookClipboardSource {
   readonly readModel: WorkbookClipboardReadModel;
   readonly captures: readonly WorkbookRangeCopySource[];
   readonly cutRevision?: number;
+}
+
+/** A transferred hidden lane can move focus outside the paste footprint.
+ * As with Hide, select the resolved visible lane in that case. */
+export function completeWorkbookClipboardSelection(workbook: WorkbookSnapshot, sheetId: string, selection: Immutable<SelectionState>): Immutable<SelectionState> {
+  const sheet = workbook.sheet(sheetId), anchor = resolveWorkbookHeaderActiveCell(sheet, selection.activeCell, "all");
+  // Merge anchoring may move back onto a hidden lane. Resolve visibility last,
+  // retaining the visible cell within a merge whose anchor is hidden.
+  const activeCell = resolveWorkbookHeaderActiveCell({...sheet, merges: {}}, anchor, "all");
+  if (selection.ranges.some(range => isCoordInBounds(normalizeBounds(range), activeCell))) return {...selection, activeCell};
+  const whole = selection.ranges.length === 1 ? selection.ranges[0].whole : undefined;
+  const range = {start: activeCell, end: activeCell};
+  return {activeCell, ranges: [whole ? resolveWholeArea(sheet, range, whole) : range]};
 }
 
 function clipboardText(workbook: WorkbookSnapshot, source: WorkbookClipboardReadModel) {

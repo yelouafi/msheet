@@ -27,16 +27,18 @@ it("accepts omitted border sides through range import and rejects malformed cont
   for (const invalid of [{...edge, end: null}, {...edge, extra: true}, {...edge, start: {...edge.start, style: {...edge.start.style, width: "2"}}}])
     expect(() => importWorkbookRangeDocument({...raw, sheet: {...raw.sheet, borderEdges: {"v:1:0": invalid}}})).toThrow();
 });
-it("classifies every authored sheet and document field and derives all five transferable stores", () => {
+it("classifies every authored sheet and document field and derives finite and axis-only transferable stores", () => {
   expectTypeOf<keyof typeof RANGE_TRANSFER_SHEET_FIELD_POLICY>().toEqualTypeOf<keyof AuthoredSheet>();
   expectTypeOf<keyof typeof RANGE_TRANSFER_DOCUMENT_FIELD_POLICY>().toEqualTypeOf<keyof AuthoredWorkbook>();
   expectTypeOf<keyof typeof RANGE_OPERATION_POLICY>().toEqualTypeOf<"transfer" | "referenceMove" | "history">();
-  expectTypeOf<RangeTransferField>().toEqualTypeOf<"cells" | "borderEdges" | "conditionalFormats" | "dataValidationRules" | "columnWidths">();
+  expectTypeOf<RangeTransferField>().toEqualTypeOf<"cells" | "borderEdges" | "conditionalFormats" | "dataValidationRules" | "columnWidths" | "rowHeights" | "hiddenRows" | "hiddenColumns">();
   expectTypeOf<keyof RangeTransferSheetStores>().toEqualTypeOf<RangeTransferField>();
   expectTypeOf<Exclude<keyof CapturedRangeCopySource["sheet"], "id" | "name" | "gridRows" | "gridCols" | "merges">>().toEqualTypeOf<RangeTransferField>();
   expectTypeOf<Exclude<keyof WorkbookRangeDocument["sheet"], "id" | "name" | "gridRows" | "gridCols">>().toEqualTypeOf<RangeTransferField>();
   expect(Object.entries(RANGE_TRANSFER_SHEET_FIELD_POLICY).filter(([, policy]) => policy === "include").map(([field]) => field).sort())
     .toEqual(["borderEdges", "cells", "columnWidths", "conditionalFormats", "dataValidationRules"]);
+  expect(Object.entries(RANGE_TRANSFER_SHEET_FIELD_POLICY).filter(([, policy]) => policy === "axis-only").map(([field]) => field).sort())
+    .toEqual(["hiddenColumns", "hiddenRows", "rowHeights"]);
   expect(RANGE_OPERATION_POLICY.history).toBe("complete-version");
 });
 it("guards merged captures and separates spill values from transferable authored records", async () => {

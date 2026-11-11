@@ -1,3 +1,5 @@
+import {captureAxisMetadata, prepareWholeAxisMetadata} from "./features/whole-axis-metadata";
+import {mapAutomaticRows} from "./automatic-row-heights";
 import {resolveWholeAxisRanges, axisSpans, AXIS_PASTE_EDGE_MESSAGE} from "./features/whole-axis-ranges";
 import {prepareWholeAxisTransfer} from "./features/whole-axis-transfer";
 import {captureAxisFormats, restoreAxisFormatCoordinates} from "./features/captured-axis-formats";
@@ -92,9 +94,21 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
       return {...rest, ...(formats.rowFormats ? {rowFormats: formats.rowFormats} : {}),
         ...(formats.columnFormats ? {columnFormats: formats.columnFormats} : {})};
     };
+    const capturedMetadata = axis ? captureAxisMetadata(source, axis, bounds, state.automaticRows ?? [], source.id, budget) : {};
+    const clippedBounds = {...bounds, bottomRight: {row: Math.min(bounds.bottomRight.row, source.gridRows - 1),
+      col: Math.min(bounds.bottomRight.col, source.gridCols - 1)}};
+    const removedMetadata = axis ? prepareWholeAxisMetadata({}, source, axis, clippedBounds, bounds.topLeft,
+      {rows: source.gridRows, cols: source.gridCols}, budget) : {};
+    const metadata = axis ? prepareWholeAxisMetadata(capturedMetadata, source.id === target.id ? {...target, ...removedMetadata} : target,
+      axis, bounds, start, {rows, cols}, budget) : {};
     const sheets = {...document.sheets};
-    if (removed) sheets[source.id] = withAxes(source, removed);
-    sheets[target.id] = {...(axes ? withAxes(sheets[target.id], axes) : target), gridRows: rows, gridCols: cols};
+    if (removed) sheets[source.id] = {...withAxes(source, removed), ...removedMetadata};
+    sheets[target.id] = {...(axes ? withAxes(sheets[target.id], axes) : target), ...metadata, gridRows: rows, gridCols: cols};
+    const rowState = axis && axis !== "columns" ? mapAutomaticRows(state, budget, row => {
+      const resetSource = row.sheetId === source.id && row.row >= bounds.topLeft.row && row.row <= bounds.bottomRight.row;
+      const writtenTarget = row.sheetId === target.id && row.row >= start.row && row.row <= (axis === "sheet" ? rows - 1 : end.row);
+      return resetSource || writtenTarget ? null : row;
+    }) : state;
     const hosts = document.sheetOrder.map(id => ({...sheets[id],
       rows: id === source.id ? Math.max(sheets[id].gridRows, sourceRows) : sheets[id].gridRows,
       cols: id === source.id ? Math.max(sheets[id].gridCols, sourceCols) : sheets[id].gridCols}));
@@ -112,7 +126,7 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
     const borders = moveRangeBorders({...sourceHost, edges: source.borderEdges}, {...targetHost, edges: target.borderEdges},
       bounds, start, state.identities.nextBorderOrder, budget);
     const grownNames = prepareNameGridGrowth(document.namedRanges, document.sheets, sheets, budget);
-    const grown = ownData({...state, document: {...document, sheets, namedRanges: grownNames}});
+    const grown = ownData({...rowState, document: {...document, sheets, namedRanges: grownNames}});
     const rules = prepareMoveRuleCollections(grown, move, budget, registry);
     const hasRules = (sheet: typeof source, footprint: typeof bounds) =>
       [...(sheet.dataValidationRules ?? []), ...(sheet.conditionalFormats ?? []).filter(rule => !rule.scope)]
@@ -143,7 +157,7 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
         sourceStart: formulaBounds.topLeft, sourceEnd: formulaBounds.bottomRight, targetStart: start}, changes.get(host.id)?.cells ?? host.cells, budget);
     }
     const movedDocument = {sheets, namedRanges, sheetObjects, pivotSources, tables} satisfies ReferenceMoveDocumentFields;
-    const candidate = ownData({...state, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder},
+    const candidate = ownData({...rowState, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder},
       document: {...document, ...movedDocument}});
     if (!cells.length && equalData(candidate.document, document) && equalData(candidate.identities, state.identities))
       return {status: "unchanged"};

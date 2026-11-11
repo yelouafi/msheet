@@ -72,7 +72,7 @@ function* planRangeDocument(input: unknown, budget: CalculationBudget): Generato
   const context = root.colorContext === undefined ? undefined : readDocumentRecord(root.colorContext, ["defaultTextColor", "colorTheme", "formulaHyperlinkCells"]);
   let colorContext: CapturedRangeCopySource["colorContext"] = context === undefined ? undefined : {defaultTextColor: normalizeColorSpec(context.defaultTextColor),
     ...(context.colorTheme === undefined ? {} : {colorTheme: normalizeColorTheme(context.colorTheme)})};
-  const sheet = readDocumentRecord(root.sheet, ["id", "name", "gridRows", "gridCols", "cells", "borderEdges", "dataValidationRules", "conditionalFormats", "columnWidths"]);
+  const sheet = readDocumentRecord(root.sheet, ["id", "name", "gridRows", "gridCols", "cells", "borderEdges", "dataValidationRules", "conditionalFormats", "columnWidths", "rowHeights", "hiddenRows", "hiddenColumns"]);
   if (typeof sheet.id !== "string" || !sheet.id.length || !isValidWorksheetName(sheet.name)) throw new TypeError("Invalid range document sheet identity.");
   if (![sheet.gridRows, sheet.gridCols].every(value => typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value < Number.MAX_SAFE_INTEGER))
     throw new TypeError("Invalid range document grid.");
@@ -153,8 +153,26 @@ function* planRangeDocument(input: unknown, budget: CalculationBudget): Generato
       if (!containsRule(area.start) || !containsRule(area.end)) throw new TypeError("Range document contains outside rule coverage.");
     }
   }
+  const decodeAxisMetadata = (field: "rowHeights" | "hiddenRows" | "hiddenColumns") => {
+    const input = sheet[field];
+    if (input === undefined) return undefined;
+    const vertical = field !== "hiddenColumns";
+    if (axis !== "sheet" && axis !== (vertical ? "rows" : "columns")) throw new TypeError("Range document axis metadata requires matching axis intent.");
+    const map = field === "rowHeights" ? decodeDocumentAxisMap(input, grid.rows, "dimension", budget)
+      : decodeDocumentAxisMap(input, vertical ? grid.rows : grid.cols, "visibility", budget);
+    for (const key of Object.keys(map)) {
+      budget.charge("maxCellReads", 1);
+      const index = Number(key), first = vertical ? range.start.row : range.start.col, last = vertical ? range.end.row : range.end.col;
+      if (index < first || index > last) throw new TypeError("Range document contains outside axis metadata.");
+    }
+    return map;
+  };
+  const rowHeights = decodeAxisMetadata("rowHeights") as Readonly<Record<number, number>> | undefined;
+  const hiddenRows = decodeAxisMetadata("hiddenRows") as Readonly<Record<number, boolean>> | undefined;
+  const hiddenColumns = decodeAxisMetadata("hiddenColumns") as Readonly<Record<number, boolean>> | undefined;
   return registerRangeCopySource(ownData({...(axis ? {axis} : {}), ...(axisFormats ? {axisFormats} : {}), ...(colorContext ? {colorContext} : {}), range, ...(values === undefined ? {} : {values}), sheet: {id: sheet.id, name: sheet.name, gridRows: grid.rows, gridCols: grid.cols,
-    cells, merges: {}, borderEdges, dataValidationRules, conditionalFormats, ...(columnWidths === undefined ? {} : {columnWidths})}}));
+    cells, merges: {}, borderEdges, dataValidationRules, conditionalFormats, ...(columnWidths === undefined ? {} : {columnWidths}), ...(rowHeights === undefined ? {} : {rowHeights}),
+    ...(hiddenRows === undefined ? {} : {hiddenRows}), ...(hiddenColumns === undefined ? {} : {hiddenColumns})}}));
 }
 
 function decodeRangeDocument(input: unknown, budget: CalculationBudget): WorkbookRangeCopySource {
@@ -171,7 +189,7 @@ export function createWorkbookRangeDocumentImportTask(input: unknown, limits: Pa
   // Bound the largest retained arrays before copying caller-owned input. The
   // decoder still accounts for every record and derived allocation independently.
   const root = readDocumentRecord(input, ["range", "sheet", "values", "colorContext", "axisFormats", "axis"]);
-  const sheet = readDocumentRecord(root.sheet, ["id", "name", "gridRows", "gridCols", "cells", "borderEdges", "dataValidationRules", "conditionalFormats", "columnWidths"]);
+  const sheet = readDocumentRecord(root.sheet, ["id", "name", "gridRows", "gridCols", "cells", "borderEdges", "dataValidationRules", "conditionalFormats", "columnWidths", "rowHeights", "hiddenRows", "hiddenColumns"]);
   const captureBudget = createCalculationBudget(resolved);
   const axes = root.axisFormats === undefined ? undefined : readDocumentRecord(root.axisFormats, ["rowFormats", "columnFormats"]);
   for (const runs of [axes?.rowFormats, axes?.columnFormats]) if (Array.isArray(runs)) captureBudget.charge("maxMaterializedCells", runs.length);

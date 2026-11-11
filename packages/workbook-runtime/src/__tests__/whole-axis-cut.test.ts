@@ -379,12 +379,12 @@ it("moving an explicit-default row removes it at source and installs it at desti
     expect(sheet(runtime).cells).toHaveLength(0);
   } finally {runtime.dispose();}
 });
-it("keeps widths and heights unchanged pending S4c3", async () => {
+it("moves column widths while keeping row heights unchanged", async () => {
   const doc = document(); doc.sheets[id] = {...doc.sheets[id], columnWidths: {2: 90, 5: 140}, rowHeights: {3: 30}};
   const runtime = load(doc);
   try {
     expect((await move(runtime)).status).toBe("committed");
-    expect(sheet(runtime).columnWidths).toEqual({2: 90, 5: 140}); expect(sheet(runtime).rowHeights).toEqual({3: 30});
+    expect(sheet(runtime).columnWidths).toEqual({5: 90}); expect(sheet(runtime).rowHeights).toEqual({3: 30});
   } finally {runtime.dispose();}
 });
 it("moves hyperlinks, charts and Pivot sources with the decoded axis geometry", async () => {

@@ -343,7 +343,7 @@ it("row and sheet documents retain worksheet-length context and reject mismatche
   } finally {runtime.dispose();}
 });
 
-it("replaces just the selected run lanes, keeps cross axes and dimensions, and charges run work", async () => {
+it("replaces just the selected run lanes, keeps cross axes and transfers column dimensions, and charges run work", async () => {
   const doc = document(); doc.sheets[id].columnFormats = [{start: 2, end: 2, format: Y}, {start: 6, end: 9, format: G}];
   doc.sheets[id].columnWidths = {2: 90, 7: 140}; doc.sheets[id].rowHeights = {3: 30};
   const runtime = load(doc);
@@ -352,7 +352,7 @@ it("replaces just the selected run lanes, keeps cross axes and dimensions, and c
     expect(sheet(runtime).columnFormats).toEqual([{start: 2, end: 2, format: Y}, {start: 6, end: 6, format: G},
       {start: 7, end: 7, format: Y}, {start: 8, end: 9, format: G}]);
     expect(sheet(runtime).rowFormats).toEqual([{start: 3, end: 3, format: B}]);
-    expect(sheet(runtime).columnWidths).toEqual({2: 90, 7: 140}); expect(sheet(runtime).rowHeights).toEqual({3: 30});
+    expect(sheet(runtime).columnWidths).toEqual({2: 90, 7: 90}); expect(sheet(runtime).rowHeights).toEqual({3: 30});
   } finally {runtime.dispose();}
   const rich = load(), limited = load(document(), {maxExpressionSteps: 5});
   try {

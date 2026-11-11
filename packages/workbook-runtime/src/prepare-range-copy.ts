@@ -1,3 +1,5 @@
+import {prepareWholeAxisMetadata} from "./features/whole-axis-metadata";
+import {mapAutomaticRows} from "./automatic-row-heights";
 import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import {axisSpans, AXIS_PASTE_EDGE_MESSAGE} from "./features/whole-axis-ranges";
 import {prepareWholeAxisTransfer, isUnchangedWholeAxisCapture} from "./features/whole-axis-transfer";
@@ -126,9 +128,14 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
     const rules = copyRangeRules({...source, rows: MAX_ROWS, cols: MAX_COLS},
       {...destination, rows: MAX_ROWS, cols: MAX_COLS}, ruleBounds, start, state.identities.nextRule, occupiedIds(), budget,
       {skipOccupiedIds: retained !== undefined, deferFormulaProjection: options.deferSettlement}, registry);
+    const metadata = axis ? prepareWholeAxisMetadata(source, target, axis, bounds, start, destination, budget) : {};
+    const visibilityChanged = axis !== undefined && !equalData(target.hiddenRows, {...target, ...metadata}.hiddenRows);
     const rulesChanged = !equalData(target.dataValidationRules ?? [], rules.dataValidationRules)
       || !equalData(target.conditionalFormats ?? [], rules.conditionalFormats);
-    const metadataChanged = rulesChanged || borderEdges !== target.borderEdges
+    const automaticRowsChanged = axis && axis !== "columns" && (state.automaticRows ?? []).some(row =>
+      row.sheetId === target.id && row.row >= start.row && row.row <= (axis === "sheet" ? destination.rows - 1 : end.row));
+    const metadataChanged = automaticRowsChanged || rulesChanged || borderEdges !== target.borderEdges
+      || Object.entries(metadata).some(([key, value]) => !equalData(target[key as keyof typeof metadata], value))
       || Math.max(target.gridRows, requiredRows) !== target.gridRows || Math.max(target.gridCols, requiredCols) !== target.gridCols
       || !!axes && (!equalData(target.rowFormats, axes.rowFormats) || !equalData(target.columnFormats, axes.columnFormats));
     const protection = checkCopyRangeProtection({...target, protection: target.protection, before: target.cells, after: cells.cells,
@@ -150,8 +157,10 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
     const {rowFormats: _rows, columnFormats: _cols, ...targetWithoutAxes} = target;
     const axisSheet = axes ? {...targetWithoutAxes, ...(axes.rowFormats ? {rowFormats: axes.rowFormats} : {}),
       ...(axes.columnFormats ? {columnFormats: axes.columnFormats} : {})} : target;
-    const candidate = ownData({...state, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder}, document: {...document,
-      sheets: {...document.sheets, [target.id]: {...axisSheet, borderEdges,
+    const rowState = axis && axis !== "columns" ? mapAutomaticRows(state, budget, row =>
+      row.sheetId === target.id && row.row >= start.row && row.row <= (axis === "sheet" ? destination.rows - 1 : end.row) ? null : row) : state;
+    const candidate = ownData({...rowState, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder}, document: {...document,
+      sheets: {...document.sheets, [target.id]: {...axisSheet, ...metadata, borderEdges,
         ...(rulesChanged ? {dataValidationRules: rules.dataValidationRules, conditionalFormats: rules.conditionalFormats} : {})}}}});
     // Multi-region ownership keeps this state private and settles every authored
     // write together. In particular, a header rename must see later regions'
@@ -165,9 +174,9 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
           cells: cells.cells, gridRows: destination.rows, gridCols: destination.cols}}}})}),
       validationSteps, tableEditCoords: ownData(tableEditCoords)};
     let prepared: Preparation<WorkbookState> = !cells.changes.length && !metadataChanged ? {status: "unchanged"}
-      : yield* planAuthoredCellChanges(candidate, target.id, {...cells, requiredRows, requiredCols}, registry, limits, budget, {placement: true});
+      : yield* planAuthoredCellChanges(candidate, target.id, {...cells, requiredRows, requiredCols}, registry, limits, budget, {placement: true, visibilityChanged});
     if (prepared.status === "unchanged" && metadataChanged)
-      prepared = (yield* planAuthoredCellChanges(candidate, target.id, {cells: target.cells, changes: [], requiredRows, requiredCols}, registry, limits, budget));
+      prepared = (yield* planAuthoredCellChanges(candidate, target.id, {cells: target.cells, changes: [], requiredRows, requiredCols}, registry, limits, budget, {visibilityChanged}));
     if (prepared.status === "rejected") return prepared;
     const tables = yield* planTableRangeEdits(prepared.status === "prepared" ? ownData(prepared.state) : state,
       target.id, tableEditCoords, registry, limits, budget);

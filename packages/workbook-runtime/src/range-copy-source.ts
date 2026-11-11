@@ -1,3 +1,4 @@
+import {captureAxisMetadata} from "./features/whole-axis-metadata";
 import {axisSpans, resolveWholeAxisRanges} from "./features/whole-axis-ranges";
 import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import {captureAxisFormats, type CapturedAxisFormats} from "./features/captured-axis-formats";
@@ -75,12 +76,7 @@ export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId:
   const capturedRange = ownData({start: {row: bounds.topLeft.row, col: bounds.topLeft.col}, end: {row: bounds.bottomRight.row, col: bounds.bottomRight.col}});
   const values = captureRangeValues({cells: original.cells, calculated: state.calculation.cells[sheetId] ?? null,
     generated: state.calculation.generated[sheetId]}, bounds, budget);
-  const columnWidths: Record<number, number> = {};
-  for (const [key, width] of Object.entries(original.columnWidths)) {
-    budget.charge("maxCellReads", 1);
-    const column = Number(key);
-    if (column >= bounds.topLeft.col && column <= bounds.bottomRight.col) {budget.charge("maxMaterializedCells", 1); columnWidths[column] = width;}
-  }
+  const metadata = captureAxisMetadata(original, axis, bounds, state.automaticRows ?? [], sheetId, budget);
   const spans = axisSpans(axis);
   const rules = captureRangeRules(original, {topLeft: bounds.topLeft, bottomRight: {
     row: spans.rows ? MAX_ROWS - 1 : bounds.bottomRight.row,
@@ -92,7 +88,7 @@ export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId:
   return registerRangeCopySource(ownData({...(axis ? {axis} : {}), ...(axisFormats ? {axisFormats} : {}), colorContext: {defaultTextColor: state.document.defaultTextColor ?? "#000000",
     ...(formulaHyperlinkCells.length ? {formulaHyperlinkCells} : {}),
     ...(state.document.colorTheme ? {colorTheme: state.document.colorTheme} : {})}, sheet: {id: original.id, name: original.name, gridRows: original.gridRows, gridCols: original.gridCols,
-    cells: cells.finish().cells, merges: {}, borderEdges, columnWidths, ...rules}, range: capturedRange, values}), origin);
+    cells: cells.finish().cells, merges: {}, borderEdges, ...metadata, ...rules}, range: capturedRange, values}), origin);
 }
 
 export function readRangeCopySource(token: WorkbookRangeCopySource): CapturedRangeCopySource {

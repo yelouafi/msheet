@@ -1,3 +1,4 @@
+import {checkRangeTransferVisibility} from "./range-transfer-visibility";
 import {resolveWholeAxisRanges, touchesWholeAxes, type WholeAxisRanges} from "./features/whole-axis-ranges";
 import {captureEvaluationClock, type EvaluationClock} from "@msheet/core/temporal";
 import {normalizeColorTheme, OFFICE_COLOR_THEME} from "@msheet/core/colors";
@@ -136,6 +137,16 @@ export function* planWorkbookCommand(base: Version<WorkbookState>, command: Immu
     ? yield* planWorkbookCandidate(base.state, ownData(prepared.state), registry, limits, budget, prepared.retainedPivots) : prepared;
   if (settled.status === "rejected") return ownCommandRejection(settled);
   try {
+    // Axis transfers must retain a visible lane after filters settle against
+    // the pasted values. Checking during range planning observes PRE filters.
+    if (settled.status === "prepared") for (const step of prepared.validationSteps ?? []) {
+      const command = step.command;
+      if (command?.kind !== "range.paste" && command?.kind !== "range.move") continue;
+      const sheetId = command.targetSheetId;
+      const refusal = checkRangeTransferVisibility(base.state.document.sheets[sheetId], settled.state.document.sheets[sheetId],
+        settled.state.calculation.filteredRows[sheetId], budget);
+      if (refusal) return refusal;
+    }
     const validation = validateCommandWrites(settled.status === "prepared" ? ownData(settled.state) : base.state, prepared.validationSteps ?? [], registry, limits, budget);
     if (validation.some(issue => issue.behavior === "reject"))
       return {status: "rejected", code: "dataValidation", message: "Cell input violates data validation.", feedback: {validation}};

@@ -83,8 +83,23 @@ multiple selected lanes. Same-sheet overlap removes PRE source ownership before
 installing PRE captured runs. Vacated cells have no records and inherit remaining
 axes. Protected source or destination sheets refuse axis moves; Insert Cut Cells
 is disabled and explicitly refused. Structural axis movement remains deferred.
-Paste Special/format painter and widths/heights remain finite (S4c3). Excel moves
-column widths on whole-column cut; S4c3 must cover cut as well as copy.
+Whole-axis copy/cut carries size overrides and stored hidden flags on the transferred
+axis (both axes for sheet captures). Captured maps use absolute worksheet coordinates.
+Axis transfers copy sizes exactly as stored, without applying dimension input minimums.
+Every destination lane receives the captured override or resets to default and visible;
+whole-sheet paste also resets destination overrides beyond the source grid. Cut resets
+vacated source lanes to default and visible, using PRE maps for overlaps. Finite
+transfers are unchanged. Row captures carry automatic heights' baseSize (null means
+no override), never the expanded measurement. Every written or reset row drops its
+automatic-height entry, just like manual dimension writes.
+Frozen panes, outline groups, defaults (defaultRowHeight/default column width), and
+filter state are not transferred. The following defaults are unverified against Excel:
+collapsed-outline and filtered rows transfer only their stored hiddenRows flags;
+session paste resolves the active cell against the post-paste visible lanes; a paste
+that hides the last visible lane rejects with lastVisibleAxisEntry.
+When the resolved visible cell is outside the paste selection, session selects that
+visible lane, as it does after Hide.
+Paste Special/format painter on axis captures remains finite until S4c3b.
 Insert Copied Cells with axis captures and multi-area axis transfers are unsupported.
 Paste Special ignores captured axis intent and uses its finite capture range.
 Explicit format-only records still extend used range and default print regions;

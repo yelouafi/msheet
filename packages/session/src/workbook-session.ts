@@ -92,6 +92,7 @@ import {
   captureWorkbookClipboard,
   captureWorkbookFormatting,
   prepareWorkbookClipboardPaste,
+  completeWorkbookClipboardSelection,
   type WorkbookClipboardSource,
   type WorkbookInsertCutCommand,
   type WorkbookInsertCopiedCommand,
@@ -759,7 +760,10 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
             && completion.epoch === navigationEpoch && !editing
             && (!submission.autofill || JSON.stringify(selection.selection) !== JSON.stringify(completion.target.selection));
           if (pasteSelectionChanged) {
-            selection = selectWorkbookSessionRange(runtime.snapshot().sheets, completion.target.activeSheetId, completion.target.selection);
+            const target = completion.target, next = executing?.pasteClipboard?.source.readModel.axis
+              ? completeWorkbookClipboardSelection(runtime.snapshot(), target.activeSheetId, target.selection)
+              : target.selection;
+            selection = selectWorkbookSessionRange(runtime.snapshot().sheets, target.activeSheetId, next);
             memory = ownData({...memory, [selection.activeSheetId]: selection.selection});
           }
           let duplicateSelectionChanged = false;
@@ -1059,6 +1063,8 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       if (executing?.selectionCompletion?.epoch === navigationEpoch && !editing) {
         const target = executing.selectionCompletion.target;
         let next = target.selection;
+        if (executing.pasteClipboard?.source.readModel.axis)
+          next = completeWorkbookClipboardSelection(commit.after, target.activeSheetId, next);
         if (executing.structuralSelection) {
           const sheet = commit.after.sheet(target.activeSheetId);
           next = {activeCell: resolveMergeAnchor(sheet, next.activeCell), ranges: next.ranges.map(range => {

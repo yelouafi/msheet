@@ -1,4 +1,5 @@
 import {expect, it} from "vitest";
+import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookSession} from "../workbook-session";
 import {captureWorkbookClipboard, captureWorkbookFormatting, getWorkbookInsertCopiedReadModel, getWorkbookInsertCutReadModel} from "../workbook-clipboard";
 import {getWorkbookPageLayoutReadModel} from "../workbook-print-read-model";
@@ -327,5 +328,128 @@ it("select-all cut moves Sheet1 catalogs to Sheet2 A1 with whole sheet selection
     expect(session.snapshot().selection).toEqual(before.selection);
     expect(session.snapshot().activeSheetId).toBe(before.activeSheetId);
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth);
+  } finally {session.dispose();}
+});
+
+it("tiles column widths across E:G with one undo and exact redo", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  try {
+    await session.execute({kind: "sheet.setDimensions", sheetId: id, axis: "column", writes: [{index: 2, size: 215}, {index: 4, size: 99}]});
+    await session.selectHeader(id, {kind: "column", index: 2}); expect(session.copySelection().status).toBe("copied");
+    await session.selectHeader(id, {kind: "column", index: 4}); await session.selectHeader(id, {kind: "column", index: 6}, true);
+    const before = session.snapshot().workbook.document(), depth = session.snapshot().history.undoDepth;
+    expect((await session.execute({kind: "session.pasteClipboard"})).status).toBe("committed");
+    expect(session.snapshot().workbook.document().sheets[id].columnWidths).toEqual({2: 215, 4: 215, 5: 215, 6: 215});
+    expect(session.snapshot().history.undoDepth).toBe(depth + 1);
+    const after = session.snapshot().workbook.document();
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+  } finally {session.dispose();}
+});
+it("cuts header C through the clipboard command to F1 and resolves hidden-result focus", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  try {
+    await session.execute({kind: "sheet.setDimensions", sheetId: id, axis: "column", writes: [{index: 2, size: 215}]});
+    await session.selectHeader(id, {kind: "column", index: 2});
+    await session.execute({kind: "sheet.setAxisVisibility", sheetId: id, axis: "column", writes: [{index: 2, hidden: true}]});
+    expect(session.goTo("C:C").ok).toBe(true);
+    expect(session.cutSelection()).toMatchObject({status: "cut", clipboard: {axis: "columns"}});
+    expect(session.goTo("F1")).toMatchObject({ok: true});
+    expect(session.snapshot().selection.activeCell).toEqual({row: 0, col: 5});
+    const before = session.snapshot().workbook.document(), depth = session.snapshot().history.undoDepth;
+    expect((await session.execute({kind: "session.pasteClipboard"})).status).toBe("committed");
+    const sheet = session.snapshot().workbook.document().sheets[id];
+    expect(sheet.columnWidths).toEqual({5: 215}); expect(sheet.hiddenColumns).toEqual({5: true});
+    expect(session.snapshot().selection.activeCell).toEqual({row: 0, col: 6});
+    expect(session.snapshot().selection.ranges).toEqual([{...area(0, 6, 9, 6), whole: "columns"}]);
+    expect(session.snapshot().history.undoDepth).toBe(depth + 1);
+    const after = session.snapshot().workbook.document();
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+  } finally {session.dispose();}
+});
+it("copy header paste resolves active cell against the post-paste hidden map", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  try {
+    await session.selectHeader(id, {kind: "column", index: 2});
+    await session.execute({kind: "sheet.setAxisVisibility", sheetId: id, axis: "column", writes: [{index: 2, hidden: true}]});
+    expect(session.goTo("C:C").ok).toBe(true);
+    expect(session.copySelection()).toMatchObject({status: "copied", clipboard: {axis: "columns"}});
+    expect(session.goTo("F1")).toMatchObject({ok: true});
+    expect(session.snapshot().selection.activeCell).toEqual({row: 0, col: 5});
+    const before = session.snapshot().workbook.document(), beforeSelection = session.snapshot().selection, depth = session.snapshot().history.undoDepth;
+    expect((await session.pasteClipboard()).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet(id).hiddenColumns).toEqual({2: true, 5: true});
+    expect(session.snapshot().selection.activeCell).toEqual({row: 0, col: 6});
+    expect(session.snapshot().selection.ranges).toEqual([{...area(0, 6, 9, 6), whole: "columns"}]);
+    expect(session.snapshot().history.undoDepth).toBe(depth + 1);
+    const after = session.snapshot().workbook.document(), afterSelection = session.snapshot().selection;
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before); expect(session.snapshot().selection).toEqual(beforeSelection);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after); expect(session.snapshot().selection).toEqual(afterSelection);
+  } finally {session.dispose();}
+});
+
+it("unchanged self paste of a hidden column publishes visible selection without adding history", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  try {
+    await session.execute({kind: "sheet.setAxisVisibility", sheetId: id, axis: "column", writes: [{index: 2, hidden: true}]});
+    await session.selectHeader(id, {kind: "column", index: 2});
+    expect(session.copySelection()).toMatchObject({status: "copied", clipboard: {axis: "columns"}});
+    const before = session.snapshot().workbook.document(), depth = session.snapshot().history.undoDepth;
+    expect((await session.pasteClipboard()).status).toBe("unchanged");
+    expect(session.snapshot().workbook.document()).toEqual(before);
+    expect(session.snapshot().history.undoDepth).toBe(depth);
+    expect(session.snapshot().selection).toEqual({activeCell: {row: 0, col: 3}, ranges: [{...area(0, 3, 9, 3), whole: "columns"}]});
+  } finally {session.dispose();}
+});
+
+it("tiled hidden row paste recalculates SUBTOTAL and restores maps and results in one undo", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
+  try {
+    await session.execute({kind: "cells.write", sheetId: id, writes: [
+      {row: 2, col: 0, input: "x"}, {row: 7, col: 0, input: "y"}, {row: 8, col: 0, input: "z"},
+      {row: 2, col: 2, input: "5"}, {row: 7, col: 2, input: "5"}, {row: 8, col: 2, input: "5"},
+      {row: 0, col: 1, input: "=SUBTOTAL(109,C1:C10)"},
+    ]});
+    await session.selectHeader(id, {kind: "row", index: 2});
+    await session.execute({kind: "sheet.setAxisVisibility", sheetId: id, axis: "row", writes: [{index: 2, hidden: true}]});
+    expect(session.goTo("3:3").ok).toBe(true);
+    expect(session.copySelection().status).toBe("copied");
+    session.goTo("8:9");
+    const before = session.snapshot().workbook.document(), depth = session.snapshot().history.undoDepth;
+    expect(session.snapshot().workbook.cell(id, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 10});
+    expect((await session.pasteClipboard()).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet(id).hiddenRows).toEqual({2: true, 7: true, 8: true});
+    expect(session.snapshot().workbook.cell(id, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 0});
+    expect(session.snapshot().selection.activeCell).toEqual({row: 9, col: 0});
+    expect(session.snapshot().selection.ranges).toEqual([{...area(9, 0, 9, 9), whole: "rows"}]);
+    expect(session.snapshot().history.undoDepth).toBe(depth + 1);
+    const after = session.snapshot().workbook.document();
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+  } finally {session.dispose();}
+});
+
+it("axis paste resolves visibility after merge anchoring and restores exact selection history", async () => {
+  const session = createWorkbookSession({rows: 3, cols: 10}, () => {});
+  try {
+    await session.execute({kind: "cells.merge", sheetId: id, range: area(0, 6, 0, 7), mode: "all", coveredContent: "reject"});
+    await session.execute({kind: "sheet.setAxisVisibility", sheetId: id, axis: "column", writes: [{index: 2, hidden: true}, {index: 6, hidden: true}]});
+    expect(session.goTo("C:C").ok).toBe(true);
+    expect(session.copySelection().status).toBe("copied");
+    expect(session.goTo("F1").ok).toBe(true);
+    const before = session.snapshot().workbook.document(), beforeSelection = session.snapshot().selection, depth = session.snapshot().history.undoDepth;
+    expect(beforeSelection).toEqual({activeCell: {row: 0, col: 5}, ranges: [area(0, 5)]});
+    expect((await session.pasteClipboard()).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet(id).hiddenColumns).toEqual({2: true, 5: true, 6: true});
+    expect(session.snapshot().selection).toEqual({activeCell: {row: 0, col: 7}, ranges: [{...area(0, 6, 2, 7), whole: "columns"}]});
+    expect(session.snapshot().history.undoDepth).toBe(depth + 1);
+    const after = session.snapshot().workbook.document(), afterSelection = session.snapshot().selection;
+    await session.undo();
+    expect(session.snapshot().workbook.document()).toEqual(before);
+    expect(session.snapshot().selection).toEqual(beforeSelection);
+    await session.redo();
+    expect(session.snapshot().workbook.document()).toEqual(after);
+    expect(session.snapshot().selection).toEqual(afterSelection);
   } finally {session.dispose();}
 });
