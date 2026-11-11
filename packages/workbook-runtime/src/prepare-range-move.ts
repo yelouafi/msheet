@@ -1,3 +1,4 @@
+import {applyWholeAxisOutlineUpdate, captureAxisOutlines, createOutlineTransferAllocator, prepareWholeAxisOutlines, OutlineTransferIdentityError} from "./features/whole-axis-outlines";
 import {captureAxisMetadata, prepareWholeAxisMetadata} from "./features/whole-axis-metadata";
 import {mapAutomaticRows} from "./automatic-row-heights";
 import {resolveWholeAxisRanges, axisSpans, AXIS_PASTE_EDGE_MESSAGE} from "./features/whole-axis-ranges";
@@ -101,9 +102,12 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
       {rows: source.gridRows, cols: source.gridCols}, budget) : {};
     const metadata = axis ? prepareWholeAxisMetadata(capturedMetadata, source.id === target.id ? {...target, ...removedMetadata} : target,
       axis, bounds, start, {rows, cols}, budget) : {};
+    const outlineIds = axis ? createOutlineTransferAllocator(document.sheets, state.identities.nextObject, budget) : undefined;
+    const outlines = axis ? prepareWholeAxisOutlines(target, captureAxisOutlines(source, axis, bounds, budget), axis,
+      bounds, start, {rows, cols}, outlineIds!, budget, source) : undefined;
     const sheets = {...document.sheets};
-    if (removed) sheets[source.id] = {...withAxes(source, removed), ...removedMetadata};
-    sheets[target.id] = {...(axes ? withAxes(sheets[target.id], axes) : target), ...metadata, gridRows: rows, gridCols: cols};
+    if (removed) sheets[source.id] = applyWholeAxisOutlineUpdate({...withAxes(source, removed), ...removedMetadata}, outlines?.sourceGroups ?? {});
+    sheets[target.id] = applyWholeAxisOutlineUpdate({...(axes ? withAxes(sheets[target.id], axes) : target), ...metadata, gridRows: rows, gridCols: cols}, outlines?.targetGroups ?? {});
     const rowState = axis && axis !== "columns" ? mapAutomaticRows(state, budget, row => {
       const resetSource = row.sheetId === source.id && row.row >= bounds.topLeft.row && row.row <= bounds.bottomRight.row;
       const writtenTarget = row.sheetId === target.id && row.row >= start.row && row.row <= (axis === "sheet" ? rows - 1 : end.row);
@@ -157,7 +161,7 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
         sourceStart: formulaBounds.topLeft, sourceEnd: formulaBounds.bottomRight, targetStart: start}, changes.get(host.id)?.cells ?? host.cells, budget);
     }
     const movedDocument = {sheets, namedRanges, sheetObjects, pivotSources, tables} satisfies ReferenceMoveDocumentFields;
-    const candidate = ownData({...rowState, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder},
+    const candidate = ownData({...rowState, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder, nextObject: outlineIds?.nextObject ?? state.identities.nextObject},
       document: {...document, ...movedDocument}});
     if (!cells.length && equalData(candidate.document, document) && equalData(candidate.identities, state.identities))
       return {status: "unchanged"};
@@ -165,7 +169,10 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
       [change.sheetId, {...change, tableOverrideChanges: change.sheetId === target.id
         ? change.changes.filter(cell => isCoordInBounds(targetBounds, cell)) : [], requiredRows: sheets[change.sheetId].gridRows, requiredCols: sheets[change.sheetId].gridCols}]));
     const validationSteps = ownData([{command: {kind: "range.move" as const, ...command}, moveTargets: {source: bounds, destination: targetBounds}}]);
-    const authored = yield* planAuthoredWorkbookChanges(candidate, prepared, registry, limits, budget, {incremental: false, placement: true});
+    const visibilityChanged = !equalData(source.hiddenRows, sheets[source.id].hiddenRows)
+      || !equalData(target.hiddenRows, sheets[target.id].hiddenRows)
+      || !equalData(source.rowGroups, sheets[source.id].rowGroups) || !equalData(target.rowGroups, sheets[target.id].rowGroups);
+    const authored = yield* planAuthoredWorkbookChanges(candidate, prepared, registry, limits, budget, {incremental: false, placement: true, visibilityChanged});
     if (authored.status !== "prepared") return authored;
     // Table expansion and inference cannot change a workbook with no tables.
     // Avoid scanning and sorting its entire destination after calculation.
@@ -186,6 +193,7 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
     const result = tablesResult.status === "unchanged" ? authored : tablesResult;
     return result.status === "prepared" ? {...result, validationSteps} : result;
   } catch (error) {
+    if (error instanceof OutlineTransferIdentityError) return {status: "rejected", code: "identityExhausted", message: error.message};
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof RangeMoveRuleError || error instanceof RangeMoveReferenceError) return {...reject(error.message), owner: error.owner};
     if (error instanceof TypeError || error instanceof RangeError) return reject(error.message);

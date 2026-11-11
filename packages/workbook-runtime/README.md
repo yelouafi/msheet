@@ -92,16 +92,25 @@ vacated source lanes to default and visible, using PRE maps for overlaps. Finite
 transfers are unchanged. Row captures carry automatic heights' baseSize (null means
 no override), never the expanded measurement. Every written or reset row drops its
 automatic-height entry, just like manual dimension writes.
-Frozen panes, outline groups, defaults (defaultRowHeight/default column width), and
-filter state are not transferred. The following defaults are unverified against Excel:
-collapsed-outline and filtered rows transfer only their stored hiddenRows flags;
-session paste resolves the active cell against the post-paste visible lanes; a paste
-that hides the last visible lane rejects with lastVisibleAxisEntry.
-When the resolved visible cell is outside the paste selection, session selects that
-visible lane, as it does after Hide.
-Paste Special/format painter on axis captures remains finite until S4c3b.
+Whole-axis outlines are captured at copy time as an id-less laminar family and
+transfer lane depths and effective hiding (Excel-probed). Clipped identical
+parent/child intervals merge with collapsed OR, losing redundant Excel depth.
+Cuts clear vacated outlines. Matching PRE target intervals retain ids; changed
+intervals allocate workbook-unique ids. Adjacent groups with different collapse
+states stay separate brackets: a deliberate topology difference with the same
+per-lane depth and hiding. Finite transfers carry no outlines. Portable/cross-window
+clipboard documents do not yet carry outlines; export omits axisOutlines.
+Frozen panes, defaults (defaultRowHeight/default column width), and filter state
+are not transferred. Filter-hidden rows are still copied (Excel skips them;
+follow-up slice). After paste the active cell resolves to a visible lane (a
+deliberate difference: Excel leaves it on a hidden lane). A paste that would hide
+every row or column rejects with lastVisibleAxisEntry, matching msheet's hide
+command (a deliberate difference: Excel allows it; outline.setCollapsed currently
+has no last-visible check, an inconsistency). When the resolved visible cell is
+outside the paste selection, session selects that visible lane, as after Hide.
+S4c3b Paste Special ignores axisOutlines and captured axis intent, using its finite
+capture range; format painter also retains finite behavior.
 Insert Copied Cells with axis captures and multi-area axis transfers are unsupported.
-Paste Special ignores captured axis intent and uses its finite capture range.
 Explicit format-only records still extend used range and default print regions;
 axis catalogs alone do not. Cell shifts and remove-duplicates remain deferred to S5.
 

@@ -1,3 +1,4 @@
+import {applyWholeAxisOutlineUpdate, createOutlineTransferAllocator, prepareWholeAxisOutlines, OutlineTransferIdentityError} from "./features/whole-axis-outlines";
 import {prepareWholeAxisMetadata} from "./features/whole-axis-metadata";
 import {mapAutomaticRows} from "./automatic-row-heights";
 import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
@@ -129,13 +130,17 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
       {...destination, rows: MAX_ROWS, cols: MAX_COLS}, ruleBounds, start, state.identities.nextRule, occupiedIds(), budget,
       {skipOccupiedIds: retained !== undefined, deferFormulaProjection: options.deferSettlement}, registry);
     const metadata = axis ? prepareWholeAxisMetadata(source, target, axis, bounds, start, destination, budget) : {};
-    const visibilityChanged = axis !== undefined && !equalData(target.hiddenRows, {...target, ...metadata}.hiddenRows);
+    const outlineIds = axis ? createOutlineTransferAllocator(document.sheets, state.identities.nextObject, budget) : undefined;
+    const outlines = axis ? prepareWholeAxisOutlines(target, retained?.axisOutlines, axis, bounds, start, destination, outlineIds!, budget).targetGroups : {};
+    const transferred = {...metadata, ...outlines};
+    const visibilityChanged = !equalData(target.hiddenRows, {...target, ...metadata}.hiddenRows)
+      || !equalData(target.rowGroups, {...target, ...outlines}.rowGroups);
     const rulesChanged = !equalData(target.dataValidationRules ?? [], rules.dataValidationRules)
       || !equalData(target.conditionalFormats ?? [], rules.conditionalFormats);
     const automaticRowsChanged = axis && axis !== "columns" && (state.automaticRows ?? []).some(row =>
       row.sheetId === target.id && row.row >= start.row && row.row <= (axis === "sheet" ? destination.rows - 1 : end.row));
     const metadataChanged = automaticRowsChanged || rulesChanged || borderEdges !== target.borderEdges
-      || Object.entries(metadata).some(([key, value]) => !equalData(target[key as keyof typeof metadata], value))
+      || Object.entries(transferred).some(([key, value]) => !equalData(target[key as keyof typeof transferred], value))
       || Math.max(target.gridRows, requiredRows) !== target.gridRows || Math.max(target.gridCols, requiredCols) !== target.gridCols
       || !!axes && (!equalData(target.rowFormats, axes.rowFormats) || !equalData(target.columnFormats, axes.columnFormats));
     const protection = checkCopyRangeProtection({...target, protection: target.protection, before: target.cells, after: cells.cells,
@@ -159,8 +164,8 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
       ...(axes.columnFormats ? {columnFormats: axes.columnFormats} : {})} : target;
     const rowState = axis && axis !== "columns" ? mapAutomaticRows(state, budget, row =>
       row.sheetId === target.id && row.row >= start.row && row.row <= (axis === "sheet" ? destination.rows - 1 : end.row) ? null : row) : state;
-    const candidate = ownData({...rowState, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder}, document: {...document,
-      sheets: {...document.sheets, [target.id]: {...axisSheet, ...metadata, borderEdges,
+    const candidate = ownData({...rowState, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder, nextObject: outlineIds?.nextObject ?? state.identities.nextObject}, document: {...document,
+      sheets: {...document.sheets, [target.id]: {...applyWholeAxisOutlineUpdate(axisSheet, outlines), ...metadata, borderEdges,
         ...(rulesChanged ? {dataValidationRules: rules.dataValidationRules, conditionalFormats: rules.conditionalFormats} : {})}}}});
     // Multi-region ownership keeps this state private and settles every authored
     // write together. In particular, a header rename must see later regions'
@@ -182,6 +187,7 @@ export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutab
       target.id, tableEditCoords, registry, limits, budget);
     return {...(tables.status === "unchanged" ? prepared : tables), validationSteps};
   } catch (error) {
+    if (error instanceof OutlineTransferIdentityError) return {status: "rejected", code: "identityExhausted", message: error.message};
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof TypeError || error instanceof RangeError) return reject(error.message);
     throw error;

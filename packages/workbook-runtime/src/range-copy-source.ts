@@ -1,3 +1,4 @@
+import {captureAxisOutlines, type CapturedAxisOutlines} from "./features/whole-axis-outlines";
 import {captureAxisMetadata} from "./features/whole-axis-metadata";
 import {axisSpans, resolveWholeAxisRanges} from "./features/whole-axis-ranges";
 import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
@@ -34,6 +35,7 @@ export interface WorkbookRangeCopySource {
 export interface CapturedRangeCopySource {
   readonly axis?: WorkbookRangeCopySource["axis"];
   readonly axisFormats?: CapturedAxisFormats;
+  readonly axisOutlines?: CapturedAxisOutlines;
   readonly colorContext?: {readonly defaultTextColor: ColorSpec; readonly colorTheme?: ColorTheme; readonly formulaHyperlinkCells?: readonly Immutable<CellCoord>[]};
   readonly sheet: Immutable<Pick<AuthoredSheet, "id" | "name" | "gridRows" | "gridCols" | "merges"> & RangeTransferSheetStores>;
   readonly values?: CellStore<StoredValue>;
@@ -77,6 +79,7 @@ export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId:
   const values = captureRangeValues({cells: original.cells, calculated: state.calculation.cells[sheetId] ?? null,
     generated: state.calculation.generated[sheetId]}, bounds, budget);
   const metadata = captureAxisMetadata(original, axis, bounds, state.automaticRows ?? [], sheetId, budget);
+  const axisOutlines = captureAxisOutlines(original, axis, bounds, budget);
   const spans = axisSpans(axis);
   const rules = captureRangeRules(original, {topLeft: bounds.topLeft, bottomRight: {
     row: spans.rows ? MAX_ROWS - 1 : bounds.bottomRight.row,
@@ -85,7 +88,7 @@ export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId:
   const axisFormats = captureAxisFormats(original, {start: capturedRange.start, end: {
     row: spans.rows ? MAX_ROWS - 1 : capturedRange.end.row,
     col: spans.cols ? MAX_COLS - 1 : capturedRange.end.col}}, budget);
-  return registerRangeCopySource(ownData({...(axis ? {axis} : {}), ...(axisFormats ? {axisFormats} : {}), colorContext: {defaultTextColor: state.document.defaultTextColor ?? "#000000",
+  return registerRangeCopySource(ownData({...(axis ? {axis} : {}), ...(axisFormats ? {axisFormats} : {}), ...(axisOutlines ? {axisOutlines} : {}), colorContext: {defaultTextColor: state.document.defaultTextColor ?? "#000000",
     ...(formulaHyperlinkCells.length ? {formulaHyperlinkCells} : {}),
     ...(state.document.colorTheme ? {colorTheme: state.document.colorTheme} : {})}, sheet: {id: original.id, name: original.name, gridRows: original.gridRows, gridCols: original.gridCols,
     cells: cells.finish().cells, merges: {}, borderEdges, ...metadata, ...rules}, range: capturedRange, values}), origin);

@@ -32,6 +32,7 @@ it("classifies every authored sheet and document field and derives finite and ax
   expectTypeOf<keyof typeof RANGE_TRANSFER_DOCUMENT_FIELD_POLICY>().toEqualTypeOf<keyof AuthoredWorkbook>();
   expectTypeOf<keyof typeof RANGE_OPERATION_POLICY>().toEqualTypeOf<"transfer" | "referenceMove" | "history">();
   expectTypeOf<RangeTransferField>().toEqualTypeOf<"cells" | "borderEdges" | "conditionalFormats" | "dataValidationRules" | "columnWidths" | "rowHeights" | "hiddenRows" | "hiddenColumns">();
+  expectTypeOf<CapturedRangeCopySource["axisOutlines"]>().toEqualTypeOf<import("../features/whole-axis-outlines").CapturedAxisOutlines | undefined>();
   expectTypeOf<keyof RangeTransferSheetStores>().toEqualTypeOf<RangeTransferField>();
   expectTypeOf<Exclude<keyof CapturedRangeCopySource["sheet"], "id" | "name" | "gridRows" | "gridCols" | "merges">>().toEqualTypeOf<RangeTransferField>();
   expectTypeOf<Exclude<keyof WorkbookRangeDocument["sheet"], "id" | "name" | "gridRows" | "gridCols">>().toEqualTypeOf<RangeTransferField>();

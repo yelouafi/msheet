@@ -390,12 +390,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total JS: 4,004,471 -> 4,009,087 B (+4,616).
 // - before-grid-usable gzip: 818,511 -> 820,167 B (+1,656).
 // - total gzip: 1,079,623 -> 1,081,277 B (+1,654).
+// Owner decision, 2026-11-11: whole-axis copy/cut carry outline groups (RC-S4c3o).
+// - largest JS: 1,617,126 -> 1,622,807 B (+5,681).
+// - largest JS gzip: 437,452 -> 439,087 B (+1,635).
+// - total JS: 4,009,087 -> 4,014,768 B (+5,681).
+// - before-grid-usable gzip: 820,167 -> 821,802 B (+1,635).
+// - total gzip: 1,081,277 -> 1,082,909 B (+1,632).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_617_126,
-  largestJavaScriptGzipBytes: 437_452,
-  totalJavaScriptBytes: 4_009_087,
-  beforeGridUsableJavaScriptGzipBytes: 820_167,
-  totalJavaScriptGzipBytes: 1_081_277,
+  largestJavaScriptBytes: 1_622_807,
+  largestJavaScriptGzipBytes: 439_087,
+  totalJavaScriptBytes: 4_014_768,
+  beforeGridUsableJavaScriptGzipBytes: 821_802,
+  totalJavaScriptGzipBytes: 1_082_909,
   largestCssBytes: 60_083,
 });
 

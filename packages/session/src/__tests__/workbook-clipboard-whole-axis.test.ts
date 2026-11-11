@@ -453,3 +453,72 @@ it("axis paste resolves visibility after merge anchoring and restores exact sele
     expect(session.snapshot().selection).toEqual(afterSelection);
   } finally {session.dispose();}
 });
+
+it("outline-only hidden destination advances focus and whole-row selection with exact history", async () => {
+  const session = createWorkbookSession({rows: 40, cols: 8}, () => {});
+  try {
+    expect((await session.execute({kind: "outline.create", sheetId: id, axis: "row", start: 2, end: 3, collapsed: true})).status).toBe("committed");
+    // Header rows 3:4 include the collapsed lanes themselves.
+    await session.selectHeader(id, {kind: "row", index: 2});
+    await session.selectHeader(id, {kind: "row", index: 3}, true);
+    expect(session.copySelection()).toMatchObject({status: "copied", clipboard: {axis: "rows", range: area(2, 0, 3, 7), rows: 2, cols: 8}});
+    await session.selectHeader(id, {kind: "row", index: 9});
+    const before = session.snapshot().workbook.document(), beforeSelection = session.snapshot().selection;
+    const depth = session.snapshot().history.undoDepth;
+    expect(beforeSelection).toEqual({activeCell: {row: 9, col: 0}, ranges: [{...area(9, 0, 9, 7), whole: "rows"}]});
+    expect((await session.pasteClipboard()).status).toBe("committed");
+    const sheet = session.snapshot().workbook.document().sheets[id];
+    expect(sheet.rowGroups).toEqual([
+      {id: "outline-1", start: 2, end: 3, collapsed: true},
+      {id: "outline-2", start: 9, end: 10, collapsed: true},
+    ]);
+    expect(sheet.columnGroups ?? []).toEqual([]);
+    expect(sheet.hiddenRows ?? {}).toEqual({}); expect(sheet.hiddenColumns ?? {}).toEqual({});
+    // resolveWorkbookHeaderActiveCell searches forward past collapsed 9:10.
+    // Row 11 is outside the footprint, so completion selects that whole row.
+    expect(session.snapshot().selection).toEqual({activeCell: {row: 11, col: 0}, ranges: [{...area(11, 0, 11, 7), whole: "rows"}]});
+    expect(session.snapshot().history.undoDepth).toBe(depth + 1);
+    const after = session.snapshot().workbook.document(), afterSelection = session.snapshot().selection;
+    await session.undo();
+    expect(session.snapshot().workbook.document()).toEqual(before);
+    expect(session.snapshot().selection).toEqual(beforeSelection);
+    expect(session.snapshot().history.undoDepth).toBe(depth);
+    await session.redo();
+    expect(session.snapshot().workbook.document()).toEqual(after);
+    expect(session.snapshot().selection).toEqual(afterSelection);
+    expect(session.snapshot().history.undoDepth).toBe(depth + 1);
+  } finally {session.dispose();}
+});
+
+it.each(["single", "tiles", "expanded tiles"] as const)("G18 outline header %s paste has exact history and a visible active cell", async kind => {
+  const session = createWorkbookSession({rows: 40, cols: 8}, () => {});
+  try {
+    const expanded = kind === "expanded tiles";
+    expect((await session.execute({kind: "outline.create", sheetId: id, axis: "row", start: expanded ? 1 : 2,
+      end: expanded ? 4 : 3, collapsed: !expanded})).status).toBe("committed");
+    await session.selectHeader(id, {kind: "row", index: 1});
+    await session.selectHeader(id, {kind: "row", index: 4}, true);
+    expect(session.copySelection().status).toBe("copied");
+    await session.selectHeader(id, {kind: "row", index: 9});
+    if (kind !== "single") await session.selectHeader(id, {kind: "row", index: 16}, true);
+    const before = session.snapshot().workbook.document(), depth = session.snapshot().history.undoDepth;
+    expect((await session.pasteClipboard()).status).toBe("committed");
+    const sheet = session.snapshot().workbook.document().sheets[id];
+    // Excel rows 11:12 and 15:16, or expanded rows 10:17.
+    expect(sheet.rowGroups).toEqual(expanded ? [
+      {id: "outline-1", start: 1, end: 4, collapsed: false}, {id: "outline-3", start: 9, end: 16, collapsed: false},
+    ] : [
+      {id: "outline-1", start: 2, end: 3, collapsed: true}, {id: "outline-2", start: 10, end: 11, collapsed: true},
+      ...(kind === "tiles" ? [{id: "outline-3", start: 14, end: 15, collapsed: true}] : []),
+    ]);
+    expect(sheet.columnGroups ?? []).toEqual([]); expect(sheet.hiddenRows ?? {}).toEqual({}); expect(sheet.hiddenColumns ?? {}).toEqual({});
+    const hidden = session.snapshot().workbook.sheet(id).rowGroups.filter(group => group.collapsed)
+      .flatMap(group => Array.from({length: group.end - group.start + 1}, (_, offset) => group.start + offset));
+    expect(hidden).toEqual(expanded ? [] : kind === "tiles" ? [2, 3, 10, 11, 14, 15] : [2, 3, 10, 11]);
+    expect(session.snapshot().selection.activeCell).toEqual({row: 9, col: 0});
+    expect(session.snapshot().history.undoDepth).toBe(depth + 1);
+    const after = session.snapshot().workbook.document();
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+  } finally {session.dispose();}
+});

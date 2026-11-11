@@ -11,7 +11,9 @@ export const RANGE_TRANSFER_SHEET_FIELD_POLICY = ownData({
   // catalog; finite captures retain only clipped context, never sheet ownership.
   rowFormats: "exclude", columnFormats: "exclude",
   merges: "guard", visibility: "exclude", showGridlines: "exclude", showZeros: "exclude", tabColor: "exclude", rowHeights: "axis-only", defaultRowHeight: "exclude",
-  hiddenColumns: "axis-only", hiddenRows: "axis-only", rowGroups: "exclude", columnGroups: "exclude",
+  hiddenColumns: "axis-only", hiddenRows: "axis-only",
+  // Axis captures own an id-less top-level axisOutlines family, like axisFormats.
+  rowGroups: "exclude", columnGroups: "exclude",
   frozenRows: "exclude", frozenColumns: "exclude", filters: "exclude", printSettings: "exclude", protection: "exclude",
 } as const satisfies Record<keyof AuthoredSheet, "include" | "axis-only" | "host" | "guard" | "exclude">);
 export const RANGE_TRANSFER_DOCUMENT_FIELD_POLICY = ownData({
