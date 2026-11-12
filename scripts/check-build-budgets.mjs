@@ -402,11 +402,13 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total JS: 4,014,768 -> 4,019,959 B (+5,191).
 // - before-grid-usable gzip: 821,802 -> 823,298 B (+1,496).
 // - total gzip: 1,082,909 -> 1,084,407 B (+1,498).
+// Owner decision, 2026-11-12: format-aware editor text for pasted values (PSV-b).
+// - before-grid-usable gzip: 823,298 -> 823,322 B (+24).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_627_998,
   largestJavaScriptGzipBytes: 440_581,
   totalJavaScriptBytes: 4_019_959,
-  beforeGridUsableJavaScriptGzipBytes: 823_298,
+  beforeGridUsableJavaScriptGzipBytes: 823_322,
   totalJavaScriptGzipBytes: 1_084_407,
   largestCssBytes: 60_083,
 });

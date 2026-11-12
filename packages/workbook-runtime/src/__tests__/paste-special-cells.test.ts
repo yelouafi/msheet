@@ -243,7 +243,7 @@ it.each([
   expect(readStoredCell(result.cells, 2, 2)).toMatchObject({value: {content: {value: {kind: "error", type: error}}}});
 });
 
-it("values retain the source literal's parsing metadata without replacing destination formatting", async () => {
+it("values drop the source percent metadata without replacing destination formatting", async () => {
   const runtime = new WorkbookRuntime({rows: 20, cols: 20}, () => {});
   await runtime.execute({kind: "cells.write", sheetId: id, writes: [{row: 0, col: 0, input: "12.50%"}]});
   const source = readRangeCopySource(runtime.snapshot().captureRange(id, range(0, 0)));
@@ -253,5 +253,5 @@ it("values retain the source literal's parsing metadata without replacing destin
   destination.set(2, 2, {content: content("old"), format: {italic: true}});
   const result = preparePasteSpecialCells({sources: [source], defaultTextColor: runtime.snapshot().document().defaultTextColor, destination: destination.finish().cells, target: range(2, 2), options,
     readDestinationValue: () => null}, budget());
-  expect(readStoredCell(result.cells, 2, 2)).toEqual({present: true, value: {content: original.present ? original.value.content : null, format: {italic: true}}});
+  expect(readStoredCell(result.cells, 2, 2)).toEqual({present: true, value: {content: {kind: "literal", input: "0.125", value: {kind: "number", value: 0.125}}, format: {italic: true}}});
 });

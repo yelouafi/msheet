@@ -113,15 +113,34 @@ Pivot cells: numbers keep their exact captured value, dates keep their numeric
 serial, and strings (including text that looks like a formula, boolean or number)
 remain strings.
 Number formats carry separately; formatted display text is never reparsed here.
-Paste Special Values uses the same `literal(value)` conversion for formulas and
-spill children, preserving exact values without a source kind or source format.
-Its destination format stays unchanged. Stored numeric input is the shortest
-round-trip string; source-less editor numbers use localized 15-significant-digit
-canonical text, so committing an edit may round digits beyond that precision.
-Consumers judge source-less literals by their typed value: numeric data validation
-accepts them like typed numbers, list validation compares their localized editor
-text, and Text to Columns and Fill Series read that localized text too, so a
-fr-FR 0.5 stays numeric.
+Paste Special Values uses the same `literal(value)` conversion for formulas,
+spill children, and all numeric/temporal literal sources. Only equal-valued text
+and boolean literal sources retain their authored content. Its destination format
+stays unchanged; ordinary paste still preserves authored sources. Stored numeric
+input is the shortest round-trip string. Source-less numeric editor text uses the
+supplied authored format (including row/column inheritance): the selected temporal
+section determines date/time kind, with a date upgraded to date-time when its
+rounded whole-second time is nonzero. Times of a day or more also edit as
+date-time, using the seconds-rounded serial's whole-day part. Regional input order
+comes from `formatTemporalInput`, not the cell's display pattern. Negative serials and values
+rounding to 2958466 or above keep localized canonical numeric text.
+`inferNumberInputScaleFromDisplayFormat` reads the selected numeric section's core
+parsed scale: exactly 100 produces localized canonical `value * 100` plus `%`,
+rounded to 15 significant digits to remove multiplication noise (`0.07` → `7%`).
+Repeated percent, comma-scaled percent, scientific, General and text (`@`) formats
+keep canonical numeric text. Committing that text under `@` creates text.
+Editor presentation for authored sources is unchanged. The tested whole-second
+dates/date-times and times round trip; times of a day or more edit as date-time.
+Sub-second times render rounded to seconds (`0.1234567` → `2:57:47 AM` in en-US),
+as in Excel.
+Percent round trips are exact for `0.12345`, `0.5` and `0.07`; other values may drift
+one ulp when parsing divides by 100. Other source-less numbers use localized
+15-significant-digit text, so an edit may round digits beyond that precision.
+Consumers judge source-less literals by their typed value: numeric validation
+accepts them like typed numbers. List validation, Find/Replace, the formula bar,
+and editing use format-aware editor text. Text to Columns also uses that text:
+a slash date stays one field with a comma delimiter; spaces split date-time text.
+Fill Series passes no format and keeps localized canonical numeric seed text.
 The synthetic range starts at the original selection's top-left. The in-process token exposes sorted
 source row/column runs; session keeps the original finite bounds for the copy
 overlay and uses the packed dimensions for TSV, paste selection and tiling.

@@ -9,6 +9,7 @@ import {
 } from "./display-format-compiler";
 import { parseDisplayFormat } from "./display-format-parser";
 import {
+  readNumberFormatScale,
   formatNumericForDisplay,
   formatRoundedNumber,
   resolveNumericSeparators,
@@ -222,6 +223,18 @@ export function inferTemporalInputKindFromDisplayFormat(
   return selection
     ? inferTemporalInputKindFromSection(selection.section)
     : undefined;
+}
+
+/** Numeric scaling for the same value-selected section used by temporal input. */
+export function inferNumberInputScaleFromDisplayFormat(
+  displayFormat: string | undefined,
+  numericValue: number,
+): number | undefined {
+  const compiled = getCompiledDisplayFormat(displayFormat);
+  if (!compiled) return undefined;
+  const section = selectDisplayFormatSection(compiled, numericValue)?.section;
+  return section?.kind === "number" && section.numericPattern !== undefined
+    ? readNumberFormatScale(section.numericPattern) : undefined;
 }
 
 function resolveCompiledDisplayFormatColor(

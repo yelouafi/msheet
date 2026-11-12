@@ -19,12 +19,25 @@ unsupported or stale native envelope falls back to text. The earlier
 | External plain text to replacement | Verified through the real system clipboard in isolated visible Chrome, including the compiled app, calculated formula value, autosave, exact undo/redo and reload. `.tmp/current-system-clipboard-external.log` records 12 passing assertions and verified clipboard restoration. The earlier WebKit timeout remains a failed diagnostic attempt. |
 
 Captured errors and Paste Special values retain their types; formula-looking
-text literals stay text. Paste Special Values converts formulas and spill
-children through the same exact typed literal helper as packed filtered and
-generated Pivot copies. It never reparses source display text or applies the
-source number format. Source-less numeric editor text is localized and uses 15
-significant digits; the captured double stays exact until edited. Text that would
-otherwise parse as a number or formula is escaped in the editor for recommitting.
+text literals stay text. Paste Special Values converts formulas, spill children,
+and every numeric/temporal literal source through the same exact typed literal
+helper as packed filtered and generated Pivot copies. Only text/boolean literal
+sources retain authored content. It never reparses source display text or applies
+the source number format: typed dates and percentages pasted into General become
+serials and decimal values, including in XLSX export. Ordinary paste is unchanged.
+Source-less numeric editor text follows the destination's authored format:
+regional date/time input (whole seconds), or full-precision localized percent text
+when the selected numeric section's parsed scale is exactly 100. Percent products
+are rounded to 15 significant digits (`0.07` → `7%`); repeated/scaled percent and
+scientific formats fall back to canonical numbers. Negative dates and serials
+rounding to 2958466 or above also fall back. Otherwise numeric editor text uses
+15 significant digits; the captured double stays exact until edited. Whole-second
+dates and times round trip; times of a day or more edit as date-time. Sub-second
+times round to seconds, as in Excel; percent parsing may drift one ulp (the tested
+`0.12345`, `0.5`, `0.07` cases round trip exactly). `@` presents the canonical number;
+recommitting makes text. Text that would otherwise parse as a number or formula is
+escaped in the editor for recommitting. Serials 0–60 use msheet's epoch in the
+formula bar as in the grid; see [known gaps](known-gaps.md).
 
 Run the real rich-clipboard test with `npm run test:webview:clipboard`. It uses
 Bun.WebView with separate ephemeral pages and a temporary compiled AppKit helper.

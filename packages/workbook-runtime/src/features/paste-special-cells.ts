@@ -135,7 +135,8 @@ export function preparePasteSpecialCells(input: {
             affected.push(to);
             const previous = readStoredCell(input.destination, to.row, to.col), old = previous.present ? previous.value : undefined;
             const content = options.operation !== "none" ? literal(arithmetic(input.readDestinationValue(to.row, to.col), value, options.operation))
-                : options.mode === "values" ? cell?.content.kind === "literal" && equalData(cell.content.value, value) ? cell.content : literal(value)
+                : options.mode === "values" ? cell?.content.kind === "literal" && equalData(cell.content.value, value)
+                  && (cell.content.source?.kind === "text" || cell.content.source?.kind === "boolean") ? cell.content : literal(value)
                 : cell ? copyCellContent(cell.content, {row, col}, to, source.sheet.name, budget) : literal(null);
             const next = ownData({...old, content});
             if (next.content.kind === "literal" && next.content.value === null && next.content.input === "" && next.content.source === undefined

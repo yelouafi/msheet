@@ -306,6 +306,12 @@ function parseSimpleNumberFormat(pattern: string): DisplayNumberFormat | null {
   );
 }
 
+/** Scaling of a parsed numeric pattern, excluding scientific notation. */
+export function readNumberFormatScale(pattern: string): number | undefined {
+  const format = parseSimpleNumberFormat(pattern);
+  return format && format.kind !== "scientific" ? format.scale : undefined;
+}
+
 /** Unsigned decimal rendering shared by standard formats, scientific mantissas,
  * fraction whole parts and FIXED/DOLLAR's rounding to the left of the decimal. `value` must be non-negative;
  * callers add the sign. */

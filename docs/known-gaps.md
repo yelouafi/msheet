@@ -422,9 +422,17 @@ before listing them again.
   been checked. Neither behavior is asserted by a test.
 - **Serials 1–60 (1900 fictitious leap day):** DAY/MONTH/YEAR use msheet's
   1899-12-30 epoch rather than Excel's fictitious 29 February 1900 adjustment.
+  The grid and format-aware formula bar follow this same epoch, including serial
+  0 (1899-12-30) and serial 30 (1900-01-29).
   Excel `DAY(3.4)` is 3; msheet returns 2. Correction belongs to the date
   formula pack and is deferred. Legacy-import date calculation tests use
   serials ≥61 with computed date arithmetic, not Excel-observed oracle values.
+- **Regional editor date-time spacing:** Mac Excel uses two spaces between date
+  and time and pads the French hour; msheet's `formatTemporalInput` uses one space
+  and an unpadded hour (`2/1/2024 3:00:00`).
+- **List validation compares text rather than numeric date meaning:** Values paste
+  of typed `1/2/2024` satisfies list `["1/2/2024"]` in a date-formatted cell,
+  but is rejected in General, where its editor text is `45293`.
 - `CODE` returns UTF-16 code units (`CODE("€")` is 8364, not Windows-1252's 128).
 - `REGEX*` functions run on a JavaScript `RegExp` (text pack), not PCRE2.
 - Broadcast lifting is deliberately not applied to array/reference-returning

@@ -158,3 +158,24 @@ it("bounds detail reads and checks eligibility without preparing the source reco
   expect(() => readPivotDetails(state, sheetId, total(before), capped, numberBackend, false)).toThrow(CalculationLimitError);
   expect(runtime.snapshot()).toBe(before);
 });
+it("date-formatted Pivot range copies edit as regional dates; details remain General literals", async () => {
+  const {runtime, commit} = await fixture();
+  try {
+    await commit({kind: "cells.write", sheetId, writes: [1, 2, 3, 4].map(row => ({row, col: 2, input: "45293"}))});
+    await commit({kind: "cells.format", sheetId, writes: [1, 2, 3, 4].map(row => ({row, col: 2, format: {displayFormat: "m/d/yyyy"}}))});
+    await commit({kind: "pivot.setDefinitions", updates: [{pivotId: "pivot-1", definition: {...runtime.snapshot().pivotEditor("pivot-1")!.report.definition,
+      measures: [{id: "sum", sourceFieldId: "sales", caption: "Date", summarizeBy: "min", displayFormat: "m/d/yyyy"}]}}]});
+    await commit({kind: "pivot.refresh", pivotIds: ["pivot-1"]});
+    const snapshot = runtime.snapshot(), cell = total(snapshot);
+    expect(snapshot.cell(sheetId, cell)?.value).toEqual({kind: "number", value: 45293});
+    await commit({kind: "range.paste", source: snapshot.captureRange(sheetId, {start: cell, end: cell}), targetSheetId: sheetId, targetStart: {row: 20, col: 0}});
+    expect(runtime.snapshot().cellEditorInput(sheetId, {row: 20, col: 0})).toBe("1/2/2024");
+    expect(runtime.snapshot().cell(sheetId, {row: 20, col: 0})?.source).toBeUndefined();
+    expect(runtime.snapshot().cell(sheetId, {row: 20, col: 0})?.format?.displayFormat).toBe("m/d/yyyy");
+    await commit({kind: "pivot.showDetails", sheetId, cell, sheetName: "Dates"});
+    const details = runtime.snapshot();
+    expect(details.document().sheets["sheet-2"].cells).toHaveLength(15);
+    expect([1, 2, 3, 4].map(row => details.cellEditorInput("sheet-2", {row, col: 2}))).toEqual(["45293", "45293", "45293", "45293"]);
+    expect([1, 2, 3, 4].map(row => details.authoredFormat("sheet-2", {row, col: 2})?.displayFormat)).toEqual([undefined, undefined, undefined, undefined]);
+  } finally {runtime.dispose();}
+});

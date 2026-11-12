@@ -226,7 +226,7 @@ it("packed typed literals preserve dates, percent, TEXT and errors; hidden-ancho
       .toEqual(cells.find(c => c.row === ordinaryRow && c.col === 4)?.data.content);
     expect(runtime.snapshot().cell(other, {row: 9, col: 1})?.value).toMatchObject({kind: "error", type: "#DIV/0!"});
     await runtime.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR", decimalSeparator: ","}});
-    expect([9, 10, 11].map(row => runtime.snapshot().cellEditorInput(other, {row, col: 0}))).toEqual(["45293", "0,5", "'001"]);
+    expect([9, 10, 11].map(row => runtime.snapshot().cellEditorInput(other, {row, col: 0}))).toEqual(["2/1/2024", "50%", "'001"]);
   } finally {runtime.dispose();}
 });
 

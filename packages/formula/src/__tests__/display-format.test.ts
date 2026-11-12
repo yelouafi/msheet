@@ -14,6 +14,7 @@ import {
   getCellDisplayTextColor,
   getDisplayFormatLabel,
   inferTemporalInputKindFromDisplayFormat,
+  inferNumberInputScaleFromDisplayFormat,
   stepDisplayFormatFractionDigits,
 } from "../display-format";
 import { numberBackend } from "@msheet/core/numeric";
@@ -259,4 +260,12 @@ describe("display format helpers", () => {
       color: "#0000ff",
     });
   });
+});
+
+it.each([
+  ["[Red]0%", 0.12, 100], ["0%;(0%)", -0.12, 100], ["0;0%;m/d/yyyy", 1, 1],
+  ["0;0%;m/d/yyyy", -1, 100], ["0;0%;m/d/yyyy", 0, undefined],
+  ["0%%", 0.12, 10000], ["0,%", 0.12, 0.1], ["0.00E+00%", 0.12, undefined], ["@", 45293, undefined],
+] as const)("infers editor numeric scale from the selected section of %s at %s", (format, value, scale) => {
+  expect(inferNumberInputScaleFromDisplayFormat(format, value)).toBe(scale);
 });
