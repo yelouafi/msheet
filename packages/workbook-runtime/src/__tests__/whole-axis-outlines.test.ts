@@ -198,13 +198,14 @@ it("G19 sheet cut removes source groups and allocates target before source", asy
     assertOutlines(runtime, other, {rowGroups: [g("outline-1", 2, 3, true)], columnGroups: [g("outline-2", 4, 5)]}, [2, 3]);
   });} finally {runtime.dispose();}
 });
-it("capture retains copy-time collapse and portable export omits outlines", async () => {
+it("capture and portable export retain copy-time collapse", async () => {
   const runtime = await fixture({rowGroups: [g("source", 2, 3, true)]});
   try {
     const command = paste(runtime, rows(1, 4), 9);
     if (command.kind !== "range.paste") throw Error("Expected paste");
-    expect(Object.hasOwn(exportWorkbookRangeDocument(command.source), "axisOutlines")).toBe(false);
+    expect(exportWorkbookRangeDocument(command.source).axisOutlines).toEqual({rows: [{start: 2, end: 3, collapsed: true}]});
     await runtime.execute({kind: "outline.setCollapsed", sheetId: id, axis: "row", groupId: "source", collapsed: false});
+    expect(exportWorkbookRangeDocument(command.source).axisOutlines).toEqual({rows: [{start: 2, end: 3, collapsed: true}]});
     await history(runtime, command, () => assertOutlines(runtime, id,
       {rowGroups: [g("source", 2, 3), g("outline-1", 10, 11, true)]}, [10, 11]));
   } finally {runtime.dispose();}

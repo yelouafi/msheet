@@ -20,11 +20,18 @@ export function decodeDocumentOutline(input: unknown, count: number, budget: Cal
     ids.add(group.id);
     groups.push({id: group.id, start: group.start as number, end: group.end as number, collapsed: group.collapsed});
   }
+  assertLaminarOutline(groups, budget);
+  return ownData(groups);
+}
+
+/** Validate one interval family and return canonical order without changing the
+ * caller's durable order. Bounds and identity validation belong to the decoder. */
+export function assertLaminarOutline<T extends {readonly start: number; readonly end: number}>(groups: readonly T[], budget: CalculationBudget): T[] {
   const ordered = [...groups].sort((left, right) => {
     budget.charge("maxDependencyEdges", 1);
     return left.start - right.start || right.end - left.end;
   });
-  const stack: WorksheetOutlineGroup[] = [];
+  const stack: T[] = [];
   for (const group of ordered) {
     while (stack.length) {
       budget.charge("maxDependencyEdges", 1);
@@ -37,5 +44,5 @@ export function decodeDocumentOutline(input: unknown, count: number, budget: Cal
     }
     stack.push(group);
   }
-  return ownData(groups);
+  return ordered;
 }

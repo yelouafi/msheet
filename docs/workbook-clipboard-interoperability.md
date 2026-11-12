@@ -13,7 +13,7 @@ unsupported or stale native envelope falls back to text. The earlier
 | Path | Current evidence |
 | --- | --- |
 | Replacement to independent replacement page | Actual macOS clipboard transfer through native copy/paste preserves translated formulas, bold formatting and border contributions. |
-| Document round trip | Producer/consumer tests cover formulas, styles, borders, notes, hyperlinks, formula-based conditional formatting and validation, column widths, selected blanks, disjoint gaps and detached cuts. |
+| Document round trip | Producer/consumer tests cover formulas, styles, borders, notes, hyperlinks, formula-based conditional formatting and validation, column widths, whole-axis outline groups and authored hiding, selected blanks, disjoint gaps and detached cuts. |
 | Context-menu paste | The actual WebKit async clipboard path exposed only text in the reproduced case, changing a formula to its calculated value. Native paste is now preferred and the rich system-clipboard regression passes. Async fallback, refusal and stale-destination cases have DOM tests. |
 | Replacement to ordinary textarea | Actual native paste receives the expected TSV, including calculated formula values. |
 | External plain text to replacement | Verified through the real system clipboard in isolated visible Chrome, including the compiled app, calculated formula value, autosave, exact undo/redo and reload. `.tmp/current-system-clipboard-external.log` records 12 passing assertions and verified clipboard restoration. The earlier WebKit timeout remains a failed diagnostic attempt. |

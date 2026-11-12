@@ -1,4 +1,5 @@
 import {expect, it} from "vitest";
+import {prepareWorkbookClipboardDocuments} from "../workbook-clipboard-document";
 import {createWorkbookSession} from "../workbook-session";
 const sheetId = "sheet-1";
 async function fixture() {
@@ -69,4 +70,75 @@ it("keeps shared statistical rules as one population across copied areas", async
     await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     session.dispose();
   }
+});
+
+it("rejects portable outline axis mismatches with invalidClipboardDocument without publishing", async () => {
+  const session = createWorkbookSession({rows: 16, cols: 8}, () => {});
+  try {
+    const document = {range: {start: {row: 0, col: 0}, end: {row: 1, col: 1}},
+      sheet: {id: sheetId, name: "Sheet1", gridRows: 16, gridCols: 8, cells: [], borderEdges: {}},
+      axisOutlines: {rows: [{start: 0, end: 1, collapsed: false}]}};
+    const before = session.snapshot();
+    expect(prepareWorkbookClipboardDocuments([document])).toMatchObject({status: "rejected", code: "invalidClipboardDocument"});
+    expect(await session.pasteClipboardDocuments([document])).toMatchObject({status: "rejected", code: "invalidClipboardDocument"});
+    expect(session.snapshot()).toBe(before);
+  } finally {session.dispose();}
+});
+it.each([
+  ["populated", [{start: 2, end: 3, collapsed: false}]],
+  ["empty", []],
+])("rejects a %s columns outline family on a rows document with invalidClipboardDocument without publishing", async (_population, columns) => {
+  const session = createWorkbookSession({rows: 16, cols: 16}, () => {});
+  try {
+    const document = {axis: "rows", range: {start: {row: 1, col: 0}, end: {row: 10, col: 15}},
+      sheet: {id: sheetId, name: "Sheet1", gridRows: 16, gridCols: 16, cells: [], borderEdges: {}},
+      axisOutlines: {columns}};
+    const before = session.snapshot();
+    expect(prepareWorkbookClipboardDocuments([document])).toEqual({status: "rejected", code: "invalidClipboardDocument",
+      message: "Range document outlines require matching axis intent."});
+    expect(await session.pasteClipboardDocuments([document])).toMatchObject({status: "rejected", code: "invalidClipboardDocument"});
+    expect(session.snapshot()).toBe(before);
+  } finally {session.dispose();}
+});
+it("rejects oversized portable outline families with clipboardLimit without publishing", async () => {
+  const session = createWorkbookSession({rows: 16, cols: 8}, () => {});
+  try {
+    const group = {start: 0, end: 0, collapsed: false};
+    const document = {axis: "rows", range: {start: {row: 0, col: 0}, end: {row: 1, col: 7}},
+      sheet: {id: sheetId, name: "Sheet1", gridRows: 16, gridCols: 8, cells: [], borderEdges: {}},
+      axisOutlines: {rows: Array.from({length: 1_000_000}, () => group)}};
+    const before = session.snapshot();
+    expect(prepareWorkbookClipboardDocuments([document])).toMatchObject({status: "rejected", code: "clipboardLimit", message: "Calculation limit exceeded: maxMaterializedCells"});
+    expect(await session.pasteClipboardDocuments([document])).toMatchObject({status: "rejected", code: "clipboardLimit", message: "Calculation limit exceeded: maxMaterializedCells"});
+    expect(session.snapshot()).toBe(before);
+  } finally {session.dispose();}
+});
+it("pastes portable nested row outlines into an independent session with exact undo and redo", async () => {
+  const source = createWorkbookSession({rows: 16, cols: 8}, () => {}), target = createWorkbookSession({rows: 16, cols: 8}, () => {});
+  try {
+    for (const [start, end, collapsed] of [[2, 9, false], [4, 6, true]] as const)
+      expect((await source.execute({kind: "outline.create", sheetId, axis: "row", start, end, collapsed})).status).toBe("committed");
+    expect((await source.execute({kind: "sheet.setAxisVisibility", sheetId, axis: "row", writes: [{index: 5, hidden: true}, {index: 10, hidden: true}]})).status).toBe("committed");
+    expect(source.goTo("2:11").ok).toBe(true); expect(source.copySelection().status).toBe("copied");
+    const documents = JSON.parse(JSON.stringify(source.exportClipboardDocuments()));
+    expect(documents).toHaveLength(1);
+    expect(documents[0].axisOutlines).toEqual({rows: [{start: 2, end: 9, collapsed: false}, {start: 4, end: 6, collapsed: true}]});
+    target.selectCell(sheetId, {row: 3, col: 0}); const before = target.snapshot();
+    expect((await target.pasteClipboardDocuments(documents)).status).toBe("committed");
+    const after = target.snapshot();
+    expect(after.workbook.document().sheets[sheetId].rowGroups).toEqual([
+      {id: "outline-1", start: 4, end: 11, collapsed: false}, {id: "outline-2", start: 6, end: 8, collapsed: true},
+    ]);
+    expect(after.workbook.document().sheets[sheetId].hiddenRows).toEqual({7: true, 12: true});
+    expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
+    await target.undo(); expect(target.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(target.snapshot().selection).toEqual(before.selection);
+    await target.redo(); expect(target.snapshot().workbook.document()).toEqual(after.workbook.document());
+    expect(target.snapshot().selection).toEqual(after.selection);
+    const second = {...documents[0], range: {start: {row: 11, col: 0}, end: {row: 12, col: 7}}, axisOutlines: {rows: []},
+      sheet: {...documents[0].sheet, hiddenRows: {}}};
+    const unchanged = target.snapshot();
+    expect(await target.pasteClipboardDocuments([documents[0], second])).toMatchObject({status: "rejected", code: "invalidRangePaste"});
+    expect(target.snapshot()).toBe(unchanged);
+  } finally {source.dispose(); target.dispose();}
 });

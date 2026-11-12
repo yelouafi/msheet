@@ -150,7 +150,8 @@ it.each(["column", "row"] as const)("round trips whole-%s CF and DV coverage thr
     const outside = JSON.parse(JSON.stringify(document));
     outside.sheet.conditionalFormats[0].ranges[0].end[axis === "column" ? "col" : "row"]++;
     expect(() => importWorkbookRangeDocument(outside)).toThrow("Range document contains outside rule coverage.");
-    const finite = {...document, axis: undefined};
+    // Strip both whole-axis fields so this fixture still reaches the finite rule-coverage guard.
+    const finite = {...document, axis: undefined, axisOutlines: undefined};
     expect(() => importWorkbookRangeDocument(finite)).toThrow("Range document contains outside rule coverage.");
   } finally {runtime.dispose();}
 });

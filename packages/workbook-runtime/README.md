@@ -99,7 +99,9 @@ Cuts clear vacated outlines. Matching PRE target intervals retain ids; changed
 intervals allocate workbook-unique ids. Adjacent groups with different collapse
 states stay separate brackets: a deliberate topology difference with the same
 per-lane depth and hiding. Finite transfers carry no outlines. Portable/cross-window
-clipboard documents do not yet carry outlines; export omits axisOutlines.
+clipboard documents carry the same absolute, id-less `axisOutlines` families,
+including empty arrays; import validates range containment and strict laminar
+nesting, and paste allocates destination ids through the same outline path.
 Frozen panes, defaults (defaultRowHeight/default column width), and filter state
 are not transferred.
 

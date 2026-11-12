@@ -410,12 +410,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total JS: 4,019,959 -> 4,022,398 B (+2,439).
 // - before-grid-usable gzip: 823,322 -> 824,180 B (+858).
 // - total gzip: 1,084,407 -> 1,085,248 B (+841).
+// Owner decision, 2026-11-12: portable clipboard documents carry whole-axis outline groups (RC-S4c3o-2).
+// - largest JS: 1,630,354 -> 1,631,704 B (+1,350).
+// - largest JS gzip: 441,427 -> 441,785 B (+358).
+// - total JS: 4,022,398 -> 4,023,748 B (+1,350).
+// - before-grid-usable gzip: 824,180 -> 824,532 B (+352).
+// - total gzip: 1,085,248 -> 1,085,594 B (+346).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_630_354,
-  largestJavaScriptGzipBytes: 441_427,
-  totalJavaScriptBytes: 4_022_398,
-  beforeGridUsableJavaScriptGzipBytes: 824_180,
-  totalJavaScriptGzipBytes: 1_085_248,
+  largestJavaScriptBytes: 1_631_704,
+  largestJavaScriptGzipBytes: 441_785,
+  totalJavaScriptBytes: 4_023_748,
+  beforeGridUsableJavaScriptGzipBytes: 824_532,
+  totalJavaScriptGzipBytes: 1_085_594,
   largestCssBytes: 60_083,
 });
 

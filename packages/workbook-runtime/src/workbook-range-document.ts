@@ -1,3 +1,5 @@
+import {assertLaminarOutline} from "./features/document-outline";
+import type {CapturedAxisOutlines} from "./features/whole-axis-outlines";
 import {axisSpans} from "./features/whole-axis-ranges";
 import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import {decodeDocumentAxisFormats} from "./features/document-axis-formats";
@@ -28,6 +30,7 @@ import {reanchorExportedRangeRules} from "./features/reanchor-exported-range-rul
 export interface WorkbookRangeDocument {
   readonly axis?: WorkbookRangeCopySource["axis"];
   readonly axisFormats?: CapturedAxisFormats;
+  readonly axisOutlines?: CapturedAxisOutlines;
   readonly colorContext?: CapturedRangeCopySource["colorContext"];
   readonly range: Immutable<CellRange>;
   readonly values?: readonly {readonly row: number; readonly col: number; readonly data: Immutable<StoredValue>}[];
@@ -56,7 +59,7 @@ export function exportWorkbookRangeDocument(source: WorkbookRangeCopySource, lim
     budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1); values.push({row, col, data});
   }
   budget.charge("maxMaterializedCells", captured.colorContext?.formulaHyperlinkCells?.length ?? 0);
-  return ownData({...(captured.axis ? {axis: captured.axis} : {}), ...(captured.axisFormats ? {axisFormats: captured.axisFormats} : {}), ...(captured.colorContext ? {colorContext: captured.colorContext} : {}), range: captured.range, sheet: {...sheet, cells,
+  return ownData({...(captured.axis ? {axis: captured.axis} : {}), ...(captured.axisFormats ? {axisFormats: captured.axisFormats} : {}), ...(captured.axisOutlines ? {axisOutlines: captured.axisOutlines} : {}), ...(captured.colorContext ? {colorContext: captured.colorContext} : {}), range: captured.range, sheet: {...sheet, cells,
     ...(configuration.ruleFormulaAnchors === "first-covered-cell" ? reanchorExportedRangeRules(captured.sheet, budget) : {})},
     ...(values === undefined ? {} : {values})});
 }
@@ -67,8 +70,10 @@ export function importWorkbookRangeDocument(input: unknown, limits: Partial<Calc
   return decodeRangeDocument(input, createCalculationBudget(resolveCalculationLimits(limits)));
 }
 
+const RANGE_DOCUMENT_KEYS = ["range", "sheet", "values", "colorContext", "axisFormats", "axisOutlines", "axis"] as const;
+
 function* planRangeDocument(input: unknown, budget: CalculationBudget): Generator<void, WorkbookRangeCopySource, unknown> {
-  const root = readDocumentRecord(input, ["range", "sheet", "values", "colorContext", "axisFormats", "axis"]);
+  const root = readDocumentRecord(input, RANGE_DOCUMENT_KEYS);
   const context = root.colorContext === undefined ? undefined : readDocumentRecord(root.colorContext, ["defaultTextColor", "colorTheme", "formulaHyperlinkCells"]);
   let colorContext: CapturedRangeCopySource["colorContext"] = context === undefined ? undefined : {defaultTextColor: normalizeColorSpec(context.defaultTextColor),
     ...(context.colorTheme === undefined ? {} : {colorTheme: normalizeColorTheme(context.colorTheme)})};
@@ -98,6 +103,33 @@ function* planRangeDocument(input: unknown, budget: CalculationBudget): Generato
     ...(axes.columnFormats === undefined ? {} : {columnFormats: decodeDocumentAxisFormats(axes.columnFormats, "column", spans.cols ? MAX_COLS : range.end.col - range.start.col + 1, budget)}),
   };
   if (axisFormats && !Object.keys(axisFormats).length) throw new TypeError("Range document axis context must not be empty.");
+  const outlines = root.axisOutlines === undefined ? undefined : readDocumentRecord(root.axisOutlines, ["rows", "columns"]);
+  const decodeCapturedOutlines = (family: "rows" | "columns") => {
+    const input = outlines?.[family];
+    if (input === undefined) return undefined;
+    if (axis !== "sheet" && axis !== family) throw new TypeError("Range document outlines require matching axis intent.");
+    if (!Array.isArray(input)) throw new TypeError("Invalid range document outline collection.");
+    budget.charge("maxMaterializedCells", input.length);
+    const first = family === "rows" ? range.start.row : range.start.col, last = family === "rows" ? range.end.row : range.end.col;
+    const groups: {start: number; end: number; collapsed: boolean}[] = [];
+    for (let index = 0; index < input.length; index++) {
+      budget.charge("maxDependencyEdges", 1);
+      const entry = Object.getOwnPropertyDescriptor(input, String(index));
+      if (!entry || !("value" in entry)) throw new TypeError("Range document outlines require plain entries.");
+      const group = readDocumentRecord(entry.value, ["start", "end", "collapsed"]);
+      if (typeof group.start !== "number" || typeof group.end !== "number"
+        || !Number.isSafeInteger(group.start) || !Number.isSafeInteger(group.end)
+        || group.start < first || group.start > group.end || group.end > last || typeof group.collapsed !== "boolean")
+        throw new TypeError("Invalid range document outline group.");
+      groups.push({start: group.start, end: group.end, collapsed: group.collapsed});
+    }
+    return assertLaminarOutline(groups, budget);
+  };
+  if (outlines && (!axis || outlines.rows === undefined && outlines.columns === undefined))
+    throw new TypeError("Range document outlines require a nonempty axis context.");
+  const outlineRows = decodeCapturedOutlines("rows"), outlineColumns = decodeCapturedOutlines("columns");
+  const axisOutlines = outlines === undefined ? undefined : ownData({...(outlineRows === undefined ? {} : {rows: outlineRows}),
+    ...(outlineColumns === undefined ? {} : {columns: outlineColumns})});
   const contains = (cell: {readonly row: number; readonly col: number}) => cell.row >= range.start.row && cell.row <= range.end.row
     && cell.col >= range.start.col && cell.col <= range.end.col;
   const cells = yield* planDocumentAuthoredCells(sheet.cells, grid, budget);
@@ -170,7 +202,7 @@ function* planRangeDocument(input: unknown, budget: CalculationBudget): Generato
   const rowHeights = decodeAxisMetadata("rowHeights") as Readonly<Record<number, number>> | undefined;
   const hiddenRows = decodeAxisMetadata("hiddenRows") as Readonly<Record<number, boolean>> | undefined;
   const hiddenColumns = decodeAxisMetadata("hiddenColumns") as Readonly<Record<number, boolean>> | undefined;
-  return registerRangeCopySource(ownData({...(axis ? {axis} : {}), ...(axisFormats ? {axisFormats} : {}), ...(colorContext ? {colorContext} : {}), range, ...(values === undefined ? {} : {values}), sheet: {id: sheet.id, name: sheet.name, gridRows: grid.rows, gridCols: grid.cols,
+  return registerRangeCopySource(ownData({...(axis ? {axis} : {}), ...(axisFormats ? {axisFormats} : {}), ...(axisOutlines ? {axisOutlines} : {}), ...(colorContext ? {colorContext} : {}), range, ...(values === undefined ? {} : {values}), sheet: {id: sheet.id, name: sheet.name, gridRows: grid.rows, gridCols: grid.cols,
     cells, merges: {}, borderEdges, dataValidationRules, conditionalFormats, ...(columnWidths === undefined ? {} : {columnWidths}), ...(rowHeights === undefined ? {} : {rowHeights}),
     ...(hiddenRows === undefined ? {} : {hiddenRows}), ...(hiddenColumns === undefined ? {} : {hiddenColumns})}}));
 }
@@ -188,11 +220,13 @@ export function createWorkbookRangeDocumentImportTask(input: unknown, limits: Pa
   const resolved = resolveCalculationLimits(limits);
   // Bound the largest retained arrays before copying caller-owned input. The
   // decoder still accounts for every record and derived allocation independently.
-  const root = readDocumentRecord(input, ["range", "sheet", "values", "colorContext", "axisFormats", "axis"]);
+  const root = readDocumentRecord(input, RANGE_DOCUMENT_KEYS);
   const sheet = readDocumentRecord(root.sheet, ["id", "name", "gridRows", "gridCols", "cells", "borderEdges", "dataValidationRules", "conditionalFormats", "columnWidths", "rowHeights", "hiddenRows", "hiddenColumns"]);
   const captureBudget = createCalculationBudget(resolved);
   const axes = root.axisFormats === undefined ? undefined : readDocumentRecord(root.axisFormats, ["rowFormats", "columnFormats"]);
   for (const runs of [axes?.rowFormats, axes?.columnFormats]) if (Array.isArray(runs)) captureBudget.charge("maxMaterializedCells", runs.length);
+  const outlines = root.axisOutlines === undefined ? undefined : readDocumentRecord(root.axisOutlines, ["rows", "columns"]);
+  for (const groups of [outlines?.rows, outlines?.columns]) if (Array.isArray(groups)) captureBudget.charge("maxMaterializedCells", groups.length);
   const context = root.colorContext === undefined ? undefined : readDocumentRecord(root.colorContext, ["defaultTextColor", "colorTheme", "formulaHyperlinkCells"]);
   for (const records of [sheet.cells, root.values, context?.formulaHyperlinkCells]) if (Array.isArray(records)) captureBudget.charge("maxMaterializedCells", records.length);
   const budget = createCalculationBudget(resolved);
