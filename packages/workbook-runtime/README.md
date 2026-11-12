@@ -161,8 +161,20 @@ Notes are dropped (Excel-probed); threaded comments are also dropped (unprobed).
 Formula HYPERLINK results become plain literals. Whole-axis packed copies carry
 no axis intent, heights, hidden flags or outlines; stored column widths are
 re-indexed solely for Paste Special Column widths, not ordinary paste.
-**visible-cells packed copies drop DV/CF until RC-FC2**. Single-rectangle and
-unfiltered copies keep rules as today. **visible-cells copy, like every copy,
+Packed copies carry data validation and range-owned conditional formatting:
+visible coverage is packed and merged into rectangles within one rule, retaining
+rule order and one statistical population. Formula binding programs retain their
+historical bases and defer each visible row/column run's displacement until paste
+composes it with the final displacement (also through portable captures), so
+relative references keep their per-cell offsets in the destination (references
+into hidden lanes are not remapped). Absolute references remain absolute; explicit
+validation list ranges remain fixed source references, as in ordinary copy.
+Rule-level anchors use the original anchor's visible image or the first packed
+range's start. Condition text and slot keys stay unchanged until ordinary paste
+projects the labels. The portable finite capture retains these programs.
+Paste Special Formats carries CF only; Validation carries DV only, with ordinary
+overlap retention. Single-rectangle and unfiltered copies keep rules as today.
+**visible-cells copy, like every copy,
 rejects merged sources (follow-up)**, checking the original bounds.
 
 Unprobed defaults: all-hidden selections

@@ -1,6 +1,7 @@
 import {expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
-import {createWorkbookSession} from "../workbook-session";
+import {createWorkbookSession, loadWorkbookSession} from "../workbook-session";
+import {getWorkbookValidationControlReadModel} from "../workbook-validation-list";
 
 const id = "sheet-1";
 const area = (row: number, col: number, endRow = row, endCol = col) => ({start: {row, col}, end: {row: endRow, col: endCol}});
@@ -12,6 +13,66 @@ async function fixture(rows = 40) {
   session.goTo("A2:C6");
   return session;
 }
+
+it.each([false, true])("FC2 filtered paste publishes CF fill and DV input help (portable: %s)", async portable => {
+  const session = await fixture();
+  try {
+    expect((await session.execute({kind: "conditionalFormat.create", sheetId: id, definition: {ranges: [sourceRange], condition: {type: "formula", formula: "=$B2>30"}, format: {bgColor: "#ff0000"}}})).status).toBe("committed");
+    expect((await session.execute({kind: "dataValidation.create", sheetId: id, definition: {ranges: [area(1, 2, 5, 2)], allowBlank: false, invalidBehavior: "reject",
+      condition: {kind: "customFormula", formula: "=C2>B2", formulaAnchor: {row: 1, col: 2}}, inputMessage: {title: "Check", message: "Greater than B"}}})).status).toBe("committed");
+    expect((await session.execute({kind: "sheet.create", name: "Sheet2"})).status).toBe("committed");
+    session.select(id, {activeCell: {row: 1, col: 0}, ranges: [sourceRange]});
+    expect(session.copySelection()).toMatchObject({status: "copied", clipboard: {packed: true, rows: 3, cols: 3}});
+    const documents = session.exportClipboardDocuments(); expect(documents).toHaveLength(1);
+    expect(documents![0].sheet.conditionalFormats).toHaveLength(1); expect(documents![0].sheet.dataValidationRules).toHaveLength(1);
+    session.selectCell("sheet-2", {row: 9, col: 0});
+    const before = session.snapshot().workbook.document();
+    expect((portable ? await session.pasteClipboardDocuments(JSON.parse(JSON.stringify(documents))) : await session.pasteClipboard()).status).toBe("committed");
+    const after = session.snapshot();
+    expect(after.selection.ranges).toEqual([area(9, 0, 11, 2)]);
+    expect(after.workbook.formats("sheet-2", area(9, 0, 11, 2)).map(entry => entry.format?.bgColor)).toEqual([
+      undefined, undefined, undefined, {hex: "#ff0000"}, {hex: "#ff0000"}, {hex: "#ff0000"}, {hex: "#ff0000"}, {hex: "#ff0000"}, {hex: "#ff0000"},
+    ]);
+    expect(after.workbook.sheet("sheet-2").conditionalFormats).toHaveLength(1);
+    expect(after.workbook.sheet("sheet-2").dataValidationRules).toHaveLength(1);
+    for (const row of [9, 10, 11]) {
+      session.selectCell("sheet-2", {row, col: 2});
+      expect(getWorkbookValidationControlReadModel(session.snapshot())).toMatchObject({kind: "inputHelp", cell: {row, col: 2}, inputMessage: {title: "Check", message: "Greater than B"}, options: []});
+    }
+    session.selectCell("sheet-2", {row: 12, col: 2});
+    expect(getWorkbookValidationControlReadModel(session.snapshot())).toBeNull();
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
+    expect((await session.execute({kind: "cells.edit", sheetId: "sheet-2", row: 10, col: 2, input: "0"})).status).toBe("rejected");
+    expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
+  } finally {session.dispose();}
+});
+
+it("FC2 binding budget exhaustion rejects as clipboardLimit and retains the clipboard and workbook", async () => {
+  const session = await fixture();
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId: id, writes: Array.from({length: 21}, (_, i) => ({row: i + 1, col: 0, input: i % 2 ? "y" : "x"}))})).status).toBe("committed");
+    expect((await session.execute({kind: "filter.set", target: {kind: "range", sheetId: id}, range: area(0, 0, 21, 0), criteria: {0: {type: "equals", value: "x"}}})).status).toBe("committed");
+    expect((await session.execute({kind: "conditionalFormat.create", sheetId: id,
+      definition: {ranges: [area(1, 0, 21, 0)], condition: {type: "formula", formula: "=A2<>0"}, format: {bold: true}}})).status).toBe("committed");
+    const loaded = loadWorkbookSession(session.snapshot().workbook.document(), {calculationLimits: {maxMaterializedCells: 200}}, error => {throw error;});
+    expect(loaded.status).toBe("loaded");
+    if (loaded.status !== "loaded") throw Error(loaded.message);
+    const limited = loaded.session;
+    try {
+      limited.goTo("J1"); expect(limited.copySelection().status).toBe("copied");
+      limited.goTo("A2:A22");
+      const before = limited.snapshot(), clipboard = limited.exportClipboardDocuments();
+      expect(clipboard).toHaveLength(1);
+      expect(before.workbook.sheet(id).conditionalFormats).toHaveLength(1);
+      expect(limited.copySelection()).toEqual({status: "rejected", code: "clipboardLimit", message: "Calculation limit exceeded: maxMaterializedCells"});
+      expect(limited.snapshot().clipboard).toBe(before.clipboard);
+      expect(limited.exportClipboardDocuments()).toEqual(clipboard);
+      expect(limited.snapshot().workbook).toBe(before.workbook);
+      expect(limited.snapshot().history).toEqual(before.history);
+    } finally {limited.dispose();}
+  } finally {session.dispose();}
+});
 
 it("FA publishes source bounds and packed dimensions, visible TSV, finite paste selection and one undo entry", async () => {
   const session = await fixture();

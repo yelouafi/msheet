@@ -8,7 +8,7 @@ import type {RuleFormulaBindingSlot} from "../model/rule-formula-binding";
 import type {CalculationBudget} from "../model/calculation-limits";
 import {ownData, type Immutable} from "../internal/owned-data";
 import {unionRuleRanges} from "../internal/row-range-permutation";
-import {conditionalFormatFormulaBasis} from "./copy-conditional-format-rule";
+import {conditionalFormatFormulaBasis} from "./resolve-copy-rule-formula-bindings";
 import {createRuleFormulaSlots} from "./create-rule-formula-slots";
 import {canCollapseRuleFormulaBindings, mergeCanonicalRuleFormulaBindings} from "./canonical-rule-formula-bindings";
 import {canonicalizeMovedRuleFormulaSlots, moveRuleFormulaBindings} from "./move-rule-formula-bindings";

@@ -9,7 +9,7 @@ import { readDocumentRecord as record } from "../model/document-record";
 
 /** Preserve rule ordering and coordinate bases. Pivot ownership and derived
  * coverage must be checked by document composition after Pivot reconstruction. */
-export function decodeDocumentConditionalFormats(input: unknown, grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget, hostId = "", hostName = "") {
+export function decodeDocumentConditionalFormats(input: unknown, grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget, hostId = "", hostName = "", allowDeferred = false) {
   if (![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid conditional-format grid.");
   const coord = (input: unknown) => {
     const value = record(input, ["row", "col"]);
@@ -50,7 +50,7 @@ export function decodeDocumentConditionalFormats(input: unknown, grid: {readonly
     const condition = decodeDocumentConditionalFormatCondition(value.condition);
     if (value.formulaBindings !== undefined && (!hostId || scope)) throw new TypeError("Formula bindings require an ordinary document rule owner.");
     const formulaBindings = value.formulaBindings === undefined ? undefined : decodeDocumentRuleFormulaSlots(value.formulaBindings,
-      collectRuleFormulas({family: "conditionalFormat", value: condition}, budget), hostId, ranges, grid, budget);
+      collectRuleFormulas({family: "conditionalFormat", value: condition}, budget), hostId, ranges, grid, budget, allowDeferred);
     if (value.pivotFormulas !== undefined && (!scope || !hostId || !hostName || value.formulaAnchor === undefined || formulaBindings !== undefined))
       throw new TypeError("Pivot formula history requires a scoped document owner.");
     // Full report placement is checked after retained Pivot reconstruction.

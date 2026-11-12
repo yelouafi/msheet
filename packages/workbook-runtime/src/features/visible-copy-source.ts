@@ -14,6 +14,10 @@ import {axisFormatsEqual} from "@msheet/core/axis-formats";
 import {captureRangeValues} from "./capture-range-values";
 import {prepareCopyRangeSource} from "./copy-range-source";
 import {literal} from "./literal-cell-content";
+import {captureRangeRules} from "./capture-range-rules";
+import {unionRuleRanges} from "../internal/row-range-permutation";
+import {anchoredValidationCondition, resolveCopyRuleFormulaBindings} from "./resolve-copy-rule-formula-bindings";
+import {packedRuleRangePieces, preparePackedRuleFormulaPermutation} from "./packed-rule-formula-permutation";
 
 type Run = {readonly start: number; readonly end: number};
 /** Sorted interval lookup: grid height never determines capture work. */
@@ -32,7 +36,7 @@ function runMap(runs: readonly Run[], budget: CalculationBudget) {
     }
     return low;
   };
-  return {size, find, at(index: number) {
+  return {runs, size, find, at(index: number) {
     const i = find(index), run = runs[i];
     return run && index >= run.start ? offsets[i] + index - run.start : undefined;
   }};
@@ -42,7 +46,7 @@ function runMap(runs: readonly Run[], budget: CalculationBudget) {
  * All stores are visited once; coordinates use binary searches over visible runs.
  * Formula/spill values use ordinary generated-cell copy's exact typed literals. */
 export function packVisibleCopySource(source: {
-  readonly sheet: Immutable<Pick<AuthoredSheet, "id" | "name" | "gridRows" | "gridCols" | "cells" | "borderEdges" | "columnWidths" | "rowFormats" | "columnFormats">>;
+  readonly sheet: Immutable<AuthoredSheet>;
   readonly calculated: CellStore<CalculatedCell>;
   readonly generated?: Immutable<GeneratedSheet>;
   readonly defaultTextColor?: ColorSpec;
@@ -70,6 +74,30 @@ export function packVisibleCopySource(source: {
     const r = rowMap.at(row), c = colMap.at(col);
     return r === undefined || c === undefined ? undefined : {row: from.row + r, col: from.col + c};
   };
+  const rowAxis = {...rowMap, origin: from.row}, colAxis = {...colMap, origin: from.col};
+  const image = (ranges: readonly Immutable<CellRange>[]) => unionRuleRanges(
+    [...packedRuleRangePieces(ranges, rowAxis, colAxis, budget)].map(piece => piece.range), budget);
+  const packedAnchor = (anchor: {readonly row: number; readonly col: number} | undefined, ranges: readonly Immutable<CellRange>[]) =>
+    anchor && coordinate(anchor.row, anchor.col) || ranges[0].start;
+  const capturedRules = captureRangeRules(original, bounds, budget);
+  const dataValidationRules = capturedRules.dataValidationRules.flatMap(rule => {
+    const ranges = image(rule.ranges);
+    if (!ranges.length) return [];
+    const {anchor, slots} = resolveCopyRuleFormulaBindings({family: "validation", rule}, original, budget);
+    const condition = anchoredValidationCondition(rule);
+    const formulaBindings = slots && preparePackedRuleFormulaPermutation(slots, rowAxis, colAxis, budget);
+    budget.charge("maxMaterializedCells", 1);
+    return [{...rule, ranges, condition: anchor && (condition.kind === "number" || condition.kind === "customFormula")
+      ? {...condition, formulaAnchor: packedAnchor(anchor, ranges)} : condition, ...(formulaBindings ? {formulaBindings} : {})}];
+  });
+  const conditionalFormats = capturedRules.conditionalFormats.flatMap(rule => {
+    const ranges = image(rule.ranges);
+    if (!ranges.length) return [];
+    const {anchor, slots} = resolveCopyRuleFormulaBindings({family: "conditionalFormat", rule}, original, budget);
+    const formulaBindings = slots && preparePackedRuleFormulaPermutation(slots, rowAxis, colAxis, budget);
+    budget.charge("maxMaterializedCells", 1);
+    return [{...rule, ranges, ...(anchor ? {formulaAnchor: packedAnchor(anchor, ranges)} : {}), ...(formulaBindings ? {formulaBindings} : {})}];
+  });
   const install = (row: number, col: number, cell: Immutable<AuthoredCell> | undefined, value: Immutable<StoredValue>) => {
     const to = coordinate(row, col); if (!to) return;
     const base = cell ?? {content: {kind: "formula" as const, formula: "="}};
@@ -131,5 +159,5 @@ export function packVisibleCopySource(source: {
     ...(rowFormats || columnFormats ? {axisFormats: {...(rowFormats ? {rowFormats} : {}), ...(columnFormats ? {columnFormats} : {})}} : {}),
     colorContext: {defaultTextColor: source.defaultTextColor ?? "#000000", ...(source.colorTheme ? {colorTheme: source.colorTheme} : {})},
     sheet: {id: original.id, name: original.name, gridRows: original.gridRows, gridCols: original.gridCols,
-      cells: cells.finish().cells, merges: {}, borderEdges, columnWidths, dataValidationRules: [], conditionalFormats: []}});
+      cells: cells.finish().cells, merges: {}, borderEdges, columnWidths, dataValidationRules, conditionalFormats}});
 }

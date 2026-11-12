@@ -40,7 +40,7 @@ export function collectRuleFormulas(condition: {readonly family: "conditionalFor
 /** Attached slots are all-or-nothing for a rule. Missing, duplicated or stale
  * formulas must not silently fall back to the pre-edit template at evaluation. */
 export function decodeDocumentRuleFormulaSlots(input: unknown, formulas: readonly string[], hostId: string,
-  coverage: readonly Immutable<SelectionRange>[], _grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget) {
+  coverage: readonly Immutable<SelectionRange>[], _grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget, allowDeferred = false) {
   if (!Array.isArray(input) || Object.getPrototypeOf(input) !== Array.prototype) throw new TypeError("Invalid rule formula slots.");
   budget.charge("maxMaterializedCells", input.length + formulas.length);
   const expected = new Set(formulas), seen = new Set<string>(), slots: RuleFormulaBindingSlot[] = [];
@@ -51,7 +51,7 @@ export function decodeDocumentRuleFormulaSlots(input: unknown, formulas: readonl
     if (typeof slot.formula !== "string" || !expected.has(slot.formula) || seen.has(slot.formula)) throw new TypeError("Unexpected or duplicate rule formula slot.");
     budget.charge("maxExpressionSteps", slot.formula.length);
     seen.add(slot.formula);
-    slots.push({formula: slot.formula, bindings: decodeDocumentFormulaBindings(slot.bindings, hostId, coverage, {rows: MAX_ROWS, cols: MAX_COLS}, budget)});
+    slots.push({formula: slot.formula, bindings: decodeDocumentFormulaBindings(slot.bindings, hostId, coverage, {rows: MAX_ROWS, cols: MAX_COLS}, budget, allowDeferred)});
   }
   if (seen.size !== expected.size) throw new TypeError("Missing rule formula slot.");
   return ownData(slots);

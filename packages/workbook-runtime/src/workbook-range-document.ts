@@ -135,8 +135,8 @@ function* planRangeDocument(input: unknown, budget: CalculationBudget): Generato
     budget.charge("maxCellReads", 1);
     if (edge[side] && !contains(getOwnerCellForBorderEdge(parseBorderEdgeKey(key)!, side)!)) throw new TypeError("Range document contains an outside border owner.");
   }
-  const dataValidationRules = decodeDocumentDataValidation(sheet.dataValidationRules === undefined ? [] : sheet.dataValidationRules, grid, budget, sheet.id);
-  const conditionalFormats = decodeDocumentConditionalFormats(sheet.conditionalFormats === undefined ? [] : sheet.conditionalFormats, grid, budget, sheet.id, sheet.name);
+  const dataValidationRules = decodeDocumentDataValidation(sheet.dataValidationRules === undefined ? [] : sheet.dataValidationRules, grid, budget, sheet.id, true);
+  const conditionalFormats = decodeDocumentConditionalFormats(sheet.conditionalFormats === undefined ? [] : sheet.conditionalFormats, grid, budget, sheet.id, sheet.name, true);
   const ids = new Set<string>();
   for (const rule of [...dataValidationRules, ...conditionalFormats]) {
     budget.charge("maxCellReads", 1);

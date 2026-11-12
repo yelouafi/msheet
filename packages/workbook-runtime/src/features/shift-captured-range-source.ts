@@ -7,8 +7,7 @@ import {ownData} from "../internal/owned-data";
 import {prepareCellShiftCellReferences} from "./cell-shift-cell-references";
 import {shiftCapturedFormulaBindingReferences} from "./cell-shift-formula-bindings";
 import {createRuleFormulaSlots} from "./create-rule-formula-slots";
-import {conditionalFormatFormulaBasis} from "./copy-conditional-format-rule";
-import {anchoredValidationCondition} from "./copy-validation-rule";
+import {conditionalFormatFormulaBasis, anchoredValidationCondition} from "./resolve-copy-rule-formula-bindings";
 import {collectRuleFormulas} from "./document-rule-formula-slots";
 import {shiftValidationSourceRange} from "./cell-shift-validation-source";
 

@@ -52,7 +52,7 @@ function sheet(input: unknown, budget: CalculationBudget) {
  * over its entire rectangle. Historical anchors need not fit today's grid.
  * Rule composition separately owns complete, nonoverlapping formula coverage. */
 export function decodeDocumentFormulaBinding(input: unknown, hostId: string,
-  grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget) {
+  grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget, allowDeferred = false) {
   if (![grid.rows, grid.cols].every(n => Number.isSafeInteger(n) && n > 0)) throw new TypeError("Invalid formula binding grid.");
   const value = record(input, ["range", "basis", "transforms"]);
   const rawRange = record(value.range, ["start", "end"]), range = {start: point(rawRange.start), end: point(rawRange.end)};
@@ -72,7 +72,7 @@ export function decodeDocumentFormulaBinding(input: unknown, hostId: string,
   for (let i = 0; i < rawSteps.length; i++) {
     const field = Object.getOwnPropertyDescriptor(rawSteps, String(i));
     if (!field || !("value" in field)) throw new TypeError("Invalid formula binding transform entry.");
-    const step = record(field.value, ["kind", "table", "axis", "sourceIndex", "sourceStart", "destinationStart", "splice", "target", "sheetId", "oldName", "newName", "sheetName", "tableNames", "tables", "implicitRanges", "generatedRegions", "source", "sourceRange", "targetStart", "relocate", "nameScope", "preserveReferenceHost", "lane", "scope", "workbookName", "sheets", "destination", "nameKeys", "retainNameDonor"]);
+    const step = record(field.value, ["kind", "table", "axis", "sourceIndex", "sourceStart", "destinationStart", "splice", "target", "sheetId", "oldName", "newName", "sheetName", "tableNames", "tables", "implicitRanges", "generatedRegions", "source", "sourceRange", "targetStart", "relocate", "nameScope", "preserveReferenceHost", "lane", "scope", "workbookName", "sheets", "destination", "nameKeys", "retainNameDonor", "deferred"]);
     if (step.kind === "convertTableToRange") {transforms.push(decodeTableRangeConversion(step, budget)); continue;}
     if (step.kind === "move") {transforms.push(decodeDocumentFormulaMove(step, budget)); continue;}
     if (step.kind === "rehost") {
@@ -161,8 +161,10 @@ export function decodeDocumentFormulaBinding(input: unknown, hostId: string,
     }
     if (step.axis !== "row" && step.axis !== "col") throw new TypeError("Invalid formula binding axis.");
     if (step.kind === "translate") {
-      record(step, ["kind", "axis", "sourceStart", "destinationStart"]);
-      transforms.push({kind: "translate", axis: step.axis, sourceStart: index(step.sourceStart), destinationStart: index(step.destinationStart)});
+      record(step, ["kind", "axis", "sourceStart", "destinationStart", "deferred"]);
+      if (step.deferred !== undefined && (!allowDeferred || step.deferred !== true)) throw new TypeError("Invalid deferred formula translation.");
+      transforms.push({kind: "translate", axis: step.axis, sourceStart: index(step.sourceStart), destinationStart: index(step.destinationStart),
+        ...(step.deferred ? {deferred: true as const} : {})});
       continue;
     }
     if (step.kind === "copy") {
@@ -281,7 +283,7 @@ export function decodeDocumentFormulaBinding(input: unknown, hostId: string,
  * Exact integer areas detect overlapping programs; canonical unions establish
  * coverage equality independently of rectangle partitioning or input order. */
 export function decodeDocumentFormulaBindings(input: unknown, hostId: string,
-  coverage: readonly Immutable<SelectionRange>[], grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget) {
+  coverage: readonly Immutable<SelectionRange>[], grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget, allowDeferred = false) {
   if (![grid.rows, grid.cols].every(n => Number.isSafeInteger(n) && n > 0)) throw new TypeError("Invalid formula binding grid.");
   if (!Array.isArray(input) || Object.getPrototypeOf(input) !== Array.prototype) throw new TypeError("Invalid formula binding list.");
   budget.charge("maxMaterializedCells", input.length + coverage.length);
@@ -290,7 +292,7 @@ export function decodeDocumentFormulaBindings(input: unknown, hostId: string,
   for (let i = 0; i < input.length; i++) {
     const field = Object.getOwnPropertyDescriptor(input, String(i));
     if (!field || !("value" in field)) throw new TypeError("Invalid formula binding list entry.");
-    const binding = decodeDocumentFormulaBinding(field.value, hostId, grid, budget);
+    const binding = decodeDocumentFormulaBinding(field.value, hostId, grid, budget, allowDeferred);
     bindings.push(binding);
     ranges.push({start: {...binding.range.start}, end: {...binding.range.end}});
   }

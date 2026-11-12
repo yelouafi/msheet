@@ -102,7 +102,7 @@ function message(input: unknown) {
 /** Decode owned rule data without reanchoring formulas, rewriting source ranges,
  * deduplicating list values or resolving references against a partial catalog.
  * The loader must resolve live range/named sources after every owner is decoded. */
-export function decodeDocumentDataValidation(input: unknown, grid: Grid, budget: CalculationBudget, hostId = "") {
+export function decodeDocumentDataValidation(input: unknown, grid: Grid, budget: CalculationBudget, hostId = "", allowDeferred = false) {
   if (![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid validation grid.");
   const ids = new Set<string>();
   const rules = list(input, budget).map(item => {
@@ -116,7 +116,7 @@ export function decodeDocumentDataValidation(input: unknown, grid: Grid, budget:
     if (value.presentation !== undefined && record(value.presentation, ["kind"]).kind !== "checkbox") throw new TypeError("Invalid validation presentation.");
     if (value.formulaBindings !== undefined && !hostId) throw new TypeError("Formula bindings require a document sheet owner.");
     const formulaBindings = value.formulaBindings === undefined ? undefined : decodeDocumentRuleFormulaSlots(value.formulaBindings,
-      collectRuleFormulas({family: "validation", value: decodedCondition}, budget), hostId, ranges, grid, budget);
+      collectRuleFormulas({family: "validation", value: decodedCondition}, budget), hostId, ranges, grid, budget, allowDeferred);
     return {id: value.id, ranges, ...(formulaBindings === undefined ? {} : {formulaBindings}), condition: decodedCondition, invalidBehavior: value.invalidBehavior, allowBlank: value.allowBlank,
       ...(value.presentation === undefined ? {} : {presentation: {kind: "checkbox" as const}}),
       ...(value.inputMessage === undefined ? {} : {inputMessage: message(value.inputMessage)}),

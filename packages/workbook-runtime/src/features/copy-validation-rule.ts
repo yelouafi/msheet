@@ -1,4 +1,3 @@
-import {createRuleFormulaSlots} from "./create-rule-formula-slots";
 import type {CellCoord} from "@msheet/core/types";
 import type {RectBounds} from "@msheet/core/bounds";
 import type {AuthoredDataValidationRule} from "../model/workbook";
@@ -10,16 +9,8 @@ import {getCopiedRuleRanges, getRemainingRuleRanges} from "./range-transfer-cove
 import {copyRuleFormulaBindings} from "./copy-rule-formula-bindings";
 import {rehostRuleFormulaBindings} from "./rehost-rule-formula-bindings";
 import {restrictRuleFormulaBindings} from "./restrict-rule-formula-bindings";
-import {collectRuleFormulas} from "./document-rule-formula-slots";
+import {anchoredValidationCondition, resolveCopyRuleFormulaBindings} from "./resolve-copy-rule-formula-bindings";
 type Sheet = {readonly id: string; readonly name: string; readonly rows: number; readonly cols: number};
-
-export function anchoredValidationCondition(rule: Immutable<AuthoredDataValidationRule>) {
-  const condition = rule.condition;
-  if (condition.kind !== "number" || condition.formulaAnchor || !(condition.operand.kind === "formula" || condition.operand2?.kind === "formula")) return condition;
-  const first = rule.ranges[0];
-  if (!first) throw new TypeError("Validation rule has no formula basis.");
-  return {...condition, formulaAnchor: {row: Math.min(first.start.row, first.end.row), col: Math.min(first.start.col, first.end.col)}};
-}
 
 /** One logical copied rule with a caller-allocated fresh ID. List source ranges
  * remain explicit source references; messages and checkbox presentation travel. */
@@ -29,14 +20,7 @@ export function copyValidationRule(rule: Immutable<AuthoredDataValidationRule>, 
   const ranges = getCopiedRuleRanges(rule.ranges, source, destination, bounds, start, budget);
   if (!ranges.length) return null;
   let condition = anchoredValidationCondition(rule);
-  let slots = rule.formulaBindings;
-  if (!slots) {
-    const formulas = collectRuleFormulas({family: "validation", value: condition}, budget);
-    if (formulas.length) {
-      const anchor = condition.kind === "customFormula" || condition.kind === "number" ? condition.formulaAnchor! : rule.ranges[0].start;
-      slots = createRuleFormulaSlots(formulas, rule.ranges, anchor, source, budget);
-    }
-  }
+  const {slots} = resolveCopyRuleFormulaBindings({family: "validation", rule}, source, budget);
   let formulaBindings: readonly Immutable<RuleFormulaBindingSlot>[] | undefined;
   if (slots) {
     formulaBindings = copyRuleFormulaBindings(slots, source, destination, bounds, start, budget);

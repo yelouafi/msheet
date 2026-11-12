@@ -8,7 +8,7 @@ import type {RuleFormulaBindingSlot} from "../model/rule-formula-binding";
 import type {CalculationBudget} from "../model/calculation-limits";
 import {ownData, type Immutable} from "../internal/owned-data";
 import {unionRuleRanges} from "../internal/row-range-permutation";
-import {anchoredValidationCondition} from "./copy-validation-rule";
+import {anchoredValidationCondition} from "./resolve-copy-rule-formula-bindings";
 import {collectRuleFormulas} from "./document-rule-formula-slots";
 import {moveDirectRangeReference} from "./move-direct-reference";
 import {createRuleFormulaSlots} from "./create-rule-formula-slots";

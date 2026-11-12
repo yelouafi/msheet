@@ -176,7 +176,7 @@ it("T-H2 whole-column capture stays sparse on 1,048,576 rows and carries widths 
   } finally {runtime.dispose();}
 });
 
-it("T-J carries owner borders and authored hyperlinks, drops notes, threads and DV/CF; merged original bounds reject", async () => {
+it("T-J carries owner borders, authored hyperlinks and DV/CF, drops notes and threads; merged original bounds reject", async () => {
   const runtime = await fixture();
   try {
     expect((await runtime.execute({kind: "cells.annotate", sheetId: id, writes: [{row: 1, col: 1, note: {author: "Ada", text: "private note"}, commentThread: {persons: [{id: "11111111-1111-4111-8111-111111111111", displayName: "Ada"}], comments: [{id: "22222222-2222-4222-8222-222222222222", personId: "11111111-1111-4111-8111-111111111111", createdAt: "2024-01-01T00:00:00.000Z", text: "thread"}]}, hyperlink: {kind: "external", target: "https://example.com"}}]})).status).toBe("committed");
@@ -187,7 +187,9 @@ it("T-J carries owner borders and authored hyperlinks, drops notes, threads and 
       {row: 2, col: 2, side: "bottom", style: {color: "#0000ff"}},
     ]});
     const source = copy(runtime), captured = readRangeCopySource(source);
-    expect(captured.sheet.dataValidationRules).toEqual([]); expect(captured.sheet.conditionalFormats).toEqual([]);
+    expect(captured.sheet.dataValidationRules).toHaveLength(1); expect(captured.sheet.conditionalFormats).toHaveLength(1);
+    expect(captured.sheet.dataValidationRules![0].ranges).toEqual([area(1, 0, 3, 2)]);
+    expect(captured.sheet.conditionalFormats![0].ranges).toEqual([area(1, 0, 3, 2)]);
     expect(Object.keys(captured.sheet.borderEdges)).toEqual(["h:2:1"]);
     expect(captured.sheet.borderEdges["h:2:1"]).toMatchObject({start: {style: {color: "#ff0000"}}, end: {style: {color: "#00ff00"}}});
     expect(captured.sheet.borderEdges["h:2:1"].start!.order).toBeLessThan(captured.sheet.borderEdges["h:2:1"].end!.order);
@@ -196,7 +198,9 @@ it("T-J carries owner borders and authored hyperlinks, drops notes, threads and 
     expect(runtime.snapshot().sheet(other).borderEdges["h:10:1"]).toMatchObject({start: {style: {color: "#ff0000"}}, end: {style: {color: "#00ff00"}}});
     expect(runtime.snapshot().cell(other, {row: 9, col: 1})).toMatchObject({hyperlink: {kind: "external", target: "https://example.com"}});
     expect(runtime.snapshot().cell(other, {row: 9, col: 1})?.note).toBeUndefined(); expect(runtime.snapshot().cell(other, {row: 9, col: 1})?.commentThread).toBeUndefined();
-    expect(runtime.snapshot().document().sheets[other].dataValidationRules ?? []).toEqual([]); expect(runtime.snapshot().document().sheets[other].conditionalFormats ?? []).toEqual([]);
+    expect(runtime.snapshot().document().sheets[other].dataValidationRules).toHaveLength(1); expect(runtime.snapshot().document().sheets[other].conditionalFormats).toHaveLength(1);
+    expect(runtime.snapshot().document().sheets[other].dataValidationRules![0].ranges).toEqual([area(9, 0, 11, 2)]);
+    expect(runtime.snapshot().document().sheets[other].conditionalFormats![0].ranges).toEqual([area(9, 0, 11, 2)]);
     const ordinary = readRangeCopySource(copy(runtime, area(1, 0, 1, 2))); expect(ordinary.sheet.dataValidationRules).toHaveLength(1); expect(ordinary.sheet.conditionalFormats).toHaveLength(1);
     await runtime.execute({kind: "cells.merge", sheetId: id, range: area(2, 0, 2, 1), mode: "all", coveredContent: "discard"});
     expect(() => copy(runtime)).toThrow("Range copy intersects merged cells.");

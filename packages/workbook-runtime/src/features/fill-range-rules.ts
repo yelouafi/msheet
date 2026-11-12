@@ -10,8 +10,9 @@ import {ownData, type Immutable} from "../internal/owned-data";
 import type {FillRangeGeometry} from "./fill-range-geometry";
 import {fillRuleCoverage} from "./fill-rule-coverage";
 import {fillRuleFormulaBindings} from "./fill-rule-formula-bindings";
-import {anchoredValidationCondition, retainValidationRuleOutside} from "./copy-validation-rule";
-import {conditionalFormatFormulaBasis, retainConditionalFormatRuleOutside} from "./copy-conditional-format-rule";
+import {retainValidationRuleOutside} from "./copy-validation-rule";
+import {retainConditionalFormatRuleOutside} from "./copy-conditional-format-rule";
+import {anchoredValidationCondition, conditionalFormatFormulaBasis} from "./resolve-copy-rule-formula-bindings";
 import {collectRuleFormulas} from "./document-rule-formula-slots";
 import {createRuleFormulaSlots} from "./create-rule-formula-slots";
 
