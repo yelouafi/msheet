@@ -22,7 +22,7 @@ it("prefers the last successful external paste over an older local capture, unti
   session.goTo("C4"); await session.pasteClipboardDocuments(await documents());
   expect(session.snapshot().clipboard).toBe(local); expect(session.snapshot().pasteSpecialClipboard).not.toBe(local);
   session.goTo("C6"); await session.pasteSpecial(options);
-  expect(session.snapshot().workbook.cell(id, {row: 5, col: 3})?.input).toBe("6");
+  expect(session.snapshot().workbook.cellEditorInput(id, {row: 5, col: 3})).toBe("6");
   session.goTo("A1"); session.copySelection(); session.goTo("C8"); await session.pasteSpecial(options);
   expect(session.snapshot().workbook.cell(id, {row: 7, col: 2})?.value).toBe("Local"); session.dispose();
 });

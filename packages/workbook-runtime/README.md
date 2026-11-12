@@ -113,10 +113,15 @@ Pivot cells: numbers keep their exact captured value, dates keep their numeric
 serial, and strings (including text that looks like a formula, boolean or number)
 remain strings.
 Number formats carry separately; formatted display text is never reparsed here.
-Unpacked Paste Special Values still uses `pasteFormulaValue`, which re-parses
-display text (known precision bug, follow-up). This deliberately deviates from the
-spec's A4 authored-content parity criterion: packed date/percent inputs are
-`45293`/`0.5`, while Paste Special Values produces `1/2/2024`/`50%`.
+Paste Special Values uses the same `literal(value)` conversion for formulas and
+spill children, preserving exact values without a source kind or source format.
+Its destination format stays unchanged. Stored numeric input is the shortest
+round-trip string; source-less editor numbers use localized 15-significant-digit
+canonical text, so committing an edit may round digits beyond that precision.
+Consumers judge source-less literals by their typed value: numeric data validation
+accepts them like typed numbers, list validation compares their localized editor
+text, and Text to Columns and Fill Series read that localized text too, so a
+fr-FR 0.5 stays numeric.
 The synthetic range starts at the original selection's top-left. The in-process token exposes sorted
 source row/column runs; session keeps the original finite bounds for the copy
 overlay and uses the packed dimensions for TSV, paste selection and tiling.

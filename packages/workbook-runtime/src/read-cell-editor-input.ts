@@ -4,7 +4,7 @@ import {createCellDataFromInput, getLocalizedCellEditorInput, isFormulaInput, is
 import type {Immutable} from "./internal/owned-data";
 import type {WorkbookSettings} from "./model/workbook";
 import type {CalculationBudget} from "./model/calculation-limits";
-import {isNumericValue, resolveNumericSeparators} from "@msheet/core/numeric";
+import {isNumericValue, numericToCanonicalString, resolveNumericSeparators} from "@msheet/core/numeric";
 import {isError} from "@msheet/core/errors";
 
 /** Native/imported literal records can predate quoted editor syntax. Preserve
@@ -14,11 +14,12 @@ export function readCellEditorInput(cell: CellData | undefined, settings: Immuta
   budget.charge("maxExpressionSteps", cell?.input.length ?? 0);
   // Spill children have formula provenance, but no authored formula input of their own.
   if (cell?.spill?.kind === "child") {const {source: _source, ...derived} = cell; cell = derived;}
-  // Generated report cells have values without authored input/source records.
-  // Present their values without inventing durable input or losing precision.
-  if (cell && !cell.source && cell.input === "") {
+  // Captured literals and generated cells have no authored parsing metadata.
+  // Show localized 15-significant-digit editor text, independent of stored input;
+  // the captured value remains exact until the user commits an edit.
+  if (cell && !cell.source) {
     if (isNumericValue(cell.value)) {
-      const input = readEnvironmentNumeric(registry).toCanonicalString(cell.value)
+      const input = numericToCanonicalString(cell.value)
         .replace(".", resolveNumericSeparators(settings).decimalSeparator);
       budget.charge("maxExpressionSteps", input.length); return input;
     }

@@ -73,7 +73,7 @@ export function checkDataValidation(rule: Immutable<DataValidationRule>,
       }
     } else {
       const source = candidate.content.kind === "formula" ? "formula" : candidate.content.source?.kind;
-      const accepts = source === "number" || source === "formula" || source === "temporal" && (condition.mode === "date" || condition.mode === "time");
+      const accepts = source === undefined || source === "number" || source === "formula" || source === "temporal" && (condition.mode === "date" || condition.mode === "time");
       if (accepts && value && typeof value === "object" && value.kind === "number") numeric = value.value;
     }
     if (blank) valid = rule.allowBlank;

@@ -1,4 +1,4 @@
-import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
+import {numberBackend, resolveNumericSeparators, type NumericBackend} from "@msheet/core/numeric";
 import {buildDateSerial, getSerialDateParts, parseTemporalInput} from "@msheet/core/temporal";
 import type {DateOrderPreference, TemporalInputKind} from "@msheet/core/temporal";
 import type {CalculationBudget} from "../model/calculation-limits";
@@ -16,10 +16,10 @@ export interface FillSeriesSeed {
   readonly temporalKind?: TemporalInputKind;
 }
 
-/** One target's canonical input; null leaves that destination untouched.
+/** One target's locale-formatted input; null leaves that destination untouched.
  * Distances are positive in every fill direction and exclude the source edge. */
 export function readFillSeriesInput(seed: FillSeriesSeed, distance: number, options: FillSeriesOptions,
-  settings: {readonly locale: string; readonly dateOrderPreference: DateOrderPreference}, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend): string | null {
+  settings: {readonly locale: string; readonly dateOrderPreference: DateOrderPreference; readonly decimalSeparator?: string}, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend): string | null {
   if (!Number.isSafeInteger(distance) || distance < 1) throw new TypeError("Fill series distance must be a positive safe integer.");
   budget.charge("maxExpressionSteps", 1);
   if (!Number.isFinite(options.step) || options.step === 0) return null;
@@ -52,7 +52,8 @@ export function readFillSeriesInput(seed: FillSeriesSeed, distance: number, opti
   if (start === null || !Number.isFinite(start)) return null;
   if (options.seriesType === "number") {
     const value = start + offset;
-    return Number.isFinite(value) && !exceedsStop(value) ? numericBackend.toCanonicalString(numericBackend.fromNumber(value)) : null;
+    return Number.isFinite(value) && !exceedsStop(value)
+      ? numericBackend.toCanonicalString(numericBackend.fromNumber(value)).replace(".", resolveNumericSeparators(settings).decimalSeparator) : null;
   }
   if (!temporal) throw new TypeError("Unknown fill series type.");
   if (!seed.temporalKind || seed.temporalKind === "time" || !getValidSerialDateParts(start)) return null;

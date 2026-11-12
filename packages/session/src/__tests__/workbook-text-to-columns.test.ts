@@ -238,3 +238,25 @@ it.each(["finite", "header"] as const)("previews and converts a %s column select
     expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 2}, end: {row: 19, col: 3}}]);
   } finally {session.dispose();}
 });
+
+it("French Values number previews locale text and Text to Columns commits a numeric SUM operand with exact history", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10, formulaFunctionPacks: FORMULA_FUNCTION_PACKS,
+    settings: {locale: "fr-FR", functionLanguage: "fr", decimalSeparator: ",", thousandsSeparator: " "}}, error => {throw error;});
+  try {
+    await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "=1/2"}, {row: 3, col: 4, input: "=SOMME(E3)"}]});
+    session.goTo("A1"); session.copySelection(); session.goTo("C3");
+    expect((await session.pasteSpecial({mode: "values", operation: "none", skipBlanks: false, transpose: false})).status).toBe("committed");
+    expect(session.snapshot().workbook.cell(sheetId, {row: 2, col: 2})).toMatchObject({input: "0.5", value: {kind: "number", value: 0.5}});
+    expect(session.snapshot().workbook.cell(sheetId, {row: 2, col: 2})).not.toHaveProperty("source");
+    const before = session.snapshot(), model = read(before, {delimiter: ";", destination: {sheetId, anchor: "E3"}});
+    expect(model.preview).toEqual({rowCount: 1, columnCount: 1, rows: [["0,5"]], rowsTruncated: false, columnsTruncated: false});
+    expect(model.canApply).toBe(true);
+    expect((await session.execute(model.command!)).status).toBe("committed");
+    const after = session.snapshot();
+    expect(after.workbook.cell(sheetId, {row: 2, col: 4})?.value).toEqual({kind: "number", value: 0.5});
+    expect(after.workbook.cell(sheetId, {row: 3, col: 4})?.value).toEqual({kind: "number", value: 0.5});
+    expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document()); expect(session.snapshot().selection).toEqual(before.selection);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document()); expect(session.snapshot().selection).toEqual(after.selection);
+  } finally {session.dispose();}
+});

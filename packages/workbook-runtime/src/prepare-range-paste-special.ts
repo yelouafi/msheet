@@ -1,4 +1,3 @@
-import {readEnvironmentNumeric} from "./formula-environment";
 import {resolveCapturedRangeOrigin} from "./features/resolve-captured-range-origin";
 import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
@@ -73,7 +72,7 @@ export function *planRangePasteSpecial(state: Immutable<WorkbookState>, command:
       return {...(yield* planAuthoredCellChanges(candidate, sheet.id, {cells: sheet.cells, changes: [], requiredRows: sheet.gridRows,
         requiredCols: dimensions.requiredCols}, registry, limits, budget)), validationSteps: []};
     }
-    const prepared = preparePasteSpecialCells({sources, settings: state.document.settings, numericBackend: readEnvironmentNumeric(registry), destination: sheet.cells, target: command.targetRange, options: {...command.options, mode: command.options.mode},
+    const prepared = preparePasteSpecialCells({sources, destination: sheet.cells, target: command.targetRange, options: {...command.options, mode: command.options.mode},
       readDestinationValue: (row, col) => storeValue(readCandidateCell({cells: sheet.cells, calculated: state.calculation.cells[sheet.id] ?? null,
         generated: state.calculation.generated[sheet.id]}, row, col, budget)?.value ?? null)}, budget);
     const denied = checkPasteSpecialContentOwnership({rowFormats: sheet.rowFormats, columnFormats: sheet.columnFormats, cells: sheet.cells, merges: sheet.merges, protection: sheet.protection,

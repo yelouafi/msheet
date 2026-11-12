@@ -6,8 +6,6 @@ import {createCellTransferRecord, type CellTransferDestination} from "./cell-tra
 import {copyDefaultText} from "./copy-default-text";
 import type {ColorSpec} from "@msheet/core/colors";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
-import {pasteFormulaValue} from "./paste-formula-value";
-import type {NumericBackend} from "@msheet/core/numeric";
 import {isPasteSpecialRange, preparePasteSpecialSourceGeometry} from "./paste-special-geometry";
 import {ErrorType} from "@msheet/core/errors";
 import type {CellRange} from "@msheet/core/types";
@@ -15,7 +13,7 @@ import {CellEditor, readStoredCell, storedCellsInRange, type CellStore} from "..
 import {equalData} from "../internal/equal-data";
 import {ownData, type Immutable} from "../internal/owned-data";
 import type {CalculationBudget} from "../model/calculation-limits";
-import type {AuthoredCell, WorkbookSettings} from "../model/workbook";
+import type {AuthoredCell} from "../model/workbook";
 import type {StoredValue} from "../model/value";
 import type {CapturedRangeCopySource} from "../range-copy-source";
 import {copyCellContent} from "./copy-cell-content";
@@ -44,8 +42,6 @@ function arithmetic(left: Immutable<StoredValue>, right: Immutable<StoredValue>,
  * Destination reads always refer to the original version, including arithmetic. */
 export function preparePasteSpecialCells(input: {
   readonly sources: readonly CapturedRangeCopySource[];
-  readonly settings?: Immutable<WorkbookSettings>;
-  readonly numericBackend?: NumericBackend;
   readonly destination: CellStore<AuthoredCell>;
   readonly destinationAxes?: Omit<CellTransferDestination, "cells">;
   readonly defaultTextColor?: ColorSpec;
@@ -139,8 +135,7 @@ export function preparePasteSpecialCells(input: {
             affected.push(to);
             const previous = readStoredCell(input.destination, to.row, to.col), old = previous.present ? previous.value : undefined;
             const content = options.operation !== "none" ? literal(arithmetic(input.readDestinationValue(to.row, to.col), value, options.operation))
-                : options.mode === "values" ? cell?.content.kind === "formula" ? pasteFormulaValue(cell, value, input.settings ?? {}, budget, input.numericBackend)
-                  : cell?.content.kind === "literal" && equalData(cell.content.value, value) ? cell.content : literal(value)
+                : options.mode === "values" ? cell?.content.kind === "literal" && equalData(cell.content.value, value) ? cell.content : literal(value)
                 : cell ? copyCellContent(cell.content, {row, col}, to, source.sheet.name, budget) : literal(null);
             const next = ownData({...old, content});
             if (next.content.kind === "literal" && next.content.value === null && next.content.input === "" && next.content.source === undefined

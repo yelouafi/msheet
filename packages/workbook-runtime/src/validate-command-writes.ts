@@ -1,4 +1,6 @@
 import {readRangeCopySource} from "./range-copy-source";
+import {isNumericValue} from "@msheet/core/numeric";
+import {readCellEditorInput} from "./read-cell-editor-input";
 import { AxisSplice } from "./internal/axis-splice";
 import { CellShift } from "./internal/cell-shift";
 import { createRuleFormulaBindingReader } from "./features/rule-formula-binding-reader";
@@ -182,7 +184,12 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
         return formula === undefined ? formulas.resolveListName(name, sheetId, coord, rule.id)
           : formulas.resolveListFormula(formula, sheetId, coord, rule.id);
       }, boundName);
-      const decision = checkDataValidation(rule, {input: content.kind === "formula" ? content.formula : content.input,
+      // Captured literals have canonical storage spelling, not authored locale
+      // syntax. List rules compare the same text a user would type for the value.
+      const input = content.kind === "formula" ? content.formula
+        : rule.condition.kind === "list" && !content.source && cell && (isNumericValue(cell.value) || typeof cell.value === "boolean")
+          ? readCellEditorInput({input: content.input, value: cell.value}, state.document.settings, registry, budget) : content.input;
+      const decision = checkDataValidation(rule, {input,
         content, value: storeValue(cell?.value ?? null)}, state.document.settings.locale,
       {resolveList: source => {
         // The settled candidate is fixed for this pass. Only explicit ranges

@@ -75,7 +75,7 @@ it("find replacement guards Paste Values text that looks like an error", async (
       targetRange: {start: target, end: target}, options: {mode: "values", operation: "none", transpose: false, skipBlanks: false}})).status).toBe("committed");
     const before = runtime.snapshot();
     expect(before.document().sheets[sheetId].cells).toHaveLength(3);
-    expect(before.cell(sheetId, target)).toMatchObject({input: "#N/A", value: "#N/A"});
+    expect(before.cell(sheetId, target)?.value).toBe("#N/A");
     expect(before.cellEditorInput(sheetId, target)).toBe("'#N/A");
     const replacements = before.findReplacements({sheetId, range: {start: target, end: target}, query: "#N/A", replacement: "#n/a"});
     expect(replacements).toHaveLength(1);
@@ -128,7 +128,7 @@ it("Paste Values NA survives writing back the published editor input", async () 
       targetRange: {start: target, end: target}, options: {mode: "values", operation: "none", transpose: false, skipBlanks: false}})).status).toBe("committed");
     const before = runtime.snapshot();
     expect(before.document().sheets[sheetId].cells).toHaveLength(2);
-    expect(before.cell(sheetId, target)).toMatchObject({input: "#N/A", value: {kind: "error", type: "#N/A"}});
+    expect(before.cell(sheetId, target)?.value).toEqual({kind: "error", type: "#N/A"});
     expect(before.cell(sheetId, target)?.source).toBeUndefined();
     expect(before.cellEditorInput(sheetId, target)).toBe("#N/A");
     expect((await runtime.execute({kind: "cells.write", sheetId, writes: [{...target, input: before.cellEditorInput(sheetId, target)}]})).status).toBe("unchanged");

@@ -2,6 +2,7 @@ import {toRuntimeCellRange} from "./workbook-selection-axes";
 import {normalizeBounds, doBoundsIntersect} from "@msheet/core/bounds";
 import {coordToLabel, labelToCoord, packCellKey, type CellKey} from "@msheet/core/cell-address";
 import {ownData} from "@msheet/core/owned-data";
+import {isNumericValue} from "@msheet/core/numeric";
 import {sniffDelimiter} from "@msheet/core/delimited-text";
 import {parseTextToColumnsRow, SpreadsheetTextToColumnsParseError, TextToColumnsLimitError, type SpreadsheetTextToColumnsQuote} from "@msheet/core/text-to-columns";
 import {CalculationLimitError, type WorkbookCellSnapshot} from "@msheet/workbook-runtime";
@@ -79,9 +80,7 @@ function plan(snapshot: WorkbookSessionSnapshot, source: WorkbookTextToColumnsCo
     const entries = workbook.referenceCells([{sheetId: source.sheetId, range: toRuntimeCellRange(source.range)}])[0].cells;
     for (const entry of entries) {
       content ||= hasContent(entry.cell);
-      // Preserve the existing conversion contract: text/boolean results use
-      // their value; other values retain their authored input syntax.
-      const text = splitText(entry.cell);
+      const text = splitText(snapshot, source.sheetId, entry, entry.cell);
       try {
         const fields = parseTextToColumnsRow(text, {...input, maxFields: Math.floor(MAX_CELLS / count), maxLength: MAX_TEXT - textLength});
         textLength += text.length; rows.push(fields); width = Math.max(width, fields.length);
@@ -123,14 +122,17 @@ function plan(snapshot: WorkbookSessionSnapshot, source: WorkbookTextToColumnsCo
 }
 
 // The text a cell splits (see plan()).
-const splitText = (cell: WorkbookCellSnapshot | null | undefined) =>
-  typeof cell?.value === "string" || typeof cell?.value === "boolean" ? String(cell.value) : cell?.input ?? "";
+const splitText = (snapshot: WorkbookSessionSnapshot, sheetId: string, coord: CellCoord, cell: WorkbookCellSnapshot | null | undefined) =>
+  // Captured numbers have no authored input syntax. Use the editor's localized
+  // text so committing a field cannot reinterpret a numeric value as text.
+  cell && !cell.source && isNumericValue(cell.value) ? snapshot.workbook.cellEditorInput(sheetId, coord)
+    : typeof cell?.value === "string" || typeof cell?.value === "boolean" ? String(cell.value) : cell?.input ?? "";
 /** The delimiter sniffed from the first 20 source cells, or a comma. */
 function sniffSourceDelimiter(snapshot: WorkbookSessionSnapshot, range: CellRange) {
   const {topLeft, bottomRight} = normalizeBounds(range);
   try {
     const sample = snapshot.workbook.cells(snapshot.activeSheetId, {start: topLeft, end: {row: Math.min(bottomRight.row, topLeft.row + 19), col: topLeft.col}});
-    return sniffDelimiter(sample.map(entry => splitText(entry.cell)).join("\n")) ?? ",";
+    return sniffDelimiter(sample.map(entry => splitText(snapshot, snapshot.activeSheetId, entry, entry.cell)).join("\n")) ?? ",";
   } catch (error) {if (error instanceof CalculationLimitError) return ","; throw error;}
 }
 

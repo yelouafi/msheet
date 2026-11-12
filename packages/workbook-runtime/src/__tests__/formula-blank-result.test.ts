@@ -124,7 +124,8 @@ it("restores zero through undo and redo and pastes the formula result as literal
     expect((await runtime.execute({kind: "range.pasteSpecial", sources, targetSheetId: sheetId,
       targetRange: {start: {row: 0, col: 8}, end: {row: 0, col: 8}},
       options: {mode: "values", operation: "none", transpose: false, skipBlanks: false}})).status).toBe("committed");
-    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 8})).toMatchObject({input: "0", value: zero});
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 8})?.value).toEqual(zero);
+    expect(runtime.snapshot().cellEditorInput(sheetId, {row: 0, col: 8})).toBe("0");
     const saved = runtime.snapshot().document().sheets[sheetId].cells;
     expect(saved).toHaveLength(2);
     expect(saved.find(cell => cell.col === 8)?.data.content).toMatchObject({kind: "literal", input: "0", value: zero});

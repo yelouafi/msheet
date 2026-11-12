@@ -19,7 +19,12 @@ unsupported or stale native envelope falls back to text. The earlier
 | External plain text to replacement | Verified through the real system clipboard in isolated visible Chrome, including the compiled app, calculated formula value, autosave, exact undo/redo and reload. `.tmp/current-system-clipboard-external.log` records 12 passing assertions and verified clipboard restoration. The earlier WebKit timeout remains a failed diagnostic attempt. |
 
 Captured errors and Paste Special values retain their types; formula-looking
-text literals stay text.
+text literals stay text. Paste Special Values converts formulas and spill
+children through the same exact typed literal helper as packed filtered and
+generated Pivot copies. It never reparses source display text or applies the
+source number format. Source-less numeric editor text is localized and uses 15
+significant digits; the captured double stays exact until edited. Text that would
+otherwise parse as a number or formula is escaped in the editor for recommitting.
 
 Run the real rich-clipboard test with `npm run test:webview:clipboard`. It uses
 Bun.WebView with separate ephemeral pages and a temporary compiled AppKit helper.

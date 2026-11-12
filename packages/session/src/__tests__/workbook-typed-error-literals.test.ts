@@ -16,7 +16,8 @@ it("replaceAll preserves Paste Values error-looking text and undo redo exact ver
     expect((await session.pasteSpecial({mode: "values", operation: "none", transpose: false, skipBlanks: false})).status).toBe("committed");
     const before = session.snapshot();
     expect(before.workbook.document().sheets[sheetId].cells).toHaveLength(3);
-    expect(before.workbook.cell(sheetId, target)).toMatchObject({input: "#N/A", value: "#N/A"});
+    expect(before.workbook.cell(sheetId, target)?.value).toBe("#N/A");
+    expect(before.workbook.cellEditorInput(sheetId, target)).toBe("'#N/A");
     expect(before.workbook.cell(sheetId, {row: 1, col: 1})?.value).toBe(true);
     expect(before.history.undoDepth).toBe(2);
     expect(await session.replaceAll({query: "#N/A", replacement: "#n/a", range: {start: target, end: target}}))

@@ -1,6 +1,8 @@
 import type {CellCommentThread} from "@msheet/core/types";
 import {createCopiedCommentIdentities} from "./features/copied-comment-identities";
 import {readEnvironmentNumeric} from "./formula-environment";
+import {isNumericValue} from "@msheet/core/numeric";
+import {readCellEditorInput} from "./read-cell-editor-input";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import {prepareAutofillRangeGeometry} from "./features/autofill-range-geometry";
 import {autofillRangeCells} from "./features/autofill-range-cells";
@@ -49,7 +51,11 @@ export function *planRangeFill(state: Immutable<WorkbookState>, command: Immutab
     const fill = options.kind === "copy" ? {kind: "copy" as const} : {kind: "series" as const, options,
       settings: state.document.settings, readSeed: (coord: {readonly row: number; readonly col: number}) => {
         const cell = readCandidateCell(sheet, coord.row, coord.col, budget), value = cell?.value;
-        return {input: cell?.input ?? "", numericValue: value && typeof value === "object" && "kind" in value && value.kind === "number" ? readEnvironmentNumeric(registry).toApproxNumber(value) : null,
+        // Text-number series edits seed spelling, so captured numbers need
+        // localized editor text rather than their canonical storage input.
+        return {input: options.seriesType === "text-number" && cell && !cell.source && isNumericValue(value)
+          ? readCellEditorInput({input: cell.input, value}, state.document.settings, registry, budget) : cell?.input ?? "",
+          numericValue: isNumericValue(value) ? readEnvironmentNumeric(registry).toApproxNumber(value) : null,
           ...(cell?.source?.kind === "temporal" ? {temporalKind: cell.source.temporalKind} : {})};
       }};
     function* residentThreads() {

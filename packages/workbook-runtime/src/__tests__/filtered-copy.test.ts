@@ -212,10 +212,8 @@ it("packed typed literals preserve dates, percent, TEXT and errors; hidden-ancho
     ]});
     await runtime.execute({kind: "cells.format", sheetId: id, writes: [{row: 1, col: 1, format: {displayFormat: "yyyy-mm-dd"}}, {row: 3, col: 1, format: {displayFormat: "0%"}}]});
     const ordinary = runtime.snapshot().captureRange(id, area(1, 1, 5, 1));
-    // Deliberate deviation from A4 parity: packed literals keep exact typed values
-    // and canonical inputs; unpacked Paste Special Values re-parses display text.
     expect((await runtime.execute({kind: "range.pasteSpecial", sources: [ordinary], targetSheetId: other, targetRange: area(9, 4, 13, 4), options: {mode: "values", operation: "none", skipBlanks: false, transpose: false}})).status).toBe("committed");
-    expect(inputs(runtime, area(9, 4, 13, 4))).toEqual([[9, 4, "1/2/2024"], [10, 4, "30"], [11, 4, "50%"], [12, 4, "50"], [13, 4, "001"]]);
+    expect([9, 10, 11, 12, 13].map(row => runtime.snapshot().cellEditorInput(other, {row, col: 4}))).toEqual(["45293", "30", "0.5", "50", "'001"]);
     expect((await paste(runtime, copy(runtime, area(1, 1, 5, 3)))).status).toBe("committed");
     expect(inputs(runtime, area(9, 0, 11, 2))).toEqual([[9, 0, "45293"], [9, 1, "#DIV/0!"], [10, 0, "0.5"], [10, 1, "1.5"], [10, 2, "2"], [11, 0, "001"], [11, 1, "2"], [11, 2, "4"]]);
     const cells = runtime.snapshot().document().sheets[other].cells;
@@ -224,8 +222,30 @@ it("packed typed literals preserve dates, percent, TEXT and errors; hidden-ancho
       {kind: "literal", input: "0.5", value: {kind: "number", value: 0.5}},
       {kind: "literal", input: "001", value: "001"},
     ]);
-    for (const [packedRow, ordinaryRow] of [[9, 9], [10, 11], [11, 13]]) expect(runtime.snapshot().cell(other, {row: packedRow, col: 0})?.value).toEqual(runtime.snapshot().cell(other, {row: ordinaryRow, col: 4})?.value);
+    for (const [packedRow, ordinaryRow] of [[9, 9], [10, 11], [11, 13]]) expect(cells.find(c => c.row === packedRow && c.col === 0)?.data.content)
+      .toEqual(cells.find(c => c.row === ordinaryRow && c.col === 4)?.data.content);
     expect(runtime.snapshot().cell(other, {row: 9, col: 1})?.value).toMatchObject({kind: "error", type: "#DIV/0!"});
+    await runtime.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR", decimalSeparator: ","}});
+    expect([9, 10, 11].map(row => runtime.snapshot().cellEditorInput(other, {row, col: 0}))).toEqual(["45293", "0,5", "'001"]);
+  } finally {runtime.dispose();}
+});
+
+it("Paste Special formula and spill child equal packed filtered authored content", async () => {
+  const runtime = await fixture();
+  try {
+    await runtime.execute({kind: "cells.write", sheetId: id, writes: [
+      {row: 1, col: 3, input: "=1/3"}, {row: 2, col: 3, input: "={0;1}/3"},
+    ]});
+    await runtime.execute({kind: "cells.format", sheetId: id, writes: [{row: 1, col: 3, format: {displayFormat: "0.00"}}, {row: 3, col: 3, format: {displayFormat: "0.00"}}]});
+    for (const [sourceRow, targetRow] of [[1, 9], [3, 10]]) {
+      expect((await runtime.execute({kind: "range.pasteSpecial", sources: [runtime.snapshot().captureRange(id, area(sourceRow, 3))], targetSheetId: other, targetRange: area(targetRow, 4),
+        options: {mode: "values", operation: "none", skipBlanks: false, transpose: false}})).status).toBe("committed");
+    }
+    expect((await paste(runtime, copy(runtime, area(1, 3, 5, 3)))).status).toBe("committed");
+    const cells = runtime.snapshot().document().sheets[other].cells;
+    const contents = cells.filter(c => c.col === 4 || c.col === 0 && c.row <= 10).map(c => c.data.content);
+    expect(contents).toHaveLength(4);
+    expect(contents).toEqual(Array(4).fill({kind: "literal", input: "0.3333333333333333", value: {kind: "number", value: 0.3333333333333333}}));
   } finally {runtime.dispose();}
 });
 

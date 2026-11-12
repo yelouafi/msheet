@@ -1349,7 +1349,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     });
   });
 
-  it("runs paste special values from formulas using localized frozen numbers", async () => {
+  it("runs paste special values from formulas with exact values and localized editor numbers", async () => {
     const user = userEvent.setup();
     await execute({kind: "workbook.setSettings", settings: {locale: "fr-FR", decimalSeparator: ","}});
     mockGridLayout();
@@ -1371,8 +1371,8 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     await waitFor(() => {
       const pasted = cell(3, 0);
-      expect(pasted?.input).toBe("92307,69");
-      expect(unwrapCellValue(pasted?.value ?? null)).toBe(92307.69);
+      expect(session.snapshot().workbook.cellEditorInput(sheetId, {row: 3, col: 0})).toBe("92307,6923076923");
+      expect(unwrapCellValue(pasted?.value ?? null)).toBe(92307.6923076923);
     });
   });
 
