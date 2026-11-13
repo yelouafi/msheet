@@ -32,6 +32,8 @@ export function formatPivotMemberValue(
       options.locale,
       options.decimalSeparator,
       options.thousandsSeparator,
+      "cell",
+      options.dateOrderPreference,
     );
   }
   if (isNumericValue(displayValue)) {
@@ -43,6 +45,8 @@ export function formatPivotMemberValue(
         options.locale,
         options.decimalSeparator,
         options.thousandsSeparator,
+        "cell",
+        options.dateOrderPreference,
       );
     }
     if (
@@ -63,6 +67,8 @@ export function formatPivotMemberValue(
       options.locale,
       options.decimalSeparator,
       options.thousandsSeparator,
+      "cell",
+      options.dateOrderPreference,
     );
   }
   return displayValue.toString();

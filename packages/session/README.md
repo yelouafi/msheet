@@ -99,3 +99,17 @@ expose bounds/calculation errors
 through the chart editor's data-unavailable message. DV named list sources also
 resolve formula definitions; a whole list outside the grid reports `invalidRange`
 instead of reading the name's placeholder coordinates.
+
+## Regional cell date formats
+
+The Date menu applies `m/d/yy` (Excel built-in 14), with a regional preview.
+Cell display interprets exactly `m/d/yy` and `m/d/yy h:mm` (built-in 22),
+case-insensitively, using the shared core temporal date formatter and workbook
+locale/date-order preference. Both parts of 22 use the same serial rounded to
+one second; the time is 24-hour unpadded `h:mm`, without seconds. Calls without
+a locale use the host Intl locale, as the existing temporal display path does.
+Literal custom formats such as `m/d/yyyy` remain literal and label Custom;
+locale-baked `d/m/yyyy` is no longer the Date preset. Time and Date time menu
+presets are unchanged. Formula `TEXT` format strings remain literal, including
+`TEXT(45293,"m/d/yy")` → `1/2/24`. F2 derives temporal input spelling separately:
+fr-FR grid `02/01/2024` becomes editor `2/1/2024`.

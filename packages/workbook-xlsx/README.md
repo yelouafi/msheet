@@ -22,6 +22,23 @@ diagnostic translation, and a small set of externally-authored end-to-end
 fixtures. XLSX package validity and broad vendor-corpus coverage belong to
 `@msheet/xlsx`.
 
+## Regional short-date number formats
+
+| XLSX identity | msheet cell display format | Export |
+| --- | --- | --- |
+| Built-in 14 | `m/d/yy` | Built-in 14, code `m/d/yy` |
+| Built-in 22 | `m/d/yy h:mm` | Built-in 22, code `m/d/yy h:mm` |
+| Custom `m/d/yyyy` | `m/d/yyyy` (literal) | Custom number format |
+
+The same mapping applies to conditional-format DXFs and Pivot measure formats
+where built-ins are supported. The standalone codec preserves built-in identity;
+regional interpretation belongs to the adapter and cell display layers. As an
+approximation, a custom (id ≥ 164) `m/d/yy` or `m/d/yy h:mm`, in any case, is
+normalized to the regional built-in code: Excel's own Format Cells entry treats
+these codes as built-ins. Other custom codes retain literal meaning. Custom
+Pivot measure formats still use General in the semantic definition with the
+existing diagnostic, while materialized cells retain their custom format.
+
 ## Regional settings on runtime import
 
 `RuntimeWorkbookXlsxAdapter` and `prepareRuntimeXlsxWorkbook` accept

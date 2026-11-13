@@ -213,7 +213,7 @@ function coreDifferentialStyleToCellFormat(
   }
   if (style.alignment?.indent !== undefined) format.indent = style.alignment.indent;
   if (style.numberFormat && style.numberFormat !== "General") {
-    format.displayFormat = style.numberFormat;
+    format.displayFormat = importNumberFormat(style.numberFormat, style.numberFormatId);
   }
   if (style.border) {
     warnings.add(
@@ -922,7 +922,7 @@ function conditionalFormatStyleToCore(
     );
   }
   return {
-    ...(format.displayFormat ? { numberFormat: format.displayFormat } : {}),
+    ...exportNumberFormat(format.displayFormat),
     ...(font ? { font } : {}),
     ...(format.bgColor ? { fillColor: format.bgColor } : {}),
     ...(alignment ? { alignment } : {}),

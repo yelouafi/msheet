@@ -2820,7 +2820,7 @@ describe("XLSX workbook mapping", () => {
     expect(restored.cells["5,0"]?.value?.toString()).toBe("#DIV/0!");
     expect(restored.cells["8,0"]).toMatchObject({
       source: { kind: "temporal", temporalKind: "date" },
-      format: { displayFormat: "m/d/yyyy" },
+      format: { displayFormat: "m/d/yy" },
     });
     expect(restored.columnWidths[0]).toBeCloseTo(168, 0);
     expect(restored.rowHeights[0]).toBeCloseTo(36, 0);

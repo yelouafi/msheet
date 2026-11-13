@@ -18,7 +18,7 @@ async function dateFixture() {
       ]}],
   };
   const parts = new Map(encodeXlsxCoreWorkbook(source).parts);
-  parts.set("xl/styles.xml", new TextEncoder().encode(`<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="m/d/yy"/></numFmts><fonts count="1"><font/></fonts><fills count="2"><fill/><fill/></fills><borders count="1"><border/></borders><cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="22"/><xf numFmtId="164"/></cellXfs></styleSheet>`));
+  parts.set("xl/styles.xml", new TextEncoder().encode(`<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="m/d/yyyy"/></numFmts><fonts count="1"><font/></fonts><fills count="2"><fill/><fill/></fills><borders count="1"><border/></borders><cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="22"/><xf numFmtId="164"/></cellXfs></styleSheet>`));
   return writeOoxmlArchive(createOoxmlPackage(parts));
 }
 
@@ -32,21 +32,21 @@ it("imports short-date identities, displays a four-digit year, and keeps custom 
     expect(snapshot.sheets).toHaveLength(1);
     expect(imported.document.sheets["sheet-1"].cells).toHaveLength(3);
     const date = snapshot.cell("sheet-1", {row: 0, col: 0})!;
-    expect(date).toMatchObject({value: {kind: "number", value: 44927.5}, source: {kind: "temporal", temporalKind: "date"}, format: {displayFormat: "m/d/yyyy"}});
+    expect(date).toMatchObject({value: {kind: "number", value: 44927.5}, source: {kind: "temporal", temporalKind: "date"}, format: {displayFormat: "m/d/yy"}});
     if (!date.value || typeof date.value !== "object" || date.value.kind !== "number") throw Error("Expected numeric date");
     expect(formatCellDisplayValue({input: date.input, value: date.value, format: date.format}, "en-US")).toBe("1/1/2023");
-    expect(snapshot.cell("sheet-1", {row: 1, col: 0})).toMatchObject({source: {kind: "temporal", temporalKind: "date-time"}, format: {displayFormat: "m/d/yyyy h:mm"}});
-    expect(snapshot.cell("sheet-1", {row: 2, col: 0})?.format?.displayFormat).toBe("m/d/yy");
+    expect(snapshot.cell("sheet-1", {row: 1, col: 0})).toMatchObject({source: {kind: "temporal", temporalKind: "date-time"}, format: {displayFormat: "m/d/yy h:mm"}});
+    expect(snapshot.cell("sheet-1", {row: 2, col: 0})?.format?.displayFormat).toBe("m/d/yyyy");
     const exported = await adapter.export(snapshot.document());
     expect(exported.diagnostics).toEqual([]);
     const decoded = await readXlsx(exported.bytes);
     expect(decoded.workbook.sheets).toHaveLength(1);
     expect(decoded.workbook.sheets[0].cells).toHaveLength(3);
     const styles = decoded.workbook.sheets[0].cells.map(cell => decoded.workbook.styles[cell.styleIndex!]);
-    expect(styles).toEqual([{numberFormat: "m/d/yy", numberFormatId: 14}, {numberFormat: "m/d/yy h:mm", numberFormatId: 22}, {numberFormat: "m/d/yy"}]);
+    expect(styles).toEqual([{numberFormat: "m/d/yy", numberFormatId: 14}, {numberFormat: "m/d/yy h:mm", numberFormatId: 22}, {numberFormat: "m/d/yyyy"}]);
     const again = await adapter.import(exported.bytes);
     expect(again.diagnostics).toEqual([]);
-    expect(again.document.sheets["sheet-1"].cells.map(cell => cell.data.format?.displayFormat)).toEqual(["m/d/yyyy", "m/d/yyyy h:mm", "m/d/yy"]);
+    expect(again.document.sheets["sheet-1"].cells.map(cell => cell.data.format?.displayFormat)).toEqual(["m/d/yy", "m/d/yy h:mm", "m/d/yyyy"]);
   } finally {loaded.runtime.dispose();}
 });
 
@@ -66,17 +66,17 @@ it("exports a typed date without an explicit format as built-in 14", async () =>
 });
 
 it.each([
-  {displayFormat: "m/d/yyyy", expectedStyle: {numberFormat: "m/d/yy", numberFormatId: 14}, dxfId: 164},
-  {displayFormat: "m/d/yyyy h:mm", expectedStyle: {numberFormat: "m/d/yy h:mm", numberFormatId: 22}, dxfId: 164},
-  {displayFormat: "mm-dd-yy", expectedStyle: {numberFormat: "mm-dd-yy"}, dxfId: 165},
-  {displayFormat: "m/d/yy", expectedStyle: {numberFormat: "m/d/yy"}, dxfId: 165},
-])("exports the cell format $displayFormat with short-date policy and keeps DXFs custom", async ({displayFormat, expectedStyle, dxfId}) => {
+  {displayFormat: "m/d/yy", expectedStyle: {numberFormat: "m/d/yy", numberFormatId: 14}, dxfId: 14},
+  {displayFormat: "m/d/yy h:mm", expectedStyle: {numberFormat: "m/d/yy h:mm", numberFormatId: 22}, dxfId: 14},
+  {displayFormat: "mm-dd-yy", expectedStyle: {numberFormat: "mm-dd-yy"}, dxfId: 14},
+  {displayFormat: "m/d/yyyy", expectedStyle: {numberFormat: "m/d/yyyy"}, dxfId: 14},
+])("exports the cell format $displayFormat with short-date policy and a regional DXF", async ({displayFormat, expectedStyle, dxfId}) => {
   const runtime = createWorkbookRuntime({}, () => {});
   try {
     expect(await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "44927.5"}]})).toMatchObject({status: "committed"});
     expect(await runtime.execute({kind: "cells.format", sheetId: "sheet-1", writes: [{row: 0, col: 0, format: {displayFormat}}]})).toMatchObject({status: "committed"});
     expect(await runtime.execute({kind: "conditionalFormat.create", sheetId: "sheet-1", definition: {
-      ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], condition: {type: "formula", formula: "=TRUE"}, format: {displayFormat: "m/d/yyyy"},
+      ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], condition: {type: "formula", formula: "=TRUE"}, format: {displayFormat: "m/d/yy"},
     }})).toMatchObject({status: "committed"});
     const exported = await new RuntimeWorkbookXlsxAdapter({}).export(runtime.snapshot().document());
     expect(exported.diagnostics).toEqual([]);
@@ -84,14 +84,14 @@ it.each([
     expect(decoded.workbook.sheets[0].cells).toHaveLength(1);
     const style = decoded.workbook.styles[decoded.workbook.sheets[0].cells[0].styleIndex!];
     expect(style).toEqual(expectedStyle);
-    expect(decoded.workbook.differentialStyles).toEqual([{numberFormat: "m/d/yyyy"}]);
+    expect(decoded.workbook.differentialStyles).toEqual([{numberFormat: "m/d/yy", numberFormatId: 14}]);
     const pkg = await readOoxmlArchive(exported.bytes);
     const xml = new TextDecoder().decode(pkg.parts.get("xl/styles.xml"));
-    expect(xml).toContain(`<dxf><numFmt formatCode="m/d/yyyy" numFmtId="${dxfId}"/></dxf>`);
+    expect(xml).toContain(`<dxf><numFmt formatCode="m/d/yy" numFmtId="${dxfId}"/></dxf>`);
   } finally {runtime.dispose();}
 });
 
-it.each([{id: 14, code: "m/d/yyyy", invariant: "m/d/yy"}, {id: 22, code: "m/d/yyyy h:mm", invariant: "m/d/yy h:mm"}])("round trips a Pivot measure using built-in $id without a custom-format warning", async ({id, code, invariant}) => {
+it.each([{id: 14, code: "m/d/yy", invariant: "m/d/yy"}, {id: 22, code: "m/d/yy h:mm", invariant: "m/d/yy h:mm"}])("round trips a Pivot measure using built-in $id without a custom-format warning", async ({id, code, invariant}) => {
   const runtime = createWorkbookRuntime({}, () => {}), adapter = new RuntimeWorkbookXlsxAdapter({});
   try {
     expect(await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Date"}, {row: 1, col: 0, input: "44927.5"}]})).toMatchObject({status: "committed"});
@@ -123,9 +123,9 @@ it.each([{id: 14, code: "m/d/yyyy", invariant: "m/d/yy"}, {id: 22, code: "m/d/yy
 });
 
 it.each([
-  {displayFormat: "m/d/yyyy", numberFormat: "m/d/yy", numberFormatId: 14, withBorder: false},
+  {displayFormat: "m/d/yy", numberFormat: "m/d/yy", numberFormatId: 14, withBorder: false},
   {displayFormat: "0.00", numberFormat: "0.00", numberFormatId: 2, withBorder: false},
-  {displayFormat: "m/d/yyyy", numberFormat: "m/d/yy", numberFormatId: 14, withBorder: true},
+  {displayFormat: "m/d/yy", numberFormat: "m/d/yy", numberFormatId: 14, withBorder: true},
   {displayFormat: "0.00", numberFormat: "0.00", numberFormatId: 2, withBorder: true},
 ])("exports materialized Pivot $displayFormat as built-in $numberFormatId with border=$withBorder", async ({displayFormat, numberFormat, numberFormatId, withBorder}) => {
   const runtime = createWorkbookRuntime({}, () => {});
@@ -175,15 +175,15 @@ it.each([
 });
 
 
-it("keeps literal DXF date codes custom alongside ordinary built-in 14 and 22 cell styles", async () => {
+it("round trips regional DXF identities alongside ordinary built-in 14 and 22 cell styles", async () => {
   const runtime = createWorkbookRuntime({}, () => {});
   try {
     expect(await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
       {row: 0, col: 0, input: "44927.5"}, {row: 1, col: 0, input: "44927.5"},
     ]})).toMatchObject({status: "committed"});
     expect(await runtime.execute({kind: "cells.format", sheetId: "sheet-1", writes: [
-      {row: 0, col: 0, format: {displayFormat: "m/d/yyyy"}},
-      {row: 1, col: 0, format: {displayFormat: "m/d/yyyy h:mm"}},
+      {row: 0, col: 0, format: {displayFormat: "m/d/yy"}},
+      {row: 1, col: 0, format: {displayFormat: "m/d/yy h:mm"}},
     ]})).toMatchObject({status: "committed"});
     for (const displayFormat of ["mm-dd-yy", "m/d/yy", "m/d/yy h:mm"]) {
       expect(await runtime.execute({kind: "conditionalFormat.create", sheetId: "sheet-1", definition: {
@@ -202,15 +202,18 @@ it("keeps literal DXF date codes custom alongside ordinary built-in 14 and 22 ce
     ]);
     expect(decoded.workbook.sheets[0].conditionalFormats).toHaveLength(3);
     expect(decoded.workbook.differentialStyles).toEqual([
-      {numberFormat: "mm-dd-yy"}, {numberFormat: "m/d/yy"}, {numberFormat: "m/d/yy h:mm"},
+      {numberFormat: "mm-dd-yy"}, {numberFormat: "m/d/yy", numberFormatId: 14}, {numberFormat: "m/d/yy h:mm", numberFormatId: 22},
     ]);
     const pkg = await readOoxmlArchive(exported.bytes);
     const xml = new TextDecoder().decode(pkg.parts.get("xl/styles.xml"));
     expect(xml.match(/<dxf>.*?<\/dxf>/g)).toEqual([
       '<dxf><numFmt formatCode="mm-dd-yy" numFmtId="164"/></dxf>',
-      '<dxf><numFmt formatCode="m/d/yy" numFmtId="165"/></dxf>',
-      '<dxf><numFmt formatCode="m/d/yy h:mm" numFmtId="166"/></dxf>',
+      '<dxf><numFmt formatCode="m/d/yy" numFmtId="14"/></dxf>',
+      '<dxf><numFmt formatCode="m/d/yy h:mm" numFmtId="22"/></dxf>',
     ]);
+    const imported = await new RuntimeWorkbookXlsxAdapter({}).import(exported.bytes);
+    expect(imported.diagnostics).toEqual([]);
+    expect(imported.document.sheets["sheet-1"].conditionalFormats?.map(rule => rule.format.displayFormat)).toEqual(["mm-dd-yy", "m/d/yy", "m/d/yy h:mm"]);
   } finally {runtime.dispose();}
 });
 
@@ -221,12 +224,12 @@ it("imports a custom definition of id 22 literally for cell and Pivot formats", 
       {row: 0, col: 0, input: "Date"}, {row: 1, col: 0, input: "44927.5"},
     ]})).toMatchObject({status: "committed"});
     expect(await runtime.execute({kind: "cells.format", sheetId: "sheet-1", writes: [
-      {row: 1, col: 0, format: {displayFormat: "m/d/yyyy h:mm"}},
+      {row: 1, col: 0, format: {displayFormat: "m/d/yy h:mm"}},
     ]})).toMatchObject({status: "committed"});
     expect(await runtime.execute({kind: "pivot.create", name: "Dates", sheetId: "sheet-1", anchor: {row: 0, col: 3},
       source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, fieldIds: ["date"], refreshPolicy: "manual"},
       definition: {rowFieldIds: [], columnFieldIds: [], filters: [], repeatItemLabels: false,
-        measures: [{id: "date", caption: "Latest", sourceFieldId: "date", summarizeBy: "max", displayFormat: "m/d/yyyy h:mm"}]},
+        measures: [{id: "date", caption: "Latest", sourceFieldId: "date", summarizeBy: "max", displayFormat: "m/d/yy h:mm"}]},
     })).toMatchObject({status: "committed"});
     const exported = await adapter.export(runtime.snapshot().document());
     expect(exported.diagnostics).toEqual([]);
@@ -251,7 +254,7 @@ it("imports a custom definition of id 22 literally for cell and Pivot formats", 
   } finally {runtime.dispose();}
 });
 
-it.each(["mm-dd-yy", "m/d/yy"])("exports a literal custom Pivot measure %s as General with the existing warning", async displayFormat => {
+it.each(["mm-dd-yy", "m/d/yyyy"])("exports a literal custom Pivot measure %s as General with the existing warning", async displayFormat => {
   const runtime = createWorkbookRuntime({}, () => {});
   try {
     expect(await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [

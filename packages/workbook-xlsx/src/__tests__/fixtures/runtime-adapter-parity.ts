@@ -67,6 +67,19 @@ export function expectedChartColorExport(document: Awaited<ReturnType<typeof par
   }}}};
 }
 
+// TD-a: this generated grouping input authored four typed dates. Historical
+// custom m/d/yyyy styles in input/output now use the Date preset code; every other field stays
+// in the complete independent oracle comparison. Do not regenerate archive hashes.
+function expectedRegionalDateExport(document: Awaited<ReturnType<typeof parseXlsxWorkbook>>["document"], referenceId: string) {
+  if (referenceId !== "spreadsheetml-pivot-tables.test:788") return document;
+  const sheet = document.sheets["sheet-1"];
+  const keys = ["1,1", "2,1", "3,1", "4,1"];
+  expect(keys.map(key => sheet.cells[key]?.format?.displayFormat)).toEqual(["m/d/yyyy", "m/d/yyyy", "m/d/yyyy", "m/d/yyyy"]);
+  const cells = {...sheet.cells};
+  for (const key of keys) cells[key] = {...cells[key], format: {...cells[key].format, displayFormat: "m/d/yy"}};
+  return {...document, sheets: {...document.sheets, "sheet-1": {...sheet, cells}}};
+}
+
 /** Compare against independently recalculated historical exports. Match the
  * complete decoded input so new inputs cannot silently reuse an unrelated
  * oracle. Keep all output document fields: metadata loss must fail. */
@@ -80,7 +93,7 @@ export async function expectRuntimeAdapterParity(referenceId: string, bytes: Uin
     const capturedInput = await parseXlsxWorkbook(decodeBase64(candidate.input)!);
     const themedInput = expectedThemeExport(capturedInput.document, linkedDefault);
     // This one input is an external multi-series Pie archive, not our export.
-    const expectedInput = referenceId === "xlsx-codec.test:2768" ? themedInput : expectedChartColorExport(themedInput, referenceId);
+    const expectedInput = expectedRegionalDateExport(referenceId === "xlsx-codec.test:2768" ? themedInput : expectedChartColorExport(themedInput, referenceId), referenceId);
     const canonical = (value: unknown) => JSON.stringify(value, (_key, item) => item && typeof item === "object" && !Array.isArray(item)
       ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
     if (canonical(expectedInput) !== canonical(original.document)) continue;
@@ -100,7 +113,7 @@ export async function expectRuntimeAdapterParity(referenceId: string, bytes: Uin
   expect(exported.diagnostics).toEqual([...additionalExportDiagnostics, ...reference.warnings.map(warning => ({severity: "warning", ...warning}))]);
   const actual = await parseXlsxWorkbook(exported.bytes);
   expect(actual.warnings).toEqual(expected.warnings);
-  expect(actual.document).toEqual(expectedChartColorExport(expectedThemeExport(expected.document, linkedDefault), referenceId));
+  expect(actual.document).toEqual(expectedRegionalDateExport(expectedChartColorExport(expectedThemeExport(expected.document, linkedDefault), referenceId), referenceId));
   expect(bytes).toEqual(originalBytes);
   expect(JSON.stringify(imported.document)).toBe(before);
 }

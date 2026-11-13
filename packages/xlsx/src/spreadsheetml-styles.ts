@@ -191,6 +191,7 @@ interface MutableDifferentialStyle {
   border?: MutableBorder;
   alignment?: XlsxCoreAlignmentRecord;
   numberFormat?: string;
+  numberFormatId?: number;
 }
 
 interface ResolvedXf {
@@ -872,7 +873,8 @@ export function parseSpreadsheetMlDifferentialStyles(
           warnings.add("conditional-formats", "Conditional-format superscript and subscript are not preserved.");
         }
       } else if (currentStyle && token.name.localName === "numFmt" && isParent(parent, "dxf")) {
-        parseUnsignedInteger(attribute(token, "numFmtId"), "A differential number-format ID");
+        const id = parseUnsignedInteger(attribute(token, "numFmtId"), "A differential number-format ID");
+        if (id > 0 && id < 164 && BUILT_IN_NUMBER_FORMATS.has(id)) currentStyle.numberFormatId = id;
         const formatCode = attribute(token, "formatCode");
         if (!formatCode) invalidFile("A differential number format is missing its format code.");
         currentStyle.numberFormat = formatCode;
@@ -999,7 +1001,7 @@ export function parseSpreadsheetMlDifferentialStyles(
     const border = resolveBorder(style.border);
     return {
       ...(style.numberFormat && style.numberFormat !== "General"
-        ? { numberFormat: style.numberFormat }
+        ? { numberFormat: style.numberFormat, ...(style.numberFormatId !== undefined ? {numberFormatId: style.numberFormatId} : {}) }
         : {}),
       ...(font && Object.keys(font).length > 0 ? { font } : {}),
       ...(fillColor ? { fillColor } : {}),
@@ -1155,7 +1157,7 @@ function writeDifferentialStyle(
 ): XmlElementNode {
   let numberFormatId: number | undefined;
   if (style.numberFormat && style.numberFormat !== "General") {
-    numberFormatId = BUILT_IN_NUMBER_FORMAT_IDS.get(style.numberFormat)
+    numberFormatId = style.numberFormatId ?? BUILT_IN_NUMBER_FORMAT_IDS.get(style.numberFormat)
       ?? 164 + customNumberFormatCount + index;
   }
   return element("dxf", [], [

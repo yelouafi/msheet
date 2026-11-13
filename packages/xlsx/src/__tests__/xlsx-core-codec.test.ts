@@ -2474,7 +2474,9 @@ describe("XLSX core codec", () => {
     expect(worksheetXml).toContain('uri="{78C0D931-6437-407D-A8EE-F0AAD7539E65}"');
     expect(worksheetXml).toContain('<x14:negativeFillColor rgb="FFDC2626"/>');
     expect(worksheetXml).toContain('<x14:axisColor rgb="FF111827"/>');
-    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true}))});
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults,
+      differentialStyles: [{...source.differentialStyles![0], numberFormatId: 2}],
+      sheets: source.sheets.map(sheet => ({...sheet, showZeros: true}))});
     expect(decoded.warnings).toEqual([]);
   });
 

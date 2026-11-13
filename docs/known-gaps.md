@@ -452,6 +452,16 @@ before listing them again.
 - `VALUE`/`DATEVALUE`/`TIMEVALUE` depend on locale policy rather than literal Excel
   parity.
 
+#### Regional short-date cell display
+
+Built-ins 14/22 use msheet's shared Intl short-date formatter, not the OS region's
+exact Excel pattern: fr-FR displays `02/01/2024`, while Excel can use `d/m/yyyy`.
+The `browser` and explicit `dmy` preferences also differ in padding
+(`02/01/2024` versus `2/1/2024`). Built-in 22 always appends unpadded 24-hour
+`h:mm`; Excel can use the region's `hh:mm` pattern instead. Pivot member read
+models update date-order spelling but retain their captured locale until the
+pivot source is refreshed; changing workbook locale alone does not update it.
+
 #### Text coercion and locale follow-ups
 
 - **L0b:** IF/NOT conditions still accept arbitrary text; Excel accepts only

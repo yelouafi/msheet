@@ -193,7 +193,6 @@ export function getBuiltinDisplayFormatValues(
     DISPLAY_FORMAT_DATE,
     DISPLAY_FORMAT_TIME,
     DISPLAY_FORMAT_DATE_TIME,
-    getDateDisplayFormat(locale, dateOrderPreference),
     getTimeDisplayFormat(locale),
     getDateTimeDisplayFormat(locale, dateOrderPreference),
     DISPLAY_FORMAT_DURATION,
@@ -239,7 +238,7 @@ export function getDisplayFormatMenuSections({
       {
         id: "date",
         labelKey: "toolbar.displayFormat.date",
-        displayFormat: getDateDisplayFormat(locale, dateOrderPreference),
+        displayFormat: DISPLAY_FORMAT_DATE,
         previewKind: "date",
       },
       {
@@ -390,7 +389,6 @@ export function getDisplayFormatUiLabel(
     case buildCurrencyDisplayFormat(currencySymbol, true):
       return t("toolbar.displayFormat.currencyRounded");
     case DISPLAY_FORMAT_DATE:
-    case getDateDisplayFormat(locale, dateOrderPreference):
       return t("toolbar.displayFormat.date");
     case DISPLAY_FORMAT_TIME:
     case getTimeDisplayFormat(locale):
@@ -427,7 +425,6 @@ export function getPreviewCellForDisplayFormat(
 
   switch (displayFormat) {
     case DISPLAY_FORMAT_DATE:
-    case getDateDisplayFormat(locale, dateOrderPreference):
       return DISPLAY_FORMAT_DATE_PREVIEW_CELL;
     case DISPLAY_FORMAT_TIME:
     case getTimeDisplayFormat(locale):

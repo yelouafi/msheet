@@ -140,3 +140,8 @@ it.each([
 ] as const)('en-US TEXT identity %s', (formula, expected) => {
   runAuditCase({formula, expected, context: {locale: 'en-US', decimalSeparator: '.', thousandsSeparator: ','}});
 });
+
+it.each(['en-US', 'fr-FR'])('keeps built-in short-date codes literal inside TEXT in %s', locale => {
+  runAuditCase({formula: '=TEXT(45293,"m/d/yy")', expected: '1/2/24', context: {locale}});
+  runAuditCase({formula: '=TEXT(45293.5625,"m/d/yy h:mm")', expected: '1/2/24 13:30', context: {locale}});
+});
