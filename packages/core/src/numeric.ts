@@ -638,12 +638,19 @@ export function parseNumericInputDetailsWithResolvedSeparators(
   );
   if (normalizedMantissa === null) return null;
 
-  const normalized = `${normalizedMantissa}${exponentText}`;
+  // Preserve the non-percent parser boundary: an overflowing number part is text.
+  if (isPercent && !parseFiniteNumber(`${normalizedMantissa}${exponentText}`)) return null;
+
+  // Shift the decimal literal before converting to binary; dividing an already
+  // rounded double by 100 can introduce an extra ulp (e.g. 56.7%).
+  const normalized = isPercent
+    ? `${normalizedMantissa}e${Number(exponentText.slice(1) || "0") - 2}`
+    : `${normalizedMantissa}${exponentText}`;
   const parsed = parseFiniteNumber(normalized);
   if (!parsed) return null;
 
   return {
-    value: isPercent ? wrapNumber(parsed.value / 100, "parse") : parsed,
+    value: parsed,
     isPercent,
     fractionDigits: countLocalizedFractionDigits(mantissaText, decimalSeparator),
   };

@@ -176,13 +176,13 @@ it("spill children and arithmetic Values use destination dates while Fill Series
     expect(r.snapshot().cellEditorInput(sheetId, {row: 4, col: 0})).toBe("1/3/2024");
   } finally {r.dispose();}
 });
-it("authored date and number sources ignore later display-format changes", async () => {
+it("authored date and number sources follow later display-format changes", async () => {
   const r = createWorkbookRuntime({}, error => {throw error;});
   try {
     await r.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "1/2/2024"}, {row: 1, col: 0, input: "12.50%"}]});
     await r.execute({kind: "cells.format", sheetId, writes: [{row: 0, col: 0, format: {displayFormat: "h:mm"}}, {row: 1, col: 0, format: {displayFormat: "m/d/yyyy"}}]});
-    expect(r.snapshot().cellEditorInput(sheetId, {row: 0, col: 0})).toBe("1/2/2024");
-    expect(r.snapshot().cellEditorInput(sheetId, {row: 1, col: 0})).toBe("12.50%");
+    expect(r.snapshot().cellEditorInput(sheetId, {row: 0, col: 0})).toBe("1/2/2024 12:00:00 AM");
+    expect(r.snapshot().cellEditorInput(sheetId, {row: 1, col: 0})).toBe("12/30/1899 3:00:00 AM");
     expect(r.snapshot().cells(sheetId, range(0, 0, 1))).toHaveLength(2);
   } finally {r.dispose();}
 });

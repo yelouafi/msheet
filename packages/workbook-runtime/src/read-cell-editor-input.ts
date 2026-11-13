@@ -5,7 +5,7 @@ import type {Immutable} from "./internal/owned-data";
 import type {WorkbookSettings} from "./model/workbook";
 import type {CalculationBudget} from "./model/calculation-limits";
 import {numberBackend, isNumericValue, numericToCanonicalString, resolveNumericSeparators} from "@msheet/core/numeric";
-import {inferTemporalInputKindFromDisplayFormat, inferNumberInputScaleFromDisplayFormat} from "@msheet/formula/display-format";
+import {getCellDisplayFormat, inferTemporalInputKindFromDisplayFormat, inferNumberInputScaleFromDisplayFormat} from "@msheet/formula/display-format";
 import {formatTemporalInput} from "@msheet/core/temporal";
 import {isError} from "@msheet/core/errors";
 
@@ -16,23 +16,25 @@ export function readCellEditorInput(cell: CellData | undefined, settings: Immuta
   budget.charge("maxExpressionSteps", cell?.input.length ?? 0);
   // Spill children have formula provenance, but no authored formula input of their own.
   if (cell?.spill?.kind === "child") {const {source: _source, ...derived} = cell; cell = derived;}
+  // Numeric literals share the grid's format gate, including inferred and
+  // inherited formats. Automatic typed literals retain their source spelling.
+  // The captured value remains exact until the user commits an edit.
+  if (cell && isNumericValue(cell.value) && (!cell.source ||
+    (cell.source.kind === "number" || cell.source.kind === "temporal") && getCellDisplayFormat(authoredFormat))) {
+    const value = cell.value.value;
+    let kind = inferTemporalInputKindFromDisplayFormat(authoredFormat?.displayFormat, value);
+    const roundedSeconds = Math.round(value * 86400);
+    if (kind === "date" && roundedSeconds % 86400 !== 0 || kind === "time" && roundedSeconds >= 86400) kind = "date-time";
+    if (value < 0 || roundedSeconds >= 2958466 * 86400) kind = undefined;
+    const percent = inferNumberInputScaleFromDisplayFormat(authoredFormat?.displayFormat, value) === 100 && Number.isFinite(value * 100);
+    // Canonical rendering rounds the percent product to 15 significant digits, removing multiplication noise.
+    const input = kind ? formatTemporalInput(value, kind, settings.locale, settings.dateOrderPreference)
+      : numericToCanonicalString(percent ? numberBackend.fromNumber(value * 100) : cell.value)
+        .replace(".", resolveNumericSeparators(settings).decimalSeparator) + (percent ? "%" : "");
+    budget.charge("maxExpressionSteps", input.length); return input;
+  }
   // Captured literals and generated cells have no authored parsing metadata.
-  // Use the supplied authored format, independent of stored input;
-  // the captured value remains exact until the user commits an edit.
   if (cell && !cell.source) {
-    if (isNumericValue(cell.value)) {
-      const value = cell.value.value;
-      let kind = inferTemporalInputKindFromDisplayFormat(authoredFormat?.displayFormat, value);
-      const roundedSeconds = Math.round(value * 86400);
-      if (kind === "date" && roundedSeconds % 86400 !== 0 || kind === "time" && roundedSeconds >= 86400) kind = "date-time";
-      if (value < 0 || roundedSeconds >= 2958466 * 86400) kind = undefined;
-      const percent = inferNumberInputScaleFromDisplayFormat(authoredFormat?.displayFormat, value) === 100 && Number.isFinite(value * 100);
-      // Canonical rendering rounds the percent product to 15 significant digits, removing multiplication noise.
-      const input = kind ? formatTemporalInput(value, kind, settings.locale, settings.dateOrderPreference)
-        : numericToCanonicalString(percent ? numberBackend.fromNumber(value * 100) : cell.value)
-          .replace(".", resolveNumericSeparators(settings).decimalSeparator) + (percent ? "%" : "");
-      budget.charge("maxExpressionSteps", input.length); return input;
-    }
     if (isError(cell.value)) return cell.value.toString();
     if (typeof cell.value === "boolean") cell = {...cell, source: {kind: "boolean"}};
     // Escape generated text only when typing it back would not yield the same text.

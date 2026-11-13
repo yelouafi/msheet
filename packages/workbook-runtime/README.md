@@ -119,7 +119,7 @@ Paste Special Values uses the same `literal(value)` conversion for formulas,
 spill children, and all numeric/temporal literal sources. Only equal-valued text
 and boolean literal sources retain their authored content. Its destination format
 stays unchanged; ordinary paste still preserves authored sources. Stored numeric
-input is the shortest round-trip string. Source-less numeric editor text uses the
+input is the shortest round-trip string. Numeric editor text uses the
 supplied authored format (including row/column inheritance): the selected temporal
 section determines date/time kind, with a date upgraded to date-time when its
 rounded whole-second time is nonzero. Times of a day or more also edit as
@@ -131,18 +131,42 @@ parsed scale: exactly 100 produces localized canonical `value * 100` plus `%`,
 rounded to 15 significant digits to remove multiplication noise (`0.07` → `7%`).
 Repeated percent, comma-scaled percent, scientific, General and text (`@`) formats
 keep canonical numeric text. Committing that text under `@` creates text.
-Editor presentation for authored sources is unchanged. The tested whole-second
-dates/date-times and times round trip; times of a day or more edit as date-time.
-Sub-second times render rounded to seconds (`0.1234567` → `2:57:47 AM` in en-US),
-as in Excel.
-Percent round trips are exact for `0.12345`, `0.5` and `0.07`; other values may drift
-one ulp when parsing divides by 100. Other source-less numbers use localized
-15-significant-digit text, so an edit may round digits beyond that precision.
+Typed number and temporal sources use this same derivation whenever
+`getCellDisplayFormat(authoredFormat)` is truthy, just as the grid does. This
+includes inferred (`displayFormatSource: "auto"`) formats and explicit `General`.
+The format decides the kind: a typed date under `0.00` edits as its serial;
+`1.50%` under its inferred `0.00%` edits as `1.5%`. Without a display format,
+Automatic preserves source-based text (a typed date stays a date, `1.50` stays
+`1.50`). Formulas and nonnumeric literals retain their existing editor text.
+F2+Enter reparses through `commitEdit` → `cells.edit`, even when the text is
+unchanged; it can change source metadata and creates history when content changes.
+A typed date under `0.00` becomes a number source; a number under a date format
+becomes temporal. Undo/redo restore the exact versions, including source and format.
+Whole-second dates/date-times and times round trip, including imported date
+sources with fractional days and imported time sources of a day or more.
+Sub-second times render rounded to seconds and recommit at that precision
+(`0.123456789` → `2:57:47 AM` → `0.12346064814814815` in en-US), as in Excel.
+Percent parsing shifts the decimal exponent before conversion to a double,
+avoiding division noise: `1.1%`, `56.7%` and `0.7%` store exactly the doubles
+`0.011`, `0.567` and `0.007`. Inferred percent formats apply only when the
+current display format is absent or `General`; existing auto and explicit formats
+are retained (`1.50%` → F2+Enter keeps auto `0.00%` and display `1.50%`).
+Non-finite number portions remain text (`±1e309%`), just as without `%`.
+Finite extremes use canonical scientific source text rather than overflowing
+fixed-point rounding; if percent multiplication overflows, source text falls
+back to the canonical unscaled number. Other numbers with formats use localized
+15-significant-digit text: imported `0.30000000000000004` under `0.00` edits as
+`0.3` and recommits as `0.3`, consistent with Excel's 15-digit storage precision.
 Consumers judge source-less literals by their typed value: numeric validation
-accepts them like typed numbers. List validation, Find/Replace, the formula bar,
-and editing use format-aware editor text. Text to Columns also uses that text:
-a slash date stays one field with a comma delimiter; spaces split date-time text.
-Fill Series passes no format and keeps localized canonical numeric seed text.
+accepts them like typed numbers. Find/Replace, the formula bar and editing use
+format-aware editor text for both typed and source-less numbers. List validation
+and Text to Columns use that text only for source-less numbers: a slash date
+stays one field with a comma delimiter; spaces split date-time text. Typed-write
+list validation still compares source input; Text to Columns splits source input
+for typed numbers (a typed date under `0.00` splits `1/2/2024`, while the formula
+bar shows `45293`). Fill Series passes no format for source-less numbers and
+keeps localized canonical numeric seed text; typed sources retain their seed
+spelling and temporal stepping kind.
 The synthetic range starts at the original selection's top-left. The in-process token exposes sorted
 source row/column runs; session keeps the original finite bounds for the copy
 overlay and uses the packed dimensions for TSV, paste selection and tiling.

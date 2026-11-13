@@ -131,3 +131,31 @@ it.each(["0;@", "0;0;@", "0;0;0;@", '_-* #,##0.00_-;-* #,##0.00_-;_-* "-"??_-;_-
 it.each(['"0#?ymdhs";@', "\\0\\#\\?\\y;@", "[Red][>0]General;@"])("ignores quoted, escaped and directive numeric/date characters in %s", displayFormat => {
   expect(createCellDataFromInput("00123", {format: {displayFormat}}).value).toBe("00123");
 });
+
+it.each(['en-US', 'fr-FR'])('infers percent formats only for absent or General formats in %s', locale => {
+  const options = {locale, decimalSeparator: locale === 'fr-FR' ? ',' : '.'};
+  const input = locale === 'fr-FR' ? '2,345%' : '2.345%';
+  for (const format of [{displayFormat: '0.00%', displayFormatSource: 'auto' as const},
+    {displayFormat: '0.00%'}, {displayFormat: 'm/d/yyyy', displayFormatSource: 'auto' as const}, {displayFormat: 'm/d/yyyy'}]) {
+    const cell = createCellDataFromInput(input, {...options, format});
+    expect(cell.value).toEqual({kind: 'number', value: 0.02345});
+    expect(cell.format).toEqual(format);
+  }
+  for (const format of [undefined, {displayFormat: 'General'}]) {
+    const cell = createCellDataFromInput('50%', {...options, format});
+    expect(cell.value).toEqual({kind: 'number', value: 0.5});
+    expect(cell.format).toEqual({displayFormat: '0%', displayFormatSource: 'auto'});
+  }
+});
+
+it.each(['en-US', 'fr-FR'])('keeps non-finite percent inputs as text and accepts finite extremes in %s', locale => {
+  const options = {locale, decimalSeparator: locale === 'fr-FR' ? ',' : '.'};
+  for (const input of ['1e309', '-1e309', '1e309%', '-1e309%']) {
+    expect(createCellDataFromInput(input, options)).toEqual({input, value: input, source: {kind: 'text'}});
+  }
+  const cell = createCellDataFromInput(locale === 'fr-FR' ? '1,7e308%' : '1.7e308%', options);
+  expect(cell.value).toEqual({kind: 'number', value: 1.7e306});
+  expect(cell.input).toBe(locale === 'fr-FR' ? '1,7e308%' : '1.7e308%');
+  expect(cell.source).toEqual({kind: 'number', fractionDigits: 1, isPercent: true});
+  expect(cell.format).toEqual({displayFormat: '0.0%', displayFormatSource: 'auto'});
+});

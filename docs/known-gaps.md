@@ -430,9 +430,18 @@ before listing them again.
 - **Regional editor date-time spacing:** Mac Excel uses two spaces between date
   and time and pads the French hour; msheet's `formatTemporalInput` uses one space
   and an unpadded hour (`2/1/2024 3:00:00`).
-- **List validation compares text rather than numeric date meaning:** Values paste
-  of typed `1/2/2024` satisfies list `["1/2/2024"]` in a date-formatted cell,
+- **List validation compares text rather than numeric date meaning:** typed writes
+  compare source input, even when the formula bar derives different text from
+  the format (typed `1/2/2024` under `0.00` satisfies list `["1/2/2024"]` while
+  its formula bar shows `45293`). Source-less values compare format-aware editor
+  text: Values paste of that date satisfies the list in a date-formatted cell,
   but is rejected in General, where its editor text is `45293`.
+- **Text to Columns uses source input for typed literals:** a typed date under
+  `0.00` splits `1/2/2024` while its formula bar shows `45293`. Source-less numeric
+  literals split the format-aware formula-bar text instead.
+- **Plain number into an auto-percent cell:** typing `0.5` into a cell whose
+  percent format was inferred from earlier input clears that format; Excel keeps
+  the cell's format (it infers formats only for General cells).
 - `CODE` returns UTF-16 code units (`CODE("€")` is 8364, not Windows-1252's 128).
 - `REGEX*` functions run on a JavaScript `RegExp` (text pack), not PCRE2.
 - Broadcast lifting is deliberately not applied to array/reference-returning

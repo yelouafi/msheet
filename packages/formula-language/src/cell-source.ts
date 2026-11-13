@@ -37,6 +37,12 @@ function buildLocalizedNumericInput(
   // Edit precision comes from the authored source, independently of display
   // placeholders. Keep the original sign even if fixed-point rounding is zero.
   const raw = numericToApproxNumber(value) * (source.isPercent ? 100 : 1);
+  if (!Number.isFinite(raw)) return numericToCanonicalString(value).replace(".", separator);
+  // At these magnitudes percent products have no fractional part; fixed-point
+  // rounding would overflow its decimal shift. Use canonical scientific text.
+  if (source.isPercent && Math.abs(raw) >= 1e21) {
+    return numericToCanonicalString(numberBackend.fromNumber(raw)).replace(".", separator) + "%";
+  }
   const rounded = numberBackend.round(numberBackend.fromNumber(Math.abs(raw)), source.fractionDigits);
   const magnitude = numericToApproxNumber(rounded);
   const fixed = source.fractionDigits > 0

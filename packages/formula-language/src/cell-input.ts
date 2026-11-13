@@ -24,8 +24,9 @@ function applyAutoDisplayFormat(
 ): void {
   const hasAutoDisplayFormat = cell.format?.displayFormatSource === "auto";
 
+  // Excel infers a percent format only for General, retaining existing precision.
   if (displayFormat) {
-    if (!cell.format?.displayFormat || hasAutoDisplayFormat) {
+    if (!cell.format?.displayFormat || cell.format.displayFormat === "General") {
       cell.format = mergeCellFormats(cell.format, {
         displayFormat,
         displayFormatSource: "auto",

@@ -80,3 +80,11 @@ describe("cell source input reconstruction", () => {
     )).toBe("=SOMME(VRAI)");
   });
 });
+
+it.each(['en-US', 'fr-FR'])('reconstructs finite percent sources without overflowing in %s', locale => {
+  const cell = {input: '', value: numberBackend.fromNumber(1.7e308),
+    source: {kind: 'number' as const, fractionDigits: 1, isPercent: true}};
+  expect(buildCommittedCellInput(cell, locale)).toBe(locale === 'fr-FR' ? '1,7e308' : '1.7e308');
+  expect(buildCommittedCellInput({...cell, value: numberBackend.fromNumber(1.7e306)}, locale))
+    .toBe(locale === 'fr-FR' ? '1,7e308%' : '1.7e308%');
+});

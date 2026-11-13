@@ -26,7 +26,9 @@ it("distinguishes display values from formula input and includes spill values", 
   expect(snapshot.findCells({query: "SEQUENCE", lookIn: "formulas"}).map(match => match.address)).toEqual(["A1"]);
   expect(snapshot.findCells({query: "4", lookIn: "values", matchEntireCell: true}).map(match => match.address)).toEqual(["B2"]);
   expect(snapshot.findCells({query: "50%", lookIn: "values"}).map(match => match.address)).toEqual(["A4"]);
-  expect(snapshot.findCells({query: "50%", lookIn: "formulas"})).toEqual([]);
+  expect(snapshot.findCells({query: "50%", lookIn: "formulas"})).toEqual([
+    {sheetId, sheetName: "Sheet1", row: 3, col: 0, address: "A4", label: "Sheet1!A4", input: "0.5", text: "50%"},
+  ]);
 });
 it("validates query geometry and reports bounded query work without changing snapshots", () => {
   const runtime = createWorkbookRuntime({rows: 10, cols: 10, calculationLimits: {maxExpressionSteps: 2}}, () => {}), before = runtime.snapshot();

@@ -19,7 +19,7 @@ it("localizes literals and preserves empty and quoted text inputs", async () => 
     {...cell, input: "12.50%"}, {row: 1, col: 0, input: "TRUE"}, {row: 2, col: 0, input: "'=SUM(1,2)"},
   ]});
   await runtime.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR", functionLanguage: "fr", decimalSeparator: ",", thousandsSeparator: " "}});
-  expect(runtime.snapshot().cellEditorInput(sheetId, cell)).toBe("12,50%");
+  expect(runtime.snapshot().cellEditorInput(sheetId, cell)).toBe("12,5%");
   expect(runtime.snapshot().cellEditorInput(sheetId, {row: 1, col: 0})).toBe("VRAI");
   expect(runtime.snapshot().cellEditorInput(sheetId, {row: 2, col: 0})).toBe("'=SUM(1,2)");
   expect(runtime.snapshot().cellEditorInput(sheetId, {row: 3, col: 0})).toBe("");
