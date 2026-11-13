@@ -760,7 +760,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
             && completion.epoch === navigationEpoch && !editing
             && (!submission.autofill || JSON.stringify(selection.selection) !== JSON.stringify(completion.target.selection));
           if (pasteSelectionChanged) {
-            const target = completion.target, next = executing?.pasteClipboard?.source.readModel.axis
+            const target = completion.target, next = (executing?.pasteClipboard?.source.readModel.axis || executing?.pasteSpecial?.source.readModel.axis)
               ? completeWorkbookClipboardSelection(runtime.snapshot(), target.activeSheetId, target.selection)
               : target.selection;
             selection = selectWorkbookSessionRange(runtime.snapshot().sheets, target.activeSheetId, next);
@@ -1063,7 +1063,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       if (executing?.selectionCompletion?.epoch === navigationEpoch && !editing) {
         const target = executing.selectionCompletion.target;
         let next = target.selection;
-        if (executing.pasteClipboard?.source.readModel.axis)
+        if (executing.pasteClipboard?.source.readModel.axis || executing.pasteSpecial?.source.readModel.axis)
           next = completeWorkbookClipboardSelection(commit.after, target.activeSheetId, next);
         if (executing.structuralSelection) {
           const sheet = commit.after.sheet(target.activeSheetId);

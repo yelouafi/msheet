@@ -273,9 +273,13 @@ it.each(["formats", "values", "column-width"] as const)("retains column intent a
     await session.selectHeader(id, {kind: "column", index: 4});
     expect((await session.pasteSpecial({mode, operation: "none", skipBlanks: false, transpose: false})).status).toBe("committed");
     expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 4}, end: {row: 19, col: 4}, whole: "columns"}]);
+    expect(session.snapshot().workbook.document().sheets[id].columnFormats).toEqual(mode === "formats"
+      ? [{start: 2, end: 2, format: {italic: true}}, {start: 4, end: 4, format: {italic: true}}]
+      : [{start: 2, end: 2, format: {italic: true}}]);
+    expect(session.snapshot().workbook.document().sheets[id].cells).toHaveLength(mode === "values" ? 2 : 1);
     await session.formatSelection({bold: true});
     expect(session.snapshot().workbook.document().sheets[id].columnFormats).toEqual(
-      [{start: 2, end: 2, format: {italic: true}}, {start: 4, end: 4, format: {bold: true}}]);
+      [{start: 2, end: 2, format: {italic: true}}, {start: 4, end: 4, format: mode === "formats" ? {italic: true, bold: true} : {bold: true}}]);
   } finally {session.dispose();}
 });
 

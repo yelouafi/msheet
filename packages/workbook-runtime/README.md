@@ -199,8 +199,31 @@ every row or column rejects with lastVisibleAxisEntry, matching msheet's hide
 command (a deliberate difference: Excel allows it; outline.setCollapsed currently
 has no last-visible check, an inconsistency). When the resolved visible cell is
 outside the paste selection, session selects that visible lane, as after Hide.
-S4c3b Paste Special ignores axisOutlines and captured axis intent, using its finite
-capture range; format painter also retains finite behavior.
+Paste Special Formats from one axis capture transfers the same axis runs,
+widths/heights, authored hiding and rebuilt outlines as ordinary whole-axis paste,
+plus cell formats, borders and conditional formats over the whole lanes. It keeps
+content, validation, notes, hyperlinks and merges. Cell and border coverage uses
+the union of source/destination grid extents; blank format partitions and
+conditional-format coverage reach the worksheet edge. Values/Formula with no
+operation and no skip blanks replace content over those union-grid lanes,
+including hidden lanes, preserving other cell fields and all axis metadata.
+Clearing visits stored cells, with per-cell budget and ownership/validation checks.
+Exact lane-count multiples tile; non-multiples paste once, as ordinary axis copy.
+Formats/Values/Formula require edge starts; Formats refuses protected worksheets.
+Formats and column-width pastes retain the same last-visible-lane guard and
+visible active-cell completion as ordinary axis paste.
+
+Transpose remains finite dense transpose. Formats with skip blanks and
+Values/Formula with skip blanks or arithmetic operations retain finite behavior.
+Without transpose, validation and the skip-blanks/arithmetic carve-outs keep finite
+per-tile semantics but use axis routing (selection edge, exact-multiple tiling and
+rejection of non-matching whole selections).
+Packed captures, validation and format painter also stay finite. Column widths
+from columns/sheet captures copies exact widths and authored hidden flags once,
+with a permissive start and no outlines; rows captures retain finite width-only
+behavior (no row-height paste). Finite column-width captures ignore hidden columns
+(unprobed). Formats does not carry merges, as before. Arithmetic operations still
+materialize the grid-clipped source densely.
 Insert Copied Cells with axis captures and multi-area axis transfers are unsupported.
 Explicit format-only records still extend used range and default print regions;
 axis catalogs alone do not. Cell shifts and remove-duplicates remain deferred to S5.

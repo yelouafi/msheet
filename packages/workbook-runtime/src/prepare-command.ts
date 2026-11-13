@@ -141,7 +141,7 @@ export function* planWorkbookCommand(base: Version<WorkbookState>, command: Immu
     // the pasted values. Checking during range planning observes PRE filters.
     if (settled.status === "prepared") for (const step of prepared.validationSteps ?? []) {
       const command = step.command;
-      if (command?.kind !== "range.paste" && command?.kind !== "range.move") continue;
+      if (command?.kind !== "range.paste" && command?.kind !== "range.move" && command?.kind !== "range.pasteSpecial") continue;
       const sheetId = command.targetSheetId;
       const refusal = checkRangeTransferVisibility(base.state.document.sheets[sheetId], settled.state.document.sheets[sheetId],
         settled.state.calculation.filteredRows[sheetId], budget);

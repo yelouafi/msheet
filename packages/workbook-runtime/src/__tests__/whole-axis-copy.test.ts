@@ -276,13 +276,16 @@ it("18 refuses any protected axis destination even with formatCells permission a
   } finally {runtime.dispose();}
 });
 
-it("20 pins finite Paste Special and refuses insertCells and pasteRegions for axis tokens", async () => {
+it("20 pins axis Paste Special Formats and refuses insertCells and pasteRegions for axis tokens", async () => {
   const runtime = load();
   try {
     const source = runtime.snapshot().captureRange(id, column(2));
     expect((await runtime.execute({kind: "range.pasteSpecial", sources: [source], targetSheetId: id, targetRange: area(0, 7, 99, 7),
       options: {mode: "formats", operation: "none", skipBlanks: false, transpose: false}})).status).toBe("committed");
-    expect(sheet(runtime).columnFormats).toEqual([{start: 2, end: 2, format: Y}]);
+    expect(sheet(runtime).columnFormats).toEqual([{start: 2, end: 2, format: Y}, {start: 7, end: 7, format: Y}]);
+    expect(sheet(runtime).cells).toHaveLength(1);
+    expect(runtime.snapshot().cell(id, {row: 1, col: 2})?.value).toBe("c2");
+    expect(runtime.snapshot().cell(id, {row: 1, col: 7})?.value ?? null).toBeNull();
     const before = runtime.snapshot().document();
     expect(await runtime.execute({kind: "range.paste", source, targetSheetId: id, targetStart: {row: 0, col: 7},
       targetPlacement: {kind: "insertCells", shift: "down"}})).toMatchObject({status: "rejected", code: "invalidRangePaste"});

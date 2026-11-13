@@ -25,6 +25,15 @@ helper as packed filtered and generated Pivot copies. Only text/boolean literal
 sources retain authored content. It never reparses source display text or applies
 the source number format: typed dates and percentages pasted into General become
 serials and decimal values, including in XLSX export. Ordinary paste is unchanged.
+Single whole-axis captures also retain their intent through portable Paste
+Special: Formats transfers axis formats, dimensions, hiding and rebuilt outlines
+while retaining destination content; Values/Formula clear content in the whole
+destination lanes. Exact lane-count multiples tile, and non-multiples paste once.
+Column-width paste from columns/sheet captures carries authored hiding without
+outlines. Transpose, skip blanks, arithmetic operations, packed captures,
+validation and format painter retain finite behavior; rows-capture column widths
+remains width-only. Formats continues to preserve destination merges.
+
 Source-less numeric editor text follows the destination's authored format:
 regional date/time input (whole seconds), or full-precision localized percent text
 when the selected numeric section's parsed scale is exactly 100. Percent products

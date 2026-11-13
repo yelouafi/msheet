@@ -1,3 +1,4 @@
+import type {RectBounds} from "@msheet/core/bounds";
 import {literal} from "./literal-cell-content";
 import {planBlankTransferFormats} from "./blank-transfer-formats";
 import {capturedFormatSource} from "./captured-axis-formats";
@@ -43,6 +44,7 @@ function arithmetic(left: Immutable<StoredValue>, right: Immutable<StoredValue>,
 export function preparePasteSpecialCells(input: {
   readonly sources: readonly CapturedRangeCopySource[];
   readonly destination: CellStore<AuthoredCell>;
+  readonly wholeAxis?: {readonly bounds: Immutable<RectBounds>; readonly blankBounds: Immutable<RectBounds>; readonly blankTarget: Immutable<RectBounds>};
   readonly destinationAxes?: Omit<CellTransferDestination, "cells">;
   readonly defaultTextColor?: ColorSpec;
   readonly target: Immutable<CellRange>;
@@ -113,7 +115,7 @@ export function preparePasteSpecialCells(input: {
           if (!options.skipBlanks) {
             hasFormatTargets = true;
             for (const at of planBlankTransferFormats(formatSource, {cells: input.destination, ...input.destinationAxes},
-              {topLeft: from.start, bottomRight: from.end}, targetBounds, budget,
+              input.wholeAxis?.blankBounds ?? {topLeft: from.start, bottomRight: from.end}, input.wholeAxis?.blankTarget ?? targetBounds, budget,
               format => copyDefaultText(format, source.colorContext?.defaultTextColor, input.defaultTextColor), options.transpose)) {
               apply(from.start.row + (options.transpose ? at.col - targetBounds.topLeft.col : at.row - targetBounds.topLeft.row),
                 from.start.col + (options.transpose ? at.row - targetBounds.topLeft.row : at.col - targetBounds.topLeft.col));
@@ -121,28 +123,47 @@ export function preparePasteSpecialCells(input: {
           }
           continue;
         }
-        for (let row = source.range.start.row; row <= source.range.end.row; row++) {
-          for (let col = source.range.start.col; col <= source.range.end.col; col++) {
-            budget.charge("maxCellReads", 2);
-            const entry = readStoredCell<AuthoredCell>(source.sheet.cells, row, col), cell = entry.present ? entry.value : undefined;
-            const captured = source.values === undefined ? undefined : readStoredCell<StoredValue>(source.values, row, col);
-            const value = captured?.present ? captured.value : null;
-            const blank = (!cell || cell.content.kind === "literal" && cell.content.input === "") && value === null;
-            if (options.skipBlanks && blank) continue;
-            const to = {row: tileRow + (options.transpose ? col - firstCol : row - firstRow),
-              col: tileCol + (options.transpose ? row - firstRow : col - firstCol)};
-            budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 2);
-            affected.push(to);
-            const previous = readStoredCell(input.destination, to.row, to.col), old = previous.present ? previous.value : undefined;
-            const content = options.operation !== "none" ? literal(arithmetic(input.readDestinationValue(to.row, to.col), value, options.operation))
-                : options.mode === "values" ? cell?.content.kind === "literal" && equalData(cell.content.value, value)
-                  && (cell.content.source?.kind === "text" || cell.content.source?.kind === "boolean") ? cell.content : literal(value)
-                : cell ? copyCellContent(cell.content, {row, col}, to, source.sheet.name, budget) : literal(null);
-            const next = ownData({...old, content});
-            if (next.content.kind === "literal" && next.content.value === null && next.content.input === "" && next.content.source === undefined
-              && Object.keys(next).length === 1) editor.delete(to.row, to.col);
-            else if (!previous.present || !equalData(previous.value, next)) editor.set(to.row, to.col, next);
+        function* contentCoordinates() {
+          if (!input.wholeAxis) {
+            for (let row = source.range.start.row; row <= source.range.end.row; row++)
+              for (let col = source.range.start.col; col <= source.range.end.col; col++) yield {row, col};
+            return;
           }
+          const visited = new Set<string>(), bounds = input.wholeAxis.bounds;
+          for (const [store, destination] of [[source.sheet.cells, false], [source.values ?? null, false], [input.destination, true]] as const) {
+            for (const [r, c] of storedCellsInRange<AuthoredCell | StoredValue>(store,
+              destination ? tileRow : bounds.topLeft.row, destination ? tileCol : bounds.topLeft.col,
+              destination ? tileRow + bounds.bottomRight.row - bounds.topLeft.row : bounds.bottomRight.row,
+              destination ? tileCol + bounds.bottomRight.col - bounds.topLeft.col : bounds.bottomRight.col,
+              () => budget.charge("maxCellReads", 1))) {
+              const row = destination ? bounds.topLeft.row + r - tileRow : r;
+              const col = destination ? bounds.topLeft.col + c - tileCol : c;
+              const key = `${row}:${col}`;
+              if (visited.has(key)) continue;
+              budget.charge("maxMaterializedCells", 1); visited.add(key); yield {row, col};
+            }
+          }
+        }
+        for (const {row, col} of contentCoordinates()) {
+          budget.charge("maxCellReads", 2);
+          const entry = readStoredCell<AuthoredCell>(source.sheet.cells, row, col), cell = entry.present ? entry.value : undefined;
+          const captured = source.values === undefined ? undefined : readStoredCell<StoredValue>(source.values, row, col);
+          const value = captured?.present ? captured.value : null;
+          const blank = (!cell || cell.content.kind === "literal" && cell.content.input === "") && value === null;
+          if (options.skipBlanks && blank) continue;
+          const to = {row: tileRow + (options.transpose ? col - firstCol : row - firstRow),
+            col: tileCol + (options.transpose ? row - firstRow : col - firstCol)};
+          budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 2);
+          affected.push(to);
+          const previous = readStoredCell(input.destination, to.row, to.col), old = previous.present ? previous.value : undefined;
+          const content = options.operation !== "none" ? literal(arithmetic(input.readDestinationValue(to.row, to.col), value, options.operation))
+              : options.mode === "values" ? cell?.content.kind === "literal" && equalData(cell.content.value, value)
+                && (cell.content.source?.kind === "text" || cell.content.source?.kind === "boolean") ? cell.content : literal(value)
+              : cell ? copyCellContent(cell.content, {row, col}, to, source.sheet.name, budget) : literal(null);
+          const next = ownData({...old, content});
+          if (next.content.kind === "literal" && next.content.value === null && next.content.input === "" && next.content.source === undefined
+            && Object.keys(next).length === 1) editor.delete(to.row, to.col);
+          else if (!previous.present || !equalData(previous.value, next)) editor.set(to.row, to.col, next);
         }
       }
     }

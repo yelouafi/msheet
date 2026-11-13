@@ -17,12 +17,6 @@ export function validateCopyRangeOwners(source: Sheet, destination: Sheet & {
   destinationCoverage?: readonly Immutable<RectBounds>[]): void {
   const {end} = getCopyRangeGeometry(source, destination, bounds, start);
   const target = {topLeft: start, bottomRight: end};
-  const coverageGrid = {rows: destination.rows, cols: destination.cols};
-  for (const area of destinationCoverage ?? []) {
-    budget.charge("maxExpressionSteps", 1);
-    coverageGrid.rows = Math.max(coverageGrid.rows, area.bottomRight.row + 1);
-    coverageGrid.cols = Math.max(coverageGrid.cols, area.bottomRight.col + 1);
-  }
   for (const [sheet, area] of [[source, bounds], [destination, target]] as const) {
     for (const id in sheet.merges) if (Object.hasOwn(sheet.merges, id)) {
       budget.charge("maxCellReads", 1);
@@ -32,6 +26,21 @@ export function validateCopyRangeOwners(source: Sheet, destination: Sheet & {
   for (const region of destination.generated?.regions ?? []) {
     budget.charge("maxCellReads", 1);
     if (doBoundsIntersect(target, normalizeBounds(region.range))) throw new TypeError("Range copy destination intersects a generated Pivot result.");
+  }
+  validateCopyDestinationSpills(destination, target, budget, destinationCoverage);
+}
+
+/** Ordinary and whole-axis special paste share geometric spill coverage, including
+ * calculated children without authored records. */
+export function validateCopyDestinationSpills(destination: {
+  readonly rows: number; readonly cols: number; readonly calculated: CellStore<CalculatedCell>;
+}, target: Immutable<RectBounds>, budget: CalculationBudget, destinationCoverage?: readonly Immutable<RectBounds>[]): void {
+  const start = target.topLeft, end = target.bottomRight;
+  const coverageGrid = {rows: destination.rows, cols: destination.cols};
+  for (const area of destinationCoverage ?? []) {
+    budget.charge("maxExpressionSteps", 1);
+    coverageGrid.rows = Math.max(coverageGrid.rows, area.bottomRight.row + 1);
+    coverageGrid.cols = Math.max(coverageGrid.cols, area.bottomRight.col + 1);
   }
   const checked = new Set<string>();
   for (const [, , cell] of storedCellsInRange(destination.calculated, start.row, start.col, end.row, end.col,

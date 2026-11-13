@@ -1,3 +1,11 @@
+import {normalizeBounds} from "@msheet/core/bounds";
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
+import {axisSpans, AXIS_PASTE_EDGE_MESSAGE} from "./features/whole-axis-ranges";
+import {prepareWholeAxisPaste, wholeAxisPasteGeometry, checkWholeAxisPivot} from "./prepare-whole-axis-paste";
+import {capturedFormatSource} from "./features/captured-axis-formats";
+import {OutlineTransferIdentityError} from "./features/whole-axis-outlines";
+import {isPasteSpecialRange} from "./features/paste-special-geometry";
+import {copyAxisMap} from "./features/copy-axis-map";
 import {resolveCapturedRangeOrigin} from "./features/resolve-captured-range-origin";
 import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
@@ -36,6 +44,59 @@ export function *planRangePasteSpecial(state: Immutable<WorkbookState>, command:
       || typeof command.options.skipBlanks !== "boolean" || typeof command.options.transpose !== "boolean") return reject("Invalid Paste Special options.");
     const sheet = state.document.sheets[command.targetSheetId];
     const sources = command.sources.map(source => {budget.charge("maxMaterializedCells", 1); return readRangeCopySource(resolveCapturedRangeOrigin(source, state.document.sheets, copyOrigins, budget));});
+    if (sources.length > 1 && sources.some(source => source.axis)) return reject("Paste Special requires a single axis capture.");
+    const source = sources.length === 1 ? sources[0] : undefined;
+    const axis = source?.axis;
+    if (axis && !command.options.transpose && !command.options.skipBlanks
+      && (command.options.mode === "formats" || (command.options.mode === "values" || command.options.mode === "formula") && command.options.operation === "none")) {
+      if (!isPasteSpecialRange(command.targetRange)) return reject("Invalid Paste Special destination.");
+      const spans = axisSpans(axis), start = command.targetRange.start;
+      if (spans.rows && start.row !== 0 || spans.cols && start.col !== 0)
+        return {status: "rejected", code: "invalidRangePaste", message: AXIS_PASTE_EDGE_MESSAGE};
+      if (command.options.mode === "formats" && sheet.protection)
+        return {status: "rejected", code: "worksheetProtected", message: "Axis paste is unavailable on protected worksheets."};
+      const from = source!.range;
+      const laneSize = axis === "columns" ? from.end.col - from.start.col + 1 : from.end.row - from.start.row + 1;
+      const selectedSize = axis === "columns" ? command.targetRange.end.col - start.col + 1 : command.targetRange.end.row - start.row + 1;
+      // Match session workbook-paste-special.ts resolvePasteTarget: exact lane multiples tile; otherwise paste once.
+      const count = axis !== "sheet" && selectedSize % laneSize === 0 ? selectedSize / laneSize : 1;
+      let current = state, changed = false;
+      const validationSteps: Immutable<ValidationStep>[] = [];
+      for (let tile = 0; tile < count; tile++) {
+        budget.charge("maxExpressionSteps", 1);
+        const at = {row: start.row + (axis === "rows" ? tile * laneSize : 0), col: start.col + (axis === "columns" ? tile * laneSize : 0)};
+        const target = current.document.sheets[sheet.id];
+        const geometry = wholeAxisPasteGeometry(source!.sheet, target, axis, normalizeBounds(from), at);
+        if (geometry.end.row >= MAX_ROWS || geometry.end.col >= MAX_COLS) return reject("Paste Special exceeds valid worksheet dimensions.");
+        const targetRange = {start: at, end: geometry.end};
+        if (command.options.mode === "formats") {
+          const participant = prepareWholeAxisPaste(current, capturedFormatSource(source!), target, axis, source!.axisOutlines, normalizeBounds(from), at, budget);
+          if (participant.refusal) return participant.refusal;
+          const result = yield* planPasteSpecialFormats(current, sources, sheet.id, targetRange, {...command.options, mode: "formats"}, registry, limits, budget, participant);
+          if (result.status === "rejected") return result;
+          if (result.status === "prepared") {current = ownData(result.state); changed = true;}
+          validationSteps.push(ownData({command, pasteTargets: []}));
+          continue;
+        }
+        const refusal = checkWholeAxisPivot(current, sheet.id, {topLeft: at, bottomRight: geometry.end}, budget);
+        if (refusal) return refusal;
+        const prepared = preparePasteSpecialCells({sources, destination: target.cells, target: {start: at, end: {row: at.row + from.end.row - from.start.row, col: at.col + from.end.col - from.start.col}},
+          wholeAxis: {bounds: geometry.bounds, blankBounds: geometry.bounds, blankTarget: {topLeft: at, bottomRight: geometry.end}},
+          options: {...command.options, mode: command.options.mode}, readDestinationValue: () => null}, budget);
+        const denied = checkPasteSpecialContentOwnership({...target, calculated: current.calculation.cells[sheet.id] ?? null,
+          generated: current.calculation.generated[sheet.id]}, prepared.affected, budget, {topLeft: at, bottomRight: geometry.end});
+        if (denied) return denied;
+        validationSteps.push(ownData({command, pasteTargets: prepared.affected}));
+        const authored = !prepared.changes.length && geometry.end.row < target.gridRows && geometry.end.col < target.gridCols ? {status: "unchanged" as const}
+          : yield* planAuthoredCellChanges(current, sheet.id, {...prepared, requiredRows: geometry.end.row + 1, requiredCols: geometry.end.col + 1}, registry, limits, budget, {placement: true});
+        if (authored.status === "rejected") return authored;
+        const tables = yield* planTableRangeEdits(authored.status === "prepared" ? ownData(authored.state) : current, sheet.id, prepared.affected, registry, limits, budget);
+        if (tables.status === "rejected") return tables;
+        const result = tables.status === "unchanged" ? authored : tables;
+        if (result.status === "prepared") {current = ownData(result.state); changed = true;}
+      }
+      return {...(changed ? {status: "prepared" as const, state: current} : {status: "unchanged" as const}), validationSteps: ownData(validationSteps)};
+    }
     if (command.options.mode === "formats") return (yield* planPasteSpecialFormats(state, sources, sheet.id, command.targetRange, {...command.options, mode: "formats"}, registry, limits, budget));
     if (command.options.mode === "validation") {
       const transfers = preparePasteSpecialTransfers(sources, command.targetRange, command.options, budget);
@@ -66,11 +127,15 @@ export function *planRangePasteSpecial(state: Immutable<WorkbookState>, command:
       if (sheet.protection && !sheet.protection.permissions.formatColumns)
         return {status: "rejected", code: "worksheetProtected", message: "Worksheet protection does not permit pasting column widths."};
       const dimensions = preparePasteSpecialColumnWidths(sources, sheet.columnWidths, sheet.gridCols, command.targetRange, budget);
-      if (dimensions.columnWidths === sheet.columnWidths && dimensions.requiredCols <= sheet.gridCols) return {status: "unchanged", validationSteps: []};
+      const hiddenColumns = axis === "columns" || axis === "sheet" ? copyAxisMap(source!.sheet.hiddenColumns ?? {}, sheet.hiddenColumns ?? {},
+        Math.max(sheet.gridCols, dimensions.requiredCols), source!.range.start.col, source!.range.end.col, command.targetRange.start.col, "column", "visibility", budget) : sheet.hiddenColumns;
+      const visibilityChanged = !equalData(sheet.hiddenColumns ?? {}, hiddenColumns ?? {});
+      const validationSteps = ownData([{command, pasteTargets: []}]);
+      if (!visibilityChanged && dimensions.columnWidths === sheet.columnWidths && dimensions.requiredCols <= sheet.gridCols) return {status: "unchanged", validationSteps};
       const candidate = ownData({...state, document: {...state.document, sheets: {...state.document.sheets,
-        [sheet.id]: {...sheet, columnWidths: dimensions.columnWidths}}}});
+        [sheet.id]: {...sheet, columnWidths: dimensions.columnWidths, ...(hiddenColumns === undefined ? {} : {hiddenColumns})}}}});
       return {...(yield* planAuthoredCellChanges(candidate, sheet.id, {cells: sheet.cells, changes: [], requiredRows: sheet.gridRows,
-        requiredCols: dimensions.requiredCols}, registry, limits, budget)), validationSteps: []};
+        requiredCols: dimensions.requiredCols}, registry, limits, budget, {visibilityChanged})), validationSteps};
     }
     const prepared = preparePasteSpecialCells({sources, destination: sheet.cells, target: command.targetRange, options: {...command.options, mode: command.options.mode},
       readDestinationValue: (row, col) => storeValue(readCandidateCell({cells: sheet.cells, calculated: state.calculation.cells[sheet.id] ?? null,
@@ -89,6 +154,7 @@ export function *planRangePasteSpecial(state: Immutable<WorkbookState>, command:
       sheet.id, prepared.affected, registry, limits, budget);
     return {...(tables.status === "unchanged" ? authored : tables), validationSteps};
   } catch (error) {
+    if (error instanceof OutlineTransferIdentityError) return {status: "rejected", code: "identityExhausted", message: error.message};
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof TypeError || error instanceof RangeError) return reject(error.message);
     throw error;

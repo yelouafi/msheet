@@ -1,5 +1,6 @@
+import {validateCopyDestinationSpills} from "./copy-range-guards";
 import {packCellKey, type CellKey} from "@msheet/core/cell-address";
-import {isCoordInBounds, normalizeBounds} from "@msheet/core/bounds";
+import {isCoordInBounds, normalizeBounds, type RectBounds} from "@msheet/core/bounds";
 import type {CellCoord} from "@msheet/core/types";
 import {readStoredCell, type CellStore} from "../internal/cell-store";
 import type {Immutable} from "../internal/owned-data";
@@ -8,10 +9,18 @@ import type {CalculationBudget} from "../model/calculation-limits";
 import type {GeneratedSheet} from "../model/generated-sheet";
 import {isProtectedCellEditable} from "./cell-command-protection";
 
-/** Content paste checks exact prepared membership: gaps and skipped blanks do
- * not acquire write authority, nor can they complete an overwritten spill. */
+/** Finite paste checks exact prepared membership: gaps and skipped blanks cannot
+ * complete a spill. Whole-axis replacement uses ordinary paste's lane footprint. */
 export function checkPasteSpecialContentOwnership(sheet: Immutable<Pick<AuthoredSheet, "cells" | "merges" | "protection" | "rowFormats" | "columnFormats">> & {readonly calculated: CellStore<CalculatedCell>; readonly generated?: Immutable<GeneratedSheet>},
-  affected: readonly Readonly<CellCoord>[], budget: CalculationBudget) {
+  affected: readonly Readonly<CellCoord>[], budget: CalculationBudget, wholeAxis?: Immutable<RectBounds>) {
+  if (wholeAxis) {
+    try {
+      validateCopyDestinationSpills({rows: wholeAxis.bottomRight.row + 1, cols: wholeAxis.bottomRight.col + 1, calculated: sheet.calculated}, wholeAxis, budget);
+    } catch (error) {
+      if (error instanceof TypeError) return {status: "rejected" as const, code: "invalidRangeCopy", message: error.message};
+      throw error;
+    }
+  }
   const selected = new Set<CellKey>();
   for (const {row, col} of affected) {budget.charge("maxMaterializedCells", 1); selected.add(packCellKey(row, col));}
   const checked = new Set<CellKey>();
@@ -28,6 +37,7 @@ export function checkPasteSpecialContentOwnership(sheet: Immutable<Pick<Authored
       budget.charge("maxCellReads", 1);
       if (isCoordInBounds(normalizeBounds(region.range), coord)) throw new TypeError("Paste Special intersects a generated Pivot result.");
     }
+    if (wholeAxis) continue;
     const entry = readStoredCell<CalculatedCell>(sheet.calculated, coord.row, coord.col);
     if (!entry.present || !entry.value.spill) continue;
     const anchor = entry.value.spill.kind === "anchor" ? coord : entry.value.spill.anchor;

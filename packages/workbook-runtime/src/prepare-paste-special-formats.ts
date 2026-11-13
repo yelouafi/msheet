@@ -1,3 +1,6 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
+import type {prepareWholeAxisPaste} from "./prepare-whole-axis-paste";
+import {prepareCopyRangeBorders} from "./features/copy-range-borders";
 import {readAuthoredFormat} from "./features/authored-format-base";
 import {runPivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import type {CellRange} from "@msheet/core/types";
@@ -16,12 +19,18 @@ import {planAuthoredCellChanges} from "./prepare-authored-cell-changes";
 
 export function* planPasteSpecialFormats(state: Immutable<WorkbookState>, sources: readonly CapturedRangeCopySource[], sheetId: string,
   target: Immutable<CellRange>, options: PasteSpecialCellOptions, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, budget: CalculationBudget) {
+  limits: CalculationLimits, budget: CalculationBudget, axisPaste?: ReturnType<typeof prepareWholeAxisPaste>) {
   const sheet = state.document.sheets[sheetId];
-  const cells = preparePasteSpecialCells({sources, defaultTextColor: state.document.defaultTextColor, destination: sheet.cells, destinationAxes: sheet, target, options: {...options, mode: "formats"}, readDestinationValue: () => null}, budget);
-  if (!cells.hasFormatTargets) return {status: "unchanged" as const, validationSteps: []};
-  const transfers = preparePasteSpecialTransfers(sources, target, options, budget);
-  const requiredRows = target.end.row + 1, requiredCols = target.end.col + 1;
+  const formatSources = axisPaste ? sources.map(source => ({...source, sheet: {...source.sheet, gridRows: Math.max(source.sheet.gridRows, axisPaste.rows), gridCols: Math.max(source.sheet.gridCols, axisPaste.cols)}, range: {start: axisPaste.bounds.topLeft, end: axisPaste.bounds.bottomRight}})) : sources;
+  const cells = preparePasteSpecialCells({sources: formatSources, ...(axisPaste ? {wholeAxis: {bounds: axisPaste.bounds, ...axisPaste.axes}} : {}), defaultTextColor: state.document.defaultTextColor, destination: sheet.cells, destinationAxes: axisPaste?.sheet ?? sheet, target, options: {...options, mode: "formats"}, readDestinationValue: () => null}, budget);
+  if (!axisPaste && !cells.hasFormatTargets) return {status: "unchanged" as const, validationSteps: []};
+  const transfers = preparePasteSpecialTransfers(formatSources, target, options, budget);
+  const ruleTransfers = axisPaste ? transfers.map(transfer => ({...transfer, source: {...transfer.source, sheet: {...transfer.source.sheet, gridRows: MAX_ROWS, gridCols: MAX_COLS}},
+    range: {start: axisPaste.axes.blankBounds.topLeft, end: axisPaste.axes.blankBounds.bottomRight}})) : transfers;
+  let requiredRows = target.end.row + 1, requiredCols = target.end.col + 1;
+  if (axisPaste) for (const change of cells.changes) if (change.after.present) {
+    requiredRows = Math.max(requiredRows, change.row + 1); requiredCols = Math.max(requiredCols, change.col + 1);
+  }
   function* occupiedIds() {
     for (const key in state.document.sheets) if (Object.hasOwn(state.document.sheets, key)) {
       budget.charge("maxCellReads", 1);
@@ -34,9 +43,11 @@ export function* planPasteSpecialFormats(state: Immutable<WorkbookState>, source
     }
   }
   const rules = preparePasteSpecialRules("formats", sheet.conditionalFormats ?? [], {id: sheet.id, name: sheet.name,
-    rows: Math.max(sheet.gridRows, requiredRows), cols: Math.max(sheet.gridCols, requiredCols)}, transfers, state.identities.nextRule, occupiedIds(), budget, registry);
+    rows: axisPaste ? MAX_ROWS : Math.max(sheet.gridRows, requiredRows), cols: axisPaste ? MAX_COLS : Math.max(sheet.gridCols, requiredCols)}, ruleTransfers, state.identities.nextRule, occupiedIds(), budget, registry);
   const rulesChanged = !equalData(sheet.conditionalFormats ?? [], rules.rules);
-  const borders = preparePasteSpecialBorders(sheet.borderEdges, transfers, options.transpose, state.identities.nextBorderOrder, budget);
+  const borders = axisPaste ? prepareCopyRangeBorders({...sources[0].sheet, rows: axisPaste.rows, cols: axisPaste.cols, edges: sources[0].sheet.borderEdges},
+    {...sheet, ...axisPaste.grid, edges: sheet.borderEdges}, axisPaste.bounds, target.start, state.identities.nextBorderOrder, budget)
+    : preparePasteSpecialBorders(sheet.borderEdges, transfers, options.transpose, state.identities.nextBorderOrder, budget);
   if (sheet.protection) {
     const denied = () => ({status: "rejected" as const, code: "worksheetProtected", message: "Worksheet protection does not permit this format paste."});
     if (!sheet.protection.permissions.formatCells || rulesChanged) return denied();
@@ -48,12 +59,12 @@ export function* planPasteSpecialFormats(state: Immutable<WorkbookState>, source
       if (oldFormat?.locked !== newFormat?.locked || oldFormat?.hiddenFormula !== newFormat?.hiddenFormula) return denied();
     }
   }
-  if (!cells.changes.length && !rulesChanged && borders.edges === sheet.borderEdges && requiredRows <= sheet.gridRows && requiredCols <= sheet.gridCols)
+  if (!axisPaste?.changed && !cells.changes.length && !rulesChanged && borders.edges === sheet.borderEdges && requiredRows <= sheet.gridRows && requiredCols <= sheet.gridCols)
     return {status: "unchanged" as const, validationSteps: []};
-  const candidate = ownData({...state, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder},
-    document: {...state.document, sheets: {...state.document.sheets, [sheetId]: {...sheet, borderEdges: borders.edges,
+  const candidate = ownData({...axisPaste?.rowState ?? state, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder, nextObject: axisPaste?.nextObject ?? state.identities.nextObject},
+    document: {...state.document, sheets: {...state.document.sheets, [sheetId]: {...axisPaste?.sheet ?? sheet, borderEdges: borders.edges,
       ...(rulesChanged ? {conditionalFormats: rules.rules as readonly Immutable<AuthoredConditionalFormatRule>[]} : {})}}}});
-  return {...(yield* planAuthoredCellChanges(candidate, sheetId, {...cells, requiredRows, requiredCols, tableOverrideChanges: []}, registry, limits, budget)), validationSteps: []};
+  return {...(yield* planAuthoredCellChanges(candidate, sheetId, {...cells, requiredRows, requiredCols, tableOverrideChanges: []}, registry, limits, budget, {visibilityChanged: axisPaste?.visibilityChanged})), validationSteps: []};
 }
 
 export function preparePasteSpecialFormats(...args: Parameters<typeof planPasteSpecialFormats>) {
