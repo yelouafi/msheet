@@ -46,6 +46,9 @@ owners whose runs intersect their window, even beyond the ordinary overflow
 overscan. Cell rectangles still own fills and controls; separate text rectangles
 centre and wrap within the run. Clip-style, merged, data-bar and icon-set owners
 retain plain centre in their own cell.
+Automatic row height and row auto-fit wrap a centre-across owner at its run width
+(Excel: B1 probe Q3, 2026-11-06; artifact not retained); text wider than the run
+wraps within it (unprobed).
 
 Vertical grid segments strictly inside the whole run span are hidden when its
 owner has non-empty displayed text and is not being edited, even where glyphs do

@@ -114,6 +114,27 @@ candidates. A wide dense sheet with a narrow print area can therefore stall
 preview generation despite a small context budget. Reproduce with generated
 dense rows and a narrow central print area before choosing an optimization.
 
+## Automatic row sizing with centre-across owners
+
+Automatic row height and row auto-fit measure a wrapped centre-across owner at
+its run width, so every authored command reads run facts for each such owner.
+Generated-fixture Bun measurements (median of seven edits; edit / sizing ms):
+
+| Fixture | Left-aligned control | Centre-across |
+| --- | --- | --- |
+| 6,400 × 26, all cells bold, 100 wrapped titles spanning six columns | 44.6 / 43.5 | 43.9 / 43.2 |
+| Same, with 300 merges away from the titles | 46.0 / 45.1 | 53.0 / 52.2 |
+| Dense 5,000 × 8, whole-row centre-across, wrapped owners in column A | 203.2 / 191.5 | 407.9 / 393.3 |
+
+Run reads visit only owner rows in column windows that start at eight and grow
+on demand, and charge one yield work unit per 64 cells read. Remaining costs:
+in the dense case, public runtime cell reads (record materialization, copying
+and freezing; about 133 ms) and scheduled yields (about 78 ms); in the merge
+case, `findIntersectingMerges` normalizes every merge on each window read
+(+10% to +20% across reruns). Candidate fixes: a sparse
+runtime cell traversal (also useful to other dense readers) and a merge list
+built once per reader. Remeasure before choosing.
+
 ## Reproduction and provenance
 
 The commands above use tracked source to generate fixtures, builds and

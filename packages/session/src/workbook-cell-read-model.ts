@@ -2,8 +2,8 @@ import {presentCellFormat} from "@msheet/core/cell-format";
 import {packCellKey, type CellKey} from "@msheet/core/cell-address";
 import { deriveWorkbookCheckboxReadModel, type WorkbookCheckboxReadModel } from "./workbook-checkbox";
 import { SpreadsheetError } from "@msheet/core/errors";
-import { expandBoundsToMergedRegions, getMergeBounds } from "@msheet/core/merges";
-import { isBoundsContained, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import { expandBoundsToMergedRegions, findIntersectingMerges, getMergeBounds } from "@msheet/core/merges";
+import { isBoundsContained, isCoordInBounds, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { ownData } from "@msheet/core/owned-data";
 import type { CellCoord } from "@msheet/core/types";
 import type { WorkbookSnapshot, WorkbookCellSnapshot, WorkbookCellFormatSnapshot } from "@msheet/workbook-runtime";
@@ -113,6 +113,61 @@ export function getWorkbookCellReadModels(snapshot: WorkbookSessionSnapshot, req
     cache.batches.set(key, result); cache.cells += result.length;
   }
   return result;
+}
+
+/** Sparse row-major run facts. Absence means no centre-across, content or merge.
+ * Follower membership needs no other effective format fields. */
+export function getWorkbookCenterAcrossRunFacts(workbook: WorkbookSnapshot, sheetId: string, requested: Readonly<RectBounds>) {
+  const sheet = workbook.sheet(sheetId);
+  for (const coord of [requested.topLeft, requested.bottomRight]) {
+    if (!Number.isSafeInteger(coord.row) || !Number.isSafeInteger(coord.col) || coord.row < 0 || coord.col < 0
+      || coord.row >= sheet.rows || coord.col >= sheet.columns) throw new RangeError("Cell read is outside its worksheet.");
+  }
+  const bounds = normalizeBounds(requested), range = {start: bounds.topLeft, end: bounds.bottomRight};
+  // The public cells read includes formatted blank records and generated
+  // content in one block. Axis formats reject centre-across (document-axis-
+  // formats); thus record alignment is the complete authored candidate set.
+  const cells = workbook.cells(sheetId, range);
+  const merges = findIntersectingMerges(sheet, bounds).map(merge => normalizeBounds(merge.region));
+  const hasMerges = merges.length > 0;
+  // create-candidate-format-reader composes CF last through
+  // resolveSpreadsheetTableCellFormat. CF can override align; table styles,
+  // generated Pivot styles and theme resolution cannot. decodeConcreteRuleFormat
+  // rejects CF centre-across, so rules can only remove authored candidates.
+  const alignmentRules = (sheet.conditionalFormats ?? []).filter(rule => rule.format.align !== undefined)
+    .flatMap(rule => rule.ranges.map(normalizeBounds));
+  const facts: {row: number; col: number; centerAcrossSelection: boolean; hasContent: boolean; isMerged: boolean}[] = [];
+  const visited = hasMerges ? new Set<CellKey>() : undefined;
+  function read(row: number, col: number, stored: WorkbookCellSnapshot | undefined) {
+    if (visited) {
+      const key = packCellKey(row, col);
+      if (visited.has(key)) return;
+      visited.add(key);
+    }
+    const merge = merges.find(bounds => isCoordInBounds(bounds, {row, col}));
+    const anchorRow = merge?.topLeft.row ?? row, anchorCol = merge?.topLeft.col ?? col;
+    if (anchorRow !== row || anchorCol !== col) stored = workbook.cell(sheetId, {row: anchorRow, col: anchorCol});
+    const hasContent = stored !== undefined && stored.value !== null;
+    let centerAcrossSelection = stored?.format?.align === "centerAcrossSelection";
+    if (centerAcrossSelection && alignmentRules.some(bounds =>
+      anchorRow >= bounds.topLeft.row && anchorRow <= bounds.bottomRight.row
+      && anchorCol >= bounds.topLeft.col && anchorCol <= bounds.bottomRight.col)) {
+      centerAcrossSelection = workbook.format(sheetId, {row: anchorRow, col: anchorCol}).format?.align === "centerAcrossSelection";
+    }
+    const isMerged = Boolean(merge && (merge.topLeft.row !== merge.bottomRight.row || merge.topLeft.col !== merge.bottomRight.col));
+    if (centerAcrossSelection || hasContent || isMerged) facts.push({row, col, centerAcrossSelection, hasContent, isMerged});
+  }
+  for (const entry of cells) read(entry.row, entry.col, entry.cell);
+  // Merge-covered positions project their anchor, even outside the block.
+  for (const extra of merges) {
+    const top = Math.max(bounds.topLeft.row, extra.topLeft.row), bottom = Math.min(bounds.bottomRight.row, extra.bottomRight.row);
+    const left = Math.max(bounds.topLeft.col, extra.topLeft.col), right = Math.min(bounds.bottomRight.col, extra.bottomRight.col);
+    for (let row = top; row <= bottom; row++) for (let col = left; col <= right; col++) {
+      if (!visited!.has(packCellKey(row, col))) read(row, col, undefined);
+    }
+  }
+  if (hasMerges) facts.sort((a, b) => a.row - b.row || a.col - b.col);
+  return facts;
 }
 
 /** Text and effective styling for measurement of an unpublished candidate.

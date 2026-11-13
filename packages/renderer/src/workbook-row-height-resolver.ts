@@ -1,3 +1,5 @@
+import {createCenterAcrossRunWidthReader} from "./center-across-run-width";
+import {plainCenter} from "./center-across-selection";
 import {splitCanvasTextLines} from "./sheet-canvas-text";
 import {isCoordInBounds, normalizeBounds} from "@msheet/core/bounds";
 import type {CellFormat, CellRange} from "@msheet/core/types";
@@ -54,12 +56,13 @@ export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasureme
         await host.yieldExecution();
         if (isCanceled()) return {updates: [], automaticRows: []};
       }
+      let runWidth: ReturnType<typeof createCenterAcrossRunWidthReader> | undefined;
       for (const entry of cells) {
         if (isCanceled()) return {updates: [], automaticRows: []};
         if (++traversed % 2048 === 0) {await host.yieldExecution(); if (isCanceled()) return {updates: [], automaticRows: []};}
         if (!mayRequireHeight(candidate.authoredFormat(sheet.id, entry)) && !hasLineBreak(entry.cell.value)
           && !conditionalRanges.some(bounds => isCoordInBounds(bounds, entry))) continue;
-        if (++work % 128 === 0) {await host.yieldExecution(); if (isCanceled()) return {updates: [], automaticRows: []};}
+        if (++work >= 128) {work -= 128; await host.yieldExecution(); if (isCanceled()) return {updates: [], automaticRows: []};}
         const model = getWorkbookCellTextReadModel(candidate, sheet.id, entry);
         if (model.isCovered || model.hidden || model.bounds.topLeft.row !== model.bounds.bottomRight.row || !model.display.text
           || model.bounds.topLeft.col === model.bounds.bottomRight.col && sheet.hiddenColumns[entry.col]) continue;
@@ -71,6 +74,14 @@ export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasureme
           let width = 0;
           for (let col = model.bounds.topLeft.col; col <= model.bounds.bottomRight.col; col++)
             if (!sheet.hiddenColumns[col]) width += sheet.columnWidths[col] ?? DEFAULT_COL_WIDTH;
+          if (model.centerAcrossSelection && model.bounds.topLeft.col === model.bounds.bottomRight.col && !plainCenter(cell?.format)) {
+            runWidth ??= createCenterAcrossRunWidthReader(candidate, sheet.id, cellsRead => {work += cellsRead / 64;});
+            width = runWidth(row, entry.col) ?? width;
+            // One work unit per 64 cells read; retain fractional work across
+            // yields before measuring or publishing any dimensions.
+            if (work >= 128) {work -= 128; await host.yieldExecution();}
+            if (isCanceled()) return {updates: [], automaticRows: []};
+          }
           if (width === 0) continue;
           const indent = getCanvasCellIndentLevel(cell) * SHEET_CELL_INDENT_WIDTH;
           const availableTextWidth = Math.max(0, width - SHEET_CELL_PADDING_X * 2 - indent);

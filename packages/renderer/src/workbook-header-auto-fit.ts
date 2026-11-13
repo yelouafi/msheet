@@ -1,3 +1,5 @@
+import {createCenterAcrossRunWidthReader} from "./center-across-run-width";
+import {plainCenter} from "./center-across-selection";
 import {getWorkbookCellTextReadModel, type WorkbookHeaderAutoFitResolver} from "@msheet/session/runtime";
 import {DEFAULT_COL_WIDTH} from "@msheet/core/spreadsheet-defaults";
 import {getCanvasCellFontFamily, getCanvasCellFontStyle, getCanvasCellFontWeight, getCanvasCellLineHeight,
@@ -15,9 +17,10 @@ export function createWorkbookHeaderAutoFitResolver(host: {
       ? {start: {row: 0, col: band.start}, end: {row: sheet.rows - 1, col: band.end}}
       : {start: {row: band.start, col: 0}, end: {row: band.end, col: sheet.columns - 1}});
     let work = 0;
+    let runWidth: ReturnType<typeof createCenterAcrossRunWidthReader> | undefined;
     for (const entry of workbook.nonBlankCells(sheetId, ranges)) {
       if (isCanceled()) return [];
-      if (++work % 128 === 0) {await host.yieldExecution(); if (isCanceled()) return [];}
+      if (++work >= 128) {work -= 128; await host.yieldExecution(); if (isCanceled()) return [];}
       const model = getWorkbookCellTextReadModel(workbook, sheetId, entry), bounds = model.bounds;
       if (model.isCovered || model.hidden || !model.display.text
         || (horizontal ? bounds.topLeft.col !== bounds.bottomRight.col : bounds.topLeft.row !== bounds.bottomRight.row)) continue;
@@ -27,6 +30,12 @@ export function createWorkbookHeaderAutoFitResolver(host: {
       let width = 0;
       if (wrap) for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col++)
         if (!sheet.hiddenColumns[col]) width += sheet.columnWidths[col] ?? DEFAULT_COL_WIDTH;
+      if (wrap && model.centerAcrossSelection && bounds.topLeft.col === bounds.bottomRight.col && !plainCenter(cell?.format)) {
+        runWidth ??= createCenterAcrossRunWidthReader(workbook, sheetId, cellsRead => {work += cellsRead / 64;});
+        width = runWidth(entry.row, entry.col) ?? width;
+        if (work >= 128) {work -= 128; await host.yieldExecution();}
+        if (isCanceled()) return [];
+      }
       const availableTextWidth = Math.max(0, width - 2 * SHEET_CELL_PADDING_X - indent);
       const measured = host.measureText({text: model.display.text, availableTextWidth, wrapStyle: wrap ? "wrap" : "overflow",
         style: {position: "fixed", left: "-99999px", top: "0", visibility: "hidden", pointerEvents: "none", display: "inline-flex",
@@ -48,7 +57,7 @@ export function createWorkbookHeaderAutoFitResolver(host: {
     const writes: {index: number; size: number}[] = [];
     for (const band of bands) for (let index = band.start; index <= band.end; index++) {
       if (isCanceled()) return [];
-      if (++work % 2048 === 0) {await host.yieldExecution(); if (isCanceled()) return [];}
+      if (++work >= 2048) {work -= 2048; await host.yieldExecution(); if (isCanceled()) return [];}
       writes.push({index, size: sizes.get(index) ?? (horizontal ? DEFAULT_COL_WIDTH : sheet.defaultRowHeight)});
     }
     return writes;

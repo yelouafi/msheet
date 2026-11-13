@@ -299,7 +299,7 @@ export { getWorkbookFormulaAssistReadModel, type WorkbookFormulaAssistReadModel 
 export { getWorkbookFormulaReferencesReadModel, type WorkbookFormulaReferencesReadModel } from "./workbook-formula-references";
 export { getWorkbookEditorReadModel, type WorkbookEditorReadModel } from "./workbook-editor-read-model";
 export { getWorkbookClipboardTextReadModel, type WorkbookClipboardTextReadModel } from "./workbook-clipboard-text";
-export { getWorkbookCellReadModel, getWorkbookCellReadModels, getWorkbookSelectionSpillReadModel, type WorkbookCellReadModel } from "./workbook-cell-read-model";
+export { getWorkbookCenterAcrossRunFacts, getWorkbookCellReadModel, getWorkbookCellReadModels, getWorkbookSelectionSpillReadModel, type WorkbookCellReadModel } from "./workbook-cell-read-model";
 export { getWorkbookCheckboxReadModel, type WorkbookCheckboxReadModel, type WorkbookCheckboxCommand } from "./workbook-checkbox";
 
 export { getWorkbookTableFilterColorsReadModel } from "./workbook-table-filter-colors";
