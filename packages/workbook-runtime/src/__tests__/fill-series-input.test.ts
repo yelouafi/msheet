@@ -84,9 +84,18 @@ it("retains very large and small calculated numeric series values", () => {
 
 it.each([
   ["31.12.2022", null], ["1/2", {kind: "date", value: {kind: "number", value: 46389}}], ["2/2022", {kind: "date", value: {kind: "number", value: 46389}}],
-  ["25:00", {kind: "date", value: {kind: "number", value: 46389}}], ["Feb-2", {kind: "date", value: {kind: "number", value: 46389}}],
+  ["25:00", null], ["Feb-2", {kind: "date", value: {kind: "number", value: 46389}}],
 ] as const)("fill stop retains input grammar for %s", (stopValue, expected) => {
-  // Invalid stop text is ignored today; the dot-date stop is valid and exceeded.
+  // Invalid stop text is ignored today; dot-date and duration stops are valid and exceeded.
   expect(readFillSeriesInput({input: "2027-01-01", numericValue: 46388, displayFormat: "m/d/yy"}, 1,
     {seriesType: "date", step: 1, stopValue}, {locale: "fr-FR", dateOrderPreference: "dmy"}, budget())).toEqual(expected);
+});
+
+it('DUR-b fractional date stops use the explicit workbook decimal separator', () => {
+  const seed = {input: '45292.75', numericValue: 45292.75, displayFormat: 'm/d/yy h:mm'};
+  const options = {seriesType: 'date' as const, step: 1};
+  const customSettings = {...settings, decimalSeparator: ','};
+  expect(readFillSeriesInput(seed, 1, {...options, stopValue: '1/2/2024 12:30:15,5'}, customSettings, budget())).toBeNull();
+  expect(readFillSeriesInput(seed, 1, {...options, stopValue: '1/2/2024 12:30:15.5'}, customSettings, budget()))
+    .toEqual({kind: 'date-time', value: {kind: 'number', value: 45293.75}});
 });

@@ -68,3 +68,23 @@ it.each([
     if (input === "25:00") expect(parseWorkbookDataValidationOperand(session.snapshot(), input, "time")).toBeNull();
   } finally {session.dispose();}
 });
+
+it('DUR-b Time mode enforces its range and parses the workbook decimal separator', async () => {
+  const session = createWorkbookSession({settings: {locale: 'en-US', decimalSeparator: ','}}, error => {throw error;});
+  try {
+    const snapshot = session.snapshot();
+    expect(parseWorkbookDataValidationOperand(snapshot, '30:00', 'time')).toBeNull();
+    expect(parseWorkbookDataValidationOperand(snapshot, '1:75', 'time')).toEqual({kind: 'literal', value: 0.09375});
+    // Time validation retains its pre-existing whole-second operand policy.
+    expect(parseWorkbookDataValidationOperand(snapshot, '12:30,5', 'time')).toBeNull();
+    expect(parseWorkbookDataValidationOperand(snapshot, '12:30,0', 'time')).toEqual({kind: 'literal', value: 750/86400});
+    expect(parseWorkbookDataValidationOperand(snapshot, '12:30.0', 'time')).toBeNull();
+    expect(parseWorkbookDataValidationOperand(snapshot, '12:30.5', 'time')).toBeNull();
+    const command = createWorkbookDataValidationDraftCommand(snapshot, {kind: 'applyNumericRule', mode: 'time', operator: 'equal', operand: '1:75'});
+    expect(command).not.toBeNull();
+    expect((await session.execute(command!)).status).toBe('committed');
+    const rules = session.snapshot().workbook.document().sheets['sheet-1'].dataValidationRules;
+    expect(rules).toHaveLength(1);
+    expect(rules![0].condition).toMatchObject({kind: 'number', mode: 'time', operand: {kind: 'literal', value: 0.09375}});
+  } finally {session.dispose();}
+});

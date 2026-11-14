@@ -17,8 +17,8 @@ const shapes = [
   ['2-Jan-2024 1:30:15 PM', 'm/d/yy h:mm', 'date-time', 45293.56267361111],
 ] as const;
 const dates = ['m/d/yy', 'd-mmm-yy', 'd-mmm', 'mmm-yy', 'm/d/yy h:mm'];
-// # ??/??, mm:ss, mm:ss.0 / ECMA's mmss.0 are inferred, unprobed.
-const times = ['h:mm', 'h:mm AM/PM', 'h:mm:ss', 'h:mm:ss AM/PM', 'mm:ss', '[h]:mm:ss', 'mm:ss.0', 'mmss.0'];
+// # ??/?? and mm:ss are inferred, unprobed.
+const times = ['h:mm', 'h:mm AM/PM', 'h:mm:ss', 'h:mm:ss AM/PM', 'mm:ss', '[h]:mm:ss', 'mm:ss.0'];
 const percents = ['0%', '0.00%'];
 const otherReplaceable = ['0.00E+00', '# ?/?', '# ??/??'];
 const inputs = [...shapes, ['50%', '0%', 'percent', 0.5], ['1.234%', '0.00%', 'percent', 0.01234]] as const;

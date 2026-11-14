@@ -247,6 +247,10 @@ It does not depend on an application-specific cell or document abstraction.
 | Page setup | Print areas, titles, breaks, orientation, paper size, margins, scaling, headers, and footers |
 | Protection | Worksheet permissions, legacy or modern verifiers, and editable ranges |
 
+Built-in time formats 46 and 47 use `[h]:mm:ss` and `mm:ss.0`, respectively.
+The colon in 47 follows Excel rendering; ECMA's `mmss.0` spelling is a typo.
+A custom `mmss.0` definition remains literal and is not mapped to built-in 47.
+
 The model is an intentionally supported subset, not an object model for every
 element ever emitted by Excel. In particular, data-table formulas can be
 imported but are not currently exportable.

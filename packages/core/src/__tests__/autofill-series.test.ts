@@ -17,7 +17,27 @@ it("uses full-lane arithmetic evidence and retains localized output", () => {
 
 it.each([
   ["31.12.2022", {kind: "date", value: {kind: "number", value: 44926}}],
-  ["1/2", null], ["2/2022", null], ["25:00", null], ["Feb-2", null],
+  ["1/2", null], ["2/2022", null], ["25:00", {kind: "time", value: {kind: "number", value: 25/24}}], ["Feb-2", null],
 ] as const)("autofill retains input grammar for %s", (input, expected) => {
   expect(parseSeriesInput(input, numberBackend, "fr-FR", "dmy", ",", ".")).toEqual(expected);
+});
+
+
+it('DUR-b autofill input carries durations, overflow and explicit fractional separators', () => {
+  expect(parseSeriesInput('30:00', numberBackend, 'en-US')).toEqual({kind: 'time', value: {kind: 'number', value: 1.25}});
+  expect(parseSeriesInput('1:75', numberBackend, 'en-US')).toEqual({kind: 'time', value: {kind: 'number', value: 0.09375}});
+  expect(parseSeriesInput('12:30,5', numberBackend, 'en-US', 'mdy', ',')).toEqual({kind: 'time', value: {kind: 'number', value: 750.5/86400}});
+  expect(parseSeriesInput('12:30.5', numberBackend, 'en-US', 'mdy', ',')).toBeNull();
+});
+
+it.each([
+  [752.5/86400, 'time', 'en-US', '', '0:12:32.5'],
+  [752.5/86400, 'time', 'fr-FR', '', '0:12:32,5'],
+  [752.5/86400, 'time', 'en-US', ',', '0:12:32,5'],
+  [32/24, 'time', 'en-US', '', '32:00:00'],
+  [-36521 + 45015.5/86400, 'date-time', 'en-US', '', '1/2/1800 12:30:15.5'],
+] as const)('DUR-b series reconstructs stored %s %s in %s with separator %s', (value, kind, locale, decimalSeparator, expected) => {
+  expect(formatSeriesValue(numberBackend.fromNumber(value), numberBackend, kind, locale, 'mdy', decimalSeparator)).toBe(expected);
+  expect(parseSeriesInput(expected, numberBackend, locale, 'mdy', decimalSeparator))
+    .toEqual({kind, value: {kind: 'number', value}});
 });

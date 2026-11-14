@@ -63,7 +63,7 @@ const BUILT_IN_NUMBER_FORMATS = new Map<number, string>([
   [40, "#,##0.00;[Red](#,##0.00)"],
   [45, "mm:ss"],
   [46, "[h]:mm:ss"],
-  [47, "mmss.0"],
+  [47, "mm:ss.0"],
   [49, "@"],
 ]);
 // A literal code cannot identify a locale-dependent built-in short date.

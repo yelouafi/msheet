@@ -86,7 +86,7 @@ it.each([
 it.each([
   ["31.12.2022", {kind: "number", value: 44926}, {kind: "temporal", temporalKind: "date"}],
   ["1/2", "1/2", {kind: "text"}], ["2/2022", "2/2022", {kind: "text"}],
-  ["25:00", "25:00", {kind: "text"}], ["Feb-2", "Feb-2", {kind: "text"}],
+  ["25:00", {kind: "number", value: 25/24}, {kind: "temporal", temporalKind: "time"}], ["Feb-2", "Feb-2", {kind: "text"}],
 ] as const)("cell input retains input grammar and source for %s", (input, value, source) => {
   const cell = createCellDataFromInput(input, {locale: "fr-FR", dateOrderPreference: "dmy", decimalSeparator: ",", thousandsSeparator: "."});
   expect(cell.value).toEqual(value);

@@ -314,7 +314,7 @@ it.each([
  } finally {runtime.dispose(); vi.useRealTimers(); vi.unstubAllEnvs();}
 });
 
-it("publishes formula temporal results alongside unchanged typed-input state", async () => {
+it("publishes formula temporal results alongside typed-input duration state", async () => {
  vi.useFakeTimers({toFake: ["Date"]}); vi.setSystemTime(new Date("2026-11-05T12:00:00Z"));
  const runtime = createWorkbookRuntime({formulaFunctionPacks: FORMULA_FUNCTION_PACKS, settings: probe}, () => {});
  try {
@@ -327,7 +327,7 @@ it("publishes formula temporal results alongside unchanged typed-input state", a
   ]})).toMatchObject({status: "committed"});
   const snapshot = runtime.snapshot();
   expect(inputs.map((_, row) => snapshot.cell(sheetId, {row, col: 0})?.value)).toEqual([
-   {kind: "number", value: 44926}, "1/2", "2/2022", "25:00", "Feb-2",
+   {kind: "number", value: 44926}, "1/2", "2/2022", {kind: "number", value: 25/24}, "Feb-2",
   ]);
   expect([0,1,2].map(row => snapshot.cell(sheetId, {row, col: 1})?.value)).toEqual([
    expect.objectContaining({type: "#VALUE!"}), expect.objectContaining({type: "#VALUE!"}), {kind: "number", value: 1},

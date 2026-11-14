@@ -66,8 +66,8 @@ it.each([
   } finally {vi.unstubAllEnvs();}
 });
 it.each([
-  ["31.12.2022", {kind: "date", shape: {kind: "date-numeric"}, serialNumber: 44926}], ["1/2", null], ["2/2022", null], ["25:00", null], ["Feb-2", null],
-] as const)("default and explicit input grammar stay unchanged for %s", (text, expected) => {
+  ["31.12.2022", {kind: "date", shape: {kind: "date-numeric"}, serialNumber: 44926}], ["1/2", null], ["2/2022", null], ["25:00", {kind: "time", shape: {kind: "time", seconds: false, ampm: false, duration: true}, serialNumber: 25/24}], ["Feb-2", null],
+] as const)("default and explicit input grammar agree for %s", (text, expected) => {
   expect(parseTemporalInput(text, "fr-FR", "dmy")).toEqual(expected);
   expect(parseTemporalInput(text, "fr-FR", "dmy", {grammar: "input"})).toEqual(expected);
 });

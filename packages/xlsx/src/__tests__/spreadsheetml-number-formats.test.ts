@@ -114,3 +114,17 @@ it("reads a redefined id 22 as a custom code for cells and Pivot measures", () =
   const pivot = parseSpreadsheetMlPivotTableDefinition(encode(`<pivotTableDefinition xmlns="${namespace}" name="Dates" cacheId="1"><location ref="C1:D2"/><pivotFields count="1"><pivotField dataField="1"/></pivotFields><dataFields count="1"><dataField name="Date" fld="0" numFmtId="22"/></dataFields></pivotTableDefinition>`), formats, warnings, "Dates");
   expect(pivot.dataFields).toEqual([{fieldIndex: 0, name: "Date", aggregation: "sum", displayFormat: "yyyy.mm.dd", valueCalculation: "normal"}]);
 });
+
+it('DUR-b round-trips elapsed and fractional built-ins while retaining literal mmss.0', () => {
+  const output = writeSpreadsheetMlStyles([{numberFormat: '[h]:mm:ss'}, {numberFormat: 'mm:ss.0'}, {numberFormat: 'mmss.0'}]);
+  const xml = decode(output);
+  expect(xml).toContain('numFmtId="46"');
+  expect(xml).toContain('numFmtId="47"');
+  expect(xml).toContain('<numFmts count="1">');
+  expect(xml).toContain('<numFmt formatCode="mmss.0" numFmtId="164"/>');
+  expect(parseSpreadsheetMlStyles(output, warnings)).toEqual([
+    {numberFormat: '[h]:mm:ss', numberFormatId: 46},
+    {numberFormat: 'mm:ss.0', numberFormatId: 47},
+    {numberFormat: 'mmss.0'},
+  ]);
+});

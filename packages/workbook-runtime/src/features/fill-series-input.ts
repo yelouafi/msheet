@@ -32,7 +32,7 @@ export function readFillSeriesInput(seed: FillSeriesSeed, distance: number, opti
   const stopInput = options.stopValue;
   if (typeof stopInput === "string") budget.charge("maxExpressionSteps", stopInput.length);
   const stop = temporal && typeof stopInput === "string"
-    ? (stopInput.trim() === "" ? null : parseTemporalInput(stopInput, settings.locale, settings.dateOrderPreference)?.serialNumber ?? null)
+    ? (stopInput.trim() === "" ? null : parseTemporalInput(stopInput, settings.locale, settings.dateOrderPreference, {grammar: "input", decimalSeparator: settings.decimalSeparator})?.serialNumber ?? null)
     : Number(stopInput ?? NaN);
   const exceedsStop = (value: number) => stop !== null && Number.isFinite(stop)
     && (options.step > 0 ? value > stop : value < stop);

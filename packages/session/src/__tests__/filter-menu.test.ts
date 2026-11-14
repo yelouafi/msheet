@@ -97,3 +97,12 @@ it.each([
     firstCondition: {operator: "dateEquals", value}, secondCondition: {operator: "chooseOne", value: ""},
     selectedKeys: new Set(), selectedFilterColorKey: ""}, [], [], "date", "fr-FR", "dmy", ",", ".")).toEqual(expected);
 });
+
+it('DUR-b date filter fractions use the explicit workbook decimal separator', () => {
+  const draft = (value: string) => ({mode: 'conditions' as const, relation: 'and' as const,
+    firstCondition: {operator: 'dateEquals' as const, value}, secondCondition: {operator: 'chooseOne' as const, value: ''},
+    selectedKeys: new Set<string>(), selectedFilterColorKey: ''});
+  expect(buildFilterMenuCriterionFromDraft(draft('1/2/2024 12:30:15,5'), [], [], 'date', 'en-US', 'mdy', ',', '.'))
+    .toEqual({type: 'dateEquals', value: 45293 + 45015.5/86400});
+  expect(buildFilterMenuCriterionFromDraft(draft('1/2/2024 12:30:15.5'), [], [], 'date', 'en-US', 'mdy', ',', '.')).toBeUndefined();
+});

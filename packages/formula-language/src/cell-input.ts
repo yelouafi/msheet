@@ -19,8 +19,8 @@ export function isTextInputDisplayFormat(pattern: string | undefined): boolean {
 }
 
 const DATE_AUTO_FORMATS = new Set(["m/d/yy", "d-mmm-yy", "d-mmm", "mmm-yy", "m/d/yy h:mm"]);
-// mm:ss, mm:ss.0 (and ECMA's mmss.0 spelling) are inferred, unprobed.
-const TIME_AUTO_FORMATS = new Set(["h:mm", "h:mm AM/PM", "h:mm:ss", "h:mm:ss AM/PM", "mm:ss", "[h]:mm:ss", "mm:ss.0", "mmss.0"]);
+// Excel-probed time family; mm:ss remains inferred. Custom mmss.0 is kept.
+const TIME_AUTO_FORMATS = new Set(["h:mm", "h:mm AM/PM", "h:mm:ss", "h:mm:ss AM/PM", "mm:ss", "[h]:mm:ss", "mm:ss.0"]);
 const PERCENT_AUTO_FORMATS = new Set(["0%", "0.00%"]);
 // # ??/?? is inferred, unprobed. Matching is exact except regional built-ins 14/22.
 const OTHER_AUTO_FORMATS = new Set(["0.00E+00", "# ?/?", "# ??/??"]);
@@ -35,11 +35,17 @@ function applyAutoDisplayFormat(cell: CellData, shape: TemporalInputShape | {kin
   const percentFamily = PERCENT_AUTO_FORMATS.has(current ?? "");
   // Every other code is kept, including #,##0.00 (inferred, unprobed).
   if (current && current !== "General" && !dateFamily && !timeFamily && !percentFamily && !OTHER_AUTO_FORMATS.has(current)) return;
+  if (shape.kind === "general") {
+    cell.format = mergeCellFormats(cell.format, {displayFormat: undefined});
+    return;
+  }
   if (shape.kind === "percent" ? percentFamily : shape.kind === "time" ? timeFamily : dateFamily) return;
   const displayFormat = shape.kind === "percent" ? buildInferredPercentDisplayFormat(shape.fractionDigits)
     : shape.kind === "date-numeric" ? "m/d/yy"
     : shape.kind === "date-month-name" ? "d-mmm-yy"
     : shape.kind === "date-time" ? "m/d/yy h:mm"
+    : shape.fraction ? "mm:ss.0"
+    : shape.duration ? "[h]:mm:ss"
     : `h:mm${shape.seconds ? ":ss" : ""}${shape.ampm ? " AM/PM" : ""}`;
   cell.format = mergeCellFormats(cell.format, {displayFormat});
 }
@@ -188,15 +194,14 @@ export function parseInput(
   // month-name dates. This keeps long text cells away from temporal regexes.
   const couldBeTemporal = input.length <= 64 && /\d/.test(input);
   const temporal = couldBeTemporal
-    ? parseTemporalInput(input, locale, dateOrderPreference)
+    ? parseTemporalInput(input, locale, dateOrderPreference, {grammar: "input", decimalSeparator})
     : null;
   if (temporal !== null) {
     if (!preserveDisplayFormat && temporal.shape) applyAutoDisplayFormat(cell, temporal.shape);
     cell.value = numeric.fromNumber(temporal.serialNumber);
-    cell.source = {
-      kind: "temporal",
-      temporalKind: temporal.kind,
-    };
+    cell.source = temporal.shape?.kind === "general"
+      ? {kind: "number", fractionDigits: 0, isPercent: false}
+      : {kind: "temporal", temporalKind: temporal.kind};
     refreshCommittedCellInput(
       cell,
       locale,

@@ -554,7 +554,7 @@ function resolveFilterMenuConditionCriterionValue(
     if (typeof exactMatchValue === "number") {
       return exactMatchValue;
     }
-    const temporal = parseTemporalInput(rawValue, locale, dateOrderPreference);
+    const temporal = parseTemporalInput(rawValue, locale, dateOrderPreference, {grammar: "input", decimalSeparator});
     return temporal && temporal.kind !== "time"
       ? temporal.serialNumber
       : undefined;

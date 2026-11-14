@@ -25,7 +25,7 @@ export function parseWorkbookDataValidationOperand(snapshot: WorkbookSessionSnap
   if (mode === "textLength") return /^[+-]?\d+$/.test(input.trim()) ? literal(Number(input.trim())) : null;
   const settings = snapshot.workbook.settings;
   if (mode === "date" || mode === "time") {
-    const temporal = parseTemporalInput(input, settings.locale, settings.dateOrderPreference);
+    const temporal = parseTemporalInput(input, settings.locale, settings.dateOrderPreference, {grammar: "input", decimalSeparator: settings.decimalSeparator});
     if (temporal?.kind === mode) return literal(temporal.serialNumber);
   }
   const numeric = parseNumericInputWithSeparators(input, settings);

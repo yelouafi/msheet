@@ -15,7 +15,7 @@ import {
   resolveNumericSeparators,
   type NumericValue,
 } from "@msheet/core/numeric";
-import { formatTemporalInput, type DateOrderPreference } from "@msheet/core/temporal";
+import { reconstructStoredTemporalInput, type DateOrderPreference } from "@msheet/core/temporal";
 
 function normalizeLocaleSetting(value: string | undefined): string {
   const fallback = new Intl.DateTimeFormat().resolvedOptions().locale;
@@ -81,12 +81,9 @@ export function buildCommittedCellInput(
         : cell.input;
     case "temporal":
       return isNumericValue(cell.value)
-        ? formatTemporalInput(
-            cell.value.value,
-            source.temporalKind,
-            locale,
-            dateOrderPreference,
-          )
+        ? reconstructStoredTemporalInput(
+            cell.value.value, source.temporalKind, locale, dateOrderPreference, decimalSeparator, cell.input,
+          ).input
         : cell.input;
   }
 }
