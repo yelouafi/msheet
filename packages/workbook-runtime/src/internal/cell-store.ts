@@ -159,7 +159,14 @@ export function* storedCellFieldsInRange<Value>(cells: CellStore<Value>, top: nu
   assertIndex(top); assertIndex(left); assertIndex(bottom); assertIndex(right);
   if (top > bottom || left > right) return;
   for (const [col, bands] of numericEntriesInRange(cellDirectory(cells), left, right, onVisit)) {
-    for (const [band, block] of numericEntriesInRange<CellBlock<Value>>(bands as NumericTree<CellBlock<Value>>, Math.floor(top / 64), Math.floor(bottom / 64), onVisit)) {
+    const firstBand = Math.floor(top / 64), lastBand = Math.floor(bottom / 64);
+    // Point-sized layout windows need one band, not a range walk through its
+    // radix siblings. Metered traversals retain their exact visit accounting.
+    const single = firstBand === lastBand && !onVisit;
+    const found = single ? findNumeric<CellBlock<Value>>(bands as NumericTree<CellBlock<Value>>, firstBand) : undefined;
+    const blocks = single ? (found ? [[firstBand, found.value] as const] : [])
+      : numericEntriesInRange<CellBlock<Value>>(bands as NumericTree<CellBlock<Value>>, firstBand, lastBand, onVisit);
+    for (const [band, block] of blocks) {
       onVisit?.();
       const start = band * 64, first = Math.max(0, top - start), last = Math.min(63, bottom - start);
       for (let offset = first; offset <= last; offset++) if (hasBlockOffset(block, offset)) {

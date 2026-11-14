@@ -1,3 +1,4 @@
+import {readCellLayoutFacts} from "./read-cell-layout-facts";
 import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
 import {readRuleFormulaRuns, type WorkbookRuleFormulaRunsQuery} from "./read-rule-formula-runs";
 import {readAuthoredFormat} from "./features/authored-format-base";
@@ -77,6 +78,12 @@ export interface WorkbookCellFormatSnapshot {
   readonly format?: Immutable<ResolvedCellFormat>;
   /** Content suppressed by table presentation (for example a hidden header). */
   readonly hidden: boolean;
+}
+export interface WorkbookCellLayoutFact {
+  readonly row: number;
+  readonly col: number;
+  readonly hasValue: boolean;
+  readonly align?: CellFormat["align"];
 }
 export interface WorkbookCellEntry {
   readonly row: number;
@@ -218,6 +225,10 @@ export interface WorkbookSnapshot {
   /** Row-major nonempty cells in a local inclusive rectangle. Bounds may be
    * reversed. Work is bounded by the requested area, including blank cells. */
   cells(sheetId: string, range: Immutable<CellRange>): readonly WorkbookCellEntry[];
+  /** Sparse primitive facts for authored, calculated and generated records.
+   * Alignment is record-authored; unrecorded generated-region blanks are omitted.
+   * Frozen row-major output; region area uses the same limits as cells(). */
+  cellLayoutFacts(sheetId: string, range: Immutable<CellRange>): readonly WorkbookCellLayoutFact[];
   /** Row-major cells with non-null values in the union of local ranges. Sparse
    * authored, calculated and generated layers share one bounded read budget. */
   nonBlankCells(sheetId: string, ranges: readonly Immutable<CellRange>[], maxCells?: number, filter?: WorkbookNonBlankCellFilter): readonly WorkbookCellEntry[];
@@ -646,6 +657,11 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       }
       return readNonBlankCells(source, ranges, Math.min(maxCells, serialization ? sheet.gridRows * sheet.gridCols : limits.maxArrayCells), budget,
         ownedFilter === undefined ? undefined : createNonBlankCellFilter(source, ownedFilter, budget, {rows: sheet.gridRows, columns: sheet.gridCols}));
+    },
+    cellLayoutFacts(sheetId: string, range: Immutable<CellRange>) {
+      const {sheet, top, bottom, left, right, budget} = prepareRegionRead(sheetId, range);
+      return readCellLayoutFacts({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
+        generated: state.calculation.generated[sheetId]}, top, left, bottom, right, budget);
     },
     cells(sheetId: string, range: Immutable<CellRange>) {
       const {sheet, top, bottom, left, right, budget} = prepareRegionRead(sheetId, range);

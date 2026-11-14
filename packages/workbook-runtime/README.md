@@ -617,6 +617,17 @@ and protection retain their existing owner checks.
 Snapshot `cell`/`cells` read authored and calculated/generated content. `format`/
 `formats` compose authored, table and conditional presentation. Region content
 reads omit absent cells; region format reads include every requested coordinate.
+`cellLayoutFacts` sparsely projects stored authored, calculated (including spill
+children), and generated records to frozen `{row, col, hasValue, align?}` facts in
+row-major order. `hasValue` follows the same content-layer precedence as `cell`;
+`align` comes only from the authored record. Generated-region blanks without a
+record are omitted, while authored formatted blanks remain. It shares `cells`'
+region-area limits without materializing public cell records. Generated-region
+checks charge `maxDependencyEdges` per stored non-generated record, whereas
+`cells()` checks and charges per coordinate (both skip these checks for generated
+records). Thus `cellLayoutFacts` can succeed where `cells()` reaches that limit
+on the same sparse range. Merge projection and effective conditional formatting
+remain responsibilities of the caller.
 Regions are inclusive, accept reversed bounds, and must be local to the supplied
 sheet. Invalid sheet/coordinate requests throw `RangeError`; bounded evaluation
 can throw the exported `CalculationLimitError`. Each read has an independent

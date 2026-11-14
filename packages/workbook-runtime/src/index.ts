@@ -19,7 +19,7 @@ export type { WorkbookPasteSpecialOptions, WorkbookFillOptions, WorkbookCommand,
 export type {WorkbookPivotReport} from "./read-pivot-reports";
 export type {WorkbookPivotEditorData} from "./read-pivot-editor";
 export type { WorkbookSnapshot, WorkbookSerializationReadModel, WorkbookObjectSnapshot, WorkbookSheetSnapshot, WorkbookSheetDetails, WorkbookCellSnapshot,
-  WorkbookCellEntry, WorkbookCellFormatSnapshot, WorkbookCellFormatEntry } from "./create-workbook-snapshot";
+  WorkbookCellLayoutFact, WorkbookCellEntry, WorkbookCellFormatSnapshot, WorkbookCellFormatEntry } from "./create-workbook-snapshot";
 export type { ReversibleChange as WorkbookHistoryChange, CommitOrigin as WorkbookCommitOrigin } from "./internal/version-store";
 export type { CommandRejection } from "./command-rejection";
 export type { WorkbookValidationIssue } from "./validation-issue";

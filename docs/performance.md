@@ -116,24 +116,96 @@ dense rows and a narrow central print area before choosing an optimization.
 
 ## Automatic row sizing with centre-across owners
 
-Automatic row height and row auto-fit measure a wrapped centre-across owner at
-its run width, so every authored command reads run facts for each such owner.
-Generated-fixture Bun measurements (median of seven edits; edit / sizing ms):
+Automatic row height and row auto-fit measure wrapped centre-across owners at
+run width. B1d-perf retains those semantics and the 1/64 fractional yield charge
+and 128-unit threshold. Session now caches a normalized merge interval tree by
+captured sheet-view identity, with one node per merge (including tall merges).
+Runtime `cellLayoutFacts` reads primitive fields from sparse stored layers,
+sharing candidate value precedence and region-area limits with `cells`, without
+materializing public cell records. Frozen field paths reuse packed-template
+lookups; single-band field traversal without a visit observer uses a point
+lookup, while observed traversal keeps its exact visit accounting.
 
-| Fixture | Left-aligned control | Centre-across |
-| --- | --- | --- |
-| 6,400 × 26, all cells bold, 100 wrapped titles spanning six columns | 44.6 / 43.5 | 43.9 / 43.2 |
-| Same, with 300 merges away from the titles | 46.0 / 45.1 | 53.0 / 52.2 |
-| Dense 5,000 × 8, whole-row centre-across, wrapped owners in column A | 203.2 / 191.5 | 407.9 / 393.3 |
+Generated fixtures, Bun 1.3.12 on macOS arm64: three fresh processes per
+fixture/mode/version, seven edits per process, no discarded warm-up edits. Every
+shape uses the same `setTimeout(0)` yield host. Values below are the median of
+the three seven-edit medians, **edit / sizing milliseconds**. HEAD is `c630cafa`.
+Isolating the single-band field shortcut (all other code identical) reduced dense CAS sizing 320.13 → 295.71 ms (7.63%); retain it.
 
-Run reads visit only owner rows in column windows that start at eight and grow
-on demand, and charge one yield work unit per 64 cells read. Remaining costs:
-in the dense case, public runtime cell reads (record materialization, copying
-and freezing; about 133 ms) and scheduled yields (about 78 ms); in the merge
-case, `findIntersectingMerges` normalizes every merge on each window read
-(+10% to +20% across reruns). Candidate fixes: a sparse
-runtime cell traversal (also useful to other dense readers) and a merge list
-built once per reader. Remeasure before choosing.
+Auto-fit performs one row auto-fit over all 5,000 selected rows after each edit;
+its sizing column times the resolver, and edit includes the edit and auto-fit.
+Repeated matching dimensions correctly return `unchanged`.
+
+| Fixture | HEAD left | HEAD centre-across | After left | After centre-across |
+| --- | --- | --- | --- | --- |
+| Sparse bold, 100 titles | 58.7 / 57.6 | 64.7 / 63.6 | 57.8 / 56.8 | 60.3 / 59.3 |
+| Sparse + 300 away merges | 60.6 / 59.2 | 70.0 / 68.8 | 59.3 / 58.2 | 60.9 / 59.8 |
+| Dense whole-row alignment | 212.2 / 199.0 | 413.7 / 399.3 | 202.9 / 190.4 | 290.4 / 278.0 |
+| 100 title merges + 3,000 away | 58.3 / 57.1 | 76.2 / 75.0 | 56.6 / 55.2 | 61.1 / 59.7 |
+| Sparse + 3,000 away merges | 67.3 / 65.7 | 88.8 / 87.2 | 63.0 / 61.6 | 66.7 / 65.2 |
+| Dense + merge every tenth row | 256.6 / 244.4 | 628.6 / 614.5 | 244.2 / 231.8 | 363.9 / 351.0 |
+| Dense, auto-fit all 5,000 rows | 182.7 / 175.4 | 446.8 / 438.3 | 176.3 / 169.0 | 329.9 / 322.1 |
+
+Sparse fixtures have 6,400 × 26 authored bold cells and 100 wrapped titles at
+64-row intervals, aligned across A:F. Dense fixtures have 5,000 × 8 cells with
+whole-row alignment and wrapped owners in A. Away merges occupy K:L on rows
+`20m+3` (300) or `2m+1` (3,000); title/dense merges occupy D:E on each title row
+or every tenth dense row. All merges in this measurement are two columns wide.
+The 3,000-merge fixtures are constructed in batches of 50, because one setup
+batch exceeds the existing dependency-edge limit. No limits were changed.
+
+**A8 results:** semantics tests pass. Dense centre-across sizing meets the
+no-`cells()`-time and ≥100 ms improvement exits: it removes all `cells()` time
+and falls 121.3 ms below HEAD (399.3 → 278.0 ms). Sparse merge variants are
+within 10% of their left controls: +2.8%, +8.0% with title-row merges, and +5.9% with 3,000 away
+merges. The 10% target remains unmet for dense sizing (+46.0%), dense sizing with
+merges (+51.4%), and dense auto-fit (+90.6%). The dense-with-merges variant
+therefore misses the merge-parity criterion. Left-control sizing changes are
+−1.4%, −1.6%, −4.3%, −3.3%, −6.2%, −5.2%, and −3.7% in table order. The
+3,000-away and dense-merge controls are 6.2% and 5.2% faster, respectively,
+but miss the requested ±5% stability exit; the other five controls meet it.
+A8 is therefore not fully met.
+
+Yield counts are unchanged. Each entry is **count / milliseconds in yields**,
+again the median of the three process medians:
+
+| Fixture | HEAD left | HEAD centre-across | After left | After centre-across |
+| --- | --- | --- | --- | --- |
+| Sparse bold, 100 titles | 1 / 13.0 | 1 / 14.0 | 1 / 13.0 | 1 / 13.1 |
+| Sparse + 300 away merges | 1 / 13.9 | 1 / 14.7 | 1 / 13.4 | 1 / 13.6 |
+| Dense whole-row alignment | 42 / 52.5 | 46 / 82.8 | 42 / 52.4 | 46 / 72.5 |
+| 100 title merges + 3,000 away | 1 / 14.1 | 1 / 14.3 | 1 / 13.6 | 1 / 14.1 |
+| Sparse + 3,000 away merges | 1 / 15.0 | 1 / 15.2 | 1 / 13.5 | 1 / 13.6 |
+| Dense + merge every tenth row | 42 / 52.3 | 46 / 79.5 | 42 / 51.7 | 46 / 77.0 |
+| Dense, auto-fit all 5,000 rows | 41 / 51.1 | 45 / 74.6 | 41 / 50.2 | 45 / 67.1 |
+
+The earlier B1d HEAD measurement had **control 42 yields / 49 ms** and
+**centre-across 46 / 78 ms**: the incremental yield cost was about **28 ms**, not
+all 78 ms. In this rerun, dense HEAD is 42 / 52.5 versus 46 / 82.8, and after is
+42 / 52.4 versus 46 / 72.5. Yield policy and cancellation checks remain intact.
+
+The dense profile confirms the materialization bottleneck moved: HEAD spent
+129.7 ms in `cells()` (three-process median); after spends **0 ms**, with
+43.4 ms in primitive layout-fact reads. Remaining timed work includes
+28.9 ms in sparse owner discovery, 59.7 ms in individual cell/format reads, and
+72.5 ms in yields. These are independent medians, so they need not sum to total
+sizing time. A separate seven-edit CPU profile attributes 35.5% of HEAD samples
+to `cells()` descendants; after has no `cells()` samples and 17.5% in
+`readCellLayoutFacts`. Packed field readers/traversal remain visible; the
+flat fact records still require freezing, and full record copy/freeze/ownership
+work continues in owner discovery and text-model reads. Remaining work:
+
+- Per-window conditional-format alignment-rule filtering and normalization in
+  session `workbook-cell-read-model.ts` still repeats for each run window.
+- Dense owner per-row call overhead remains about 43 ms; batching owner rows
+  would undo sparse windowing.
+- Four extra yields cost about 20 ms under the current yield policy.
+- Dense auto-fit remains unprofiled and needs a separate slice.
+
+No budget or capacity ceiling was relaxed.
+
+Run-to-run sizing noise reached about 15% on sparse rows; retain that spread
+when interpreting small differences.
 
 ## Reproduction and provenance
 

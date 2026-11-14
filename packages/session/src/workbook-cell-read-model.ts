@@ -2,11 +2,11 @@ import {presentCellFormat} from "@msheet/core/cell-format";
 import {packCellKey, type CellKey} from "@msheet/core/cell-address";
 import { deriveWorkbookCheckboxReadModel, type WorkbookCheckboxReadModel } from "./workbook-checkbox";
 import { SpreadsheetError } from "@msheet/core/errors";
-import { expandBoundsToMergedRegions, findIntersectingMerges, getMergeBounds } from "@msheet/core/merges";
-import { isBoundsContained, isCoordInBounds, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
+import { expandBoundsToMergedRegions, getMergeBounds } from "@msheet/core/merges";
+import { doBoundsIntersect, isBoundsContained, isCoordInBounds, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { ownData } from "@msheet/core/owned-data";
 import type { CellCoord } from "@msheet/core/types";
-import type { WorkbookSnapshot, WorkbookCellSnapshot, WorkbookCellFormatSnapshot } from "@msheet/workbook-runtime";
+import type { WorkbookSnapshot, WorkbookCellSnapshot, WorkbookCellFormatSnapshot, WorkbookSheetDetails, WorkbookCellLayoutFact } from "@msheet/workbook-runtime";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
 import {applySheetZeroDisplay} from "./sheet-zero-display";
 import { formatCellDisplay, getCellDisplayAlignment, getCellDisplayTextColor } from "./cell-display";
@@ -115,6 +115,41 @@ export function getWorkbookCellReadModels(snapshot: WorkbookSessionSnapshot, req
   return result;
 }
 
+interface RunMergeIndex {
+  readonly bounds: RectBounds;
+  readonly maxBottom: number;
+  readonly left: RunMergeIndex | null;
+  readonly right: RunMergeIndex | null;
+}
+const runMergeIndexes = new WeakMap<WorkbookSheetDetails, RunMergeIndex | null>();
+
+/** One interval tree per captured sheet view. A tall merge occupies one node;
+ * subtree bottom bounds keep queries aware of merges starting above the row. */
+function runMerges(sheet: WorkbookSheetDetails, requested: RectBounds): RectBounds[] {
+  let root = runMergeIndexes.get(sheet);
+  if (root === undefined) {
+    const sorted = Object.values(sheet.merges ?? {}).map(normalizeBounds).sort((a, b) => a.topLeft.row - b.topLeft.row);
+    function build(start: number, end: number): RunMergeIndex | null {
+      if (start >= end) return null;
+      const mid = Math.floor((start + end) / 2), bounds = sorted[mid];
+      const left = build(start, mid), right = build(mid + 1, end);
+      return {bounds, maxBottom: Math.max(bounds.bottomRight.row, left?.maxBottom ?? -1, right?.maxBottom ?? -1), left, right};
+    }
+    root = build(0, sorted.length);
+    runMergeIndexes.set(sheet, root);
+  }
+  const matches: RectBounds[] = [];
+  function visit(node: RunMergeIndex | null) {
+    if (!node || node.maxBottom < requested.topLeft.row) return;
+    visit(node.left);
+    if (node.bounds.topLeft.row > requested.bottomRight.row) return;
+    if (doBoundsIntersect(node.bounds, requested)) matches.push(node.bounds);
+    visit(node.right);
+  }
+  visit(root);
+  return matches;
+}
+
 /** Sparse row-major run facts. Absence means no centre-across, content or merge.
  * Follower membership needs no other effective format fields. */
 export function getWorkbookCenterAcrossRunFacts(workbook: WorkbookSnapshot, sheetId: string, requested: Readonly<RectBounds>) {
@@ -124,11 +159,10 @@ export function getWorkbookCenterAcrossRunFacts(workbook: WorkbookSnapshot, shee
       || coord.row >= sheet.rows || coord.col >= sheet.columns) throw new RangeError("Cell read is outside its worksheet.");
   }
   const bounds = normalizeBounds(requested), range = {start: bounds.topLeft, end: bounds.bottomRight};
-  // The public cells read includes formatted blank records and generated
-  // content in one block. Axis formats reject centre-across (document-axis-
-  // formats); thus record alignment is the complete authored candidate set.
-  const cells = workbook.cells(sheetId, range);
-  const merges = findIntersectingMerges(sheet, bounds).map(merge => normalizeBounds(merge.region));
+  // Axis formats reject centre-across (document-axis-formats); record
+  // alignment is the complete authored candidate set, without decoding cells.
+  const cells = workbook.cellLayoutFacts(sheetId, range);
+  const merges = runMerges(sheet, bounds);
   const hasMerges = merges.length > 0;
   // create-candidate-format-reader composes CF last through
   // resolveSpreadsheetTableCellFormat. CF can override align; table styles,
@@ -138,7 +172,7 @@ export function getWorkbookCenterAcrossRunFacts(workbook: WorkbookSnapshot, shee
     .flatMap(rule => rule.ranges.map(normalizeBounds));
   const facts: {row: number; col: number; centerAcrossSelection: boolean; hasContent: boolean; isMerged: boolean}[] = [];
   const visited = hasMerges ? new Set<CellKey>() : undefined;
-  function read(row: number, col: number, stored: WorkbookCellSnapshot | undefined) {
+  function read(row: number, col: number, stored: Pick<WorkbookCellLayoutFact, "hasValue" | "align"> | undefined) {
     if (visited) {
       const key = packCellKey(row, col);
       if (visited.has(key)) return;
@@ -146,9 +180,12 @@ export function getWorkbookCenterAcrossRunFacts(workbook: WorkbookSnapshot, shee
     }
     const merge = merges.find(bounds => isCoordInBounds(bounds, {row, col}));
     const anchorRow = merge?.topLeft.row ?? row, anchorCol = merge?.topLeft.col ?? col;
-    if (anchorRow !== row || anchorCol !== col) stored = workbook.cell(sheetId, {row: anchorRow, col: anchorCol});
-    const hasContent = stored !== undefined && stored.value !== null;
-    let centerAcrossSelection = stored?.format?.align === "centerAcrossSelection";
+    if (anchorRow !== row || anchorCol !== col) {
+      const anchor = workbook.cell(sheetId, {row: anchorRow, col: anchorCol});
+      stored = anchor && {hasValue: anchor.value !== null, align: anchor.format?.align};
+    }
+    const hasContent = stored?.hasValue ?? false;
+    let centerAcrossSelection = stored?.align === "centerAcrossSelection";
     if (centerAcrossSelection && alignmentRules.some(bounds =>
       anchorRow >= bounds.topLeft.row && anchorRow <= bounds.bottomRight.row
       && anchorCol >= bounds.topLeft.col && anchorCol <= bounds.bottomRight.col)) {
@@ -157,7 +194,7 @@ export function getWorkbookCenterAcrossRunFacts(workbook: WorkbookSnapshot, shee
     const isMerged = Boolean(merge && (merge.topLeft.row !== merge.bottomRight.row || merge.topLeft.col !== merge.bottomRight.col));
     if (centerAcrossSelection || hasContent || isMerged) facts.push({row, col, centerAcrossSelection, hasContent, isMerged});
   }
-  for (const entry of cells) read(entry.row, entry.col, entry.cell);
+  for (const entry of cells) read(entry.row, entry.col, entry);
   // Merge-covered positions project their anchor, even outside the block.
   for (const extra of merges) {
     const top = Math.max(bounds.topLeft.row, extra.topLeft.row), bottom = Math.min(bounds.bottomRight.row, extra.bottomRight.row);

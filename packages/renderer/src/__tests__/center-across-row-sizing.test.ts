@@ -402,7 +402,7 @@ it.each([
     const workbook = session.snapshot().workbook, published = session.snapshot();
     const regions: unknown[] = [], charges: number[] = [];
     const read = createCenterAcrossRunWidthReader({...workbook,
-      cells: (id, range) => {regions.push(range); return workbook.cells(id, range);},
+      cellLayoutFacts: (id, range) => {regions.push(range); return workbook.cellLayoutFacts(id, range);},
     }, sheetId, cellsRead => {charges.push(cellsRead);});
     expect(read(64, owner)).toBe(width);
     expect(regions).toEqual(expected);

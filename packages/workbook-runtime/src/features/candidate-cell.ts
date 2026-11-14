@@ -19,14 +19,30 @@ export function lastCandidateRow(input: Parameters<typeof readCandidateCell>[0],
   return last;
 }
 
-/** Read one captured sheet's content layers. Returned domain objects are
- * detached; neither a caller nor a domain evaluator can mutate the candidate.
- * Authored presentation/annotations survive generated content ownership. */
-export function readCandidateCell(input: {
+export interface CandidateCellLayers {
   readonly cells: CellStore<AuthoredCell>;
   readonly calculated: CellStore<CalculatedCell>;
   readonly generated?: Immutable<GeneratedSheet>;
-}, row: number, col: number, budget: CalculationBudget): CellData | undefined {
+}
+
+/** One value precedence policy for domain cells and primitive snapshot facts. */
+export function selectCandidateCellLayer(generated: boolean, regions: Immutable<GeneratedSheet>["regions"] | undefined,
+  row: number, col: number, budget: CalculationBudget, contentKind: unknown, calculated: boolean, spill: boolean) {
+  if (generated) return "generated";
+  for (const region of regions ?? []) {
+    budget.charge("maxDependencyEdges", 1);
+    if (isCoordInBounds(normalizeBounds(region.range), {row, col})) return "regionBlank";
+  }
+  if (contentKind === "formula" && !calculated) throw new Error("Cell formula has no candidate calculation result.");
+  if (!contentKind && !calculated) return "absent";
+  if (calculated && (contentKind === "formula" || spill || !contentKind)) return "calculated";
+  return contentKind === "literal" ? "literal" : "blank";
+}
+
+/** Read one captured sheet's content layers. Returned domain objects are
+ * detached; neither a caller nor a domain evaluator can mutate the candidate.
+ * Authored presentation/annotations survive generated content ownership. */
+export function readCandidateCell(input: CandidateCellLayers, row: number, col: number, budget: CalculationBudget): CellData | undefined {
   if (![row, col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))
     throw new TypeError("Invalid candidate cell coordinate.");
   budget.charge("maxCellReads", 1);
@@ -36,22 +52,20 @@ export function readCandidateCell(input: {
     return detachData<Omit<AuthoredCell, "content">>(rest);
   })() : {};
   const generated = readStoredCell<GeneratedCell>(input.generated?.cells ?? null, row, col);
-  if (generated.present) return {...metadata, input: "", value: restoreValue(generated.value.value),
+  const calculated = readStoredCell<CalculatedCell>(input.calculated, row, col);
+  const content = authored.present ? authored.value.content : undefined;
+  const layer = selectCandidateCellLayer(generated.present, input.generated?.regions, row, col, budget,
+    content?.kind, calculated.present, calculated.present && calculated.value.spill !== undefined);
+  if (layer === "generated" && generated.present) return {...metadata, input: "", value: restoreValue(generated.value.value),
     ...(generated.value.displayFormat === undefined && generated.value.indentLevel === undefined ? {} : {format: {...metadata.format,
       ...(generated.value.displayFormat === undefined ? {} : {displayFormat: generated.value.displayFormat}),
       ...(generated.value.indentLevel === undefined ? {} : {indent: generated.value.indentLevel})}}),
     ...(generated.value.source === undefined ? {} : {source: detachData(generated.value.source)})};
-  for (const region of input.generated?.regions ?? []) {
-    budget.charge("maxDependencyEdges", 1);
-    if (isCoordInBounds(normalizeBounds(region.range), {row, col})) return {...metadata, input: "", value: null};
-  }
-  const calculated = readStoredCell<CalculatedCell>(input.calculated, row, col);
-  const content = authored.present ? authored.value.content : undefined;
-  if (content?.kind === "formula" && !calculated.present) throw new Error("Cell formula has no candidate calculation result.");
-  if (!content && !calculated.present) return undefined;
+  if (layer === "regionBlank") return {...metadata, input: "", value: null};
+  if (layer === "absent") return undefined;
   const formula = content?.kind === "formula" || calculated.present && calculated.value.spill !== undefined;
   return {...metadata, input: content?.kind === "formula" ? content.formula : content?.input ?? "",
-    value: restoreValue(calculated.present && (formula || !content) ? calculated.value.value : content?.kind === "literal" ? content.value : null),
+    value: restoreValue(layer === "calculated" && calculated.present ? calculated.value.value : layer === "literal" && content?.kind === "literal" ? content.value : null),
     ...(formula ? {source: {kind: "formula" as const}} : content?.kind === "literal" && content.source ? {source: detachData(content.source)} : {}),
     ...(calculated.present && calculated.value.hyperlinkTarget !== undefined ? {formulaHyperlinkTarget:calculated.value.hyperlinkTarget} : {}),
     ...(calculated.present && calculated.value.spill ? {spill: detachData(calculated.value.spill)} : {})};
