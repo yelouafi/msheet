@@ -17,7 +17,7 @@ it("owns formatting patches, preserves content and clears explicit properties wi
   const after = runtime.read().state;
   const cell = readStoredCell<AuthoredCell>(after.document.sheets["sheet-1"].cells, 0, 0);
   expect(cell).toMatchObject({value: {content: {input: "50%", value: {kind: "number", value: 0.5}}, format: {bold: true, textColor: "#ff0000", displayFormat: " 0.00 "}}});
-  if (cell.present) expect(cell.value.format?.displayFormatSource).toBeUndefined();
+  if (cell.present) expect(cell.value.format).toEqual({bold: true, textColor: "#ff0000", displayFormat: " 0.00 "});
   expect(after.calculation).toBe(before.calculation);
   await runtime.restore(result.commit.history, "undo"); expect(runtime.read().state).toBe(before);
   await runtime.restore(result.commit.history, "redo"); expect(runtime.read().state).toBe(after);

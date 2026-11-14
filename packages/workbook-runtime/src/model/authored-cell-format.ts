@@ -13,7 +13,7 @@ const number = (value: unknown) => typeof value === "number" && Number.isFinite(
 const choice = (...values: readonly unknown[]) => (value: unknown) => values.includes(value);
 const validators: Record<keyof EditableCellFormat, (value: unknown) => boolean> = {
   bold: boolean, italic: boolean, underline: boolean, strikethrough: boolean, locked: boolean, hiddenFormula: boolean,
-  fontFamily: text, fontSize: number, indent: number, displayFormat: text, displayFormatSource: choice("auto"),
+  fontFamily: text, fontSize: number, indent: number, displayFormat: text,
   textColor: () => true,
   bgColor: () => true,
   align: choice("left", "center", "right", "centerAcrossSelection"), verticalAlign: choice("top", "middle", "bottom"), wrapStyle: choice("overflow", "wrap", "clip"),

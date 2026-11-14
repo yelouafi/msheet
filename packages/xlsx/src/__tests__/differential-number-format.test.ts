@@ -21,3 +21,10 @@ it("preserves explicit built-in DXF identities while leaving standalone custom c
   const again = decodeXlsxCoreWorkbook(encodeXlsxCoreWorkbook(decoded.workbook));
   expect(again.workbook.differentialStyles).toEqual(core.differentialStyles);
 });
+
+it.each([-1, 0, 5, 14.5, 163, 164, NaN, Infinity, -Infinity])('rejects unsupported explicit DXF number-format id %s', numberFormatId => {
+  const core = {dateSystem: '1900' as const, calculationMode: 'automatic' as const, fullCalculationOnLoad: true,
+    styles: [{}], differentialStyles: [{numberFormat: 'm/d/yy', numberFormatId}],
+    sheets: [{name: 'Dates', visibility: 'visible' as const, showGridlines: true, frozenRows: 0, frozenColumns: 0, columns: [], rows: [], merges: [], cells: []}]};
+  expect(() => encodeXlsxCoreWorkbook(core)).toThrowError('A differential style number-format ID must identify a supported built-in format.');
+});

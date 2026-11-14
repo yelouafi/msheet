@@ -15,7 +15,6 @@ const REGULAR_RULE_UI_STYLE_KEYS = new Set<string>([
   "verticalAlign",
   "wrapStyle",
   "displayFormat",
-  "displayFormatSource",
 ]);
 
 export function hasPreservedRegularStyleOutput(format: Partial<CellFormat> | undefined): boolean {

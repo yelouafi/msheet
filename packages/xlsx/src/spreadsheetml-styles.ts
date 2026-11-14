@@ -1155,6 +1155,14 @@ function writeDifferentialStyle(
   index: number,
   customNumberFormatCount: number,
 ): XmlElementNode {
+  if (style.numberFormatId !== undefined && (
+    !Number.isInteger(style.numberFormatId)
+    || style.numberFormatId < 1
+    || style.numberFormatId > 163
+    || !BUILT_IN_NUMBER_FORMATS.has(style.numberFormatId)
+  )) {
+    invalidFile("A differential style number-format ID must identify a supported built-in format.");
+  }
   let numberFormatId: number | undefined;
   if (style.numberFormat && style.numberFormat !== "General") {
     numberFormatId = style.numberFormatId ?? BUILT_IN_NUMBER_FORMAT_IDS.get(style.numberFormat)

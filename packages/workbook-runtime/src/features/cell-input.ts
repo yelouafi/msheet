@@ -10,7 +10,7 @@ import type { AuthoredCell, CellContent, WorkbookSettings } from "../model/workb
 import { storeValue } from "../model/value";
 import {readAuthoredFormat, axisBaseAt, settleRecordFormat, type AuthoredFormatSource} from "./authored-format-base";
 
-export interface CellInputWrite { readonly row: number; readonly col: number; readonly input: string; readonly interpretation?: "auto" | "text"; readonly formulaMode?: "user" | "canonical" }
+export interface CellInputWrite { readonly row: number; readonly col: number; readonly input: string; readonly interpretation?: "auto" | "text"; readonly formulaMode?: "user" | "canonical"; readonly preserveDisplayFormat?: boolean }
 
 /** Authored-cell preparation only. The dispatcher must derive calculation from
  * the returned actual changes before publication. No workbook is accessible. */
@@ -49,13 +49,13 @@ function* planCellInputEditor(
     const format = readAuthoredFormat(formatSource, entry.row, entry.col, previous);
     let cache: Map<string, Immutable<AuthoredCell>> | undefined;
     if (format === undefined) {
-      const policy = `${entry.interpretation ?? "auto"}:${entry.formulaMode ?? "user"}`;
+      const policy = `${entry.interpretation ?? "auto"}:${entry.formulaMode ?? "user"}:${entry.preserveDisplayFormat ?? false}`;
       cache = unformattedInputs.get(policy);
       if (!cache) {cache = new Map(); unformattedInputs.set(policy, cache);}
     }
     let parsedCell = cache?.get(entry.input);
     if (!parsedCell) {
-      const options = {...settings, numericBackend: readEnvironmentNumeric(functionRegistry), formulaMode: entry.formulaMode, format, functionRegistry};
+      const options = {...settings, numericBackend: readEnvironmentNumeric(functionRegistry), formulaMode: entry.formulaMode, preserveDisplayFormat: entry.preserveDisplayFormat, format, functionRegistry};
       const parsed = entry.interpretation === "text" && entry.input !== ""
         ? {input: entry.input.startsWith("'") || isFormulaInput(entry.input)
             || createCellDataFromInput(entry.input, options).source?.kind !== "text" ? `'${entry.input}` : entry.input,
@@ -71,7 +71,7 @@ function* planCellInputEditor(
       cache?.set(entry.input, parsedCell);
     }
     // Share only owned, coordinate-independent parsed data. Settle destination
-    // formatting after lookup so removing an inferred format still masks axes.
+    // formatting after lookup so explicit default formats still mask axes.
     const settled = (!previous.present || previous.value.format === undefined) && equalData(parsedCell.format, format)
       ? undefined : settleRecordFormat(parsedCell.format, axisBaseAt(formatSource, entry.row, entry.col));
     let next = parsedCell;

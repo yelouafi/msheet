@@ -17,7 +17,6 @@ const fullFormat: Required<CellFormat> = {
       wrapStyle: "wrap",
       indent: 2,
       displayFormat: "0.00E+00",
-      displayFormatSource: "auto",
       locked: false,
       hiddenFormula: true,
       dataBar: {

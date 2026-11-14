@@ -42,7 +42,6 @@ export const CONDITIONAL_FORMAT_KEYS: Array<keyof CellFormat> = [
   "verticalAlign",
   "wrapStyle",
   "displayFormat",
-  "displayFormatSource",
   "dataBar",
   "iconSet",
 ];

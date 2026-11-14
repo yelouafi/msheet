@@ -82,8 +82,7 @@
                     }
                   },
                   "format": {
-                    "displayFormat": "0%",
-                    "displayFormatSource": "auto"
+                    "displayFormat": "0%"
                   }
                 },
                 {
@@ -98,6 +97,9 @@
                       "kind": "number",
                       "value": 45659
                     }
+                  },
+                  "format": {
+                    "displayFormat": "m/d/yy"
                   }
                 },
                 {

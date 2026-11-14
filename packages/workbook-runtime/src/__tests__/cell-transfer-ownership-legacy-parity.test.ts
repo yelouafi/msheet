@@ -110,7 +110,6 @@ it("deeply clones and compares every CellData field through the ownership bounda
       wrapStyle: "wrap",
       indent: 2,
       displayFormat: "0.00",
-      displayFormatSource: "auto",
       locked: false,
       hiddenFormula: true,
       dataBar: {

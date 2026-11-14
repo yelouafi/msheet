@@ -160,15 +160,14 @@ it("round-trips generated white full-width and 300 custom rows under small host 
 
 it("counts existing unsupported axis export fields by emitted source record", async () => {
   const doc = document(), sheet = doc.sheets[doc.sheetOrder[0]];
-  sheet.columnFormats = [{start: 0, end: 16383, format: {wrapStyle: "clip", displayFormat: "0.00", displayFormatSource: "auto"}}];
+  sheet.columnFormats = [{start: 0, end: 16383, format: {wrapStyle: "clip", displayFormat: "0.00"}}];
   sheet.columnWidths = {0: 75};
-  sheet.rowFormats = [{start: 4, end: 5, format: {wrapStyle: "clip", displayFormat: "0.00", displayFormatSource: "auto"}}];
+  sheet.rowFormats = [{start: 4, end: 5, format: {wrapStyle: "clip", displayFormat: "0.00"}}];
   const exported = await adapter.export(doc), decoded = (await readXlsx(exported.bytes)).workbook;
   expect(decoded.sheets[0].columns).toHaveLength(2);
   expect(decoded.sheets[0].rows).toHaveLength(2);
   expect(decoded.sheets[0].cells).toEqual([]);
   expect(exported.diagnostics).toEqual([
-    {severity: "warning", code: "unsupported-cell-style", sheetName: "Sheet1", message: "Axis formats: 4 source record(s): Automatically inferred number formats are exported as explicit formats; later cell edits may retain them instead of clearing them."},
     {severity: "warning", code: "unsupported-cell-style", sheetName: "Sheet1", message: "Axis formats: 4 source record(s): Clip text behavior is exported as ordinary unwrapped text."},
     {severity: "warning", code: "dimensions-approximated", sheetName: "Sheet1", message: "Excel column widths and row heights are converted approximately."},
   ]);
@@ -245,13 +244,13 @@ it("styles border-only materialisations without creating records on the unowned 
 
 it.each([false, true])("retains the union of losses when mapped-equivalent native runs coalesce (loss first=%s)", async lossFirst => {
   const doc = document(), sheet = doc.sheets[doc.sheetOrder[0]];
-  const ordinary = {displayFormat: "0.00"}, lossy = {displayFormat: "0.00", displayFormatSource: "auto" as const};
+  const ordinary = {displayFormat: "0.00"}, lossy = {displayFormat: "0.00", wrapStyle: "clip" as const};
   sheet.columnFormats = [{start: 0, end: 0, format: lossFirst ? lossy : ordinary}, {start: 1, end: 1, format: lossFirst ? ordinary : lossy}];
   const exported = await adapter.export(doc), decoded = (await readXlsx(exported.bytes)).workbook;
   expect(decoded.sheets[0].columns).toEqual([{min: 0, max: 1, styleIndex: 1}]);
   expect(decoded.styles).toEqual([{}, {numberFormat: "0.00", numberFormatId: 2}]);
   expect(decoded.sheets[0].cells).toEqual([]);
-  expect(exported.diagnostics).toEqual([{severity: "warning", code: "unsupported-cell-style", sheetName: "Sheet1", message: "Axis formats: 1 source record(s): Automatically inferred number formats are exported as explicit formats; later cell edits may retain them instead of clearing them."}]);
+  expect(exported.diagnostics).toEqual([{severity: "warning", code: "unsupported-cell-style", sheetName: "Sheet1", message: "Axis formats: 1 source record(s): Clip text behavior is exported as ordinary unwrapped text."}]);
 });
 
 it.each([{bold: false}, {wrapStyle: "overflow" as const}])("retains default-valued row coverage over white columns: %j", async format => {

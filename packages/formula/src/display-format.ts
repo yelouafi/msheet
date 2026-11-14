@@ -39,9 +39,9 @@ export const DISPLAY_FORMAT_DATE = "m/d/yy";
 export const DISPLAY_FORMAT_REGIONAL_DATE_TIME = "m/d/yy h:mm";
 
 /** Excel built-ins 14/22; only cell rendering interprets these regionally. */
-export function isRegionalDateDisplayFormat(code: string | undefined): boolean {
+export function isRegionalDateDisplayFormat(code: string | undefined): typeof DISPLAY_FORMAT_DATE | typeof DISPLAY_FORMAT_REGIONAL_DATE_TIME | undefined {
   const normalized = code?.toLowerCase();
-  return normalized === DISPLAY_FORMAT_DATE || normalized === DISPLAY_FORMAT_REGIONAL_DATE_TIME;
+  return normalized === DISPLAY_FORMAT_DATE || normalized === DISPLAY_FORMAT_REGIONAL_DATE_TIME ? normalized : undefined;
 }
 export const DISPLAY_FORMAT_TIME = "h:mm:ss AM/PM";
 export const DISPLAY_FORMAT_DATE_TIME = "m/d/yyyy hh:mm:ss";
@@ -62,7 +62,6 @@ const DISPLAY_FORMAT_COLOR_MAP: Record<string, string> = {
   yellow: "#ffff00",
 };
 const compiledDisplayFormatCache = new Map<string, CompiledDisplayFormat>();
-const MAX_INFERRED_PERCENT_FRACTION_DIGITS = 15;
 
 export interface FormattedCellDisplay {
   text: string;
@@ -116,11 +115,7 @@ export function getCurrencyDisplayPreview(
 export function buildInferredPercentDisplayFormat(
   fractionDigits: number,
 ): string {
-  const normalizedDigits = Math.max(
-    0,
-    Math.min(MAX_INFERRED_PERCENT_FRACTION_DIGITS, Math.floor(fractionDigits)),
-  );
-  return normalizedDigits > 0 ? `0.${"0".repeat(normalizedDigits)}%` : "0%";
+  return fractionDigits > 0 ? "0.00%" : "0%";
 }
 
 function isSimplePercentDisplayFormat(displayFormat: string | undefined): boolean {
@@ -135,6 +130,9 @@ export function getDisplayFormatLabel(
   if (isSimplePercentDisplayFormat(displayFormat)) {
     return "Percent";
   }
+
+  const regional = isRegionalDateDisplayFormat(displayFormat);
+  if (regional) return regional === DISPLAY_FORMAT_DATE ? "Date" : "Date time";
 
   switch (displayFormat) {
     case undefined:
@@ -553,8 +551,9 @@ function formatCellScalarDisplay(
         const color = resolveCompiledDisplayFormatColor(selection.section.color);
         const outputDecimal = resolveNumericSeparators({locale, decimalSeparator, thousandsSeparator}).decimalSeparator;
         switch (selection.section.kind) {
-          case "date-time":
-            if (renderMode === "cell" && isRegionalDateDisplayFormat(displayFormat)) {
+          case "date-time": {
+            const regional = isRegionalDateDisplayFormat(displayFormat);
+            if (renderMode === "cell" && regional) {
               // Share second rounding across date and time, including midnight carry.
               // With no locale, temporal display uses the host Intl locale.
               const serial = Math.round(value.value * SECONDS_PER_DAY) / SECONDS_PER_DAY;
@@ -562,7 +561,7 @@ function formatCellScalarDisplay(
               // Outside JS Date's range, retain the literal formatter's output.
               if (Number.isFinite(Date.UTC(year, month - 1, day, hours24, minutes, seconds))) {
                 const date = formatTemporalDisplay(serial, "date", locale, dateOrderPreference);
-                return createFormattedCellDisplay(displayFormat!.toLowerCase() === DISPLAY_FORMAT_DATE
+                return createFormattedCellDisplay(regional === DISPLAY_FORMAT_DATE
                   ? date : `${date} ${hours24}:${pad2(minutes)}`, color);
               }
             }
@@ -570,6 +569,7 @@ function formatCellScalarDisplay(
               formatDateTimeSection(value.value, selection.section, outputDecimal),
               color,
             );
+          }
           case "duration":
             return createFormattedCellDisplay(
               formatDurationSection(value.value, selection.section, outputDecimal),

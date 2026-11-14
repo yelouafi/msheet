@@ -31,7 +31,7 @@ it("parses from R1 without materializing equal bases and preserves fill on perce
     expect(formatCellDisplay({input: snapshot.cell(sheetId, {row: 10, col: 7})!.input, value: snapshot.cell(sheetId, {row: 10, col: 7})!.value, format: snapshot.authoredFormat(sheetId, {row: 10, col: 7})}, "en-US").text).toBe("50%");
     expect(formatCellDisplay({input: snapshot.cell(sheetId, {row: 9, col: 7})!.input, value: snapshot.cell(sheetId, {row: 9, col: 7})!.value, format: snapshot.authoredFormat(sheetId, {row: 9, col: 7})}, "en-US").text).toBe("0.5");
     expect(snapshot.format(sheetId, {row: 9, col: 7}).format?.bgColor).toEqual({hex: "#0000ff"});
-    expect(snapshot.cell(sheetId, {row: 0, col: 3})?.format).toEqual({bgColor: "#ffffff", displayFormat: "0%", displayFormatSource: "auto"});
+    expect(snapshot.cell(sheetId, {row: 0, col: 3})?.format).toEqual({bgColor: "#ffffff", displayFormat: "0%"});
     expect(snapshot.document().sheets[sheetId].cells).toHaveLength(3);
   } finally {runtime.dispose();}
 });
@@ -197,7 +197,7 @@ it("typed percent, date and formula-looking text retain R1 through undo, redo an
     ]});
     expect(result.status).toBe("committed"); if (result.status !== "committed") throw Error(result.status);
     expect(runtime.snapshot().cell(sheetId, {row: 0, col: 8})).toEqual({input: "=1+1", value: "=1+1", source: {kind: "text"}});
-    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 2})).toEqual({input: "1/2/2026", value: {kind: "number", value: 46024}, source: {kind: "temporal", temporalKind: "date"}});
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 2})).toEqual({input: "1/2/2026", value: {kind: "number", value: 46024}, source: {kind: "temporal", temporalKind: "date"}, format: {bgColor: "#00ff00", displayFormat: "m/d/yy"}});
     expect(runtime.snapshot().format(sheetId, {row: 0, col: 2}).format?.bgColor).toEqual({hex: "#00ff00"});
     const saved = runtime.snapshot().document();
     expect(saved.sheets[sheetId].cells).toHaveLength(4);

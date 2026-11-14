@@ -745,13 +745,6 @@ export function cellToCoreStyle(
   sheetName: string,
 ): XlsxCoreStyleRecord {
   const format = cell?.format;
-  if (format?.displayFormatSource === "auto") {
-    warnings.add(
-      "unsupported-cell-style",
-      "Automatically inferred number formats are exported as explicit formats; later cell edits may retain them instead of clearing them.",
-      sheetName,
-    );
-  }
   const font = format && (
     format.bold
     || format.italic

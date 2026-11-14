@@ -156,7 +156,7 @@ that overlap any earlier record, once each. Only fields visible through the
 existing style mapping can receive axis-specific diagnostics; unsupported XML
 already discarded by the standalone style reader retains its existing warnings,
 without inventing per-axis provenance. Export reuses the cell mapping's loss
-categories (including clip text and automatic number formats) with the same axis
+categories (including clip text) with the same axis
 prefix and a count of emitted source records. Separate axis fonts follow the
 ordinary-cell color policy: absent/automatic colors import as explicit black
 when the workbook has a text default; export copies the raw workbook text default

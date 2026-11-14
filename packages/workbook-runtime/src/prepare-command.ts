@@ -1,3 +1,6 @@
+import {readCellEditorInput} from "./read-cell-editor-input";
+import {readCandidateDomainCell} from "./features/candidate-cell";
+import {readAuthoredFormat} from "./features/authored-format-base";
 import {checkRangeTransferVisibility} from "./range-transfer-visibility";
 import {resolveWholeAxisRanges, touchesWholeAxes, type WholeAxisRanges} from "./features/whole-axis-ranges";
 import {captureEvaluationClock, type EvaluationClock} from "@msheet/core/temporal";
@@ -168,7 +171,7 @@ export function* planWorkbookCommand(base: Version<WorkbookState>, command: Immu
 }
 
 function* planCommand(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, budget: CalculationBudget, commandBase: Immutable<WorkbookState>, copyOrigins?: WorksheetCopyOrigins): PivotCalculationPlan<OperationPreparation> {
+  limits: CalculationLimits, budget: CalculationBudget, commandBase: Immutable<WorkbookState>, copyOrigins?: WorksheetCopyOrigins, preserveFormatOnUnchangedEditorText = false): PivotCalculationPlan<OperationPreparation> {
   try {
     const rejected = checkDefinitionCommandProtection(command, {
       isProtected: id => Object.hasOwn(base.state.document.sheets, id) && base.state.document.sheets[id].protection !== undefined,
@@ -213,7 +216,7 @@ function* planCommand(base: Version<WorkbookState>, command: Immutable<WorkbookC
     }
   }
   let prepared: OperationPreparation;
-  try {prepared = yield* planCommandCore(base, command, registry, limits, budget, commandBase, copyOrigins);}
+  try {prepared = yield* planCommandCore(base, command, registry, limits, budget, commandBase, copyOrigins, preserveFormatOnUnchangedEditorText);}
   catch (error) {
     if (error instanceof PivotFormulaPreflightError) return {status: "rejected", code: "invalidPivotFormula", message: error.message};
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
@@ -269,7 +272,7 @@ function prepareFormattedSheet(state: Immutable<WorkbookState>, sheet: Immutable
 }
 
 function* planCommandCore(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, budget: CalculationBudget, commandBase: Immutable<WorkbookState>, copyOrigins?: WorksheetCopyOrigins): PivotCalculationPlan<OperationPreparation> {
+  limits: CalculationLimits, budget: CalculationBudget, commandBase: Immutable<WorkbookState>, copyOrigins?: WorksheetCopyOrigins, preserveFormatOnUnchangedEditorText = false): PivotCalculationPlan<OperationPreparation> {
   if (!command || typeof command !== "object" || Array.isArray(command)) {
     return { status: "rejected", code: "invalidCommand", message: "Expected a workbook command." };
   }
@@ -287,11 +290,24 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         throw error;
       }
     }
-    case "cells.edit": return yield* planCommand(base, {kind: "cells.editMany", sheetId: command.sheetId, expectedRevision: command.expectedRevision,
-      writes: [{row: command.row, col: command.col, input: command.input}]}, registry, limits, budget, commandBase, copyOrigins);
+    case "cells.edit": {
+      // Compare once against the base editor text, before table growth can fill
+      // calculated followers. Bulk entry (Paste/Replace) always infers formats.
+      let preserveFormatOnUnchangedEditorText = false;
+      if (typeof command.sheetId === "string" && Object.hasOwn(document.sheets, command.sheetId)
+        && typeof command.input === "string" && isCellCoordinate(command.row, command.col)) {
+        const sheet = document.sheets[command.sheetId];
+        const cell = readCandidateDomainCell({cells: sheet.cells, calculated: base.state.calculation.cells[sheet.id] ?? null,
+          generated: base.state.calculation.generated[sheet.id]}, command.row, command.col, budget);
+        preserveFormatOnUnchangedEditorText = command.input === readCellEditorInput(cell, document.settings, registry, budget,
+          readAuthoredFormat(sheet, command.row, command.col));
+      }
+      return yield* planCommand(base, {kind: "cells.editMany", sheetId: command.sheetId, expectedRevision: command.expectedRevision,
+        writes: [{row: command.row, col: command.col, input: command.input}]}, registry, limits, budget, commandBase, copyOrigins, preserveFormatOnUnchangedEditorText);
+    }
     case "cells.editMany": {
       const write = {...command, kind: "cells.write" as const};
-      const initial = yield* planCommand(base, write, registry, limits, budget, commandBase, copyOrigins);
+      const initial = yield* planCommand(base, write, registry, limits, budget, commandBase, copyOrigins, preserveFormatOnUnchangedEditorText);
       if (initial.status !== "prepared") return initial;
       let state = ownData(initial.state);
       const validationSteps = [...initial.validationSteps ?? []];
@@ -305,7 +321,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       // before grouped inference so literals and all source formulas survive.
       if (expansion.some(item => item.kind === "table.resizeRows")) {budget.charge("maxMaterializedCells", 1); expansion.push(write);}
       for (const followup of expansion) {
-        const result = yield* planCommand({...base, state}, followup, registry, limits, budget, commandBase, copyOrigins);
+        const result = yield* planCommand({...base, state}, followup, registry, limits, budget, commandBase, copyOrigins, followup === write && preserveFormatOnUnchangedEditorText);
         if (result.status === "rejected") return result;
         if (result.validationSteps) for (const step of result.validationSteps) {budget.charge("maxMaterializedCells", 1); validationSteps.push(step);}
         if (result.retainedPivots) for (const [id, pivot] of Object.entries(result.retainedPivots)) {budget.charge("maxMaterializedCells", 1); retainedPivots[id] = pivot;}
@@ -1219,8 +1235,10 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         // Range operations retain their separate partial-spill protections.
       }
       const sheet = document.sheets[command.sheetId];
+      const writes = preserveFormatOnUnchangedEditorText
+        ? command.writes.map(write => ({...write, preserveDisplayFormat: true})) : command.writes;
       if (!Object.values(document.tables).some(table => table.sheetId === sheet.id)) {
-        const prepared = yield* planCellInputProjection(sheet.cells, command.writes, document.settings, registry, sheet);
+        const prepared = yield* planCellInputProjection(sheet.cells, writes, document.settings, registry, sheet);
         if (!prepared.changed) return {status: "unchanged"};
         const sheets = {...document.sheets, [sheet.id]: {...sheet, cells: prepared.cells,
           gridRows: Math.max(sheet.gridRows, prepared.requiredRows), gridCols: Math.max(sheet.gridCols, prepared.requiredCols)}};
@@ -1229,7 +1247,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
           {[sheet.id]: prepared.changes}, registry, limits, budget, true,
           {initialLiteralProjectionSheets: sheet.cells === null ? [sheet.id] : []});
       }
-      const prepared = yield* planCellInputs(sheet.cells, command.writes, document.settings, registry, sheet);
+      const prepared = yield* planCellInputs(sheet.cells, writes, document.settings, registry, sheet);
       if (prepared.changes.length === 0) return { status: "unchanged" };
       return yield* planAuthoredCellChanges(base.state, command.sheetId, prepared, registry, limits, budget);
     }

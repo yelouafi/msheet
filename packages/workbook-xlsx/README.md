@@ -237,8 +237,9 @@ fonts; inherited formula links use theme `hlink` with a diagnostic so reopening
 does not replace blue with automatic black. Formula destinations remain computed.
 Pivot output inside styled areas currently exports unfilled, a known gap.
 Rows require one XML record per styled row; existing per-index dimension
-and outline representations retain their own costs. Clip text and automatic
-number-format export losses count emitted axis records. See the full
+and outline representations retain their own costs. Clip text export losses
+count emitted axis records. Inferred number formats are ordinary sticky formats
+and export without an ownership-loss warning. See the full
 [compatibility policy](../../docs/xlsx-compatibility.md#row-and-column-format-policy).
 Editing inheritance/explicit defaults remain RC-S2; print fill runs and selection
 tint remain RC-S3. This slice does not change print.

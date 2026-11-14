@@ -5,12 +5,12 @@ import { SpreadsheetError } from "@msheet/core/errors";
 import { formatCellDisplay } from "@msheet/formula/display-format";
 
 describe("shared cell input semantics", () => {
-  it('displays every typed percent decimal including trailing zeros', () => {
+  it('infers two percent decimals while retaining source precision', () => {
     const cell = createCellDataFromInput('20.000%', {locale: 'en-US'});
     expect(cell.value).toEqual({kind: 'number', value: 0.2});
     expect(cell.source).toEqual({kind: 'number', fractionDigits: 3, isPercent: true});
-    expect(cell.format).toEqual({displayFormat: '0.000%', displayFormatSource: 'auto'});
-    expect(formatCellDisplay(cell, 'en-US')).toEqual({text: '20.000%'});
+    expect(cell.format).toEqual({displayFormat: '0.00%'});
+    expect(formatCellDisplay(cell, 'en-US')).toEqual({text: '20.00%'});
   });
 
   // Excel 16.113.3, 2026-10-12: only exact classic error names become errors.
@@ -32,15 +32,14 @@ describe("shared cell input semantics", () => {
     },
   );
 
-  it("clears stale source and inferred formats when reparsing an error literal", () => {
+  it("clears stale source and retains the format when reparsing an error literal", () => {
     const cell = createCellDataFromInput("5%");
     cell.input = "#n/a";
     parseInput(cell);
     expect(cell.input).toBe("#N/A");
     expect(cell.value).toEqual({type: "#N/A"});
     expect(cell.source).toBeUndefined();
-    expect(cell.format?.displayFormat).toBeUndefined();
-    expect(cell.format?.displayFormatSource).toBeUndefined();
+    expect(cell.format?.displayFormat).toBe("0%");
     expect(createCellDataFromInput("#N/A", {format: {displayFormat: "0.00"}}).format?.displayFormat).toBe("0.00");
   });
 
@@ -50,14 +49,14 @@ describe("shared cell input semantics", () => {
     format.bold = false;
     expect(cell.value).toEqual({ kind: "number", value: 0.125 });
     expect(cell.source).toEqual({ kind: "number", fractionDigits: 1, isPercent: true });
-    expect(cell.format).toMatchObject({ bold: true, displayFormat: "0.0%", displayFormatSource: "auto" });
+    expect(cell.format).toMatchObject({ bold: true, displayFormat: "0.00%" });
   });
 
-  it("removes inferred formats but preserves explicit formats when reparsing", () => {
+  it("preserves inferred and explicit formats when reparsing", () => {
     const cell = createCellDataFromInput("5%");
     cell.input = "text";
     parseInput(cell);
-    expect(cell.format?.displayFormat).toBeUndefined();
+    expect(cell.format?.displayFormat).toBe("0%");
     const explicit: CellData = { input: "5%", value: null, format: { displayFormat: "0.00" } };
     parseInput(explicit);
     expect(explicit.format?.displayFormat).toBe("0.00");
@@ -132,11 +131,10 @@ it.each(['"0#?ymdhs";@', "\\0\\#\\?\\y;@", "[Red][>0]General;@"])("ignores quote
   expect(createCellDataFromInput("00123", {format: {displayFormat}}).value).toBe("00123");
 });
 
-it.each(['en-US', 'fr-FR'])('infers percent formats only for absent or General formats in %s', locale => {
+it.each(['en-US', 'fr-FR'])('keeps percent family precision and custom formats in %s', locale => {
   const options = {locale, decimalSeparator: locale === 'fr-FR' ? ',' : '.'};
   const input = locale === 'fr-FR' ? '2,345%' : '2.345%';
-  for (const format of [{displayFormat: '0.00%', displayFormatSource: 'auto' as const},
-    {displayFormat: '0.00%'}, {displayFormat: 'm/d/yyyy', displayFormatSource: 'auto' as const}, {displayFormat: 'm/d/yyyy'}]) {
+  for (const format of [{displayFormat: '0.00%'}, {displayFormat: 'm/d/yyyy'}]) {
     const cell = createCellDataFromInput(input, {...options, format});
     expect(cell.value).toEqual({kind: 'number', value: 0.02345});
     expect(cell.format).toEqual(format);
@@ -144,7 +142,7 @@ it.each(['en-US', 'fr-FR'])('infers percent formats only for absent or General f
   for (const format of [undefined, {displayFormat: 'General'}]) {
     const cell = createCellDataFromInput('50%', {...options, format});
     expect(cell.value).toEqual({kind: 'number', value: 0.5});
-    expect(cell.format).toEqual({displayFormat: '0%', displayFormatSource: 'auto'});
+    expect(cell.format).toEqual({displayFormat: '0%'});
   }
 });
 
@@ -157,5 +155,5 @@ it.each(['en-US', 'fr-FR'])('keeps non-finite percent inputs as text and accepts
   expect(cell.value).toEqual({kind: 'number', value: 1.7e306});
   expect(cell.input).toBe(locale === 'fr-FR' ? '1,7e308%' : '1.7e308%');
   expect(cell.source).toEqual({kind: 'number', fractionDigits: 1, isPercent: true});
-  expect(cell.format).toEqual({displayFormat: '0.0%', displayFormatSource: 'auto'});
+  expect(cell.format).toEqual({displayFormat: '0.00%'});
 });

@@ -133,7 +133,9 @@ Repeated percent, comma-scaled percent, scientific, General and text (`@`) forma
 keep canonical numeric text. Committing that text under `@` creates text.
 Typed number and temporal sources use this same derivation whenever
 `getCellDisplayFormat(authoredFormat)` is truthy, just as the grid does. This
-includes inferred (`displayFormatSource: "auto"`) formats and explicit `General`.
+includes inferred formats and explicit `General`. Entry uses the authored cell format
+(or inherited row/column base), never conditional styling. Inferred formats are
+sticky, with Excel built-in family replacement for typed dates, times and percent.
 The format decides the kind: a typed date under `0.00` edits as its serial;
 `1.50%` under its inferred `0.00%` edits as `1.5%`. Without a display format,
 Automatic preserves source-based text (a typed date stays a date, `1.50` stays

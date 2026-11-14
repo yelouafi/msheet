@@ -3,6 +3,7 @@ import type { DeepReadonly } from "@msheet/core/readonly";
 import type { CellData } from "@msheet/core/types";
 import {
   buildCurrencyDisplayFormat,
+  isRegionalDateDisplayFormat,
   DISPLAY_FORMAT_DATE,
   DISPLAY_FORMAT_DATE_TIME,
   DISPLAY_FORMAT_DURATION,
@@ -374,6 +375,9 @@ export function getDisplayFormatUiLabel(
   if (isSimplePercentDisplayFormatValue(displayFormat)) {
     return t("toolbar.displayFormat.percent");
   }
+
+  const regional = isRegionalDateDisplayFormat(displayFormat);
+  if (regional) return t(regional === DISPLAY_FORMAT_DATE ? "toolbar.displayFormat.date" : "toolbar.displayFormat.dateTime");
 
   switch (displayFormat) {
     case undefined:

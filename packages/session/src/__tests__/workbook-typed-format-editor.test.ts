@@ -1,5 +1,6 @@
 import {expect, it} from "vitest";
 import {createWorkbookSession, loadWorkbookSession} from "../workbook-session";
+import {getWorkbookCellReadModel} from "../workbook-cell-read-model";
 import {getWorkbookFormulaBarReadModel} from "../workbook-formula-bar";
 import {getWorkbookEditorReadModel} from "../workbook-editor-read-model";
 import {getWorkbookTextToColumnsReadModel} from "../workbook-text-to-columns";
@@ -124,6 +125,7 @@ it.each(["en-US", "fr-FR"])("generated XLSX numeric sources retain whole seconds
         const after = s.snapshot();
         expect(after.workbook.cell(sheetId, {row, col: 0})?.value).toEqual({kind: "number", value});
         expect(after.workbook.cell(sheetId, {row, col: 0})?.format).toEqual(before.workbook.cell(sheetId, {row, col: 0})?.format);
+        expect(getWorkbookCellReadModel(after, {row, col: 0}).display.text).toBe(getWorkbookCellReadModel(before, {row, col: 0}).display.text);
         expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
         await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());
         await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after.workbook.document());
@@ -138,7 +140,7 @@ it.each(['en-US', 'fr-FR'])('F2 Enter keeps inferred percent precision and exact
     expect((await s.execute({kind: 'cells.write', sheetId, writes: [{...coord, input: locale === 'fr-FR' ? '1,50%' : '1.50%'}]})).status).toBe('committed');
     const before = s.snapshot();
     expect(before.workbook.cells(sheetId, range)).toHaveLength(1);
-    expect(before.workbook.cell(sheetId, coord)?.format).toEqual({displayFormat: '0.00%', displayFormatSource: 'auto'});
+    expect(before.workbook.cell(sheetId, coord)?.format).toEqual({displayFormat: '0.00%'});
     expect(display(before)).toBe(locale === 'fr-FR' ? '1,50%' : '1.50%');
     s.beginEdit();
     expect(s.snapshot().editing?.input).toBe(locale === 'fr-FR' ? '1,5%' : '1.5%');
@@ -146,7 +148,7 @@ it.each(['en-US', 'fr-FR'])('F2 Enter keeps inferred percent precision and exact
     const after = s.snapshot();
     expect(after.editing).toBeNull();
     expect(after.workbook.cell(sheetId, coord)).toMatchObject({value: {kind: 'number', value: 0.015},
-      source: {kind: 'number', fractionDigits: 1, isPercent: true}, format: {displayFormat: '0.00%', displayFormatSource: 'auto'}});
+      source: {kind: 'number', fractionDigits: 1, isPercent: true}, format: {displayFormat: '0.00%'}});
     expect(display(after)).toBe(locale === 'fr-FR' ? '1,50%' : '1.50%');
     expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
     await s.undo();
@@ -155,5 +157,67 @@ it.each(['en-US', 'fr-FR'])('F2 Enter keeps inferred percent precision and exact
     await s.redo();
     expect(s.snapshot().workbook.document()).toEqual(after.workbook.document());
     expect(s.snapshot().history.undoDepth).toBe(after.history.undoDepth);
+  } finally {s.dispose();}
+});
+
+// Owner policy: unchanged editor text reparses the value but keeps its display format.
+it.each([
+  {input: "1.5", value: 1.5, format: "h:mm", text: "12:00", en: "12/31/1899 12:00:00 PM", fr: "31/12/1899 12:00:00"},
+  {input: "1.5", value: 1.5, format: "mm:ss", text: "00:00", en: "12/31/1899 12:00:00 PM", fr: "31/12/1899 12:00:00"},
+  {input: "1.5", value: 1.5, format: "h:mm:ss", text: "12:00:00", en: "12/31/1899 12:00:00 PM", fr: "31/12/1899 12:00:00"},
+  {input: "1.50", value: 1.5, format: "[h]:mm:ss", text: "36:00:00", en: "1.5", fr: "1,5"},
+  {input: "0.125", value: 0.125, format: "d-mmm-yy", text: "30-Dec-99", en: "12/30/1899 3:00:00 AM", fr: "30/12/1899 3:00:00"},
+].flatMap(row => ["en-US", "fr-FR"].map(locale => ({...row, locale}))))("unchanged F2 Enter preserves $input under $format in $locale with exact history", async ({input, value, format, text, en, fr, locale}) => {
+  const s = create();
+  try {
+    expect((await s.execute({kind: "cells.write", sheetId, writes: [{...coord, input}]})).status).toBe("committed");
+    expect((await s.execute({kind: "cells.format", sheetId, writes: [{...coord, format: {displayFormat: format}}]})).status).toBe("committed");
+    await s.execute({kind: "workbook.setSettings", settings: {locale, decimalSeparator: locale === "fr-FR" ? "," : "."}});
+    const before = s.snapshot();
+    expect(before.workbook.cells(sheetId, range)).toHaveLength(1);
+    expect(display(before)).toBe(text);
+    s.beginEdit();
+    expect(s.snapshot().editing?.input).toBe(locale === "en-US" ? en : fr);
+    expect(await s.commitEdit()).toMatchObject({status: "committed"});
+    const after = s.snapshot();
+    expect(after.editing).toBeNull();
+    expect(after.workbook.cells(sheetId, range)).toHaveLength(1);
+    expect(after.workbook.cell(sheetId, coord)).toMatchObject({value: {kind: "number", value}, format: {displayFormat: format}, source: format === "[h]:mm:ss" ? {kind: "number", fractionDigits: 1, isPercent: false} : {kind: "temporal", temporalKind: "date-time"}});
+    expect(display(after)).toBe(text);
+    expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
+    await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(s.snapshot().history.undoDepth).toBe(before.history.undoDepth);
+    await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after.workbook.document());
+    expect(s.snapshot().history.undoDepth).toBe(after.history.undoDepth);
+  } finally {s.dispose();}
+});
+
+it("new date-time text replaces a time-family format", async () => {
+  const s = create();
+  try {
+    await s.execute({kind: "cells.write", sheetId, writes: [{...coord, input: "1.5"}]});
+    await s.formatSelection({displayFormat: "h:mm"});
+    s.beginEdit(); s.setEditInput("1/2/2024 13:30");
+    expect(await s.commitEdit()).toMatchObject({status: "committed"});
+    const after = s.snapshot();
+    expect(after.workbook.cells(sheetId, range)).toHaveLength(1);
+    expect(after.workbook.cell(sheetId, coord)).toMatchObject({value: {kind: "number", value: 45293.5625}, format: {displayFormat: "m/d/yy h:mm"}});
+    expect(display(after)).toBe("1/2/2024 13:30");
+  } finally {s.dispose();}
+});
+
+it.each(["en-US", "fr-FR"])("unchanged typed month-name date keeps d-mmm-yy in %s", async locale => {
+  const s = createWorkbookSession({settings: {locale}}, error => {throw error;});
+  try {
+    await s.execute({kind: "cells.write", sheetId, writes: [{...coord, input: "2-Jan-2024"}]});
+    const before = s.snapshot();
+    expect(before.workbook.cells(sheetId, range)).toHaveLength(1);
+    expect(before.workbook.cell(sheetId, coord)?.format).toEqual({displayFormat: "d-mmm-yy"});
+    s.beginEdit(); expect(s.snapshot().editing?.input).toBe(locale === "en-US" ? "1/2/2024" : "2/1/2024");
+    expect(await s.commitEdit()).toMatchObject({status: "unchanged"});
+    expect(s.snapshot().editing).toBeNull();
+    expect(s.snapshot().workbook.cell(sheetId, coord)).toMatchObject({value: {kind: "number", value: 45293}, format: {displayFormat: "d-mmm-yy"}});
+    expect(display(s.snapshot())).toBe("2-Jan-24");
+    expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());
   } finally {s.dispose();}
 });

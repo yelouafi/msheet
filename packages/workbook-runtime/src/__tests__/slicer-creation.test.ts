@@ -60,7 +60,8 @@ it("reads the retained date display format without substituting current source f
   expect((await runtime.execute({kind: "slicer.create", definition: definition()})).status).toBe("committed");
   const initial = runtime.snapshot(), captured = initial.document().results.pivots["pivot-1"].sourceSnapshot.fields.find(field => field.id === "amount")!;
   expect(initial.slicerMembers("object-1")?.displayFormat).toBe(captured.displayFormat);
-  expect(initial.slicerMembers("object-1")).not.toHaveProperty("displayFormat");
+  expect(captured.displayFormat).toBe("m/d/yy");
+  expect(initial.slicerMembers("object-1")?.displayFormat).toBe("m/d/yy");
   await runtime.execute({kind: "cells.format", sheetId: "sheet-1", writes: [
     {row: 1, col: 0, format: {displayFormat: "yyyy-mm-dd"}}, {row: 2, col: 0, format: {displayFormat: "yyyy-mm-dd"}},
   ]});

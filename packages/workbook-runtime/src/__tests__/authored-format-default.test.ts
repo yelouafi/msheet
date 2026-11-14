@@ -22,15 +22,15 @@ it.each([
   {input: "text", value: "text"},
   {input: "=1+1", value: {kind: "number", value: 2}},
   {input: "", value: null},
-])("retains explicit default after inferred percent changes to $input", async ({input, value}) => {
+])("retains the sticky percent format over explicit default after input changes to $input", async ({input, value}) => {
   const runtime = load();
   try {
     expect((await runtime.execute({kind: "cells.clearFormatting", sheetId, ranges: [range(4, 2)]})).status).toBe("committed");
     expect(runtime.snapshot().cell(sheetId, c5)?.format).toEqual({});
     expect((await runtime.execute({kind: "cells.write", sheetId, writes: [{...c5, input: "7%"}]})).status).toBe("committed");
-    expect(runtime.snapshot().cell(sheetId, c5)?.format).toEqual({displayFormat: "0%", displayFormatSource: "auto"});
+    expect(runtime.snapshot().cell(sheetId, c5)?.format).toEqual({displayFormat: "0%"});
     expect((await runtime.execute({kind: "cells.write", sheetId, writes: [{...c5, input}]})).status).toBe("committed");
-    expect(runtime.snapshot().cell(sheetId, c5)?.format).toEqual({});
+    expect(runtime.snapshot().cell(sheetId, c5)?.format).toEqual({displayFormat: "0%"});
     expect(runtime.snapshot().format(sheetId, c5).format?.bgColor).toBeUndefined();
     expect(runtime.snapshot().cell(sheetId, c5)?.value).toEqual(value);
     expect(runtime.snapshot().document().sheets[sheetId].cells).toHaveLength(1);

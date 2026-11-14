@@ -72,10 +72,8 @@ export function buildConditionalFormatRegularRuleFormat(
 
   if (displayFormat) {
     format.displayFormat = displayFormat;
-    delete format.displayFormatSource;
   } else {
     delete format.displayFormat;
-    delete format.displayFormatSource;
   }
 
   if (horizontalAlign) {

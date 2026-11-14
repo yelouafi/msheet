@@ -29,10 +29,10 @@ describe("display format helpers", () => {
     ).toBe("10.12%");
   });
 
-  it("formats inferred percent patterns with the typed decimal count", () => {
+  it("infers zero or two percent decimal places", () => {
     const inferredPercent = buildInferredPercentDisplayFormat(3);
 
-    expect(inferredPercent).toBe("0.000%");
+    expect(inferredPercent).toBe("0.00%");
     expect(buildInferredPercentDisplayFormat(0)).toBe("0%");
 
     expect(
@@ -40,13 +40,13 @@ describe("display format helpers", () => {
         numberBackend.fromNumber(0.2),
         { displayFormat: inferredPercent },
       ),
-    ).toBe("20.000%");
+    ).toBe("20.00%");
     expect(
       formatCellScalarValue(
         numberBackend.fromNumber(0.205),
         { displayFormat: inferredPercent },
       ),
-    ).toBe("20.500%");
+    ).toBe("20.50%");
     expect(getDisplayFormatLabel(inferredPercent)).toBe("Percent");
   });
 
@@ -268,4 +268,8 @@ it.each([
   ["0%%", 0.12, 10000], ["0,%", 0.12, 0.1], ["0.00E+00%", 0.12, undefined], ["@", 45293, undefined],
 ] as const)("infers editor numeric scale from the selected section of %s at %s", (format, value, scale) => {
   expect(inferNumberInputScaleFromDisplayFormat(format, value)).toBe(scale);
+});
+
+it.each([['M/D/YY', 'Date'], ['M/D/YY H:MM', 'Date time'], ['m/d/yyyy', 'Custom']] as const)('labels regional code %s without case sensitivity', (code, label) => {
+  expect(getDisplayFormatLabel(code)).toBe(label);
 });

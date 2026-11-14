@@ -51,6 +51,7 @@ it.each(["en-US", "fr-FR"])("format-aware source-less editor table %s", async lo
       expect((await r.execute({kind: "cells.edit", sheetId, ...coord, input: before.cellEditorInput(sheetId, coord)})).status).toBe("committed");
       expect(r.snapshot().cell(sheetId, coord)?.value).toEqual({kind: "number", value});
       expect(displayCell(r.snapshot().cell(sheetId, coord)!, locale)).toBe(display);
+      expect(r.snapshot().cell(sheetId, coord)?.format).toEqual(cell.format);
     }
     expect((await r.execute({kind: "cells.edit", sheetId, row: 10, col: 2, input: "45293"})).status).toBe("committed");
     expect(r.snapshot().cell(sheetId, {row: 10, col: 2})?.value).toBe("45293");

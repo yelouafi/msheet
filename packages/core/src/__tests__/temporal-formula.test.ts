@@ -45,9 +45,9 @@ it("formula date-time accepts a 32k space separator without a length cap", () =>
 });
 it.each(["31/12/2022  14:30", "31/12/2022 T14:30", "31/12/2022T14:30"])(
   "input date-time keeps its existing space and T separators %s", text => {
-    expect(parseTemporalInput(text, "fr-FR", "dmy")).toEqual({kind: "date-time", serialNumber: 44926.604166666664});
+    expect(parseTemporalInput(text, "fr-FR", "dmy")).toEqual({kind: "date-time", shape: {kind: "date-time"}, serialNumber: 44926.604166666664});
     expect(parseTemporalInput(text, "fr-FR", "dmy", {grammar: "input"}))
-      .toEqual({kind: "date-time", serialNumber: 44926.604166666664});
+      .toEqual({kind: "date-time", shape: {kind: "date-time"}, serialNumber: 44926.604166666664});
   });
 it("requires captured now in formula options at the type boundary", () => {
   const requiresNow = () => {
@@ -66,7 +66,7 @@ it.each([
   } finally {vi.unstubAllEnvs();}
 });
 it.each([
-  ["31.12.2022", {kind: "date", serialNumber: 44926}], ["1/2", null], ["2/2022", null], ["25:00", null], ["Feb-2", null],
+  ["31.12.2022", {kind: "date", shape: {kind: "date-numeric"}, serialNumber: 44926}], ["1/2", null], ["2/2022", null], ["25:00", null], ["Feb-2", null],
 ] as const)("default and explicit input grammar stay unchanged for %s", (text, expected) => {
   expect(parseTemporalInput(text, "fr-FR", "dmy")).toEqual(expected);
   expect(parseTemporalInput(text, "fr-FR", "dmy", {grammar: "input"})).toEqual(expected);

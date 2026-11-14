@@ -423,7 +423,9 @@ before listing them again.
 - **Serials 1–60 (1900 fictitious leap day):** DAY/MONTH/YEAR use msheet's
   1899-12-30 epoch rather than Excel's fictitious 29 February 1900 adjustment.
   The grid and format-aware formula bar follow this same epoch, including serial
-  0 (1899-12-30) and serial 30 (1900-01-29).
+  0 (1899-12-30) and serial 30 (1900-01-29). Sticky date formats expose this
+  gap after plain-number edits; time entered under custom `m/d/yyyy` displays
+  `12/30/1899` (Excel `1/0/1900`).
   Excel `DAY(3.4)` is 3; msheet returns 2. Correction belongs to the date
   formula pack and is deferred. Legacy-import date calculation tests use
   serials ≥61 with computed date arithmetic, not Excel-observed oracle values.
@@ -439,9 +441,12 @@ before listing them again.
 - **Text to Columns uses source input for typed literals:** a typed date under
   `0.00` splits `1/2/2024` while its formula bar shows `45293`. Source-less numeric
   literals split the format-aware formula-bar text instead.
-- **Plain number into an auto-percent cell:** typing `0.5` into a cell whose
-  percent format was inferred from earlier input clears that format; Excel keeps
-  the cell's format (it infers formats only for General cells).
+- **Unchanged F2+Enter preserves the number format:** msheet policy; Excel is unverified and needs a keystroke probe.
+- **Typed date/time entry formats (not exhaustive):** month-name formats use English names in all
+  locales (`2-Jan-2024` displays `2-Jan-24` in fr-FR; Excel `2-janv.-24`).
+  Formula results do not infer date formats (`=DATE(...)` on General stays numeric;
+  Excel applies `m/d/yy`). Excel also auto-formats `$5` as currency (probed),
+  and likely `1,000` and `1E5` (unprobed); msheet does not infer those formats.
 - `CODE` returns UTF-16 code units (`CODE("€")` is 8364, not Windows-1252's 128).
 - `REGEX*` functions run on a JavaScript `RegExp` (text pack), not PCRE2.
 - Broadcast lifting is deliberately not applied to array/reference-returning

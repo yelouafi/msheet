@@ -50,13 +50,14 @@ it("imports short-date identities, displays a four-digit year, and keeps custom 
   } finally {loaded.runtime.dispose();}
 });
 
-it("exports a typed date without an explicit format as built-in 14", async () => {
+it("exports a typed date entry-stamped format as built-in 14", async () => {
   const runtime = createWorkbookRuntime({}, () => {});
   try {
     expect(await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "2023-01-01"}]})).toMatchObject({status: "committed"});
     const snapshot = runtime.snapshot(), date = snapshot.cell("sheet-1", {row: 0, col: 0})!;
     expect(date.source).toEqual({kind: "temporal", temporalKind: "date"});
-    expect(date.format?.displayFormat).toBeUndefined();
+    expect(date.format).toEqual({displayFormat: "m/d/yy"});
+    expect(date.value).toEqual({kind: "number", value: 44927});
     const exported = await new RuntimeWorkbookXlsxAdapter({}).export(snapshot.document());
     expect(exported.diagnostics).toEqual([]);
     const decoded = await readXlsx(exported.bytes);

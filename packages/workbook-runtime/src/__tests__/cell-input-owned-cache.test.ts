@@ -33,7 +33,7 @@ it("keeps explicit text, apostrophes and destination formats out of incompatible
     {row: 3, col: 0, input: "'quoted"}, {row: 4, col: 0, input: "'quoted", interpretation: "text"},
     {row: 5, col: 0, input: "12"}, {row: 6, col: 0, input: "'quoted"},
   ], settings);
-  expect(cell(result.cells, 0).format?.displayFormat).toBeUndefined();
+  expect(cell(result.cells, 0).format).toEqual({displayFormat: "0%"});
   expect(cell(result.cells, 1).content).toMatchObject({value: {kind: "number", value: 12}});
   expect(cell(result.cells, 2).content).toMatchObject({value: "12"});
   expect(cell(result.cells, 3).content).toMatchObject({value: "quoted"});

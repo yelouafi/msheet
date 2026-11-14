@@ -2,9 +2,9 @@ import type { CellData, CellFormat } from "@msheet/core/types";
 import { cloneCellFormat, mergeCellFormats } from "@msheet/core/cell-format";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { numberBackend, parseNumericInputDetailsWithSeparators, type NumericBackend } from "@msheet/core/numeric";
-import { parseTemporalInput, type DateOrderPreference } from "@msheet/core/temporal";
+import { parseTemporalInput, type DateOrderPreference, type TemporalInputShape } from "@msheet/core/temporal";
 import {parseDisplayFormat} from "@msheet/formula/display-format-parser";
-import { buildInferredPercentDisplayFormat } from "@msheet/formula/display-format";
+import { buildInferredPercentDisplayFormat, isRegionalDateDisplayFormat } from "@msheet/formula/display-format";
 import { resolveBooleanLiteral } from "@msheet/formula/localization";
 import { canonicalizeFormulaInput, getFormulaExpression, normalizeFormulaInput } from "./input";
 import { refreshCommittedCellInput } from "./cell-source";
@@ -18,29 +18,30 @@ export function isTextInputDisplayFormat(pattern: string | undefined): boolean {
     && !tokens.some(token => token.kind === "date" || token.kind === "duration" || token.kind === "number" && /[0#?]/.test(token.raw));
 }
 
-function applyAutoDisplayFormat(
-  cell: CellData,
-  displayFormat?: string,
-): void {
-  const hasAutoDisplayFormat = cell.format?.displayFormatSource === "auto";
+const DATE_AUTO_FORMATS = new Set(["m/d/yy", "d-mmm-yy", "d-mmm", "mmm-yy", "m/d/yy h:mm"]);
+// mm:ss, mm:ss.0 (and ECMA's mmss.0 spelling) are inferred, unprobed.
+const TIME_AUTO_FORMATS = new Set(["h:mm", "h:mm AM/PM", "h:mm:ss", "h:mm:ss AM/PM", "mm:ss", "[h]:mm:ss", "mm:ss.0", "mmss.0"]);
+const PERCENT_AUTO_FORMATS = new Set(["0%", "0.00%"]);
+// # ??/?? is inferred, unprobed. Matching is exact except regional built-ins 14/22.
+const OTHER_AUTO_FORMATS = new Set(["0.00E+00", "# ?/?", "# ??/??"]);
 
-  // Excel infers a percent format only for General, retaining existing precision.
-  if (displayFormat) {
-    if (!cell.format?.displayFormat || cell.format.displayFormat === "General") {
-      cell.format = mergeCellFormats(cell.format, {
-        displayFormat,
-        displayFormatSource: "auto",
-      });
-    }
-    return;
-  }
-
-  if (hasAutoDisplayFormat) {
-    cell.format = mergeCellFormats(cell.format, {
-      displayFormat: undefined,
-      displayFormatSource: undefined,
-    });
-  }
+/** Entry sees the authored cell/axis base supplied by its owning path, never CF.
+ * All formats are sticky for input with no automatic format (including formulas).
+ */
+function applyAutoDisplayFormat(cell: CellData, shape: TemporalInputShape | {kind: "percent"; fractionDigits: number}): void {
+  const current = cell.format?.displayFormat;
+  const dateFamily = isRegionalDateDisplayFormat(current) || DATE_AUTO_FORMATS.has(current ?? "");
+  const timeFamily = TIME_AUTO_FORMATS.has(current ?? "");
+  const percentFamily = PERCENT_AUTO_FORMATS.has(current ?? "");
+  // Every other code is kept, including #,##0.00 (inferred, unprobed).
+  if (current && current !== "General" && !dateFamily && !timeFamily && !percentFamily && !OTHER_AUTO_FORMATS.has(current)) return;
+  if (shape.kind === "percent" ? percentFamily : shape.kind === "time" ? timeFamily : dateFamily) return;
+  const displayFormat = shape.kind === "percent" ? buildInferredPercentDisplayFormat(shape.fractionDigits)
+    : shape.kind === "date-numeric" ? "m/d/yy"
+    : shape.kind === "date-month-name" ? "d-mmm-yy"
+    : shape.kind === "date-time" ? "m/d/yy h:mm"
+    : `h:mm${shape.seconds ? ":ss" : ""}${shape.ampm ? " AM/PM" : ""}`;
+  cell.format = mergeCellFormats(cell.format, {displayFormat});
 }
 
 export interface CellInputDataOptions {
@@ -52,6 +53,8 @@ export interface CellInputDataOptions {
   functionRegistry?: FormulaFunctionRegistryReadView;
   locale?: string;
   numericBackend?: NumericBackend;
+  /** Reparse an unchanged editor recommit without inferring a new number format. */
+  preserveDisplayFormat?: boolean;
   thousandsSeparator?: string;
 }
 
@@ -79,6 +82,7 @@ export function createCellDataFromInput(
     options.functionLanguage,
     options.formulaMode,
     options.functionRegistry,
+    options.preserveDisplayFormat,
   );
   return cell;
 }
@@ -97,6 +101,7 @@ export function parseInput(
   functionLanguage?: string,
   formulaMode: "user" | "canonical" = "user",
   functionRegistry?: FormulaFunctionRegistryReadView,
+  preserveDisplayFormat = false,
 ): void {
   if (cell.input !== "" && isTextInputDisplayFormat(cell.format?.displayFormat)) {
     cell.value = cell.input.startsWith("'") ? cell.input.slice(1) : cell.input;
@@ -109,7 +114,6 @@ export function parseInput(
   if (cell.input === "") {
     cell.value = null;
     cell.source = undefined;
-    applyAutoDisplayFormat(cell);
     return;
   }
 
@@ -128,7 +132,6 @@ export function parseInput(
         });
     cell.value = null;
     cell.source = { kind: "formula" };
-    applyAutoDisplayFormat(cell);
     return;
   }
 
@@ -140,7 +143,6 @@ export function parseInput(
     cell.input = cell.input.toUpperCase();
     cell.value = new SpreadsheetError(cell.input as ErrorType);
     cell.source = undefined;
-    applyAutoDisplayFormat(cell);
     return;
   }
 
@@ -178,12 +180,7 @@ export function parseInput(
       decimalSeparator,
       functionLanguage,
     );
-    applyAutoDisplayFormat(
-      cell,
-      numericInput.isPercent
-        ? buildInferredPercentDisplayFormat(numericInput.fractionDigits)
-        : undefined,
-    );
+    if (!preserveDisplayFormat && numericInput.isPercent) applyAutoDisplayFormat(cell, {kind: "percent", fractionDigits: numericInput.fractionDigits});
     return;
   }
 
@@ -194,6 +191,7 @@ export function parseInput(
     ? parseTemporalInput(input, locale, dateOrderPreference)
     : null;
   if (temporal !== null) {
+    if (!preserveDisplayFormat && temporal.shape) applyAutoDisplayFormat(cell, temporal.shape);
     cell.value = numeric.fromNumber(temporal.serialNumber);
     cell.source = {
       kind: "temporal",
@@ -206,7 +204,6 @@ export function parseInput(
       decimalSeparator,
       functionLanguage,
     );
-    applyAutoDisplayFormat(cell);
     return;
   }
 
@@ -222,13 +219,11 @@ export function parseInput(
       decimalSeparator,
       functionLanguage,
     );
-    applyAutoDisplayFormat(cell);
     return;
   }
 
   // Otherwise it's a string
   cell.value = cell.input;
   cell.source = { kind: "text" };
-  applyAutoDisplayFormat(cell);
 }
 

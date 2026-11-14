@@ -150,8 +150,7 @@
                     }
                   },
                   "format": {
-                    "displayFormat": "0%",
-                    "displayFormatSource": "auto"
+                    "displayFormat": "0%"
                   }
                 },
                 {

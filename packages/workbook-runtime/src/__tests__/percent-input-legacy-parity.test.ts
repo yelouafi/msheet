@@ -8,15 +8,15 @@ const write = (input: string, col = 0): WorkbookCommand => ({kind: "cells.write"
 
 it("parses percent literals into fractional values and infers fixed percent formatting", async () => {
   await checkCommands([write("20%"), write("20.5%", 1)], runtime => {
-    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 0})).toMatchObject({value: {kind: "number", value: 0.2}, format: {displayFormat: "0%", displayFormatSource: "auto"}});
-    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 1})).toMatchObject({value: {kind: "number", value: 0.205}, format: {displayFormat: "0.0%", displayFormatSource: "auto"}});
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 0})).toMatchObject({value: {kind: "number", value: 0.2}, format: {displayFormat: "0%"}});
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 1})).toMatchObject({value: {kind: "number", value: 0.205}, format: {displayFormat: "0.00%"}});
   });
 });
 
-it("clears auto-inferred percent formatting when later edits are not percents", async () => {
+it("keeps inferred percent formatting when later edits are plain numbers", async () => {
   await checkCommands([write("20%"), write("20")], runtime => {
     expect(runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.value).toEqual({kind: "number", value: 20});
-    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.format).toBeUndefined();
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.format).toEqual({displayFormat: "0%"});
   });
 });
 
@@ -83,8 +83,8 @@ it.each(['en-US', 'fr-FR'])('percent edits preserve existing formats and infer o
     const cells = after.cells(sheetId, {start: {row: 0, col: 0}, end: {row: 0, col: 3}});
     expect(cells).toHaveLength(4);
     expect(cells.map(c => c.cell.value)).toEqual([{kind: 'number', value: 0.02345}, {kind: 'number', value: 0.5}, {kind: 'number', value: 0.5}, {kind: 'number', value: 0.5}]);
-    expect(cells.map(c => c.cell.format)).toEqual([{displayFormat: '0.00%', displayFormatSource: 'auto'},
-      {displayFormat: 'm/d/yyyy'}, {displayFormat: '0%', displayFormatSource: 'auto'}, {displayFormat: '0%', displayFormatSource: 'auto'}]);
+    expect(cells.map(c => c.cell.format)).toEqual([{displayFormat: '0.00%'},
+      {displayFormat: 'm/d/yyyy'}, {displayFormat: '0%'}, {displayFormat: '0%'}]);
     const {input, value, format, source} = cells[0].cell;
     expect(formatCellDisplayValue({input, value, format, source}, locale)).toBe(locale === 'fr-FR' ? '2,35%' : '2.35%');
     await runtime.restore(result.commit.history, 'undo');

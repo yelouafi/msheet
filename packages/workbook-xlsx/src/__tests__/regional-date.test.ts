@@ -48,7 +48,7 @@ it("normalizes generated DXF built-in identities and uppercase custom short date
     styles: [{}], differentialStyles: [
       {numberFormatId: 14, numberFormat: "d/m/yy"},
       {numberFormatId: 22, numberFormat: "d/m/yy hh:mm"},
-      {numberFormatId: 164, numberFormat: "M/D/YY"},
+      {numberFormat: "M/D/YY"},
     ],
     sheets: [{name: "Dates", visibility: "visible", showGridlines: true, frozenRows: 0, frozenColumns: 0, columns: [], rows: [], merges: [],
       cells: [0, 1, 2].map(row => ({row, col: 0, value: {kind: "number" as const, value: 45293.5625}})),
@@ -61,7 +61,7 @@ it("normalizes generated DXF built-in identities and uppercase custom short date
   expect(new TextDecoder().decode(encoded.parts.get("xl/styles.xml")).match(/<dxf>.*?<\/dxf>/g)).toEqual([
     '<dxf><numFmt formatCode="d/m/yy" numFmtId="14"/></dxf>',
     '<dxf><numFmt formatCode="d/m/yy hh:mm" numFmtId="22"/></dxf>',
-    '<dxf><numFmt formatCode="M/D/YY" numFmtId="164"/></dxf>',
+    '<dxf><numFmt formatCode="M/D/YY" numFmtId="166"/></dxf>',
   ]);
   const bytes = await writeOoxmlArchive(createOoxmlPackage(encoded.parts));
   const imported = await new RuntimeWorkbookXlsxAdapter({}).import(bytes);

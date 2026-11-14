@@ -39,7 +39,6 @@ export const CLEAR_CELL_FORMAT_PATCH = Object.freeze({
   wrapStyle: undefined,
   indent: undefined,
   displayFormat: undefined,
-  displayFormatSource: undefined,
   locked: undefined,
   hiddenFormula: undefined,
   dataBar: undefined,
@@ -60,12 +59,6 @@ function normalizeDisplayFormat(format: Partial<CellFormat>): string | undefined
   // Number-format source whitespace is semantic: trimming an escaped or padding
   // space can leave a dangling operator in XLSX. Only blank drafts are cleared.
   return format.displayFormat?.trim() ? format.displayFormat : undefined;
-}
-
-function normalizeDisplayFormatSource(
-  format: Partial<CellFormat>,
-): CellFormat["displayFormatSource"] | undefined {
-  return format.displayFormatSource === "auto" ? "auto" : undefined;
 }
 
 function normalizeFontFamily(format: Partial<CellFormat>): string | undefined {
@@ -141,9 +134,6 @@ const CELL_FORMAT_FIELD_NORMALIZERS = {
   wrapStyle: (format) => format.wrapStyle,
   indent: (format) => normalizeCellIndent(format.indent),
   displayFormat: (format) => normalizeDisplayFormat(format),
-  displayFormatSource: (format) => normalizeDisplayFormat(format)
-    ? normalizeDisplayFormatSource(format)
-    : undefined,
   locked: (format) => typeof format.locked === "boolean"
     ? format.locked
     : undefined,
@@ -208,15 +198,6 @@ export function mergeCellFormats(
     ...current,
     ...patch,
   };
-
-  if (patch && Object.prototype.hasOwnProperty.call(patch, "displayFormat")) {
-    if (patch.displayFormat === undefined) {
-      merged.displayFormat = undefined;
-      merged.displayFormatSource = undefined;
-    } else if (!Object.prototype.hasOwnProperty.call(patch, "displayFormatSource")) {
-      merged.displayFormatSource = undefined;
-    }
-  }
 
   return normalizeCellFormat(merged);
 }

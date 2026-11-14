@@ -5,7 +5,7 @@ import { decodeConcreteRuleFormat, decodeDocumentCellFormat, prepareAuthoredForm
 it("shares canonical formatting semantics with commands across every authored field", async () => {
   const runtime = createWorkbookRuntime({}, () => {});
   const format = {bold: false, italic: true, underline: true, strikethrough: false, locked: false, hiddenFormula: true,
-    fontFamily: "  Arial  ", fontSize: 80, indent: 20, displayFormat: "  0.00  ", displayFormatSource: "auto" as const,
+    fontFamily: "  Arial  ", fontSize: 80, indent: 20, displayFormat: "  0.00  ",
     textColor: "#ABC", bgColor: "#123", align: "right" as const, verticalAlign: "middle" as const, wrapStyle: "wrap" as const};
   expect((await runtime.execute({kind: "cells.format", sheetId: "sheet-1", writes: [{row: 0, col: 0, format}]})).status).toBe("committed");
   const saved = runtime.snapshot().document().sheets["sheet-1"].cells[0].data.format;
@@ -15,7 +15,7 @@ it("shares canonical formatting semantics with commands across every authored fi
   expect(Object.isFrozen(decodeDocumentCellFormat(format))).toBe(true);
 });
 
-it.each([null, [], {bold: "true"}, {fontSize: Infinity}, {bgColor: "invalid"}, {displayFormatSource: "manual"},
+it.each([null, [], {bold: "true"}, {fontSize: Infinity}, {bgColor: "invalid"}, {displayFormatSource: "auto"},
   {align: "diagonal"}, {dataBar: {ratio: 0.5}}, {iconSet: {}}, {unknown: true}, {bold: null}].map(format => ({format})))(
   "rejects malformed or derived authored formatting: $format", ({format}) => {
     expect(() => decodeDocumentCellFormat(format)).toThrow(TypeError);

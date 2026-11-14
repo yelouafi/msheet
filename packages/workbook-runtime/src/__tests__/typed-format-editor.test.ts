@@ -36,7 +36,7 @@ it.each(["en-US", "fr-FR"])("typed literals derive editor text from the current 
     const before = r.snapshot(), document = before.document();
     expect(before.cells(sheetId, range(20))).toHaveLength(21);
     expect(cases.map((_, row) => before.cellEditorInput(sheetId, {row, col: 0}))).toEqual(cases.map(c => c[locale === "en-US" ? 2 : 3]));
-    expect(before.cell(sheetId, {row: 15, col: 0})?.format).toEqual({displayFormat: "0.00%", displayFormatSource: "auto"});
+    expect(before.cell(sheetId, {row: 15, col: 0})?.format).toEqual({displayFormat: "0.00%"});
     expect(r.snapshot()).toBe(before);
     expect(before.document()).toEqual(document);
     // A number entered before @ remains numeric until recommitted as text.

@@ -93,7 +93,7 @@ it("preserves the original date field semantics and exact serial-number records"
     await matrix(runtime, [["Date", "Sales"], ["2026-01-01", "10"], ["2026-01-02", "20"]]);
     const ids = ["dated-sales:field:1", "dated-sales:field:2"];
     const resolved = capture(runtime, source("dated-sales", {kind: "range", sheetId, range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}, fieldIds: ids}));
-    expect(resolved.fields).toEqual([{id: ids[0], kind: "date", name: "Date", sourceColumn: 0}, {id: ids[1], kind: "number", name: "Sales", sourceColumn: 1}]);
+    expect(resolved.fields).toEqual([{id: ids[0], kind: "date", name: "Date", sourceColumn: 0, displayFormat: "m/d/yy"}, {id: ids[1], kind: "number", name: "Sales", sourceColumn: 1}]);
     expect(resolved.records).toEqual([{[ids[0]]: {kind: "number", value: 46023}, [ids[1]]: {kind: "number", value: 10}}, {[ids[0]]: {kind: "number", value: 46024}, [ids[1]]: {kind: "number", value: 20}}]);
   } finally {runtime.dispose();}
 });

@@ -624,7 +624,6 @@ export interface CellFormat {
   wrapStyle?: CellWrapStyle;
   indent?: number;
   displayFormat?: string;
-  displayFormatSource?: "auto";
   /** Cells are locked by default; this flag only takes effect while worksheet protection is active. */
   locked?: boolean;
   /** Hides the cell formula from formula UI while worksheet protection is active. */

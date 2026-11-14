@@ -30,9 +30,17 @@ export interface TemporalLocaleInfo {
   hour12: boolean;
 }
 
+export type TemporalInputShape =
+  | {kind: "date-numeric"}
+  | {kind: "date-month-name"}
+  | {kind: "date-time"}
+  | {kind: "time"; seconds: boolean; ampm: boolean};
+
 export interface ParsedTemporalInput {
   kind: TemporalInputKind;
   serialNumber: number;
+  /** Entry grammar only; formula coercion does not infer cell formats. */
+  shape?: TemporalInputShape;
 }
 
 const temporalLocaleCache = new Map<string, TemporalLocaleInfo>();
@@ -173,7 +181,7 @@ function parseDateParts(
 
 function parseTimeParts(
   text: string,
-): { hours24: number; minutes: number; seconds: number } | null {
+): { hours24: number; minutes: number; seconds: number; hasSeconds: boolean; ampm: boolean } | null {
   const match = text.match(TIME_RE);
   if (!match) return null;
 
@@ -189,11 +197,11 @@ function parseTimeParts(
     const hours24 = meridiem === "AM"
       ? (hoursValue % 12)
       : ((hoursValue % 12) + 12);
-    return { hours24, minutes, seconds };
+    return { hours24, minutes, seconds, hasSeconds: match[3] !== undefined, ampm: true };
   }
 
   if (hoursValue > 23) return null;
-  return { hours24: hoursValue, minutes, seconds };
+  return { hours24: hoursValue, minutes, seconds, hasSeconds: match[3] !== undefined, ampm: false };
 }
 
 function isPotentialDateInput(text: string): boolean {
@@ -488,6 +496,7 @@ export function parseTemporalInput(
     if (dateParts && timeParts) {
       return {
         kind: "date-time",
+        shape: {kind: "date-time"},
         serialNumber:
           datePartsToSerial(dateParts.year, dateParts.month, dateParts.day) +
           timePartsToSerial(timeParts.hours24, timeParts.minutes, timeParts.seconds),
@@ -499,6 +508,7 @@ export function parseTemporalInput(
   if (dateParts) {
     return {
       kind: "date",
+      shape: {kind: MONTH_NAME_DATE_RE.test(trimmed) ? "date-month-name" : "date-numeric"},
       serialNumber: datePartsToSerial(dateParts.year, dateParts.month, dateParts.day),
     };
   }
@@ -507,6 +517,7 @@ export function parseTemporalInput(
   if (timeParts) {
     return {
       kind: "time",
+      shape: {kind: "time", seconds: timeParts.hasSeconds, ampm: timeParts.ampm},
       serialNumber: timePartsToSerial(timeParts.hours24, timeParts.minutes, timeParts.seconds),
     };
   }

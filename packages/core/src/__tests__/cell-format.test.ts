@@ -44,31 +44,29 @@ describe("cell format", () => {
       fontFamily: "  Inter  ",
       fontSize: 14.4,
       displayFormat: "  0.00  ",
-      displayFormatSource: "auto",
     })).toEqual({
       bold: true,
       fontFamily: "Inter",
       fontSize: 14,
       displayFormat: "  0.00  ",
-      displayFormatSource: "auto",
     });
     expect(normalizeCellFormat({ fontFamily: " ", displayFormat: " " })).toBeUndefined();
   });
 
   it.each([" 0.00 ", "\t0.00\t", "0.00\\ ", "0.00_ ", "0.00* ",
     "#,##0.00_ ;[Red]\\-#,##0.00\\ "])("preserves nonempty number-format source %j through normalization, cloning and patches", displayFormat => {
-    const format = {displayFormat, displayFormatSource: "auto" as const};
+    const format = {displayFormat};
     expect(normalizeCellFormat(format)).toEqual(format);
     expect(cloneCellFormat(format)).toEqual(format);
     expect(mergeCellFormats(format, {bold: true})).toEqual({...format, bold: true});
-    expect(mergeCellFormats({bold: true, displayFormat: "0%", displayFormatSource: "auto"}, {displayFormat}))
+    expect(mergeCellFormats({bold: true, displayFormat: "0%"}, {displayFormat}))
       .toEqual({bold: true, displayFormat});
   });
 
-  it.each([undefined, "", " \t\r\n"])("clears blank number-format drafts %j and their source marker", displayFormat => {
-    expect(normalizeCellFormat({displayFormat, displayFormatSource: "auto"})).toBeUndefined();
-    expect(mergeCellFormats({bold: true, displayFormat: "0%", displayFormatSource: "auto"},
-      {displayFormat, displayFormatSource: "auto"})).toEqual({bold: true});
+  it.each([undefined, "", " \t\r\n"])("clears blank number-format drafts %j", displayFormat => {
+    expect(normalizeCellFormat({displayFormat})).toBeUndefined();
+    expect(mergeCellFormats({bold: true, displayFormat: "0%"},
+      {displayFormat})).toEqual({bold: true});
   });
 
   it("normalizes data bars", () => {
@@ -97,14 +95,14 @@ describe("cell format", () => {
   it("clones and merges cell formats", () => {
     expect(cloneCellFormat({ fontSize: 13.2 })).toEqual({ fontSize: 13 });
     expect(mergeCellFormats(
-      { bold: true, displayFormat: "0.00", displayFormatSource: "auto" },
+      { bold: true, displayFormat: "0.00" },
       { italic: true, displayFormat: undefined },
     )).toEqual({
       bold: true,
       italic: true,
     });
     expect(mergeCellFormats(
-      { displayFormat: "0.00", displayFormatSource: "auto" },
+      { displayFormat: "0.00" },
       { displayFormat: "0%" },
     )).toEqual({ displayFormat: "0%" });
   });
@@ -124,7 +122,6 @@ describe("cell format", () => {
       wrapStyle: "wrap",
       indent: 2,
       displayFormat: "0.00",
-      displayFormatSource: "auto",
       locked: false,
       hiddenFormula: true,
       dataBar: {

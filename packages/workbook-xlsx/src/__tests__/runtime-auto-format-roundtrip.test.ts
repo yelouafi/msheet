@@ -7,10 +7,9 @@ it("checks automatic percent-format ownership across bytes and later edits", asy
   try {
     expect(await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "20%"}]})).toMatchObject({status: "committed"});
     const before = runtime.snapshot(), source = before.document(), adapter = new RuntimeWorkbookXlsxAdapter({});
-    expect(before.cell(sheetId, {row: 0, col: 0})?.format).toEqual({displayFormat: "0%", displayFormatSource: "auto"});
+    expect(before.cell(sheetId, {row: 0, col: 0})?.format).toEqual({displayFormat: "0%"});
     const exported = await adapter.export(source), imported = await adapter.import(exported.bytes);
-    expect(exported.diagnostics).toEqual([{severity: "warning", code: "unsupported-cell-style", sheetName: "Sheet1",
-      message: "Automatically inferred number formats are exported as explicit formats; later cell edits may retain them instead of clearing them."}]);
+    expect(exported.diagnostics).toEqual([]);
     expect(imported.diagnostics).toEqual([]);
     const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
     expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
