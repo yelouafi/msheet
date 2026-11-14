@@ -504,7 +504,7 @@ function getPivotMemberCellFormat(
   // Group labels keep their own spelling. Manual groups retain the source
   // field's temporal format, including custom dates and date-time components.
   if (!isNumericValue(value)) return {};
-  const kind = getCellTemporalKind({value, format: {displayFormat: field.displayFormat}})
+  const kind = getCellTemporalKind({value, format: {displayFormat: field.displayFormat}}, {elapsed: "number"})
     ?? (field.displayFormat === undefined && (field.kind === "date" || field.kind === "date-time" || field.kind === "time") ? field.kind : undefined);
   return kind ? {displayFormat: field.manualGrouping ? field.displayFormat ?? DISPLAY_FORMAT_DATE
     : kind === "time" ? field.displayFormat : DISPLAY_FORMAT_DATE} : {};

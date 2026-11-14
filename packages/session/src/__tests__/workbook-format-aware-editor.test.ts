@@ -10,6 +10,7 @@ const range = (row: number, col = 0) => ({start: {row, col}, end: {row, col}});
 it.each([
   {input: "=45293", format: "m/d/yyyy", editor: "1/2/2024", value: 45293, spaceFields: ["1/2/2024"]},
   {input: "=45293.125", format: "m/d/yyyy", editor: "1/2/2024 3:00:00 AM", value: 45293.125, spaceFields: ["1/2/2024", "3:00:00", "AM"]},
+  {input: "=1.25", format: "[h]:mm:ss", editor: "12/31/1899 6:00:00 AM", value: 1.25, spaceFields: ["12/31/1899", "6:00:00", "AM"]},
   {input: "=0.12345", format: "0%", editor: "12.345%", value: 0.12345, spaceFields: ["12.345%"]},
 ])("formula bar, edit, and Text to Columns share $editor", async ({input, format, editor, value, spaceFields}) => {
   const s = createWorkbookSession({}, error => {throw error;});

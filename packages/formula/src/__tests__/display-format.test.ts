@@ -127,7 +127,7 @@ describe("display format helpers", () => {
     expect(inferTemporalInputKindFromDisplayFormat("0.00", 46023))
       .toBeUndefined();
     expect(inferTemporalInputKindFromDisplayFormat("[h]:mm:ss", 1.5))
-      .toBeUndefined();
+      .toBe("time");
   });
 
   it("formats durations from spreadsheet serial numbers", () => {

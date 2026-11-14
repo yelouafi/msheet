@@ -165,7 +165,7 @@ it.each([
   {input: "1.5", value: 1.5, format: "h:mm", text: "12:00", en: "12/31/1899 12:00:00 PM", fr: "31/12/1899 12:00:00"},
   {input: "1.5", value: 1.5, format: "mm:ss", text: "00:00", en: "12/31/1899 12:00:00 PM", fr: "31/12/1899 12:00:00"},
   {input: "1.5", value: 1.5, format: "h:mm:ss", text: "12:00:00", en: "12/31/1899 12:00:00 PM", fr: "31/12/1899 12:00:00"},
-  {input: "1.50", value: 1.5, format: "[h]:mm:ss", text: "36:00:00", en: "1.5", fr: "1,5"},
+  {input: "1.50", value: 1.5, format: "[h]:mm:ss", text: "36:00:00", en: "12/31/1899 12:00:00 PM", fr: "31/12/1899 12:00:00"},
   {input: "0.125", value: 0.125, format: "d-mmm-yy", text: "30-Dec-99", en: "12/30/1899 3:00:00 AM", fr: "30/12/1899 3:00:00"},
 ].flatMap(row => ["en-US", "fr-FR"].map(locale => ({...row, locale}))))("unchanged F2 Enter preserves $input under $format in $locale with exact history", async ({input, value, format, text, en, fr, locale}) => {
   const s = create();
@@ -182,7 +182,7 @@ it.each([
     const after = s.snapshot();
     expect(after.editing).toBeNull();
     expect(after.workbook.cells(sheetId, range)).toHaveLength(1);
-    expect(after.workbook.cell(sheetId, coord)).toMatchObject({value: {kind: "number", value}, format: {displayFormat: format}, source: format === "[h]:mm:ss" ? {kind: "number", fractionDigits: 1, isPercent: false} : {kind: "temporal", temporalKind: "date-time"}});
+    expect(after.workbook.cell(sheetId, coord)).toMatchObject({value: {kind: "number", value}, format: {displayFormat: format}, source: {kind: "temporal", temporalKind: "date-time"}});
     expect(display(after)).toBe(text);
     expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
     await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());

@@ -126,6 +126,16 @@ rounded whole-second time is nonzero. Times of a day or more also edit as
 date-time, using the seconds-rounded serial's whole-day part. Regional input order
 comes from `formatTemporalInput`, not the cell's display pattern. Negative serials and values
 rounding to 2958466 or above keep localized canonical numeric text.
+Elapsed formats use this same time policy: `0.5` under `[h]:mm:ss` edits as
+`12:00:00 PM` in en-US, and `1.25` upgrades to `12/31/1899 6:00:00 AM`
+(the existing formatter spelling and epoch). Elapsed values of at least one day
+edit with msheet's epoch spelling; for serials below 61, this differs from Excel's
+1900 leap-year calendar. This is a known divergence for owner follow-up.
+Unchanged single-cell F2 recommits
+keep `[h]:mm:ss` and the serial, following TD-b1. Editing that date-time text
+uses the DUR-b matrix: the built-in time family changes to `m/d/yy h:mm`, while
+custom `[h]:mm` stays custom. Clock/elapsed autofill lanes share a time kind and
+extend their arithmetic serials without an entry-source special case.
 `inferNumberInputScaleFromDisplayFormat` reads the selected numeric section's core
 parsed scale: exactly 100 produces localized canonical `value * 100` plus `%`,
 rounded to 15 significant digits to remove multiplication noise (`0.07` → `7%`).

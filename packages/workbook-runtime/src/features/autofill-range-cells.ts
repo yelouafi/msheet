@@ -36,13 +36,8 @@ export function autofillRangeCells(sheet: CellTransferDestination & {cells: Cell
       // Infer from committed values so later locale changes cannot reinterpret it.
       if (!content.value || typeof content.value !== "object" || content.value.kind !== "number") break;
       const format = readAuthoredFormat({...sheet, cells: sheet.sourceCells}, coord.row, coord.col, stored);
-      // Typed elapsed seeds need elapsed stored input. Keep editor/general
-      // format inference unchanged, including dates reformatted as General.
-      // Stopgap: delete in DUR-a once getCellTemporalKind covers elapsed formats.
-      const typedDuration = format?.displayFormat === "[h]:mm:ss"
-        && content.source?.kind === "temporal" && content.source.temporalKind === "time";
       const parsed: ParsedSeriesInput = {
-        kind: getCellTemporalKind({value: content.value, format}) ?? (typedDuration ? "time" : "number"),
+        kind: getCellTemporalKind({value: content.value, format}) ?? "number",
         value: content.value,
       };
       if (values.length && parsed.kind !== values[0].kind) break;

@@ -48,8 +48,7 @@ it.each(['en-US', 'fr-FR'])('DUR-b commits lossless literals and keeps unchanged
     expect(loaded.status).toBe('loaded');
     if (loaded.status !== 'loaded') throw Error(loaded.message);
     try {expect(loaded.runtime.snapshot().document()).toEqual(snapshot.document());} finally {loaded.runtime.dispose();}
-    // DUR-a owns elapsed-kind inference: today's F2 spelling remains numeric.
-    expect(snapshot.cellEditorInput(sheetId, coord)).toBe(locale === 'fr-FR' ? '1,25' : '1.25');
+    expect(snapshot.cellEditorInput(sheetId, coord)).toBe(locale === 'fr-FR' ? '31/12/1899 6:00:00' : '12/31/1899 6:00:00 AM');
     expect(snapshot.cellEditorInput(sheetId, {row: 1, col: 0})).toBe(locale === 'fr-FR' ? '0:12:31' : '12:12:31 AM');
     expect(snapshot.cellEditorInput(sheetId, {row: 2, col: 0})).toBe(locale === 'fr-FR' ? '0,09375' : '0.09375');
     const duration = snapshot.cell(sheetId, coord)!;

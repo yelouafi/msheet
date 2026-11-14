@@ -12,7 +12,7 @@ function resolve(displayFormat: string | undefined) {
       ...(displayFormat ? {format: {displayFormat}} : {}),
     }});
 }
-it.each([[undefined, "number"], ["General", "number"], ["m/d/yy", "date"], ["h:mm", "time"], ["m/d/yy h:mm", "date-time"]])(
+it.each([[undefined, "number"], ["General", "number"], ["m/d/yy", "date"], ["h:mm", "time"], ["[h]:mm:ss", "number"], ["[h]:mm", "number"], ["m/d/yy h:mm", "date-time"]])(
   "pivot source classifies %s by format", (format, kind) => {
     const resolved = resolve(format);
     expect(resolved.fields).toEqual([{id: "date", name: "Date", sourceColumn: 0, kind, ...(format ? {displayFormat: format} : {})}]);
@@ -79,4 +79,18 @@ it.each([
   expect(members).toHaveLength(1);
   expect(members[0]).toMatchObject({displayFormat: expectedFormat, value: {kind: "number", value}});
   expect(formatCellDisplayValue({input: "", value: members[0].value, format: {displayFormat: members[0].displayFormat}}, "en-US")).toBe(text);
+});
+
+it("manual elapsed numeric members retain numeric grouping presentation", () => {
+  const fields = [{id: "duration", name: "Duration", sourceColumn: 0, kind: "number" as const, displayFormat: "[h]:mm:ss",
+    manualGrouping: {sourceFieldId: "duration", groups: [{id: "other", name: "Other durations"}]}}];
+  const definition: PivotDefinition = {rowFieldIds: ["duration"], columnFieldIds: [], filters: [],
+    measures: [{id: "sum", sourceFieldId: "duration", caption: "Sum", summarizeBy: "sum"}]};
+  const result = computePivotResult({fields, records: [{duration: {kind: "number", value: 1.25}}], definition});
+  const layout = computePivotTabularLayout({fields, definition, result});
+  const members = layout.cells.filter(cell => cell.role === "rowMember");
+  expect(members).toHaveLength(1);
+  expect(members[0].value).toEqual({kind: "number", value: 1.25});
+  expect(members[0].displayFormat).toBeUndefined();
+  expect(formatCellDisplayValue({input: "", value: members[0].value, format: {displayFormat: members[0].displayFormat}}, "en-US")).toBe("1.25");
 });

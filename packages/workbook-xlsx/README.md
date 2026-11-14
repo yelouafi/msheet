@@ -406,3 +406,9 @@ C5/E6 remain visibly black through native/XLSX reopen and reload. The fresh
 export opens directly in Excel 16.114, where the probe confirms black C5/E6,
 the original numeric controls and further-edit recalculation. Both preserved
 fixture hashes remain unchanged.
+
+Elapsed number formats import as temporal time sources with ISO input spelling.
+Their serial values are elapsed day counts, so the 1904 date-system calendar
+offset does not apply (for example `1.5` under `[h]:mm` retains `1.5` and input
+`1899-12-31T12:00:00.000Z` in either date system). This source classification
+does not change numeric values or XLSX date-column filter detection.

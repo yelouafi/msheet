@@ -460,7 +460,7 @@ function getPivotSourceCellKind(
 ): PivotSourceFieldKind {
   const value = cell?.value ?? null;
   if (value === null) return "blank";
-  if (isNumericValue(value)) return getCellTemporalKind(cell) ?? "number";
+  if (isNumericValue(value)) return getCellTemporalKind(cell, {elapsed: "number"}) ?? "number";
   if (typeof value === "boolean") return "boolean";
   if (typeof value === "string") return "text";
   return "mixed";

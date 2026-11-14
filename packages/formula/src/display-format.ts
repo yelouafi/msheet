@@ -188,12 +188,15 @@ export function getCompiledDisplayFormat(
 
 function inferTemporalInputKindFromSection(
   section: CompiledDisplayFormatSection,
+  options?: {readonly elapsed: "time" | "number"},
 ): TemporalInputKind | undefined {
-  if (section.kind !== "date-time") return undefined;
+  if (section.kind !== "date-time" && section.kind !== "duration") return undefined;
+  if (section.kind === "duration" && options?.elapsed === "number") return undefined;
 
   let hasDatePart = false;
   let hasTimePart = false;
   for (const part of section.parts) {
+    if (part.kind === "duration") hasTimePart = true;
     if (part.kind !== "date") continue;
     switch (part.field) {
       case "year":
@@ -212,6 +215,8 @@ function inferTemporalInputKindFromSection(
     }
   }
 
+  // Elapsed/calendar mixtures have no safe temporal editor interpretation.
+  if (section.kind === "duration" && hasDatePart) return undefined;
   if (hasDatePart && hasTimePart) return "date-time";
   if (hasDatePart) return "date";
   if (hasTimePart) return "time";
@@ -221,22 +226,25 @@ function inferTemporalInputKindFromSection(
 export function inferTemporalInputKindFromDisplayFormat(
   displayFormat: string | undefined,
   numericValue: number,
+  options?: {readonly elapsed: "time" | "number"},
 ): TemporalInputKind | undefined {
   const compiled = getCompiledDisplayFormat(displayFormat);
   if (!compiled) return undefined;
   const selection = selectDisplayFormatSection(compiled, numericValue);
   return selection
-    ? inferTemporalInputKindFromSection(selection.section)
+    ? inferTemporalInputKindFromSection(selection.section, options)
     : undefined;
 }
 
 /** Spreadsheet temporal meaning follows the effective, value-selected number
- * format. Callers resolve inherited/generated formats before using this helper. */
+ * format. Callers resolve inherited/generated formats before using this helper.
+ * Elapsed formats default to time; numeric consumers (pivots) opt out explicitly. */
 export function getCellTemporalKind(
   cell: {readonly value: unknown; readonly format?: {readonly displayFormat?: string}} | undefined,
+  options?: {readonly elapsed: "time" | "number"},
 ): TemporalInputKind | undefined {
   return isNumericValue(cell?.value)
-    ? inferTemporalInputKindFromDisplayFormat(cell.format?.displayFormat, cell.value.value)
+    ? inferTemporalInputKindFromDisplayFormat(cell.format?.displayFormat, cell.value.value, options)
     : undefined;
 }
 
