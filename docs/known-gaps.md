@@ -432,14 +432,20 @@ before listing them again.
 - **Regional editor date-time spacing:** Mac Excel uses two spaces between date
   and time and pads the French hour; msheet's `formatTemporalInput` uses one space
   and an unpadded hour (`2/1/2024 3:00:00`).
+- **Numeric validation uses CellSource provenance:** whole-number and decimal
+  rules reject typed temporal sources even after General formatting; Excel
+  validates by value. Filled numeric seeds retain number provenance under date formats.
+- **Pivot date grouping after numeric reformatting:** refreshing a date-grouped
+  field after Format General or a numeric column format reports “not a date or
+  date-time field” per pivot; Excel behaviour is unprobed.
 - **List validation compares text rather than numeric date meaning:** typed writes
   compare source input, even when the formula bar derives different text from
-  the format (typed `1/2/2024` under `0.00` satisfies list `["1/2/2024"]` while
+  the format (typed `1/2/2024`, then General, satisfies list `["1/2/2024"]` while
   its formula bar shows `45293`). Source-less values compare format-aware editor
   text: Values paste of that date satisfies the list in a date-formatted cell,
   but is rejected in General, where its editor text is `45293`.
-- **Text to Columns uses source input for typed literals:** a typed date under
-  `0.00` splits `1/2/2024` while its formula bar shows `45293`. Source-less numeric
+- **Text to Columns uses source input for typed literals:** a typed date changed to
+  General splits `1/2/2024` while its formula bar shows `45293`. Source-less numeric
   literals split the format-aware formula-bar text instead.
 - **Unchanged F2+Enter preserves the number format:** msheet policy; Excel is unverified and needs a keystroke probe.
 - **Typed date/time entry formats (not exhaustive):** month-name formats use English names in all

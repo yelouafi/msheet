@@ -1,3 +1,4 @@
+import {readEffectiveAuthoredFormat} from "./authored-format-base";
 import type { CellData } from "@msheet/core/types";
 import { readCandidateDomainCell } from "./candidate-cell";
 import { normalizeBounds } from "@msheet/core/bounds";
@@ -16,7 +17,7 @@ import type { GeneratedSheet } from "../model/generated-sheet";
  * possible during subsequent Pivot computation. */
 export function preparePivotSource(input: {
   readonly source: Immutable<PivotSource>;
-  readonly sheet: Immutable<Pick<AuthoredSheet, "id" | "gridRows" | "gridCols" | "cells">> | undefined;
+  readonly sheet: Immutable<Pick<AuthoredSheet, "id" | "gridRows" | "gridCols" | "cells" | "rowFormats" | "columnFormats">> | undefined;
   readonly calculatedCells: CellStore<CalculatedCell>;
   readonly generated?: Immutable<GeneratedSheet>;
   readonly table?: Immutable<SpreadsheetTable>;
@@ -40,7 +41,8 @@ export function preparePivotSource(input: {
   budget.charge("maxMaterializedCells", area);
   const readCell = (id: string, row: number, col: number): CellData | undefined => {
     if (id !== sheet.id) throw new Error("Pivot source attempted a read outside its captured sheet.");
-    return readCandidateDomainCell({cells: sheet.cells, calculated: input.calculatedCells, generated: input.generated}, row, col, budget);
+    const cell = readCandidateDomainCell({cells: sheet.cells, calculated: input.calculatedCells, generated: input.generated}, row, col, budget);
+    return cell ? {...cell, format: readEffectiveAuthoredFormat(sheet, row, col, cell)} : undefined;
   };
   if (source.kind === "region") {
     budget.charge("maxMaterializedCells", source.fields.length);

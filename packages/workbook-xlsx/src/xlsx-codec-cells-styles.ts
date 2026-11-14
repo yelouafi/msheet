@@ -2,7 +2,6 @@ import {normalizeBounds} from "@msheet/core/bounds";
 import {translateFormulaReferences} from "@msheet/formula-language";
 import {rewriteConditionalFormatConditionFormulas} from "@msheet/core/conditional-format-formulas";
 import {importNumberFormat, exportNumberFormat} from "./xlsx-codec-number-formats";
-import {DISPLAY_FORMAT_DATE} from "@msheet/formula/display-format";
 import {colorSpecKey, type ColorSpec} from "@msheet/core/colors";
 import type {DecodedXlsxCoreWorkbook, XlsxCoreConcreteStyleRecord} from "@msheet/xlsx";
 import type {WorkbookCellSnapshot} from "@msheet/workbook-runtime";
@@ -702,15 +701,6 @@ export function cellValueToCore(value: CellValue | WorkbookCellSnapshot["value"]
   return { kind: "number", value: numericToApproxNumber(value) };
 }
 
-
-function getDefaultTemporalFormat(cell: CellData): string | undefined {
-  if (cell.source?.kind !== "temporal") return undefined;
-  if (cell.source.temporalKind === "time") return "h:mm:ss";
-  if (cell.source.temporalKind === "date-time") return "m/d/yyyy h:mm:ss";
-  return DISPLAY_FORMAT_DATE;
-}
-
-
 function msheetBorderStyleToCore(style: BorderStyle): XlsxCoreBorderSideRecord {
   const coreStyle = style.lineStyle === "dotted"
     ? "dotted"
@@ -787,12 +777,7 @@ export function cellToCoreStyle(
       sheetName,
     );
   }
-  const percentFormat = cell?.source?.kind === "number" && cell.source.isPercent
-    ? cell.source.fractionDigits > 0
-      ? `0.${"0".repeat(cell.source.fractionDigits)}%`
-      : "0%"
-    : undefined;
-  const numberFormat = format?.displayFormat ?? (cell ? getDefaultTemporalFormat(cell) : undefined) ?? percentFormat;
+  const numberFormat = format?.displayFormat;
   const protection = format && (
     format.locked !== undefined
     || format.hiddenFormula !== undefined

@@ -13,6 +13,14 @@ export interface AuthoredFormatSource {
 export function readAuthoredFormat(source: AuthoredFormatSource, row: number, col: number, record: CellPresence<AuthoredCell> = readStoredCell(source.cells, row, col)) {
   return record.present && recordMasksAxisFormat(record.value) ? record.value.format : axisBaseAt(source, row, col);
 }
+/** Generated presentation (for example pivot indentation) composes over the
+ * authored base; an authored cell's own format still masks axis inheritance. */
+export function readEffectiveAuthoredFormat(source: AuthoredFormatSource, row: number, col: number,
+  cell: {readonly format?: Immutable<CellFormat>} | undefined) {
+  if (source.rowFormats === undefined && source.columnFormats === undefined) return cell?.format;
+  const base = readAuthoredFormat(source, row, col);
+  return cell?.format ? {...base, ...cell.format} : base;
+}
 /** Any authored format, including the explicit-default {} marker, masks axes.
  * Value-only records still inherit. Sparse readers use this same R1 boundary. */
 export function recordMasksAxisFormat(record: Immutable<AuthoredCell>) {

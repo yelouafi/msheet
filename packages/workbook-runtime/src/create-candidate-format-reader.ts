@@ -1,4 +1,4 @@
-import {readAuthoredFormat} from "./features/authored-format-base";
+import {readEffectiveAuthoredFormat} from "./features/authored-format-base";
 import {projectRuleRangeToGrid} from "./features/grid-rule-ranges";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import {colorSpecsEqual} from "@msheet/core/colors";
@@ -217,11 +217,8 @@ function createFormatReader(prepare: (budget: CalculationBudget) => PreparedForm
     ...(settings.workbookName === null ? {} : {workbookName: settings.workbookName})};
   function authoredBase(sheetId: string, coord: Immutable<CellCoord>, cell: ReturnType<typeof readCandidateCell>) {
     const grid = state.document.sheets[sheetId];
-    if (grid.rowFormats === undefined && grid.columnFormats === undefined) return cell?.format;
-    budget.charge("maxCellReads", 1);
-    const base = readAuthoredFormat(grid, coord.row, coord.col);
-    // Generated displayFormat/indent compose over the same authored base.
-    return cell?.format ? {...base, ...cell.format} : base;
+    if (grid.rowFormats !== undefined || grid.columnFormats !== undefined) budget.charge("maxCellReads", 1);
+    return readEffectiveAuthoredFormat(grid, coord.row, coord.col, cell);
   }
   function authoredFormat(sheetId: string, coord: Immutable<CellCoord>) {
     const grid = state.document.sheets[sheetId];

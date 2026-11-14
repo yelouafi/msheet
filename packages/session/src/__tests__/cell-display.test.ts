@@ -68,27 +68,29 @@ describe("formatCellValue", () => {
     }, undefined, "browser", ",", ".")).toBe("1.234,50");
   });
 
-  it("infers date display from temporal input when no explicit format is set", () => {
+  it("renders temporal input as a General number when no explicit format is set", () => {
     expect(formatCellValue({
       input: "2024-01-02",
       value: numberBackend.fromNumber(45293),
       source: { kind: "temporal", temporalKind: "date" },
-    })).toBe("1/2/2024");
+    })).toBe("45293");
   });
 
-  it("renders inferred temporal display using the provided locale", () => {
+  it("renders regional date formats using the provided locale", () => {
     expect(formatCellValue({
       input: "2/1/2024",
       value: numberBackend.fromNumber(45293),
       source: { kind: "temporal", temporalKind: "date" },
+      format: {displayFormat: "m/d/yy"},
     }, "en-GB")).toBe("02/01/2024");
   });
 
-  it("renders inferred temporal display using the explicit date-order preference", () => {
+  it("renders regional date formats using the explicit date-order preference", () => {
     expect(formatCellValue({
       input: "2/1/2024",
       value: numberBackend.fromNumber(45293),
       source: { kind: "temporal", temporalKind: "date" },
+      format: {displayFormat: "m/d/yy"},
     }, "en-US", "dmy")).toBe("2/1/2024");
   });
 

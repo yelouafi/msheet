@@ -969,17 +969,17 @@ describe("pivot tabular layout", () => {
       fieldId: "date",
       role: "rowMember",
       displayFormat: "yyyy-mm-dd",
-      source: {
-        kind: "temporal",
-        temporalKind: "date",
-      },
     });
+    expect(cell(layout, 1, 0)?.source).toBeUndefined();
     const columnDefinition = {...definition, rowFieldIds: [], columnFieldIds: ["date"]};
     const columnResult = computePivotResult({fields: datedFields, records: datedRecords, definition: columnDefinition});
     const columnLayout = computePivotTabularLayout({fields: datedFields, definition: columnDefinition, result: columnResult});
     expect(columnLayout.cells.find(cell => cell.role === "columnMember")).toMatchObject({
-      fieldId: "date", displayFormat: "yyyy-mm-dd", source: {kind: "temporal", temporalKind: "date"},
+      fieldId: "date", displayFormat: "yyyy-mm-dd",
     });
+    const columnMembers = columnLayout.cells.filter(cell => cell.role === "columnMember");
+    expect(columnMembers).toHaveLength(1);
+    expect(columnMembers[0].source).toBeUndefined();
   });
 
   it("derives an inclusive generated region from an anchor and layout", () => {

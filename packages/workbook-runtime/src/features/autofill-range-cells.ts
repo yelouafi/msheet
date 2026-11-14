@@ -1,16 +1,16 @@
+import {getCellTemporalKind} from "@msheet/formula";
 import {planBlankTransferFormats} from "./blank-transfer-formats";
 import {axisBaseAt, readAuthoredFormat} from "./authored-format-base";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {CellCommentThread} from "@msheet/core/types";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
-import {createCellDataFromInput} from "@msheet/formula-language";
-import {isArithmeticSeries, formatSeriesValue, type ParsedSeriesInput} from "@msheet/core/autofill-series";
+import {createSeriesCellContent} from "./series-cell-content";
+import {isArithmeticSeries, type ParsedSeriesInput} from "@msheet/core/autofill-series";
 import {CellEditor, readStoredCell, storedCellsInRange, type CellStore} from "../internal/cell-store";
 import {equalData} from "../internal/equal-data";
 import type {Immutable} from "../internal/owned-data";
 import type {CalculationBudget} from "../model/calculation-limits";
 import type {AuthoredCell, WorkbookSettings, CellContent} from "../model/workbook";
-import {storeValue} from "../model/value";
 import {copyCellContent} from "./copy-cell-content";
 import {createCellTransferRecord, createFormatOnlyTransferRecord, type CellTransferDestination} from "./cell-transfer-record";
 import type {FillRangeGeometry} from "./fill-range-geometry";
@@ -36,7 +36,8 @@ export function autofillRangeCells(sheet: CellTransferDestination & {cells: Cell
       // Infer from committed values so later locale changes cannot reinterpret it.
       if (!content.value || typeof content.value !== "object" || content.value.kind !== "number") break;
       const parsed: ParsedSeriesInput = {
-        kind: content.source?.kind === "temporal" ? content.source.temporalKind : "number",
+        kind: getCellTemporalKind({value: content.value,
+          format: readAuthoredFormat({...sheet, cells: sheet.sourceCells}, coord.row, coord.col, stored)}) ?? "number",
         value: content.value,
       };
       if (values.length && parsed.kind !== values[0].kind) break;
@@ -58,18 +59,12 @@ export function autofillRangeCells(sheet: CellTransferDestination & {cells: Cell
       const sourceBase = readAuthoredFormat({...sheet, cells: sheet.sourceCells}, row, col), destinationAxisBase = axisBaseAt(sheet, destination.row, destination.col);
       const previous = readStoredCell(sheet.cells, destination.row, destination.col);
       const destinationBase = readAuthoredFormat(sheet, destination.row, destination.col, previous);
-      const transferred = createCellTransferRecord({operation: values ? "fillSeries" : "fillCopy", source: cell, destination: undefined,
-        content: cell.content, sourceBase, destinationAxisBase, destinationBase, destinationProtection: sheet.protection});
       let content: Immutable<CellContent>;
       if (values) {
         const step = numericBackend.sub(values[1].value, values[0].value);
         const value = numericBackend.add(values[0].value, numericBackend.mul(step, numericBackend.fromNumber(index - source.topLeft[axis])));
         if (!Number.isFinite(value.value)) throw new RangeError("Autofill series produced a non-finite value.");
-        const input = formatSeriesValue(value, numericBackend, values[0].kind, settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.thousandsSeparator);
-        budget.charge("maxExpressionSteps", input.length);
-        const parsed = createCellDataFromInput(input, {...settings, numericBackend, format: transferred.format ?? destinationAxisBase});
-        if (parsed.source?.kind === "formula") throw new TypeError("Autofill series must produce a literal input.");
-        content = {kind: "literal", input: parsed.input, value: storeValue(parsed.value), ...(parsed.source ? {source: parsed.source} : {})};
+        content = createSeriesCellContent({kind: values[0].kind, value}, settings, budget, numericBackend, cell.content?.kind === "literal" ? cell.content.source : undefined);
       } else content = copyCellContent(cell.content, donor, destination, sheet.name, budget);
       let next = createCellTransferRecord({operation: values ? "fillSeries" : "fillCopy", source: cell, destination: previous.present ? previous.value : undefined, content, sourceBase, destinationAxisBase, destinationBase, destinationProtection: sheet.protection});
       if (!values && next.commentThread && copyCommentThread) next = {...next, commentThread: copyCommentThread(next.commentThread)};

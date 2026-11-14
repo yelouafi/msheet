@@ -261,7 +261,7 @@ export function formatCellDisplay(
   const localeKey = locale ?? "";
   const functionLanguageKey = functionLanguage ?? "";
   const displayFormat = cell.format?.displayFormat ?? "";
-  const valueToken = `${cell.source?.kind === "temporal" ? cell.source.temporalKind : "scalar"}:${getCellValueCacheToken(cell.value)}`;
+  const valueToken = getCellValueCacheToken(cell.value);
   const cached = getCachedDisplayEntry(
     localeKey,
     functionLanguageKey,

@@ -5,7 +5,7 @@ import type {Immutable} from "./internal/owned-data";
 import type {WorkbookSettings} from "./model/workbook";
 import type {CalculationBudget} from "./model/calculation-limits";
 import {numberBackend, isNumericValue, numericToCanonicalString, resolveNumericSeparators} from "@msheet/core/numeric";
-import {getCellDisplayFormat, inferTemporalInputKindFromDisplayFormat, inferNumberInputScaleFromDisplayFormat} from "@msheet/formula/display-format";
+import {getCellDisplayFormat, getCellTemporalKind, inferNumberInputScaleFromDisplayFormat} from "@msheet/formula/display-format";
 import {formatTemporalInput} from "@msheet/core/temporal";
 import {isError} from "@msheet/core/errors";
 
@@ -16,13 +16,13 @@ export function readCellEditorInput(cell: CellData | undefined, settings: Immuta
   budget.charge("maxExpressionSteps", cell?.input.length ?? 0);
   // Spill children have formula provenance, but no authored formula input of their own.
   if (cell?.spill?.kind === "child") {const {source: _source, ...derived} = cell; cell = derived;}
-  // Numeric literals share the grid's format gate, including inferred and
-  // inherited formats. Automatic typed literals retain their source spelling.
+  // Numeric literals follow the current format, including inherited formats.
+  // General number sources retain their authored precision spelling.
   // The captured value remains exact until the user commits an edit.
-  if (cell && isNumericValue(cell.value) && (!cell.source ||
-    (cell.source.kind === "number" || cell.source.kind === "temporal") && getCellDisplayFormat(authoredFormat))) {
+  if (cell && isNumericValue(cell.value) && cell.source?.kind !== "formula"
+    && (cell.source?.kind !== "number" || getCellDisplayFormat(authoredFormat))) {
     const value = cell.value.value;
-    let kind = inferTemporalInputKindFromDisplayFormat(authoredFormat?.displayFormat, value);
+    let kind = getCellTemporalKind({value: cell.value, format: authoredFormat});
     const roundedSeconds = Math.round(value * 86400);
     if (kind === "date" && roundedSeconds % 86400 !== 0 || kind === "time" && roundedSeconds >= 86400) kind = "date-time";
     if (value < 0 || roundedSeconds >= 2958466 * 86400) kind = undefined;

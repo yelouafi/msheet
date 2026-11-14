@@ -448,11 +448,14 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total JS: 4,033,779 -> 4,034,376 B (+597).
 // - before-grid gzip: 827,100 -> 827,410 B (+310).
 // - total gzip: 1,088,193 -> 1,088,446 B (+253).
+// Owner decision, 2026-11-14: the temporal kind comes from the display format, not CellSource temporal (TD-b2).
+// - largest gzip: 444,117 -> 444,126 B (+9).
+// - before-grid gzip: 827,410 -> 827,425 B (+15).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_640_900,
-  largestJavaScriptGzipBytes: 444_117,
+  largestJavaScriptGzipBytes: 444_126,
   totalJavaScriptBytes: 4_034_376,
-  beforeGridUsableJavaScriptGzipBytes: 827_410,
+  beforeGridUsableJavaScriptGzipBytes: 827_425,
   totalJavaScriptGzipBytes: 1_088_446,
   largestCssBytes: 60_083,
 });

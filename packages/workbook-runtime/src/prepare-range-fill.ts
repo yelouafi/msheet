@@ -1,3 +1,4 @@
+import {readEffectiveAuthoredFormat} from "./features/authored-format-base";
 import type {CellCommentThread} from "@msheet/core/types";
 import {createCopiedCommentIdentities} from "./features/copied-comment-identities";
 import {readEnvironmentNumeric} from "./formula-environment";
@@ -56,7 +57,7 @@ export function *planRangeFill(state: Immutable<WorkbookState>, command: Immutab
         return {input: options.seriesType === "text-number" && cell && !cell.source && isNumericValue(value)
           ? readCellEditorInput({input: cell.input, value}, state.document.settings, registry, budget) : cell?.input ?? "",
           numericValue: isNumericValue(value) ? readEnvironmentNumeric(registry).toApproxNumber(value) : null,
-          ...(cell?.source?.kind === "temporal" ? {temporalKind: cell.source.temporalKind} : {})};
+          displayFormat: readEffectiveAuthoredFormat(sheet, coord.row, coord.col, cell)?.displayFormat};
       }};
     function* residentThreads() {
       for (const id of state.document.sheetOrder) {

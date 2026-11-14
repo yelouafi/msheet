@@ -1,6 +1,8 @@
-import {numberBackend, resolveNumericSeparators, type NumericBackend} from "@msheet/core/numeric";
+import type {ParsedSeriesInput} from "@msheet/core/autofill-series";
+import {getCellTemporalKind} from "@msheet/formula";
+import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import {buildDateSerial, getSerialDateParts, parseTemporalInput} from "@msheet/core/temporal";
-import type {DateOrderPreference, TemporalInputKind} from "@msheet/core/temporal";
+import type {DateOrderPreference} from "@msheet/core/temporal";
 import type {CalculationBudget} from "../model/calculation-limits";
 
 export interface FillSeriesOptions {
@@ -9,17 +11,17 @@ export interface FillSeriesOptions {
   readonly stopValue?: number | string;
 }
 /** The caller supplies the settled numeric value, including formula results.
- * Temporal provenance is required for calendar series. */
+ * The effective display format determines calendar series eligibility. */
 export interface FillSeriesSeed {
   readonly input: string;
   readonly numericValue: number | null;
-  readonly temporalKind?: TemporalInputKind;
+  readonly displayFormat?: string;
 }
 
-/** One target's locale-formatted input; null leaves that destination untouched.
+/** One target's exact numeric series value or text-number input; null leaves it untouched.
  * Distances are positive in every fill direction and exclude the source edge. */
 export function readFillSeriesInput(seed: FillSeriesSeed, distance: number, options: FillSeriesOptions,
-  settings: {readonly locale: string; readonly dateOrderPreference: DateOrderPreference; readonly decimalSeparator?: string}, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend): string | null {
+  settings: {readonly locale: string; readonly dateOrderPreference: DateOrderPreference; readonly decimalSeparator?: string}, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend): string | ParsedSeriesInput | null {
   if (!Number.isSafeInteger(distance) || distance < 1) throw new TypeError("Fill series distance must be a positive safe integer.");
   budget.charge("maxExpressionSteps", 1);
   if (!Number.isFinite(options.step) || options.step === 0) return null;
@@ -53,13 +55,15 @@ export function readFillSeriesInput(seed: FillSeriesSeed, distance: number, opti
   if (options.seriesType === "number") {
     const value = start + offset;
     return Number.isFinite(value) && !exceedsStop(value)
-      ? numericBackend.toCanonicalString(numericBackend.fromNumber(value)).replace(".", resolveNumericSeparators(settings).decimalSeparator) : null;
+      ? {kind: "number", value: numericBackend.fromNumber(value)} : null;
   }
   if (!temporal) throw new TypeError("Unknown fill series type.");
-  if (!seed.temporalKind || seed.temporalKind === "time" || !getValidSerialDateParts(start)) return null;
+  const temporalKind = getCellTemporalKind({value: numericBackend.fromNumber(start), format: {displayFormat: seed.displayFormat}});
+  if (!temporalKind || temporalKind === "time" || !getValidSerialDateParts(start)) return null;
   const value = options.seriesType === "month" ? addMonths(start, offset)
     : options.seriesType === "weekday" ? addWeekdays(start, offset) : start + offset;
-  return value !== null && !exceedsStop(value) ? formatIsoDate(value) : null;
+  return value !== null && getValidSerialDateParts(value) && !exceedsStop(value)
+    ? {kind: temporalKind, value: numericBackend.fromNumber(value)} : null;
 }
 
 function getValidSerialDateParts(serial: number): {
@@ -67,8 +71,8 @@ function getValidSerialDateParts(serial: number): {
   month: number;
   day: number;
 } | null {
-  if (!Number.isSafeInteger(serial)) return null;
-  const { year, month, day } = getSerialDateParts(serial);
+  // Validate calendar parts below: this also rejects non-finite/out-of-range serials.
+  const { year, month, day } = getSerialDateParts(Math.floor(serial));
   if (
     !Number.isInteger(year)
     || !Number.isInteger(month)
@@ -83,13 +87,6 @@ function getValidSerialDateParts(serial: number): {
     return null;
   }
   return { year, month, day };
-}
-
-function formatIsoDate(serial: number): string | null {
-  const parts = getValidSerialDateParts(serial);
-  if (!parts) return null;
-  const { year, month, day } = parts;
-  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 function getSerialWeekday(serial: number): number | null {
@@ -117,11 +114,7 @@ function addWeekdays(serial: number, count: number): number | null {
   }
 
   const completeWeeks = Math.floor(remaining / 5);
-  const weekOffset = completeWeeks * 7 * sign;
-  if (!Number.isSafeInteger(weekOffset) || !Number.isSafeInteger(result + weekOffset)) {
-    return null;
-  }
-  result += weekOffset;
+  result += completeWeeks * 7 * sign;
   remaining %= 5;
 
   // At most four business days remain, plus a weekend crossing.
@@ -145,7 +138,7 @@ function addMonths(serial: number, count: number): number | null {
   const nextMonthIndex = ((monthIndex % 12) + 12) % 12;
   if (nextYear < 100 || nextYear > 9_999) return null;
   const lastDay = new Date(Date.UTC(nextYear, nextMonthIndex + 1, 0)).getUTCDate();
-  const result = buildDateSerial(nextYear, nextMonthIndex + 1, Math.min(day, lastDay));
+  const result = buildDateSerial(nextYear, nextMonthIndex + 1, Math.min(day, lastDay)) + (serial - Math.floor(serial));
   return getValidSerialDateParts(result) ? result : null;
 }
 

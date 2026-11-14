@@ -230,6 +230,16 @@ export function inferTemporalInputKindFromDisplayFormat(
     : undefined;
 }
 
+/** Spreadsheet temporal meaning follows the effective, value-selected number
+ * format. Callers resolve inherited/generated formats before using this helper. */
+export function getCellTemporalKind(
+  cell: {readonly value: unknown; readonly format?: {readonly displayFormat?: string}} | undefined,
+): TemporalInputKind | undefined {
+  return isNumericValue(cell?.value)
+    ? inferTemporalInputKindFromDisplayFormat(cell.format?.displayFormat, cell.value.value)
+    : undefined;
+}
+
 /** Numeric scaling for the same value-selected section used by temporal input. */
 export function inferNumberInputScaleFromDisplayFormat(
   displayFormat: string | undefined,
@@ -659,33 +669,6 @@ export function formatCellDisplay(
   functionLanguage?: string,
 ): FormattedCellDisplay {
   if (!cell) return createFormattedCellDisplay("");
-  const explicitDisplayFormat = getCellDisplayFormat(cell.format);
-  if (explicitDisplayFormat) {
-    return formatCellScalarDisplay(
-      cell.value,
-      cell.format,
-      locale,
-      decimalSeparator,
-      thousandsSeparator,
-      functionLanguage,
-      "cell",
-      dateOrderPreference,
-    );
-  }
-
-  if (isNumericValue(cell.value)) {
-    if (cell.source?.kind === "temporal") {
-      return createFormattedCellDisplay(
-        formatTemporalDisplay(
-          cell.value.value,
-          cell.source.temporalKind,
-          locale,
-          dateOrderPreference,
-        ),
-      );
-    }
-  }
-
   return formatCellScalarDisplay(
     cell.value,
     cell.format,

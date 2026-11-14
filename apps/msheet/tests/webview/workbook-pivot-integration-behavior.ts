@@ -183,7 +183,7 @@ export async function exercisePivotAcceptance(view: Bun.WebView, origin: string)
   expect((await result()).fields.map(field=>({name:field.name,kind:field.kind}))).toEqual([
     {name:'Date',kind:'date'},{name:'Region',kind:'text'},{name:'Product',kind:'text'},{name:'Units',kind:'number'},{name:'Sales',kind:'number'}]);
   expect(await ui.read(snapshot=>{const cell=snapshot.cell(sourceSheetId,{row:1,col:0});return {input:cell?.input,source:cell?.source?.kind};})).toEqual({input:'=F2',source:'formula'});
-  expect((await result()).layout.cells.find(cell=>cell.fieldId===date && cell.role==='rowMember')).toMatchObject({source:{kind:'temporal',temporalKind:'date'},displayFormat:'yyyy-mm-dd'});
+  expect((await result()).layout.cells.find(cell=>cell.fieldId===date && cell.role==='rowMember')).toMatchObject({value:{kind:'number'},displayFormat:'yyyy-mm-dd'});
   expect(report.definition.measures.map(measure=>measure.caption)).toEqual(['Sum of Units','Sum of Sales']);
   await runPivotItemMenu(view, units.id, 'Remove'); await ui.saved();
   await ui.toggleField('Units');

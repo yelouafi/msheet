@@ -1,3 +1,4 @@
+import {createSeriesCellContent} from "./series-cell-content";
 import {planBlankTransferFormats} from "./blank-transfer-formats";
 import {axisBaseAt, readAuthoredFormat} from "./authored-format-base";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
@@ -13,7 +14,7 @@ import type {CalculationBudget} from "../model/calculation-limits";
 import type {AuthoredCell, CellContent, WorkbookSettings} from "../model/workbook";
 import {storeValue} from "../model/value";
 import {copyCellContent} from "./copy-cell-content";
-import {createCellTransferRecord, createFormatOnlyTransferRecord, type CellTransferDestination} from "./cell-transfer-record";
+import {createCellTransferRecord, createFormatOnlyTransferRecord, settleCellTransferFormat, type CellTransferDestination} from "./cell-transfer-record";
 import {prepareFillRangeGeometry, type FillDirection} from "./fill-range-geometry";
 import {readFillSeriesInput, type FillSeriesOptions, type FillSeriesSeed} from "./fill-series-input";
 
@@ -58,8 +59,6 @@ export function* planFillRangeCells(sheet: CellTransferDestination & {readonly c
       const destinationAxisBase = axisBaseAt(sheet, destination.row, destination.col);
       const previous = readStoredCell(sheet.cells, destination.row, destination.col);
       const destinationBase = readAuthoredFormat(sheet, destination.row, destination.col, previous);
-      const transferred = createCellTransferRecord({operation: fill.kind === "copy" ? "fillCopy" : "fillSeries", source: cell, destination: undefined,
-        content: cell.content, sourceBase, destinationAxisBase, destinationBase, destinationProtection: sheet.protection});
       let content: Immutable<CellContent>;
       if (fill.kind === "copy") content = copyCellContent(cell.content, {row, col}, destination, sheet.name, budget);
       else {
@@ -70,10 +69,14 @@ export function* planFillRangeCells(sheet: CellTransferDestination & {readonly c
           budget.charge("maxMaterializedCells", 1);
           run = {topLeft: {...destination}, bottomRight: {...destination}}; transferRanges.push(run);
         }
-        budget.charge("maxExpressionSteps", input.length);
-        const parsed = createCellDataFromInput(input, {...fill.settings, numericBackend, format: transferred.format ?? destinationAxisBase});
-        content = parsed.source?.kind === "formula" ? {kind: "formula", formula: parsed.input}
-          : {kind: "literal", input: parsed.input, value: storeValue(parsed.value), ...(parsed.source ? {source: parsed.source} : {})};
+        if (typeof input !== "string") content = createSeriesCellContent(input, fill.settings, budget, numericBackend, cell.content?.kind === "literal" ? cell.content.source : undefined);
+        else {
+          budget.charge("maxExpressionSteps", input.length);
+          const format = settleCellTransferFormat({sourceBase, destinationAxisBase, destinationBase, destinationProtection: sheet.protection}) ?? destinationAxisBase;
+          const parsed = createCellDataFromInput(input, {...fill.settings, numericBackend, format});
+          content = parsed.source?.kind === "formula" ? {kind: "formula", formula: parsed.input}
+            : {kind: "literal", input: parsed.input, value: storeValue(parsed.value), ...(parsed.source ? {source: parsed.source} : {})};
+        }
       }
       budget.charge("maxMaterializedCells", 1);
       let next = createCellTransferRecord({operation: fill.kind === "copy" ? "fillCopy" : "fillSeries",

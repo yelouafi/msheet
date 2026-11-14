@@ -46,7 +46,7 @@ it.each(["en-US", "fr-FR"])("typed literals derive editor text from the current 
   } finally {r.dispose();}
 });
 
-it.each(["en-US", "fr-FR"])("Automatic keeps source spelling and nonnumeric sources stay unchanged in %s", async locale => {
+it.each(["en-US", "fr-FR"])("General temporal input becomes numeric while number spelling and nonnumeric sources stay unchanged in %s", async locale => {
   const r = createWorkbookRuntime({}, error => {throw error;});
   try {
     await r.execute({kind: "cells.write", sheetId, writes: ["1/2/2024", "1.50", "=45293", "'45293", "TRUE", "=1/0"].map((input, row) => ({row, col: 0, input}))});
@@ -57,8 +57,8 @@ it.each(["en-US", "fr-FR"])("Automatic keeps source spelling and nonnumeric sour
     expect(before.cells(sheetId, range(5))).toHaveLength(6);
     expect(before.authoredFormat(sheetId, coord)?.displayFormat).toBeUndefined();
     expect([0, 1, 2, 3, 4, 5].map(row => before.cellEditorInput(sheetId, {row, col: 0}))).toEqual(locale === "fr-FR"
-      ? ["2/1/2024", "1,50", "=45293", "'45293", "VRAI", "=1/0"]
-      : ["1/2/2024", "1.50", "=45293", "'45293", "TRUE", "=1/0"]);
+      ? ["45293", "1,50", "=45293", "'45293", "VRAI", "=1/0"]
+      : ["45293", "1.50", "=45293", "'45293", "TRUE", "=1/0"]);
   } finally {r.dispose();}
 });
 
@@ -102,7 +102,7 @@ it("typed text-number Fill Series keeps its numeric seed after a date format", a
   } finally {r.dispose();}
 });
 
-it("autofill keeps temporal source kinds when the editor shows serial numbers", async () => {
+it("autofill steps numerically under a numeric format while retaining temporal seed provenance", async () => {
   const r = createWorkbookRuntime({}, error => {throw error;});
   try {
     await r.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "1/2/2024"}, {row: 1, col: 0, input: "1/3/2024"}]});
