@@ -161,7 +161,11 @@ back to the canonical unscaled number. Other numbers with formats use localized
 `0.3` and recommits as `0.3`, consistent with Excel's 15-digit storage precision.
 Consumers judge source-less literals by their typed value: numeric validation
 accepts them like typed numbers. Find/Replace, the formula bar and editing use
-format-aware editor text for both typed and source-less numbers. List validation
+format-aware editor text for both typed and source-less numbers.
+Pivot output cells use their effective format (the pivot's number or date format
+over the authored base) for editor and Find text. Replace never proposes a
+replacement for a pivot output cell: Replace All changes the ordinary matches
+only, while Find still matches pivot cells. List validation
 and Text to Columns use that text only for source-less numbers: a slash date
 stays one field with a comma delimiter; spaces split date-time text. Typed-write
 list validation still compares source input; Text to Columns splits source input

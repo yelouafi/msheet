@@ -1,7 +1,6 @@
 import {readCellLayoutFacts} from "./read-cell-layout-facts";
 import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
 import {readRuleFormulaRuns, type WorkbookRuleFormulaRunsQuery} from "./read-rule-formula-runs";
-import {readAuthoredFormat} from "./features/authored-format-base";
 import {readAxisFormatRuns, type WorkbookAxisFormatRun} from "./read-axis-format-runs";
 import {resolveWorksheetDefaultRowHeight} from "@msheet/core/spreadsheet-defaults";
 import {OFFICE_COLOR_THEME, type ColorTheme, type ColorSpec} from "@msheet/core/colors";
@@ -21,7 +20,7 @@ import {localizeFormulaInput} from "@msheet/formula-language";
 import {readPivotDetails, type WorkbookPivotDetails} from "./read-pivot-details";
 import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
 import {readEnvironmentNumeric} from "./formula-environment";
-import {readCellEditorInput} from "./read-cell-editor-input";
+import {readCandidateEditorInput} from "./read-candidate-editor-input";
 import {readDefinedNameValue, type WorkbookDefinedNameValue} from "./read-defined-name-value";
 import type {NamedRangeScope} from "@msheet/core/types";
 import {readPivotMembers, type WorkbookPivotMembers} from "./read-pivot-members";
@@ -354,11 +353,8 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       return readPivotFormulaReference(state, registry, sheetId, cell, editingSheetId, createCalculationBudget(limits));
     },
     cellEditorInput: (sheetId: string, coord: Readonly<CellCoord>) => {
-      const sheet = validateCoordinate(sheetId, coord), budget = createCalculationBudget(limits);
-      const cell = readCandidateDomainCell({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
-        generated: state.calculation.generated[sheetId]}, coord.row, coord.col, budget);
-      const settings = state.document.settings;
-      return readCellEditorInput(cell, settings, registry, budget, readAuthoredFormat(sheet, coord.row, coord.col));
+      validateCoordinate(sheetId, coord);
+      return readCandidateEditorInput(state, sheetId, coord.row, coord.col, registry, createCalculationBudget(limits));
     },
     formulaAssist: (sheetId: string, cell: Readonly<CellCoord>, input: string, cursor: number) => readFormulaAssist(state, registry, sheetId, cell, input, cursor, createCalculationBudget(limits)),
     formulaReferences: (sheetId: string, cell: Readonly<CellCoord>, input: string) => readFormulaReferences(state, registry, sheetId, cell, input, createCalculationBudget(limits)),

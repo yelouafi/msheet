@@ -1,6 +1,4 @@
-import {readCellEditorInput} from "./read-cell-editor-input";
-import {readCandidateDomainCell} from "./features/candidate-cell";
-import {readAuthoredFormat} from "./features/authored-format-base";
+import {readCandidateEditorInput} from "./read-candidate-editor-input";
 import {checkRangeTransferVisibility} from "./range-transfer-visibility";
 import {resolveWholeAxisRanges, touchesWholeAxes, type WholeAxisRanges} from "./features/whole-axis-ranges";
 import {captureEvaluationClock, type EvaluationClock} from "@msheet/core/temporal";
@@ -296,11 +294,8 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       let preserveFormatOnUnchangedEditorText = false;
       if (typeof command.sheetId === "string" && Object.hasOwn(document.sheets, command.sheetId)
         && typeof command.input === "string" && isCellCoordinate(command.row, command.col)) {
-        const sheet = document.sheets[command.sheetId];
-        const cell = readCandidateDomainCell({cells: sheet.cells, calculated: base.state.calculation.cells[sheet.id] ?? null,
-          generated: base.state.calculation.generated[sheet.id]}, command.row, command.col, budget);
-        preserveFormatOnUnchangedEditorText = command.input === readCellEditorInput(cell, document.settings, registry, budget,
-          readAuthoredFormat(sheet, command.row, command.col));
+        preserveFormatOnUnchangedEditorText = command.input === readCandidateEditorInput(base.state, command.sheetId,
+          command.row, command.col, registry, budget);
       }
       return yield* planCommand(base, {kind: "cells.editMany", sheetId: command.sheetId, expectedRevision: command.expectedRevision,
         writes: [{row: command.row, col: command.col, input: command.input}]}, registry, limits, budget, commandBase, copyOrigins, preserveFormatOnUnchangedEditorText);
