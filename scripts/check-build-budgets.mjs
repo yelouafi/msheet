@@ -484,12 +484,15 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // Owner decision, 2026-11-15: date arithmetic and financial functions use Excel's 1900 calendar (EPOCH-b).
 // - largest JS: 1,643,808 -> 1,643,864 B (+56).
 // - largest gzip: 445,126 -> 445,202 B (+76).
+// Owner decision, 2026-11-15: ACCRINT follows Excel's accrual algorithm (ACCRINT-XL).
+// - before-grid gzip: 829,388 -> 829,429 B (+41).
+// - total gzip: 1,090,777 -> 1,090,877 B (+100).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_643_864,
   largestJavaScriptGzipBytes: 445_202,
   totalJavaScriptBytes: 4_040_877,
-  beforeGridUsableJavaScriptGzipBytes: 829_388,
-  totalJavaScriptGzipBytes: 1_090_777,
+  beforeGridUsableJavaScriptGzipBytes: 829_429,
+  totalJavaScriptGzipBytes: 1_090_877,
   largestCssBytes: 60_083,
 });
 

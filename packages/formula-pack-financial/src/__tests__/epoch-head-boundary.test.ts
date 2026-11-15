@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {runAuditCase, err, ErrorType} from "./harness";
+import {runAuditCase, approx, err, ErrorType} from "./harness";
 import {HEAD_BOUNDARY_CASES} from "./epoch-head-boundary-fixture";
 
 it("pins the supplemental HEAD boundary collection", () => {
@@ -11,5 +11,7 @@ it("pins the supplemental HEAD boundary collection", () => {
 });
 
 it.each(HEAD_BOUNDARY_CASES)("frozen HEAD boundary %s: %s", (_family, formula, expected) => {
-  runAuditCase({formula, expected: typeof expected === "string" ? err(expected as ErrorType) : expected});
+  // ACCRINT literals follow the reviewed model within 1e-9 relative precision.
+  runAuditCase({formula, expected: typeof expected === "string" ? err(expected as ErrorType)
+    : _family === "ACCRINT" ? approx(expected, 15) : expected});
 });

@@ -17,6 +17,7 @@ import {
   type CalendarDate,
   addCalendarMonths,
   buildCalendarDate,
+  endOfCalendarMonth,
   getEuropeanThirty360DayCount,
   differenceInSerialDays,
   getCalendarDate,
@@ -34,6 +35,17 @@ import {
   rollMonthBackward,
 } from "./finance-coupon-schedule";
 import { newtonSolve } from "./financial-tvm-follow-ons";
+
+/** ACCRINT old pieces promote either real February end independently. */
+function getAccrintThirty360FebEnds(start: CalendarDate, end: CalendarDate): number {
+  let d1 = start.day;
+  let d2 = end.day;
+  if (start.month === 2 && isCouponEndOfMonth(start)) d1 = 30;
+  if (d1 === 31) d1 = 30;
+  if (end.month === 2 && isCouponEndOfMonth(end)) d2 = 30;
+  if (d2 === 31 && d1 >= 30) d2 = 30;
+  return (end.year - start.year) * 360 + (end.month - start.month) * 30 + d2 - d1;
+}
 
 type FinancialEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
 type FinancialFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
@@ -1078,55 +1090,66 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (issueSerial >= settleSerial) {
         return new SpreadsheetError(ErrorType.NUM);
       }
-      const useFromIssue = (calcMethod as number) !== 0 || settleSerial <= firstSerial;
-      const accrualStartSerial = useFromIssue ? issueSerial : firstSerial;
-      if (accrualStartSerial >= settleSerial) {
-        return toFiniteNumericResult(0, ctx);
+      if ([issueSerial, firstSerial, settleSerial].some(serial =>
+        !Number.isFinite(serial) || !(serial >= 1) || serial > 2_958_465)) {
+        return new SpreadsheetError(ErrorType.NUM);
       }
-      const start = getCalendarDate(accrualStartSerial);
-      const end = getCalendarDate(settleSerial);
+      const issueDate = getCalendarDate(issueSerial);
+      const first = getCalendarDate(firstSerial);
+      const settle = getCalendarDate(settleSerial);
+      const freq = frequency as number;
+      const dayBasis = basis as number;
+      const cm = (calcMethod as number) !== 0;
+      const late = cm && settle.serial > first.serial;
+      const months = 12 / freq;
+      const eom = isCouponEndOfMonth(first);
+      // EOM is fixed by first_interest. Every roll starts at the previous result,
+      // so a non-EOM day clamped by February stays clamped on subsequent rolls.
+      const step = (date: CalendarDate, direction: number): CalendarDate => eom
+        ? endOfCalendarMonth(date, direction * months)
+        : addCalendarMonths(date, direction * months);
+      const p0 = step(first, -1);
+      if ((!late || dayBasis === 1) && !(p0.serial >= 1)) {
+        return new SpreadsheetError(ErrorType.NUM);
+      }
+      const numerator = (start: CalendarDate, end: CalendarDate): number =>
+        getDayCountFromStart(dayBasis, freq, start, end);
+      const oldDenominator = (p: CalendarDate, n: CalendarDate): number => {
+        switch (dayBasis) {
+          case 0:
+          case 2: return getAccrintThirty360FebEnds(p, n);
+          case 1: return n.serial - p.serial;
+          case 3: return 365 / freq;
+          default: return getEuropeanThirty360DayCount(p, n);
+        }
+      };
 
-      // Basis 1 (actual/actual) requires quasi-coupon summation: each quasi-coupon
-      // period contributes intersection_days / period_days, summed and divided by
-      // frequency. Other bases reduce to plain YEARFRAC over the accrual span.
-      if ((basis as number) === 1) {
-        const firstInterestDate = getCalendarDate(firstSerial);
-        const freq = frequency as number;
-        const stepMonths = 12 / freq;
-        // Quasi-coupon schedule indexed by n, pivoted on first_interest so EOM
-        // clamping is preserved across rolls. n=0 is first_interest itself.
-        const couponDate = (n: number): CalendarDate => rollMonthBackward(firstInterestDate, -stepMonths * n);
-        // Find k such that couponDate(k) <= accrualStart < couponDate(k+1).
-        let k: number;
-        if (start.serial >= firstInterestDate.serial) {
-          k = 0;
-          while (couponDate(k + 1).serial <= start.serial) k += 1;
+      let n = p0;
+      if (late) {
+        n = first;
+        for (;;) {
+          const nx = step(n, 1);
+          // Even fixed-denominator bases require this next coupon to exist.
+          if (!(nx.serial <= 2_958_465)) return new SpreadsheetError(ErrorType.NUM);
+          if (nx.serial >= settle.serial) break;
+          n = nx;
+        }
+      }
+      const start = issueDate.serial > n.serial ? issueDate : n;
+      // Excel uses the period before first_interest for both A0 and S (basis 1).
+      const denominator = getDayCountInPeriod(dayBasis, freq, p0, first);
+      let accrual = numerator(start, settle) / denominator;
+      while (n.serial > issueDate.serial) {
+        const p = step(n, -1);
+        if (!(p.serial >= 1)) return new SpreadsheetError(ErrorType.NUM);
+        if (p.serial >= issueDate.serial) {
+          if (cm) accrual += 1;
         } else {
-          k = -1;
-          while (couponDate(k).serial > start.serial) k -= 1;
+          accrual += numerator(issueDate, n) / oldDenominator(p, n);
         }
-        let sum = 0;
-        for (let guard = 0; guard < 10_000; guard += 1) {
-          const periodStart = couponDate(k);
-          const periodEnd = couponDate(k + 1);
-          const periodDays = differenceInSerialDays(periodStart, periodEnd);
-          if (periodDays <= 0) break;
-          const overlapStart = Math.max(periodStart.serial, start.serial);
-          const overlapEnd = Math.min(periodEnd.serial, end.serial);
-          if (overlapEnd > overlapStart) {
-            const overlapDays = overlapEnd - overlapStart;
-            sum += overlapDays / periodDays;
-          }
-          if (periodEnd.serial >= end.serial) break;
-          k += 1;
-        }
-        const result = (par as number) * (rate as number) * sum / freq;
-        return toFiniteNumericResult(result, ctx);
+        n = p;
       }
-
-      const yearFraction = getYearFraction(start, end, basis as number);
-      const result = (par as number) * (rate as number) * yearFraction;
-      return toFiniteNumericResult(result, ctx);
+      return toFiniteNumericResult((par as number) * (rate as number) / freq * accrual, ctx);
     },
   ),
   defineVectorizedFinancialFunction(

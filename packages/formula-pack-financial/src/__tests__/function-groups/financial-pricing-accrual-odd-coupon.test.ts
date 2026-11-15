@@ -27,17 +27,17 @@ describe("conformity audit: batch 39 financial pricing / accrual / odd-coupon", 
       },
     ],
     [
-      "ACCRINT with calc_method FALSE and settlement after first_interest accrues from first_interest",
+      "ACCRINT with calc_method FALSE and settlement after first_interest retains the partial issue period",
       {
         formula: "=ACCRINT(DATE(2008,3,1),DATE(2008,5,1),DATE(2008,8,1),0.1,1000,2,0,FALSE)",
-        expected: approx(25, 5),
+        expected: approx(41.6666667, 5),
       },
     ],
     [
       "ACCRINT allows default basis before calc_method",
       {
         formula: "=ACCRINT(DATE(2008,3,1),DATE(2008,5,1),DATE(2008,8,1),0.1,1000,2,,FALSE)",
-        expected: approx(25, 5),
+        expected: approx(41.6666667, 5),
       },
     ],
     [
@@ -69,24 +69,24 @@ describe("conformity audit: batch 39 financial pricing / accrual / odd-coupon", 
       },
     ],
     [
-      "ACCRINT basis 1 with calc_method FALSE still accrues in regular periods after first_interest",
+      "ACCRINT basis 1 with calc_method FALSE uses the first-period denominator after first_interest",
       {
         formula: "=ACCRINT(DATE(2007,1,1),DATE(2007,4,1),DATE(2007,8,1),0.1,1000,2,1,FALSE)",
-        expected: approx(33.3333333, 6),
+        expected: approx(58.2417582, 6),
       },
     ],
     [
       "ACCRINT basis 1 with calc_method TRUE includes both the odd first stub and later regular accrual",
       {
         formula: "=ACCRINT(DATE(2007,1,1),DATE(2007,4,1),DATE(2007,8,1),0.1,1000,2,1,TRUE)",
-        expected: approx(58.0586081, 6),
+        expected: approx(58.2417582, 6),
       },
     ],
     [
       "ACCRINT defaults calc_method to TRUE when settlement is after first_interest",
       {
         formula: "=ACCRINT(DATE(2007,1,1),DATE(2007,4,1),DATE(2007,8,1),0.1,1000,2,1)",
-        expected: approx(58.0586081, 6),
+        expected: approx(58.2417582, 6),
       },
     ],
     [
@@ -97,10 +97,10 @@ describe("conformity audit: batch 39 financial pricing / accrual / odd-coupon", 
       },
     ],
     [
-      "ACCRINT basis 1 with calc_method FALSE returns a full coupon when settlement reaches the next regular coupon date",
+      "ACCRINT basis 1 with calc_method FALSE includes the partial issue piece at the next coupon date",
       {
         formula: "=ACCRINT(DATE(2007,1,1),DATE(2007,4,1),DATE(2007,10,1),0.1,1000,2,1,FALSE)",
-        expected: approx(50, 6),
+        expected: approx(75, 6),
       },
     ],
     [

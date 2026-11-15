@@ -11,8 +11,9 @@
  * The previous coupon is the last roll on or before settlement.
  * COUPDAYS basis 1 has its own forward overflow/clamp rule in financial.ts;
  * getDayCountInPeriod and pricing retain the actual next-minus-previous interval.
- * ACCRINT and odd coupons retain plain clamping for rolls, counts and quasi-coupons;
+ * Odd coupons retain plain clamping for rolls, counts and quasi-coupons;
  * their day counts still use the single shared 30/360 helper.
+ * ACCRINT owns an iterative schedule and old-piece day counts in financial.ts.
  */
 
 import {daysInMonth} from "@msheet/core/temporal";

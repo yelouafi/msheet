@@ -3,6 +3,8 @@ import {runAuditCase, approx, err, ErrorType} from "./harness";
 
 // Excel for Mac, 1900 date system; literals transcribed from the EPOCH-b reviewed oracle.
 const EXCEL_FINANCIAL_CASES = [
+  // Owner decision 2026-11-15: ACCRINT rejects required pre-1900 schedule dates.
+  ["ACCRINT(1,200,150,0.1,1000,2,0)", err(ErrorType.NUM)],
   ["COUPPCD(40,397,2,0)", 31],
   ["COUPNCD(40,397,2,0)", 213],
   ["COUPDAYS(40,397,2,0)", 180],
@@ -43,7 +45,7 @@ const EXCEL_FINANCIAL_CASES = [
   ["AMORLINC(1000,40,400,100,1,0.1,1)", 100],
   ["AMORDEGRC(1000,40,400,100,1,0.1,1)", 188],
 ] as const;
-it("pins EXCEL_FINANCIAL_CASES collection", () => expect(EXCEL_FINANCIAL_CASES).toHaveLength(39));
+it("pins EXCEL_FINANCIAL_CASES collection", () => expect(EXCEL_FINANCIAL_CASES).toHaveLength(40));
 it.each(EXCEL_FINANCIAL_CASES)("EXCEL_FINANCIAL_CASES %s", (formula, expected) => runAuditCase({formula, expected}));
 
 const HEAD_MODERN = [
@@ -92,9 +94,3 @@ const HEAD_RANGE = [
 ] as const;
 it("pins HEAD_RANGE collection", () => expect(HEAD_RANGE).toHaveLength(13));
 it.each(HEAD_RANGE)("HEAD_RANGE %s", (formula, expected) => runAuditCase({formula, expected}));
-
-const CONTINUOUS_CASES = [
-  ["ACCRINT(1,200,150,0.1,1000,2,0)", approx(41.1111111, 7)],
-] as const;
-it("pins CONTINUOUS_CASES collection", () => expect(CONTINUOUS_CASES).toHaveLength(1));
-it.each(CONTINUOUS_CASES)("CONTINUOUS_CASES %s", (formula, expected) => runAuditCase({formula, expected}));

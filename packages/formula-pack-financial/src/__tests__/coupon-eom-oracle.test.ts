@@ -55,7 +55,7 @@ for (const family of Object.keys(familyCounts) as (keyof typeof familyCounts)[])
         if (actual !== gap.msheet) failures.push({formula, excel, msheet: gap.msheet, actual});
         continue;
       }
-      const tolerance = ["PRICE", "YIELD", "DURATION", "MDURATION", "ACCRINTM", "DISC", "YEARFRAC"].includes(family) ? 1e-6 : 0;
+      const tolerance = ["PRICE", "YIELD", "DURATION", "MDURATION", "ACCRINT", "ACCRINTM", "DISC", "YEARFRAC"].includes(family) ? 1e-6 : 0;
       if (!(Math.abs(actual - excel) <= tolerance)) failures.push({formula, excel, actual});
     }
     expect(failures).toEqual([]);
@@ -65,11 +65,11 @@ for (const family of Object.keys(familyCounts) as (keyof typeof familyCounts)[])
 it("pins known-divergence counts and all out-of-scope post-slice values", () => {
   expect(COUPDAYS_KNOWN_DIVERGENCES).toHaveLength(111);
   expect(COUPDAYSNC_KNOWN_DIVERGENCES).toHaveLength(1);
-  expect(OUT_OF_SCOPE_KNOWN_GAPS).toHaveLength(13);
-  expect(knownGaps.size).toBe(125);
+  expect(OUT_OF_SCOPE_KNOWN_GAPS).toHaveLength(7);
+  expect(knownGaps.size).toBe(119);
   expect(FOLLOW_UP_KNOWN_GAPS).toHaveLength(5);
   const allGapFormulas = new Set([...knownGaps.keys(), ...FOLLOW_UP_KNOWN_GAPS.map(([formula]) => formula)]);
-  expect(allGapFormulas.size).toBe(130);
+  expect(allGapFormulas.size).toBe(124);
   for (const [formula, {excel}] of knownGaps) {
     expect(rows.filter(row => row.formula === formula && row.excel === excel), formula).toHaveLength(1);
   }

@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {runAuditCase, err, ErrorType} from "./harness";
+import {runAuditCase, approx, err, ErrorType} from "./harness";
 import {HEAD_CASES, HEAD_FAMILY_COUNTS} from "./epoch-head-fixture";
 
 it("pins the frozen HEAD differential collection", () => {
@@ -12,5 +12,7 @@ it("pins the frozen HEAD differential collection", () => {
 });
 
 it.each(HEAD_CASES)("frozen HEAD %s: %s", (_family, formula, expected) => {
-  runAuditCase({formula, expected: typeof expected === "string" ? err(expected as ErrorType) : expected});
+  // ACCRINT literals follow the reviewed model within 1e-9 relative precision.
+  runAuditCase({formula, expected: typeof expected === "string" ? err(expected as ErrorType)
+    : _family === "ACCRINT" ? approx(expected, 15) : expected});
 });

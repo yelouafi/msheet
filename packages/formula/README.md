@@ -39,6 +39,11 @@ COUP*) use real February lengths for field tests and serial differences for
 counts; the original worksheet functions (DAYS360, DATEDIF) use the Excel calendar.
 Real-February US 30/360 tests end-day 31 against the original start day before adjusting February; this follows the Excel probe and may differ from other implementations' US 30/360 ordering.
 
+ACCRINT follows Excel's quirks: calc_method FALSE does not accrue “from
+first_interest” as documented, but drops whole periods before the first coupon;
+basis 1 divides settlement accrual by the first period's length. Its schedule
+rolls are iterative, and required pre-1900 schedule dates return #NUM!.
+
 DATEDIF counts whole months by field differences, subtracting one when the end
 day is smaller; whole years are whole months divided by 12, rounded down.
 `ym` is whole months modulo 12. `md` subtracts day fields, borrowing the Excel
