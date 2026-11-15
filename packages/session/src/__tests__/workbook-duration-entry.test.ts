@@ -16,15 +16,15 @@ it('elapsed formula bar and unchanged F2 retain the duration value and format', 
     expect(cell.value).toEqual({kind: 'number', value: 1.25});
     expect(cell.format).toEqual({displayFormat: '[h]:mm:ss'});
     expect(formatCellDisplay({input: cell.input, value: cell.value, format: cell.format}, 'en-US').text).toBe('30:00:00');
-    expect(workbook.cellEditorInput('sheet-1', {row: 0, col: 0})).toBe('12/31/1899 6:00:00 AM');
-    expect(getWorkbookFormulaBarReadModel(session.snapshot()).input).toBe('12/31/1899 6:00:00 AM');
+    expect(workbook.cellEditorInput('sheet-1', {row: 0, col: 0})).toBe('1/1/1900 6:00:00 AM');
+    expect(getWorkbookFormulaBarReadModel(session.snapshot()).input).toBe('1/1/1900 6:00:00 AM');
     session.beginEdit();
-    expect(session.snapshot().editing?.input).toBe('12/31/1899 6:00:00 AM');
+    expect(session.snapshot().editing?.input).toBe('1/1/1900 6:00:00 AM');
     expect(await session.commitEdit()).toMatchObject({status: 'committed'});
     expect(session.snapshot().editing).toBeNull();
     expect(session.snapshot().workbook.cells('sheet-1', {start: {row: 0, col: 0}, end: {row: 0, col: 0}})).toHaveLength(1);
     expect(session.snapshot().workbook.cell('sheet-1', {row: 0, col: 0})).toMatchObject({value: {kind: 'number', value: 1.25}, format: {displayFormat: '[h]:mm:ss'}});
-    expect(getWorkbookFormulaBarReadModel(session.snapshot()).input).toBe('12/31/1899 6:00:00 AM');
+    expect(getWorkbookFormulaBarReadModel(session.snapshot()).input).toBe('1/1/1900 6:00:00 AM');
   } finally {session.dispose();}
 });
 

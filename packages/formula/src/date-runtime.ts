@@ -1,5 +1,4 @@
 import { SpreadsheetError, isError } from "@msheet/core/errors";
-import { getSerialDateParts } from "@msheet/core/temporal";
 import { coerceToNumeric } from "./coercion";
 import type { EvalContext } from "./eval-context";
 import type { FormulaResult } from "./reference-value";
@@ -24,9 +23,16 @@ export function getWholeDateSerialArg(
   return Math.trunc(serial);
 }
 
+// EPOCH-b removes this private legacy calendar pair. Arithmetic/financial
+// Date helpers must stay on the plain epoch in BOTH directions until then.
+const LEGACY_EPOCH_UTC_MS = Date.UTC(1899, 11, 30);
 export function getUtcDateFromSerial(serial: number): Date {
-  const { year, month, day } = getSerialDateParts(Math.trunc(serial));
-  return new Date(Date.UTC(year, month - 1, day));
+  const date = new Date(LEGACY_EPOCH_UTC_MS + Math.trunc(serial) * MILLISECONDS_PER_DAY);
+  // Retain the old Date.UTC year handling as well as the epoch during this slice.
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+export function buildLegacySerialFromUtcDate(date: Date): number {
+  return (Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) - LEGACY_EPOCH_UTC_MS) / MILLISECONDS_PER_DAY;
 }
 
 export function differenceInUtcDays(start: Date, end: Date): number {

@@ -15,19 +15,19 @@ const rows: [number, string, string, string][] = [
   [0.12345, "0%", "12.345%", "12,345%"], [0.5, "0.00%", "50%", "50%"], [0.07, "0%", "7%", "7%"],
   [1/3, "0.00", "0.333333333333333", "0,333333333333333"],
   [45293, "General", "45293", "45293"], [45293, "@", "45293", "45293"],
-  [0, "m/d/yyyy", "12/30/1899", "30/12/1899"], [1, "m/d/yyyy", "12/31/1899", "31/12/1899"],
-  [30, "m/d/yyyy", "1/29/1900", "29/1/1900"], [60, "m/d/yyyy", "2/28/1900", "28/2/1900"],
+  [0, "m/d/yyyy", "12/31/1899", "31/12/1899"], [1, "m/d/yyyy", "1/1/1900", "1/1/1900"],
+  [30, "m/d/yyyy", "1/30/1900", "30/1/1900"], [60, "m/d/yyyy", "2/29/1900", "29/2/1900"],
   [-5, "m/d/yyyy", "-5", "-5"], [2958466, "m/d/yyyy", "2958466", "2958466"],
   [45293, "0;-0;m/d/yyyy", "45293", "45293"], [0.12345, "[Red]0%", "12.345%", "12,345%"],
   [-0.12, "0%;(0%)", "-12%", "-12%"], [0.12, "0%%", "0.12", "0,12"], [0.12, "0,%", "0.12", "0,12"],
   [0.12, "0.00E+00%", "0.12", "0,12"], [0.1234567, "h:mm", "2:57:47 AM", "2:57:47"],
-  [0.5, "m/d/yyyy", "12/30/1899 12:00:00 PM", "30/12/1899 12:00:00"],
+  [0.5, "m/d/yyyy", "12/31/1899 12:00:00 PM", "31/12/1899 12:00:00"],
   [1e-7, "0%", "0.00001%", "0,00001%"],
   [2958466 - 0.4/86400, "m/d/yyyy", "2958465.99999537", "2958465,99999537"],
   [45293 + 0.4/86400, "m/d/yyyy", "1/2/2024", "2/1/2024"],
   [45293 + 0.6/86400, "m/d/yyyy", "1/2/2024 12:00:01 AM", "2/1/2024 0:00:01"],
-  [1.5, "h:mm", "12/31/1899 12:00:00 PM", "31/12/1899 12:00:00"],
-  [1.0833333333333333, "h:mm", "12/31/1899 2:00:00 AM", "31/12/1899 2:00:00"],
+  [1.5, "h:mm", "1/1/1900 12:00:00 PM", "1/1/1900 12:00:00"],
+  [1.0833333333333333, "h:mm", "1/1/1900 2:00:00 AM", "1/1/1900 2:00:00"],
 ];
 it.each(["en-US", "fr-FR"])("format-aware source-less editor table %s", async locale => {
   const r = createWorkbookRuntime({settings: {locale, decimalSeparator: locale === "fr-FR" ? "," : "."}}, error => {throw error;});
@@ -40,7 +40,7 @@ it.each(["en-US", "fr-FR"])("format-aware source-less editor table %s", async lo
     expect(r.snapshot().cells(sheetId, range(0, 2, rows.length - 1))).toHaveLength(31);
     expect(rows.map((_, row) => r.snapshot().cellEditorInput(sheetId, {row, col: 2}))).toEqual(rows.map(row => row[locale === "en-US" ? 2 : 3]));
     if (locale === "en-US") {
-      expect([11, 12, 13, 14].map(row => displayCell(r.snapshot().cell(sheetId, {row, col: 2})!, locale))).toEqual(["12/30/1899", "12/31/1899", "1/29/1900", "2/28/1900"]);
+      expect([11, 12, 13, 14].map(row => displayCell(r.snapshot().cell(sheetId, {row, col: 2})!, locale))).toEqual(["1/0/1900", "1/1/1900", "1/30/1900", "2/29/1900"]);
     }
     for (const [row, value] of [
       [0, 45293], [1, 45293.125], [2, 45293.125], [3, 45293], [4, 0.125],
@@ -183,7 +183,7 @@ it("authored date and number sources follow later display-format changes", async
     await r.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "1/2/2024"}, {row: 1, col: 0, input: "12.50%"}]});
     await r.execute({kind: "cells.format", sheetId, writes: [{row: 0, col: 0, format: {displayFormat: "h:mm"}}, {row: 1, col: 0, format: {displayFormat: "m/d/yyyy"}}]});
     expect(r.snapshot().cellEditorInput(sheetId, {row: 0, col: 0})).toBe("1/2/2024 12:00:00 AM");
-    expect(r.snapshot().cellEditorInput(sheetId, {row: 1, col: 0})).toBe("12/30/1899 3:00:00 AM");
+    expect(r.snapshot().cellEditorInput(sheetId, {row: 1, col: 0})).toBe("12/31/1899 3:00:00 AM");
     expect(r.snapshot().cells(sheetId, range(0, 0, 1))).toHaveLength(2);
   } finally {r.dispose();}
 });

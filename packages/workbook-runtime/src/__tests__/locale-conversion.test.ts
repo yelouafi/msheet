@@ -246,13 +246,12 @@ it.each([
 });
 
 // Literal Excel loc21/23 oracles; differing DATEVALUE/criteria policies are deliberate.
-// Exception: the "50%" year is msheet's current serial-0 answer (1899); Excel loc24 gives YEAR(0.5) = 1900
-// (known gap: serial 0 is "1900-01-00" in Excel). Its days value matches Excel (loc24 DAYS("14:30","1") = -1).
+// Serial 0.5 has Excel year 1900 (January 0); the time fraction is unchanged.
 it.each([
  {text:"5",value:5,year:1900,hour:0,days:4,date:null,criterion:1},
  {text:"€5",value:5,year:1900,hour:0,days:4,date:null,criterion:0},
  {text:"MAD5",value:5,year:1900,hour:0,days:4,date:null,criterion:1},
- {text:"50%",value:.5,year:1899,hour:12,days:-1,date:null,criterion:1},
+ {text:"50%",value:.5,year:1900,hour:12,days:-1,date:null,criterion:1},
  {text:"1.2345",value:12345,year:1933,hour:0,days:12344,date:null,criterion:1},
  {text:"31/12/2022",value:44926,year:2022,hour:0,days:44925,date:44926,criterion:1},
  {text:"1-Feb",value:46054,year:2026,hour:0,days:46053,date:46054,criterion:1},

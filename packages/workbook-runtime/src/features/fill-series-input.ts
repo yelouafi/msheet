@@ -1,7 +1,7 @@
 import type {ParsedSeriesInput} from "@msheet/core/autofill-series";
 import {getCellTemporalKind} from "@msheet/formula";
 import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
-import {buildDateSerial, getSerialDateParts, parseTemporalInput} from "@msheet/core/temporal";
+import {buildDateSerial, excelDaysInMonth, getSerialDateParts, getSerialWeekday as serialWeekday, parseTemporalInput} from "@msheet/core/temporal";
 import type {DateOrderPreference} from "@msheet/core/temporal";
 import type {CalculationBudget} from "../model/calculation-limits";
 
@@ -81,7 +81,7 @@ function getValidSerialDateParts(serial: number): {
     || year > 9_999
     || month < 1
     || month > 12
-    || day < 1
+    || day < 0
     || day > 31
   ) {
     return null;
@@ -92,7 +92,7 @@ function getValidSerialDateParts(serial: number): {
 function getSerialWeekday(serial: number): number | null {
   const parts = getValidSerialDateParts(serial);
   if (!parts) return null;
-  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay();
+  return serialWeekday(serial);
 }
 
 function addWeekdays(serial: number, count: number): number | null {
@@ -131,13 +131,18 @@ function addMonths(serial: number, count: number): number | null {
   if (!Number.isSafeInteger(count)) return null;
   const parts = getValidSerialDateParts(serial);
   if (!parts) return null;
+  // Excel treats the fictitious leap-day origin as March 0 for month steps.
+  if (Math.floor(serial) === 60) {
+    const result = buildDateSerial(1900, 3 + count, 0) + (serial - Math.floor(serial));
+    return getValidSerialDateParts(result) ? result : null;
+  }
   const { year, month, day } = parts;
   const monthIndex = (year * 12) + (month - 1) + Math.trunc(count);
   if (!Number.isSafeInteger(monthIndex)) return null;
   const nextYear = Math.floor(monthIndex / 12);
   const nextMonthIndex = ((monthIndex % 12) + 12) % 12;
   if (nextYear < 100 || nextYear > 9_999) return null;
-  const lastDay = new Date(Date.UTC(nextYear, nextMonthIndex + 1, 0)).getUTCDate();
+  const lastDay = excelDaysInMonth(nextYear, nextMonthIndex + 1);
   const result = buildDateSerial(nextYear, nextMonthIndex + 1, Math.min(day, lastDay)) + (serial - Math.floor(serial));
   return getValidSerialDateParts(result) ? result : null;
 }

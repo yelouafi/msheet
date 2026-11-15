@@ -347,8 +347,7 @@ function formatFilterMenuConditionDraftValue(
 ): string {
   if (!("value" in criterion)) return "";
   if (columnValueType === "date" && typeof criterion.value === "number") {
-    return optionLabelForFilterMenuCriterionValue(options, criterion.value)
-      ?? formatTemporalInput(criterion.value, "date", locale, dateOrderPreference);
+    return formatTemporalInput(criterion.value, "date", locale, dateOrderPreference);
   }
   if (columnValueType === "number" && typeof criterion.value === "number") {
     return optionLabelForFilterMenuCriterionValue(options, criterion.value)

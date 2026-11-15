@@ -15,6 +15,7 @@ import {
 import { getCountArg } from "@msheet/formula/function-groups/shared";
 import type { FormulaResult } from "@msheet/formula/reference-value";
 import {
+  buildLegacySerialFromUtcDate,
   differenceInUtcDays,
   getEuropeanThirty360DayCount,
   getUsThirty360DayCount,
@@ -27,6 +28,7 @@ import {
   localDateTimeSerial,
   buildTimeSerial,
   getSerialDateParts,
+  getSerialWeekday,
 } from "@msheet/core/temporal";
 
 export {
@@ -55,37 +57,10 @@ function getSerialNumberArg(
   return ctx.numeric.toApproxNumber(numeric);
 }
 
-// Cumulative days at the start of each month in Excel's 366-day 1900 calendar.
-// EXCEL_1900_MONTH_START[i] = Excel doy of (month=i+1, day=1) - 1.
-// Feb has 29 days here because Excel's 1900 includes the fake 1900-02-29.
-const EXCEL_1900_MONTH_START = [0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
-
-/**
- * Build an Excel-compatible date serial from year/month/day components,
- * respecting the 1900 date system:
- * - Years 0..1899 are treated as offsets from 1900 (year += 1900).
- * - For year=1900 with a normal month (1..12), the Excel serial is computed
- *   directly as Excel-doy = month_start + day, so day-overflow forms like
- *   DATE(1900,1,60) and DATE(1900,3,0) correctly land on the fake 1900-02-29
- *   (serial 60), matching Excel's 366-day 1900 calendar.
- * - For year != 1900 (or month overflow that pushes out of 1900), fall back to
- *   JS Date arithmetic and apply a -1 offset for engine serials 2..60 (the
- *   engine's Jan 1..Feb 28 1900 range, which is one ahead of Excel's).
- */
+/** DATE alone applies the Excel year+1900 rule; core owns calendar overflow,
+ * including January 0 and the fictitious February 29, 1900. */
 function buildExcelDateSerial(year: number, month: number, day: number): number {
-  const effectiveYear = year < 1900 ? year + 1900 : year;
-
-  if (effectiveYear === 1900 && month >= 1 && month <= 12) {
-    const excelDoy = EXCEL_1900_MONTH_START[month - 1] + day;
-    if (excelDoy >= 1) return excelDoy;
-    // doy < 1 (negative-day underflow): fall through to standard arithmetic.
-  }
-
-  const serial = buildDateSerial(effectiveYear, month, day);
-  if (serial >= 2 && serial <= 60) {
-    return serial - 1;
-  }
-  return serial;
+  return buildDateSerial(year < 1900 ? year + 1900 : year, month, day);
 }
 
 function getWholeDateArg(
@@ -98,11 +73,7 @@ function getWholeDateArg(
 }
 
 function buildSerialFromUtcDate(date: Date): number {
-  return buildDateSerial(
-    date.getUTCFullYear(),
-    date.getUTCMonth() + 1,
-    date.getUTCDate(),
-  );
+  return buildLegacySerialFromUtcDate(date);
 }
 
 function addDaysToUtcDate(date: Date, days: number): Date {
@@ -399,8 +370,7 @@ function getEpochToDateSerial(
 }
 
 function getWeekdayNumber(serial: number, returnType: number): number | SpreadsheetError {
-  const { year, month, day } = getSerialDateParts(serial);
-  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  const weekday = getSerialWeekday(serial);
 
   switch (returnType) {
     case 1:

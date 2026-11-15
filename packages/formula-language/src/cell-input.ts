@@ -42,6 +42,7 @@ function applyAutoDisplayFormat(cell: CellData, shape: TemporalInputShape | {kin
   if (shape.kind === "percent" ? percentFamily : shape.kind === "time" ? timeFamily : dateFamily) return;
   const displayFormat = shape.kind === "percent" ? buildInferredPercentDisplayFormat(shape.fractionDigits)
     : shape.kind === "date-numeric" ? "m/d/yy"
+    : shape.kind === "date-month-year" ? "mmm-yy"
     : shape.kind === "date-month-name" ? "d-mmm-yy"
     : shape.kind === "date-time" ? "m/d/yy h:mm"
     : shape.fraction ? "mm:ss.0"

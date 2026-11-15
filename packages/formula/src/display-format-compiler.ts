@@ -32,6 +32,7 @@ export interface CompiledDisplayFormatSection {
   kind: CompiledDisplayFormatKind;
   parts: CompiledDisplayFormatPart[];
   numericPattern?: string;
+  dateNameLocale?: string;
   invalid?: boolean;
 }
 
@@ -128,7 +129,7 @@ function compileDatePart(
       return { kind: "date", field: "monthName", style: "short" };
     }
     if (part.raw.length >= 4) {
-      return { kind: "date", field: "monthName", style: "long" };
+      return { kind: "date", field: "monthName", style: "long", ...(part.raw.length === 5 ? {width: 5} : {}) };
     }
     return { kind: "date", field: "month", width: part.raw.length };
   }
@@ -199,6 +200,7 @@ function compileSection(section: DisplayFormatSectionAst): CompiledDisplayFormat
   return {
     raw: section.raw, body: section.body, directivesRaw: section.directivesRaw,
     condition: section.condition, color: section.color, kind, parts,
+    ...(kind === "date-time" ? {dateNameLocale: section.body.match(/\[\$-([a-z]{2,3}(?:-[a-z0-9]+)+)\]/i)?.[1]} : {}),
     ...(kind === "number" ? {numericPattern: buildNumericPattern(section.parts)} : {}),
     ...(invalid ? {invalid: true} : {}),
   };

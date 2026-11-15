@@ -4,6 +4,48 @@ import {getWorkbookTableFilterMenuReadModel, createWorkbookTableFilterConditionC
 import {getWorkbookTableFilterHeadersReadModel} from "../workbook-table-filter";
 const sheetId = "sheet-1";
 
+it("reopens day-zero date conditions as entry text despite ambiguous display labels", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 2, settings: {locale: "en-US", dateOrderPreference: "mdy"}}, error => {throw error;});
+  try {
+    await session.execute({kind: "cells.write", sheetId, writes: [
+      {row: 1, col: 0, input: "0"}, {row: 2, col: 0, input: "0.25"},
+    ]});
+    await session.execute({kind: "cells.format", sheetId, writes: [
+      {row: 1, col: 0, format: {displayFormat: "m/d/yyyy"}},
+      {row: 2, col: 0, format: {displayFormat: "m/d/yyyy"}},
+    ]});
+    await session.execute({kind: "table.create", sheetId, start: {row: 0, col: 0}, end: {row: 2, col: 0}});
+    const headers = getWorkbookTableFilterHeadersReadModel(session.snapshot());
+    expect(headers).toHaveLength(1);
+    const {tableId, columnId} = headers[0];
+    const read = () => getWorkbookTableFilterMenuReadModel(session.snapshot(), tableId, columnId);
+    const model = read();
+    expect(model.status).toBe("available"); if (model.status !== "available") throw Error("Missing menu");
+    expect(model.columnValueType).toBe("date");
+    expect(model.options.map(({label, count, criterion}) => ({label, count, criterion}))).toEqual([
+      {label: "1/0/1900", count: 1, criterion: {type: "equals", value: 0}},
+      {label: "1/0/1900", count: 1, criterion: {type: "equals", value: 0.25}},
+    ]);
+    const command = createWorkbookTableFilterConditionCommand(model, {
+      firstCondition: {operator: "dateEquals", value: "12/31/1899"},
+      secondCondition: {operator: "chooseOne", value: ""}, relation: "and",
+    });
+    expect(command).toMatchObject({criterion: {type: "dateEquals", value: 0}});
+    expect((await session.execute(command!)).status).toBe("committed");
+    const applied = session.snapshot(), reopened = read();
+    expect(reopened.status).toBe("available"); if (reopened.status !== "available") throw Error("Missing menu");
+    expect(reopened.conditions).toMatchObject({initialMode: "conditions", firstCondition: {operator: "dateEquals", value: "12/31/1899"}});
+    expect(reopened.header.criterion).toEqual({type: "dateEquals", value: 0});
+    expect(applied.workbook.sheet(sheetId).filteredRows).toEqual({});
+    const resubmission = createWorkbookTableFilterConditionCommand(reopened, reopened.conditions);
+    expect(resubmission).toEqual(command);
+    expect((await session.execute(resubmission!)).status).toBe("unchanged");
+    expect(session.snapshot().workbook).toBe(applied.workbook);
+    expect(session.snapshot().history).toEqual(applied.history);
+    expect(read()).toEqual(reopened);
+  } finally {session.dispose();}
+});
+
 it("groups formatted, calculated, boolean, text and error values and counts blank data rows only", async () => {
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
   await session.execute({kind: "cells.write", sheetId, writes: [

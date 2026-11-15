@@ -24,6 +24,8 @@ import { resolveFormulaLocale } from "./formula-locale";
 import {
   formatTemporalDisplay,
   getSerialDateParts,
+  getSerialWeekday,
+  isSerialInDateRange,
   type DateOrderPreference,
   type TemporalInputKind,
 } from "@msheet/core/temporal";
@@ -378,9 +380,22 @@ function renderLiteralSection(
   return output;
 }
 
+const localizedDateNames = new Map<string, {monthsLong: string[]; monthsShort: string[]; weekdaysLong: string[]; weekdaysShort: string[]}>();
+function getLocalizedDateNames(locale: string) {
+  let names = localizedDateNames.get(locale);
+  if (!names) {
+    const months = (month: "long" | "short") => Array.from({length: 12}, (_, i) =>
+      new Intl.DateTimeFormat(locale, {month, timeZone: "UTC"}).format(new Date(`2023-${pad2(i + 1)}-01T00:00:00Z`)));
+    const weekdays = (weekday: "long" | "short") => Array.from({length: 7}, (_, i) =>
+      new Intl.DateTimeFormat(locale, {weekday, timeZone: "UTC"}).format(new Date(`2023-01-0${i + 1}T00:00:00Z`)));
+    names = {monthsLong: months("long"), monthsShort: months("short"), weekdaysLong: weekdays("long"), weekdaysShort: weekdays("short")};
+    localizedDateNames.set(locale, names);
+  }
+  return names;
+}
+
 function getWeekdayIndex(serialNumber: number): number {
-  const { year, month, day } = getSerialDateParts(serialNumber);
-  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return getSerialWeekday(serialNumber);
 }
 
 function formatDateTimeSection(
@@ -394,6 +409,7 @@ function formatDateTimeSection(
   const wholeSerial = Math.floor(totalTicks / factor) / SECONDS_PER_DAY;
   const dateParts = getSerialDateParts(wholeSerial);
   const weekdayIndex = getWeekdayIndex(wholeSerial);
+  const names = section.dateNameLocale ? getLocalizedDateNames(section.dateNameLocale) : undefined;
   const useHour12 = section.parts.some((part) => part.kind === "date" && part.field === "meridiem");
   let output = "";
 
@@ -417,17 +433,18 @@ function formatDateTimeSection(
             output += (part.width ?? 1) >= 2 ? pad2(dateParts.month) : String(dateParts.month);
             break;
           case "monthName":
-            output += part.style === "long"
-              ? MONTH_NAMES_LONG[dateParts.month - 1]
-              : MONTH_NAMES_SHORT[dateParts.month - 1];
+            output += part.width === 5 ? (names?.monthsLong ?? MONTH_NAMES_LONG)[dateParts.month - 1]?.slice(0, 1)
+              : part.style === "long"
+                ? (names?.monthsLong ?? MONTH_NAMES_LONG)[dateParts.month - 1]
+                : (names?.monthsShort ?? MONTH_NAMES_SHORT)[dateParts.month - 1];
             break;
           case "day":
             output += (part.width ?? 1) >= 2 ? pad2(dateParts.day) : String(dateParts.day);
             break;
           case "weekday":
             output += part.style === "long"
-              ? WEEKDAY_NAMES_LONG[weekdayIndex]
-              : WEEKDAY_NAMES_SHORT[weekdayIndex];
+              ? (names?.weekdaysLong ?? WEEKDAY_NAMES_LONG)[weekdayIndex]
+              : (names?.weekdaysShort ?? WEEKDAY_NAMES_SHORT)[weekdayIndex];
             break;
           case "hour": {
             const hourValue = useHour12 ? (dateParts.hours24 % 12 || 12) : dateParts.hours24;
@@ -575,9 +592,9 @@ function formatCellScalarDisplay(
               // Share second rounding across date and time, including midnight carry.
               // With no locale, temporal display uses the host Intl locale.
               const serial = Math.round(value.value * SECONDS_PER_DAY) / SECONDS_PER_DAY;
-              const {year, month, day, hours24, minutes, seconds} = getSerialDateParts(serial);
+              const {hours24, minutes} = getSerialDateParts(serial);
               // Outside JS Date's range, retain the literal formatter's output.
-              if (Number.isFinite(Date.UTC(year, month - 1, day, hours24, minutes, seconds))) {
+              if (isSerialInDateRange(serial)) {
                 const date = formatTemporalDisplay(serial, "date", locale, dateOrderPreference);
                 return createFormattedCellDisplay(regional === DISPLAY_FORMAT_DATE
                   ? date : `${date} ${hours24}:${pad2(minutes)}`, color);

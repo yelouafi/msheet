@@ -44,6 +44,7 @@ export interface TemporalLocaleInfo {
 export type TemporalInputShape =
   | {kind: "date-numeric"}
   | {kind: "date-month-name"}
+  | {kind: "date-month-year"}
   | {kind: "date-time"}
   | {kind: "general"}
   | {kind: "time"; seconds: boolean; ampm: boolean; duration?: true; fraction?: true};
@@ -70,7 +71,8 @@ function isValidDateParts(year: number, month: number, day: number): boolean {
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
   if (month < 1 || month > 12 || day < 1 || day > 31) return false;
 
-  const date = new Date(Date.UTC(year, month - 1, day));
+  if (year === 1900 && month === 2 && day === 29) return true;
+  const date = new Date(civilUtcMilliseconds(year, month, day));
   return (
     date.getUTCFullYear() === year &&
     date.getUTCMonth() === month - 1 &&
@@ -86,7 +88,7 @@ function parseMonthNameDateParts(
   text: string,
   nowYear?: number,
 ): { year: number; month: number; day: number } | null {
-  const m = text.match(MONTH_NAME_DATE_RE);
+  const m = text.replace(/,\s*/, " ").match(MONTH_NAME_DATE_RE);
   if (!m) return null;
 
   let day: number;
@@ -188,6 +190,12 @@ function parseDateParts(
   }
 
   // Try month-name formats: "22-MAY-2011", "22-Aug-2011", "5-JUL", "JUL-5-2011"
+  const monthYear = text.match(/^([A-Za-z]{3,9})[ -](\d{4})$/);
+  if (monthYear) {
+    const month = parseMonthName(monthYear[1]);
+    const year = Number(monthYear[2]);
+    if (month !== null && isValidDateParts(year, month, 1)) return {year, month, day: 1};
+  }
   return parseMonthNameDateParts(text, nowYear);
 }
 
@@ -230,7 +238,7 @@ function parseTimeParts(
 function isPotentialDateInput(text: string): boolean {
   return ISO_DATE_RE.test(text) ||
     LOCALE_DATE_RE.test(text) ||
-    MONTH_NAME_DATE_RE.test(text);
+    MONTH_NAME_DATE_RE.test(text.replace(/,\s*/, " ")) || /^[A-Za-z]{3,9}[ -]\d{4}$/.test(text);
 }
 
 function isPotentialTemporalInput(text: string, options: TemporalParsingOptions | undefined, timeGrammar: RegExp): boolean {
@@ -386,12 +394,33 @@ function parseFormulaTemporal(text: string, locale: TemporalLocaleInfo,
 }
 
 function datePartsToSerial(year: number, month: number, day: number): number {
-  const timestamp = Date.UTC(year, month - 1, day);
-  return (timestamp - SPREADSHEET_EPOCH_UTC_MS) / MILLISECONDS_PER_DAY;
+  // Normalize months before adding days: the fictitious leap day participates
+  // in overflow, including March 0 and February 30.
+  const normalizedYear = year + Math.floor((month - 1) / 12);
+  const normalizedMonth = ((month - 1) % 12 + 12) % 12 + 1;
+  const first = (civilUtcMilliseconds(normalizedYear, normalizedMonth, 1) - SPREADSHEET_EPOCH_UTC_MS) / MILLISECONDS_PER_DAY;
+  return first - (normalizedYear < 1900 || normalizedYear === 1900 && normalizedMonth < 3 ? 1 : 0) + day - 1;
 }
 
 function timePartsToSerial(hours24: number, minutes: number, seconds: number): number {
   return ((hours24 * 3600) + (minutes * 60) + seconds) / SECONDS_PER_DAY;
+}
+
+/** Gregorian UTC boundary without Date.UTC's implicit year + 1900 for 0..99. */
+function civilUtcMilliseconds(year: number, month: number, day: number): number {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date.getTime();
+}
+
+/** Days in a real Gregorian month (February 1900 has 28). */
+export function daysInMonth(year: number, month: number): number {
+  return new Date(civilUtcMilliseconds(year, month + 1, 0)).getUTCDate();
+}
+
+/** Excel calendar month length, including February 1900's fictitious 29th. */
+export function excelDaysInMonth(year: number, month: number): number {
+  return year === 1900 && month === 2 ? 29 : daysInMonth(year, month);
 }
 
 export function buildDateSerial(year: number, month: number, day: number): number {
@@ -538,7 +567,8 @@ export function parseTemporalInput(
   if (dateParts) {
     return {
       kind: "date",
-      shape: {kind: MONTH_NAME_DATE_RE.test(trimmed) ? "date-month-name" : "date-numeric"},
+      shape: {kind: /^[A-Za-z]{3,9}[ -]\d{4}$/.test(trimmed) ? "date-month-year"
+        : MONTH_NAME_DATE_RE.test(trimmed.replace(/,\s*/, " ")) ? "date-month-name" : "date-numeric"},
       serialNumber: datePartsToSerial(dateParts.year, dateParts.month, dateParts.day),
     };
   }
@@ -555,20 +585,44 @@ export function parseTemporalInput(
   return null;
 }
 
+/** Excel display/field calendar: day 0 is January 0, day 60 February 29.
+ * Negative days extend continuously backwards from civil 1899-12-31. */
 export function getSerialDateParts(serialNumber: number) {
   const totalSeconds = Math.round(serialNumber * SECONDS_PER_DAY);
   const dayOffset = Math.floor(totalSeconds / SECONDS_PER_DAY);
   const secondsIntoDay = totalSeconds - (dayOffset * SECONDS_PER_DAY);
-  const date = new Date(SPREADSHEET_EPOCH_UTC_MS + (dayOffset * MILLISECONDS_PER_DAY));
+  const hours24 = Math.floor(secondsIntoDay / 3600);
+  const minutes = Math.floor((secondsIntoDay % 3600) / 60);
+  const seconds = secondsIntoDay % 60;
+  let calendarOffset = dayOffset;
+  // The common post-February path needs only this one calendar comparison.
+  if (dayOffset < 61) {
+    if (dayOffset === 0) return {year: 1900, month: 1, day: 0, hours24, minutes, seconds};
+    if (dayOffset === 60) return {year: 1900, month: 2, day: 29, hours24, minutes, seconds};
+    calendarOffset += 1;
+  }
+  const date = new Date(SPREADSHEET_EPOCH_UTC_MS + (calendarOffset * MILLISECONDS_PER_DAY));
+  return {month: date.getUTCMonth() + 1, day: date.getUTCDate(), year: date.getUTCFullYear(), hours24, minutes, seconds};
+}
 
-  return {
-    month: date.getUTCMonth() + 1,
-    day: date.getUTCDate(),
-    year: date.getUTCFullYear(),
-    hours24: Math.floor(secondsIntoDay / 3600),
-    minutes: Math.floor((secondsIntoDay % 3600) / 60),
-    seconds: secondsIntoDay % 60,
-  };
+/** Reparsable entry calendar: day 0 spells civil 1899-12-31. */
+export function getSerialEntryDateParts(serialNumber: number) {
+  const parts = getSerialDateParts(serialNumber);
+  return parts.day === 0 ? {...parts, year: 1899, month: 12, day: 31} : parts;
+}
+
+/** Sunday-based Excel weekday, with floor after whole-second rounding. */
+export function getSerialWeekday(serialNumber: number): number {
+  const d = Math.floor(Math.round(serialNumber * SECONDS_PER_DAY) / SECONDS_PER_DAY);
+  return ((d + 6) % 7 + 7) % 7;
+}
+
+/** Whether the seconds-rounded serial fits the host's Gregorian Date range. */
+export function isSerialInDateRange(serialNumber: number): boolean {
+  const seconds = Math.round(serialNumber * SECONDS_PER_DAY);
+  const d = Math.floor(seconds / SECONDS_PER_DAY);
+  const milliseconds = SPREADSHEET_EPOCH_UTC_MS + seconds * 1000 + (d < 61 ? MILLISECONDS_PER_DAY : 0);
+  return Number.isFinite(milliseconds) && Math.abs(milliseconds) <= 8_640_000_000_000_000;
 }
 
 export function formatDateSerial(serialNumber: number): string {
@@ -586,11 +640,6 @@ export function formatTimeSerial(serialNumber: number): string {
 export function formatDateTimeSerial(serialNumber: number): string {
   const { month, day, year, hours24, minutes, seconds } = getSerialDateParts(serialNumber);
   return `${month}/${day}/${year} ${hours24}:${pad2(minutes)}:${pad2(seconds)}`;
-}
-
-function getSerialDate(serialNumber: number): Date {
-  const totalSeconds = Math.round(serialNumber * SECONDS_PER_DAY);
-  return new Date(SPREADSHEET_EPOCH_UTC_MS + (totalSeconds * 1000));
 }
 
 function getTemporalDisplayFormatter(
@@ -637,26 +686,35 @@ export function formatTemporalDisplay(
   dateOrderPreference: DateOrderPreference = "browser",
 ): string {
   const localeInfo = resolveTemporalLocale(locale);
-  const date = getSerialDate(serialNumber);
   if (dateOrderPreference !== "browser") {
     switch (kind) {
       case "date":
-        return formatCanonicalLocaleDate(serialNumber, localeInfo, dateOrderPreference);
+        return formatCanonicalLocaleDate(serialNumber, localeInfo, dateOrderPreference, false);
       case "time":
         return formatCanonicalLocaleTime(serialNumber, localeInfo);
       case "date-time":
-        return `${formatCanonicalLocaleDate(serialNumber, localeInfo, dateOrderPreference)} ${formatCanonicalLocaleTime(serialNumber, localeInfo)}`;
+        return `${formatCanonicalLocaleDate(serialNumber, localeInfo, dateOrderPreference, false)} ${formatCanonicalLocaleTime(serialNumber, localeInfo)}`;
     }
   }
-  return getTemporalDisplayFormatter(localeInfo.locale, kind).format(date);
+  const {year, month, day, hours24, minutes, seconds} = getSerialDateParts(serialNumber);
+  const substitute = day === 0 || year === 1900 && month === 2 && day === 29;
+  const date = new Date(civilUtcMilliseconds(year, month, substitute ? Math.max(1, day - 1) : day)
+    + timePartsToSerial(hours24, minutes, seconds) * MILLISECONDS_PER_DAY);
+  const formatter = getTemporalDisplayFormatter(localeInfo.locale, kind);
+  if (!substitute || kind === "time") return formatter.format(date);
+  const leapDay = day === 29 ? formatter.formatToParts(new Date(civilUtcMilliseconds(1904, 2, 29)))
+    .find(part => part.type === "day")?.value : undefined;
+  return formatter.formatToParts(date).map(part => part.type !== "day" ? part.value
+    : leapDay ?? new Intl.NumberFormat(localeInfo.locale, {useGrouping: false, minimumIntegerDigits: part.value.length}).format(0)).join("");
 }
 
 function formatCanonicalLocaleDate(
   serialNumber: number,
   locale: TemporalLocaleInfo,
   dateOrderPreference: DateOrderPreference,
+  forInput = true,
 ): string {
-  const { month, day, year } = getSerialDateParts(serialNumber);
+  const { month, day, year } = forInput ? getSerialEntryDateParts(serialNumber) : getSerialDateParts(serialNumber);
   const separator = locale.dateSeparator;
   const dateOrder = dateOrderPreference === "browser"
     ? locale.dateOrder

@@ -475,12 +475,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total JS: 4,037,862 -> 4,037,929 B (+67).
 // - before-grid gzip: 828,467 -> 828,477 B (+10).
 // - total gzip: 1,089,404 -> 1,089,416 B (+12).
+// Owner decision, 2026-11-15: serials 0–60 follow Excel's 1900 calendar (EPOCH-a).
+// - largest JS: 1,643,061 -> 1,643,808 B (+747).
+// - largest gzip: 444,648 -> 445,126 B (+478).
+// - total JS: 4,037,929 -> 4,040,877 B (+2,948).
+// - before-grid gzip: 828,477 -> 829,388 B (+911).
+// - total gzip: 1,089,416 -> 1,090,777 B (+1,361).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_643_061,
-  largestJavaScriptGzipBytes: 444_648,
-  totalJavaScriptBytes: 4_037_929,
-  beforeGridUsableJavaScriptGzipBytes: 828_477,
-  totalJavaScriptGzipBytes: 1_089_416,
+  largestJavaScriptBytes: 1_643_808,
+  largestJavaScriptGzipBytes: 445_126,
+  totalJavaScriptBytes: 4_040_877,
+  beforeGridUsableJavaScriptGzipBytes: 829_388,
+  totalJavaScriptGzipBytes: 1_090_777,
   largestCssBytes: 60_083,
 });
 

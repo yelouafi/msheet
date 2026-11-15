@@ -22,3 +22,13 @@ on 2026-11-14 confirm that date plus fraction keeps an existing `h:mm` format
 and replaces `m/d/yy` with `mm:ss.0`.
 The editor's whole-second spelling and elapsed-kind inference are separate
 policies; this entry policy does not change them.
+
+
+## Excel 1900 calendar
+
+See [core’s Excel 1900 calendar contract](../core/README.md#excel-1900-calendar).
+
+Entry also accepts month/year text (`Mon YYYY`, shape `date-month-year`) with
+inferred `mmm-yy`, and comma month-name dates with inferred `d-mmm-yy`, across
+years. For example, `Mar 2024` enters as 45352 with `mmm-yy`, and
+`Jan 5, 2024` enters as 45296 with `d-mmm-yy`.

@@ -2,11 +2,11 @@ import {expect, it} from "vitest";
 import {createWorkbookRuntime} from "../index";
 
 const sheetId = "sheet-1", coord = {row: 0, col: 0};
-// Existing formatTemporalInput spelling and epoch, as required by DUR-a.
+// Excel calendar entry spelling; elapsed values below one day remain times.
 const cases = [
   {input: "0.5", format: "[h]:mm:ss", en: "12:00:00 PM", fr: "12:00:00"},
-  {input: "1.25", format: "[h]:mm:ss", en: "12/31/1899 6:00:00 AM", fr: "31/12/1899 6:00:00"},
-  {input: "1.25", format: "[h]:mm", en: "12/31/1899 6:00:00 AM", fr: "31/12/1899 6:00:00"},
+  {input: "1.25", format: "[h]:mm:ss", en: "1/1/1900 6:00:00 AM", fr: "1/1/1900 6:00:00"},
+  {input: "1.25", format: "[h]:mm", en: "1/1/1900 6:00:00 AM", fr: "1/1/1900 6:00:00"},
   {input: "0.0625", format: "[mm]:ss", en: "1:30:00 AM", fr: "1:30:00"},
   {input: "-0.25", format: "[h]:mm", en: "-0.25", fr: "-0,25"},
   {input: "0.008686342592592593", format: "mm:ss.0", en: "12:12:31 AM", fr: "0:12:31"},
@@ -56,13 +56,13 @@ it.each(["[h]:mm:ss", "[h]:mm"])("editing elapsed date-time text follows the DUR
   try {
     await r.execute({kind: "cells.write", sheetId, writes: [{...coord, input: "1.25"}]});
     await r.execute({kind: "cells.format", sheetId, writes: [{...coord, format: {displayFormat}}]});
-    expect(r.snapshot().cellEditorInput(sheetId, coord)).toBe("12/31/1899 6:00:00 AM");
-    expect((await r.execute({kind: "cells.edit", sheetId, ...coord, input: "12/31/1899 7:30:00 AM"})).status).toBe("committed");
+    expect(r.snapshot().cellEditorInput(sheetId, coord)).toBe("1/1/1900 6:00:00 AM");
+    expect((await r.execute({kind: "cells.edit", sheetId, ...coord, input: "1/1/1900 7:30:00 AM"})).status).toBe("committed");
     const snapshot = r.snapshot();
     expect(snapshot.cells(sheetId, {start: coord, end: coord})).toHaveLength(1);
     expect(snapshot.cell(sheetId, coord)).toMatchObject({value: {kind: "number", value: 1.3125}, source: {kind: "temporal", temporalKind: "date-time"},
       format: {displayFormat: displayFormat === "[h]:mm:ss" ? "m/d/yy h:mm" : "[h]:mm"}});
-    expect(snapshot.cellEditorInput(sheetId, coord)).toBe("12/31/1899 7:30:00 AM");
+    expect(snapshot.cellEditorInput(sheetId, coord)).toBe("1/1/1900 7:30:00 AM");
   } finally {r.dispose();}
 });
 

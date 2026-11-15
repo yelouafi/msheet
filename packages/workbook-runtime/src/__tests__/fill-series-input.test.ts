@@ -99,3 +99,18 @@ it('DUR-b fractional date stops use the explicit workbook decimal separator', ()
   expect(readFillSeriesInput(seed, 1, {...options, stopValue: '1/2/2024 12:30:15.5'}, customSettings, budget()))
     .toEqual({kind: 'date-time', value: {kind: 'number', value: 45293.75}});
 });
+
+it.each([
+  [57, 'date', 1, [58, 59, 60, 61, 62]],
+  [3, 'date', -1, [2, 1, 0, -1, -2]],
+  [5, 'weekday', 1, [6, 9, 10, 11, 12, 13, 16]],
+  [31, 'month', 1, [60, 91, 121, 152, 182]],
+  [29, 'month', 1, [60, 89, 120, 150]],
+  [60, 'month', 1, [91, 121, 152, 182, 213, 244, 274]],
+  [2, 'month', 12, [368, 733]],
+] as const)('Excel calendar series from %s by %s', (start, seriesType, step, expected) => {
+  const seed = {input: String(start), numericValue: start, displayFormat: 'm/d/yyyy'};
+  const actual = expected.map((_, index) => read(seed, index + 1, {seriesType, step}));
+  expect(actual).toHaveLength(expected.length);
+  expect(actual).toEqual(expected.map(value => ({kind: 'date', value: {kind: 'number', value}})));
+});

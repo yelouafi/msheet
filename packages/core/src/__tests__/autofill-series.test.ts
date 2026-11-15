@@ -35,9 +35,15 @@ it.each([
   [752.5/86400, 'time', 'fr-FR', '', '0:12:32,5'],
   [752.5/86400, 'time', 'en-US', ',', '0:12:32,5'],
   [32/24, 'time', 'en-US', '', '32:00:00'],
-  [-36521 + 45015.5/86400, 'date-time', 'en-US', '', '1/2/1800 12:30:15.5'],
+  [-36522 + 45015.5/86400, 'date-time', 'en-US', '', '1/2/1800 12:30:15.5'],
 ] as const)('DUR-b series reconstructs stored %s %s in %s with separator %s', (value, kind, locale, decimalSeparator, expected) => {
   expect(formatSeriesValue(numberBackend.fromNumber(value), numberBackend, kind, locale, 'mdy', decimalSeparator)).toBe(expected);
   expect(parseSeriesInput(expected, numberBackend, locale, 'mdy', decimalSeparator))
     .toEqual({kind, value: {kind: 'number', value}});
+});
+
+it.each([[0, '12/31/1899'], [1, '1/1/1900'], [60, '2/29/1900'], [-1, '12/30/1899']] as const)
+('autofill reconstruction reparses serial %s', (value, expected) => {
+  expect(formatSeriesValue(numberBackend.fromNumber(value), numberBackend, 'date', 'en-US')).toBe(expected);
+  expect(parseSeriesInput(expected, numberBackend, 'en-US')).toEqual({kind: 'date', value: {kind: 'number', value}});
 });

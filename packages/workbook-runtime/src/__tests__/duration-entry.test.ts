@@ -48,7 +48,7 @@ it.each(['en-US', 'fr-FR'])('DUR-b commits lossless literals and keeps unchanged
     expect(loaded.status).toBe('loaded');
     if (loaded.status !== 'loaded') throw Error(loaded.message);
     try {expect(loaded.runtime.snapshot().document()).toEqual(snapshot.document());} finally {loaded.runtime.dispose();}
-    expect(snapshot.cellEditorInput(sheetId, coord)).toBe(locale === 'fr-FR' ? '31/12/1899 6:00:00' : '12/31/1899 6:00:00 AM');
+    expect(snapshot.cellEditorInput(sheetId, coord)).toBe(locale === 'fr-FR' ? '1/1/1900 6:00:00' : '1/1/1900 6:00:00 AM');
     expect(snapshot.cellEditorInput(sheetId, {row: 1, col: 0})).toBe(locale === 'fr-FR' ? '0:12:31' : '12:12:31 AM');
     expect(snapshot.cellEditorInput(sheetId, {row: 2, col: 0})).toBe(locale === 'fr-FR' ? '0,09375' : '0.09375');
     const duration = snapshot.cell(sheetId, coord)!;

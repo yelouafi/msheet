@@ -86,10 +86,10 @@ describe('Excel entry automatic formats', () => {
     expect(createCellDataFromInput('1/2/2024', {format: {displayFormat: '@'}})).toEqual({input: '1/2/2024', value: '1/2/2024', source: {kind: 'text'}, format: {displayFormat: '@'}});
   });
 
-  it('pins the msheet epoch literal when time enters a custom date format', () => {
+  it('pins the Excel day-zero literal when time enters a custom date format', () => {
     const cell = createCellDataFromInput('13:30', {locale: 'en-US', format: {displayFormat: 'm/d/yyyy'}});
     expect(cell.value).toEqual({kind: 'number', value: 0.5625});
-    expect(formatCellDisplay(cell, 'en-US').text).toBe('12/30/1899');
+    expect(formatCellDisplay(cell, 'en-US').text).toBe('1/0/1900');
   });
 
   it.each(['5', 'abc', 'TRUE', '#N/A', '=1+1', ''])('keeps inferred formats when retyping %j', input => {
@@ -130,7 +130,7 @@ it.each(['en-US', 'fr-FR'])('month-first names infer date-month-name formatting 
 
 
 it('preserveDisplayFormat reparses date-time and percent values without replacing the held format', () => {
-  const cells = ['12/31/1899 12:00:00 PM', '1.50%'].map(input => createCellDataFromInput(input, {
+  const cells = ['1/1/1900 12:00:00 PM', '1.50%'].map(input => createCellDataFromInput(input, {
     locale: 'en-US', format: {displayFormat: 'h:mm'}, preserveDisplayFormat: true,
   }));
   expect(cells).toHaveLength(2);

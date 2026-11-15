@@ -33,7 +33,7 @@ const examples = [
 ];
 it.each([
   {showZeros: false, texts: ["", "", "", "", "", "", " -   ", "zero", "nil", "0.00", "0.00", "FALSE", "0", "1", "0.00", ""]},
-  {showZeros: undefined, texts: ["0", "0.00", "0", "0", "30/12/1899", "0%", " -   ", "zero", "nil", "0.00", "0.00", "FALSE", "0", "1", "0.00", "0;"]},
+  {showZeros: undefined, texts: ["0", "0.00", "0", "0", "0/1/1900", "0%", " -   ", "zero", "nil", "0.00", "0.00", "FALSE", "0", "1", "0.00", "0;"]},
 ])("applies the Excel zero display matrix with showZeros=$showZeros without changing content", async ({showZeros, texts}) => {
   const session = setup(showZeros);
   try {

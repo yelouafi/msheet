@@ -34,6 +34,7 @@ export {
   getPreviewCellForDisplayFormat,
   getResolvedCurrencySymbol,
   getSerialDateParts,
+  getSerialEntryDateParts,
   getSpreadsheetTableVisibleBounds,
   getSpreadsheetColumnLabel,
   getSpreadsheetSettingsPreview,

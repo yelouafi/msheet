@@ -410,5 +410,23 @@ fixture hashes remain unchanged.
 Elapsed number formats import as temporal time sources with ISO input spelling.
 Their serial values are elapsed day counts, so the 1904 date-system calendar
 offset does not apply (for example `1.5` under `[h]:mm` retains `1.5` and input
-`1899-12-31T12:00:00.000Z` in either date system). This source classification
+`1900-01-01T12:00:00.000Z` in either date system). This source classification
 does not change numeric values or XLSX date-column filter detection.
+
+
+## Excel 1900 calendar
+
+See [core’s Excel 1900 calendar contract](../core/README.md#excel-1900-calendar).
+
+The adapter uses Excel-calendar conversion for `t="d"` cells and pivot-cache
+ISO dates: 1900-01-01 → 1, 1900-02-28T18:00:00.000Z → 59.75,
+1900-03-01 → 61 and 2024-01-01 → 45292. Serial 0 exports the reparsable
+ISO date 1899-12-31. Ordinary numeric cells remain serials; the 1904 offset
+policy is unchanged. Offset-less ISO datetimes are read as UTC; explicit
+offsets are honored (for example, `2024-01-01T06:00:00` → 45292.25 and
+`2024-01-01T06:00:00+03:00` → 45292.125). The standalone reader rejects the fictitious
+1900-02-29 in `t="d"` cells as an invalid Gregorian ISO date, before adapter
+conversion. The standalone cell reader rejects `1900-02-29` before the chart
+cache sees it; `spreadsheetml-charts.ts` itself would map it through `Date.parse`
+to 61 (deferred). Excel writes serials for fictitious-leap-day cells, rather than
+`t="d"` dates; direct codec support does not imply archive-reader support.

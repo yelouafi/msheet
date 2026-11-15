@@ -127,10 +127,9 @@ date-time, using the seconds-rounded serial's whole-day part. Regional input ord
 comes from `formatTemporalInput`, not the cell's display pattern. Negative serials and values
 rounding to 2958466 or above keep localized canonical numeric text.
 Elapsed formats use this same time policy: `0.5` under `[h]:mm:ss` edits as
-`12:00:00 PM` in en-US, and `1.25` upgrades to `12/31/1899 6:00:00 AM`
-(the existing formatter spelling and epoch). Elapsed values of at least one day
-edit with msheet's epoch spelling; for serials below 61, this differs from Excel's
-1900 leap-year calendar. This is a known divergence for owner follow-up.
+`12:00:00 PM` in en-US, and `1.25` upgrades to `1/1/1900 6:00:00 AM`
+using the Excel calendar. Day-zero editor text uses the reparsable pre-1900
+extension spelling described below.
 Unchanged single-cell F2 recommits
 keep `[h]:mm:ss` and the serial, following TD-b1. Editing that date-time text
 uses the DUR-b matrix: the built-in time family changes to `m/d/yy h:mm`, while
@@ -1058,3 +1057,13 @@ The session `workbook-conditional-format-editor` temporarily reuses an existing
 rule's ranges in `parseRangeText` when the text is identical to that rule's
 displayed `rangeText`. Delete this shim in slice c when session range parsing
 and display support worksheet-space ranges directly.
+
+
+## Excel 1900 calendar
+
+See [core’s Excel 1900 calendar contract](../core/README.md#excel-1900-calendar).
+
+Calendar fill steps by serial days and serial weekdays. Month steps clamp from
+the origin on the Excel calendar; origin day 60 alone steps as March 0
+(`buildDateSerial(1900, 3 + step, 0)`). Other origins gain no end-of-month
+stickiness. Descending fill continues through 0 into negative serials.

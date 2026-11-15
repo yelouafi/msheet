@@ -156,6 +156,7 @@ export {
   buildDateSerial,
   formatTemporalInput,
   getSerialDateParts,
+  getSerialEntryDateParts,
 } from "@msheet/core/temporal";
 export type {
   BorderLineStyle,

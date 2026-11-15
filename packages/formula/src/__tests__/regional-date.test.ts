@@ -29,9 +29,9 @@ it.each([
 });
 
 it("uses regional order even outside Excel's date range and preserves nonnumeric values", () => {
-  expect(display(-1, "m/d/yy", "en-US")).toBe("12/29/1899");
+  expect(display(-1, "m/d/yy", "en-US")).toBe("12/30/1899");
   expect(display(3000000, "m/d/yy", "en-US")).toBe("9/19/10113");
-  expect(display(-1, "m/d/yy", "fr-FR")).toBe("29/12/1899");
+  expect(display(-1, "m/d/yy", "fr-FR")).toBe("30/12/1899");
   expect(display(3000000, "m/d/yy", "fr-FR")).toBe("19/09/10113");
   expect(formatCellScalarValue("unchanged", {displayFormat: "m/d/yy"}, "fr-FR")).toBe("unchanged");
   expect(formatCellScalarValue(new SpreadsheetError(ErrorType.DIV0), {displayFormat: "m/d/yy"}, "fr-FR")).toBe("#DIV/0!");

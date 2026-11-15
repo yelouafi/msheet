@@ -114,8 +114,8 @@ it.each(["en-US", "fr-FR"])("generated XLSX numeric sources retain whole seconds
         {kind: "number", fractionDigits: 15, isPercent: false}, {kind: "temporal", temporalKind: "time"},
       ]);
       const editors = locale === "fr-FR"
-        ? ["2/1/2024 3:00:00", "31/12/1899 12:00:00", "0,3", "2:57:47"]
-        : ["1/2/2024 3:00:00 AM", "12/31/1899 12:00:00 PM", "0.3", "2:57:47 AM"];
+        ? ["2/1/2024 3:00:00", "1/1/1900 12:00:00", "0,3", "2:57:47"]
+        : ["1/2/2024 3:00:00 AM", "1/1/1900 12:00:00 PM", "0.3", "2:57:47 AM"];
       expect([0, 1, 2, 3].map(row => initial.workbook.cellEditorInput(sheetId, {row, col: 0}))).toEqual(editors);
       for (const [row, value] of [[0, 45293.125], [1, 1.5], [2, 0.3], [3, 0.12346064814814815]]) {
         s.goTo(`A${row + 1}`);
@@ -162,11 +162,11 @@ it.each(['en-US', 'fr-FR'])('F2 Enter keeps inferred percent precision and exact
 
 // Owner policy: unchanged editor text reparses the value but keeps its display format.
 it.each([
-  {input: "1.5", value: 1.5, format: "h:mm", text: "12:00", en: "12/31/1899 12:00:00 PM", fr: "31/12/1899 12:00:00"},
-  {input: "1.5", value: 1.5, format: "mm:ss", text: "00:00", en: "12/31/1899 12:00:00 PM", fr: "31/12/1899 12:00:00"},
-  {input: "1.5", value: 1.5, format: "h:mm:ss", text: "12:00:00", en: "12/31/1899 12:00:00 PM", fr: "31/12/1899 12:00:00"},
-  {input: "1.50", value: 1.5, format: "[h]:mm:ss", text: "36:00:00", en: "12/31/1899 12:00:00 PM", fr: "31/12/1899 12:00:00"},
-  {input: "0.125", value: 0.125, format: "d-mmm-yy", text: "30-Dec-99", en: "12/30/1899 3:00:00 AM", fr: "30/12/1899 3:00:00"},
+  {input: "1.5", value: 1.5, format: "h:mm", text: "12:00", en: "1/1/1900 12:00:00 PM", fr: "1/1/1900 12:00:00"},
+  {input: "1.5", value: 1.5, format: "mm:ss", text: "00:00", en: "1/1/1900 12:00:00 PM", fr: "1/1/1900 12:00:00"},
+  {input: "1.5", value: 1.5, format: "h:mm:ss", text: "12:00:00", en: "1/1/1900 12:00:00 PM", fr: "1/1/1900 12:00:00"},
+  {input: "1.50", value: 1.5, format: "[h]:mm:ss", text: "36:00:00", en: "1/1/1900 12:00:00 PM", fr: "1/1/1900 12:00:00"},
+  {input: "0.125", value: 0.125, format: "d-mmm-yy", text: "0-Jan-00", en: "12/31/1899 3:00:00 AM", fr: "31/12/1899 3:00:00"},
 ].flatMap(row => ["en-US", "fr-FR"].map(locale => ({...row, locale}))))("unchanged F2 Enter preserves $input under $format in $locale with exact history", async ({input, value, format, text, en, fr, locale}) => {
   const s = create();
   try {

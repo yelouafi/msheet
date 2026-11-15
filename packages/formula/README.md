@@ -13,7 +13,7 @@ still infer time, and section selection still depends on the numeric value.
 
 | Consumer | Elapsed-format policy |
 | --- | --- |
-| Runtime editor, Find Formulas, session formula bar | Time; negative values keep numeric editor text, and rounded times of at least one day upgrade to date-time. Existing regional spelling and serial epoch remain unchanged. |
+| Runtime editor, Find Formulas, session formula bar | Time; negative values keep numeric editor text, and rounded times of at least one day upgrade to date-time. Regional spelling is retained with the Excel 1900 calendar described below. |
 | Runtime autofill lanes | Clock and elapsed seeds share the time kind and form arithmetic series without changing serial values. |
 | Session filter menu | Number, as before: time kinds map to numeric filters. |
 | Toolbar Series defaults, runtime calendar Fill Series | Number default; calendar series still exclude time. |
@@ -25,3 +25,19 @@ Validation and Text to Columns do not call format-kind inference directly.
 Their existing editor-text paths for source-less numeric cells inherit the
 format-aware editor rule; typed sources retain their source-input policy.
 TEXT/formula evaluation renders formats and does not use input-kind inference.
+
+
+## Excel 1900 calendar
+
+See [core’s Excel 1900 calendar contract](../core/README.md#excel-1900-calendar).
+
+The transitional calendar-arithmetic and financial helpers use the legacy pair in
+`src/date-runtime.ts` until EPOCH-b; see the core contract above.
+
+Literal date sections use `[$-xx-YY]` locale tags for month and weekday names
+across years; the compiler resolves the tag once per section. For serial 45292,
+`[$-fr-FR]mmmm` displays `janvier` and `[$-fr-FR]dddd` displays `lundi`.
+Untagged literal names stay English, independent of workbook locale. `mmmmm`
+displays the first letter of the chosen month name (`J` for 45292, or `j` with
+`[$-fr-FR]mmmmm`). Out-of-range literal date display remains a known gap;
+Excel shows `####`.

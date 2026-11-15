@@ -1,3 +1,4 @@
+import {getSerialEntryDateParts, parseTemporalInput, buildTimeSerial} from "@msheet/core/temporal";
 import {normalizeBounds} from "@msheet/core/bounds";
 import {translateFormulaReferences} from "@msheet/formula-language";
 import {rewriteConditionalFormatConditionFormulas} from "@msheet/core/conditional-format-formulas";
@@ -99,9 +100,33 @@ function normalizeExcelSerial(value: number, dateSystem: XlsxCoreDateSystem): nu
 
 
 export function serialToIso(value: number): string {
-  return new Date(EXCEL_EPOCH_MILLISECONDS + value * DAY_MILLISECONDS).toISOString();
+  if (!isIsoRepresentableSerial(value)) throw new RangeError("Invalid time value");
+  // Preserve the old host TimeClip precision; the epoch here only determines
+  // truncation toward the Unix instant. Calendar fields always come from core.
+  const milliseconds = Math.trunc(EXCEL_EPOCH_MILLISECONDS + value * DAY_MILLISECONDS) - EXCEL_EPOCH_MILLISECONDS;
+  const wholeDay = Math.floor(milliseconds / DAY_MILLISECONDS);
+  const {year, month, day} = getSerialEntryDateParts(wholeDay);
+  const time = milliseconds - wholeDay * DAY_MILLISECONDS;
+  const pad = (n: number, width = 2) => String(n).padStart(width, "0");
+  const isoYear = year >= 0 && year <= 9999 ? pad(year, 4) : `${year < 0 ? "-" : "+"}${pad(Math.abs(year), 6)}`;
+  return `${isoYear}-${pad(month)}-${pad(day)}T${pad(Math.floor(time / 3600000))}:${pad(Math.floor(time / 60000) % 60)}:${pad(Math.floor(time / 1000) % 60)}.${pad(time % 1000, 3)}Z`;
 }
 
+
+// ISO cell/cache dates arrive independently of the workbook's numeric date system.
+// Parse fields before conversion so the fictitious February 29 is not normalized
+// to March 1 by the host's Gregorian Date parser.
+function isoToSerial(value: string): number {
+  const match = value.match(/^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)(?:Z|([+-])(\d{2}):(\d{2}))?)?$/);
+  if (!match) return NaN;
+  const date = parseTemporalInput(match[1], "en-US");
+  const hours = Number(match[2] ?? 0), minutes = Number(match[3] ?? 0), seconds = Number(match[4] ?? 0);
+  const offsetHours = Number(match[6] ?? 0), offsetMinutes = Number(match[7] ?? 0);
+  if (!date || hours > 23 || minutes > 59 || seconds >= 60 || offsetHours > 14 || offsetMinutes > 59
+    || offsetHours === 14 && offsetMinutes !== 0) return NaN;
+  const offset = (match[5] === "-" ? -1 : 1) * (offsetHours * 60 + offsetMinutes);
+  return date.serialNumber + buildTimeSerial(hours, minutes - offset, seconds);
+}
 
 function isIsoRepresentableSerial(value: number): boolean {
   const time = new Date(EXCEL_EPOCH_MILLISECONDS + value * DAY_MILLISECONDS).getTime();
@@ -504,11 +529,7 @@ export function coreValueToCellValue(
     case "boolean":
       return value.value;
     case "date": {
-      const timestamp = Date.parse(value.value);
-      return {
-        kind: "number",
-        value: (timestamp - EXCEL_EPOCH_MILLISECONDS) / DAY_MILLISECONDS,
-      };
+      return {kind: "number", value: isoToSerial(value.value)};
     }
     case "error":
       if (isKnownError(value.value)) return new SpreadsheetError(value.value);

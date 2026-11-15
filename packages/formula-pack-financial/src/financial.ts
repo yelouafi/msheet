@@ -14,6 +14,7 @@ import {
   type VectorizedFormulaFunctionArgument,
 } from "@msheet/formula/function-runner";
 import {
+  buildLegacySerialFromUtcDate,
   differenceInUtcDays,
   getUtcDateFromSerial,
   getWholeDateSerialArg,
@@ -28,7 +29,6 @@ import {
   rollMonthBackward,
 } from "./finance-coupon-schedule";
 import { newtonSolve } from "./financial-tvm-follow-ons";
-import { buildDateSerial } from "@msheet/core/temporal";
 
 type FinancialEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
 type FinancialFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
@@ -249,11 +249,7 @@ function resolveCouponContext(
 }
 
 function couponDateToSerial(date: Date): number {
-  return buildDateSerial(
-    date.getUTCFullYear(),
-    date.getUTCMonth() + 1,
-    date.getUTCDate(),
-  );
+  return buildLegacySerialFromUtcDate(date);
 }
 
 /**

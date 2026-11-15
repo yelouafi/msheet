@@ -42,11 +42,11 @@ it.each(['paste', 'F2'] as const)('%s of unchanged editor text uses its own numb
     await session.formatSelection({displayFormat: 'h:mm'});
     const before = session.snapshot();
     const editorText = before.workbook.cellEditorInput(sheetId, coord);
-    expect(editorText).toBe('12/31/1899 12:00:00 PM');
+    expect(editorText).toBe('1/1/1900 12:00:00 PM');
     if (entry === 'paste') expect((await session.pasteText(editorText)).status).toBe('committed');
     else {
       session.beginEdit();
-      expect(session.snapshot().editing?.input).toBe('12/31/1899 12:00:00 PM');
+      expect(session.snapshot().editing?.input).toBe('1/1/1900 12:00:00 PM');
       expect(await session.commitEdit()).toMatchObject({status: 'committed'});
     }
     const after = session.snapshot();
@@ -54,7 +54,7 @@ it.each(['paste', 'F2'] as const)('%s of unchanged editor text uses its own numb
     expect(after.workbook.document().sheets[sheetId].cells).toHaveLength(1);
     expect(after.workbook.cell(sheetId, coord)).toMatchObject({value: {kind: 'number', value: 1.5},
       format: {displayFormat: entry === 'paste' ? 'm/d/yy h:mm' : 'h:mm'}});
-    expect(getWorkbookCellReadModel(after, coord).display.text).toBe(entry === 'paste' ? '12/31/1899 12:00' : '12:00');
+    expect(getWorkbookCellReadModel(after, coord).display.text).toBe(entry === 'paste' ? '1/1/1900 12:00' : '12:00');
     expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
     await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());

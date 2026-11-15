@@ -34,7 +34,7 @@ it.each(["1900", "1904"] as const)("normalizes dates but preserves time fraction
     for (const [row, col, value] of expected) expect(snapshot.cell(sheetId, {row, col})?.value, `${row},${col}`)
       .toEqual({kind: "number", value});
     expect(snapshot.cells(sheetId, {start: {row: 0, col: 0}, end: {row: 4, col: 1}})).toHaveLength(7);
-    expect(snapshot.cell(sheetId, {row: 3, col: 0})).toMatchObject({input: "1899-12-31T12:00:00.000Z", value: {kind: "number", value: 1.5},
+    expect(snapshot.cell(sheetId, {row: 3, col: 0})).toMatchObject({input: "1900-01-01T12:00:00.000Z", value: {kind: "number", value: 1.5},
       source: {kind: "temporal", temporalKind: "time"}, format: {displayFormat: "[h]:mm"}});
     expect(snapshot.cell(sheetId, {row: 2, col: 0})?.source).toEqual({kind: "temporal", temporalKind: "time"});
     const exported = await adapter.export(snapshot.document());

@@ -59,3 +59,22 @@ it("combines timestamps within a day and preserves all members when selecting a 
   expect(session.snapshot().workbook.slicerMembers("object-1")?.members.every(member => member.selected)).toBe(true);
   session.dispose();
 });
+
+it('timeline publishes Excel year/month buckets and the January-zero day key', async () => {
+  const session = await fixture(['0', '1', '60', '61']);
+  try {
+    expect(timeline(session).buckets).toHaveLength(3);
+    expect(timeline(session).buckets.map(b => [b.key, b.count, b.label])).toEqual([
+      ['month:1900-01', 2, 'Jan 1900'], ['month:1900-02', 1, 'Feb 1900'], ['month:1900-03', 1, 'Mar 1900'],
+    ]);
+    await session.execute(timeline(session).levelOptions.find(option => option.level === 'day')!.command!);
+    expect(timeline(session).buckets).toHaveLength(4);
+    expect(timeline(session).buckets.map(b => [b.key, b.label])).toEqual([
+      ['day:1900-01-00', '0 Jan 1900'], ['day:1900-01-01', '1 Jan 1900'],
+      ['day:1900-02-29', '29 Feb 1900'], ['day:1900-03-01', '1 Mar 1900'],
+    ]);
+    await session.execute(timeline(session).levelOptions.find(option => option.level === 'year')!.command!);
+    expect(timeline(session).buckets).toHaveLength(1);
+    expect(timeline(session).buckets.map(b => [b.key, b.count])).toEqual([['year:1900', 4]]);
+  } finally {session.dispose();}
+});

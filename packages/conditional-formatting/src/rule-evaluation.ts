@@ -14,6 +14,7 @@ import {
   localDateTimeSerial,
   type EvaluationClock,
   getSerialDateParts,
+  getSerialWeekday,
 } from "@msheet/core/temporal";
 import type {
   CellCoord,
@@ -287,8 +288,8 @@ function getRelativeDateRange(
     case "thisWeek":
     case "nextWeek": {
       const firstDay = getLocaleFirstDayOfWeek(locale);
-      // Serial zero is Saturday, 1899-12-30. Normalize negative serials too.
-      const weekday = ((today + 6) % 7 + 7) % 7;
+      // Excel serial zero is Saturday (displayed as January 0, 1900).
+      const weekday = getSerialWeekday(today);
       const currentWeekStart = today - ((weekday - firstDay + 7) % 7);
       const weekOffset = operator === "lastWeek" ? -7 : operator === "nextWeek" ? 7 : 0;
       const start = currentWeekStart + weekOffset;

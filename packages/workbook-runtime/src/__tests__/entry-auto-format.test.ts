@@ -51,7 +51,7 @@ it('publishes sticky date and percent formats through number, text, formula edit
   const runtime = createWorkbookRuntime({settings: {locale: 'en-US'}}, error => {throw error;});
   try {
     await runtime.execute({kind: 'cells.write', sheetId, writes: [{row: 0, col: 0, input: '1/2/2024'}, {row: 0, col: 1, input: '50%'}]});
-    for (const [input, value, display] of [['5', {kind: 'number', value: 5}, '1/4/1900'], ['abc', 'abc', 'abc'], ['=1+1', {kind: 'number', value: 2}, '1/1/1900']] as const) {
+    for (const [input, value, display] of [['5', {kind: 'number', value: 5}, '1/5/1900'], ['abc', 'abc', 'abc'], ['=1+1', {kind: 'number', value: 2}, '1/2/1900']] as const) {
       const before = runtime.snapshot();
       const result = await runtime.execute({kind: 'cells.write', sheetId, writes: [{row: 0, col: 0, input}, {row: 0, col: 1, input: '5'}]});
       expect(result.status).toBe('committed'); if (result.status !== 'committed') throw Error(result.status);
@@ -74,7 +74,7 @@ it.each(['en-US', 'fr-FR'].flatMap(locale => [false, true].map(table => ({locale
     if (table) expect((await runtime.execute({kind: 'table.create', sheetId, start: {row: 0, col: 0}, end: {row: 0, col: 0}, hasHeaders: false})).status).toBe('committed');
     await runtime.execute({kind: 'cells.format', sheetId, writes: [{row: 0, col: 0, format: {displayFormat: 'h:mm'}}, {row: 1, col: 0, format: {displayFormat: 'mm:ss'}}]});
     const before = runtime.snapshot();
-    expect(before.cellEditorInput(sheetId, {row: 0, col: 0})).toBe(locale === 'en-US' ? '12/31/1899 12:00:00 PM' : '12/31/1899 12:00:00');
+    expect(before.cellEditorInput(sheetId, {row: 0, col: 0})).toBe(locale === 'en-US' ? '1/1/1900 12:00:00 PM' : '1/1/1900 12:00:00');
     const result = await runtime.execute({kind: 'cells.editMany', sheetId, writes: [
       {row: 0, col: 0, input: before.cellEditorInput(sheetId, {row: 0, col: 0})},
       {row: 1, col: 0, input: '1/2/2024 13:30'},
@@ -84,7 +84,7 @@ it.each(['en-US', 'fr-FR'].flatMap(locale => [false, true].map(table => ({locale
     expect(cells).toHaveLength(2);
     expect(cells.map(({cell}) => cell.value)).toEqual([{kind: 'number', value: 1.5}, {kind: 'number', value: 45293.5625}]);
     expect(cells.map(({cell}) => cell.format)).toEqual([{displayFormat: 'm/d/yy h:mm'}, {displayFormat: 'm/d/yy h:mm'}]);
-    expect(cells.map(({cell}) => formatCellDisplay({input: cell.input, value: cell.value, format: cell.format, source: cell.source}, locale).text)).toEqual([locale === 'en-US' ? '12/31/1899 12:00' : '31/12/1899 12:00', locale === 'en-US' ? '1/2/2024 13:30' : '02/01/2024 13:30']);
+    expect(cells.map(({cell}) => formatCellDisplay({input: cell.input, value: cell.value, format: cell.format, source: cell.source}, locale).text)).toEqual([locale === 'en-US' ? '1/1/1900 12:00' : '01/01/1900 12:00', locale === 'en-US' ? '1/2/2024 13:30' : '02/01/2024 13:30']);
     await runtime.restore(result.commit.history, 'undo'); expect(runtime.snapshot().document()).toEqual(before.document());
     await runtime.restore(result.commit.history, 'redo'); expect(runtime.snapshot().document()).toEqual(after.document());
   } finally {runtime.dispose();}
@@ -101,10 +101,10 @@ it('unchanged single-cell editor text keeps its base format through calculated t
     expect((await runtime.execute({kind: 'cells.edit', sheetId, row: 1, col: 0, input: '=2'})).status).toBe('committed');
     await runtime.execute({kind: 'cells.format', sheetId, writes: [{row: 2, col: 0, format: {displayFormat: 'h:mm'}}]});
     const before = runtime.snapshot();
-    expect(before.cellEditorInput(sheetId, {row: 2, col: 0})).toBe('12/31/1899 12:00:00 PM');
+    expect(before.cellEditorInput(sheetId, {row: 2, col: 0})).toBe('1/1/1900 12:00:00 PM');
     expect(Object.values(before.tables)).toHaveLength(1);
     expect(before.tables['table-1'].range).toEqual({start: {row: 0, col: 0}, end: {row: 1, col: 0}});
-    const result = await runtime.execute({kind: 'cells.edit', sheetId, row: 2, col: 0, input: '12/31/1899 12:00:00 PM'});
+    const result = await runtime.execute({kind: 'cells.edit', sheetId, row: 2, col: 0, input: '1/1/1900 12:00:00 PM'});
     expect(result.status).toBe('committed'); if (result.status !== 'committed') throw Error(result.status);
     const after = runtime.snapshot();
     expect(after.cells(sheetId, {start: {row: 0, col: 0}, end: {row: 2, col: 0}})).toHaveLength(3);

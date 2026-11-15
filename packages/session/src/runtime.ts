@@ -18,7 +18,7 @@ export {colToLetter as getSpreadsheetColumnLabel} from "@msheet/core/cell-addres
 export {normalizeBounds} from "@msheet/core/bounds";
 export {DEFAULT_COL_WIDTH, MIN_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 export {DEFAULT_SPREADSHEET_TABLE_STYLE_OPTIONS, getSpreadsheetTableVisibleBounds, isSpreadsheetTableHeaderRowVisible, normalizeSpreadsheetTableStyleOptions} from "@msheet/core/tables";
-export {buildDateSerial, formatTemporalInput, getSerialDateParts} from "@msheet/core/temporal";
+export {buildDateSerial, formatTemporalInput, getSerialDateParts, getSerialEntryDateParts} from "@msheet/core/temporal";
 
 export { getWorkbookChartValueDisplayFormat, type ChartValueFormatSnapshot } from "./chart-value-format";
 export { WorkbookHistoryTimeline, type WorkbookHistoryReadModel, type HistoryTimelineWorkbook } from "./workbook-history-timeline";
