@@ -31,12 +31,44 @@ reopen without losing meaning. Not a clone of every Excel/Sheets feature.
 
 ## Financial calendar follow-up
 
-Next financial item: implement Excel's end-of-month coupon rule. A maturity on
-the last day of its month should put coupons on month ends; current schedules
-preserve the maturity day and clamp once per period. For
-`COUPNCD(DATE(2022,3,10),DATE(2023,2,28),2,0)`, Excel returns 44804 and msheet
-44801; for `COUPNCD(DATE(2022,10,1),DATE(2023,6,30),2,0)`, Excel returns 44926
-and msheet 44925. This is separate from the Excel 1900 calendar mapping.
+COUPDAYS basis 1 retains an unexplained Excel quirk: 107/642 EOM grid rows
+diverge from the forward clamped-period rule (plus four targeted rows, 111
+total). For settlement 2023-05-30, maturity 2024-11-30, frequency 2, Excel
+gives 182 and msheet 181. Retain the pinned rule rather than fitting exceptions.
+
+COUPDAYSNC basis 0 has one targeted residual: settlement 2023-03-10, maturity
+2024-02-28, frequency 2 gives Excel 168 versus msheet 170. Retain the canonical
+period-minus-accrued-days rule.
+
+ACCRINT keeps its direct clamped schedule and period denominator. Basis 1
+differs from Excel; calc_method FALSE can differ by about 2×. For
+`ACCRINT(DATE(2022,9,15),DATE(2023,2,28),DATE(2023,8,30),0.06,1000,2,1)`, Excel
+gives 57.8453039 versus msheet 57.3913043; with FALSE, Excel gives 57.8453039
+versus msheet 30.3260870.
+
+Odd coupons retain HEAD's clamped rolls, remaining-coupon counts, quasi-coupons
+and period denominators. Basis-1 gaps:
+`ODDFPRICE(DATE(2022,12,1),DATE(2025,2,28),DATE(2022,11,1),DATE(2023,2,28),0.05,0.06,100,2,1)`
+gives Excel 97.9309011 versus msheet 97.9345470.
+`ODDFYIELD` for the first dates with price 98 gives 0.05966219 versus
+0.0596794707. `ODDLPRICE(DATE(2024,8,15),DATE(2024,11,15),DATE(2024,6,30),0.05,0.06,100,2,1)`
+gives 99.7430317 versus 99.7444581; `ODDLYIELD` for those dates with price 98
+gives 0.13136703 versus 0.1318124208.
+
+The off-EOM first coupon in
+`ODDFPRICE(DATE(2023,12,1),DATE(2024,6,30),DATE(2023,11,1),DATE(2023,12,30),0.05,0.06,100,2,1)`
+gives HEAD/msheet 99.44191704397059; `ODDFYIELD` with price 98 gives
+0.0862127106435641. Excel rejects both with #NUM! because 12/30 is off its EOM
+schedule.
+
+Basis-0 odd gaps:
+`ODDLPRICE(DATE(2023,3,31),DATE(2023,5,31),DATE(2023,2,28),0.05,0.06,100,4,0)`
+gives Excel 99.8465951 versus msheet 99.8307205720572;
+`ODDFPRICE(DATE(2023,3,31),DATE(2024,8,31),DATE(2023,2,28),DATE(2023,8,31),0.05,0.06,100,2,0)`
+gives Excel 98.67184 versus msheet 98.6420162489393. The tests track 18
+out-of-scope reference pairs (13 original plus five follow-up pairs), including
+pairs that agree numerically, and 130 total pins including the 111 COUPDAYS
+and one COUPDAYSNC divergences.
 
 Separate item: long odd last coupon periods. For
 `ODDLPRICE(400,500,200,0.05,0.06,100,2,1)` (all dates after February 1900),

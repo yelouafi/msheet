@@ -15,17 +15,22 @@ import {
 } from "@msheet/formula/function-runner";
 import {
   type CalendarDate,
+  addCalendarMonths,
+  buildCalendarDate,
+  getEuropeanThirty360DayCount,
   differenceInSerialDays,
   getCalendarDate,
   getWholeDateSerialArg,
   getYearFraction,
 } from "@msheet/formula/date-runtime";
 import {
+  getClampedCouponsRemaining,
   getCouponsRemaining,
   getDayCountFromStart,
   getDayCountInPeriod,
   getNextCouponDate,
   getPreviousCouponDate,
+  isCouponEndOfMonth,
   rollMonthBackward,
 } from "./finance-coupon-schedule";
 import { newtonSolve } from "./financial-tvm-follow-ons";
@@ -818,17 +823,19 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
         ctxResolved.maturityDate,
         frequency as number,
       );
-      const next = getNextCouponDate(
-        ctxResolved.settlementDate,
-        ctxResolved.maturityDate,
-        frequency as number,
-      );
-      const days = getDayCountInPeriod(
-        basis as number,
-        frequency as number,
-        prev,
-        next,
-      );
+      let days: number;
+      if (basis === 1) {
+        // COUP-EOM rule 3 is specific to COUPDAYS, not pricing's E.
+        const maturityDate = ctxResolved.maturityDate;
+        const months = 12 / (frequency as number);
+        const periodEnd = isCouponEndOfMonth(maturityDate)
+          ? addCalendarMonths(prev, months)
+          : buildCalendarDate(prev.year, prev.month + months, prev.day);
+        days = differenceInSerialDays(prev, periodEnd);
+      } else {
+        const next = getNextCouponDate(ctxResolved.settlementDate, ctxResolved.maturityDate, frequency as number);
+        days = getDayCountInPeriod(basis as number, frequency as number, prev, next);
+      }
       return toFiniteNumericResult(days, ctx);
     },
   ),
@@ -863,19 +870,15 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
         ctxResolved.maturityDate,
         frequency as number,
       );
-      const totalInPeriod = getDayCountInPeriod(
-        basis as number,
-        frequency as number,
-        prev,
-        next,
-      );
-      const fromStart = getDayCountFromStart(
-        basis as number,
-        frequency as number,
-        prev,
-        ctxResolved.settlementDate,
-      );
-      return toFiniteNumericResult(totalInPeriod - fromStart, ctx);
+      // Rule 5: US 30/360 uses the canonical period minus accrued days.
+      // Basis 1 subtracts actual serial intervals: (next - prev) - (settle - prev).
+      const days = basis === 0 || basis === 1
+        ? getDayCountInPeriod(basis as number, frequency as number, prev, next)
+          - getDayCountFromStart(basis as number, frequency as number, prev, ctxResolved.settlementDate)
+        : basis === 4
+          ? getEuropeanThirty360DayCount(ctxResolved.settlementDate, next)
+          : differenceInSerialDays(ctxResolved.settlementDate, next);
+      return toFiniteNumericResult(days, ctx);
     },
   ),
   defineVectorizedFinancialFunction(
@@ -1764,8 +1767,7 @@ function resolveOddFirstDates(
   const issueDate = getCalendarDate(issueSerial);
   const firstCouponDate = getCalendarDate(firstSerial);
 
-  // Normal period dates roll backward from first_coupon at freq, using the
-  // same EOM-preserving convention as the rest of the coupon helpers.
+  // Rule 6: odd-coupon periods retain HEAD's clamped first_coupon schedule.
   const step = 12 / frequency;
   const priorQuasi = rollMonthBackward(firstCouponDate, step);
   const E = getDayCountInPeriod(basis, frequency, priorQuasi, firstCouponDate);
@@ -1776,9 +1778,9 @@ function resolveOddFirstDates(
   const DFC = getDayCountFromStart(basis, frequency, issueDate, firstCouponDate);
   const A = getDayCountFromStart(basis, frequency, issueDate, settlementDate);
   const DSC = DFC - A;
-  // N counts coupons from first_coupon through maturity (inclusive).
-  const stepsToMaturity = getCouponsRemaining(firstCouponDate, maturityDate, frequency);
-  const N = 1 + stepsToMaturity;
+  // Count on the same clamped schedule as the odd-period rolls, independently
+  // of regular coupons' EOM rule. Include first_coupon as at HEAD.
+  const N = 1 + getClampedCouponsRemaining(firstCouponDate, maturityDate, frequency);
   return {
     settlementDate,
     maturityDate,

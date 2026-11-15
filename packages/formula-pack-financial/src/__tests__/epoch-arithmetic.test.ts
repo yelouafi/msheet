@@ -50,8 +50,8 @@ const HEAD_MODERN = [
   // Spec conflict: Excel oracle says 99.6838968, but all dates are >= 61.
   // Preserve HEAD's long odd-last pricing algorithm in this calendar-only slice.
   ["ODDLPRICE(400,500,200,0.05,0.06,100,2,1)", 97.22089946689684],
-  ["COUPNCD(DATE(2022,3,10),DATE(2023,2,28),2,0)", 44801],
-  ["COUPNCD(DATE(2022,10,1),DATE(2023,6,30),2,0)", 44925],
+  ["COUPNCD(DATE(2022,3,10),DATE(2023,2,28),2,0)", 44804], // COUP-EOM rule 1
+  ["COUPNCD(DATE(2022,10,1),DATE(2023,6,30),2,0)", 44926], // COUP-EOM rule 1
   ["PRICEDISC(45000,45500,0.05,100,1)", 93.16005471956224],
   ["COUPDAYBS(45744,47057,1,0)", 148],
   ["COUPDAYS(45744,47057,1,0)", 360],

@@ -173,7 +173,11 @@ export function getUsThirty360DayCount(
     endDay = 30;
   }
 
-  if (endDay === 31) {
+  // COUP-EOM rule 2: the real-February variant tests the original start day,
+  // before February's last day was promoted to 30 (Excel probe ordering).
+  if (endDay === 31 && februaryRule === "real") {
+    if (start.day >= 30) endDay = 30;
+  } else if (endDay === 31) {
     if (startDay < 30) {
       endDay = 1;
       endMonth += 1;

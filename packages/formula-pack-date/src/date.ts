@@ -782,7 +782,8 @@ export const DATE_FUNCTIONS: FormulaFunctionDefinition[] = [
         : getCalendarDate(startSerial);
 
       return ctx.numeric.fromNumber(
-        sign * getYearFraction(normalizedStart, normalizedEnd, yearBasis),
+        // YEARFRAC is an unsigned fraction, including reversed rule-2 probes.
+        getYearFraction(normalizedStart, normalizedEnd, yearBasis),
       );
     },
   ),

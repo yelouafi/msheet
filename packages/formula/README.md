@@ -37,6 +37,7 @@ US 30/360 explicitly selects Excel February for DAYS360 and real February for
 YEARFRAC and coupons. The add-in functions (EDATE, EOMONTH, YEARFRAC,
 COUP*) use real February lengths for field tests and serial differences for
 counts; the original worksheet functions (DAYS360, DATEDIF) use the Excel calendar.
+Real-February US 30/360 tests end-day 31 against the original start day before adjusting February; this follows the Excel probe and may differ from other implementations' US 30/360 ordering.
 
 DATEDIF counts whole months by field differences, subtracting one when the end
 day is smaller; whole years are whole months divided by 12, rounded down.

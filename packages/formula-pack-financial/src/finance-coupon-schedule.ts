@@ -6,13 +6,19 @@
  * Uses the shared immutable Excel calendar record and serial day counts.
  *
  * Coupon schedule model: we roll backward from maturity at the requested
- * frequency (1, 2, or 4 coupons/yr), preserving the maturity's day-of-month
- * under end-of-month clamping. The previous coupon is the last roll on or
- * before settlement; the next coupon is one period forward from it.
+ * frequency (1, 2, or 4 coupons/yr). Real Gregorian month-end maturities
+ * preserve month ends; other maturities preserve their day, clamped once.
+ * The previous coupon is the last roll on or before settlement.
+ * COUPDAYS basis 1 has its own forward overflow/clamp rule in financial.ts;
+ * getDayCountInPeriod and pricing retain the actual next-minus-previous interval.
+ * ACCRINT and odd coupons retain plain clamping for rolls, counts and quasi-coupons;
+ * their day counts still use the single shared 30/360 helper.
  */
 
+import {daysInMonth} from "@msheet/core/temporal";
 import {
   addCalendarMonths,
+  endOfCalendarMonth,
   differenceInSerialDays,
   getEuropeanThirty360DayCount,
   getUsThirty360DayCount,
@@ -24,6 +30,34 @@ export function rollMonthBackward(date: CalendarDate, months: number): CalendarD
   return addCalendarMonths(date, -months);
 }
 
+/** Count coupons after settlement through maturity on HEAD's clamped schedule. */
+export function getClampedCouponsRemaining(
+  settlement: CalendarDate,
+  maturity: CalendarDate,
+  frequency: number,
+): number {
+  const step = monthsPerPeriod(frequency);
+  let count = 0;
+  let candidate = maturity;
+  while (candidate.serial > settlement.serial) {
+    count += 1;
+    candidate = rollMonthBackward(maturity, step * count);
+  }
+  return count;
+}
+
+/** COUP-EOM rule 1: serial 60 is not a real Gregorian month end. */
+export function isCouponEndOfMonth(maturity: CalendarDate): boolean {
+  return maturity.day === daysInMonth(maturity.year, maturity.month);
+}
+
+function rollCouponBackward(maturity: CalendarDate, months: number): CalendarDate {
+  if (months === 0) return maturity;
+  return isCouponEndOfMonth(maturity)
+    ? endOfCalendarMonth(maturity, -months)
+    : rollMonthBackward(maturity, months);
+}
+
 function monthsPerPeriod(frequency: number): number {
   return 12 / frequency;
 }
@@ -32,8 +66,7 @@ function monthsPerPeriod(frequency: number): number {
  * Most recent coupon date on or before `settlement`, rolled backward from
  * `maturity`. We always compute from the original maturity (not iteratively
  * from the previous roll) so the original day-of-month is preserved and only
- * clamped once per period. Excel instead preserves month ends when maturity
- * is a month end; that separate end-of-month rule is deferred (see roadmap).
+ * clamped once per period, or month ends are preserved for EOM maturity.
  */
 export function getPreviousCouponDate(
   settlement: CalendarDate,
@@ -48,7 +81,7 @@ export function getPreviousCouponDate(
   let candidate = maturity;
   while (candidate.serial > settlement.serial) {
     k += 1;
-    candidate = rollMonthBackward(maturity, step * k);
+    candidate = rollCouponBackward(maturity, step * k);
   }
   return candidate;
 }
@@ -64,18 +97,15 @@ export function getNextCouponDate(
 ): CalendarDate {
   const step = monthsPerPeriod(frequency);
   const prev = getPreviousCouponDate(settlement, maturity, frequency);
-  // Walk forward from the previous coupon by one period, using maturity's DOM
-  // as the pivot so EOM is preserved consistently. We find the k such that
-  // rollMonthBackward(maturity, step*(k-1)) = prev, then next = step*(k-1).
-  // Equivalently: number of total periods we rolled back minus 1.
+  // Count the months from the previous coupon to maturity, then roll maturity
+  // back one fewer period to get the next coupon on the same schedule.
   const totalMonths = (
     (maturity.year - prev.year) * 12
     + (maturity.month - prev.month)
   );
-  // totalMonths is the periods-back count * step, but EOM clamp may shift it
-  // by up to a few days. Use periodsBack = round(totalMonths/step) for safety.
+  // Clamping changes the day, not the month: totalMonths / step is integral.
   const periodsBack = Math.round(totalMonths / step);
-  return rollMonthBackward(maturity, step * (periodsBack - 1));
+  return rollCouponBackward(maturity, step * (periodsBack - 1));
 }
 
 /**
@@ -93,7 +123,7 @@ export function getCouponsRemaining(
   let candidate = maturity;
   while (candidate.serial > settlement.serial) {
     count += 1;
-    candidate = rollMonthBackward(maturity, step * count);
+    candidate = rollCouponBackward(maturity, step * count);
   }
   return count;
 }
@@ -104,6 +134,8 @@ export function getCouponsRemaining(
  *   0, 2, 4 → canonical 360/frequency
  *   1       → actual/actual: serial day count of (prev, next) coupon dates
  *   3       → 365/frequency
+ * COUPDAYS basis 1 alone uses a separate forward overflow/clamp rule; do not
+ * move that rule here: PRICE and all other callers need next minus previous.
  * `start` and `end` are the surrounding coupon dates; ignored for non-actual
  * bases but accepted for a uniform API.
  */
@@ -129,8 +161,9 @@ export function getDayCountInPeriod(
  * under the selected basis. Basis 0 uses NASD US 30/360 with the end-of-Feb
  * special case, so when the previous coupon is EOM-clamped (e.g. Feb 28 from
  * a maturity-on-31 schedule) the period-length invariant COUPDAYBS + COUPDAYSNC
- * = 360/frequency still holds. Basis 4 uses European 30E/360. Bases 1-3 use
- * actual calendar days.
+ * = 360/frequency holds for basis 0 only. Basis 4 uses European 30E/360;
+ * COUPDAYSNC basis 4 counts directly from settlement to the next coupon.
+ * Bases 1-3 use actual calendar days.
  */
 export function getDayCountFromStart(
   basis: number,

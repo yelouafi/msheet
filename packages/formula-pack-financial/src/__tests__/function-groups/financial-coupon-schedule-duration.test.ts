@@ -43,7 +43,7 @@ describe("conformity audit: batch 36 financial coupon schedule / duration", () =
       "COUPDAYBS basis 0 follows NASD 30/360 month-end rules rather than European 30/360",
       {
         formula: "=COUPDAYBS(DATE(2022,3,31),DATE(2022,8,31),2,0)",
-        expected: 30,
+        expected: 31, // COUP-EOM rule 2: February start adjustment follows end-day test.
       },
     ],
     [
@@ -85,7 +85,7 @@ describe("conformity audit: batch 36 financial coupon schedule / duration", () =
       "COUPDAYSNC basis 0 keeps the NASD month-end complement of COUPDAYBS",
       {
         formula: "=COUPDAYSNC(DATE(2022,3,31),DATE(2022,8,31),2,0)",
-        expected: 150,
+        expected: 149, // COUP-EOM rule 2: 180 minus COUPDAYBS (31).
       },
     ],
     [
