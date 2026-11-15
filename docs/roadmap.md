@@ -29,6 +29,20 @@ reopen without losing meaning. Not a clone of every Excel/Sheets feature.
    same command descriptors.
 8. A milestone is done only when its exit criteria pass at the owning layers.
 
+## Financial calendar follow-up
+
+Next financial item: implement Excel's end-of-month coupon rule. A maturity on
+the last day of its month should put coupons on month ends; current schedules
+preserve the maturity day and clamp once per period. For
+`COUPNCD(DATE(2022,3,10),DATE(2023,2,28),2,0)`, Excel returns 44804 and msheet
+44801; for `COUPNCD(DATE(2022,10,1),DATE(2023,6,30),2,0)`, Excel returns 44926
+and msheet 44925. This is separate from the Excel 1900 calendar mapping.
+
+Separate item: long odd last coupon periods. For
+`ODDLPRICE(400,500,200,0.05,0.06,100,2,1)` (all dates after February 1900),
+Excel returns 99.6838968 and msheet 97.2208994669; the test pins msheet's value
+until the odd-period algorithm is fixed.
+
 ## Workbook color picker polish (deferred)
 
 - Display common Excel half-tints without exposing the serialized floating-point

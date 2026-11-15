@@ -1,6 +1,15 @@
 import {captureEvaluationClock} from "@msheet/core/temporal";
 import { expect, describe, it } from "vitest";
 import {
+  addCalendarMonths,
+  buildCalendarDate,
+  differenceInSerialDays,
+  endOfCalendarMonth,
+  getCalendarDate,
+  getEuropeanThirty360DayCount,
+  getUsThirty360DayCount,
+} from "@msheet/formula/date-runtime";
+import {
   ErrorType,
   approx,
   dateSerial,
@@ -20,6 +29,35 @@ function runCases(cases: NamedAuditCase[]) {
 }
 
 const EXCEL_1900_MONTH_START_SERIALS = [1, 32, 61, 92, 122, 153, 183, 214, 245, 275, 306, 336];
+
+describe("shared Excel calendar records", () => {
+  it.each([
+    [0, {serial: 0, year: 1900, month: 1, day: 0}],
+    [1, {serial: 1, year: 1900, month: 1, day: 1}],
+    [60, {serial: 60, year: 1900, month: 2, day: 29}],
+    [61, {serial: 61, year: 1900, month: 3, day: 1}],
+    [-1, {serial: -1, year: 1899, month: 12, day: 30}],
+    [-0.5, {serial: -0, year: 1900, month: 1, day: 0}],
+  ] as const)("derives whole-serial fields for %s", (serial, expected) => {
+    expect(getCalendarDate(serial)).toEqual(expected);
+  });
+
+  it("re-derives fields after Excel overflow and real-calendar clamping", () => {
+    expect(buildCalendarDate(1900, 3, 0)).toEqual({serial: 60, year: 1900, month: 2, day: 29});
+    expect(buildCalendarDate(1900, 2, 30)).toEqual({serial: 61, year: 1900, month: 3, day: 1});
+    const start = getCalendarDate(60);
+    expect(addCalendarMonths(start, 12)).toEqual({serial: 425, year: 1901, month: 2, day: 28});
+    expect(endOfCalendarMonth(start, 0)).toEqual({serial: 59, year: 1900, month: 2, day: 28});
+    expect(start).toEqual({serial: 60, year: 1900, month: 2, day: 29});
+  });
+
+  it("shares serial counts and explicit February conventions across packs", () => {
+    expect(differenceInSerialDays(getCalendarDate(1), getCalendarDate(61))).toBe(60);
+    expect(getUsThirty360DayCount(getCalendarDate(59), getCalendarDate(61), "excel")).toBe(3);
+    expect(getUsThirty360DayCount(getCalendarDate(59), getCalendarDate(61), "real")).toBe(1);
+    expect(getEuropeanThirty360DayCount(getCalendarDate(0), getCalendarDate(61))).toBe(61);
+  });
+});
 
 describe("date runtime regression coverage", () => {
   describe("scalar helpers", () => {

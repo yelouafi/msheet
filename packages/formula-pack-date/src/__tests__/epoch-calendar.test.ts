@@ -23,10 +23,10 @@ it.each([
 ])('Excel calendar fields %s', (formula, expected) => runAuditCase({formula, expected}));
 
 it.each([
-  // EPOCH-b replaces these unchanged legacy arithmetic results with Excel's.
-  ['EOMONTH(1,0)', 1], ['EDATE(31,1)', 60], ['DAYS360(1,61)', 61],
-  ['WEEKNUM(1)', 53], ['YEARFRAC(1,61,0)', 0.16944444444444445], ['DATEDIF(1,61,"md")', 1],
-])('EPOCH-b legacy arithmetic remains unchanged: %s', (formula, expected) => runAuditCase({formula, expected}));
+  // EPOCH-b arithmetic uses the same Excel calendar fields.
+  ['EOMONTH(1,0)', 31], ['EDATE(31,1)', 59], ['DAYS360(1,61)', 60],
+  ['WEEKNUM(1)', 1], ['YEARFRAC(1,61,0)', 0.16666666666666666], ['DATEDIF(1,61,"md")', 0],
+])('Excel calendar arithmetic: %s', (formula, expected) => runAuditCase({formula, expected}));
 
 it.each([
   ['DATEVALUE("1/1/1900")', 1], ['"1/1/1900"+0', 1],

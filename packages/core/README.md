@@ -50,8 +50,3 @@ months and then adds day offsets on the Excel calendar, without a year+1900 rule
 Excel-calendar fill clamping (February 1900 = 29). Parser validity is independent
 of constructor overflow: February 29, 1900 is valid; day-zero and February 30
 spellings are rejected. Native saves retain serials without migration.
-
-EPOCH-a retains a transitional legacy serial ↔ JS Date pair in
-`formula/src/date-runtime.ts`, marked "EPOCH-b removes this". Calendar-arithmetic
-and financial Date helpers stay on the plain 1899-12-30 epoch in both directions
-until EPOCH-b; they must not mix with the new core field mapping.

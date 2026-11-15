@@ -14,9 +14,9 @@ import {
   type VectorizedFormulaFunctionArgument,
 } from "@msheet/formula/function-runner";
 import {
-  buildLegacySerialFromUtcDate,
-  differenceInUtcDays,
-  getUtcDateFromSerial,
+  type CalendarDate,
+  differenceInSerialDays,
+  getCalendarDate,
   getWholeDateSerialArg,
   getYearFraction,
 } from "@msheet/formula/date-runtime";
@@ -203,11 +203,11 @@ function securityYearFraction(
     return new SpreadsheetError(ErrorType.NUM);
   }
 
-  const start = getUtcDateFromSerial(settlementSerial);
-  const end = getUtcDateFromSerial(maturitySerial);
+  const start = getCalendarDate(settlementSerial);
+  const end = getCalendarDate(maturitySerial);
   return {
     yearFraction: getYearFraction(start, end, basis),
-    days: differenceInUtcDays(start, end),
+    days: differenceInSerialDays(start, end),
   };
 }
 
@@ -224,8 +224,8 @@ function resolveCouponContext(
 ): {
   settlementSerial: number;
   maturitySerial: number;
-  settlementDate: Date;
-  maturityDate: Date;
+  settlementDate: CalendarDate;
+  maturityDate: CalendarDate;
 } | SpreadsheetError {
   if (frequency !== 1 && frequency !== 2 && frequency !== 4) {
     return new SpreadsheetError(ErrorType.NUM);
@@ -243,13 +243,13 @@ function resolveCouponContext(
   return {
     settlementSerial,
     maturitySerial,
-    settlementDate: getUtcDateFromSerial(settlementSerial),
-    maturityDate: getUtcDateFromSerial(maturitySerial),
+    settlementDate: getCalendarDate(settlementSerial),
+    maturityDate: getCalendarDate(maturitySerial),
   };
 }
 
-function couponDateToSerial(date: Date): number {
-  return buildLegacySerialFromUtcDate(date);
+function couponDateToSerial(date: CalendarDate): number {
+  return date.serial;
 }
 
 /**
@@ -1080,41 +1080,41 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (accrualStartSerial >= settleSerial) {
         return toFiniteNumericResult(0, ctx);
       }
-      const start = getUtcDateFromSerial(accrualStartSerial);
-      const end = getUtcDateFromSerial(settleSerial);
+      const start = getCalendarDate(accrualStartSerial);
+      const end = getCalendarDate(settleSerial);
 
       // Basis 1 (actual/actual) requires quasi-coupon summation: each quasi-coupon
       // period contributes intersection_days / period_days, summed and divided by
       // frequency. Other bases reduce to plain YEARFRAC over the accrual span.
       if ((basis as number) === 1) {
-        const firstInterestDate = getUtcDateFromSerial(firstSerial);
+        const firstInterestDate = getCalendarDate(firstSerial);
         const freq = frequency as number;
         const stepMonths = 12 / freq;
         // Quasi-coupon schedule indexed by n, pivoted on first_interest so EOM
         // clamping is preserved across rolls. n=0 is first_interest itself.
-        const couponDate = (n: number): Date => rollMonthBackward(firstInterestDate, -stepMonths * n);
+        const couponDate = (n: number): CalendarDate => rollMonthBackward(firstInterestDate, -stepMonths * n);
         // Find k such that couponDate(k) <= accrualStart < couponDate(k+1).
         let k: number;
-        if (start.getTime() >= firstInterestDate.getTime()) {
+        if (start.serial >= firstInterestDate.serial) {
           k = 0;
-          while (couponDate(k + 1).getTime() <= start.getTime()) k += 1;
+          while (couponDate(k + 1).serial <= start.serial) k += 1;
         } else {
           k = -1;
-          while (couponDate(k).getTime() > start.getTime()) k -= 1;
+          while (couponDate(k).serial > start.serial) k -= 1;
         }
         let sum = 0;
         for (let guard = 0; guard < 10_000; guard += 1) {
           const periodStart = couponDate(k);
           const periodEnd = couponDate(k + 1);
-          const periodDays = differenceInUtcDays(periodStart, periodEnd);
+          const periodDays = differenceInSerialDays(periodStart, periodEnd);
           if (periodDays <= 0) break;
-          const overlapStart = Math.max(periodStart.getTime(), start.getTime());
-          const overlapEnd = Math.min(periodEnd.getTime(), end.getTime());
+          const overlapStart = Math.max(periodStart.serial, start.serial);
+          const overlapEnd = Math.min(periodEnd.serial, end.serial);
           if (overlapEnd > overlapStart) {
-            const overlapDays = Math.round((overlapEnd - overlapStart) / (86400 * 1000));
+            const overlapDays = overlapEnd - overlapStart;
             sum += overlapDays / periodDays;
           }
-          if (periodEnd.getTime() >= end.getTime()) break;
+          if (periodEnd.serial >= end.serial) break;
           k += 1;
         }
         const result = (par as number) * (rate as number) * sum / freq;
@@ -1153,8 +1153,8 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (issueSerial >= settleSerial) {
         return new SpreadsheetError(ErrorType.NUM);
       }
-      const start = getUtcDateFromSerial(issueSerial);
-      const end = getUtcDateFromSerial(settleSerial);
+      const start = getCalendarDate(issueSerial);
+      const end = getCalendarDate(settleSerial);
       const yearFraction = getYearFraction(start, end, basis as number);
       const result = (par as number) * (rate as number) * yearFraction;
       return toFiniteNumericResult(result, ctx);
@@ -1528,8 +1528,8 @@ export const FINANCIAL_FUNCTIONS: FormulaFunctionDefinition[] = [
  *     explicit for clarity.
  */
 function computeMacaulayDuration(
-  settlementDate: Date,
-  maturityDate: Date,
+  settlementDate: CalendarDate,
+  maturityDate: CalendarDate,
   coupon: number,
   yld: number,
   frequency: number,
@@ -1574,8 +1574,8 @@ function computeMacaulayDuration(
  *         − 100·rate/f · A/E     (for N = 1)
  */
 function computePrice(
-  settlementDate: Date,
-  maturityDate: Date,
+  settlementDate: CalendarDate,
+  maturityDate: CalendarDate,
   rate: number,
   yld: number,
   redemption: number,
@@ -1609,8 +1609,8 @@ function computePrice(
 }
 
 function computeYield(
-  settlementDate: Date,
-  maturityDate: Date,
+  settlementDate: CalendarDate,
+  maturityDate: CalendarDate,
   rate: number,
   pr: number,
   redemption: number,
@@ -1673,9 +1673,9 @@ function resolvePriceMatDates(
   if (issueSerial >= settlementSerial) {
     return new SpreadsheetError(ErrorType.NUM);
   }
-  const issueDate = getUtcDateFromSerial(issueSerial);
-  const settlementDate = getUtcDateFromSerial(settlementSerial);
-  const maturityDate = getUtcDateFromSerial(maturitySerial);
+  const issueDate = getCalendarDate(issueSerial);
+  const settlementDate = getCalendarDate(settlementSerial);
+  const maturityDate = getCalendarDate(maturitySerial);
   // MS PRICEMAT denominators use year-fraction under basis; DIM/A/DSM multiplied
   // by B cancels the year-length division, so we convert through getYearFraction
   // and work with raw day-like fractions scaled by a nominal annual basis B=1.
@@ -1711,10 +1711,10 @@ function computePriceMat(
 }
 
 interface OddFirstContext {
-  settlementDate: Date;
-  maturityDate: Date;
-  issueDate: Date;
-  firstCouponDate: Date;
+  settlementDate: CalendarDate;
+  maturityDate: CalendarDate;
+  issueDate: CalendarDate;
+  firstCouponDate: CalendarDate;
   frequency: number;
   basis: number;
   // Normal coupon period (E) anchored to the first_coupon schedule.
@@ -1759,10 +1759,10 @@ function resolveOddFirstDates(
     return new SpreadsheetError(ErrorType.NUM);
   }
 
-  const settlementDate = getUtcDateFromSerial(settlementSerial);
-  const maturityDate = getUtcDateFromSerial(maturitySerial);
-  const issueDate = getUtcDateFromSerial(issueSerial);
-  const firstCouponDate = getUtcDateFromSerial(firstSerial);
+  const settlementDate = getCalendarDate(settlementSerial);
+  const maturityDate = getCalendarDate(maturitySerial);
+  const issueDate = getCalendarDate(issueSerial);
+  const firstCouponDate = getCalendarDate(firstSerial);
 
   // Normal period dates roll backward from first_coupon at freq, using the
   // same EOM-preserving convention as the rest of the coupon helpers.
@@ -1825,11 +1825,11 @@ function computeOddFPrice(
     const step = 12 / frequency;
     // Walk backward from first_coupon to find the quasi-coupons inside
     // [issue, first_coupon]. The first boundary at or before issue ends the walk.
-    const quasiDates: Date[] = [firstCouponDate];
+    const quasiDates: CalendarDate[] = [firstCouponDate];
     let k = 1;
     while (true) {
       const candidate = rollMonthBackward(firstCouponDate, step * k);
-      if (candidate.getTime() <= issueDate.getTime()) break;
+      if (candidate.serial <= issueDate.serial) break;
       quasiDates.unshift(candidate);
       k += 1;
     }
@@ -1849,9 +1849,9 @@ function computeOddFPrice(
       const fraction = DCi / NLi;
       couponSum += fraction * coupon;
       // Subperiods entirely before settlement contribute to accrued interest.
-      if (boundaries[i + 1].getTime() <= settlementDate.getTime()) {
+      if (boundaries[i + 1].serial <= settlementDate.serial) {
         accruedSum += fraction * coupon;
-      } else if (boundaries[i].getTime() < settlementDate.getTime()) {
+      } else if (boundaries[i].serial < settlementDate.serial) {
         // Settlement lies inside this subperiod: partial accrual.
         const partial = getDayCountFromStart(basis, frequency, boundaries[i], settlementDate);
         accruedSum += (partial / NLi) * coupon;
@@ -1877,9 +1877,9 @@ function computeOddFPrice(
 }
 
 interface OddLastContext {
-  settlementDate: Date;
-  maturityDate: Date;
-  lastInterestDate: Date;
+  settlementDate: CalendarDate;
+  maturityDate: CalendarDate;
+  lastInterestDate: CalendarDate;
   frequency: number;
   basis: number;
   // NL = normal period length (360/freq for 30/360, actual for basis 1).
@@ -1919,9 +1919,9 @@ function resolveOddLastDates(
     return new SpreadsheetError(ErrorType.NUM);
   }
 
-  const settlementDate = getUtcDateFromSerial(settlementSerial);
-  const maturityDate = getUtcDateFromSerial(maturitySerial);
-  const lastInterestDate = getUtcDateFromSerial(lastSerial);
+  const settlementDate = getCalendarDate(settlementSerial);
+  const maturityDate = getCalendarDate(maturitySerial);
+  const lastInterestDate = getCalendarDate(lastSerial);
 
   const step = 12 / frequency;
   // Roll backward from maturity to locate any quasi-coupons inside (last_interest, maturity).
@@ -1929,7 +1929,7 @@ function resolveOddLastDates(
   let k = 1;
   while (true) {
     const candidate = rollMonthBackward(maturityDate, step * k);
-    if (candidate.getTime() <= lastInterestDate.getTime()) break;
+    if (candidate.serial <= lastInterestDate.serial) break;
     NQ += 1;
     k += 1;
   }
@@ -1975,7 +1975,7 @@ function computeOddLPrice(
   // settlement) contributes only to accrued interest; subperiods after
   // settlement contribute discounted cash flows.
   const step = 12 / frequency;
-  const quasiDates: Date[] = [];
+  const quasiDates: CalendarDate[] = [];
   for (let k = NQ; k >= 1; k -= 1) {
     quasiDates.push(rollMonthBackward(maturityDate, step * k));
   }
@@ -1984,8 +1984,8 @@ function computeOddLPrice(
   let settleIndex = 0;
   for (let i = 0; i < boundaries.length - 1; i += 1) {
     if (
-      boundaries[i].getTime() <= settlementDate.getTime()
-      && settlementDate.getTime() < boundaries[i + 1].getTime()
+      boundaries[i].serial <= settlementDate.serial
+      && settlementDate.serial < boundaries[i + 1].serial
     ) {
       settleIndex = i;
       break;

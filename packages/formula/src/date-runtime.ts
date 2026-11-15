@@ -3,7 +3,56 @@ import { coerceToNumeric } from "./coercion";
 import type { EvalContext } from "./eval-context";
 import type { FormulaResult } from "./reference-value";
 
-const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
+import {
+  buildDateSerial,
+  daysInMonth,
+  excelDaysInMonth,
+  getSerialDateParts,
+  isSerialInDateRange,
+} from "@msheet/core/temporal";
+
+/** Whole-day Excel calendar value. Invalid dates carry NaN, preserving the
+ * callers' existing #VALUE! / #NUM! conversion and range-loop behavior. */
+export interface CalendarDate {
+  readonly serial: number;
+  readonly year: number;
+  readonly month: number;
+  readonly day: number;
+}
+
+export function getCalendarDate(serial: number): CalendarDate {
+  const whole = Math.trunc(serial);
+  const valid = isSerialInDateRange(whole) ? whole : NaN;
+  const {year, month, day} = getSerialDateParts(valid);
+  return {serial: valid, year, month, day};
+}
+
+export function buildCalendarDate(year: number, month: number, day: number): CalendarDate {
+  return getCalendarDate(buildDateSerial(year, month, day));
+}
+
+function targetMonth(date: CalendarDate, months: number): {year: number; month: number} {
+  const month0 = date.month - 1 + months;
+  return {
+    year: date.year + Math.floor(month0 / 12),
+    month: ((month0 % 12) + 12) % 12 + 1,
+  };
+}
+
+/** Month rolls clamp once on the real Gregorian calendar; day zero overflows. */
+export function addCalendarMonths(date: CalendarDate, months: number): CalendarDate {
+  const {year, month} = targetMonth(date, months);
+  return buildCalendarDate(year, month, Math.min(date.day, daysInMonth(year, month)));
+}
+
+export function endOfCalendarMonth(date: CalendarDate, months: number): CalendarDate {
+  const {year, month} = targetMonth(date, months);
+  return buildCalendarDate(year, month, daysInMonth(year, month));
+}
+
+export function differenceInSerialDays(start: CalendarDate, end: CalendarDate): number {
+  return end.serial - start.serial;
+}
 
 function getSerialNumberArg(
   value: FormulaResult,
@@ -23,64 +72,46 @@ export function getWholeDateSerialArg(
   return Math.trunc(serial);
 }
 
-// EPOCH-b removes this private legacy calendar pair. Arithmetic/financial
-// Date helpers must stay on the plain epoch in BOTH directions until then.
-const LEGACY_EPOCH_UTC_MS = Date.UTC(1899, 11, 30);
-export function getUtcDateFromSerial(serial: number): Date {
-  const date = new Date(LEGACY_EPOCH_UTC_MS + Math.trunc(serial) * MILLISECONDS_PER_DAY);
-  // Retain the old Date.UTC year handling as well as the epoch during this slice.
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-}
-export function buildLegacySerialFromUtcDate(date: Date): number {
-  return (Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) - LEGACY_EPOCH_UTC_MS) / MILLISECONDS_PER_DAY;
-}
-
-export function differenceInUtcDays(start: Date, end: Date): number {
-  return Math.round((end.getTime() - start.getTime()) / MILLISECONDS_PER_DAY);
-}
-
 function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-function isLastDayOfFebruary(date: Date): boolean {
-  if (date.getUTCMonth() !== 1) return false;
-  const lastDay = new Date(Date.UTC(
-    date.getUTCFullYear(),
-    date.getUTCMonth() + 1,
-    0,
-  )).getUTCDate();
-  return date.getUTCDate() === lastDay;
+type FebruaryRule = "excel" | "real";
+
+function isLastDayOfFebruary(date: CalendarDate, rule: FebruaryRule): boolean {
+  return date.month === 2 && date.day === (
+    rule === "excel" ? excelDaysInMonth(date.year, 2) : daysInMonth(date.year, 2)
+  );
 }
 
-function hasLeapDayBetween(start: Date, end: Date): boolean {
-  const startYear = start.getUTCFullYear();
-  const startYearMarch = new Date(Date.UTC(startYear, 2, 1));
+function hasLeapDayBetween(start: CalendarDate, end: CalendarDate): boolean {
+  const startYear = start.year;
+  const startYearMarch = buildCalendarDate(startYear, 3, 1);
   if (
     isLeapYear(startYear)
-    && start.getTime() < startYearMarch.getTime()
-    && end.getTime() >= startYearMarch.getTime()
+    && start.serial < startYearMarch.serial
+    && end.serial >= startYearMarch.serial
   ) {
     return true;
   }
 
-  const endYear = end.getUTCFullYear();
-  const endYearMarch = new Date(Date.UTC(endYear, 2, 1));
+  const endYear = end.year;
+  const endYearMarch = buildCalendarDate(endYear, 3, 1);
   return (
     isLeapYear(endYear)
-    && end.getTime() >= endYearMarch.getTime()
-    && start.getTime() < endYearMarch.getTime()
+    && end.serial >= endYearMarch.serial
+    && start.serial < endYearMarch.serial
   );
 }
 
-function getActualActualYearFraction(start: Date, end: Date): number {
-  const startYear = start.getUTCFullYear();
-  const endYear = end.getUTCFullYear();
-  const startMonth = start.getUTCMonth();
-  const endMonth = end.getUTCMonth();
-  const startDay = start.getUTCDate();
-  const endDay = end.getUTCDate();
-  const dayCount = differenceInUtcDays(start, end);
+function getActualActualYearFraction(start: CalendarDate, end: CalendarDate): number {
+  const startYear = start.year;
+  const endYear = end.year;
+  const startMonth = start.month;
+  const endMonth = end.month;
+  const startDay = start.day;
+  const endDay = end.day;
+  const dayCount = differenceInSerialDays(start, end);
 
   if (
     startYear === endYear
@@ -93,37 +124,52 @@ function getActualActualYearFraction(start: Date, end: Date): number {
     if (
       (startYear === endYear && isLeapYear(startYear))
       || hasLeapDayBetween(start, end)
-      || (endMonth === 1 && endDay === 29)
+      || (endMonth === 2 && endDay === 29 && isLeapYear(endYear))
     ) {
       yearLength = 366;
     }
     return dayCount / yearLength;
   }
 
+  // HEAD's Date-based average failed when either January boundary was outside
+  // the host range. Preserve NaN so each caller keeps its existing error type.
+  if (
+    !isSerialInDateRange(buildDateSerial(startYear, 1, 1))
+    || !isSerialInDateRange(buildDateSerial(endYear + 1, 1, 1))
+  ) {
+    return NaN;
+  }
+
   const yearSpan = (endYear - startYear) + 1;
-  const spanDays = differenceInUtcDays(
-    new Date(Date.UTC(startYear, 0, 1)),
-    new Date(Date.UTC(endYear + 1, 0, 1)),
-  );
+  let spanDays = 0;
+  for (let year = startYear; year <= endYear; year += 1) {
+    spanDays += isLeapYear(year) ? 366 : 365;
+  }
   return dayCount / (spanDays / yearSpan);
 }
 
-export function getUsThirty360DayCount(start: Date, end: Date): number {
-  let startDay = start.getUTCDate();
-  const startMonth = start.getUTCMonth() + 1;
-  const startYear = start.getUTCFullYear();
-  let endDay = end.getUTCDate();
-  let endMonth = end.getUTCMonth() + 1;
-  let endYear = end.getUTCFullYear();
+/** Worksheet DAYS360 uses Excel February and omits the both-end-February
+ * clause. Add-in YEARFRAC and coupons use real February and retain it. */
+export function getUsThirty360DayCount(
+  start: CalendarDate,
+  end: CalendarDate,
+  februaryRule: FebruaryRule,
+): number {
+  let startDay = start.day;
+  const startMonth = start.month;
+  const startYear = start.year;
+  let endDay = end.day;
+  let endMonth = end.month;
+  let endYear = end.year;
 
-  if (isLastDayOfFebruary(start)) {
+  if (isLastDayOfFebruary(start, februaryRule)) {
     startDay = 30;
   }
   if (startDay === 31) {
     startDay = 30;
   }
 
-  if (isLastDayOfFebruary(end) && isLastDayOfFebruary(start)) {
+  if (februaryRule === "real" && isLastDayOfFebruary(end, februaryRule) && isLastDayOfFebruary(start, februaryRule)) {
     endDay = 30;
   }
 
@@ -147,13 +193,13 @@ export function getUsThirty360DayCount(start: Date, end: Date): number {
   );
 }
 
-export function getEuropeanThirty360DayCount(start: Date, end: Date): number {
-  const startDay = Math.min(start.getUTCDate(), 30);
-  const endDay = Math.min(end.getUTCDate(), 30);
-  const startMonth = start.getUTCMonth() + 1;
-  const endMonth = end.getUTCMonth() + 1;
-  const startYear = start.getUTCFullYear();
-  const endYear = end.getUTCFullYear();
+export function getEuropeanThirty360DayCount(start: CalendarDate, end: CalendarDate): number {
+  const startDay = Math.min(start.day, 30);
+  const endDay = Math.min(end.day, 30);
+  const startMonth = start.month;
+  const endMonth = end.month;
+  const startYear = start.year;
+  const endYear = end.year;
   return (
     ((endYear - startYear) * 360)
     + ((endMonth - startMonth) * 30)
@@ -161,11 +207,11 @@ export function getEuropeanThirty360DayCount(start: Date, end: Date): number {
   );
 }
 
-export function getYearFraction(start: Date, end: Date, basis: number): number {
-  const dayCount = differenceInUtcDays(start, end);
+export function getYearFraction(start: CalendarDate, end: CalendarDate, basis: number): number {
+  const dayCount = differenceInSerialDays(start, end);
   switch (basis) {
     case 0:
-      return getUsThirty360DayCount(start, end) / 360;
+      return getUsThirty360DayCount(start, end, "real") / 360;
     case 1:
       return getActualActualYearFraction(start, end);
     case 2:

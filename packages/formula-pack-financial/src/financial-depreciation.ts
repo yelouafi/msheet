@@ -12,7 +12,7 @@ import {
   type VectorizedFormulaFunctionArgument,
 } from "@msheet/formula/function-runner";
 import {
-  getUtcDateFromSerial,
+  getCalendarDate,
   getWholeDateSerialArg,
   getYearFraction,
 } from "@msheet/formula/date-runtime";
@@ -567,8 +567,8 @@ function computeAmorDegrc(
   if (isError(firstSerial)) return firstSerial;
   if (purchaseSerial > firstSerial) return new SpreadsheetError(ErrorType.NUM);
 
-  const purchaseDate = getUtcDateFromSerial(purchaseSerial);
-  const firstPeriodDate = getUtcDateFromSerial(firstSerial);
+  const purchaseDate = getCalendarDate(purchaseSerial);
+  const firstPeriodDate = getCalendarDate(firstSerial);
   const firstFraction = getYearFraction(purchaseDate, firstPeriodDate, basis);
   const effectiveRate = rate * coefficient;
 
@@ -642,8 +642,8 @@ function computeAmorLinc(
   if (isError(firstSerial)) return firstSerial;
   if (purchaseSerial > firstSerial) return new SpreadsheetError(ErrorType.NUM);
 
-  const purchaseDate = getUtcDateFromSerial(purchaseSerial);
-  const firstPeriodDate = getUtcDateFromSerial(firstSerial);
+  const purchaseDate = getCalendarDate(purchaseSerial);
+  const firstPeriodDate = getCalendarDate(firstSerial);
   const firstFraction = getYearFraction(purchaseDate, firstPeriodDate, basis);
 
   const annual = cost * rate;

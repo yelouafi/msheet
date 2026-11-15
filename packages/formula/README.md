@@ -31,8 +31,21 @@ TEXT/formula evaluation renders formats and does not use input-kind inference.
 
 See [core’s Excel 1900 calendar contract](../core/README.md#excel-1900-calendar).
 
-The transitional calendar-arithmetic and financial helpers use the legacy pair in
-`src/date-runtime.ts` until EPOCH-b; see the core contract above.
+Date arithmetic and financial helpers in `src/date-runtime.ts` use core's Excel
+fields and serial day counts. Month rolls clamp on real Gregorian February;
+US 30/360 explicitly selects Excel February for DAYS360 and real February for
+YEARFRAC and coupons. The add-in functions (EDATE, EOMONTH, YEARFRAC,
+COUP*) use real February lengths for field tests and serial differences for
+counts; the original worksheet functions (DAYS360, DATEDIF) use the Excel calendar.
+
+DATEDIF counts whole months by field differences, subtracting one when the end
+day is smaller; whole years are whole months divided by 12, rounded down.
+`ym` is whole months modulo 12. `md` subtracts day fields, borrowing the Excel
+length of the month before the end when necessary (so it can be negative).
+`yd` subtracts the start anniversary in the last whole year, using Excel overflow
+rather than clamping; `d` is the serial difference. DAYS360 US adjusts the start
+at month end but does not apply the both-dates-at-end-of-February clause;
+YEARFRAC basis 0 and coupons retain that clause.
 
 Literal date sections use `[$-xx-YY]` locale tags for month and weekday names
 across years; the compiler resolves the tag once per section. For serial 45292,
