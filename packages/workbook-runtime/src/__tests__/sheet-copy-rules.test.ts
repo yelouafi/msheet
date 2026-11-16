@@ -18,6 +18,24 @@ it("copies validation list owners and formulas without changing coverage", () =>
   expect(list.condition).toMatchObject({source: {sheetId: "s"}});
 });
 
+it("copies a Choices named list at the exact 13 expression-step budget boundary", () => {
+  const rule = ownData<AuthoredDataValidationRule>({id: "r", ranges, allowBlank: true, invalidBehavior: "reject",
+    condition: {kind: "list", source: {kind: "namedRange", name: "Choices"}}});
+  const short = createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 12}));
+  expect(() => copySheetValidationRule(rule, "new-r", owners, short))
+    .toThrow("Calculation limit exceeded: maxExpressionSteps");
+  // The existing Sales -> Sales_2 owner mapping costs 1 + 5 + 7 steps.
+  // A synthetic named-list slot must not incur expression rewriting charges.
+  const exact = createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 13}));
+  expect(copySheetValidationRule(rule, "new-r", owners, exact)).toEqual({
+    id: "new-r", ranges: [{start: {row: 0, col: 0}, end: {row: 10, col: 0}}],
+    allowBlank: true, invalidBehavior: "reject", condition: {kind: "list", source: {kind: "namedRange", name: "Choices"}},
+  });
+  expect(exact.remaining("maxExpressionSteps")).toBe(0);
+  expect(rule).toEqual({id: "r", ranges: [{start: {row: 0, col: 0}, end: {row: 10, col: 0}}],
+    allowBlank: true, invalidBehavior: "reject", condition: {kind: "list", source: {kind: "namedRange", name: "Choices"}}});
+});
+
 it("rewrites bound condition labels while moving structural binding owners", () => {
   const formula = "=Data!A1";
   const rule = ownData<AuthoredDataValidationRule>({id: "r", ranges, allowBlank: true, invalidBehavior: "reject",

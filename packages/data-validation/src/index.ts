@@ -1,5 +1,4 @@
 import { doBoundsIntersect, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
-import { isError } from "@msheet/core/errors";
 import type {
   CellCoord,
   CellData,
@@ -12,18 +11,9 @@ import type {
   DataValidationNumericMode,
   DataValidationPresentation,
   DataValidationRule,
-  CellValue,
   NamedRange,
   SelectionRange,
 } from "@msheet/core/types";
-import { formatCellDisplayValue } from "@msheet/formula/display-format";
-import { translateFormulaReferences } from "@msheet/formula-language";
-import {
-  isNumericValue,
-  numericToCanonicalString,
-  numericToApproxNumber,
-  parseNumericInputWithSeparators,
-} from "@msheet/core/numeric";
 
 export interface DataValidationRuleInput {
   id?: string;
@@ -158,37 +148,22 @@ type UnionFieldValue<Union, Field extends PropertyKey> = Union extends unknown
 type DataValidationFieldPolicies<Source extends object> = {
   [Field in UnionKeys<Source>]-?: {
     clone: (source: Source) => UnionFieldValue<Source, Field> | undefined;
-    rewrite: (
-      source: Source,
-      rewriteFormula: (formula: string) => string,
-    ) => UnionFieldValue<Source, Field> | undefined;
   };
 };
 
-function projectDataValidationFields<Source extends object>(
+function cloneDataValidationFields<Source extends object>(
   source: Source,
   policies: object,
-  operation: "clone" | "rewrite",
-  rewriteFormula: (formula: string) => string = (formula) => formula,
 ): Source {
   const result: Record<string, unknown> = {};
-  const sourceRecord = source as unknown as Record<string, unknown>;
   const runtimePolicies = policies as Record<string, {
     clone: (candidate: Source) => unknown;
-    rewrite: (
-      candidate: Source,
-      rewrite: (formula: string) => string,
-    ) => unknown;
   }>;
-  let changed = false;
   for (const [field, policy] of Object.entries(runtimePolicies)) {
-    const value = operation === "clone"
-      ? policy.clone(source)
-      : policy.rewrite(source, rewriteFormula);
+    const value = policy.clone(source);
     if (value !== undefined) result[field] = value;
-    changed ||= !Object.is(value, sourceRecord[field]);
   }
-  return operation === "rewrite" && !changed ? source : result as Source;
+  return result as Source;
 }
 
 type DataValidationOperandFieldPolicies = {
@@ -199,109 +174,22 @@ type DataValidationOperandFieldPolicies = {
 
 const DATA_VALIDATION_OPERAND_FIELD_POLICIES = {
   literal: {
-    kind: { clone: () => "literal" as const, rewrite: () => "literal" as const },
-    value: { clone: (operand) => operand.value, rewrite: (operand) => operand.value },
+    kind: { clone: () => "literal" as const },
+    value: { clone: (operand) => operand.value },
   },
   formula: {
-    kind: { clone: () => "formula" as const, rewrite: () => "formula" as const },
+    kind: { clone: () => "formula" as const },
     formula: {
       clone: (operand) => operand.formula,
-      rewrite: (operand, rewriteFormula) => rewriteFormula(operand.formula),
     },
   },
 } satisfies DataValidationOperandFieldPolicies;
 
 function cloneOperand(operand: DataValidationOperand): DataValidationOperand {
-  return projectDataValidationFields(
+  return cloneDataValidationFields(
     operand,
     DATA_VALIDATION_OPERAND_FIELD_POLICIES[operand.kind],
-    "clone",
   );
-}
-
-function rewriteOperand(
-  operand: DataValidationOperand,
-  rewriteFormula: (formula: string) => string,
-): DataValidationOperand {
-  return projectDataValidationFields(
-    operand,
-    DATA_VALIDATION_OPERAND_FIELD_POLICIES[operand.kind],
-    "rewrite",
-    rewriteFormula,
-  );
-}
-
-/** Exhaustive walker for every formula-bearing data-validation condition. */
-export function rewriteDataValidationConditionFormulas(
-  condition: DataValidationCondition,
-  rewriteFormula: (formula: string) => string,
-): DataValidationCondition {
-  return projectDataValidationCondition(condition, "rewrite", rewriteFormula);
-}
-
-function translateOperand(
-  operand: DataValidationOperand,
-  rowOffset: number,
-  colOffset: number,
-): DataValidationOperand {
-  return operand.kind === "formula"
-    ? {
-        kind: "formula",
-        formula: translateFormulaReferences(operand.formula, rowOffset, colOffset),
-      }
-    : operand;
-}
-
-function findNearestSurvivingAnchor(
-  rule: DataValidationRule,
-  anchor: CellCoord,
-  transform: (bounds: RectBounds) => RectBounds | null,
-): { source: CellCoord; target: RectBounds } | null {
-  const candidates = rule.ranges.flatMap((range) => {
-    const bounds = normalizeBounds(range);
-    return [
-      { row: bounds.topLeft.row, col: anchor.col },
-      { row: bounds.bottomRight.row, col: anchor.col },
-      { row: anchor.row, col: bounds.topLeft.col },
-      { row: anchor.row, col: bounds.bottomRight.col },
-    ];
-  });
-
-  let nearest: { source: CellCoord; target: RectBounds; distance: number } | null = null;
-  for (const candidate of candidates) {
-    const rowDistance = candidate.row - anchor.row;
-    const colDistance = candidate.col - anchor.col;
-    if (rowDistance !== 0 && colDistance !== 0) continue;
-    const distance = Math.abs(rowDistance) + Math.abs(colDistance);
-    if (distance === 0) continue;
-    const rowStep = Math.sign(rowDistance);
-    const colStep = Math.sign(colDistance);
-    const candidateTarget = transform({ topLeft: candidate, bottomRight: candidate });
-    if (!candidateTarget) continue;
-
-    let low = 1;
-    let high = distance;
-    while (low < high) {
-      const mid = Math.floor((low + high) / 2);
-      const point = {
-        row: anchor.row + rowStep * mid,
-        col: anchor.col + colStep * mid,
-      };
-      if (transform({ topLeft: point, bottomRight: point })) {
-        high = mid;
-      } else {
-        low = mid + 1;
-      }
-    }
-    const source = {
-      row: anchor.row + rowStep * low,
-      col: anchor.col + colStep * low,
-    };
-    const target = transform({ topLeft: source, bottomRight: source });
-    if (!target || (nearest && low >= nearest.distance)) continue;
-    nearest = { source, target, distance: low };
-  }
-  return nearest;
 }
 
 const MAX_DATA_VALIDATION_DATE_SERIAL = 2_958_465;
@@ -360,37 +248,31 @@ type DataValidationListSourceFieldPolicies = {
 
 const DATA_VALIDATION_LIST_SOURCE_FIELD_POLICIES = {
   literal: {
-    kind: { clone: () => "literal" as const, rewrite: () => "literal" as const },
+    kind: { clone: () => "literal" as const },
     values: {
       clone: (source) => [...source.values],
-      rewrite: (source) => source.values,
     },
   },
   range: {
-    kind: { clone: () => "range" as const, rewrite: () => "range" as const },
-    sheetId: { clone: (source) => source.sheetId, rewrite: (source) => source.sheetId },
-    range: { clone: (source) => cloneRange(source.range), rewrite: (source) => source.range },
+    kind: { clone: () => "range" as const },
+    sheetId: { clone: (source) => source.sheetId },
+    range: { clone: (source) => cloneRange(source.range) },
     broken: {
       clone: (source) => source.broken ? { ...source.broken } : undefined,
-      rewrite: (source) => source.broken,
     },
   },
   namedRange: {
-    kind: { clone: () => "namedRange" as const, rewrite: () => "namedRange" as const },
-    name: { clone: (source) => source.name, rewrite: (source) => source.name },
+    kind: { clone: () => "namedRange" as const },
+    name: { clone: (source) => source.name },
   },
 } satisfies DataValidationListSourceFieldPolicies;
 
-function projectDataValidationListSource(
+function cloneDataValidationListSource(
   source: DataValidationListSource,
-  operation: "clone" | "rewrite",
-  rewriteFormula?: (formula: string) => string,
 ): DataValidationListSource {
-  return projectDataValidationFields(
+  return cloneDataValidationFields(
     source,
     DATA_VALIDATION_LIST_SOURCE_FIELD_POLICIES[source.kind],
-    operation,
-    rewriteFormula,
   );
 }
 
@@ -400,87 +282,60 @@ type DataValidationConditionFieldPolicies = {
   >;
 };
 
-/** Runtime clone/rewrite policy, exhaustive over every field of every condition variant. */
+/** Runtime clone policy, exhaustive over every field of every condition variant. */
 const DATA_VALIDATION_CONDITION_FIELD_POLICIES = {
   boolean: {
-    kind: { clone: () => "boolean" as const, rewrite: () => "boolean" as const },
+    kind: { clone: () => "boolean" as const },
   },
   list: {
-    kind: { clone: () => "list" as const, rewrite: () => "list" as const },
+    kind: { clone: () => "list" as const },
     source: {
-      clone: (condition) => projectDataValidationListSource(condition.source, "clone"),
-      rewrite: (condition, rewriteFormula) => projectDataValidationListSource(
-        condition.source,
-        "rewrite",
-        rewriteFormula,
-      ),
+      clone: (condition) => cloneDataValidationListSource(condition.source),
     },
     values: {
       clone: (condition) => condition.source.kind === "literal"
         ? [...condition.source.values]
         : condition.values ? [...condition.values] : undefined,
-      rewrite: (condition) => condition.values,
     },
   },
   number: {
-    kind: { clone: () => "number" as const, rewrite: () => "number" as const },
-    mode: { clone: (condition) => condition.mode, rewrite: (condition) => condition.mode },
+    kind: { clone: () => "number" as const },
+    mode: { clone: (condition) => condition.mode },
     operator: {
       clone: (condition) => condition.operator,
-      rewrite: (condition) => condition.operator,
     },
     operand: {
       clone: (condition) => cloneOperand(condition.operand),
-      rewrite: (condition, rewriteFormula) => rewriteOperand(
-        condition.operand,
-        rewriteFormula,
-      ),
     },
     operand2: {
       clone: (condition) => condition.operand2
         ? cloneOperand(condition.operand2)
-        : undefined,
-      rewrite: (condition, rewriteFormula) => condition.operand2
-        ? rewriteOperand(condition.operand2, rewriteFormula)
         : undefined,
     },
     formulaAnchor: {
       clone: (condition) => condition.formulaAnchor
         ? { ...condition.formulaAnchor }
         : undefined,
-      rewrite: (condition) => condition.formulaAnchor,
     },
   },
   customFormula: {
-    kind: { clone: () => "customFormula" as const, rewrite: () => "customFormula" as const },
+    kind: { clone: () => "customFormula" as const },
     formula: {
       clone: (condition) => condition.formula,
-      rewrite: (condition, rewriteFormula) => rewriteFormula(condition.formula),
     },
     formulaAnchor: {
       clone: (condition) => ({ ...condition.formulaAnchor }),
-      rewrite: (condition) => condition.formulaAnchor,
     },
   },
 } satisfies DataValidationConditionFieldPolicies;
 
-function projectDataValidationCondition(
-  condition: DataValidationCondition,
-  operation: "clone" | "rewrite",
-  rewriteFormula?: (formula: string) => string,
-): DataValidationCondition {
-  return projectDataValidationFields(
-    condition,
-    DATA_VALIDATION_CONDITION_FIELD_POLICIES[condition.kind],
-    operation,
-    rewriteFormula,
-  );
-}
-
 function cloneDataValidationCondition(
   condition: DataValidationCondition,
 ): DataValidationCondition {
-  return projectDataValidationCondition(condition, "clone");
+  return cloneDataValidationFields(
+    condition,
+    DATA_VALIDATION_CONDITION_FIELD_POLICIES[condition.kind],
+  );
 }
 
 type DataValidationRuleFieldCloners = {
@@ -777,427 +632,4 @@ export function subtractDataValidationRuleRanges(
         })),
       }
     : null;
-}
-
-function normalizeValidationInput(value: string): string {
-  return value.trim().toLocaleLowerCase();
-}
-
-function isValidSourceCoord(coord: CellCoord): boolean {
-  return isValidCoord(coord);
-}
-
-function normalizeSourceValues(values: readonly string[]): string[] {
-  return normalizeValues(values);
-}
-
-function resolveRangeValues(
-  sheetId: string,
-  range: SelectionRange,
-  resolver: DataValidationSourceResolver,
-  brokenCode?: DataValidationBrokenRangeSourceCode,
-): DataValidationSourceResolution {
-  if (brokenCode === "deletedRange") {
-    return {
-      values: [],
-      error: {
-        code: "deletedRange",
-        message: "The validation source range was deleted. Choose another range.",
-      },
-    };
-  }
-  if (!resolver.hasSheet(sheetId)) {
-    return {
-      values: [],
-      error: {
-        code: "missingSheet",
-        message: "The validation source sheet no longer exists. Choose another range.",
-      },
-    };
-  }
-  if (!isValidSourceCoord(range.start) || !isValidSourceCoord(range.end)) {
-    return {
-      values: [],
-      error: {
-        code: "invalidRange",
-        message: "The validation source range is invalid. Choose a valid range.",
-      },
-    };
-  }
-
-  const startRow = Math.min(range.start.row, range.end.row);
-  const endRow = Math.max(range.start.row, range.end.row);
-  const startCol = Math.min(range.start.col, range.end.col);
-  const endCol = Math.max(range.start.col, range.end.col);
-  const rawValues: string[] = [];
-  for (let row = startRow; row <= endRow; row += 1) {
-    for (let col = startCol; col <= endCol; col += 1) {
-      const cell = resolver.getCellData(sheetId, row, col);
-      const value = formatCellDisplayValue(
-        cell,
-        resolver.locale,
-        resolver.dateOrderPreference,
-        resolver.decimalSeparator,
-        resolver.thousandsSeparator,
-        resolver.functionLanguage,
-      );
-      rawValues.push(value);
-    }
-  }
-  const values = normalizeSourceValues(rawValues);
-  return values.length > 0
-    ? { values }
-    : {
-        values: [],
-        error: {
-          code: "empty",
-          message: "The validation source is empty. Add a nonblank source cell.",
-        },
-      };
-}
-
-export function resolveDataValidationSource(
-  source: DataValidationListSource,
-  resolver: DataValidationSourceResolver,
-): DataValidationSourceResolution {
-  switch (source.kind) {
-    case "literal": {
-      const values = normalizeSourceValues(source.values);
-      return values.length > 0
-        ? { values }
-        : {
-            values: [],
-            error: {
-              code: "empty",
-              message: "The validation list is empty. Add a nonblank value.",
-            },
-          };
-    }
-    case "range":
-      return resolveRangeValues(source.sheetId, source.range, resolver, source.broken?.code);
-    case "namedRange": {
-      const namedRange = resolver.getNamedRange(source.name);
-      if (!namedRange) {
-        return {
-          values: [],
-          error: {
-            code: "missingNamedRange",
-            message: `The named range “${source.name || "(blank)"}” no longer exists. Choose another named range.`,
-          },
-        };
-      }
-      return resolveRangeValues(
-        namedRange.sheetId,
-        { start: namedRange.start, end: namedRange.end },
-        resolver,
-        namedRange.referenceError ? "deletedRange" : undefined,
-      );
-    }
-  }
-}
-
-export function validateDataValidationInput(
-  rule: DataValidationRule | null,
-  input: string,
-  resolution?: DataValidationSourceResolution,
-  context: DataValidationInputContext = {},
-): DataValidationCheckResult {
-  if (!rule) return { valid: true, rule: null };
-
-  if (rule.condition.kind === "boolean") {
-    const normalizedInput = normalizeValidationInput(input);
-    const valid = input === ""
-      ? rule.allowBlank
-      : normalizedInput === "true" || normalizedInput === "false";
-    if (valid) return { valid: true, rule: cloneDataValidationRule(rule) };
-    return {
-      valid: false,
-      rule: cloneDataValidationRule(rule),
-      behavior: rule.invalidBehavior,
-      ...(rule.errorMessage ? { message: cloneMessage(rule.errorMessage) } : {}),
-    };
-  }
-
-  if (rule.condition.kind === "number") {
-    const numericInput = rule.condition.mode === "textLength"
-      ? resolveTextLengthValidationInput(input, context)
-      : resolveNumericValidationInput(input, rule.condition.mode, context);
-    const valid = numericInput.kind === "blank"
-      ? rule.allowBlank
-      : numericInput.kind === "number"
-        && (rule.condition.mode !== "wholeNumber" || Number.isInteger(numericInput.value))
-        && compareDataValidationNumber(numericInput.value, rule.condition, context);
-    if (valid) return { valid: true, rule: cloneDataValidationRule(rule) };
-    return {
-      valid: false,
-      rule: cloneDataValidationRule(rule),
-      behavior: rule.invalidBehavior,
-      ...(rule.errorMessage ? { message: cloneMessage(rule.errorMessage) } : {}),
-    };
-  }
-
-  if (rule.condition.kind === "customFormula") {
-    const finalInput = context.candidate?.input ?? input;
-    const valid = finalInput === "" && rule.allowBlank
-      ? true
-      : context.resolveCustomFormula?.() ?? true;
-    if (valid) return { valid: true, rule: cloneDataValidationRule(rule) };
-    return {
-      valid: false,
-      rule: cloneDataValidationRule(rule),
-      behavior: rule.invalidBehavior,
-      ...(rule.errorMessage ? { message: cloneMessage(rule.errorMessage) } : {}),
-    };
-  }
-
-  const source = rule.condition.source;
-  const resolved = resolution ?? (
-    source.kind === "literal"
-      ? resolveDataValidationSource(source, {
-          hasSheet: () => true,
-          getCellData: () => undefined,
-          getNamedRange: () => undefined,
-        })
-      : {
-          values: [],
-          error: {
-            code: "unresolved" as const,
-            message: "The validation source could not be resolved.",
-          },
-        }
-  );
-  const normalizedInput = normalizeValidationInput(input);
-  const valid = input === ""
-    ? rule.allowBlank
-    : !resolved.error && resolved.values.some((value) => (
-        normalizeValidationInput(value) === normalizedInput
-      ));
-  if (valid) {
-    return {
-      valid: true,
-      rule: cloneDataValidationRule(rule),
-      ...(resolved.error ? { sourceError: resolved.error } : {}),
-    };
-  }
-
-  return {
-    valid: false,
-    rule: cloneDataValidationRule(rule),
-    behavior: rule.invalidBehavior,
-    ...(rule.errorMessage ? { message: cloneMessage(rule.errorMessage) } : {}),
-    ...(resolved.error ? { sourceError: resolved.error } : {}),
-  };
-}
-
-type ResolvedNumericValidationInput =
-  | { kind: "blank" }
-  | { kind: "invalid" }
-  | { kind: "number"; value: number };
-
-function resolveNumericValidationInput(
-  input: string,
-  mode: DataValidationNumericMode,
-  context: DataValidationInputContext,
-): ResolvedNumericValidationInput {
-  if (input === "") return { kind: "blank" };
-
-  const candidate = context.candidate;
-  if (candidate) {
-    if (candidate.input === "" || (
-      candidate.source?.kind === "formula"
-      && (candidate.value === null || candidate.value === "")
-    )) {
-      return { kind: "blank" };
-    }
-    const acceptsTemporal = mode === "date" || mode === "time";
-    if (
-      candidate.source?.kind !== "number"
-      && candidate.source?.kind !== "formula"
-      && !(acceptsTemporal && candidate.source?.kind === "temporal")
-    ) {
-      return { kind: "invalid" };
-    }
-    const value = typeof candidate.value === "number"
-      ? candidate.value
-      : isNumericValue(candidate.value)
-        ? numericToApproxNumber(candidate.value)
-        : null;
-    return value !== null && Number.isFinite(value)
-      ? { kind: "number", value }
-      : { kind: "invalid" };
-  }
-
-  const parsed = parseNumericInputWithSeparators(input, {
-    locale: context.locale,
-    decimalSeparator: context.decimalSeparator,
-    thousandsSeparator: context.thousandsSeparator,
-  });
-  if (parsed === null) return { kind: "invalid" };
-  const value = numericToApproxNumber(parsed);
-  return Number.isFinite(value)
-    ? { kind: "number", value }
-    : { kind: "invalid" };
-}
-
-function resolveTextLengthValidationInput(
-  input: string,
-  context: DataValidationInputContext,
-): ResolvedNumericValidationInput {
-  if (input === "") return { kind: "blank" };
-
-  const candidate = context.candidate;
-  if (!candidate) return { kind: "number", value: Array.from(input).length };
-  if (candidate.input === "") return { kind: "blank" };
-  const text = getDataValidationTextValue(candidate.value);
-  return text === null
-    ? { kind: "invalid" }
-    : { kind: "number", value: Array.from(text).length };
-}
-
-function getDataValidationTextValue(value: CellValue): string | null {
-  if (value === null || isError(value)) return null;
-  if (typeof value === "string") return value;
-  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
-  if (isNumericValue(value)) return numericToCanonicalString(value);
-  return null;
-}
-
-function compareDataValidationNumber(
-  value: number,
-  condition: Extract<DataValidationCondition, { kind: "number" }>,
-  context: DataValidationInputContext,
-): boolean {
-  const operand = resolveNumericOperand(condition.operand, context);
-  const operand2 = condition.operand2
-    ? resolveNumericOperand(condition.operand2, context)
-    : null;
-  if (operand === null || (
-    (condition.operator === "between" || condition.operator === "notBetween")
-    && operand2 === null
-  ) || (
-    condition.mode === "textLength"
-    && (
-      !isValidDataValidationLiteralOperandValue(operand, condition.mode)
-      || (operand2 !== null && !isValidDataValidationLiteralOperandValue(operand2, condition.mode))
-    )
-  )) return false;
-
-  switch (condition.operator) {
-    case "equal":
-      return value === operand;
-    case "notEqual":
-      return value !== operand;
-    case "greaterThan":
-      return value > operand;
-    case "lessThan":
-      return value < operand;
-    case "greaterThanOrEqual":
-      return value >= operand;
-    case "lessThanOrEqual":
-      return value <= operand;
-    case "between": {
-      const lower = Math.min(operand, operand2!);
-      const upper = Math.max(operand, operand2!);
-      return value >= lower && value <= upper;
-    }
-    case "notBetween": {
-      const lower = Math.min(operand, operand2!);
-      const upper = Math.max(operand, operand2!);
-      return value < lower || value > upper;
-    }
-  }
-}
-
-function resolveNumericOperand(
-  operand: DataValidationOperand,
-  context: DataValidationInputContext,
-): number | null {
-  if (operand.kind === "literal") return operand.value;
-  return context.resolveNumericOperand?.(operand) ?? null;
-}
-
-export function transformDataValidationSourceRanges(
-  rules: readonly DataValidationRule[] | undefined,
-  transform: (source: Extract<DataValidationListSource, { kind: "range" }>) => RectBounds | null,
-): DataValidationRule[] | undefined {
-  if (!rules || rules.length === 0) return undefined;
-  return rules.map((rule) => {
-    if (rule.condition.kind !== "list") return cloneDataValidationRule(rule);
-    const source = rule.condition.source;
-    if (source.kind !== "range") return cloneDataValidationRule(rule);
-    if (source.broken) return cloneDataValidationRule(rule);
-    const next = transform(source);
-    return {
-      ...cloneDataValidationRule(rule),
-      condition: {
-        kind: "list",
-        source: {
-          kind: "range",
-          sheetId: source.sheetId,
-          range: next
-            ? { start: { ...next.topLeft }, end: { ...next.bottomRight } }
-            : cloneRange(source.range),
-          ...(next ? {} : { broken: { code: "deletedRange" as const } }),
-        },
-      },
-    };
-  });
-}
-
-export function transformDataValidationRanges(
-  rules: readonly DataValidationRule[] | undefined,
-  transform: (bounds: RectBounds) => RectBounds | null,
-): DataValidationRule[] | undefined {
-  if (!rules || rules.length === 0) return undefined;
-  const transformed = rules.flatMap((rule) => {
-    const ranges = rule.ranges.flatMap((range) => {
-      const next = transform(normalizeBounds(range));
-      return next
-        ? [{ start: { ...next.topLeft }, end: { ...next.bottomRight } }]
-        : [];
-    });
-    if (ranges.length === 0) return [];
-    const cloned = cloneDataValidationRule(rule);
-    if (
-      (cloned.condition.kind === "number" || cloned.condition.kind === "customFormula")
-      && cloned.condition.formulaAnchor
-    ) {
-      const anchor = cloned.condition.formulaAnchor;
-      const nextAnchor = transform({ topLeft: anchor, bottomRight: anchor });
-      if (nextAnchor) {
-        cloned.condition.formulaAnchor = { ...nextAnchor.topLeft };
-      } else {
-        const survivingAnchor = findNearestSurvivingAnchor(rule, anchor, transform);
-        if (survivingAnchor) {
-          const rowOffset = survivingAnchor.source.row - anchor.row;
-          const colOffset = survivingAnchor.source.col - anchor.col;
-          if (cloned.condition.kind === "number") {
-            cloned.condition.operand = translateOperand(
-              cloned.condition.operand,
-              rowOffset,
-              colOffset,
-            );
-            if (cloned.condition.operand2) {
-              cloned.condition.operand2 = translateOperand(
-                cloned.condition.operand2,
-                rowOffset,
-                colOffset,
-              );
-            }
-          } else {
-            cloned.condition.formula = translateFormulaReferences(
-              cloned.condition.formula,
-              rowOffset,
-              colOffset,
-            );
-          }
-          cloned.condition.formulaAnchor = { ...survivingAnchor.target.topLeft };
-        } else {
-          cloned.condition.formulaAnchor = { ...normalizeBounds(ranges[0]!).topLeft };
-        }
-      }
-    }
-    return [{ ...cloned, ranges }];
-  });
-  return transformed.length > 0 ? transformed : undefined;
 }

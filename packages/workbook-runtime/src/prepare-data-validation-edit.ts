@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./features/validation-formula-basis";
 import {isCellCoordinate} from "@msheet/core/cell-address";
 import { prepareDataValidationClear } from "./features/data-validation-clear";
 import {parse, type FormulaFunctionRegistryReadView} from "@msheet/formula-language";
@@ -67,7 +68,8 @@ export function prepareDataValidationEdit(state: Immutable<WorkbookState>,
       const [rule] = decodeDocumentDataValidation([{...definition, id}], {rows: sheet.gridRows, cols: sheet.gridCols}, budget);
       if (rule.condition.kind === "list" && rule.condition.source.kind === "literal" && !rule.condition.source.values.length)
         throw new TypeError("A literal validation list requires at least one value.");
-      if (rule.condition.kind === "number" || rule.condition.kind === "customFormula") {
+      const basis = validationFormulaBasis(rule.condition);
+      if (basis.anchored) {
         for (const formula of collectRuleFormulas({family: "validation", value: rule.condition}, budget)) {
           // Authoring requires valid syntax, without evaluating the formula or
           // resolving its references. Imported document decoding stays lossless.
@@ -77,14 +79,12 @@ export function prepareDataValidationEdit(state: Immutable<WorkbookState>,
         }
       }
       validateDocumentValidationSources([rule], document.sheets, budget);
-      const anchor = (condition: typeof rule.condition, ranges: typeof rule.ranges) =>
-        (condition.kind === "number" || condition.kind === "customFormula" ? condition.formulaAnchor : undefined)
-          ?? normalizeBounds(ranges[0]).topLeft;
-      const nextAnchor = anchor(rule.condition, rule.ranges);
+      const nextAnchor = basis.anchor ?? normalizeBounds(rule.ranges[0]).topLeft;
       const bindingSource = existing ?? source;
       const formulaBindings = bindingSource?.formulaBindings
         && ((bindingSource.condition.kind === "list" && rule.condition.kind === "list")
-          || equalData(anchor(bindingSource.condition, bindingSource.ranges), nextAnchor))
+          || equalData(validationFormulaBasis(bindingSource.condition).anchor
+            ?? normalizeBounds(bindingSource.ranges[0]).topLeft, nextAnchor))
         ? updateRuleFormulaSlots(bindingSource.formulaBindings, collectRuleFormulas({family: "validation", value: rule.condition}, budget),
           {id: sheet.id, name: sheet.name}, nextAnchor, rule.ranges, budget) : undefined;
       const updated = formulaBindings === undefined ? rule : {...rule, formulaBindings};

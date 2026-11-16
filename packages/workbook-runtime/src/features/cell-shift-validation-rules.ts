@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
 import {canCollapseRuleFormulaBindings} from "./canonical-rule-formula-bindings";
 import { normalizeBounds } from "@msheet/core/bounds";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
@@ -21,7 +22,8 @@ export function prepareCellShiftValidationRules(current: readonly Immutable<Auth
     budget.charge("maxCellReads", 1);
     let condition = rule.condition;
     const formulas = collectRuleFormulas({family: "validation", value: condition}, budget);
-    const anchor = (condition.kind === "number" || condition.kind === "customFormula" ? condition.formulaAnchor : undefined)
+    const basis = validationFormulaBasis(condition);
+    const anchor = basis.anchor
       ?? normalizeBounds(rule.ranges[0]).topLeft;
     const {ranges, slots} = prepareCellShiftRuleBindings(rule, formulas, anchor, host, target, shift, budget, registry);
     if (!ranges.length) continue;
@@ -31,7 +33,7 @@ export function prepareCellShiftValidationRules(current: readonly Immutable<Auth
       condition = ownData({...condition, source: range ? {...source, range} : {...source, broken: {code: "deletedRange" as const}}});
     }
     budget.charge("maxMaterializedCells", 1);
-    if (slots.length && (condition.kind === "number" || condition.kind === "customFormula")) {
+    if (slots.length && basis.anchored) {
       const projected = host.id === target.id ? shift.mapCoordinate(anchor) : anchor;
       budget.charge("maxCellReads", ranges.length);
       const covered = projected && ranges.some(range => projected.row >= range.start.row && projected.row <= range.end.row

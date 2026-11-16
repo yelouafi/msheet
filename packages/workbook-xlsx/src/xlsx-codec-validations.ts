@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "@msheet/workbook-runtime";
 import { cellKey, colToLetter, labelToCoord, letterToCol, spansWholeAxis } from "@msheet/core/cell-address";
 import { isValidNamedRangeName, resolveNamedRange } from "@msheet/core/named-ranges";
 import type {
@@ -354,12 +355,9 @@ export function coreDataValidationsToState(
         ...(between && record.formula2
           ? { operand2: coreDataValidationOperandToState(record.formula2) }
           : {}),
-        ...(operand.kind === "formula"
-          || (between && record.formula2
-            && coreDataValidationOperandToState(record.formula2).kind === "formula")
-          ? { formulaAnchor: { ...anchor } }
-          : {}),
       };
+      const basis = validationFormulaBasis(condition);
+      if (basis.needsImplicitAnchor) condition = basis.rebuild(undefined, {...anchor}) as typeof condition;
     }
     if (!condition) continue;
     const inputMessage = visibleDataValidationMessage(
@@ -459,13 +457,17 @@ export function absoluteSelectionRangeReference(range: {
 
 function stateDataValidationOperandToCore(
   operand: DataValidationOperand,
+  slots: ReturnType<typeof validationFormulaBasis>["slots"],
+  slotId: "operand" | "operand2",
   formulaAnchor: { row: number; col: number } | undefined,
   targetAnchor: { row: number; col: number },
   warnings: WarningBag, sheetName: string,
 ): string {
   if (operand.kind === "literal") return String(operand.value);
   const anchor = formulaAnchor ?? targetAnchor;
-  return rebaseValidationFormula(operand.formula, anchor, targetAnchor, warnings, sheetName);
+  const slot = slots.find(candidate => candidate.id === slotId);
+  if (!slot) throw new TypeError("Missing validation formula slot.");
+  return rebaseValidationFormula(slot.formula, anchor, targetAnchor, warnings, sheetName);
 }
 
 
@@ -555,7 +557,7 @@ export function stateDataValidationsToCore(
     let operator: DataValidationComparisonOperator | undefined;
     let dialect: "standard" | "x14" = "standard";
     let showDropDown = false;
-    const condition = rule.condition;
+    const condition = rule.condition, basis = validationFormulaBasis(condition);
     if (condition.kind === "list") {
       const list = stateDataValidationListToCore(
         condition.source,
@@ -586,21 +588,25 @@ export function stateDataValidationsToCore(
       );
     } else if (condition.kind === "customFormula") {
       type = "custom";
-      formula1 = rebaseValidationFormula(condition.formula, condition.formulaAnchor, anchor, warnings, sheet.name);
+      formula1 = rebaseValidationFormula(basis.slots[0].formula, basis.anchor!, anchor, warnings, sheet.name);
       dialect = dataValidationFormulaRequiresX14(formula1) ? "x14" : "standard";
     } else {
       type = STATE_DATA_VALIDATION_TYPES[condition.mode];
       operator = condition.operator;
       formula1 = stateDataValidationOperandToCore(
         condition.operand,
-        condition.formulaAnchor,
+        basis.slots,
+        "operand",
+        basis.anchor,
         anchor,
         warnings, sheet.name,
       );
       formula2 = condition.operand2
         ? stateDataValidationOperandToCore(
             condition.operand2,
-            condition.formulaAnchor,
+            basis.slots,
+            "operand2",
+            basis.anchor,
             anchor,
             warnings, sheet.name,
           )

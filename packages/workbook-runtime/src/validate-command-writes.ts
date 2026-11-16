@@ -1,3 +1,4 @@
+import {validationFormulaBasis, validationListFormula} from "./features/validation-formula-basis";
 import {readAuthoredFormat} from "./features/authored-format-base";
 import {readRangeCopySource} from "./range-copy-source";
 import {isNumericValue} from "@msheet/core/numeric";
@@ -12,7 +13,6 @@ import { prepareRowDestinations } from "./internal/row-permutation";
 import { checkDataValidation, selectDataValidationRule } from "./features/data-validation-check";
 import { readCandidateCell } from "./features/candidate-cell";
 import { createCandidateValidationListReader } from "./create-candidate-validation-list-reader";
-import { validationListFormula } from "./features/validation-list-formula";
 import { createCandidateValidationFormulaReader } from "./create-candidate-validation-formula-reader";
 import { readStoredCell } from "./internal/cell-store";
 import { ownData, type Immutable } from "./internal/owned-data";
@@ -163,8 +163,9 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
       const content = authored.present ? authored.value.content : {kind: "literal" as const, input: "", value: null};
       const cell = readCandidateCell({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
         generated: state.calculation.generated[sheetId]}, coord.row, coord.col, budget);
-      const anchor = rule.condition.kind === "number" || rule.condition.kind === "customFormula"
-        ? rule.condition.formulaAnchor ?? normalizeBounds(rule.ranges[0]).topLeft : coord;
+      const basis = validationFormulaBasis(rule.condition);
+      const anchor = basis.anchored
+        ? basis.anchor ?? normalizeBounds(rule.ranges[0]).topLeft : coord;
       let bindings = bindingReaders.get(rule);
       if (!bindings && rule.formulaBindings !== undefined) {
         budget.charge("maxMaterializedCells", rule.formulaBindings.length + 1);

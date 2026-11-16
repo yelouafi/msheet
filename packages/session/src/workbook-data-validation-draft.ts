@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "@msheet/workbook-runtime";
 import {normalizeDataValidationRule, isValidDataValidationLiteralOperandValue} from "@msheet/data-validation";
 import {normalizeBounds} from "@msheet/core/bounds";
 import {ownData} from "@msheet/core/owned-data";
@@ -55,12 +56,11 @@ export function createWorkbookDataValidationDraftCommand(snapshot: WorkbookSessi
   const source = model.activeRule;
   // An unchanged formula shown by the editor retains its authored coordinate
   // basis. Newly typed formulas use the new selection's origin.
-  if (condition.kind === "customFormula" && source?.condition.kind === "customFormula"
-    && condition.formula === source.condition.formula) condition = {...condition, formulaAnchor: source.condition.formulaAnchor};
-  if (condition.kind === "number" && source?.condition.kind === "number") {
-    const formula = (operand: DataValidationOperand | undefined) => operand?.kind === "formula" ? operand.formula : null;
-    if (formula(condition.operand) === formula(source.condition.operand) && formula(condition.operand2) === formula(source.condition.operand2))
-      condition = {...condition, formulaAnchor: source.condition.formulaAnchor};
+  if (source && condition.kind === source.condition.kind) {
+    const basis = validationFormulaBasis(condition), previous = validationFormulaBasis(source.condition);
+    if (basis.anchored && basis.slots.length === previous.slots.length
+      && basis.slots.every((slot, index) => slot.id === previous.slots[index].id && slot.formula === previous.slots[index].formula))
+      condition = {...basis.rebuild(undefined, previous.anchor)} as DataValidationCondition;
   }
   const rule = normalizeDataValidationRule({ranges, condition, allowBlank: draft.allowBlank, invalidBehavior: draft.invalidBehavior,
     inputMessage: draft.inputMessage, errorMessage: draft.errorMessage,

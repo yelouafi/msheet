@@ -1,4 +1,5 @@
-import {rewriteConditionalFormatConditionFormulas, rewriteFormulaOperand} from "@msheet/core/conditional-format-formulas";
+import {validationFormulaBasis} from "./validation-formula-basis";
+import {rewriteConditionalFormatConditionFormulas} from "@msheet/core/conditional-format-formulas";
 import type {CellCoord, ConditionalFormatCondition, DataValidationCondition} from "@msheet/core/types";
 import {translateFormulaReferences} from "@msheet/formula-language";
 import {detachData} from "../internal/detach-data";
@@ -30,12 +31,10 @@ export function reanchorExportedRangeRules(sheet: CapturedRangeCopySource["sheet
     if (rule.formulaBindings?.length) throw new TypeError("A retained formula program cannot be reanchored as one expression.");
     const {formulaBindings: _bindings, ...fields} = rule;
     let condition = detachData<DataValidationCondition>(rule.condition);
-    if (condition.kind === "number" || condition.kind === "customFormula") {
-      const anchor = rule.ranges[0].start, from = condition.formulaAnchor ?? anchor;
-      condition = condition.kind === "customFormula"
-        ? {...condition, formulaAnchor: anchor, formula: translate(condition.formula, from, anchor)}
-        : {...condition, formulaAnchor: anchor, operand: rewriteFormulaOperand(condition.operand, formula => translate(formula, from, anchor)),
-          ...(condition.operand2 === undefined ? {} : {operand2: rewriteFormulaOperand(condition.operand2, formula => translate(formula, from, anchor))})};
+    const basis = validationFormulaBasis(condition);
+    if (basis.anchored) {
+      const anchor = rule.ranges[0].start, from = basis.anchor ?? anchor;
+      condition = detachData<DataValidationCondition>(basis.rebuild(slot => translate(slot.formula, from, anchor), anchor));
     }
     return {...fields, condition};
   });

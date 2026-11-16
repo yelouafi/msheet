@@ -1,8 +1,8 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {renameSheetRefsInFormula} from "@msheet/formula-language";
 import {rewriteConditionalFormatConditionFormulas} from "@msheet/core/conditional-format-formulas";
-import {rewriteDataValidationConditionFormulas} from "@msheet/data-validation";
-import type {ConditionalFormatCondition, DataValidationCondition} from "@msheet/core/types";
+import type {ConditionalFormatCondition} from "@msheet/core/types";
 import {readRangeCopySource, readRangeCopySourceOrigin, registerRangeCopySource, type WorkbookRangeCopySource} from "../range-copy-source";
 import type {WorksheetCopyOrigins} from "../internal/worksheet-copy-origins";
 import type {AuthoredCell} from "../model/workbook";
@@ -49,7 +49,7 @@ export function resolveCapturedRangeOrigin(token: WorkbookRangeCopySource, sheet
   const dataValidationRules = sheet.dataValidationRules?.map(rule => {
     budget.charge("maxMaterializedCells", 1);
     return rule.formulaBindings ? {...rule, ...projectValidationSlots(rule.condition, slots(rule.formulaBindings), slot => rename(slot.formula), budget)}
-      : {...rule, condition: rewriteDataValidationConditionFormulas(detachData<DataValidationCondition>(rule.condition), rename)};
+      : {...rule, condition: validationFormulaBasis(rule.condition).rebuild(slot => rename(slot.formula))};
   });
   return registerRangeCopySource(ownData({...captured, sheet: {...sheet, name, cells: cells.finish().cells,
     ...(conditionalFormats ? {conditionalFormats} : {}), ...(dataValidationRules ? {dataValidationRules} : {})}}), origin);

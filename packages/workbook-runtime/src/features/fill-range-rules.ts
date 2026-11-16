@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
 import {projectCopiedValidationRule} from "./project-copied-validation-rule";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {groupFilledFormulaRule} from "./fill-formula-rule-groups";
@@ -60,7 +61,8 @@ export function fillRangeRules(sheet: Sheet, geometry: Immutable<FillRangeGeomet
     if (!slots) {
       const formulas = collectRuleFormulas({family: "validation", value: condition}, budget);
       if (formulas.length) {
-        const anchor = condition.kind === "customFormula" || condition.kind === "number" ? condition.formulaAnchor! : rule.ranges[0].start;
+        const basis = validationFormulaBasis(condition);
+        const anchor = basis.anchored ? basis.anchor! : rule.ranges[0].start;
         slots = createRuleFormulaSlots(formulas, rule.ranges, anchor, sheet, budget);
       }
     }

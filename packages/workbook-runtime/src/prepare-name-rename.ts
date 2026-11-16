@@ -7,7 +7,7 @@ import type {SingleWorkbookCommand} from "./commands";
 import {NameReferenceCaptureError, decodeNameReferenceRename, renamedReferenceMatches, rewriteRenamedNameReferences} from "./features/name-reference-rename";
 import {prepareFormulaRewrite} from "./features/sheet-references";
 import {createRuleFormulaSlots} from "./features/create-rule-formula-slots";
-import {validationListFormula} from "./features/validation-list-formula";
+import {validationListFormula} from "./features/validation-formula-basis";
 import {readStructuralFormulaBinding} from "./features/structural-formula-bindings";
 import {readPivotThresholdFormulaProgram} from "./features/pivot-formula-program";
 import {resolveStoredName} from "./features/names";

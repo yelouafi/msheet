@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { transformPivotFormulaReferences } from "./pivot-formula-program";
 import {projectValidationSlots} from "./project-validation-formula-labels";
@@ -90,20 +91,15 @@ export function prepareFormulaRewrite(input: FormulaRewriteInput) {
     if (edited.changes.length) changes[id] = edited.changes;
     const dataValidationRules = sheet.dataValidationRules?.map(rule => {
       input.budget?.charge("maxMaterializedCells", 1);
-      const condition = rule.condition;
+      const condition = rule.condition, basis = validationFormulaBasis(condition);
       if (rule.formulaBindings) {
         const slots = rewriteBindings(rule.formulaBindings, id);
-        if (condition.kind !== "number" && condition.kind !== "customFormula") return {...rule, formulaBindings: slots};
+        if (!basis.anchored) return {...rule, formulaBindings: slots};
         return {...rule, ...projectValidationSlots(condition, slots,
-          slot => rewrite(slot.formula, {sheetId: id, cell: condition.formulaAnchor ?? rule.ranges[0]?.start}), input.budget!)};
+          slot => rewrite(slot.formula, {sheetId: id, cell: basis.anchor ?? rule.ranges[0]?.start}), input.budget!)};
       }
-      const owner = {sheetId: id, cell: (condition.kind === "customFormula" || condition.kind === "number" ? condition.formulaAnchor : undefined) ?? rule.ranges[0]?.start};
-      if (condition.kind === "customFormula") return { ...rule, condition: { ...condition, formula: rewrite(condition.formula, owner) } };
-      if (condition.kind !== "number") return rule;
-      return { ...rule, condition: { ...condition,
-        operand: condition.operand.kind === "formula" ? { ...condition.operand, formula: rewrite(condition.operand.formula, owner) } : condition.operand,
-        ...(condition.operand2?.kind === "formula" ? { operand2: { ...condition.operand2, formula: rewrite(condition.operand2.formula, owner) } } : {}),
-      } };
+      const owner = {sheetId: id, cell: basis.anchor ?? rule.ranges[0]?.start};
+      return basis.anchored ? {...rule, condition: basis.rebuild(slot => rewrite(slot.formula, owner))} : rule;
     });
     const conditionalFormats = sheet.conditionalFormats?.map(rule => {
       input.budget?.charge("maxMaterializedCells", 1);

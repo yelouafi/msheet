@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "@msheet/workbook-runtime";
 import {resolveAuthoredCellFormat} from "@msheet/core/axis-formats";
 import {hasSeparateFont, INHERITED_FONT_EXPORT_WARNING} from "./xlsx-codec-cells-styles";
 import {resolveChartSeriesSource} from "@msheet/workbook-runtime";
@@ -164,7 +165,7 @@ async function serializeSnapshot(snapshot: WorkbookSerializationReadModel, ruleB
       })} : {}),
       ...(dataValidationRules ? {dataValidationRules: dataValidationRules.flatMap(rule => {
         const {formulaBindings, ...data} = rule;
-        if (formulaBindings?.length && (rule.condition.kind === "customFormula" || rule.condition.kind === "number" || rule.condition.kind === "list")) {
+        if (formulaBindings?.length && (validationFormulaBasis(rule.condition).anchored || rule.condition.kind === "list")) {
           const expanded = exportBoundValidation(snapshot, id, domainData(data) as NonNullable<Worksheet["dataValidationRules"]>[number], validationIds,
             formula => defineListName(formula, id), ruleBudget);
           if (expanded) return expanded;

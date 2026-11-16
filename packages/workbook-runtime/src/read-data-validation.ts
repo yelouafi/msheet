@@ -1,7 +1,7 @@
 import type {CellCoord} from "@msheet/core/types";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {selectDataValidationRule, type ValidationSourceError} from "./features/data-validation-check";
-import {validationListFormula} from "./features/validation-list-formula";
+import {validationListFormula} from "./features/validation-formula-basis";
 import {createRuleFormulaBindingReader} from "./features/rule-formula-binding-reader";
 import {createCandidateValidationListReader} from "./create-candidate-validation-list-reader";
 import {createCandidateValidationFormulaReader} from "./create-candidate-validation-formula-reader";

@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./features/validation-formula-basis";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {resolveCapturedRangeOrigin} from "./features/resolve-captured-range-origin";
 import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
@@ -103,13 +104,14 @@ export function* planRangePasteRegions(base: Immutable<WorkbookState>, command: 
     const combinedValidations = combineRules(sheet.dataValidationRules ?? [], validationOwners, budget) as readonly Immutable<AuthoredDataValidationRule>[];
     const dataValidationRules = combinedValidations.map(rule => {
       if (!validationOwners.has(rule.id)) return rule;
-      const condition = rule.condition;
-      if (!rule.formulaBindings?.length || condition.kind !== "number" && condition.kind !== "customFormula") return rule;
-      const formulaAnchor = condition.formulaAnchor && {
-        row: condition.formulaAnchor.row + command.targetStart.row - start.row,
-        col: condition.formulaAnchor.col + command.targetStart.col - start.col,
+      const condition = rule.condition, basis = validationFormulaBasis(condition);
+      if (!rule.formulaBindings?.length || !basis.anchored) return rule;
+      const anchor = basis.anchor;
+      const formulaAnchor = anchor && {
+        row: anchor.row + command.targetStart.row - start.row,
+        col: anchor.col + command.targetStart.col - start.col,
       };
-      return projectCopiedValidationRule(formulaAnchor ? {...rule, condition: {...condition, formulaAnchor}} : rule, budget, registry);
+      return projectCopiedValidationRule(formulaAnchor ? {...rule, condition: basis.rebuild(undefined, formulaAnchor)} : rule, budget, registry);
     });
     const combinedFormats = combineRules(sheet.conditionalFormats ?? [], formatOwners, budget) as readonly Immutable<AuthoredConditionalFormatRule>[];
     const conditionalFormats = combinedFormats.map(rule => {

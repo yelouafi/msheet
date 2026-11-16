@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
 import { prepareRowRuleFormulaPermutation } from "./row-rule-formula-permutation";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {projectValidationFormulaLabels} from "./project-validation-formula-labels";
@@ -30,14 +31,16 @@ export function prepareRowValidationPermutation(current: readonly Immutable<Data
     const formulaBindings = rule.formulaBindings === undefined ? undefined
       : prepareRowRuleFormulaPermutation(rule.formulaBindings, bounds, destinations, budget);
     let condition = rule.condition;
+    const basis = validationFormulaBasis(condition);
+    let formulaAnchor = basis.anchor;
     // Preserve the original implicit basis before moving the first range.
-    if (condition.kind === "number" && !condition.formulaAnchor
-      && (condition.operand.kind === "formula" || condition.operand2?.kind === "formula")) {
+    if (basis.needsImplicitAnchor) {
       const first = rule.ranges[0];
-      condition = {...condition, formulaAnchor: {row: Math.min(first.start.row, first.end.row), col: Math.min(first.start.col, first.end.col)}};
+      formulaAnchor = {row: Math.min(first.start.row, first.end.row), col: Math.min(first.start.col, first.end.col)};
+      condition = basis.rebuild(undefined, formulaAnchor);
     }
-    if (formulaBindings?.length && (condition.kind === "number" || condition.kind === "customFormula")) {
-      const anchor = condition.formulaAnchor;
+    if (formulaBindings?.length && basis.anchored) {
+      const anchor = formulaAnchor;
       budget.charge("maxCellReads", ranges.length);
       const covered = anchor && ranges.some(range => anchor.row >= range.start.row && anchor.row <= range.end.row
         && anchor.col >= range.start.col && anchor.col <= range.end.col);

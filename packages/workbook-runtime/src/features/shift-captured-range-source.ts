@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {normalizeBounds} from "@msheet/core/bounds";
 import {readRangeCopySource, readRangeCopySourceOrigin, registerRangeCopySource, type WorkbookRangeCopySource} from "../range-copy-source";
@@ -29,7 +30,8 @@ export function shiftCapturedRangeSource(token: WorkbookRangeCopySource, target:
     budget.charge("maxMaterializedCells", 1);
     let condition = anchoredValidationCondition(rule);
     const formulas = collectRuleFormulas({family: "validation", value: condition}, budget);
-    const anchor = ((condition.kind === "customFormula" || condition.kind === "number") && condition.formulaAnchor)
+    const basis = validationFormulaBasis(condition);
+    const anchor = (basis.anchored && basis.anchor)
       || normalizeBounds(rule.ranges[0]).topLeft;
     const slots = rule.formulaBindings ?? createRuleFormulaSlots(formulas, rule.ranges, anchor, sheet, budget);
     if (condition.kind === "list" && condition.source.kind === "range" && condition.source.sheetId === target.id && !condition.source.broken) {

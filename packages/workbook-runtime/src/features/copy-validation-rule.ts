@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
 import type {CellCoord} from "@msheet/core/types";
 import type {RectBounds} from "@msheet/core/bounds";
 import type {AuthoredDataValidationRule} from "../model/workbook";
@@ -27,12 +28,13 @@ export function copyValidationRule(rule: Immutable<AuthoredDataValidationRule>, 
     if ((source.id !== destination.id || source.name !== destination.name)) formulaBindings = rehostRuleFormulaBindings(formulaBindings, source, destination, budget);
   }
   budget.charge("maxMaterializedCells", 1);
-  if (formulaBindings?.length && !deferProjection && (condition.kind === "number" || condition.kind === "customFormula")) {
-    const anchor = condition.formulaAnchor;
+  const basis = validationFormulaBasis(condition);
+  if (formulaBindings?.length && !deferProjection && basis.anchored) {
+    const anchor = basis.anchor;
     const formulaAnchor = anchor && anchor.row >= bounds.topLeft.row && anchor.row <= bounds.bottomRight.row
       && anchor.col >= bounds.topLeft.col && anchor.col <= bounds.bottomRight.col
       ? {row: start.row + anchor.row - bounds.topLeft.row, col: start.col + anchor.col - bounds.topLeft.col} : ranges[0].start;
-    condition = {...condition, formulaAnchor};
+    condition = basis.rebuild(undefined, formulaAnchor);
   }
   return ownData({...rule, id, ranges, condition, ...(formulaBindings ? {formulaBindings} : {})});
 }

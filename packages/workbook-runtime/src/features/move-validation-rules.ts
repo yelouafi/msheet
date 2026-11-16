@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
 import {MAX_ROWS, MAX_COLS, spansWholeAxis} from "@msheet/core/cell-address";
 import type {CellCoord} from "@msheet/core/types";
 import {isBoundsContained, normalizeBounds, type RectBounds} from "@msheet/core/bounds";
@@ -73,7 +74,8 @@ export function moveValidationRules(placements: readonly MoveRulePlacement<Rule>
     }
     const formulas = collectRuleFormulas({family: "validation", value: condition}, budget);
 
-    const anchor = condition.kind === "customFormula" || condition.kind === "number" ? condition.formulaAnchor
+    const basis = validationFormulaBasis(condition);
+    const anchor = basis.anchored ? basis.anchor
       : formulas.length ? original.ranges[0]?.start : undefined;
     if (formulas.length && !anchor) throw new TypeError("Validation rule has no formula basis.");
     const slots = original.formulaBindings ?? (anchor
@@ -115,8 +117,9 @@ export function moveValidationRules(placements: readonly MoveRulePlacement<Rule>
           sheetId, ranges, {rows: MAX_ROWS, cols: MAX_COLS}, budget)}));
       budget.charge("maxMaterializedCells", 1);
       const condition = first.rule.condition;
-      if (formulaBindings.length && (condition.kind === "number" || condition.kind === "customFormula")) {
-        const preferred = group.movedAnchor ?? (group.pieces.some(piece => piece.kind === "retained") ? condition.formulaAnchor : undefined);
+      const basis = validationFormulaBasis(condition);
+      if (formulaBindings.length && basis.anchored) {
+        const preferred = group.movedAnchor ?? (group.pieces.some(piece => piece.kind === "retained") ? basis.anchor : undefined);
         budget.charge("maxCellReads", ranges.length + group.pieces.length);
         const covered = preferred && ranges.some(range => preferred.row >= range.start.row && preferred.row <= range.end.row
           && preferred.col >= range.start.col && preferred.col <= range.end.col);

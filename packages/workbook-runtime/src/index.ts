@@ -91,3 +91,5 @@ export {normalizeWorkbookRegionalSettings} from "./features/settings";
 export type {WorkbookSettings} from "./model/workbook";
 
 export type {WorkbookRuleFormulaRunsQuery, WorkbookRuleFormulaRun} from "./read-rule-formula-runs";
+
+export {validationFormulaBasis} from "./features/validation-formula-basis";

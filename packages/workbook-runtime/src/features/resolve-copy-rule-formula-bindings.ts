@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
 import type {CellCoord, ConditionalFormatCondition} from "@msheet/core/types";
 import {rewriteConditionalFormatConditionFormulas} from "@msheet/core/conditional-format-formulas";
 import {detachData} from "../internal/detach-data";
@@ -9,10 +10,11 @@ import {createRuleFormulaSlots} from "./create-rule-formula-slots";
 
 export function anchoredValidationCondition(rule: Immutable<AuthoredDataValidationRule>) {
   const condition = rule.condition;
-  if (condition.kind !== "number" || condition.formulaAnchor || !(condition.operand.kind === "formula" || condition.operand2?.kind === "formula")) return condition;
+  const basis = validationFormulaBasis(condition);
+  if (!basis.needsImplicitAnchor) return condition;
   const first = rule.ranges[0];
   if (!first) throw new TypeError("Validation rule has no formula basis.");
-  return {...condition, formulaAnchor: {row: Math.min(first.start.row, first.end.row), col: Math.min(first.start.col, first.end.col)}};
+  return basis.rebuild(undefined, {row: Math.min(first.start.row, first.end.row), col: Math.min(first.start.col, first.end.col)});
 }
 
 export function conditionalFormatFormulaBasis(rule: Immutable<AuthoredConditionalFormatRule>, budget: CalculationBudget) {
@@ -35,7 +37,8 @@ export function resolveCopyRuleFormulaBindings(input:
   if (input.family === "validation") {
     const condition = anchoredValidationCondition(input.rule);
     formulas = input.rule.formulaBindings ? [] : collectRuleFormulas({family: "validation", value: condition}, budget);
-    anchor = condition.kind === "customFormula" || condition.kind === "number" ? condition.formulaAnchor : input.rule.ranges[0]?.start;
+    const basis = validationFormulaBasis(condition);
+    anchor = basis.anchored ? basis.anchor : input.rule.ranges[0]?.start;
   } else {
     ({formulas, anchor} = conditionalFormatFormulaBasis(input.rule, budget));
   }

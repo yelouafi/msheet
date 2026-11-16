@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
 import {createBorderEdgeKey, parseBorderEdgeKey} from "@msheet/core/borders";
 import type {RectBounds} from "@msheet/core/bounds";
 import type {AxisFormatRun, BorderEdge, CellRange} from "@msheet/core/types";
@@ -84,11 +85,11 @@ export function packVisibleCopySource(source: {
     const ranges = image(rule.ranges);
     if (!ranges.length) return [];
     const {anchor, slots} = resolveCopyRuleFormulaBindings({family: "validation", rule}, original, budget);
-    const condition = anchoredValidationCondition(rule);
+    const condition = anchoredValidationCondition(rule), basis = validationFormulaBasis(condition);
     const formulaBindings = slots && preparePackedRuleFormulaPermutation(slots, rowAxis, colAxis, budget);
     budget.charge("maxMaterializedCells", 1);
-    return [{...rule, ranges, condition: anchor && (condition.kind === "number" || condition.kind === "customFormula")
-      ? {...condition, formulaAnchor: packedAnchor(anchor, ranges)} : condition, ...(formulaBindings ? {formulaBindings} : {})}];
+    return [{...rule, ranges, condition: anchor && basis.anchored
+      ? basis.rebuild(undefined, packedAnchor(anchor, ranges)) : condition, ...(formulaBindings ? {formulaBindings} : {})}];
   });
   const conditionalFormats = capturedRules.conditionalFormats.flatMap(rule => {
     const ranges = image(rule.ranges);
