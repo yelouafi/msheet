@@ -1,3 +1,4 @@
+import {expectOddCouponExcel} from "./odd-coupon-test-utils";
 import {readFileSync} from "node:fs";
 import {expect, it} from "vitest";
 import {numberBackend, isNumericValue, numericToApproxNumber} from "@msheet/core/numeric";
@@ -8,7 +9,7 @@ import {parse} from "@msheet/formula/parser";
 import {createFormulaFunctionRegistry} from "@msheet/formula/function-registry";
 import {tokenize} from "./harness";
 import {FORMULA_FUNCTION_PACK} from "../index";
-import {COUPDAYS_KNOWN_DIVERGENCES, COUPDAYSNC_KNOWN_DIVERGENCES, OUT_OF_SCOPE_KNOWN_GAPS, FOLLOW_UP_KNOWN_GAPS} from "./coupon-eom-known-gaps";
+import {COUPDAYS_KNOWN_DIVERGENCES, COUPDAYSNC_KNOWN_DIVERGENCES} from "./coupon-eom-known-gaps";
 import {FORMULA_FUNCTION_PACK as DATE_PACK} from "@msheet/formula-pack-date";
 
 const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK, DATE_PACK]);
@@ -32,7 +33,7 @@ const rows = readFileSync(new URL("./excel-coupon-oracle.tsv", import.meta.url),
   });
 
 const familyCounts = {COUPDAYSNC: 1766, COUPDAYBS: 903, PRICE: 894, COUPDAYS: 890, COUPPCD: 875, COUPNCD: 875, COUPNUM: 13, YIELD: 13, DURATION: 13, YEARFRAC: 8, ACCRINT: 6, ODDFPRICE: 3, ODDLPRICE: 2, DAYS360: 2, ODDFYIELD: 1, ODDLYIELD: 1, MDURATION: 1, ACCRINTM: 1, DISC: 1};
-const knownGaps = new Map([...COUPDAYS_KNOWN_DIVERGENCES, ...COUPDAYSNC_KNOWN_DIVERGENCES, ...OUT_OF_SCOPE_KNOWN_GAPS]
+const knownGaps = new Map([...COUPDAYS_KNOWN_DIVERGENCES, ...COUPDAYSNC_KNOWN_DIVERGENCES]
   .map(([formula, excel, msheet]) => [formula, {excel, msheet}]));
 
 it("pins the Excel COUP-EOM oracle collection", () => {
@@ -48,6 +49,10 @@ for (const family of Object.keys(familyCounts) as (keyof typeof familyCounts)[])
     expect(selected).toHaveLength(familyCounts[family]);
     const failures = [];
     for (const {formula, excel} of selected) {
+      if (/^=ODD[FL](PRICE|YIELD)\(/.test(formula)) {
+        expectOddCouponExcel(formula, excel);
+        continue;
+      }
       const actual = value(formula);
       const gap = knownGaps.get(formula);
       if (gap) {
@@ -62,14 +67,10 @@ for (const family of Object.keys(familyCounts) as (keyof typeof familyCounts)[])
   });
 }
 
-it("pins known-divergence counts and all out-of-scope post-slice values", () => {
+it("pins remaining coupon day-count divergences and oracle coverage", () => {
   expect(COUPDAYS_KNOWN_DIVERGENCES).toHaveLength(111);
   expect(COUPDAYSNC_KNOWN_DIVERGENCES).toHaveLength(1);
-  expect(OUT_OF_SCOPE_KNOWN_GAPS).toHaveLength(7);
-  expect(knownGaps.size).toBe(119);
-  expect(FOLLOW_UP_KNOWN_GAPS).toHaveLength(5);
-  const allGapFormulas = new Set([...knownGaps.keys(), ...FOLLOW_UP_KNOWN_GAPS.map(([formula]) => formula)]);
-  expect(allGapFormulas.size).toBe(124);
+  expect(knownGaps.size).toBe(112);
   for (const [formula, {excel}] of knownGaps) {
     expect(rows.filter(row => row.formula === formula && row.excel === excel), formula).toHaveLength(1);
   }
@@ -114,14 +115,13 @@ it("uses Gregorian February 1900 month ends for COUPDAYS basis 1", () => {
   }
 });
 
-it("preserves HEAD's clamped ODDF remaining-coupon count for price and yield", () => {
-  // Excel rejects this off-EOM first coupon with #NUM!; rule 6 preserves HEAD.
-  const cases = FOLLOW_UP_KNOWN_GAPS.slice(0, 2);
+it("Excel rejects clamped first coupons off maturity's month-end schedule", () => {
+  const cases = [
+    ["ODDFPRICE(DATE(2023,12,1),DATE(2024,6,30),DATE(2023,11,1),DATE(2023,12,30),0.05,0.06,100,2,1)", "#NUM!"],
+    ["ODDFYIELD(DATE(2023,12,1),DATE(2024,6,30),DATE(2023,11,1),DATE(2023,12,30),0.05,98,100,2,1)", "#NUM!"],
+  ] as const;
   expect(cases).toHaveLength(2);
-  for (const [formula, excel, msheet] of cases) {
-    expect(excel).toBe("#NUM!");
-    expect.soft(value(formula), formula).toBe(msheet);
-  }
+  for (const [formula, excel] of cases) expectOddCouponExcel(formula, excel);
 });
 
 it("applies shared rule 2 to ACCRINT, AMORLINC and AMORDEGRC", () => {
@@ -136,25 +136,25 @@ it("applies shared rule 2 to ACCRINT, AMORLINC and AMORDEGRC", () => {
   }
 });
 
-it("pins additional ODDF and ODDL residuals including shared rule 2", () => {
-  const cases = FOLLOW_UP_KNOWN_GAPS.slice(2);
+it("Excel additional ODDF and ODDL month-end probes", () => {
+  const cases = [
+    ["ODDFPRICE(DATE(2023,12,1),DATE(2024,6,30),DATE(2023,11,1),DATE(2023,12,31),0.05,0.06,100,2,1)", 99.439808751781],
+    ["ODDLPRICE(DATE(2023,3,31),DATE(2023,5,31),DATE(2023,2,28),0.05,0.06,100,4,0)", 99.846595064804],
+    ["ODDFPRICE(DATE(2023,3,31),DATE(2024,8,31),DATE(2023,2,28),DATE(2023,8,31),0.05,0.06,100,2,0)", 98.671840021251],
+  ] as const;
   expect(cases).toHaveLength(3);
-  for (const [formula, , msheet] of cases) {
-    expect.soft(value(formula), formula).toBe(msheet);
-  }
+  for (const [formula, excel] of cases) expectOddCouponExcel(formula, excel);
 });
 
-it("preserves HEAD's clamped ODD period rolls and long quasi-coupons", () => {
+it("Excel ODD period rolls and long quasi-coupons", () => {
   const cases = [
-    ["ODDFPRICE(DATE(2023,12,1),DATE(2025,2,28),DATE(2023,5,1),DATE(2024,2,29),0.05,0.06,100,2,1)", 98.77264451223422],
-    ["ODDFYIELD(DATE(2023,12,1),DATE(2025,2,28),DATE(2023,5,1),DATE(2024,2,29),0.05,98,100,2,1)", 0.0665858887938021],
-    ["ODDLPRICE(DATE(2024,5,15),DATE(2024,6,30),DATE(2024,4,30),0.05,0.06,100,2,1)", 99.87372390234708],
-    ["ODDLYIELD(DATE(2024,5,15),DATE(2024,6,30),DATE(2024,4,30),0.05,98,100,2,1)", 0.21295311779883325],
-    ["ODDLPRICE(DATE(2024,2,1),DATE(2024,6,30),DATE(2023,5,30),0.05,0.06,100,2,1)", 94.59559971462086],
-    ["ODDLYIELD(DATE(2024,2,1),DATE(2024,6,30),DATE(2023,5,30),0.05,98,100,2,1)", -0.02240338770138901],
+    ["ODDFPRICE(DATE(2023,12,1),DATE(2025,2,28),DATE(2023,5,1),DATE(2024,2,29),0.05,0.06,100,2,1)", 95.806742609786],
+    ["ODDFYIELD(DATE(2023,12,1),DATE(2025,2,28),DATE(2023,5,1),DATE(2024,2,29),0.05,98,100,2,1)", 0.046696505772],
+    ["ODDLPRICE(DATE(2024,5,15),DATE(2024,6,30),DATE(2024,4,30),0.05,0.06,100,2,1)", 99.873723902347],
+    ["ODDLYIELD(DATE(2024,5,15),DATE(2024,6,30),DATE(2024,4,30),0.05,98,100,2,1)", 0.212953117799],
+    ["ODDLPRICE(DATE(2024,2,1),DATE(2024,6,30),DATE(2023,5,30),0.05,0.06,100,2,1)", 99.517712556802],
+    ["ODDLYIELD(DATE(2024,2,1),DATE(2024,6,30),DATE(2023,5,30),0.05,98,100,2,1)", 0.097313894011],
   ] as const;
   expect(cases).toHaveLength(6);
-  for (const [formula, head] of cases) {
-    expect.soft(value(formula), formula).toBe(head);
-  }
+  for (const [formula, excel] of cases) expectOddCouponExcel(formula, excel);
 });

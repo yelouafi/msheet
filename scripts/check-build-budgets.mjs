@@ -487,12 +487,15 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // Owner decision, 2026-11-15: ACCRINT follows Excel's accrual algorithm (ACCRINT-XL).
 // - before-grid gzip: 829,388 -> 829,429 B (+41).
 // - total gzip: 1,090,777 -> 1,090,877 B (+100).
+// Owner decision, 2026-11-16: odd-coupon functions follow Excel (ODD-XL).
+// - before-grid gzip: 829,429 -> 829,492 B (+63).
+// - total gzip: 1,090,877 -> 1,090,937 B (+60).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_643_864,
   largestJavaScriptGzipBytes: 445_202,
   totalJavaScriptBytes: 4_040_877,
-  beforeGridUsableJavaScriptGzipBytes: 829_429,
-  totalJavaScriptGzipBytes: 1_090_877,
+  beforeGridUsableJavaScriptGzipBytes: 829_492,
+  totalJavaScriptGzipBytes: 1_090_937,
   largestCssBytes: 60_083,
 });
 

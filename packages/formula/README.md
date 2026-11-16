@@ -44,6 +44,11 @@ first_interest” as documented, but drops whole periods before the first coupon
 basis 1 divides settlement accrual by the first period's length. Its schedule
 rolls are iterative, and required pre-1900 schedule dates return #NUM!.
 
+Odd first coupons must lie on maturity's direct coupon schedule; an odd first
+period exactly one regular period long returns #NUM!. Long-first quasi counts
+add a period for month-end first coupons when settlement is not a month end;
+ODDL uses simple interest over summed quasi fractions. The long-period structure was informed by fsprojects/ExcelFinancialFunctions (Apache-2.0) and verified against Excel probes.
+
 DATEDIF counts whole months by field differences, subtracting one when the end
 day is smaller; whole years are whole months divided by 12, rounded down.
 `ym` is whole months modulo 12. `md` subtracts day fields, borrowing the Excel

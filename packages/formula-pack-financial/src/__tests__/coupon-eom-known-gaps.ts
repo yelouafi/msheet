@@ -120,26 +120,3 @@ export const COUPDAYS_KNOWN_DIVERGENCES: readonly (readonly [formula: string, ex
 export const COUPDAYSNC_KNOWN_DIVERGENCES: readonly (readonly [formula: string, excel: number, msheet: number])[] = [
   ["=COUPDAYSNC(DATE(2023,3,10),DATE(2024,2,28),2,0)", 168, 170],
 ];
-
-// ODD*: direct rolls and period E retain HEAD; shared counts follow rule 2.
-// This block also holds reference pairs that currently agree with Excel.
-export const OUT_OF_SCOPE_KNOWN_GAPS: readonly (readonly [formula: string, excel: number, msheet: number])[] = [
-  ["=ODDFPRICE(DATE(2022,12,1),DATE(2025,2,28),DATE(2022,11,1),DATE(2023,2,28),0.05,0.06,100,2,1)", 97.9309011, 97.93454698310256],
-  ["=ODDFPRICE(DATE(2022,12,1),DATE(2025,2,28),DATE(2022,11,1),DATE(2023,2,28),0.05,0.06,100,2,0)", 97.9345788, 97.93457876762416],
-  ["=ODDFPRICE(DATE(2022,12,1),DATE(2024,12,31),DATE(2022,11,1),DATE(2023,6,30),0.05,0.06,100,2,1)", 98.0385453, 98.82489241880619],
-  ["=ODDFYIELD(DATE(2022,12,1),DATE(2025,2,28),DATE(2022,11,1),DATE(2023,2,28),0.05,98,100,2,1)", 0.05966219, 0.05967947065623629],
-  ["=ODDLPRICE(DATE(2024,8,15),DATE(2024,11,15),DATE(2024,6,30),0.05,0.06,100,2,1)", 99.7430317, 99.74445812807883],
-  ["=ODDLPRICE(DATE(2024,8,15),DATE(2024,11,15),DATE(2024,6,30),0.05,0.06,100,2,0)", 99.7444581, 99.74445812807883],
-  ["=ODDLYIELD(DATE(2024,8,15),DATE(2024,11,15),DATE(2024,6,30),0.05,98,100,2,1)", 0.13136703, 0.13181242078580446],
-];
-
-// Follow-up Excel probes supplied with the challenge (not rows of the original TSV).
-// The 12/31 ODDFPRICE pair agrees within 1e-6; retain the requested literal pin
-// beside the off-EOM schedule gaps. All odd schedules deliberately retain HEAD.
-export const FOLLOW_UP_KNOWN_GAPS: readonly (readonly [formula: string, excel: number | "#NUM!", msheet: number])[] = [
-  ["=ODDFPRICE(DATE(2023,12,1),DATE(2024,6,30),DATE(2023,11,1),DATE(2023,12,30),0.05,0.06,100,2,1)", "#NUM!", 99.44191704397059],
-  ["=ODDFYIELD(DATE(2023,12,1),DATE(2024,6,30),DATE(2023,11,1),DATE(2023,12,30),0.05,98,100,2,1)", "#NUM!", 0.0862127106435641],
-  ["=ODDFPRICE(DATE(2023,12,1),DATE(2024,6,30),DATE(2023,11,1),DATE(2023,12,31),0.05,0.06,100,2,1)", 99.4398088, 99.43980875178083],
-  ["=ODDLPRICE(DATE(2023,3,31),DATE(2023,5,31),DATE(2023,2,28),0.05,0.06,100,4,0)", 99.8465951, 99.8307205720572],
-  ["=ODDFPRICE(DATE(2023,3,31),DATE(2024,8,31),DATE(2023,2,28),DATE(2023,8,31),0.05,0.06,100,2,0)", 98.67184, 98.6420162489393],
-];

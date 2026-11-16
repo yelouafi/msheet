@@ -1,3 +1,4 @@
+import {expectOddCouponExcel} from "./odd-coupon-test-utils";
 import {expect, it} from "vitest";
 import {runAuditCase, approx, err, ErrorType} from "./harness";
 
@@ -49,9 +50,8 @@ it("pins EXCEL_FINANCIAL_CASES collection", () => expect(EXCEL_FINANCIAL_CASES).
 it.each(EXCEL_FINANCIAL_CASES)("EXCEL_FINANCIAL_CASES %s", (formula, expected) => runAuditCase({formula, expected}));
 
 const HEAD_MODERN = [
-  // Spec conflict: Excel oracle says 99.6838968, but all dates are >= 61.
-  // Preserve HEAD's long odd-last pricing algorithm in this calendar-only slice.
-  ["ODDLPRICE(400,500,200,0.05,0.06,100,2,1)", 97.22089946689684],
+  // ODD-XL: Excel uses simple interest over summed quasi-period fractions.
+  ["ODDLPRICE(400,500,200,0.05,0.06,100,2,1)", 99.68389682921],
   ["COUPNCD(DATE(2022,3,10),DATE(2023,2,28),2,0)", 44804], // COUP-EOM rule 1
   ["COUPNCD(DATE(2022,10,1),DATE(2023,6,30),2,0)", 44926], // COUP-EOM rule 1
   ["PRICEDISC(45000,45500,0.05,100,1)", 93.16005471956224],
@@ -71,11 +71,14 @@ const HEAD_MODERN = [
   ["PRICEMAT(45744,47057,45444,0.05,0.06,0)", 96.31377690936515],
   ["AMORLINC(1000,45744,47057,100,0,0.1,0)", 359.1666666666667],
   ["AMORDEGRC(1000,45744,47057,100,0,0.1,0)", 450],
-  ["ODDFPRICE(45744,47422,45644,45944,0.05,0.06,100,1,0)", 95.3903950980542],
-  ["ODDLPRICE(45744,47057,45544,0.05,0.06,100,1,0)", 96.09752995394643],
+  ["ODDFPRICE(45744,47422,45644,45944,0.05,0.06,100,1,0)", "#NUM!"],
+  ["ODDLPRICE(45744,47057,45544,0.05,0.06,100,1,0)", 96.543666301019],
 ] as const;
 it("pins HEAD_MODERN collection", () => expect(HEAD_MODERN).toHaveLength(22));
-it.each(HEAD_MODERN)("HEAD_MODERN %s", (formula, expected) => runAuditCase({formula, expected}));
+it.each(HEAD_MODERN)("HEAD_MODERN %s", (formula, expected) => {
+  if (/^ODD[FL](PRICE|YIELD)\(/.test(formula)) expectOddCouponExcel(formula, expected);
+  else runAuditCase({formula, expected});
+});
 
 const HEAD_RANGE = [
   ["DISC(100000000,100025569,97,100,1)", err(ErrorType.NUM)],

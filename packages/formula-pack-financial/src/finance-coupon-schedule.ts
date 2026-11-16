@@ -11,8 +11,8 @@
  * The previous coupon is the last roll on or before settlement.
  * COUPDAYS basis 1 has its own forward overflow/clamp rule in financial.ts;
  * getDayCountInPeriod and pricing retain the actual next-minus-previous interval.
- * Odd coupons retain plain clamping for rolls, counts and quasi-coupons;
- * their day counts still use the single shared 30/360 helper.
+ * Odd coupons use this direct schedule for validation and counts; their
+ * iterative quasi-period rolls and day-count rules live in financial.ts.
  * ACCRINT owns an iterative schedule and old-piece day counts in financial.ts.
  */
 
@@ -26,27 +26,6 @@ import {
   type CalendarDate,
 } from "@msheet/formula/date-runtime";
 
-/** Positive months roll backward, clamping on the real Gregorian calendar. */
-export function rollMonthBackward(date: CalendarDate, months: number): CalendarDate {
-  return addCalendarMonths(date, -months);
-}
-
-/** Count coupons after settlement through maturity on HEAD's clamped schedule. */
-export function getClampedCouponsRemaining(
-  settlement: CalendarDate,
-  maturity: CalendarDate,
-  frequency: number,
-): number {
-  const step = monthsPerPeriod(frequency);
-  let count = 0;
-  let candidate = maturity;
-  while (candidate.serial > settlement.serial) {
-    count += 1;
-    candidate = rollMonthBackward(maturity, step * count);
-  }
-  return count;
-}
-
 /** COUP-EOM rule 1: serial 60 is not a real Gregorian month end. */
 export function isCouponEndOfMonth(maturity: CalendarDate): boolean {
   return maturity.day === daysInMonth(maturity.year, maturity.month);
@@ -56,7 +35,7 @@ function rollCouponBackward(maturity: CalendarDate, months: number): CalendarDat
   if (months === 0) return maturity;
   return isCouponEndOfMonth(maturity)
     ? endOfCalendarMonth(maturity, -months)
-    : rollMonthBackward(maturity, months);
+    : addCalendarMonths(maturity, -months);
 }
 
 function monthsPerPeriod(frequency: number): number {

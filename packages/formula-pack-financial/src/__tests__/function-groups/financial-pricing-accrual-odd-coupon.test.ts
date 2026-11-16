@@ -1,3 +1,4 @@
+import {expectOddCouponExcel} from "../odd-coupon-test-utils";
 import { describe, it } from "vitest";
 import {
   approx,
@@ -12,7 +13,11 @@ type NamedAuditCase = [description: string, spec: AuditFormulaCase];
 
 function runCases(cases: NamedAuditCase[]) {
   cases.forEach(([description, spec]) => {
-    it(description, () => runAuditCase(spec));
+    it(description, () => {
+      if (/^=?ODD[FL](PRICE|YIELD)\(/.test(spec.formula) && typeof spec.expected === "number") {
+        expectOddCouponExcel(spec.formula, spec.expected);
+      } else runAuditCase(spec);
+    });
   });
 }
 
@@ -250,7 +255,7 @@ describe("conformity audit: batch 39 financial pricing / accrual / odd-coupon", 
       "ODDFPRICE returns MS example price for short odd-first-coupon bond",
       {
         formula: "=ODDFPRICE(DATE(2008,11,11),DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1),0.0785,0.0625,100,2,1)",
-        expected: approx(113.597717, 2),
+        expected: 113.597717474079,
       },
     ],
     [
@@ -272,7 +277,7 @@ describe("conformity audit: batch 39 financial pricing / accrual / odd-coupon", 
       "ODDFYIELD round-trips with ODDFPRICE to solver tolerance",
       {
         formula: "=ODDFYIELD(DATE(2008,11,11),DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1),0.0785,ODDFPRICE(DATE(2008,11,11),DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1),0.0785,0.0625,100,2,1),100,2,1)",
-        expected: approx(0.0625, 5),
+        expected: 0.0625,
       },
     ],
     [
@@ -287,7 +292,7 @@ describe("conformity audit: batch 39 financial pricing / accrual / odd-coupon", 
       "ODDLPRICE returns short odd-last-coupon price consistent with MS example",
       {
         formula: "=ODDLPRICE(DATE(2008,4,20),DATE(2008,6,15),DATE(2007,12,24),0.0375,0.04519,100,2,0)",
-        expected: approx(99.875, 3),
+        expected: 99.875034288733,
       },
     ],
     [
@@ -302,7 +307,7 @@ describe("conformity audit: batch 39 financial pricing / accrual / odd-coupon", 
       "ODDLYIELD returns MS example yield for short odd-last-coupon bond",
       {
         formula: "=ODDLYIELD(DATE(2008,4,20),DATE(2008,6,15),DATE(2007,12,24),0.0375,99.875,100,2,0)",
-        expected: approx(0.04519, 5),
+        expected: 0.045192235629,
       },
     ],
     [

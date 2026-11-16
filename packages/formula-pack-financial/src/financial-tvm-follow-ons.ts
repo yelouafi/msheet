@@ -13,8 +13,7 @@ import {
 } from "@msheet/formula/function-runner";
 
 /**
- * Simple Newton-Raphson solver shared by RATE / IRR / XIRR (batch 34) and
- * reused by YIELD / YIELDMAT / ODDFYIELD / ODDLYIELD (batch 39). Returns a
+ * Simple Newton-Raphson solver shared by RATE / IRR / XIRR and YIELD. Returns a
  * #NUM! error when the iteration fails to converge within `maxIter` steps,
  * when the derivative collapses to zero, or when the iterate becomes
  * non-finite.
