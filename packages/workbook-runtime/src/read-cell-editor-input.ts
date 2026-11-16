@@ -12,8 +12,12 @@ import {isError} from "@msheet/core/errors";
 /** Native/imported literal records can predate quoted editor syntax. Preserve
  * their stored value when presenting input that will pass through auto parsing. */
 export function readCellEditorInput(cell: CellData | undefined, settings: Immutable<WorkbookSettings>,
-  registry: FormulaFunctionRegistryReadView, budget: CalculationBudget, authoredFormat?: Readonly<CellFormat>) {
+  registry: FormulaFunctionRegistryReadView, budget: CalculationBudget, authoredFormat?: Readonly<CellFormat>, generated = false) {
   budget.charge("maxExpressionSteps", cell?.input.length ?? 0);
+  if (generated && typeof cell?.value === "string") {
+    budget.charge("maxExpressionSteps", cell.value.length);
+    return cell.value;
+  }
   // Spill children have formula provenance, but no authored formula input of their own.
   if (cell?.spill?.kind === "child") {const {source: _source, ...derived} = cell; cell = derived;}
   // Numeric literals follow the current format, including inherited formats.
@@ -33,11 +37,11 @@ export function readCellEditorInput(cell: CellData | undefined, settings: Immuta
         .replace(".", resolveNumericSeparators(settings).decimalSeparator) + (percent ? "%" : "");
     budget.charge("maxExpressionSteps", input.length); return input;
   }
-  // Captured literals and generated cells have no authored parsing metadata.
+  // Captured literals may have no authored parsing metadata.
   if (cell && !cell.source) {
     if (isError(cell.value)) return cell.value.toString();
     if (typeof cell.value === "boolean") cell = {...cell, source: {kind: "boolean"}};
-    // Escape generated text only when typing it back would not yield the same text.
+    // Escape captured text only when typing it back would not yield the same text.
     if (typeof cell.value === "string") cell = {...cell, input: cell.value};
   }
   if (cell && cell.source?.kind !== "formula" && typeof cell.value === "string") {

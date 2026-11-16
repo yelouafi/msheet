@@ -490,12 +490,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // Owner decision, 2026-11-16: odd-coupon functions follow Excel (ODD-XL).
 // - before-grid gzip: 829,429 -> 829,492 B (+63).
 // - total gzip: 1,090,877 -> 1,090,937 B (+60).
+// Owner decision, 2026-11-16: single Replace skips pivot output; pivot text edits plain (PIVR).
+// - largest JS: 1,643,864 -> 1,644,631 B (+767).
+// - largest JS gzip: 445,202 -> 445,482 B (+280).
+// - total JS: 4,040,877 -> 4,040,989 B (+112).
+// - before-grid gzip: 829,492 -> 829,781 B (+289).
+// - total gzip: 1,090,937 -> 1,091,236 B (+299).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_643_864,
-  largestJavaScriptGzipBytes: 445_202,
-  totalJavaScriptBytes: 4_040_877,
-  beforeGridUsableJavaScriptGzipBytes: 829_492,
-  totalJavaScriptGzipBytes: 1_090_937,
+  largestJavaScriptBytes: 1_644_631,
+  largestJavaScriptGzipBytes: 445_482,
+  totalJavaScriptBytes: 4_040_989,
+  beforeGridUsableJavaScriptGzipBytes: 829_781,
+  totalJavaScriptGzipBytes: 1_091_236,
   largestCssBytes: 60_083,
 });
 

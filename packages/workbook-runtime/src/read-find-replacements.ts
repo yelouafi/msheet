@@ -1,6 +1,5 @@
+import {isGeneratedOwnedFindMatch} from "./is-generated-owned-find-match";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
-import { selectCandidateCellLayer } from "./features/candidate-cell";
-import { hasStoredCell } from "./internal/cell-store";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { WorkbookState } from "./model/workbook";
 import type { CalculationBudget } from "./model/calculation-limits";
@@ -19,12 +18,7 @@ export function readFindReplacements(state: Immutable<WorkbookState>, options: W
     throw new TypeError("Invalid replacement options.");
   const matches = readFindCells(state, {...options, lookIn: "formulas"}, registry, budget), result: WorkbookFindReplacement[] = [];
   for (const match of matches) {
-    const generated = state.calculation.generated[match.sheetId];
-    // Only ask the shared layer policy about generated ownership: no candidate
-    // cell read, and the existing dependency-edge charge per tested region.
-    const layer = selectCandidateCellLayer(hasStoredCell(generated?.cells ?? null, match.row, match.col), generated?.regions,
-      match.row, match.col, budget, undefined, false, false);
-    if (layer === "generated" || layer === "regionBlank") continue;
+    if (isGeneratedOwnedFindMatch(state, match, budget)) continue;
     const replacement = replaceFindText(match.text, options.query, options.replacement,
       {...options, replaceAllOccurrences: options.replaceAllOccurrences ?? true}, budget);
     if (replacement) {budget.charge("maxMaterializedCells", 1); result.push({match, input: replacement.text, count: replacement.count});}

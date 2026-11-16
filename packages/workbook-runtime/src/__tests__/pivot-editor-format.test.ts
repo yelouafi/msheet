@@ -7,6 +7,7 @@ import {createCalculationBudget, DEFAULT_CALCULATION_LIMITS} from "../model/calc
 import {createFormulaEnvironment} from "../formula-environment";
 import {readFindCells} from "../read-find-cells";
 import {readFindReplacements} from "../read-find-replacements";
+import {readCellEditorInput} from "../read-cell-editor-input";
 import {readCandidateEditorInput} from "../read-candidate-editor-input";
 
 const sourceId = "sheet-1", sheetId = "sheet-2";
@@ -135,10 +136,31 @@ it("regression: a measure without pivot format inherits the column percent forma
   expect(runtime.snapshot().cellEditorInput(sheetId, {row: 1, col: 1})).toBe("12.3%");
 });
 
-it("year grouping keeps its string label escaped for numeric-looking text", async () => {
+it("year grouping edits and finds its string label as plain text", async () => {
   const runtime = await fixture({year: true});
   expect(runtime.snapshot().cell(sheetId, {row: 1, col: 0})?.value).toBe("2024");
-  expect(runtime.snapshot().cellEditorInput(sheetId, {row: 1, col: 0})).toBe("'2024");
+  expect(runtime.snapshot().cellEditorInput(sheetId, {row: 1, col: 0})).toBe("2024");
+  expect(runtime.snapshot().findCells({sheetId, query: "2024", lookIn: "formulas", matchEntireCell: true}).map(m => m.address)).toEqual(["A2"]);
+  expect(runtime.snapshot().findCells({sheetId, query: "'2024", lookIn: "formulas", matchEntireCell: true})).toEqual([]);
+  const before = runtime.read().state;
+  expect(await runtime.execute({kind: "cells.edit", sheetId, row: 1, col: 0, input: "2024"})).toMatchObject({status: "rejected", code: "pivotResultCell"});
+  expect(runtime.read().state).toBe(before);
+});
+
+it("generated year editor input rejects three expression steps and succeeds at exactly four", async () => {
+  const runtime = await fixture({year: true}), before = runtime.snapshot();
+  expect(before.cell(sheetId, {row: 1, col: 0})).toMatchObject({input: "", value: "2024"});
+  const state = runtime.read().state, registry = createFormulaEnvironment([]);
+  // The candidate read spends one cell read, no expression steps; empty
+  // authored input costs zero, then the generated four-character value costs four.
+  const below = createCalculationBudget({...DEFAULT_CALCULATION_LIMITS, maxExpressionSteps: 3});
+  expect(() => readCandidateEditorInput(state, sheetId, 1, 0, registry, below))
+    .toThrow("Calculation limit exceeded: maxExpressionSteps");
+  const exact = createCalculationBudget({...DEFAULT_CALCULATION_LIMITS, maxExpressionSteps: 4});
+  expect(readCandidateEditorInput(state, sheetId, 1, 0, registry, exact)).toBe("2024");
+  expect(exact.remaining("maxExpressionSteps")).toBe(0);
+  expect(exact.remaining("maxCellReads")).toBe(4_999_999);
+  expect(runtime.snapshot()).toBe(before);
 });
 
 it("percent of grand total uses its default pivot percent format", async () => {
@@ -168,4 +190,44 @@ it("ordinary literals keep authored editor text and effective format equality wi
   expect((await runtime.execute({kind: "cells.edit", sheetId, row: 11, col: 5, input: "12.3%"})).status).toBe("committed");
   expect(runtime.snapshot().cell(sheetId, {row: 11, col: 5})?.value).toEqual({kind: "number", value: 0.123});
   expect(runtime.snapshot().document().sheets[sheetId].cells.find(cell => cell.row === 11 && cell.col === 5)?.data.format).toBeUndefined();
+});
+
+it.each(["007", "TRUE", "=x", "1/2/2024"])("generated text %s stays plain even with source metadata", async text => {
+  const runtime = new WorkbookRuntime({rows: 30, cols: 12}, error => {throw error;}); runtimes.push(runtime);
+  expect((await runtime.execute({kind: "cells.write", sheetId: sourceId, writes: [
+    {row: 0, col: 0, input: "Label"}, {row: 0, col: 1, input: "Amount"},
+    {row: 1, col: 0, input: `'${text}`}, {row: 1, col: 1, input: "10"},
+  ]})).status).toBe("committed");
+  expect((await runtime.execute({kind: "pivot.create", name: "Text", sheetId: sourceId, anchor: {row: 8, col: 4},
+    source: {kind: "range", sheetId: sourceId, range: {start: {row: 0, col: 0}, end: {row: 1, col: 1}}, fieldIds: ["label", "amount"], refreshPolicy: "manual"},
+    definition: {rowFieldIds: ["label"], columnFieldIds: [], filters: [], measures: [{id: "amount", sourceFieldId: "amount", caption: "Amount", summarizeBy: "sum"}]}})).status).toBe("committed");
+  const snapshot = runtime.snapshot(), coord = {row: 9, col: 4};
+  expect(snapshot.cell(sourceId, coord)?.value).toBe(text);
+  expect(readCandidateEditorInput(runtime.read().state, sourceId, coord.row, coord.col, createFormulaEnvironment([]),
+    createCalculationBudget(DEFAULT_CALCULATION_LIMITS), {input: "", value: text, source: {kind: "text"}})).toBe(text);
+  expect(snapshot.cellEditorInput(sourceId, coord)).toBe(text);
+  expect(snapshot.findCells({sheetId: sourceId, query: text, lookIn: "formulas", matchEntireCell: true}).map(m => m.address)).toEqual(["E10"]);
+});
+
+it("non-generated sourceless captured text still escapes numeric-looking input", async () => {
+  const runtime = await fixture();
+  const budget = createCalculationBudget(DEFAULT_CALCULATION_LIMITS);
+  expect(readCellEditorInput({input: "", value: "2024"}, runtime.snapshot().settings, createFormulaEnvironment([]), budget)).toBe("'2024");
+});
+
+it.each(["rows", "columns"] as const)("replaceable Find filters generated ownership in %s order and retains scope", async searchBy => {
+  const runtime = await fixture({year: true});
+  expect((await runtime.execute({kind: "cells.write", sheetId, writes: [
+    {row: 10, col: 4, input: "x2024"}, {row: 14, col: 2, input: "y2024"},
+  ]})).status).toBe("committed");
+  const before = runtime.snapshot(), options = {sheetId, query: "2024", lookIn: "formulas" as const, searchBy};
+  expect(before.findCells(options).map(m => m.address)).toEqual(searchBy === "rows" ? ["A2", "E11", "C15"] : ["A2", "C15", "E11"]);
+  expect(before.findCells({...options, replaceableOnly: true}).map(m => m.address)).toEqual(searchBy === "rows" ? ["E11", "C15"] : ["C15", "E11"]);
+  expect(before.findCells({...options, replaceableOnly: true, range: {start: {row: 0, col: 0}, end: {row: 11, col: 5}}}).map(m => m.address)).toEqual(["E11"]);
+  expect(before.findCells({...options, replaceableOnly: true, within: "workbook"}).map(m => m.label)).toEqual(searchBy === "rows"
+    ? ["Sheet1!A2", "Sheet1!A3", "Report!E11", "Report!C15"] : ["Sheet1!A2", "Sheet1!A3", "Report!C15", "Report!E11"]);
+  expect(() => before.findCells({...options, replaceableOnly: "yes" as never})).toThrow("Invalid find options.");
+  expect(before.isGeneratedOwnedFindMatch({sheetId, row: 1, col: 0})).toBe(true);
+  expect(before.isGeneratedOwnedFindMatch({sheetId, row: 10, col: 4})).toBe(false);
+  expect(runtime.snapshot()).toBe(before);
 });

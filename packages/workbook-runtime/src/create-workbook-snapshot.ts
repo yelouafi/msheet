@@ -1,3 +1,4 @@
+import {isGeneratedOwnedFindMatch} from "./is-generated-owned-find-match";
 import {readCellLayoutFacts} from "./read-cell-layout-facts";
 import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
 import {readRuleFormulaRuns, type WorkbookRuleFormulaRunsQuery} from "./read-rule-formula-runs";
@@ -139,6 +140,7 @@ export interface WorkbookSnapshot {
   pivotCellStyles(sheetId: string, range: Immutable<CellRange>): ReturnType<typeof readPivotCellStyles>;
   formulaAssist(sheetId: string, cell: Readonly<CellCoord>, input: string, cursor: number): WorkbookFormulaAssist;
   findReplacements(options: WorkbookReplacementOptions): readonly WorkbookFindReplacement[];
+  isGeneratedOwnedFindMatch(match: Pick<WorkbookFindMatch, "sheetId" | "row" | "col">): boolean;
   findCells(options: WorkbookFindOptions): readonly WorkbookFindMatch[];
   /** Owned format-neutral data for host persistence and adapters. */
   document(): Immutable<WorkbookDocument>;
@@ -359,6 +361,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     formulaAssist: (sheetId: string, cell: Readonly<CellCoord>, input: string, cursor: number) => readFormulaAssist(state, registry, sheetId, cell, input, cursor, createCalculationBudget(limits)),
     formulaReferences: (sheetId: string, cell: Readonly<CellCoord>, input: string) => readFormulaReferences(state, registry, sheetId, cell, input, createCalculationBudget(limits)),
     findReplacements: (options: WorkbookReplacementOptions) => readFindReplacements(state, options, registry, createCalculationBudget(limits)),
+    isGeneratedOwnedFindMatch: (match: Pick<WorkbookFindMatch, "sheetId" | "row" | "col">) => isGeneratedOwnedFindMatch(state, match, createCalculationBudget(limits)),
     findCells: (options: WorkbookFindOptions) => readFindCells(state, options, registry, createCalculationBudget(limits)),
     pivotResultForRange(sheetId: string, range: Immutable<CellRange>) {
       if (!range || range.sheet !== undefined) throw new RangeError("Snapshot range must be local to its worksheet.");

@@ -1,3 +1,4 @@
+import {isGeneratedOwnedFindMatch} from "./is-generated-owned-find-match";
 import { coordToLabel } from "@msheet/core/cell-address";
 import { formatCellDisplayValue } from "@msheet/formula/display-format";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -12,6 +13,7 @@ import { readCandidateEditorInput } from "./read-candidate-editor-input";
 
 export interface WorkbookFindOptions {
   readonly query: string;
+  readonly replaceableOnly?: boolean;
   readonly sheetId?: string;
   readonly within?: "sheet" | "workbook";
   readonly lookIn?: "formulas" | "values";
@@ -28,6 +30,7 @@ export interface WorkbookFindMatch {
 export function readFindCells(state: Immutable<WorkbookState>, options: WorkbookFindOptions,
   registry: FormulaFunctionRegistryReadView, budget: CalculationBudget): readonly WorkbookFindMatch[] {
   if (!options || typeof options.query !== "string"
+    || options.replaceableOnly !== undefined && typeof options.replaceableOnly !== "boolean"
     || options.within !== undefined && !["sheet", "workbook"].includes(options.within)
     || options.lookIn !== undefined && !["formulas", "values"].includes(options.lookIn)
     || options.searchBy !== undefined && !["rows", "columns"].includes(options.searchBy)
@@ -67,5 +70,5 @@ export function readFindCells(state: Immutable<WorkbookState>, options: Workbook
     found.sort((a, b) => {budget.charge("maxExpressionSteps", 1); return options.searchBy === "columns" ? a.col - b.col || a.row - b.row : a.row - b.row || a.col - b.col;});
     for (const match of found) {budget.charge("maxMaterializedCells", 1); result.push(match);}
   }
-  return ownData(result);
+  return ownData(options.replaceableOnly ? result.filter(match => !isGeneratedOwnedFindMatch(state, match, budget)) : result);
 }

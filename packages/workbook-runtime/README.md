@@ -174,9 +174,10 @@ format-aware editor text for both typed and source-less numbers.
 Pivot output cells use their effective format (the pivot's number or date format
 over the authored base) for editor and Find text. Replace never proposes a
 replacement for a pivot output cell: Replace All changes the ordinary matches
-only, while Find still matches pivot cells. List validation
-and Text to Columns use that text only for source-less numbers: a slash date
-stays one field with a comma delimiter; spaces split date-time text. Typed-write
+only, while Find still matches pivot cells. Pivot text appears in editor text and
+Find without a quote prefix (`2024`, not `'2024`); editing pivot output is still
+rejected. List validation and Text to Columns use that text only for source-less
+numbers: a slash date stays one field with a comma delimiter; spaces split date-time text. Typed-write
 list validation still compares source input; Text to Columns splits source input
 for typed numbers (a typed date under `0.00` splits `1/2/2024`, while the formula
 bar shows `45293`). Fill Series passes no format for source-less numbers and

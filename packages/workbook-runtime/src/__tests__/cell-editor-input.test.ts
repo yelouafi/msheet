@@ -46,7 +46,7 @@ it("presents generated numeric PivotTable values in the formula bar without auth
   runtime.dispose();
 });
 
-it("escapes generated text in the formula bar only when it would otherwise parse as a number, boolean or formula", async () => {
+it("presents generated text plainly in the formula bar even when it resembles a number, boolean or formula", async () => {
   const runtime = createWorkbookRuntime({rows: 30, cols: 15}, () => {});
   await runtime.execute({kind: "cells.write", sheetId, writes: [
     {row: 0, col: 0, input: "Channel"}, {row: 0, col: 1, input: "Sales"},
@@ -61,7 +61,7 @@ it("escapes generated text in the formula bar only when it would otherwise parse
   const snapshot = runtime.snapshot();
   const labels = [11, 12, 13, 14].map((row) => [snapshot.cell(sheetId, {row, col: 5})?.value, snapshot.cellEditorInput(sheetId, {row, col: 5})]);
   expect(labels).toHaveLength(4);
-  expect(labels).toEqual(expect.arrayContaining([["123", "'123"], ["=x", "'=x"], ["TRUE", "'TRUE"], ["Web", "Web"]]));
+  expect(labels).toEqual([["123", "123"], ["=x", "=x"], ["TRUE", "TRUE"], ["Web", "Web"]]);
   runtime.dispose();
 });
 

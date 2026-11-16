@@ -4,6 +4,47 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createWorkbookSession, executeWorkbookFindCommand, type WorkbookFindCommand, type WorkbookFindCommandResult } from "@msheet/session";
 import { FindDialogContent } from "../FindDialogView";
 afterEach(cleanup);
+it("keeps the advanced ordinary match after a saved pivot Replace selects without writing", async () => {
+  const sheetId = "sheet-1";
+  const session = createWorkbookSession({rows: 30, cols: 10}, error => {throw error;});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [
+      {row: 0, col: 0, input: "Text"}, {row: 0, col: 1, input: "Date"}, {row: 0, col: 2, input: "Sales"},
+      {row: 1, col: 0, input: "'2024"}, {row: 1, col: 1, input: "2024-01-01"}, {row: 1, col: 2, input: "10"},
+      {row: 19, col: 6, input: "x2024"},
+    ]})).status).toBe("committed");
+    expect((await session.execute({kind: "pivot.create", name: "Years", sheetId, anchor: {row: 8, col: 4},
+      source: {kind: "range", sheetId, range: {start: {row: 0, col: 1}, end: {row: 1, col: 2}},
+        fieldIds: ["date", "sales"], refreshPolicy: "manual"},
+      definition: {rowFieldIds: ["date"], columnFieldIds: [], filters: [], dateGroupings: [{fieldId: "date", levels: ["year"]}],
+        measures: [{id: "sales", sourceFieldId: "sales", caption: "Sales", summarizeBy: "sum"}]}})).status).toBe("committed");
+    expect(session.snapshot().workbook.cell(sheetId, {row: 9, col: 4})?.value).toBe("2024");
+    await session.clearHistory();
+    const {container} = render(<FindDialogContent displayLanguage="en" onClose={() => {}} returnFocusToGrid={() => {}}
+      model={{actions: {dispatchCommand: command => executeWorkbookFindCommand(session, command)}}} />), ui = within(container);
+    fireEvent.change(ui.getByTestId("find-query-input"), {target: {value: "2024"}});
+    fireEvent.click(ui.getByRole("button", {name: "Find all"}));
+    await waitFor(() => expect(ui.getByTestId("find-results")).toBeTruthy());
+    expect(within(ui.getByTestId("find-results")).getAllByRole("button")).toHaveLength(4);
+    fireEvent.click(ui.getByRole("button", {name: /Sheet1!E10/}));
+    await waitFor(() => expect(session.snapshot().selection.activeCell).toEqual({row: 9, col: 4}));
+    fireEvent.click(ui.getByRole("button", {name: "Replace"}));
+    fireEvent.change(ui.getByTestId("find-replacement-input"), {target: {value: "2026"}});
+    const before = session.snapshot();
+    fireEvent.submit(ui.getByRole("dialog"));
+    await waitFor(() => expect(session.snapshot().selection.activeCell).toEqual({row: 19, col: 6}));
+    expect(session.snapshot().workbook).toBe(before.workbook);
+    expect(session.snapshot().history).toEqual({undoDepth: 0, redoDepth: 0});
+    expect(session.snapshot().workbook.cell(sheetId, {row: 1, col: 0})?.value).toBe("2024");
+    expect(session.snapshot().workbook.cell(sheetId, {row: 19, col: 6})?.value).toBe("x2024");
+    fireEvent.submit(ui.getByRole("dialog"));
+    await waitFor(() => expect(session.snapshot().workbook.cell(sheetId, {row: 19, col: 6})?.value).toBe("x2026"));
+    expect(session.snapshot().workbook.cell(sheetId, {row: 1, col: 0})?.value).toBe("2024");
+    expect(session.snapshot().workbook.cell(sheetId, {row: 9, col: 4})?.value).toBe("2024");
+    expect(session.snapshot().history).toEqual({undoDepth: 1, redoDepth: 0});
+  } finally {session.dispose();}
+});
+
 it("finds results, selects a result and awaits replacement through the actual dialog", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
   await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 1, input: "old"}, {row: 2, col: 2, input: "old"}]});

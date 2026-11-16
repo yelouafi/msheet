@@ -346,7 +346,7 @@ export interface WorkbookSession {
   selectCurrentRegion(): WorkbookReferenceInputResult;
   goToLastCell(): WorkbookReferenceInputResult | {readonly ok: false; readonly code: "noUsedCell"};
   replaceAndFindNext(options: WorkbookSessionReplaceOptions, match?: Pick<WorkbookFindMatch, "sheetId" | "row" | "col">): Promise<WorkbookReplaceAndFindResult>;
-  replaceMatch(match: Pick<WorkbookFindMatch, "sheetId" | "row" | "col">, options: WorkbookSessionReplaceOptions): Promise<WorkbookReplaceResult>;
+  replaceMatch(match: Pick<WorkbookFindMatch, "sheetId" | "row" | "col">, options: WorkbookSessionReplaceOptions): Promise<WorkbookReplaceAndFindResult>;
   replaceNext(options: WorkbookSessionReplaceOptions): Promise<WorkbookReplaceResult>;
   replaceAll(options: WorkbookSessionReplaceOptions): Promise<WorkbookReplaceAllResult>;
   findAll(options: WorkbookSessionFindOptions): WorkbookFindAllResult;
@@ -402,7 +402,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
   type Submission = {command: WorkbookCommand; autoFitEpoch?: number; autoFitRequest?: number; formatPainterEpoch?: number; detailsClipboardEpoch?: number; tableStructureEdit?: {command: WorkbookTableColumnCommand | WorkbookTableRowCommand; epoch: number}; duplicateRemovalEpoch?: number; duplicateRemovalClipboardEpoch?: number; namedRangeCommand?: boolean; outline?: {sheetId: string; selection: Immutable<SelectionState>; command: WorkbookOutlineCommand; epoch: number}; axisVisibility?: {sheetId: string; selection: Immutable<SelectionState>; command: WorkbookAxisVisibilityCommand; epoch: number}; structuralSelection?: {sheetId: string; selection: Immutable<SelectionState>; command: WorkbookSpliceSelectionCommand | WorkbookCellShiftSelectionCommand; epoch: number; clipboardEpoch: number}; pasteSpecial?: {source: WorkbookClipboardSource; sheetId: string; selection: Immutable<SelectionState>; options: WorkbookPasteSpecialOptions; epoch: number}; autofill?: {command: WorkbookAutofillCommand; epoch: number}; printSettings?: {command: WorkbookPrintSettingsCommand; epoch: number}; hyperlink?: {command: WorkbookHyperlinkCommand; epoch: number}; protection?: {command: WorkbookProtectionCommand; epoch: number}; note?: {command: WorkbookNoteCommand; epoch: number}; slicerSelection?: WorkbookSlicerSelectionCommand; slicerAnchor?: WorkbookSlicerAnchorCommand; slicerEditor?: WorkbookSlicerEditorCommand; timelineRange?: WorkbookTimelineRangeCommand; pivotChartConversion?: WorkbookPivotChartConversionCommand; pivotEditorEpoch?: number; pivotInsertion?: {sourceSheetId: string; epoch: number}; pivotEditor?: WorkbookPivotEditorCommand; chartCategoryColor?: WorkbookChartCategoryColorCommand; chartType?: WorkbookChartTypeCommand; chartSeriesEdit?: WorkbookChartSeriesEditCommand; chartSeriesPresentation?: WorkbookChartSeriesPresentationCommand; chartSource?: WorkbookChartSourceCommand; chartPresentation?: WorkbookChartPresentationCommand; imageAnchor?: WorkbookImageAnchorCommand; chartAnchor?: WorkbookChartAnchorCommand; pasteClipboard?: {selection?: Immutable<SelectionState>; insertShift?: "down" | "right"; source: WorkbookClipboardSource; sheetId: string; start: {row: number; col: number}; epoch: number; retainForSpecialAtClipboardEpoch?: number}; tableFilter?: WorkbookTableFilterCommand; rangeFilter?: WorkbookRangeFilterCommand; tableResize?: WorkbookTableResizeCommand; tableResizeEpoch?: number; pasteText?: {text: string; sheetId: string; start: {row: number; col: number}; epoch: number; clipboardEpoch: number}; checkbox?: WorkbookCheckboxCommand; checkboxEpoch?: number; validationList?: WorkbookValidationListCommand; selectionCompletion?: {target: WorkbookSessionSelection; epoch: number}; expectedRevision?: number; relativeFormat?: RelativeFormat & {readonly cell: {readonly row: number; readonly col: number}};
     textToColumns?: {command: WorkbookTextToColumnsCommand; epoch: number; clipboardEpoch: number};
     clipboardDismissalEpoch?: number; importedRowsClipboardEpoch?: number; selectCreatedObjectAtEpoch?: number; activateCreatedSheetAtEpoch?: number; editAtSheetCreation?: EditDraft | null; editCompletion?: EditCompletion; defineNewName?: boolean; nameBoxClipboardEpoch?: number; selectCreatedTableAtEpoch?: number; replaceAll?: WorkbookReplacementOptions; replaceOne?: ReplaceOne; formulaFunctions?: WorkbookFormulaFunctionPacks};
-  type ReplacementCompletion = {match: WorkbookFindMatch; intent: Immutable<ReplaceOne>; nextMatch?: WorkbookFindMatch};
+  type ReplacementCompletion = {match: WorkbookFindMatch; intent: Immutable<ReplaceOne>; nextMatch?: WorkbookFindMatch; selectionMatch?: WorkbookFindMatch};
   const inFlight = new Map<WorkbookCommandIdentity, {submission: Immutable<Submission>; replacement: ReplacementCompletion | null}>();
   const owner = new WorkbookCommandOwner<Submission, WorkbookHistoryChange, WorkbookCommandOutcome & {readonly replacementCount?: number; readonly replacementMatch?: WorkbookFindMatch; readonly nextReplacementMatch?: WorkbookFindMatch}>({
     // The coordinate changes of every history entry (row-height refreshes included), recorded before the timeline,
@@ -699,8 +699,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
               if (!target) {
                 if (!workbook.sheets.some(sheet => sheet.id === intent.start.sheetId && sheet.visibility === "visible"))
                   return {status: "rejected", code: "noMatch", message: "The search worksheet is no longer available."};
-                target = chooseNextWorkbookFindMatch(workbook.sheets, intent.start, options.searchBy,
-                  workbook.findCells({...options, lookIn: "formulas"}));
+                target = chooseNextReplacementMatch(workbook, intent.start, options);
               }
               const sheet = workbook.sheets.find(sheet => sheet.id === target?.sheetId && sheet.visibility === "visible");
               if (!target || !sheet || !Number.isSafeInteger(target.row) || !Number.isSafeInteger(target.col)
@@ -710,6 +709,19 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
               replacements = workbook.findReplacements({...options, sheetId: target.sheetId, within: "sheet",
                 range: {start: cell, end: cell}, replaceAllOccurrences: false});
               if (replacements[0]) executingReplacement = {match: replacements[0].match, intent};
+              else if (intent.target) {
+                const saved = workbook.findCells({...options, sheetId: target.sheetId, within: "sheet", lookIn: "formulas",
+                  range: {start: cell, end: cell}})[0];
+                if (saved && workbook.isGeneratedOwnedFindMatch(saved)) {
+                  const nextMatch = chooseNextReplacementMatch(workbook, saved, {...options, sheetId: saved.sheetId});
+                  if (nextMatch) {
+                    executingReplacement = {match: saved, intent, selectionMatch: nextMatch};
+                    if (completeReplacementSelection(workbook, executingReplacement)) publish();
+                    return {status: "unchanged", snapshot: workbook, replacementCount: 0,
+                      replacementMatch: saved, nextReplacementMatch: executingReplacement.nextMatch};
+                  }
+                }
+              }
             } else replacements = workbook.findReplacements(options);
           }
           catch (error) {
@@ -872,14 +884,17 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     }
     return true;
   };
+  const chooseNextReplacementMatch = (workbook: WorkbookSnapshot, start: ReplacementTarget, options: WorkbookReplacementOptions) =>
+    chooseNextWorkbookFindMatch(workbook.sheets, start, options.searchBy,
+      workbook.findCells({...options, lookIn: "formulas", replaceableOnly: true}));
   const completeReplacementSelection = (workbook: WorkbookSnapshot, executingReplacement: ReplacementCompletion | null) => {
     if (!executingReplacement || executingReplacement.intent.epoch !== navigationEpoch || editing !== executingReplacement.intent.edit) return false;
-    let {match} = executingReplacement;
-    if (executingReplacement.intent.advance) {
+    let match = executingReplacement.selectionMatch ?? executingReplacement.match;
+    if (executingReplacement.selectionMatch) executingReplacement.nextMatch = executingReplacement.selectionMatch;
+    if (executingReplacement.intent.advance && !executingReplacement.selectionMatch) {
       const options = executingReplacement.intent.options;
       try {
-        const next = chooseNextWorkbookFindMatch(workbook.sheets, match, options.searchBy,
-          workbook.findCells({...options, sheetId: match.sheetId, lookIn: "formulas"}));
+        const next = chooseNextReplacementMatch(workbook, match, {...options, sheetId: match.sheetId});
         executingReplacement.nextMatch = next;
         if (next) match = next;
       } catch (error) {if (!(error instanceof CalculationLimitError) && !(error instanceof RangeError)) throw error;}
