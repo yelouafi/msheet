@@ -359,6 +359,7 @@ export type UiMessageKey =
   | "find.replace"
   | "find.replaceAll"
   | "find.empty"
+  | "find.worksheetProtected"
   | "find.noMatch"
   | "find.dataValidation"
   | "find.writeRejected"

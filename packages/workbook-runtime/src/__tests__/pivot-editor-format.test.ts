@@ -227,7 +227,7 @@ it.each(["rows", "columns"] as const)("replaceable Find filters generated owners
   expect(before.findCells({...options, replaceableOnly: true, within: "workbook"}).map(m => m.label)).toEqual(searchBy === "rows"
     ? ["Sheet1!A2", "Sheet1!A3", "Report!E11", "Report!C15"] : ["Sheet1!A2", "Sheet1!A3", "Report!C15", "Report!E11"]);
   expect(() => before.findCells({...options, replaceableOnly: "yes" as never})).toThrow("Invalid find options.");
-  expect(before.isGeneratedOwnedFindMatch({sheetId, row: 1, col: 0})).toBe(true);
-  expect(before.isGeneratedOwnedFindMatch({sheetId, row: 10, col: 4})).toBe(false);
+  expect(before.findMatchReplaceBlock({sheetId, row: 1, col: 0})).toBe("pivot");
+  expect(before.findMatchReplaceBlock({sheetId, row: 10, col: 4})).toBeUndefined();
   expect(runtime.snapshot()).toBe(before);
 });

@@ -29,6 +29,8 @@ export function errorCodeToMessageKey(code: string): UiMessageKey {
       return "goTo.calculationLimit";
     case "empty":
       return "find.empty";
+    case "worksheetProtected":
+      return "find.worksheetProtected";
     case "noMatch":
       return "find.noMatch";
     case "dataValidation":

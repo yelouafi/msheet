@@ -352,6 +352,7 @@ export const FR_UI_MESSAGES = {
     "find.replace": "Remplacer",
     "find.replaceAll": "Remplacer tout",
     "find.empty": "Saisissez le texte à rechercher.",
+    "find.worksheetProtected": "Les cellules correspondantes sont verrouillées sur une feuille protégée.",
     "find.noMatch": "Aucune cellule trouvée.",
     "find.dataValidation": "Remplacement refusé par la validation des données.",
     "find.writeRejected": "Le remplacement n'a pas pu être écrit.",

@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createWorkbookSession, executeWorkbookFindCommand, type WorkbookFindCommand, type WorkbookFindCommandResult } from "@msheet/session";
+import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS as permissions} from "@msheet/core/protection";
 import { FindDialogContent } from "../FindDialogView";
 afterEach(cleanup);
 it("keeps the advanced ordinary match after a saved pivot Replace selects without writing", async () => {
@@ -111,4 +112,43 @@ it("stays open on an Escape that ends an IME composition and closes on a plain E
   expect(close.mock.calls).toEqual([]);
   fireEvent.keyDown(input, {key: "Escape"});
   expect(close.mock.calls).toEqual([[]]);
+});
+
+it("Replace skips locked matches and shows protection after the unlocked match is exhausted", async () => {
+  const sheetId = "sheet-1", session = createWorkbookSession({rows: 10, cols: 10}, error => {throw error;});
+  try {
+    expect((await session.pasteText("old\nold\nold")).status).toBe("committed");
+    session.goTo("A3"); expect((await session.formatSelection({locked: false})).status).toBe("committed");
+    expect((await session.execute({kind: "sheet.protect", sheetId, definition: {permissions}})).status).toBe("committed");
+    session.goTo("A1"); await session.clearHistory();
+    const {container} = render(<FindDialogContent displayLanguage="en" initialMode="replace" onClose={() => {}} returnFocusToGrid={() => {}}
+      model={{actions: {dispatchCommand: command => executeWorkbookFindCommand(session, command)}}} />), ui = within(container);
+    fireEvent.change(ui.getByTestId("find-query-input"), {target: {value: "old"}});
+    fireEvent.change(ui.getByTestId("find-replacement-input"), {target: {value: "new"}});
+    fireEvent.submit(ui.getByRole("dialog"));
+    await waitFor(() => expect(session.snapshot().workbook.cell(sheetId, {row: 2, col: 0})?.value).toBe("new"));
+    expect([0, 1].map(row => session.snapshot().workbook.cell(sheetId, {row, col: 0})?.value)).toEqual(["old", "old"]);
+    const before = session.snapshot();
+    fireEvent.submit(ui.getByRole("dialog"));
+    await waitFor(() => expect(ui.getByText("Matching cells are locked on a protected sheet.")).toBeTruthy());
+    expect(session.snapshot()).toBe(before);
+    expect(before.history).toEqual({undoDepth: 1, redoDepth: 0});
+  } finally {session.dispose();}
+});
+
+it.each(["en", "fr"] as const)("Replace All protection rejection uses the %s protected-sheet message", async displayLanguage => {
+  const sheetId = "sheet-1", session = createWorkbookSession({rows: 10, cols: 10}, error => {throw error;});
+  try {
+    expect((await session.pasteText("old")).status).toBe("committed");
+    expect((await session.execute({kind: "sheet.protect", sheetId, definition: {permissions}})).status).toBe("committed");
+    await session.clearHistory(); const before = session.snapshot();
+    const {container} = render(<FindDialogContent displayLanguage={displayLanguage} initialMode="replace" onClose={() => {}} returnFocusToGrid={() => {}}
+      model={{actions: {dispatchCommand: command => executeWorkbookFindCommand(session, command)}}} />), ui = within(container);
+    fireEvent.change(ui.getByTestId("find-query-input"), {target: {value: "old"}});
+    fireEvent.change(ui.getByTestId("find-replacement-input"), {target: {value: "new"}});
+    fireEvent.click(ui.getByRole("button", {name: displayLanguage === "en" ? "Replace all" : "Remplacer tout"}));
+    await waitFor(() => expect(ui.getByText(displayLanguage === "en" ? "Matching cells are locked on a protected sheet."
+      : "Les cellules correspondantes sont verrouillées sur une feuille protégée.")).toBeTruthy());
+    expect(session.snapshot()).toBe(before);
+  } finally {session.dispose();}
 });

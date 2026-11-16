@@ -352,6 +352,7 @@ export const EN_UI_MESSAGES = {
     "find.replace": "Replace",
     "find.replaceAll": "Replace all",
     "find.empty": "Enter text to find.",
+    "find.worksheetProtected": "Matching cells are locked on a protected sheet.",
     "find.noMatch": "No cells found.",
     "find.dataValidation": "Replacement rejected by data validation.",
     "find.writeRejected": "Replacement could not be written.",

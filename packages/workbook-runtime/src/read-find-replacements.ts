@@ -1,4 +1,4 @@
-import {isGeneratedOwnedFindMatch} from "./is-generated-owned-find-match";
+import {isPivotOwnedFindMatch} from "./read-find-match-replace-block";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { WorkbookState } from "./model/workbook";
@@ -16,9 +16,9 @@ export function readFindReplacements(state: Immutable<WorkbookState>, options: W
   registry: FormulaFunctionRegistryReadView, budget: CalculationBudget): readonly WorkbookFindReplacement[] {
   if (typeof options?.replacement !== "string" || options.replaceAllOccurrences !== undefined && typeof options.replaceAllOccurrences !== "boolean")
     throw new TypeError("Invalid replacement options.");
-  const matches = readFindCells(state, {...options, lookIn: "formulas"}, registry, budget), result: WorkbookFindReplacement[] = [];
+  const matches = readFindCells(state, {...options, lookIn: "formulas", replaceableOnly: false}, registry, budget), result: WorkbookFindReplacement[] = [];
   for (const match of matches) {
-    if (isGeneratedOwnedFindMatch(state, match, budget)) continue;
+    if (isPivotOwnedFindMatch(state, match, budget)) continue;
     const replacement = replaceFindText(match.text, options.query, options.replacement,
       {...options, replaceAllOccurrences: options.replaceAllOccurrences ?? true}, budget);
     if (replacement) {budget.charge("maxMaterializedCells", 1); result.push({match, input: replacement.text, count: replacement.count});}

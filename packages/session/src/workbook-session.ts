@@ -699,29 +699,30 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
               if (!target) {
                 if (!workbook.sheets.some(sheet => sheet.id === intent.start.sheetId && sheet.visibility === "visible"))
                   return {status: "rejected", code: "noMatch", message: "The search worksheet is no longer available."};
-                target = chooseNextReplacementMatch(workbook, intent.start, options);
+                const choice = readReplacementChoice(workbook, intent.start, options);
+                if (!choice.nextMatch) return missingReplacement(choice.protectedMatch);
+                target = choice.nextMatch;
               }
               const sheet = workbook.sheets.find(sheet => sheet.id === target?.sheetId && sheet.visibility === "visible");
               if (!target || !sheet || !Number.isSafeInteger(target.row) || !Number.isSafeInteger(target.col)
                 || target.row < 0 || target.col < 0 || target.row >= sheet.rows || target.col >= sheet.columns)
                 return {status: "rejected", code: "noMatch", message: "The replacement target is no longer available."};
               const cell = {row: target.row, col: target.col};
+              if (intent.target) {
+                const saved = workbook.findCells({...options, sheetId: target.sheetId, within: "sheet", lookIn: "formulas",
+                  range: {start: cell, end: cell}})[0];
+                if (saved && workbook.findMatchReplaceBlock(saved)) {
+                  const choice = readReplacementChoice(workbook, saved, {...options, sheetId: saved.sheetId});
+                  if (!choice.nextMatch) return missingReplacement(choice.protectedMatch);
+                  executingReplacement = {match: saved, intent, selectionMatch: choice.nextMatch};
+                  if (completeReplacementSelection(workbook, executingReplacement)) publish();
+                  return {status: "unchanged", snapshot: workbook, replacementCount: 0,
+                    replacementMatch: saved, nextReplacementMatch: executingReplacement.nextMatch};
+                }
+              }
               replacements = workbook.findReplacements({...options, sheetId: target.sheetId, within: "sheet",
                 range: {start: cell, end: cell}, replaceAllOccurrences: false});
               if (replacements[0]) executingReplacement = {match: replacements[0].match, intent};
-              else if (intent.target) {
-                const saved = workbook.findCells({...options, sheetId: target.sheetId, within: "sheet", lookIn: "formulas",
-                  range: {start: cell, end: cell}})[0];
-                if (saved && workbook.isGeneratedOwnedFindMatch(saved)) {
-                  const nextMatch = chooseNextReplacementMatch(workbook, saved, {...options, sheetId: saved.sheetId});
-                  if (nextMatch) {
-                    executingReplacement = {match: saved, intent, selectionMatch: nextMatch};
-                    if (completeReplacementSelection(workbook, executingReplacement)) publish();
-                    return {status: "unchanged", snapshot: workbook, replacementCount: 0,
-                      replacementMatch: saved, nextReplacementMatch: executingReplacement.nextMatch};
-                  }
-                }
-              }
             } else replacements = workbook.findReplacements(options);
           }
           catch (error) {
@@ -884,9 +885,15 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     }
     return true;
   };
+  const missingReplacement = (protectedMatch: boolean) => protectedMatch
+    ? {status: "rejected" as const, code: "worksheetProtected", message: "Matching cells are locked on a protected sheet."}
+    : {status: "rejected" as const, code: "noMatch", message: "No matching cells."};
+  const readReplacementChoice = (workbook: WorkbookSnapshot, start: ReplacementTarget, options: WorkbookReplacementOptions) => {
+    const {matches, protectedBlocked} = workbook.findReplaceTargets(options);
+    return {nextMatch: chooseNextWorkbookFindMatch(workbook.sheets, start, options.searchBy, matches), protectedMatch: protectedBlocked};
+  };
   const chooseNextReplacementMatch = (workbook: WorkbookSnapshot, start: ReplacementTarget, options: WorkbookReplacementOptions) =>
-    chooseNextWorkbookFindMatch(workbook.sheets, start, options.searchBy,
-      workbook.findCells({...options, lookIn: "formulas", replaceableOnly: true}));
+    chooseNextWorkbookFindMatch(workbook.sheets, start, options.searchBy, workbook.findReplaceTargets(options).matches);
   const completeReplacementSelection = (workbook: WorkbookSnapshot, executingReplacement: ReplacementCompletion | null) => {
     if (!executingReplacement || executingReplacement.intent.epoch !== navigationEpoch || editing !== executingReplacement.intent.edit) return false;
     let match = executingReplacement.selectionMatch ?? executingReplacement.match;

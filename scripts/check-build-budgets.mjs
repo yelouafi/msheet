@@ -496,12 +496,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total JS: 4,040,877 -> 4,040,989 B (+112).
 // - before-grid gzip: 829,492 -> 829,781 B (+289).
 // - total gzip: 1,090,937 -> 1,091,236 B (+299).
+// Owner decision, 2026-11-16: single Replace skips locked cells on protected sheets (LOCKR).
+// - largest JS: 1,644,631 -> 1,645,658 B (+1,027).
+// - largest JS gzip: 445,482 -> 445,762 B (+280).
+// - total JS: 4,040,989 -> 4,042,253 B (+1,264).
+// - before-grid gzip: 829,781 -> 830,118 B (+337).
+// - total gzip: 1,091,236 -> 1,091,573 B (+337).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_644_631,
-  largestJavaScriptGzipBytes: 445_482,
-  totalJavaScriptBytes: 4_040_989,
-  beforeGridUsableJavaScriptGzipBytes: 829_781,
-  totalJavaScriptGzipBytes: 1_091_236,
+  largestJavaScriptBytes: 1_645_658,
+  largestJavaScriptGzipBytes: 445_762,
+  totalJavaScriptBytes: 4_042_253,
+  beforeGridUsableJavaScriptGzipBytes: 830_118,
+  totalJavaScriptGzipBytes: 1_091_573,
   largestCssBytes: 60_083,
 });
 

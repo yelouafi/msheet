@@ -174,7 +174,15 @@ format-aware editor text for both typed and source-less numbers.
 Pivot output cells use their effective format (the pivot's number or date format
 over the authored base) for editor and Find text. Replace never proposes a
 replacement for a pivot output cell: Replace All changes the ordinary matches
-only, while Find still matches pivot cells. Pivot text appears in editor text and
+only, while Find still matches pivot cells. Single Replace also skips locked
+matches on protected sheets, using the write guard's cell/axis unlocks and open
+editable ranges. A saved blocked target advances without writing; exhaustion
+reports protection if any ordinary match is locked. Pivot ownership takes
+precedence. `findReplaceTargets` returns the replaceable matches and whether
+ordinary matches are protection-blocked, with the Find scan and classification
+sharing one calculation budget. Replace All checks pivot ownership only, retains
+locked matches and rejects the whole edit.
+Pivot text appears in editor text and
 Find without a quote prefix (`2024`, not `'2024`); editing pivot output is still
 rejected. List validation and Text to Columns use that text only for source-less
 numbers: a slash date stays one field with a comma delimiter; spaces split date-time text. Typed-write

@@ -1,4 +1,4 @@
-import {isGeneratedOwnedFindMatch} from "./is-generated-owned-find-match";
+import {readFindMatchReplaceBlock} from "./read-find-match-replace-block";
 import { coordToLabel } from "@msheet/core/cell-address";
 import { formatCellDisplayValue } from "@msheet/formula/display-format";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -70,5 +70,29 @@ export function readFindCells(state: Immutable<WorkbookState>, options: Workbook
     found.sort((a, b) => {budget.charge("maxExpressionSteps", 1); return options.searchBy === "columns" ? a.col - b.col || a.row - b.row : a.row - b.row || a.col - b.col;});
     for (const match of found) {budget.charge("maxMaterializedCells", 1); result.push(match);}
   }
-  return ownData(options.replaceableOnly ? result.filter(match => !isGeneratedOwnedFindMatch(state, match, budget)) : result);
+  return options.replaceableOnly ? classifyReplaceTargets(state, result, budget).matches : ownData(result);
+}
+
+export interface WorkbookFindReplaceTargets {
+  readonly matches: readonly WorkbookFindMatch[];
+  readonly protectedBlocked: boolean;
+}
+
+/** One Find scan and classification share the caller's calculation budget. */
+export function readFindReplaceTargets(state: Immutable<WorkbookState>, options: WorkbookFindOptions,
+  registry: FormulaFunctionRegistryReadView, budget: CalculationBudget): WorkbookFindReplaceTargets {
+  return classifyReplaceTargets(state, readFindCells(state, {...options, lookIn: "formulas", replaceableOnly: false}, registry, budget), budget);
+}
+
+function classifyReplaceTargets(state: Immutable<WorkbookState>, matches: readonly WorkbookFindMatch[],
+  budget: CalculationBudget): WorkbookFindReplaceTargets {
+  const replaceable: WorkbookFindMatch[] = [];
+  let protectedBlocked = false;
+  for (const match of matches) {
+    const block = readFindMatchReplaceBlock(state, match, budget);
+    // Hidden sheets are never Replace targets, so their locked matches do not explain an exhausted Replace.
+    if (block === "protected") protectedBlocked ||= state.document.sheets[match.sheetId].visibility === "visible";
+    else if (block === undefined) replaceable.push(match);
+  }
+  return ownData({matches: replaceable, protectedBlocked});
 }
