@@ -573,7 +573,7 @@ describe("current workspace validation", () => {
     await user.click(within(dialog).getByTestId("data-validation-source-range-done"));
     await waitFor(() => {
       expect((within(container).getByTestId("data-validation-source-range") as HTMLInputElement).value)
-        .toBe("E1:E2");
+        .toBe("$E$1:$E$2");
       expect(within(container).getByTestId("data-validation-source-range").getAttribute("data-picking"))
         .toBe("false");
       expect(session.snapshot().activeSheetId).toBe(targetSheetId);

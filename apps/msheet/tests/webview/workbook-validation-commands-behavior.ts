@@ -212,7 +212,7 @@ export async function exerciseValidationRangePicker(view: Bun.WebView, origin: s
   await pointerRange(view, [0, 4], [1, 4]);
   await ui.wait(`document.querySelector('[data-testid="data-validation-source-range"]')?.getAttribute('data-picking')`, "true");
   await view.click('[data-testid="data-validation-source-range-done"]');
-  await ui.wait(`document.querySelector('[data-testid="data-validation-source-range"]')?.value`, "E1:E2");
+  await ui.wait(`document.querySelector('[data-testid="data-validation-source-range"]')?.value`, "$E$1:$E$2");
   await ui.wait(`document.querySelector('[data-testid="data-validation-source-range"]')?.getAttribute('data-picking')`, "false");
   await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, "A1");
   expect(await ui.document()).toEqual(before); await applyValidation(view, ui);

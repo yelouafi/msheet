@@ -1,15 +1,15 @@
-import {absoluteValidationReference, validationReferenceEditorText} from "./workbook-data-validation-reference";
+import {absoluteValidationReferenceText, parseValidationReferenceText, validationReferenceEditorText} from "./workbook-data-validation-reference";
 import {resolveFormulaDialect} from "@msheet/formula/dialect";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import {getVisibleNamedRanges} from "@msheet/core/named-ranges";
 import {resolveNumericSeparators} from "@msheet/core/numeric";
 import {formatTemporalInput} from "@msheet/core/temporal";
 import type {DataValidationOperand, DataValidationNumericMode} from "@msheet/core/types";
-import {getWorkbookDataValidationReadModel} from "./workbook-data-validation";
+import {getWorkbookDataValidationReadModel, workbookDataValidationTargetOrigin} from "./workbook-data-validation";
 import {createWorkbookDataValidationDraftCommand} from "./workbook-data-validation-draft";
 import {getWorkbookDataValidationListSuggestion} from "./workbook-data-validation-list-suggestion";
 import type {WorkbookReferencePickProjection} from "./workbook-reference-pick";
-import {formatCellRange, parseRuleRangeText} from "./conditional-format-ranges";
+import {parseRuleRangeText} from "./conditional-format-ranges";
 import {toWholeAxisCommandRanges} from "./workbook-selection-axes";
 import {reconcileWorkbookSessionSelection} from "./workbook-session-selection";
 import type {DataValidationCommand, DataValidationSelectionReadModel} from "./data-validation-types";
@@ -33,10 +33,10 @@ export type WorkbookDataValidationDialogReadModel = Immutable<DataValidationSele
   clearAvailable: boolean;
   /** The workbook revision this model reads; a draft saves against the revision it was edited on. */
   revision: number;
-  /** Source area displayed by the absolute-only range editor. */
+  /** Source reference as it applies at the captured target’s top-left, retaining its $ flags. */
   sourceRange?: {sheetId: string; rangeText: string};
   /** A list source offered for the target (never applied without the user choosing it). */
-  listSuggestion: {sheetId: string; range: {start: {row: number; col: number}; end: {row: number; col: number}}} | null;
+  listSuggestion: {sheetId: string; rangeText: string} | null;
 }>;
 
 /**
@@ -87,13 +87,17 @@ export function createWorkbookDataValidationEditor(session: WorkbookSession, ini
     const condition = model.activeRule?.condition;
     const sourceError = validation?.list?.error;
     const key = JSON.stringify([current.workbook.revision, sheetId, model.ranges]);
-    if (suggestion?.key !== key) suggestion = {key, value: getWorkbookDataValidationListSuggestion(current.workbook, sheetId, model.ranges)};
+    if (suggestion?.key !== key) {
+      const found = getWorkbookDataValidationListSuggestion(current.workbook, sheetId, model.ranges);
+      suggestion = {key, value: found ? {sheetId: found.sheetId, rangeText: absoluteValidationReferenceText(found.range)} : null};
+    }
     return ownData({...common,
       enabled: model.enabled, sourceReadError, targetLost: false, clearAvailable: model.clearSelected.enabled, selectionRangeText: model.selectionRangeText,
       targetSheetId: sheetId, targetSheetName: owner.sheetName, listSuggestion: suggestion.value,
       activeRule: model.activeRule, rules: model.rules,
       ...(condition?.kind === "list" && condition.source.kind === "reference"
-        ? {sourceRange: validationReferenceEditorText(condition.source.formula, sheetId, current.workbook.sheets)} : {}),
+        ? {sourceRange: validationReferenceEditorText(snapshot.workbook.validationListFormulaAt(sheetId, model.activeRule!.id,
+          workbookDataValidationTargetOrigin(owner.selection.ranges)) ?? condition.source.formula, sheetId, current.workbook.sheets)} : {}),
       namedRangeNames: getVisibleNamedRanges(current.workbook.namedRanges, sheetId).map(name => name.name).sort((a, b) => a.localeCompare(b)),
       ...(condition?.kind === "number" ? {numericOperandText: formatOperand(condition.operand, condition.mode),
         ...(condition.operand2 ? {numericOperand2Text: formatOperand(condition.operand2, condition.mode)} : {})} : {}),
@@ -114,7 +118,7 @@ export function createWorkbookDataValidationEditor(session: WorkbookSession, ini
     },
     sourceRangeFromPick: (pick: Pick<WorkbookReferencePickProjection, "sheetId" | "ranges">): {sheetId: string; rangeText: string} | null => {
       if (!session.snapshot().workbook.sheets.some(sheet => sheet.id === pick.sheetId) || pick.ranges.length !== 1) return null;
-      return {sheetId: pick.sheetId, rangeText: formatCellRange(toWholeAxisCommandRanges([pick.ranges[0]])[0])};
+      return {sheetId: pick.sheetId, rangeText: absoluteValidationReferenceText(toWholeAxisCommandRanges([pick.ranges[0]])[0])};
     },
     /** Unchanged displayed text retains the authored formula, including flags and broken sources. */
     referenceSourceFromText: (sourceId: string, text: string) => {
@@ -123,8 +127,7 @@ export function createWorkbookDataValidationEditor(session: WorkbookSession, ini
         && model?.sourceRange?.sheetId === sourceId && model.sourceRange.rangeText === text) return condition.source;
       const sheet = session.snapshot().workbook.sheets.find(sheet => sheet.id === sourceId);
       if (!sheet) return null;
-      const ranges = parseRuleRangeText(text, resolveFormulaDialect(session.snapshot().workbook.settings).argumentSeparator);
-      return ranges?.length === 1 ? absoluteValidationReference(ranges[0], sourceId === lastSheetId ? undefined : sheet.name) : null;
+      return parseValidationReferenceText(text, resolveFormulaDialect(session.snapshot().workbook.settings), sourceId === lastSheetId ? undefined : sheet.name);
     },
     parseRangeText: (ownerId: string, text: string) => {
       const owner = session.snapshot().workbook.sheets.find(sheet => sheet.id === ownerId);

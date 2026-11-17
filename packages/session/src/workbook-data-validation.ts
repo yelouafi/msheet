@@ -1,6 +1,7 @@
 import {ownData} from "@msheet/core/owned-data";
 import {doBoundsIntersect, normalizeBounds} from "@msheet/core/bounds";
 import {resolveFormulaDialect} from "@msheet/formula/dialect";
+import type {SelectionRange} from "@msheet/core/types";
 import type {WorkbookCommand} from "@msheet/workbook-runtime";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 import {formatConditionalFormatRanges} from "./conditional-format-ranges";
@@ -34,4 +35,9 @@ export function createWorkbookDataValidationCommand(snapshot: WorkbookSessionSna
   return ownData(ruleId === undefined
     ? {kind: "dataValidation.create" as const, sheetId: snapshot.activeSheetId, definition: {...definition, ranges}}
     : {kind: "dataValidation.update" as const, sheetId: snapshot.activeSheetId, ruleId, definition: {...definition, ranges}});
+}
+
+/** Shared coordinate basis for the validation dialog's display and newly typed references. */
+export function workbookDataValidationTargetOrigin(ranges: readonly SelectionRange[]) {
+  return normalizeBounds(toWholeAxisCommandRanges(ranges)[0]).topLeft;
 }

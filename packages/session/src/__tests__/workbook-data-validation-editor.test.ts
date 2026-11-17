@@ -2,6 +2,40 @@ import {expect, it} from "vitest";
 import {createWorkbookSession} from "../workbook-session";
 import {createWorkbookDataValidationEditor} from "../workbook-data-validation-editor";
 import {getWorkbookReferencePickReadModel} from "../workbook-reference-pick";
+
+it("recapture displays H4 at A4 and saving that text preserves the stored condition", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  const fullRange = {start: {row: 0, col: 0}, end: {row: 9, col: 0}};
+  expect((await session.execute({kind: "cells.write", sheetId: "sheet-1",
+    writes: ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10"].map((input, row) => ({row, col: 7, input}))})).status).toBe("committed");
+  expect((await session.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: {ranges: [fullRange],
+    condition: {kind: "list", source: {kind: "reference", formula: "=H1"}, formulaAnchor: {row: 0, col: 0}},
+    allowBlank: true, invalidBehavior: "reject"}})).status).toBe("committed");
+  session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [fullRange]});
+  const editor = createWorkbookDataValidationEditor(session);
+  try {
+    const before = session.snapshot().workbook.sheet("sheet-1").dataValidationRules;
+    expect(before).toHaveLength(1);
+    const conditionBytes = JSON.stringify(before![0].condition);
+    expect(editor.read()?.sourceRange).toEqual({sheetId: "sheet-1", rangeText: "H1"});
+    session.select("sheet-1", {activeCell: {row: 3, col: 0}, ranges: [{start: {row: 3, col: 0}, end: {row: 9, col: 0}}]});
+    expect(editor.recapture()).toBe(true);
+    const model = editor.read();
+    expect(model?.selectionRangeText).toBe("A4:A10");
+    expect(model?.sourceRange).toEqual({sheetId: "sheet-1", rangeText: "H4"});
+    expect(await editor.dispatchCommand({kind: "applyListRule",
+      source: editor.referenceSourceFromText(model!.sourceRange!.sheetId, model!.sourceRange!.rangeText)!,
+      errorMessage: {message: "Choose again"}})).toEqual({ok: true, changed: true});
+    const workbook = session.snapshot().workbook, rules = workbook.sheet("sheet-1").dataValidationRules;
+    expect(rules).toHaveLength(2);
+    expect(rules![1].ranges).toEqual([{start: {row: 3, col: 0}, end: {row: 9, col: 0}}]);
+    expect(JSON.stringify(rules![1].condition)).toBe(conditionBytes);
+    expect(rules![1].errorMessage).toEqual({message: "Choose again"});
+    expect(workbook.dataValidation("sheet-1", {row: 3, col: 0})?.list).toEqual({values: ["r4"]});
+    expect(workbook.dataValidation("sheet-1", {row: 4, col: 0})?.list).toEqual({values: ["r5"]});
+  } finally {editor.dispose(); session.dispose();}
+});
+
 it("keeps a dialog's target while picking another worksheet and clearing after navigation", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
   const editor = createWorkbookDataValidationEditor(session);
@@ -39,12 +73,12 @@ it("localizes authored operands and exposes scoped names and source errors", asy
 });
 
 const pickCases = [
-  {name: "column C", gesture: "column", sheetId: "sheet-1", text: "C:C", range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}},
-  {name: "Shift column E", gesture: "shift", sheetId: "sheet-1", text: "C:E", range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 4}}},
-  {name: "row 5", gesture: "row", sheetId: "sheet-1", text: "5:5", range: {start: {row: 4, col: 0}, end: {row: 4, col: 16383}}},
-  {name: "corner", gesture: "all", sheetId: "sheet-1", text: "1:1048576", range: {start: {row: 0, col: 0}, end: {row: 1048575, col: 16383}}},
-  {name: "cell drag", gesture: "drag", sheetId: "sheet-1", text: "C1:C10", range: {start: {row: 0, col: 2}, end: {row: 9, col: 2}}},
-  {name: "column C on Sheet2", gesture: "column", sheetId: "sheet-2", text: "C:C", range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}},
+  {name: "column C", gesture: "column", sheetId: "sheet-1", text: "$C:$C", range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}},
+  {name: "Shift column E", gesture: "shift", sheetId: "sheet-1", text: "$C:$E", range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 4}}},
+  {name: "row 5", gesture: "row", sheetId: "sheet-1", text: "$5:$5", range: {start: {row: 4, col: 0}, end: {row: 4, col: 16383}}},
+  {name: "corner", gesture: "all", sheetId: "sheet-1", text: "$A:$XFD", range: {start: {row: 0, col: 0}, end: {row: 1048575, col: 16383}}},
+  {name: "cell drag", gesture: "drag", sheetId: "sheet-1", text: "$C$1:$C$10", range: {start: {row: 0, col: 2}, end: {row: 9, col: 2}}},
+  {name: "column C on Sheet2", gesture: "column", sheetId: "sheet-2", text: "$C:$C", range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}},
 ] as const;
 it.each(pickCases)("DV source pick $name commits and parses in worksheet space", async ({gesture, sheetId, text, range}) => {
   const session = createWorkbookSession({rows: 100, cols: 10}, () => {});
@@ -100,7 +134,7 @@ it("DV flagged full-grid drag stays finite through commit, helper, parser and sa
     expect(pick.value).toBe("C1:C100");
     expect(session.snapshot().referencePick).toBeNull();
     const source = editor.sourceRangeFromPick(pick);
-    expect(source).toEqual({sheetId: "sheet-1", rangeText: "C1:C100"});
+    expect(source).toEqual({sheetId: "sheet-1", rangeText: "$C$1:$C$100"});
     if (!source) throw new Error("Expected finite source");
     const range = editor.parseRangeText(source.sheetId, source.rangeText);
     expect(range).toEqual({start: {row: 0, col: 2}, end: {row: 99, col: 2}});
@@ -124,7 +158,7 @@ it.each(["sheet-1", "sheet-2"])("DV header source on %s survives helper, parser 
     const pick = session.commitReferencePick();
     if (pick.status !== "committed") throw new Error("Expected committed source pick");
     const source = editor.sourceRangeFromPick(pick);
-    expect(source).toEqual({sheetId, rangeText: "C:C"});
+    expect(source).toEqual({sheetId, rangeText: "$C:$C"});
     const range = source && editor.parseRangeText(source.sheetId, source.rangeText);
     expect(range).toEqual({start: {row: 0, col: 2}, end: {row: 1048575, col: 2}});
     if (!source || !range) throw new Error("Expected parsed source");
@@ -140,7 +174,7 @@ it.each([
   {formula: "=Missing!$H$1:$H$3", text: "=Missing!$H$1:$H$3", error: "missingSheet"},
   {formula: "=#REF!", text: "#REF!", error: "deletedRange"},
   {formula: "='Sheet 2'!#REF!", text: "#REF!", error: "deletedRange"},
-  {formula: "=$H1:H$3", text: "H1:H3", error: "empty"},
+  {formula: "=$H1:H$3", text: "$H1:H$3", error: "empty"},
 ])("preserves unchanged source $formula byte-identically on message edits", async ({formula, text, error}) => {
   const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
   const editor = createWorkbookDataValidationEditor(session);
@@ -155,6 +189,6 @@ it.each([
     expect(rules?.[0]).toMatchObject({condition: {source: {kind: "reference", formula}}, errorMessage: {message: "Choose again"}});
     expect(session.snapshot().workbook.dataValidation("sheet-1", {row: 0, col: 0})?.list?.error).toBe(error);
     expect(editor.referenceSourceFromText("sheet-1", "SUM(A1)")).toBeNull();
-    expect(editor.referenceSourceFromText("sheet-1", "H2:H4")).toEqual({kind: "reference", formula: "=$H$2:$H$4"});
+    expect(editor.referenceSourceFromText("sheet-1", "H2:H4")).toEqual({kind: "reference", formula: "=H2:H4"});
   } finally {editor.dispose(); session.dispose();}
 });

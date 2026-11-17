@@ -44,7 +44,7 @@ it("parses source ranges and exposes live range and named-range dropdowns with h
     const after = session.snapshot().workbook.document();
     await session.undo(); expect(editor.read()?.activeRule).toBeNull();
     await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
-    expect(editor.read()?.activeRule?.condition).toMatchObject({kind: "list", source: {kind: "reference", formula: "=$E$1:$E$2"}, formulaAnchor: {row: 3, col: 0}});
+    expect(editor.read()?.activeRule?.condition).toMatchObject({kind: "list", source: {kind: "reference", formula: "=E1:E2"}, formulaAnchor: {row: 3, col: 0}});
     expect((await session.execute({kind: "name.setRange", name: "Statuses", sheetId, ...range})).status).toBe("committed");
     session.goTo("A5");
     expect(await createWorkbookDataValidationEditor(session).dispatchCommand({kind: "applyListRule", source: {kind: "namedRange", name: "Statuses"}})).toEqual({ok: true, changed: true});

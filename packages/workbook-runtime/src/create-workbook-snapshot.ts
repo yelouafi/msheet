@@ -29,6 +29,7 @@ import {readPivotSource, type WorkbookPivotSourceReadModel, type WorkbookPivotSo
 import {readChartSeriesDefinitions, type WorkbookChartSeriesDefinitions} from "./read-chart-series-definitions";
 import {readPivotReports, type WorkbookPivotReport} from "./read-pivot-reports";
 import {readPivotEditor, type WorkbookPivotEditorData} from "./read-pivot-editor";
+import {readValidationListFormulaAt} from "./create-rule-cell-list-reader";
 import {readDataValidation} from "./read-data-validation";
 import {readConditionalFormatFormulaInput, readConditionalFormatPivotScope, type ConditionalFormatPivotScopeQuery} from "./read-conditional-format-editor";
 import { readFindReplacements, type WorkbookReplacementOptions, type WorkbookFindReplacement } from "./read-find-replacements";
@@ -128,6 +129,8 @@ export interface WorkbookSnapshot {
   localizeFormula(input: string): string;
   /** Immediate numeric runs above and left; one shared budget for both scans. */
   adjacentNumericRanges(sheetId: string, cell: Readonly<CellCoord>): Readonly<{column: Immutable<CellRange> | null; row: Immutable<CellRange> | null}>;
+  /** Reference-list formula instantiated at a cell, using retained bindings when present. */
+  validationListFormulaAt(sheetId: string, ruleId: string, cell: Readonly<CellCoord>): string | null;
   dataValidation(sheetId: string, cell: Readonly<CellCoord>): ReturnType<typeof readDataValidation>;
   ruleFormulaRuns(query: WorkbookRuleFormulaRunsQuery): ReturnType<typeof readRuleFormulaRuns>;
   conditionalFormatFormulaInput(input: string, source?: "authored" | "draft"): ReturnType<typeof readConditionalFormatFormulaInput>;
@@ -313,6 +316,10 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     dataValidation(sheetId: string, cell: Readonly<CellCoord>) {
       validateCoordinate(sheetId, cell);
       return readDataValidation(state, sheetId, cell, registry, limits, createCalculationBudget(limits));
+    },
+    validationListFormulaAt(sheetId: string, ruleId: string, cell: Readonly<CellCoord>) {
+      validateCoordinate(sheetId, cell);
+      return readValidationListFormulaAt(state, sheetId, ruleId, cell, registry, createCalculationBudget(limits));
     },
     ruleFormulaRuns(query: WorkbookRuleFormulaRunsQuery) {
       return readRuleFormulaRuns(state, query, registry, readBudget());

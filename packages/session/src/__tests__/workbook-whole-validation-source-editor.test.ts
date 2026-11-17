@@ -34,7 +34,7 @@ it("S1 editing an imported whole-source rule's error message retains C:C", async
       const model = editor.read()!;
       expect(model.rules).toHaveLength(1);
       expect(model.activeRule?.condition).toEqual({kind: "list", source: {kind: "reference", formula: "=$C:$C"}, formulaAnchor: {row: 0, col: 0}});
-      expect(await editor.dispatchCommand({kind: "applyListRule", source: editor.referenceSourceFromText(id, "C:C")!,
+      expect(await editor.dispatchCommand({kind: "applyListRule", source: editor.referenceSourceFromText(id, "$C:$C")!,
         allowBlank: true, invalidBehavior: "reject", errorMessage: {message: "Choose a listed value"}})).toEqual({ok: true, changed: true});
       expect(session.snapshot().workbook.sheet(id).dataValidationRules).toHaveLength(1);
       expect(session.snapshot().workbook.sheet(id).dataValidationRules![0]).toMatchObject({condition: {kind: "list", source: {kind: "reference", formula: "=$C:$C"}, formulaAnchor: {row: 0, col: 0}}, errorMessage: {message: "Choose a listed value"}});
@@ -42,7 +42,7 @@ it("S1 editing an imported whole-source rule's error message retains C:C", async
   } finally {seed.dispose();}
 });
 
-it.each([false, true])("authors absolute source text and preserves panel area (qualified=%s)", async qualified => {
+it.each([false, true])("authors relative source text and preserves panel area (qualified=%s)", async qualified => {
   const session = createWorkbookSession({rows: 100, cols: 26}, () => {}), editor = createWorkbookDataValidationEditor(session);
   try {
     let sourceId = id;
@@ -51,7 +51,7 @@ it.each([false, true])("authors absolute source text and preserves panel area (q
     }
     expect((await session.execute({kind: "cells.write", sheetId: sourceId, writes: [{row: 1, col: 7, input: "one"}, {row: 2, col: 7, input: "two"}]})).status).toBe("committed");
     const source = editor.referenceSourceFromText(sourceId, "H1:H3")!;
-    expect(source).toEqual({kind: "reference", formula: qualified ? "='Bob''s Data'!$H$1:$H$3" : "=$H$1:$H$3"});
+    expect(source).toEqual({kind: "reference", formula: qualified ? "='Bob''s Data'!H1:H3" : "=H1:H3"});
     expect(await editor.dispatchCommand({kind: "applyListRule", source})).toEqual({ok: true, changed: true});
     expect(editor.read()?.sourceRange).toEqual({sheetId: sourceId, rangeText: "H1:H3"});
     expect(editor.read()?.activeRule?.condition).toEqual({kind: "list", source, formulaAnchor: {row: 0, col: 0}});

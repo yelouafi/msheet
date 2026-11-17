@@ -8,7 +8,7 @@ import {isFormulaInput} from "@msheet/formula-language";
 import type {DataValidationCondition, DataValidationNumericMode, DataValidationOperand} from "@msheet/core/types";
 import type {DataValidationCommand} from "./data-validation-types";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
-import {getWorkbookDataValidationReadModel} from "./workbook-data-validation";
+import {getWorkbookDataValidationReadModel, workbookDataValidationTargetOrigin} from "./workbook-data-validation";
 
 export type WorkbookDataValidationDraft = Extract<DataValidationCommand,
   {kind: "applyListRule" | "applyCheckboxRule" | "applyNumericRule" | "applyCustomFormulaRule"}>;
@@ -40,7 +40,7 @@ export function createWorkbookDataValidationDraftCommand(snapshot: WorkbookSessi
   const ranges = (draft.ranges ?? model.ranges).map(range => ({start: {...range.start}, end: {...range.end}}));
   let condition: DataValidationCondition;
   if (draft.kind === "applyListRule") condition = {kind: "list", source: draft.source ?? {kind: "literal", values: draft.values ?? []},
-    ...(draft.source?.kind === "reference" && ranges.length ? {formulaAnchor: normalizeBounds(ranges[0]).topLeft} : {})};
+    ...(draft.source?.kind === "reference" && ranges.length ? {formulaAnchor: workbookDataValidationTargetOrigin(ranges)} : {})};
   else if (draft.kind === "applyCheckboxRule") condition = {kind: "boolean"};
   else if (draft.kind === "applyCustomFormulaRule") {
     if (!isFormulaInput(draft.formula)) return null;
@@ -57,7 +57,14 @@ export function createWorkbookDataValidationDraftCommand(snapshot: WorkbookSessi
   const source = model.activeRule;
   // An unchanged formula shown by the editor retains its authored coordinate
   // basis. Newly typed formulas use the new selection's origin.
-  if (source && condition.kind === source.condition.kind) {
+  if (source && condition.kind === "list" && condition.source.kind === "reference"
+    && source.condition.kind === "list" && source.condition.source.kind === "reference") {
+    const atTarget = snapshot.workbook.validationListFormulaAt(model.sheetId, source.id, workbookDataValidationTargetOrigin(ranges));
+    // The editor returns the retained source object for unchanged displayed text,
+    // including broken formulas that cannot be parsed. Other drafts are text at T.
+    if ((draft.kind === "applyListRule" && draft.source === source.condition.source) || condition.source.formula === atTarget)
+      condition = source.condition as DataValidationCondition;
+  } else if (source && condition.kind === source.condition.kind) {
     const basis = validationFormulaBasis(condition), previous = validationFormulaBasis(source.condition);
     if (basis.anchored && basis.slots.length === previous.slots.length
       && basis.slots.every((slot, index) => slot.id === previous.slots[index].id && slot.formula === previous.slots[index].formula))

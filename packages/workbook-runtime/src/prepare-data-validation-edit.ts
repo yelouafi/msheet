@@ -80,7 +80,8 @@ export function prepareDataValidationEdit(state: Immutable<WorkbookState>,
       const nextAnchor = basis.anchor ?? normalizeBounds(rule.ranges[0]).topLeft;
       const bindingSource = existing ?? source;
       const formulaBindings = bindingSource?.formulaBindings
-        && ((bindingSource.condition.kind === "list" && rule.condition.kind === "list")
+        && ((bindingSource.condition.kind === "list" && bindingSource.condition.source.kind === "namedRange"
+          && rule.condition.kind === "list" && rule.condition.source.kind === "namedRange")
           || equalData(validationFormulaBasis(bindingSource.condition).anchor
             ?? normalizeBounds(bindingSource.ranges[0]).topLeft, nextAnchor))
         ? updateRuleFormulaSlots(bindingSource.formulaBindings, collectRuleFormulas({family: "validation", value: rule.condition}, budget),

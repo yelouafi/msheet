@@ -1,7 +1,6 @@
 import {useCallback, useEffect, useId, useRef, useState, type KeyboardEvent} from "react";
 import type {WorkbookDataValidationDialogReadModel, DataValidationCommand, WorkbookDataValidationEditorResult,
   createWorkbookDataValidationEditor, DataValidationComparisonOperator, DataValidationNumericMode} from "./spreadsheet-ui-session";
-import {formatCellRange} from "./spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "./display-language";
 import {DataValidationFormulaEntry} from "./DataValidationFormulaEntry";
 import {ReferenceField} from "./controls/ReferenceField";
@@ -100,12 +99,13 @@ export function DataValidationPanelView({displayLanguage, viewModel, picker, act
   const shownError = error ?? submission.error ?? null;
   const setError = useCallback((message: string | null) => {setErrorState(message); submission.setError(undefined);}, [submission]);
   const published = draftOf(viewModel);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  // Only edited fields override the published target; untouched fields follow re-captures and publications.
+  const [draft, setDraft] = useState<Partial<Draft> | null>(null);
   const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
-  const value = draft ?? published;
+  const value = {...published, ...draft};
   // An explicit "Any value" over captured cells that have validation clears them, even when the active cell has none
   // (the session answers whether the target has any coverage).
-  const dirty = draft !== null && (JSON.stringify(draft) !== JSON.stringify(published) || draft.kind === "any" && viewModel.clearAvailable);
+  const dirty = draft !== null && (JSON.stringify(value) !== JSON.stringify(published) || value.kind === "any" && viewModel.clearAvailable);
   // A lost target ("#REF!") keeps the draft, but nothing saves until "Use current selection" re-captures.
   const canSave = dirty && !viewModel.targetLost;
   // The revision the draft was edited on: set when it turns dirty, moved forward only by a rejected save (after the
@@ -114,9 +114,9 @@ export function DataValidationPanelView({displayLanguage, viewModel, picker, act
   if (!dirty) baseRevision.current = null;
   else if (baseRevision.current === null) baseRevision.current = viewModel.revision;
   const update = useCallback((patch: Partial<Draft>) => {
-    setDraft(current => ({...(current ?? published), ...patch}));
+    setDraft(current => ({...current, ...patch}));
     setError(null);
-  }, [published, setError]);
+  }, [setError]);
   const revert = useCallback(() => {setDraft(null); setError(null);}, [setError]);
 
   const formRef = useRef<HTMLFormElement>(null), kindRef = useRef<HTMLSelectElement>(null);
@@ -219,7 +219,7 @@ export function DataValidationPanelView({displayLanguage, viewModel, picker, act
       invalid={!!shownError} formulaOnly={target === "customFormula"}
       placeholder={target === "customFormula" ? t("dataValidation.customFormulaPlaceholder") : undefined} />;
   };
-  const suggestion = viewModel.listSuggestion, suggestionText = suggestion ? formatCellRange(suggestion.range) : "";
+  const suggestion = viewModel.listSuggestion, suggestionText = suggestion?.rangeText ?? "";
   const offerSuggestion = !!suggestion && (value.kind === "literal" || value.kind === "range")
     && !(value.kind === "range" && value.rangeSheetId === suggestion.sheetId && value.rangeText === suggestionText);
   const textAreaClass = "min-h-24 w-full resize-y rounded-control border bg-surface px-3 py-2 text-body text-fg outline-none focus:border-accent focus:ring-2 focus:ring-focus/20";

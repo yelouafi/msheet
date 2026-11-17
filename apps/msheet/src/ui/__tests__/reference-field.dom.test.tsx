@@ -208,7 +208,7 @@ function dataValidation(session: WorkbookSession) {
   return {props, view: render(<DataValidationPanelView {...props} />)};
 }
 const dvFields = [
-  {name: "list source range", kind: "range", input: "data-validation-source-range", picked: "A1:A2", sheet: "sheet-2"},
+  {name: "list source range", kind: "range", input: "data-validation-source-range", picked: "$A$1:$A$2", sheet: "sheet-2"},
   {name: "minimum", kind: "decimal", input: "data-validation-numeric-operand", picked: "='Data 2'!A1:A2", sheet: "sheet-2"},
   {name: "maximum", kind: "decimal", input: "data-validation-numeric-operand-2", picked: "=A1:A2", sheet: "sheet-1"},
   {name: "custom formula", kind: "customFormula", input: "data-validation-custom-formula", picked: "=A1:A2", sheet: "sheet-1"},

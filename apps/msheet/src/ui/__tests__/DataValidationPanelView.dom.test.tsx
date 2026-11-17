@@ -26,6 +26,44 @@ function makeProps(model: Partial<Model> = {}, picker = makeSession()): DataVali
 const kind = (view: ReturnType<typeof render>) => view.getByTestId("data-validation-source-kind") as HTMLSelectElement;
 const save = (view: ReturnType<typeof render>) => view.getByRole("button", {name: "Save"}) as HTMLButtonElement;
 
+it.each([
+  {name: "untouched source follows the new target and preserves per-cell lists", typedSource: false,
+    displayed: "H4", formula: "=H1", anchor: {row: 0, col: 0}, lists: [["r4"], ["r5"], ["r6"], ["r7"], ["r8"], ["r9"], ["r10"]]},
+  {name: "typed source survives recapture and anchors at the new target", typedSource: true,
+    displayed: "H2", formula: "=H2", anchor: {row: 3, col: 0}, lists: [["r2"], ["r3"], ["r4"], ["r5"], ["r6"], ["r7"], ["r8"]]},
+])("production recapture: $name", async ({typedSource, displayed, formula, anchor, lists}) => {
+  const session = makeSession(), fullRange = {start: {row: 0, col: 0}, end: {row: 9, col: 0}};
+  expect((await session.execute({kind: "cells.write", sheetId: "sheet-1",
+    writes: ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10"].map((input, row) => ({row, col: 7, input}))})).status).toBe("committed");
+  expect((await session.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: {ranges: [fullRange],
+    condition: {kind: "list", source: {kind: "reference", formula: "=H1"}, formulaAnchor: {row: 0, col: 0}},
+    allowBlank: true, invalidBehavior: "reject"}})).status).toBe("committed");
+  session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [fullRange]});
+  const view = render(<WorkbookDataValidationPanel session={session} displayLanguage="en"
+    onClose={() => {}} onCancel={() => {}} onCollapse={() => {}} onNotice={() => {}} returnFocusToGrid={() => {}} />);
+  expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("H1");
+  fireEvent.click(view.getByTestId("data-validation-more-options").querySelector("button")!);
+  fireEvent.change(view.getByTestId("data-validation-error-message"), {target: {value: "Choose again"}});
+  if (typedSource) fireEvent.change(view.getByTestId("data-validation-source-range"), {target: {value: "H2"}});
+  await act(async () => {session.select("sheet-1", {activeCell: {row: 3, col: 0},
+    ranges: [{start: {row: 3, col: 0}, end: {row: 9, col: 0}}]});});
+  expect(view.getByTestId("panel-target").textContent).toBe("Applies to A1:A10 · Sheet1");
+  fireEvent.click(view.getByRole("button", {name: "Use current selection"}));
+  expect(view.getByTestId("panel-target").textContent).toBe("Applies to A4:A10 · Sheet1");
+  expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe(displayed);
+  expect((view.getByTestId("data-validation-error-message") as HTMLInputElement).value).toBe("Choose again");
+  fireEvent.click(save(view));
+  await waitFor(() => expect(save(view).disabled).toBe(true));
+  const workbook = session.snapshot().workbook, rules = workbook.sheet("sheet-1").dataValidationRules;
+  expect(rules).toHaveLength(2);
+  expect(rules![1].ranges).toEqual([{start: {row: 3, col: 0}, end: {row: 9, col: 0}}]);
+  expect(rules![1].condition).toEqual({kind: "list", source: {kind: "reference", formula}, formulaAnchor: anchor});
+  expect(rules![1].errorMessage).toEqual({message: "Choose again"});
+  expect([3, 4, 5, 6, 7, 8, 9].map(row => workbook.dataValidation("sheet-1", {row, col: 0})?.list?.values)).toEqual(lists);
+  expect(workbook.dataValidation("sheet-1", {row: 0, col: 0})?.list).toEqual({values: ["r1"]});
+  expect(workbook.dataValidation("sheet-1", {row: 2, col: 0})?.list).toEqual({values: ["r3"]});
+});
+
 it("production DV panel preserves header C through picking, commit and save", async () => {
   const session = makeSession();
   expect(session.snapshot().workbook.sheet("sheet-1").rows).toBe(100);
@@ -36,7 +74,7 @@ it("production DV panel preserves header C through picking, commit and save", as
   await act(async () => {await session.selectHeader("sheet-1", {kind: "column", index: 2});});
   fireEvent.keyDown(document.body, {key: "Enter"});
   expect(session.snapshot().referencePick).toBeNull();
-  expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("C:C");
+  expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("$C:$C");
   expect((view.getByTestId("data-validation-source-sheet") as HTMLSelectElement).value).toBe("sheet-1");
   fireEvent.click(save(view));
   await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(1));
@@ -126,16 +164,16 @@ it("re-captures the target from the selection, keeping the draft and its new bas
 });
 
 it("offers a nearby column for a list source without filling it in", () => {
-  const props = makeProps({listSuggestion: {sheetId: "sheet-1", range: {start: {row: 1, col: 5}, end: {row: 3, col: 5}}}});
+  const props = makeProps({listSuggestion: {sheetId: "sheet-1", rangeText: "$F$2:$F$4"}});
   const view = render(<DataValidationPanelView {...props} />);
   expect(view.queryByTestId("data-validation-list-suggestion")).toBeNull();
   fireEvent.change(kind(view), {target: {value: "range"}});
   const range = view.getByTestId("data-validation-source-range") as HTMLInputElement;
   expect(range.value).toBe("");
   const suggestion = view.getByTestId("data-validation-list-suggestion");
-  expect(suggestion.textContent).toContain("Suggested source: F2:F4");
+  expect(suggestion.textContent).toContain("Suggested source: $F$2:$F$4");
   fireEvent.click(within(suggestion).getByRole("button", {name: "Use"}));
-  expect(range.value).toBe("F2:F4");
+  expect(range.value).toBe("$F$2:$F$4");
   expect(view.queryByTestId("data-validation-list-suggestion")).toBeNull();
   // From a literal list the suggestion switches to the range source.
   fireEvent.change(kind(view), {target: {value: "literal"}});
@@ -271,9 +309,9 @@ it.each([["plain", false], ["StrictMode", true]] as const)("keeps grid focus whe
 });
 
 it.each([
-  {name: "header C", sheetId: "sheet-1", drag: false, text: "C:C", formula: "=$C:$C"},
-  {name: "quoted Sheet2 header C", sheetId: "sheet-2", drag: false, text: "C:C", formula: "='Data 2'!$C:$C"},
-  {name: "cell drag C1:C10", sheetId: "sheet-1", drag: true, text: "C1:C10", formula: "=$C$1:$C$10"},
+  {name: "header C", sheetId: "sheet-1", drag: false, text: "$C:$C", formula: "=$C:$C"},
+  {name: "quoted Sheet2 header C", sheetId: "sheet-2", drag: false, text: "$C:$C", formula: "='Data 2'!$C:$C"},
+  {name: "cell drag C1:C10", sheetId: "sheet-1", drag: true, text: "$C$1:$C$10", formula: "=$C$1:$C$10"},
 ])("DV list source $name commits field text and saves the source range", async ({sheetId, drag, text, formula}) => {
   const session = makeSession(), editor = createWorkbookDataValidationEditor(session); editors.push(editor);
   if (sheetId === "sheet-2") expect((await session.createSheet("Data 2")).status).toBe("committed");
@@ -303,6 +341,7 @@ it.each([
 });
 
 it.each([
+  {formula: "=$H1:H$3", text: "$H1:H$3", error: "empty"},
   {formula: "=Missing!$H$1:$H$3", text: "=Missing!$H$1:$H$3", error: "missingSheet"},
   {formula: "=#REF!", text: "#REF!", error: "deletedRange"},
   {formula: "='Sheet 2'!#REF!", text: "#REF!", error: "deletedRange"},
@@ -332,7 +371,49 @@ it.each([
   fireEvent.change(view.getByTestId("data-validation-source-range"), {target: {value: "H1:H3"}});
   fireEvent.click(save(view));
   await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules?.[0].condition).toEqual({kind: "list",
-    source: {kind: "reference", formula: "=$H$1:$H$3"}, formulaAnchor: {row: 0, col: 0}}));
+    source: {kind: "reference", formula: "=H1:H3"}, formulaAnchor: {row: 0, col: 0}}));
   expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(1);
   expect(session.snapshot().workbook.dataValidation("sheet-1", {row: 0, col: 0})?.list).toEqual({values: [], error: "empty"});
+});
+
+it("production suggestion saves an absolute source for target A2:A10", async () => {
+  const session = makeSession();
+  await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+    {row: 0, col: 0, input: "Header"}, {row: 0, col: 1, input: "B"}, {row: 0, col: 2, input: "C"},
+    {row: 1, col: 5, input: "one"}, {row: 2, col: 5, input: "two"}, {row: 3, col: 5, input: "three"}, {row: 4, col: 5, input: "four"},
+  ]});
+  session.select("sheet-1", {activeCell: {row: 1, col: 0}, ranges: [{start: {row: 1, col: 0}, end: {row: 9, col: 0}}]});
+  const view = render(<WorkbookDataValidationPanel session={session} displayLanguage="en"
+    onClose={() => {}} onCancel={() => {}} onCollapse={() => {}} onNotice={() => {}} returnFocusToGrid={() => {}} />);
+  fireEvent.change(kind(view), {target: {value: "range"}});
+  fireEvent.click(within(view.getByTestId("data-validation-list-suggestion")).getByRole("button", {name: "Use"}));
+  expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("$F$2:$F$5");
+  fireEvent.click(save(view));
+  await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(1));
+  expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules![0].condition).toEqual({kind: "list", source: {kind: "reference", formula: "=$F$2:$F$5"}, formulaAnchor: {row: 1, col: 0}});
+  expect(session.snapshot().workbook.dataValidation("sheet-1", {row: 9, col: 0})?.list).toEqual({values: ["one", "two", "three", "four"]});
+});
+
+it.each(["SUM(H1:H3)", "Names", "H1:H3,J1", "Sheet2!H1:H3", "5", "Table1[Col]"])("production range field rejects %s without dispatching", text => {
+  const session = makeSession(), before = session.snapshot().workbook;
+  const view = render(<WorkbookDataValidationPanel session={session} displayLanguage="en"
+    onClose={() => {}} onCancel={() => {}} onCollapse={() => {}} onNotice={() => {}} returnFocusToGrid={() => {}} />);
+  fireEvent.change(kind(view), {target: {value: "range"}});
+  fireEvent.change(view.getByTestId("data-validation-source-range"), {target: {value: text}});
+  fireEvent.click(save(view));
+  expect(view.getByText("Enter a valid range for this workbook.")).toBeTruthy();
+  expect(session.snapshot().workbook).toBe(before);
+  expect(before.sheet("sheet-1").dataValidationRules).toHaveLength(0);
+});
+
+it("production field displays the relative source at target A2", async () => {
+  const session = makeSession();
+  expect((await session.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: {
+    ranges: [{start: {row: 0, col: 0}, end: {row: 2, col: 0}}], condition: {kind: "list", source: {kind: "reference", formula: "=H1:H3"}, formulaAnchor: {row: 0, col: 0}}, allowBlank: true, invalidBehavior: "reject",
+  }})).status).toBe("committed");
+  await session.selectCell("sheet-1", {row: 1, col: 0});
+  const view = render(<WorkbookDataValidationPanel session={session} displayLanguage="en"
+    onClose={() => {}} onCancel={() => {}} onCollapse={() => {}} onNotice={() => {}} returnFocusToGrid={() => {}} />);
+  expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("H2:H4");
+  expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(1);
 });
