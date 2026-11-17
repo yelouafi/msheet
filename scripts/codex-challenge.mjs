@@ -17,7 +17,7 @@ const option = name => {
 };
 const specPath = option("--spec");
 const focus = option("--focus");
-const model = process.env.CODEX_MODEL ?? "gpt-6.1-sol";
+const model = process.env.CODEX_MODEL ?? "gpt-6.2-sol";
 const effort = process.env.CODEX_EFFORT ?? "high";
 
 const {base, files} = changedFiles(parseBaseFlag(args));
