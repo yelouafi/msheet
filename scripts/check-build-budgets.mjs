@@ -504,12 +504,14 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total gzip: 1,091,236 -> 1,091,573 B (+337).
 // Owner decision, 2026-11-17: data-validation list sources `$`-aware in the validation editor (DVL-S1b).
 // - total gzip: 1,091,573 -> 1,091,631 B (+58).
+// Owner decision, 2026-11-17: XLSX keeps relative data-validation list sources; sheet qualifiers quoted only when needed (DVL-S2).
+// - total gzip: 1,091,631 -> 1,091,739 B (+108).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_645_658,
   largestJavaScriptGzipBytes: 445_762,
   totalJavaScriptBytes: 4_042_253,
   beforeGridUsableJavaScriptGzipBytes: 830_118,
-  totalJavaScriptGzipBytes: 1_091_631,
+  totalJavaScriptGzipBytes: 1_091_739,
   largestCssBytes: 60_083,
 });
 

@@ -1,5 +1,5 @@
 import {validationFormulaBasis} from "@msheet/workbook-runtime";
-import { cellKey, colToLetter, labelToCoord, letterToCol, spansWholeAxis } from "@msheet/core/cell-address";
+import { cellKey, colToLetter, labelToCoord } from "@msheet/core/cell-address";
 import { isValidNamedRangeName, resolveNamedRange } from "@msheet/core/named-ranges";
 import type {
   DataValidationComparisonOperator,
@@ -10,8 +10,10 @@ import type {
   NamedRange,
   Worksheet,
 } from "@msheet/core/types";
-import { translateFormulaReferences } from "@msheet/formula-language";
-import {normalizeDataValidationRules} from "@msheet/data-validation";
+import {parse, translateFormulaReferences} from "@msheet/formula-language";
+import {tokenize} from "@msheet/formula/tokenizer";
+import {TokenType} from "@msheet/formula/tokens";
+import {isValidDataValidationReferenceFormula, normalizeDataValidationRules} from "@msheet/data-validation";
 import type {XlsxBridgeDocument} from "./xlsx-bridge-document";
 import {
   XlsxWorkbookFormatError,
@@ -88,33 +90,6 @@ export function parseDataValidationRangeSource(
     sheetId,
     range: { start, end },
   };
-}
-
-
-/** Axis syntax belongs only to validation lists: hyperlinks and INDIRECT's
- * single-cell argument keep the shared cell-range parser above. */
-function parseDataValidationListRangeSource(expression: string, currentSheetId: string,
-  sheets: Readonly<Record<string, Worksheet>>): ReturnType<typeof parseDataValidationRangeSource> {
-  const cellRange = parseDataValidationRangeSource(expression, currentSheetId, sheets);
-  if (cellRange) return cellRange;
-  const normalized = expression.trim().replace(/^=/, ""), separator = normalized.lastIndexOf("!");
-  const sheetId = separator < 0 ? currentSheetId
-    : findStateSheetIdByName(sheets, unquoteExcelSheetName(normalized.slice(0, separator)));
-  if (!sheetId) return null;
-  const refs = (separator < 0 ? normalized : normalized.slice(separator + 1)).replace(/\$/g, "").split(":");
-  if (refs.length !== 2) return null;
-  let range;
-  if (refs.every(ref => /^[A-Z]{1,3}$/i.test(ref))) {
-    const first = letterToCol(refs[0].toUpperCase()), last = letterToCol(refs[1].toUpperCase());
-    range = {start: {row: 0, col: Math.min(first, last)},
-      end: {row: MAX_XLSX_ROWS - 1, col: Math.max(first, last)}};
-  } else if (refs.every(ref => /^[1-9]\d*$/.test(ref))) {
-    const first = Number(refs[0]) - 1, last = Number(refs[1]) - 1;
-    range = {start: {row: Math.min(first, last), col: 0}, end: {row: Math.max(first, last), col: MAX_XLSX_COLUMNS - 1}};
-  } else return null;
-  if (range.end.row < range.start.row || range.end.col < range.start.col
-    || range.end.row >= MAX_XLSX_ROWS || range.end.col >= MAX_XLSX_COLUMNS) return null;
-  return {kind: "range", sheetId, range};
 }
 
 
@@ -200,14 +175,33 @@ function coreDataValidationListSourceToState(
 ): DataValidationListSource | null {
   const literal = parseLiteralValidationList(formula);
   if (literal) return { kind: "literal", values: literal };
-  const range = parseDataValidationListRangeSource(formula, currentSheetId, sheets);
-  if (range) {
-    const {start, end} = range.range;
-    const reference = spansWholeAxis(range.range, "col") ? `$${start.row + 1}:$${end.row + 1}`
-      : spansWholeAxis(range.range, "row") ? `$${colToLetter(start.col)}:$${colToLetter(end.col)}` : absoluteSelectionRangeReference(range.range);
-    const qualified = formula.includes("!") ? `${quoteExcelSheetName(sheets[range.sheetId].name)}!` : "";
-    return {kind: "reference", formula: `=${qualified}${reference}`};
-  }
+  let isReferenceArea = false;
+  try {
+    const tokens = tokenize(formula.trim().replace(/^=/, ""), {decimalSeparator: "."});
+    const ast = parse(tokens);
+    const start = ast.type === "cellRef" ? ast.ref : ast.type === "range" ? ast.start : undefined;
+    if (start) {
+      // The tokenizer also calls out-of-grid column names (XFE1) cell refs.
+      // Those remain valid defined names; real column references with invalid
+      // rows, qualified references and ranges must still pass the reference gate.
+      isReferenceArea = ast.type === "range" || !!start.sheet || start.col < MAX_XLSX_COLUMNS;
+      const sheetId = start.sheet ? findStateSheetIdByName(sheets, start.sheet) : currentSheetId;
+      const parts = tokens.slice(start.sheet ? 2 : 0, -1);
+      let area = parts.map(token => token.value.toUpperCase()).join("");
+      // Preserve the written area form: explicit full-height cells are not axes.
+      // Reversed axes keep the existing normalized endpoint order and flags.
+      if (ast.type === "range" && parts.length === 1) {
+        const rows = parts[0].type === TokenType.RowRange;
+        const axis = rows ? "row" : "col";
+        const endpoints = [ast.start, ast.end].sort((a, b) => a[axis] - b[axis]);
+        area = endpoints.map(ref => rows ? `${ref.absRow ? "$" : ""}${ref.row + 1}`
+          : `${ref.absCol ? "$" : ""}${colToLetter(ref.col)}`).join(":");
+      }
+      const qualifier = sheetId && sheetId !== currentSheetId ? `${quoteExcelSheetName(sheets[sheetId].name)}!` : "";
+      const canonical = `=${qualifier}${area}`;
+      if (sheetId && isValidDataValidationReferenceFormula(canonical)) return {kind: "reference", formula: canonical};
+    }
+  } catch { /* Non-reference expressions continue through the existing fallbacks. */ }
   const indirect = resolveStaticIndirectValidationSource(
     formula,
     currentSheetId,
@@ -223,7 +217,7 @@ function coreDataValidationListSourceToState(
     return indirect;
   }
   const namedRange = formula.trim().replace(/^=/, "");
-  if (isValidNamedRangeName(namedRange)) {
+  if (!isReferenceArea && isValidNamedRangeName(namedRange)) {
     return { kind: "namedRange", name: namedRange };
   }
   warnings.add(

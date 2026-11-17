@@ -81,6 +81,8 @@ it("preserves disjoint hyperlink membership through an XLSX defined name", async
     hyperlink: {kind: "range", sheetId: "sheet-1", areas: [{start: {row: 1, col: 1}, end: {row: 1, col: 1}}, {start: {row: 3, col: 1}, end: {row: 3, col: 1}}]}}]})).status).toBe("committed");
   const exported = await readXlsx((await serializeRuntimeXlsxWorkbook(runtime.snapshot().document(), options)).bytes);
   const name = exported.workbook.definedNames?.find(name => name.name.startsWith("_msheet_link_"))!;
+  expect(exported.workbook.definedNames).toHaveLength(1);
+  expect(exported.workbook.sheets[0].hyperlinks).toHaveLength(1);
   expect(name.expression).toBe("Sheet1!$B$2,Sheet1!$B$4");
   expect(exported.workbook.sheets[0].hyperlinks?.[0].location).toBe(name.name);
 });

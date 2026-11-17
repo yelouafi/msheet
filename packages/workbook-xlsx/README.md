@@ -275,6 +275,23 @@ Production browser regressions use the real file input and UI commands, includin
 native/XLSX reopening and continued editing, the original Sales insertion case
 and an authored-cell rejection at the actual worksheet hard limit.
 
+DV list references import one cell, range, whole column(s) or whole row(s)
+through the formula-language parser, preserving relative and mixed `$` flags and
+explicit full-height endpoints (`C1:C1048576` remains distinct from `C:C`).
+Reference letters and sheet names are canonicalized; `formulaAnchor` is the
+bounding-box top-left of all sqref regions, independently of region order.
+Import now drops a qualifier naming the host sheet, matching Excel (a later copy
+to another sheet resolves there). Other sheet qualifiers retain the real sheet
+name and quoting. Export uses x14 whenever the stored formula contains `!`;
+unqualified references use standard validation. Literal lists, named ranges,
+static INDIRECT flattening and unsupported-source diagnostics are unchanged.
+
+Bound/diverged reference lists export as exact split per-region rules without a
+warning. For example, inserting a cell at A2 into an A1:A3 `H1:H3` list exports
+A1:A2 with `H1:H3` and A3:A4 with `H2:H4`. Relative and mixed reference lists use
+the same formula-anchor rebasing and non-reversible-reference warning as other
+formula validations below.
+
 Unbound conditional formats and formula validations translate every condition
 formula from `formulaAnchor` to the bounding-box top-left of all exported areas,
 Excel's implicit anchor (which can be outside coverage). Import stores that anchor
@@ -320,7 +337,10 @@ into range records is a known follow-up. A sheet already at full height or width
 exceed the 100,000-cell import expansion cap with an edge hyperlink.
 
 Excel wraps relative references beyond the final worksheet row/column. msheet
-retains `#REF!` instead. This known semantic divergence affects edge cells; no
+retains `#REF!` instead. This includes list sources: relative `C1:C1048576`
+on A1 resolves to that explicit range, but A2 has a `deletedRange` list error;
+`C:C` remains a whole column and `$C$1:$C$1048576` remains absolute.
+This known semantic divergence affects edge cells; no
 per-export warning is emitted. The [Excel scratch fixtures](test-data/whole-rule-ranges/README.md)
 pin whole/edge import, explicit export, bounding-box anchors and split rules.
 

@@ -313,6 +313,7 @@ describe("XLSX Insert Copied Cells compatibility", () => {
           // The copied historical one-cell runs share one relative formula
           // group; every caller still agrees with native evaluation below.
           expect(target.sheet.conditionalFormats).toHaveLength(1);
+          expect(reopened.runtime.snapshot().dataValidation(target.id, range.start)?.list).toEqual({values: ["East", "West"]});
           for (let row = range.start.row; row <= range.end.row; row++) for (let col = range.start.col; col <= range.end.col; col++) {
             const expected = original.runtime.snapshot().format(sourceId, {row, col}).format;
             const actual = reopened.runtime.snapshot().format(target.id, {row, col}).format;
@@ -320,11 +321,13 @@ describe("XLSX Insert Copied Cells compatibility", () => {
           }
         }
       } finally {original.runtime.dispose(); reopened.runtime.dispose();}
+      expect(inputs.sheet.dataValidationRules).toHaveLength(1);
+      expect(report.sheet.dataValidationRules).toHaveLength(1);
       expect(inputs.sheet.dataValidationRules).toContainEqual(expect.objectContaining({
         ranges: [SOURCE_RANGE],
         condition: {
           kind: "list",
-          source: {kind: "reference", formula: "=Inputs!$A$2:$A$3"}, formulaAnchor: {row: 0, col: 0},
+          source: {kind: "reference", formula: "=$A$2:$A$3"}, formulaAnchor: {row: 0, col: 0},
         },
       }));
       expect(report.sheet.dataValidationRules).toContainEqual(expect.objectContaining({

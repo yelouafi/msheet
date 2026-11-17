@@ -1,4 +1,7 @@
 import type {CellCoord, CellRange} from "@msheet/core/types";
+import {isCellCoordinate, labelToCoord} from "@msheet/core/cell-address";
+import {parse} from "@msheet/formula-language";
+import {tokenize} from "@msheet/formula/tokenizer";
 import type {
   XlsxCompatibilityWarning,
   XlsxCompatibilityWarningCode,
@@ -67,9 +70,18 @@ export class WarningBag {
 }
 
 export function quoteExcelSheetName(name: string): string {
-  return /^[_\p{L}][_\p{L}\p{N}.]*$/u.test(name)
-    ? name
-    : "'" + name.replace(/'/g, "''") + "'";
+  const cell = /^[A-Z]{1,3}[1-9]\d*$/i.test(name) ? labelToCoord(name) : null;
+  if (/^[_\p{L}][_\p{L}\p{N}]*$/u.test(name)
+    && !/^(?:TRUE|FALSE|R|C|R\d*C\d*)$/i.test(name)
+    && !(cell && isCellCoordinate(cell.row, cell.col))) {
+    // Qualifiers have different tokenization from standalone names: Sheet2
+    // is safe here, while localized booleans still need quotes.
+    try {
+      const ast = parse(tokenize(`${name}!A1`, {decimalSeparator: "."}));
+      if (ast.type === "cellRef" && ast.ref.sheet === name) return name;
+    } catch { /* Quote names the parser cannot read back exactly. */ }
+  }
+  return "'" + name.replace(/'/g, "''") + "'";
 }
 
 /** Excel interprets CF and DV formulas at the sqref bounding-box top-left,

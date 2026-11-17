@@ -38,10 +38,10 @@ it("X1 X2 X3 imports DV-only axis sources, exports axis literals and round trips
     {kind: "list", source: {kind: "reference", formula: "=Sheet2!$C:$C"}, formulaAnchor: {row: 1, col: 0}},
     {kind: "list", source: {kind: "reference", formula: "='My Sheet'!$5:$5"}, formulaAnchor: {row: 2, col: 0}},
     {kind: "list", source: {kind: "reference", formula: "=$C:$E"}, formulaAnchor: {row: 3, col: 0}},
-    {kind: "list", source: {kind: "reference", formula: "=$C:$E"}, formulaAnchor: {row: 4, col: 0}},
-    {kind: "list", source: {kind: "reference", formula: "=$3:$5"}, formulaAnchor: {row: 5, col: 0}},
-    {kind: "list", source: {kind: "reference", formula: "=$1:$1048576"}, formulaAnchor: {row: 6, col: 0}},
-    {kind: "list", source: {kind: "reference", formula: "=$1:$1048576"}, formulaAnchor: {row: 7, col: 0}},
+    {kind: "list", source: {kind: "reference", formula: "=C:E"}, formulaAnchor: {row: 4, col: 0}},
+    {kind: "list", source: {kind: "reference", formula: "=3:5"}, formulaAnchor: {row: 5, col: 0}},
+    {kind: "list", source: {kind: "reference", formula: "=1:1048576"}, formulaAnchor: {row: 6, col: 0}},
+    {kind: "list", source: {kind: "reference", formula: "=A:XFD"}, formulaAnchor: {row: 7, col: 0}},
   ]);
   const output = await serializeRuntimeXlsxWorkbook(imported.document);
   expect(output.warnings).toEqual([]);
@@ -49,7 +49,7 @@ it("X1 X2 X3 imports DV-only axis sources, exports axis literals and round trips
   expect(raw.workbook.sheets).toHaveLength(3);
   expect(raw.workbook.sheets[0].dataValidations).toHaveLength(8);
   expect(raw.workbook.sheets[0].dataValidations!.map(rule => rule.formula1)).toEqual([
-    "$C:$C", "$C:$E", "$C:$E", "$3:$5", "$1:$1048576", "$1:$1048576", "Sheet2!$C:$C", "'My Sheet'!$5:$5",
+    "$C:$C", "$C:$E", "C:E", "3:5", "1:1048576", "A:XFD", "Sheet2!$C:$C", "'My Sheet'!$5:$5",
   ]);
   const reopened = await parseRuntimeXlsxWorkbook(output.bytes);
   expect(reopened.warnings).toEqual([]);
