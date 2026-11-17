@@ -101,3 +101,34 @@ it("toggles a hidden-sheet checkbox without attempting to activate its sheet", a
     expect(errors).toEqual([]);
   } finally {session.dispose();}
 });
+
+it("sort by an adjacent key swaps booleans while A1 and A3 retain checkbox controls", async () => {
+  const session = createWorkbookSession({rows: 8, cols: 8}, () => {});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [
+      ["TRUE", "3"], ["middle", "2"], ["FALSE", "1"], ["last", "4"],
+    ].flatMap((cells, row) => cells.map((input, col) => ({row, col, input})))})).status).toBe("committed");
+    expect((await session.execute({kind: "dataValidation.create", sheetId, definition: {
+      ranges: [0, 2].map(row => ({start: {row, col: 0}, end: {row, col: 0}})),
+      condition: {kind: "boolean"}, presentation: {kind: "checkbox"}, allowBlank: true, invalidBehavior: "reject",
+    }})).status).toBe("committed");
+    const before = session.snapshot().workbook, rules = before.document().sheets[sheetId].dataValidationRules;
+    expect(rules).toHaveLength(1);
+    expect([0, 1, 2, 3].map(row => getWorkbookCheckboxReadModel(before, sheetId, {row, col: 0})?.state ?? null))
+      .toEqual(["checked", null, "unchecked", null]);
+    expect((await session.execute({kind: "range.sort", sheetId, range: {start: {row: 0, col: 0}, end: {row: 3, col: 1}},
+      hasHeaders: false, keys: [{kind: "value", col: 1, order: "asc"}]})).status).toBe("committed");
+    const after = session.snapshot().workbook;
+    expect(after.document().sheets[sheetId].dataValidationRules).toBe(rules);
+    expect([0, 1, 2, 3].map(row => after.cell(sheetId, {row, col: 0})?.value)).toEqual([false, "middle", true, "last"]);
+    expect([0, 1, 2, 3].map(row => {
+      const model = getWorkbookCheckboxReadModel(after, sheetId, {row, col: 0});
+      return model ? {coord: model.coord, state: model.state, value: model.value} : null;
+    })).toEqual([
+      {coord: {row: 0, col: 0}, state: "unchecked", value: false}, null,
+      {coord: {row: 2, col: 0}, state: "checked", value: true}, null,
+    ]);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.document());
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.document());
+  } finally {session.dispose();}
+});

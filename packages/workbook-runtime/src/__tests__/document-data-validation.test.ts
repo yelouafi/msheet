@@ -1,27 +1,13 @@
 import { expect, it, vi } from "vitest";
 import type { DataValidationCondition } from "@msheet/core/types";
 import { decodeDocumentDataValidation } from "../features/document-data-validation";
-import { prepareRowValidationPermutation } from "../features/row-validation-permutation";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
-import { translateFormulaReferences } from "@msheet/formula-language";
 
 const budget = (options = {}) => createCalculationBudget(resolveCalculationLimits(options));
 const grid = {rows: 100, cols: 20};
 const range = {start: {row: 3, col: 1}, end: {row: 3, col: 2}};
 const rule = (condition: DataValidationCondition = {kind: "boolean"}) => ({id: "dv", ranges: [range], condition, invalidBehavior: "reject" as const, allowBlank: true});
 const decode = (input: unknown) => decodeDocumentDataValidation(input, grid, budget());
-
-it("retains the original formula coordinate basis across sorting and JSON decoding", () => {
-  const moved = prepareRowValidationPermutation([rule({kind: "customFormula", formula: "=B4>$A$1", formulaAnchor: {row: 3, col: 1}})],
-    {topLeft: {row: 1, col: 1}, bottomRight: {row: 3, col: 2}}, [3, 2, 1], budget());
-  const decoded = decode(JSON.parse(JSON.stringify(moved)));
-  expect(decoded).toEqual(moved);
-  expect(decoded[0].ranges[0].start.row).toBe(1);
-  const condition = decoded[0].condition;
-  if (condition.kind !== "customFormula") throw new Error("Expected formula");
-  expect(condition.formulaAnchor.row).toBe(3);
-  expect(translateFormulaReferences(condition.formula, -2, 0)).toBe("=B2>$A$1");
-});
 
 it("preserves list order, duplicates, empty text, messages and broken source metadata", () => {
   const input = [

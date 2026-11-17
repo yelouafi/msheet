@@ -15,7 +15,6 @@ import { prepareRowSortPlan } from "./features/row-sort-plan";
 import { validateRowSortRegion } from "./features/row-sort-guards";
 import { planRowCellPermutation } from "./features/row-cell-permutation";
 import { prepareRowBorderPermutation } from "./features/row-border-permutation";
-import { prepareRowValidationPermutation } from "./features/row-validation-permutation";
 import { prepareRowConditionalFormatPermutation } from "./features/row-conditional-format-permutation";
 import { prepareRowTablePermutation } from "./features/row-table-permutation";
 import {planCalculatedState} from "./prepare-calculated-state";
@@ -60,7 +59,6 @@ export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Ex
       }}, budget);
     const cells = yield* planRowCellPermutation(sheet.cells, body, plan.sourceRows, budget, sheet);
     const borderEdges = prepareRowBorderPermutation(sheet.borderEdges, body, plan.sourceRows, budget);
-    const dataValidationRules = sheet.dataValidationRules && prepareRowValidationPermutation(sheet.dataValidationRules, body, plan.sourceRows, budget, registry);
     const conditionalFormats = sheet.conditionalFormats && prepareRowConditionalFormatPermutation(sheet.conditionalFormats, body, plan.sourceRows, budget, registry);
     let tables = prepareRowTablePermutation(document.tables, sheetId, body, plan.sourceRows, budget);
     let filters = sheet.filters;
@@ -79,10 +77,10 @@ export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Ex
         if (!equalData(next, filter)) filters = ownData({...filters, [id]: next});
       }
     }
-    if (!cells.changes.length && borderEdges === sheet.borderEdges && dataValidationRules === sheet.dataValidationRules
+    if (!cells.changes.length && borderEdges === sheet.borderEdges
       && conditionalFormats === sheet.conditionalFormats && tables === document.tables && filters === sheet.filters) return {status: "unchanged"};
     const candidate = ownData({...state, document: {...document, tables, sheets: {...document.sheets, [sheetId]: {
-      ...sheet, cells: cells.cells, borderEdges, ...(dataValidationRules ? {dataValidationRules} : {}),
+      ...sheet, cells: cells.cells, borderEdges,
       ...(conditionalFormats ? {conditionalFormats} : {}), ...(filters ? {filters} : {}),
     }}}});
     const prepared = (yield* planCalculatedState(candidate, {[sheetId]: cells.changes}, registry, limits, budget, true));

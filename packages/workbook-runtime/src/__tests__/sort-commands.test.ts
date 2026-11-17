@@ -118,7 +118,9 @@ it("composes validation, conditional formats and table overrides, and rolls back
   const outcome = await coordinator.execute({kind: "table.sort", tableId: table.id, keys: sort.keys});
   expect(outcome.status).toBe("committed"); if (outcome.status !== "committed") return;
   const after = coordinator.read().state, next = after.document.sheets[sheet.id];
-  expect(next.dataValidationRules?.[0]).toMatchObject({ranges: [{start: {row: 3, col: 0}, end: {row: 3, col: 0}}], condition: {formula: "=A2>0", formulaAnchor: {row: 1, col: 0}}});
+  expect(next.dataValidationRules).toBe(seeded.document.sheets[sheet.id].dataValidationRules);
+  expect(next.dataValidationRules).toHaveLength(1);
+  expect(next.dataValidationRules?.[0]).toMatchObject({ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}], condition: {formula: "=A2>0", formulaAnchor: {row: 1, col: 0}}});
   expect(next.conditionalFormats?.[0]).toMatchObject({ranges: [{start: {row: 3, col: 0}, end: {row: 3, col: 0}}], formulaAnchor: {row: 1, col: 0}, condition: {formula: "=A2>0"}});
   expect(after.document.tables[table.id].columns[0].calculatedFormulaOverrides).toEqual({3: true});
   expect(publications).toBe(1);

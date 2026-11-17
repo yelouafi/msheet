@@ -118,7 +118,7 @@ it("dvl b P4 fill equals copy, and P6 sort retains each cell's list", async () =
   await commit(rt, {kind: "range.sort", sheetId: id, range: area(0, 0, 2), hasHeaders: false, keys: [{kind: "value", col: 0, order: "asc"}]});
   expect([0, 1, 2].map(row => read(rt, row)?.list)).toEqual([{values: ["a", "b", "c"]}, {values: ["b", "c", "d"]}, {values: ["c", "d", "e"]}]);
 });
-it("sorts P5b diverged lists through shared copy adjustment, history and native reload", async () => {
+it("keeps P5b diverged lists on their cells through sort, history and native reload", async () => {
   const rt = await fixture();
   await commit(rt, {kind: "range.shiftCells", sheetId: id, axis: "row", operation: "insert", range: area(1, 0)});
   await commit(rt, {kind: "cells.write", sheetId: id, writes: ["c", "d", "b", "e"].map((input, row) => ({row, col: 0, input}))});
@@ -127,9 +127,9 @@ it("sorts P5b diverged lists through shared copy adjustment, history and native 
   expect(lists(rt)).toEqual([{values: ["a", "b", "c"]}, {values: ["b", "c", "d"]}, {values: ["b", "c", "d"]}, {values: ["c", "d", "e"]}]);
   const history = await commit(rt, {kind: "range.sort", sheetId: id, range: area(0, 0, 3), hasHeaders: false, keys: [{kind: "value", col: 0, order: "asc"}]});
   expect([0, 1, 2, 3].map(row => rt.snapshot().cell(id, {row, col: 0})?.value)).toEqual(["b", "c", "d", "e"]);
-  const expected = [{values: [], error: "deletedRange"}, {values: ["b", "c", "d"]}, {values: ["c", "d", "e"]}, {values: ["c", "d", "e"]}];
+  const expected = [{values: ["a", "b", "c"]}, {values: ["b", "c", "d"]}, {values: ["b", "c", "d"]}, {values: ["c", "d", "e"]}];
   expect(lists(rt)).toEqual(expected);
-  expect([0, 1, 2, 3].map(row => formulaAt(rt, row))).toEqual(["=#REF!", "=H2:H4", "=H3:H5", "=H3:H5"]);
+  expect([0, 1, 2, 3].map(row => formulaAt(rt, row))).toEqual(["=H1:H3", "=H2:H4", "=H2:H4", "=H3:H5"]);
   expect(rt.snapshot().sheet(id).dataValidationRules).toHaveLength(1);
   const after = rt.snapshot().document();
   await rt.restore(history, "undo"); expect(rt.snapshot().document()).toEqual(before);
@@ -139,15 +139,42 @@ it("sorts P5b diverged lists through shared copy adjustment, history and native 
   expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
   runtimes.push(loaded.runtime); expect(loaded.runtime.snapshot().document()).toEqual(after); expect(lists(loaded.runtime)).toEqual(expected);
 });
-it.fails("known divergence: dvl c P6b Excel keeps validation per cell on sort", async () => {
+it("dvl c P6b keeps validation per cell on sort, undo, redo and native reload", async () => {
   const rt = await fixture();
   await commit(rt, {kind: "range.shiftCells", sheetId: id, axis: "row", operation: "insert", range: area(1, 0)});
   await commit(rt, {kind: "cells.write", sheetId: id, writes: ["c", "d", "b", "e"].map((input, row) => ({row, col: 0, input}))});
-  await commit(rt, {kind: "range.sort", sheetId: id, range: area(0, 0, 3), hasHeaders: false, keys: [{kind: "value", col: 0, order: "asc"}]});
-  expect(rt.snapshot().sheet(id).dataValidationRules).toHaveLength(1);
-  // dvl c P6b: Excel leaves validation on its cells; msheet carries all rule kinds with rows.
-  expect([0, 1, 2, 3].map(row => formulaAt(rt, row))).toEqual(["=H1:H3", "=H2:H4", "=H2:H4", "=H3:H5"]);
+  const before = rt.snapshot().document(), rules = before.sheets[id].dataValidationRules;
+  const history = await commit(rt, {kind: "range.sort", sheetId: id, range: area(0, 0, 3), hasHeaders: false, keys: [{kind: "value", col: 0, order: "asc"}]});
+  expect(rt.snapshot().document().sheets[id].dataValidationRules).toBe(rules);
+  expect(rules).toHaveLength(1);
+  expect([0, 1, 2, 3].map(row => rt.snapshot().cell(id, {row, col: 0})?.value)).toEqual(["b", "c", "d", "e"]);
+  const check = (runtime: WorkbookRuntime) => {
+    expect([0, 1, 2, 3].map(row => formulaAt(runtime, row))).toEqual(["=H1:H3", "=H2:H4", "=H2:H4", "=H3:H5"]);
+    // H1:H6 = a..f: the inserted rule cell and old A2 both resolve H2:H4.
+    expect([0, 1, 2, 3].map(row => read(runtime, row)?.list)).toEqual([
+      {values: ["a", "b", "c"]}, {values: ["b", "c", "d"]}, {values: ["b", "c", "d"]}, {values: ["c", "d", "e"]},
+    ]);
+  };
+  check(rt); const after = rt.snapshot().document();
+  await rt.restore(history, "undo"); expect(rt.snapshot().document()).toEqual(before); check(rt);
+  await rt.restore(history, "redo"); expect(rt.snapshot().document()).toEqual(after); check(rt);
+  const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(after)), {}, () => {});
+  expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
+  runtimes.push(loaded.runtime); expect(loaded.runtime.snapshot().document()).toEqual(after); check(loaded.runtime);
 });
+it("dvl c P6c keeps a uniform relative list on its cells", async () => {
+  const rt = await fixture();
+  await commit(rt, {kind: "dataValidation.clearRanges", sheetId: id, ranges: [area(0, 0, 2)]});
+  await commit(rt, {kind: "cells.write", sheetId: id, writes: ["d", "c", "b", "a"].map((input, row) => ({row, col: 0, input}))});
+  await reference(rt, 0, "=H1:H3", 3);
+  const rules = rt.snapshot().document().sheets[id].dataValidationRules;
+  await commit(rt, {kind: "range.sort", sheetId: id, range: area(0, 0, 3), hasHeaders: false, keys: [{kind: "value", col: 0, order: "asc"}]});
+  expect(rt.snapshot().document().sheets[id].dataValidationRules).toBe(rules); expect(rules).toHaveLength(1);
+  expect([0, 1, 2, 3].map(row => rt.snapshot().cell(id, {row, col: 0})?.value)).toEqual(["a", "b", "c", "d"]);
+  expect([0, 1, 2, 3].map(row => formulaAt(rt, row))).toEqual(["=H1:H3", "=H2:H4", "=H3:H5", "=H4:H6"]);
+  expect([0, 1, 2, 3].map(row => read(rt, row)?.list?.values)).toEqual([["a", "b", "c"], ["b", "c", "d"], ["c", "d", "e"], ["d", "e", "f"]]);
+});
+
 it("sorts a uniform region identically with and without divergence elsewhere in the rule", async () => {
   const mixed = createWorkbookRuntime({rows: 100, cols: 10}, () => {});
   const uniform = createWorkbookRuntime({rows: 100, cols: 10}, () => {});

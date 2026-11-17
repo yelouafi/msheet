@@ -41,8 +41,8 @@ function effective(runtime: WorkbookRuntime, row: number, col: number, family: "
 }
 function checkFormulas(runtime: WorkbookRuntime, sorted: boolean, families: readonly ("cf" | "dv")[]) {
   for (const family of families) expect([
-    effective(runtime, sorted ? 3 : 1, 1, family), effective(runtime, sorted ? 1 : 2, 1, family), effective(runtime, 1, 2, family), effective(runtime, 4, 3, family),
-  ]).toEqual(sorted ? ["=A4>0", "=A2>0", "=B2>0", "=C5>0"] : ["=A2>0", "=A3>0", "=B2>0", "=C5>0"]);
+    effective(runtime, sorted && family === "cf" ? 3 : 1, 1, family), effective(runtime, sorted && family === "cf" ? 1 : 2, 1, family), effective(runtime, 1, 2, family), effective(runtime, 4, 3, family),
+  ]).toEqual(sorted && family === "cf" ? ["=A4>0", "=A2>0", "=B2>0", "=C5>0"] : ["=A2>0", "=A3>0", "=B2>0", "=C5>0"]);
 }
 async function sortAndReplay(runtime: WorkbookRuntime, families: readonly ("cf" | "dv")[]) {
   const before = runtime.snapshot(); checkFormulas(runtime, false, families);
@@ -59,7 +59,7 @@ async function sortAndReplay(runtime: WorkbookRuntime, families: readonly ("cf" 
     const key = family === "cf" ? "conditionalFormats" : "dataValidationRules";
     const rules = runtime.snapshot().document().sheets[id][key]; expect(rules).toHaveLength(1);
     expect(rules?.[0].id).toBe(before.document().sheets[id][key]?.[0].id);
-    expect(rules?.[0].ranges).toEqual([{start: {row: 1, col: 1}, end: {row: 1, col: 3}}, {start: {row: 3, col: 1}, end: {row: 3, col: 1}}, {start: {row: 4, col: 3}, end: {row: 4, col: 3}}]);
+    expect(rules?.[0].ranges).toEqual(family === "dv" ? [{start: {row: 1, col: 1}, end: {row: 1, col: 3}}, {start: {row: 2, col: 1}, end: {row: 2, col: 1}}, {start: {row: 4, col: 3}, end: {row: 4, col: 3}}] : [{start: {row: 1, col: 1}, end: {row: 1, col: 3}}, {start: {row: 3, col: 1}, end: {row: 3, col: 1}}, {start: {row: 4, col: 3}, end: {row: 4, col: 3}}]);
   }
   const after = runtime.snapshot().document();
   await runtime.restore(result.history, "undo"); expect(runtime.snapshot().document()).toEqual(before.document()); checkFormulas(runtime, false, families);
