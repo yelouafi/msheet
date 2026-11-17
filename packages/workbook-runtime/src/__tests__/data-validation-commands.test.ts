@@ -41,7 +41,7 @@ it("shares provisional rule IDs with conditional formatting and rolls back faile
   expect(rules(runtime)[0].id).toBe("rule-2");
 });
 
-it("supports numeric/custom formulas and rejects malformed geometry or foreign range sources", async () => {
+it("supports numeric/custom formulas and rejects malformed geometry or invalid reference sources", async () => {
   const runtime = createWorkbookRuntime({rows: 10, cols: 10}, () => {});
   for (const condition of [
     {kind: "number" as const, mode: "wholeNumber" as const, operator: "greaterThan" as const, operand: {kind: "literal" as const, value: 3}},
@@ -52,7 +52,7 @@ it("supports numeric/custom formulas and rejects malformed geometry or foreign r
   for (const input of [
     {...definition(), ranges: []},
     {...definition(), ranges: [{start: {row: 1048576, col: 0}, end: {row: 1048576, col: 1}}]},
-    {...definition(), condition: {kind: "list" as const, source: {kind: "range" as const, sheetId: "missing", range: definition().ranges[0]}}},
+    {...definition(), condition: {kind: "list" as const, source: {kind: "reference" as const, formula: "=SUM(A1)"}, formulaAnchor: {row: 0, col: 0}}},
   ]) expect((await runtime.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: input})).status).toBe("rejected");
   expect((await runtime.execute({kind: "dataValidation.remove", sheetId: "sheet-1", ruleIds: ["missing"]})).status).toBe("rejected");
   expect(runtime.snapshot()).toBe(before);

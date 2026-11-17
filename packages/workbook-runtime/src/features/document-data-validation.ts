@@ -1,7 +1,7 @@
 import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import { collectRuleFormulas, decodeDocumentRuleFormulaSlots } from "./document-rule-formula-slots";
 import type { CellCoord, DataValidationCondition, DataValidationListSource, DataValidationNumericMode, DataValidationOperand, DataValidationRule } from "@msheet/core/types";
-import { isValidDataValidationLiteralOperandValue } from "@msheet/data-validation";
+import { isValidDataValidationReferenceFormula, isValidDataValidationLiteralOperandValue } from "@msheet/data-validation";
 import { ownData } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 import { readDocumentRecord as record } from "../model/document-record";
@@ -52,7 +52,7 @@ function strings(input: unknown, budget: CalculationBudget): string[] {
   });
 }
 function source(input: unknown, budget: CalculationBudget): DataValidationListSource {
-  const value = record(input, ["kind", "values", "sheetId", "range", "broken", "name"]);
+  const value = record(input, ["kind", "values", "formula", "name"]);
   if (value.kind === "literal") {
     record(value, ["kind", "values"]);
     return {kind: "literal", values: strings(value.values, budget)};
@@ -62,22 +62,22 @@ function source(input: unknown, budget: CalculationBudget): DataValidationListSo
     if (typeof value.name !== "string" || !value.name.trim()) throw new TypeError("Invalid validation named source.");
     return {kind: "namedRange", name: value.name};
   }
-  record(value, ["kind", "sheetId", "range", "broken"]);
-  if (value.kind !== "range" || typeof value.sheetId !== "string" || !value.sheetId.length) throw new TypeError("Invalid validation range source.");
-  if (value.broken !== undefined && record(value.broken, ["code"]).code !== "deletedRange") throw new TypeError("Invalid validation broken source.");
-  return {kind: "range", sheetId: value.sheetId, range: range(value.range, unboundedGrid),
-    ...(value.broken === undefined ? {} : {broken: {code: "deletedRange"}})};
+  record(value, ["kind", "formula"]);
+  if (value.kind !== "reference" || typeof value.formula !== "string" || !isValidDataValidationReferenceFormula(value.formula))
+    throw new TypeError("Invalid validation range source.");
+  return {kind: "reference", formula: value.formula};
 }
 function condition(input: unknown, grid: Grid, budget: CalculationBudget): DataValidationCondition {
   const value = record(input, ["kind", "source", "values", "mode", "operator", "operand", "operand2", "formula", "formulaAnchor"]);
   if (value.kind === "boolean") { record(value, ["kind"]); return {kind: "boolean"}; }
   if (value.kind === "list") {
-    record(value, ["kind", "source", "values"]);
+    record(value, ["kind", "source", "values", "formulaAnchor"]);
     const decodedSource = source(value.source, budget);
     const values = value.values === undefined ? undefined : strings(value.values, budget);
     if (values !== undefined && (decodedSource.kind !== "literal" || values.length !== decodedSource.values.length
       || values.some((item, index) => item !== decodedSource.values[index]))) throw new TypeError("Validation list aliases disagree.");
-    return {kind: "list", source: decodedSource, ...(values === undefined ? {} : {values})};
+    return {kind: "list", source: decodedSource,
+      ...(decodedSource.kind === "reference" || value.formulaAnchor !== undefined ? {formulaAnchor: coord(value.formulaAnchor, grid)} : {}), ...(values === undefined ? {} : {values})};
   }
   if (value.kind === "customFormula") {
     record(value, ["kind", "formula", "formulaAnchor"]);
@@ -99,9 +99,9 @@ function message(input: unknown) {
   return {...(typeof value.title === "string" ? {title: value.title} : {}), ...(typeof value.message === "string" ? {message: value.message} : {})};
 }
 
-/** Decode owned rule data without reanchoring formulas, rewriting source ranges,
+/** Decode owned rule data without reanchoring formulas, rewriting source labels,
  * deduplicating list values or resolving references against a partial catalog.
- * The loader must resolve live range/named sources after every owner is decoded. */
+ * Formula binding owners are checked after every worksheet is decoded. */
 export function decodeDocumentDataValidation(input: unknown, grid: Grid, budget: CalculationBudget, hostId = "", allowDeferred = false) {
   if (![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid validation grid.");
   const ids = new Set<string>();

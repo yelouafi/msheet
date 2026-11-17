@@ -52,7 +52,7 @@ export function parseDataValidationRangeSource(
   expression: string,
   currentSheetId: string,
   sheets: Readonly<Record<string, Worksheet>>,
-): Extract<DataValidationListSource, { kind: "range" }> | null {
+): {kind: "range"; sheetId: string; range: {start: {row: number; col: number}; end: {row: number; col: number}}} | null {
   const normalized = expression.trim().replace(/^=/, "");
   const separator = normalized.lastIndexOf("!");
   const sheetId = separator < 0
@@ -94,7 +94,7 @@ export function parseDataValidationRangeSource(
 /** Axis syntax belongs only to validation lists: hyperlinks and INDIRECT's
  * single-cell argument keep the shared cell-range parser above. */
 function parseDataValidationListRangeSource(expression: string, currentSheetId: string,
-  sheets: Readonly<Record<string, Worksheet>>): Extract<DataValidationListSource, {kind: "range"}> | null {
+  sheets: Readonly<Record<string, Worksheet>>): ReturnType<typeof parseDataValidationRangeSource> {
   const cellRange = parseDataValidationRangeSource(expression, currentSheetId, sheets);
   if (cellRange) return cellRange;
   const normalized = expression.trim().replace(/^=/, ""), separator = normalized.lastIndexOf("!");
@@ -201,7 +201,13 @@ function coreDataValidationListSourceToState(
   const literal = parseLiteralValidationList(formula);
   if (literal) return { kind: "literal", values: literal };
   const range = parseDataValidationListRangeSource(formula, currentSheetId, sheets);
-  if (range) return range;
+  if (range) {
+    const {start, end} = range.range;
+    const reference = spansWholeAxis(range.range, "col") ? `$${start.row + 1}:$${end.row + 1}`
+      : spansWholeAxis(range.range, "row") ? `$${colToLetter(start.col)}:$${colToLetter(end.col)}` : absoluteSelectionRangeReference(range.range);
+    const qualified = formula.includes("!") ? `${quoteExcelSheetName(sheets[range.sheetId].name)}!` : "";
+    return {kind: "reference", formula: `=${qualified}${reference}`};
+  }
   const indirect = resolveStaticIndirectValidationSource(
     formula,
     currentSheetId,
@@ -324,6 +330,7 @@ export function coreDataValidationsToState(
         condition = {
           kind: "list",
           source,
+          ...(source.kind === "reference" ? {formulaAnchor: {...anchor}} : {}),
           ...(source.kind === "literal" ? { values: [...source.values] } : {}),
         };
         if (record.showDropDown) {
@@ -488,7 +495,6 @@ function dataValidationFormulaRequiresX14(formula: string | undefined): boolean 
 
 function stateDataValidationListToCore(
   source: DataValidationListSource,
-  currentSheetId: string,
   state: XlsxBridgeDocument,
   warnings: WarningBag,
   sheetName: string,
@@ -520,24 +526,16 @@ function stateDataValidationListToCore(
     }
     return { formula: source.name, dialect: "standard" };
   }
-  if (source.broken) {
+  if (source.formula.endsWith("#REF!")) {
     warnings.add("data-validation", "A validation source deleted by structural edits was not exported.", sheetName);
     return null;
   }
-  const sourceSheet = state.sheets[source.sheetId];
-  if (!sourceSheet) {
+  const separator = source.formula.lastIndexOf("!");
+  if (separator >= 0 && !findStateSheetIdByName(state.sheets, unquoteExcelSheetName(source.formula.slice(1, separator)))) {
     warnings.add("data-validation", "A validation source worksheet is missing.", sheetName);
     return null;
   }
-  const finite = absoluteSelectionRangeReference(source.range), {start, end} = source.range;
-  const reference = spansWholeAxis(source.range, "col") ? `$${start.row + 1}:$${end.row + 1}`
-    : spansWholeAxis(source.range, "row") ? `$${colToLetter(start.col)}:$${colToLetter(end.col)}` : finite;
-  return source.sheetId === currentSheetId
-    ? { formula: reference, dialect: "standard" }
-    : {
-        formula: `${quoteExcelSheetName(sourceSheet.name)}!${reference}`,
-        dialect: "x14",
-      };
+  return {formula: source.formula.slice(1), dialect: dataValidationFormulaRequiresX14(source.formula) ? "x14" : "standard"};
 }
 
 
@@ -561,14 +559,14 @@ export function stateDataValidationsToCore(
     if (condition.kind === "list") {
       const list = stateDataValidationListToCore(
         condition.source,
-        sheet.id,
         state,
         warnings,
         sheet.name,
       );
       if (!list) continue;
       type = "list";
-      formula1 = list.formula;
+      formula1 = condition.source.kind === "reference"
+        ? rebaseValidationFormula(condition.source.formula, basis.anchor!, anchor, warnings, sheet.name) : list.formula;
       dialect = list.dialect;
       if (rule.presentation?.kind === "checkbox") {
         warnings.add(

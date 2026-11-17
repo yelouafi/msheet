@@ -51,8 +51,8 @@ it("makes an implicit numeric formula anchor explicit before coverage moves", ()
 });
 
 it("keeps list sources fixed and scales independently of coverage width", () => {
-  const source = {kind: "range" as const, sheetId: "sheet-2", range: range(10, 0, 20, 0)};
-  const current = ownData([rule({kind: "list", source}, [range(1, 0, 1, 100_000_000)])]);
+  const source = {kind: "reference" as const, formula: "=Sheet2!$A$11:$A$21"};
+  const current = ownData([rule({kind: "list", source, formulaAnchor: {row: 1, col: 0}}, [range(1, 0, 1, 100_000_000)])]);
   const wide = {topLeft: {row: 1, col: 0}, bottomRight: {row: 3, col: 100_000_000}};
   const moved = prepareRowValidationPermutation(current, wide, [3, 2, 1],
     createCalculationBudget(resolveCalculationLimits({maxCellReads: 3, maxMaterializedCells: 10, maxDependencyEdges: 25})));

@@ -1,7 +1,7 @@
 import {validationFormulaBasis} from "./validation-formula-basis";
-import {MAX_ROWS, MAX_COLS, spansWholeAxis} from "@msheet/core/cell-address";
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import type {CellCoord} from "@msheet/core/types";
-import {isBoundsContained, normalizeBounds, type RectBounds} from "@msheet/core/bounds";
+import type {RectBounds} from "@msheet/core/bounds";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import type {AuthoredDataValidationRule} from "../model/workbook";
 import type {MoveFormulaNameScope} from "../model/move-formula-name-scope";
@@ -11,7 +11,6 @@ import {ownData, type Immutable} from "../internal/owned-data";
 import {unionRuleRanges} from "../internal/row-range-permutation";
 import {anchoredValidationCondition} from "./resolve-copy-rule-formula-bindings";
 import {collectRuleFormulas} from "./document-rule-formula-slots";
-import {moveDirectRangeReference} from "./move-direct-reference";
 import {createRuleFormulaSlots} from "./create-rule-formula-slots";
 import {canCollapseRuleFormulaBindings, mergeCanonicalRuleFormulaBindings} from "./canonical-rule-formula-bindings";
 import {canonicalizeMovedRuleFormulaSlots, moveRuleFormulaBindings} from "./move-rule-formula-bindings";
@@ -24,7 +23,7 @@ type Rule = Immutable<AuthoredDataValidationRule>;
 type Sheet = {readonly id: string; readonly name: string; readonly rows: number; readonly cols: number};
 
 /** Compose complete validation placements, preserving messages, presentation,
- * formula basis and direct list sources. Empty collections remove overwritten
+ * formula basis and reference lists. Empty collections remove overwritten
  * owners. Named lists retain scope through the existing formula binding history. */
 export function moveValidationRules(placements: readonly MoveRulePlacement<Rule>[], sheets: readonly Sheet[],
   move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope; readonly formulaBounds?: Immutable<RectBounds>},
@@ -56,22 +55,7 @@ export function moveValidationRules(placements: readonly MoveRulePlacement<Rule>
         || range.end.row >= MAX_ROWS || range.end.col >= MAX_COLS)
         throw new TypeError("Invalid validation move coverage.");
     }
-    let condition = anchoredValidationCondition(original);
-    if (condition.kind === "list" && condition.source.kind === "range" && !condition.source.broken) {
-      const reference = condition.source, bounds = move.formulaBounds ?? move.bounds;
-      const whole = spansWholeAxis(reference.range, "row") || spansWholeAxis(reference.range, "col");
-      const referenceBounds = normalizeBounds(reference.range);
-      if (!whole || (reference.sheetId === source.id && isBoundsContained(bounds, referenceBounds)))
-        condition = {...condition, source: {...condition.source, ...moveDirectRangeReference(condition.source,
-        {...move, bounds, sourceSheetId: source.id, targetSheetId: target.id, targetSheetName: target.name}, budget)}};
-      else if (reference.sheetId === target.id) {
-        const destination = {topLeft: move.start, bottomRight: {
-          row: move.start.row + bounds.bottomRight.row - bounds.topLeft.row,
-          col: move.start.col + bounds.bottomRight.col - bounds.topLeft.col}};
-        if (isBoundsContained(destination, referenceBounds))
-          condition = {...condition, source: {...reference, broken: {code: "deletedRange"}}};
-      }
-    }
+    const condition = anchoredValidationCondition(original);
     const formulas = collectRuleFormulas({family: "validation", value: condition}, budget);
 
     const basis = validationFormulaBasis(condition);
@@ -125,9 +109,10 @@ export function moveValidationRules(placements: readonly MoveRulePlacement<Rule>
           && preferred.col >= range.start.col && preferred.col <= range.end.col);
         const formulaAnchor = covered ? preferred : ranges[0].start;
         const projected = projectValidationFormulaLabels(condition, formulaBindings, formulaAnchor, budget, registry);
-        rules.push(ownData({...first.rule, ranges, ...projected,
-          formulaBindings: canCollapseRuleFormulaBindings(projected.formulaBindings, hosts.get(sheetId)!, formulaAnchor, budget)
-            ? undefined : projected.formulaBindings}));
+        const {formulaBindings: bindings, ...labels} = projected;
+        const {formulaBindings: _previous, ...fields} = first.rule;
+        rules.push(ownData({...fields, ranges, ...labels,
+          ...(canCollapseRuleFormulaBindings(bindings, hosts.get(sheetId)!, formulaAnchor, budget) ? {} : {formulaBindings: bindings})}));
       } else rules.push(ownData({...first.rule, ranges, ...(first.rule.formulaBindings ? {formulaBindings} : {})}));
     }
     result.push({sheetId, rules});

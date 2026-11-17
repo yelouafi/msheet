@@ -89,14 +89,13 @@ it("validates a moved range-list rule against the populated final target batch",
     const values = [["Allowed", "Allowed"], ["Allowed", "Invalid"], ["Other", "Other"]];
     for (const [row, entries] of values.entries()) for (const [col, input] of entries.entries()) await edit(runtime, sheetId, row, col, input);
     await commit(runtime, {kind: "dataValidation.create", sheetId, definition: {ranges: [range(0, 0, 2, 1)], allowBlank: true, invalidBehavior: "warn",
-      condition: {kind: "list", source: {kind: "range", sheetId, range: range(1, 0, 2, 0)}}}});
+      condition: {kind: "list", source: {kind: "reference", formula: "=$A$2:$A$3"}, formulaAnchor: {row: 0, col: 0}}}});
     const result = await commit(runtime, insertMove(sheetId, targetSheetId, "down", range(0, 0, 2, 1)));
     const rules = runtime.snapshot().sheet(targetSheetId).dataValidationRules!;
     expect(rules).toHaveLength(1);
     expect(result.validation).toEqual([{sheetId: targetSheetId, row: 5, col: 5, ruleId: rules[0].id,
       behavior: "warn", constraint: "list", allowedValues: ["Allowed", "Other"]}]);
-    expect(rules).toEqual(expect.arrayContaining([expect.objectContaining({condition: {kind: "list", source: {
-      kind: "range", sheetId: targetSheetId, range: range(5, 4, 6, 4)}}})]));
+    expect(rules).toEqual(expect.arrayContaining([expect.objectContaining({condition: {kind: "list", source: {kind: "reference", formula: "=$E$6:$E$7"}, formulaAnchor: {row: 4, col: 4}}})]));
   } finally {runtime.dispose();}
 });
 it("rejects invalid placement, a same-sheet source in the full lane, and a target table split", async () => {

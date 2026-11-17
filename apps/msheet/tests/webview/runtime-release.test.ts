@@ -464,7 +464,7 @@ test("compiled replacement shows proposed range-list choices for warned and reje
     const runtime = createWorkbookRuntime({rows: 6, cols: 6}, () => {}), sheetId = "sheet-1";
     await runtime.execute({kind: "dataValidation.create", sheetId, definition: {
       ranges: [{start: {row: 0, col: 0}, end: {row: behavior === "warn" ? 1 : 0, col: 0}}], allowBlank: true, invalidBehavior: behavior,
-      condition: {kind: "list", source: {kind: "range", sheetId, range: {start: {row: 0, col: 1}, end: {row: 1, col: 1}}}},
+      condition: {kind: "list", source: {kind: "reference", formula: "=$B$1:$B$2"}, formulaAnchor: {row: 0, col: 0}},
     }});
     const bytes = (await new RuntimeMsheetFormatAdapter({}).export(runtime.snapshot().document())).bytes;
     runtime.dispose();

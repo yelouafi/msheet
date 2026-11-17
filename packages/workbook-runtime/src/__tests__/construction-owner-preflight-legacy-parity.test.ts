@@ -1,32 +1,31 @@
 import {expect, it, vi} from "vitest";
-import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "../index";
+import {createWorkbookRuntime, loadWorkbookRuntime} from "../index";
 const sheetId = "sheet-1";
-it("requires an exact deleted-range marker before retaining a missing validation source", async () => {
-  const runtime = createWorkbookRuntime({rows: 4, cols: 4}, () => {}), before = runtime.snapshot().document(), observe = vi.fn();
-  const unsubscribe = runtime.subscribe(observe);
-  const source = {kind: "range" as const, sheetId: "missing-sheet", range: {start: {row: 0, col: 0}, end: {row: 0, col: 0}}};
+it("requires valid reference syntax and retains broken validation sources", async () => {
+  const runtime = createWorkbookRuntime({rows: 4, cols: 4}, () => {}), before = runtime.snapshot();
   const definition = {ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}],
-    condition: {kind: "list" as const, source}, allowBlank: true, invalidBehavior: "reject" as const};
+    condition: {kind: "list" as const, source: {kind: "reference" as const, formula: "=#REF!"}, formulaAnchor: {row: 0, col: 0}}, allowBlank: true, invalidBehavior: "reject" as const};
   try {
-    expect((await runtime.execute({kind: "dataValidation.create", sheetId, definition})).status).toBe("rejected");
-    expect(runtime.snapshot().document()).toEqual(before); expect(observe).not.toHaveBeenCalled();
-    expect((await runtime.execute({kind: "dataValidation.create", sheetId, definition: {...definition,
-      condition: {...definition.condition, source: {...source, broken: {code: "deletedRange"}}}}})).status).toBe("committed");
-    const saved = JSON.parse(JSON.stringify(runtime.snapshot().document()));
-    expect(saved.sheets[sheetId].dataValidationRules[0].id).toBe("rule-1");
-    const loaded = loadWorkbookRuntime(saved, {}, () => {});
+    for (const formula of ["=SUM(A1)", "=1", "=A1,B1"]) {
+      expect(await runtime.execute({kind: "dataValidation.create", sheetId, definition: {...definition,
+        condition: {...definition.condition, source: {kind: "reference", formula}}}})).toMatchObject({status: "rejected", code: "invalidDataValidation"});
+      expect(runtime.snapshot()).toBe(before);
+    }
+    expect((await runtime.execute({kind: "dataValidation.create", sheetId, definition})).status).toBe("committed");
+    const saved = runtime.snapshot().document(), loaded = loadWorkbookRuntime(saved, {}, () => {});
     expect(loaded.status).toBe("loaded");
-    if (loaded.status === "loaded") {expect(loaded.runtime.snapshot().document()).toEqual(saved); loaded.runtime.dispose();}
-    for (const broken of [{code: "bogus"}, "deletedRange", {code: "deletedRange", extra: true}, undefined]) {
-      const document = JSON.parse(JSON.stringify(saved)), retainedSource = document.sheets[sheetId].dataValidationRules[0].condition.source;
-      if (broken === undefined) delete retainedSource.broken; else retainedSource.broken = broken;
+    if (loaded.status !== "loaded") throw Error(loaded.message);
+    expect(loaded.runtime.snapshot().document()).toEqual(saved);
+    expect(loaded.runtime.snapshot().dataValidation(sheetId, {row: 0, col: 0})?.list).toEqual({values: [], error: "deletedRange"});
+    loaded.runtime.dispose();
+    for (const formula of ["=SUM(A1)", "=1", "=A1,B1"]) {
+      const document = JSON.parse(JSON.stringify(saved)); document.sheets[sheetId].dataValidationRules[0].condition.source.formula = formula;
       expect(loadWorkbookRuntime(document, {}, () => {})).toMatchObject({status: "rejected", code: "invalidDocument"});
-      const command = {kind: "dataValidation.update", sheetId, ruleId: "rule-1",
-        definition: {...definition, condition: {...definition.condition, source: retainedSource}}} as WorkbookCommand;
-      expect((await runtime.execute(command)).status).toBe("rejected");
+      expect((await runtime.execute({kind: "dataValidation.update", sheetId, ruleId: "rule-1", definition: {...definition,
+        condition: {...definition.condition, source: {kind: "reference", formula}}}})).status).toBe("rejected");
       expect(runtime.snapshot().document()).toEqual(saved);
     }
-  } finally {unsubscribe(); runtime.dispose();}
+  } finally {runtime.dispose();}
 });
 it("preflights slicer anchors before consuming a sheet-object identity", async () => {
   const runtime = createWorkbookRuntime({rows: 60, cols: 16}, () => {});

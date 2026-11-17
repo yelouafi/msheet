@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useId, useRef, useState, type KeyboardEvent} from "react";
 import type {WorkbookDataValidationDialogReadModel, DataValidationCommand, WorkbookDataValidationEditorResult,
-  createWorkbookDataValidationEditor, DataValidationComparisonOperator, DataValidationNumericMode, SelectionRange} from "./spreadsheet-ui-session";
+  createWorkbookDataValidationEditor, DataValidationComparisonOperator, DataValidationNumericMode} from "./spreadsheet-ui-session";
 import {formatCellRange} from "./spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "./display-language";
 import {DataValidationFormulaEntry} from "./DataValidationFormulaEntry";
@@ -25,7 +25,7 @@ export interface DataValidationPanelViewProps {
   picker: ReferencePicker;
   actions: {
     sourceRangeFromPick: ReturnType<typeof createWorkbookDataValidationEditor>["sourceRangeFromPick"];
-    parseRangeText(sheetId: string, text: string): SelectionRange | null;
+    referenceSourceFromText: ReturnType<typeof createWorkbookDataValidationEditor>["referenceSourceFromText"];
     /** Saves to the captured target; `expectedRevision` is the revision the draft was edited on. */
     dispatchCommand(command: DataValidationCommand, expectedRevision: number): Promise<WorkbookDataValidationEditorResult>;
     /** "Use current selection". */
@@ -73,12 +73,12 @@ function draftOf(model: WorkbookDataValidationDialogReadModel): Draft {
   const rule = model.activeRule, condition = rule?.condition;
   const source = condition?.kind === "list" ? condition.source : null;
   const kind: SourceKind = !condition ? "any" : condition.kind === "boolean" ? "checkbox" : condition.kind === "customFormula" ? "customFormula"
-    : condition.kind === "number" ? condition.mode : source!.kind;
+    : condition.kind === "number" ? condition.mode : source!.kind === "reference" ? "range" : source!.kind;
   const [operand, operand2] = defaultOperands(condition?.kind === "number" ? condition.mode : "decimal");
   return {
     kind, values: source?.kind === "literal" ? source.values.join("\n") : "",
-    rangeSheetId: source?.kind === "range" ? source.sheetId : model.targetSheetId,
-    rangeText: source?.kind === "range" ? formatCellRange(source.range) : "",
+    rangeSheetId: model.sourceRange?.sheetId ?? model.targetSheetId,
+    rangeText: model.sourceRange?.rangeText ?? "",
     namedRangeName: source?.kind === "namedRange" ? source.name : "",
     operator: condition?.kind === "number" ? condition.operator : "between",
     operand: model.numericOperandText ?? operand, operand2: model.numericOperand2Text ?? operand2,
@@ -159,8 +159,8 @@ export function DataValidationPanelView({displayLanguage, viewModel, picker, act
       ...(value.operator === "between" || value.operator === "notBetween" ? {operand2: value.operand2} : {}), ...messages()};
     if (kind === "literal") return {kind: "applyListRule", source: {kind: "literal", values: value.values.split(/\r?\n/).map(item => item.trim()).filter(Boolean)}, ...messages()};
     if (kind === "range") {
-      const range = actions.parseRangeText(value.rangeSheetId, value.rangeText);
-      return range ? {kind: "applyListRule", source: {kind: "range", sheetId: value.rangeSheetId, range}, ...messages()} : {error: "dataValidation.invalidRange"};
+      const source = actions.referenceSourceFromText(value.rangeSheetId, value.rangeText);
+      return source ? {kind: "applyListRule", source, ...messages()} : {error: "dataValidation.invalidRange"};
     }
     const name = value.namedRangeName.trim();
     return name && viewModel.namedRangeNames.some(candidate => candidate.toLocaleLowerCase() === name.toLocaleLowerCase())

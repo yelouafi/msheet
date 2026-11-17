@@ -79,11 +79,11 @@ it.each([false, true].flatMap(cross => (["conditional-format", "data-validation"
   try {
     if (kind === "conditional-format") await cf(s, cell, "=SUM(A1:B2)>0", {bgColor: "#abcdef"});
     else if (kind === "data-validation") await dv(s, cell, "=SUM(A1:B2)>0");
-    else await execute(s, {kind: "dataValidation.create", sheetId: source, definition: {ranges: [range(2, 7)], condition: {kind: "list", source: {kind: "range", sheetId: source, range: range(0, 0, 1, 1)}}, allowBlank: true, invalidBehavior: "warn"}});
+    else await execute(s, {kind: "dataValidation.create", sheetId: source, definition: {ranges: [range(2, 7)], condition: {kind: "list", source: {kind: "reference", formula: "=$A$1:$B$2"}, formulaAnchor: {row: 2, col: 7}}, allowBlank: true, invalidBehavior: "warn"}});
     cut(s, target); const before = s.snapshot(); expect(await s.pasteClipboard()).toMatchObject({status: "committed"});
     const rule = kind === "conditional-format" ? s.snapshot().workbook.sheet(source).conditionalFormats![0] : s.snapshot().workbook.sheet(source).dataValidationRules![0];
     expect(rule.ranges).toEqual([range(2, 7)]);
-    expect(rule.condition).toMatchObject(kind === "list" ? {kind: "list", source: {kind: "range", sheetId: target, range: range(3, 3, 4, 4)}} : {formula: `=SUM(${cross ? "Report!" : ""}D4:E5)>0`}); await history(s, before);
+    expect(rule.condition).toMatchObject(kind === "list" ? {kind: "list", source: {kind: "reference", formula: cross ? "=Report!$D$4:$E$5" : "=$D$4:$E$5"}, formulaAnchor: {row: 2, col: 7}} : {formula: `=SUM(${cross ? "Report!" : ""}D4:E5)>0`}); await history(s, before);
   } finally {s.dispose();}
 });
 it.each([false, true].flatMap(cross => ["publication", "history"].map(check => ({cross, check}))))("preserves original single-revision $check contract (cross-sheet: $cross)", async ({cross}) => {

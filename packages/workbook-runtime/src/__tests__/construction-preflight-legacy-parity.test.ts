@@ -12,7 +12,7 @@ it("rejects out-of-grid merges and out-of-worksheet rule commands without consum
       {kind: "cells.merge", sheetId, range: {start: {row: 3, col: 0}, end: {row: 4, col: 0}}, mode: "all", coveredContent: "reject"},
       cf(1048576),
       {kind: "dataValidation.create", sheetId, definition: {ranges: [range(0)], allowBlank: true, invalidBehavior: "reject",
-        condition: {kind: "list", source: {kind: "range", sheetId, range: range(1048576, 1)}}}},
+        condition: {kind: "list", source: {kind: "reference", formula: "=$B$1048577:$B$1048577"}, formulaAnchor: {row: 0, col: 0}}}},
     ];
     for (const command of commands) {
       expect((await runtime.execute(command)).status, command.kind).toBe("rejected");

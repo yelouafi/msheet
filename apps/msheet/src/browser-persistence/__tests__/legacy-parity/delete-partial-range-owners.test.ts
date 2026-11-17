@@ -16,7 +16,7 @@ it.each((["row", "column"] as const).flatMap(axis => owners.map(kind => ({axis, 
     else if (kind === "conditional-format range") await commit({kind: "conditionalFormat.create", sheetId, definition: {ranges: [partial], condition: {type: "text", operator: "contains", value: "x"}, format: {bold: true}}});
     else if (kind === "data-validation range" || kind === "data-validation list source") await commit({kind: "dataValidation.create", sheetId, definition: {
       ranges: kind === "data-validation range" ? [partial] : [{start: target, end: target}],
-      condition: {kind: "list", source: kind === "data-validation range" ? {kind: "literal", values: ["x"]} : {kind: "range", sheetId, range: partial}}, allowBlank: true, invalidBehavior: "reject"}});
+      condition: {kind: "list", source: kind === "data-validation range" ? {kind: "literal", values: ["x"]} : {kind: "reference", formula: "=$A$1:$B$3"}, formulaAnchor: target}, allowBlank: true, invalidBehavior: "reject"}});
     else if (kind === "named range") await commit({kind: "name.setRange", name: "Partial", sheetId, ...partial});
     else if (kind === "range hyperlink") {
       await commit({kind: "cells.write", sheetId, writes: [{...target, input: "link"}]});

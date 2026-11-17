@@ -34,14 +34,14 @@ it("X1 X2 X3 imports DV-only axis sources, exports axis literals and round trips
   expect(sheet.dataValidationRules).toHaveLength(8);
   const sources = sheet.dataValidationRules!.map(rule => rule.condition);
   expect(sources).toEqual([
-    {kind: "list", source: {kind: "range", sheetId: id, range: area(0, 2, 1048575)}},
-    {kind: "list", source: {kind: "range", sheetId: "sheet-2", range: area(0, 2, 1048575)}},
-    {kind: "list", source: {kind: "range", sheetId: "sheet-3", range: area(4, 0, 4, 16383)}},
-    {kind: "list", source: {kind: "range", sheetId: id, range: area(0, 2, 1048575, 4)}},
-    {kind: "list", source: {kind: "range", sheetId: id, range: area(0, 2, 1048575, 4)}},
-    {kind: "list", source: {kind: "range", sheetId: id, range: area(2, 0, 4, 16383)}},
-    {kind: "list", source: {kind: "range", sheetId: id, range: area(0, 0, 1048575, 16383)}},
-    {kind: "list", source: {kind: "range", sheetId: id, range: area(0, 0, 1048575, 16383)}},
+    {kind: "list", source: {kind: "reference", formula: "=$C:$C"}, formulaAnchor: {row: 0, col: 0}},
+    {kind: "list", source: {kind: "reference", formula: "=Sheet2!$C:$C"}, formulaAnchor: {row: 1, col: 0}},
+    {kind: "list", source: {kind: "reference", formula: "='My Sheet'!$5:$5"}, formulaAnchor: {row: 2, col: 0}},
+    {kind: "list", source: {kind: "reference", formula: "=$C:$E"}, formulaAnchor: {row: 3, col: 0}},
+    {kind: "list", source: {kind: "reference", formula: "=$C:$E"}, formulaAnchor: {row: 4, col: 0}},
+    {kind: "list", source: {kind: "reference", formula: "=$3:$5"}, formulaAnchor: {row: 5, col: 0}},
+    {kind: "list", source: {kind: "reference", formula: "=$1:$1048576"}, formulaAnchor: {row: 6, col: 0}},
+    {kind: "list", source: {kind: "reference", formula: "=$1:$1048576"}, formulaAnchor: {row: 7, col: 0}},
   ]);
   const output = await serializeRuntimeXlsxWorkbook(imported.document);
   expect(output.warnings).toEqual([]);
@@ -79,7 +79,7 @@ it("X5 imports and exports finite past-grid sources and clips their list without
   const sheet = imported.document.sheets[id];
   expect(sheet.gridRows).toBe(100);
   expect(sheet.dataValidationRules).toHaveLength(1);
-  expect(sheet.dataValidationRules![0].condition).toEqual({kind: "list", source: {kind: "range", sheetId: id, range: area(0, 2, 499)}});
+  expect(sheet.dataValidationRules![0].condition).toEqual({kind: "list", source: {kind: "reference", formula: "=$C$1:$C$500"}, formulaAnchor: {row: 0, col: 0}});
   const loaded = loadWorkbookRuntime(imported.document, {calculationLimits: {maxMaterializedCells: 500}}, () => {});
   expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
   try {expect(loaded.runtime.snapshot().dataValidation(id, {row: 0, col: 0})?.list).toEqual({values: ["x", "y"]});} finally {loaded.runtime.dispose();}
@@ -94,13 +94,13 @@ it("X5 imports and exports finite past-grid sources and clips their list without
 it.each([
   ["$E:$C", area(0, 2, 1048575, 4), "$C:$E"],
   ["$9:$5", area(4, 0, 8, 16383), "$5:$9"],
-] as const)("X1 normalizes reversed axis %s on import and export", async (formula, range, exported) => {
+] as const)("X1 normalizes reversed axis %s on import and export", async (formula, _range, exported) => {
   const imported = await parseRuntimeXlsxWorkbook(await fixture([formula]));
   expect(imported.warnings).toEqual([]);
   expect(imported.document.sheets[id].gridRows).toBe(100);
   expect(imported.document.sheets[id].gridCols).toBe(26);
   expect(imported.document.sheets[id].dataValidationRules).toHaveLength(1);
-  expect(imported.document.sheets[id].dataValidationRules![0].condition).toEqual({kind: "list", source: {kind: "range", sheetId: id, range}});
+  expect(imported.document.sheets[id].dataValidationRules![0].condition).toEqual({kind: "list", source: {kind: "reference", formula: `=${exported}`}, formulaAnchor: {row: 0, col: 0}});
   const output = await serializeRuntimeXlsxWorkbook(imported.document);
   expect(output.warnings).toEqual([]);
   const raw = await readXlsx(output.bytes);

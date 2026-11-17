@@ -28,11 +28,11 @@ it("rewrites payload cell, hyperlink and rule references against their original 
   await f.commit({kind: "cells.write", sheetId: source, writes: [{row: 0, col: 0, input: "1"}, {row: 0, col: 2, input: "10"}, {row: 1, col: 1, input: "=C1+A1"}]});
   await f.commit({kind: "cells.annotate", sheetId: source, writes: [{row: 1, col: 1, hyperlink: {kind: "range", sheetId: source, range: {start: region.start, end: region.start}}}]});
   await f.commit({kind: "conditionalFormat.create", sheetId: source, definition: {ranges: [{start: region.start, end: region.start}], condition: {type: "formula", formula: "=C1+A1"}, format: {bold: true}}});
-  await f.commit({kind: "dataValidation.create", sheetId: source, definition: {ranges: [{start: region.start, end: region.start}], condition: {kind: "list", source: {kind: "range", sheetId: source, range: region}}, invalidBehavior: "reject", allowBlank: true}});
+  await f.commit({kind: "dataValidation.create", sheetId: source, definition: {ranges: [{start: region.start, end: region.start}], condition: {kind: "list", source: {kind: "reference", formula: "=Source!$A$1:$B$2"}, formulaAnchor: {row: 0, col: 0}}, invalidBehavior: "reject", allowBlank: true}});
   const result = await f.commit(move), after = f.runtime.snapshot();
   expect(after.cell(target, destination.end)).toMatchObject({input: "=Source!C1+D5", value: {kind: "number", value: 11}, hyperlink: {kind: "range", sheetId: target, range: {start: destination.start, end: destination.start}}});
   expect(after.sheet(target).conditionalFormats?.[0].condition).toEqual({type: "formula", formula: "=Source!C1+D5"});
-  expect(after.sheet(target).dataValidationRules?.[0].condition).toMatchObject({source: {kind: "range", sheetId: target, range: destination}});
+  expect(after.sheet(target).dataValidationRules?.[0].condition).toMatchObject({source: {kind: "reference", formula: "=$D$5:$E$6"}});
   if (result.status !== "committed") throw Error("Expected commit");
   await f.runtime.restore(result.commit.history, "undo"); expect(f.runtime.snapshot().document()).toEqual(result.commit.before.document());
   await f.runtime.restore(result.commit.history, "redo"); expect(f.runtime.snapshot().document()).toEqual(after.document());
@@ -50,7 +50,7 @@ it("moves the original durable reference families while preserving disjoint refe
   await f.commit({kind: "cells.annotate", sheetId: refs, writes: [{row: 0, col: 0, hyperlink: {kind: "range", sheetId: source, range: region}}]});
   await f.commit({kind: "conditionalFormat.create", sheetId: refs, definition: {ranges: [{start: {row: 5, col: 5}, end: {row: 5, col: 5}}], condition: {type: "formula", formula: "=Source!A1"}, format: {bold: true}}});
   await f.commit({kind: "dataValidation.create", sheetId: refs, definition: {ranges: [{start: {row: 6, col: 5}, end: {row: 6, col: 5}}], condition: {kind: "number", mode: "decimal", operator: "greaterThan", operand: {kind: "formula", formula: "=Source!B2"}}, invalidBehavior: "reject", allowBlank: true}});
-  await f.commit({kind: "dataValidation.create", sheetId: refs, definition: {ranges: [{start: {row: 7, col: 5}, end: {row: 7, col: 5}}], condition: {kind: "list", source: {kind: "range", sheetId: source, range: region}}, invalidBehavior: "reject", allowBlank: true}});
+  await f.commit({kind: "dataValidation.create", sheetId: refs, definition: {ranges: [{start: {row: 7, col: 5}, end: {row: 7, col: 5}}], condition: {kind: "list", source: {kind: "reference", formula: "=Source!$A$1:$B$2"}, formulaAnchor: {row: 7, col: 5}}, invalidBehavior: "reject", allowBlank: true}});
   await f.commit({kind: "name.setRange", name: "Moved", sheetId: source, ...region, scope: {kind: "worksheet", sheetId: source}});
   await f.commit({kind: "name.setRange", name: "Disjoint", sheetId: source, ...disjoint});
   await f.commit({kind: "name.setFormula", name: "FormulaName", sheetId: refs, baseCell: {row: 9, col: 9}, refersTo: "=Source!A1"});
@@ -89,7 +89,7 @@ it("moves the original durable reference families while preserving disjoint refe
     expect(object.chart?.axes?.[key]?.title?.source).toEqual({sheetId: target, cell: {row, col}});
   expect(after.sheet(refs).conditionalFormats?.[0].condition).toEqual({type: "formula", formula: "=Target!D5"});
   expect(after.sheet(refs).dataValidationRules?.[0].condition).toMatchObject({operand: {formula: "=Target!E6"}});
-  expect(after.sheet(refs).dataValidationRules?.[1].condition).toMatchObject({source: {sheetId: target, range: destination}});
+  expect(after.sheet(refs).dataValidationRules?.[1].condition).toMatchObject({source: {kind: "reference", formula: "=Target!$D$5:$E$6"}});
   const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(after.document())), {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
   expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(JSON.stringify(loaded));
   expect(loaded.runtime.snapshot().document()).toEqual(after.document());

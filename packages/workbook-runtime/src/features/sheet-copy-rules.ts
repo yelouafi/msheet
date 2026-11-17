@@ -31,8 +31,6 @@ export function copySheetValidationRule(rule: Immutable<AuthoredDataValidationRu
   owners: SheetCopyBindingOwners, budget: CalculationBudget): Immutable<AuthoredDataValidationRule> {
   const rewrite = preparation(id, rule.id, owners, budget);
   let condition = rule.condition;
-  if (condition.kind === "list" && condition.source.kind === "range" && condition.source.sheetId === owners.source.id)
-    condition = {...condition, source: {...condition.source, sheetId: owners.target.id}};
   const basis = validationFormulaBasis(condition);
   if (!rule.formulaBindings) {
     condition = basis.rebuild(slot => rewrite.formula(slot.formula));

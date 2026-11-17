@@ -213,8 +213,10 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
       return ownData({custom: isError(custom) ? "error" as const : isRuleFormulaResultTruthy(custom, numericBackend),
         operand: isError(numeric) ? null : numeric.value});
   }
-  function resolveListFormula(formula: string, sheetId: string, coord: Immutable<CellCoord>, ruleId: string) {
-    const result = run(formula, sheetId, coord, coord, ruleId, true);
+  function resolveListFormula(formula: string, sheetId: string, coord: Immutable<CellCoord>, ruleId: string, anchor: Immutable<CellCoord> = coord) {
+    if (formula === "=#REF!" || formula.endsWith("!#REF!")) return ownData({error: "deletedRange" as const});
+    const result = run(formula, sheetId, coord, anchor, ruleId, true);
+    if (isError(result) && result.type === ErrorType.REF) return ownData({error: "deletedRange" as const});
     const references = isReferenceValue(result) ? [result] : isMultiAreaReferenceValue(result) ? result.areas : undefined;
     if (!references) return ownData({error: "unresolved" as const});
     charge("maxMaterializedCells", references.length);

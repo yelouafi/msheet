@@ -21,8 +21,8 @@ it("copies numeric formula rules with a destination anchor and retained cross-sh
   expect(original.formulaBindings).toBeUndefined();
 });
 it("preserves list source identity and checkbox presentation while clipping rule coverage", () => {
-  const original = ownData({...rule(), condition: {kind: "list" as const, source: {kind: "range" as const, sheetId: source.id, range}}});
-  expect(copyValidationRule(original, "copy", source, target, bounds, {row: 0, col: 0}, budget())!.condition).toEqual(original.condition);
+  const original = ownData({...rule(), condition: {kind: "list" as const, source: {kind: "reference" as const, formula: "=Source!$C$3:$D$6"}, formulaAnchor: {row: 2, col: 2}}});
+  expect(copyValidationRule(original, "copy", source, target, bounds, {row: 0, col: 0}, budget())!.condition).toEqual({...original.condition, formulaAnchor: {row: 0, col: 0}});
   const checkbox = {...rule(), condition: {kind: "boolean" as const}, presentation: {kind: "checkbox" as const}};
   expect(copyValidationRule(checkbox, "check", source, target, bounds, {row: 0, col: 0}, budget())).toMatchObject({presentation: {kind: "checkbox"}, condition: {kind: "boolean"}});
 });

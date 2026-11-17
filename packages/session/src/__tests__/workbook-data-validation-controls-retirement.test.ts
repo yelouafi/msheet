@@ -38,13 +38,13 @@ it("parses source ranges and exposes live range and named-range dropdowns with h
     const editor = createWorkbookDataValidationEditor(session);
     const range = {start: {row: 0, col: 4}, end: {row: 1, col: 4}};
     expect(editor.parseRangeText(sheetId, "E1:E2")).toEqual(range);
-    expect(await editor.dispatchCommand({kind: "applyListRule", source: {kind: "range", sheetId, range}})).toEqual({ok: true, changed: true});
+    expect(await editor.dispatchCommand({kind: "applyListRule", source: editor.referenceSourceFromText(sheetId, "E1:E2")!})).toEqual({ok: true, changed: true});
     const read = () => getWorkbookValidationControlReadModel(session.snapshot())!;
     expect(read().options).toMatchObject([{value: "Open"}, {value: "Closed"}]);
     const after = session.snapshot().workbook.document();
     await session.undo(); expect(editor.read()?.activeRule).toBeNull();
     await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
-    expect(editor.read()?.activeRule?.condition).toMatchObject({kind: "list", source: {kind: "range", sheetId, range}});
+    expect(editor.read()?.activeRule?.condition).toMatchObject({kind: "list", source: {kind: "reference", formula: "=$E$1:$E$2"}, formulaAnchor: {row: 3, col: 0}});
     expect((await session.execute({kind: "name.setRange", name: "Statuses", sheetId, ...range})).status).toBe("committed");
     session.goTo("A5");
     expect(await createWorkbookDataValidationEditor(session).dispatchCommand({kind: "applyListRule", source: {kind: "namedRange", name: "Statuses"}})).toEqual({ok: true, changed: true});

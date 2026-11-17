@@ -13,7 +13,6 @@ import { planDecodeDocumentSheets } from "./decode-document-sheets";
 import { decodeDocumentObjects } from "./decode-document-objects";
 import { validateDocumentSlicerFilters } from "./features/document-slicer-filters";
 import { reconcileDocumentTableContent, validateDocumentTableContent } from "./features/document-table-content";
-import { validateDocumentValidationSources } from "./features/document-validation-sources";
 
 export const documentAuthoredFields = Object.freeze({sheets: true, sheetOrder: true, namedRanges: true, tables: true,
   pivotSources: true, pivotTables: true, sheetObjects: true, defaultGrid: true,
@@ -28,7 +27,6 @@ export function* planDecodeDocumentAuthored(input: unknown, budget: CalculationB
   const decodedSheets = yield* planDecodeDocumentSheets(value.sheets, value.sheetOrder, metadata.settings.workbookName, budget, allowPages);
   let {sheets} = decodedSheets;
   const {sheetOrder, nextBorderOrder} = decodedSheets;
-  for (const sheet of Object.values(sheets)) validateDocumentValidationSources(sheet.dataValidationRules ?? [], sheets, budget);
   const namedRanges = decodeDocumentNames(value.namedRanges, sheets, budget);
   budget.charge("maxMaterializedCells", Object.keys(namedRanges).length);
   let tables = decodeDocumentTables(value.tables, sheets, Object.values(namedRanges).map(name => name.name), budget);

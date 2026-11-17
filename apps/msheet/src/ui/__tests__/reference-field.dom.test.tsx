@@ -204,7 +204,7 @@ function dataValidation(session: WorkbookSession) {
     viewModel: {enabled: true, activeCell: prior.activeCell, activeSheetId: "sheet-1", activeRule: null, rules: [], selectionRangeText: "B2", selectionRanges: prior.ranges,
       targetSheetId: "sheet-1", targetSheetName: "Sheet1", revision: 0, listSuggestion: null, targetLost: false, clearAvailable: false,
       sourceSheets: [{id: "sheet-1", name: "Sheet1"}, {id: "sheet-2", name: "Data 2"}], namedRangeNames: []},
-    actions: {sourceRangeFromPick: editor.sourceRangeFromPick, dispatchCommand: vi.fn(async () => ({ok: true as const, changed: true})), parseRangeText: () => null, recapture: () => true, currentRevision: () => 0}};
+    actions: {referenceSourceFromText: editor.referenceSourceFromText, sourceRangeFromPick: editor.sourceRangeFromPick, dispatchCommand: vi.fn(async () => ({ok: true as const, changed: true})), recapture: () => true, currentRevision: () => 0}};
   return {props, view: render(<DataValidationPanelView {...props} />)};
 }
 const dvFields = [

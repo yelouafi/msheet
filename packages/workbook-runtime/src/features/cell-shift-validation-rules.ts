@@ -8,7 +8,6 @@ import type { CellShift } from "../internal/cell-shift";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 import { collectRuleFormulas } from "./document-rule-formula-slots";
-import {shiftValidationSourceRange} from "./cell-shift-validation-source";
 import { prepareCellShiftRuleBindings } from "./cell-shift-rule-bindings";
 
 /** List references follow their source sheet; coverage follows the rule host.
@@ -20,18 +19,13 @@ export function prepareCellShiftValidationRules(current: readonly Immutable<Auth
   const result: Immutable<AuthoredDataValidationRule>[] = [];
   for (const rule of current) {
     budget.charge("maxCellReads", 1);
-    let condition = rule.condition;
+    const condition = rule.condition;
     const formulas = collectRuleFormulas({family: "validation", value: condition}, budget);
     const basis = validationFormulaBasis(condition);
     const anchor = basis.anchor
       ?? normalizeBounds(rule.ranges[0]).topLeft;
     const {ranges, slots} = prepareCellShiftRuleBindings(rule, formulas, anchor, host, target, shift, budget, registry);
     if (!ranges.length) continue;
-    if (condition.kind === "list" && condition.source.kind === "range" && condition.source.sheetId === target.id && !condition.source.broken) {
-      const source = condition.source;
-      const range = shiftValidationSourceRange(source.range, shift);
-      condition = ownData({...condition, source: range ? {...source, range} : {...source, broken: {code: "deletedRange" as const}}});
-    }
     budget.charge("maxMaterializedCells", 1);
     if (slots.length && basis.anchored) {
       const projected = host.id === target.id ? shift.mapCoordinate(anchor) : anchor;

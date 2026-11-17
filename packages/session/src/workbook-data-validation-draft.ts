@@ -39,7 +39,8 @@ export function createWorkbookDataValidationDraftCommand(snapshot: WorkbookSessi
   const model = getWorkbookDataValidationReadModel(snapshot);
   const ranges = (draft.ranges ?? model.ranges).map(range => ({start: {...range.start}, end: {...range.end}}));
   let condition: DataValidationCondition;
-  if (draft.kind === "applyListRule") condition = {kind: "list", source: draft.source ?? {kind: "literal", values: draft.values ?? []}};
+  if (draft.kind === "applyListRule") condition = {kind: "list", source: draft.source ?? {kind: "literal", values: draft.values ?? []},
+    ...(draft.source?.kind === "reference" && ranges.length ? {formulaAnchor: normalizeBounds(ranges[0]).topLeft} : {})};
   else if (draft.kind === "applyCheckboxRule") condition = {kind: "boolean"};
   else if (draft.kind === "applyCustomFormulaRule") {
     if (!isFormulaInput(draft.formula)) return null;

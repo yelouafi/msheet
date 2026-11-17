@@ -6,7 +6,7 @@ it.each(["warn", "reject"] as const)("preserves original prospective range-list 
   try {
     expect((await runtime.execute({kind: "dataValidation.create", sheetId, definition: {
       ranges: [{start: {row: 0, col: 0}, end: {row: behavior === "warn" ? 1 : 0, col: 0}}], allowBlank: true, invalidBehavior: behavior,
-      condition: {kind: "list", source: {kind: "range", sheetId, range: {start: {row: 0, col: 1}, end: {row: 1, col: 1}}}},
+      condition: {kind: "list", source: {kind: "reference", formula: "=$B$1:$B$2"}, formulaAnchor: {row: 0, col: 0}},
     }})).status).toBe("committed");
     expect(runtime.snapshot().sheet(sheetId).dataValidationRules?.[0]?.id).toBe("rule-1");
     const before = runtime.snapshot();

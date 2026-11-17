@@ -48,7 +48,7 @@ async function setup(axis: "row" | "column", deleting: boolean) {
   expect(await session.execute({kind:"cells.write", sheetId, writes})).toMatchObject({status:"committed"});
   expect(await session.execute({kind:"name.setRange", name:"Tracked", sheetId, ...source})).toMatchObject({status:"committed"});
   expect(await session.execute({kind:"conditionalFormat.create", sheetId, definition:{condition:{type:"formula",formula:options.conditionalFormula},format:{bgColor:"#abcdef"},ranges:[options.conditionalRange]}})).toMatchObject({status:"committed"});
-  expect(await session.execute({kind:"dataValidation.create",sheetId,definition:{allowBlank:true,invalidBehavior:"reject",ranges:[options.validationRange],condition:{kind:"list",source:{kind:"range",range:source,sheetId}}}})).toMatchObject({status:"committed"});
+  expect(await session.execute({kind:"dataValidation.create",sheetId,definition:{allowBlank:true,invalidBehavior:"reject",ranges:[options.validationRange],condition:{kind:"list",source:{kind:"reference",formula:row ? "=$E$4:$E$5" : "=$D$4:$E$4"},formulaAnchor:options.validationRange.start}}})).toMatchObject({status:"committed"});
   expect(await session.execute({kind:"cells.merge",sheetId,range:options.mergeRange,mode:"all",coveredContent:"reject"})).toMatchObject({status:"committed"});
   return session;
 }
@@ -66,9 +66,9 @@ it.each(["row","column"] as const)("%s insertion and inverse deletion preserve a
   const session = await setup(axis,false), baseline = capture(session);
   const shifted = await change(session,axis,"insert",1,1);
   expect(shifted).toEqual(projectExpected(axis === "row" ? {
-    conditionalFormula:"=$E5>0",conditionalRange:range(4,1,5,1),formula:"=SUM(E5:E6)",mergeRange:range(7,5,8,6),namedRange:range(4,4,5,4),sheetId,validationRange:range(4,2,5,2),validationSource:range(4,4,5,4),
+    conditionalFormula:"=$E5>0",conditionalRange:range(4,1,5,1),formula:"=SUM(E5:E6)",mergeRange:range(7,5,8,6),namedRange:range(4,4,5,4),sheetId,validationRange:range(4,2,5,2),validationSource:"=$E$5:$E$6",
   } : {
-    conditionalFormula:"=E$4>0",conditionalRange:range(4,4,4,5),formula:"=SUM(E4:F4)",mergeRange:range(6,7,7,8),namedRange:range(3,4,3,5),sheetId,validationRange:range(5,4,5,5),validationSource:range(3,4,3,5),
+    conditionalFormula:"=E$4>0",conditionalRange:range(4,4,4,5),formula:"=SUM(E4:F4)",mergeRange:range(6,7,7,8),namedRange:range(3,4,3,5),sheetId,validationRange:range(5,4,5,5),validationSource:"=$E$4:$F$4",
   }));
   expect(await change(session,axis,"delete",1,1)).toEqual(baseline);
   expect(session.snapshot().workbook.cell(sheetId,{row:0,col:0})?.value).toEqual({kind:"number",value:3});
@@ -79,7 +79,7 @@ it.each(["row","column"] as const)("%s deletion invalidates removed references w
   expect(invalid.formula).toBe("=SUM(#REF!)");
   expect(invalid.namedRange).toMatchObject({referenceError:ErrorType.REF,sheetId});
   expect(invalid.conditionalFormat).toMatchObject({condition:{type:"formula",formula:"=SUM(#REF!)>0"}});
-  expect(invalid.dataValidation).toMatchObject({condition:{kind:"list",source:{kind:"range",sheetId,broken:{code:"deletedRange"}}}});
+  expect(invalid.dataValidation).toMatchObject({condition:{kind:"list",source:{kind: "reference", formula: "=#REF!"}, formulaAnchor: axis === "row" ? {row: 0, col: 2} : {row: 1, col: 1}}});
   expect(invalid.merges).toEqual([]);
   const document = session.snapshot().workbook.document(), loaded=loadWorkbookSession(document,{formulaFunctionPacks:[aggregates]},error=>{throw error;});
   expect(loaded.status).toBe("loaded"); if(loaded.status!=="loaded") throw Error(loaded.message);
@@ -93,7 +93,7 @@ function projectExpected(options: {
   namedRange: CellRange;
   sheetId: string;
   validationRange: CellRange;
-  validationSource: CellRange;
+  validationSource: string;
 }): StructuralReferenceProjection {
   return {
     conditionalFormat: {
@@ -103,7 +103,8 @@ function projectExpected(options: {
     dataValidation: {
       condition: {
         kind: "list",
-        source: { kind: "range", range: options.validationSource, sheetId: options.sheetId },
+        source: {kind: "reference", formula: options.validationSource},
+        formulaAnchor: options.validationRange.start,
       },
       ranges: [options.validationRange],
     },

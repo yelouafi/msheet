@@ -5,6 +5,7 @@ import type { ValidationSourceError } from "./data-validation-check";
 
 export type ValidationListRange = {readonly sheetId: string; readonly range: Immutable<CellRange>};
 export interface ValidationListQueries {
+  resolveReference?(formula: string): ReturnType<ValidationListQueries["resolveName"]>;
   resolveName(name: string): ValidationListRange | {readonly areas: readonly ValidationListRange[]} | {readonly error: ValidationSourceError};
   sheetSize(sheetId: string): {readonly rows: number; readonly cols: number} | undefined;
   readDisplayValue(sheetId: string, row: number, col: number): string;
@@ -26,8 +27,7 @@ export function resolveValidationList(source: Immutable<DataValidationListSource
     for (const value of source.values) add(value);
   } else {
     budget.charge("maxDependencyEdges", 1);
-    if (source.kind === "range" && source.broken) return failed(source.broken.code);
-    const target = source.kind === "range" ? source : queries.resolveName(source.name);
+    const target = source.kind === "reference" ? queries.resolveReference?.(source.formula) ?? {error: "unresolved" as const} : queries.resolveName(source.name);
     if ("error" in target) return failed(target.error);
     const areas = "areas" in target ? target.areas : [target];
     budget.charge("maxMaterializedCells", areas.length);

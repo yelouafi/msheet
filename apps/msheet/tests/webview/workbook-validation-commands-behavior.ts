@@ -216,7 +216,7 @@ export async function exerciseValidationRangePicker(view: Bun.WebView, origin: s
   await ui.wait(`document.querySelector('[data-testid="data-validation-source-range"]')?.getAttribute('data-picking')`, "false");
   await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, "A1");
   expect(await ui.document()).toEqual(before); await applyValidation(view, ui);
-  expect(await rules(ui)).toEqual([expect.objectContaining({ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], condition: {kind: "list", source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 4}, end: {row: 1, col: 4}}}}})]);
+  expect(await rules(ui)).toEqual([expect.objectContaining({ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], condition: {kind: "list", source: {kind: "reference", formula: "=$E$1:$E$2"}, formulaAnchor: {row: 0, col: 0}}})]);
   const after = await ui.document(); await reload(view, ui, origin, after); await ui.goTo("A1"); await dropdown(view, ui, ["Open", "Closed"]);
 }
 async function dropdown(view: Bun.WebView, ui: Browser, values: string[]) {

@@ -26,7 +26,7 @@ it("retains the original formula coordinate basis across sorting and JSON decodi
 it("preserves list order, duplicates, empty text, messages and broken source metadata", () => {
   const input = [
     {...rule({kind: "list", source: {kind: "literal", values: [" A ", "", " A "]}, values: [" A ", "", " A "]}), inputMessage: {title: "", message: " keep "}},
-    {...rule({kind: "list", source: {kind: "range", sheetId: "deleted", range, broken: {code: "deletedRange"}}}), id: "broken"},
+    {...rule({kind: "list", source: {kind: "reference", formula: "=#REF!"}, formulaAnchor: {row: 0, col: 0}}), id: "broken"},
     {...rule({kind: "list", source: {kind: "namedRange", name: "Choices"}}), id: "named"},
     {...rule(), id: "checkbox", presentation: {kind: "checkbox"}},
   ];
@@ -56,7 +56,7 @@ it.each([
   {condition: {kind: "number", mode: "decimal", operator: "equal", operand: {kind: "literal", value: Infinity}}},
   {condition: {kind: "number", mode: "decimal", operator: "equal", operand: {kind: "literal", value: 1, formula: "=1"}}},
   {condition: {kind: "list", source: {kind: "literal", values: ["A"]}, values: ["B"]}},
-  {condition: {kind: "list", source: {kind: "range", sheetId: "s", range, broken: {code: "missing"}}}},
+  {condition: {kind: "list", source: {kind: "reference", formula: "=#VALUE!"}, formulaAnchor: {row: 0, col: 0}}},
   {condition: {kind: "list", source: {kind: "namedRange", name: ""}}},
   {presentation: {kind: "dropdown"}}, {errorMessage: {message: false}},
 ].map(patch => ({patch})))("rejects invalid persisted validation rules: $patch", ({patch}) => {

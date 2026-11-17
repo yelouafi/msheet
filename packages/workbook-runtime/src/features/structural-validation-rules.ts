@@ -12,7 +12,6 @@ import { ownData, type Immutable } from "../internal/owned-data";
 import { unionRuleRanges } from "../internal/row-range-permutation";
 import { projectStructuralRange, projectWorksheetRuleAnchor } from "../internal/structural-range";
 import type { CalculationBudget } from "../model/calculation-limits";
-import { prepareStructuralValidationSources } from "./structural-validation-sources";
 import { collectRuleFormulas } from "./document-rule-formula-slots";
 import { extendStructuralFormulaBindings, prepareStructuralFormulaBindings } from "./structural-formula-bindings";
 
@@ -21,11 +20,10 @@ import { extendStructuralFormulaBindings, prepareStructuralFormulaBindings } fro
 export function prepareStructuralValidationRules(current: readonly Immutable<AuthoredDataValidationRule>[] | undefined,
   host: {readonly id: string; readonly name: string}, target: {readonly id: string; readonly name: string},
   axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget, generatedRegions?: readonly GeneratedReferenceRegion[], registry?: FormulaFunctionRegistryReadView) {
-  const sources = prepareStructuralValidationSources(current, target.id, axis, splice, budget);
-  if (!sources) return sources;
+  if (!current) return current;
   splice = referenceAxisSplice(splice, axis);
   const result: Immutable<AuthoredDataValidationRule>[] = [];
-  for (const rule of sources) {
+  for (const rule of current) {
     budget.charge("maxCellReads", 1);
     const formulas = collectRuleFormulas({family: "validation", value: rule.condition}, budget);
     const slots: Immutable<RuleFormulaBindingSlot>[] = [];
@@ -64,9 +62,10 @@ export function prepareStructuralValidationRules(current: readonly Immutable<Aut
         && projected.col >= range.start.col && projected.col <= range.end.col);
       const formulaAnchor = covered ? projected : ranges[0].start;
       const projectedLabels = projectValidationFormulaLabels(condition, slots, formulaAnchor, budget, registry);
-      result.push(ownData({...rule, ranges, ...projectedLabels,
-        formulaBindings: canCollapseRuleFormulaBindings(projectedLabels.formulaBindings, host, formulaAnchor, budget)
-          ? undefined : projectedLabels.formulaBindings}));
+      const {formulaBindings: bindings, ...labels} = projectedLabels;
+      const {formulaBindings: _previous, ...fields} = rule;
+      result.push(ownData({...fields, ranges, ...labels,
+        ...(canCollapseRuleFormulaBindings(bindings, host, formulaAnchor, budget) ? {} : {formulaBindings: bindings})}));
     } else result.push(ownData({...rule, ranges, ...(slots.length ? {formulaBindings: slots} : {})}));
   }
   return ownData(result);

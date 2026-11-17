@@ -105,11 +105,10 @@ it("DV flagged full-grid drag stays finite through commit, helper, parser and sa
     const range = editor.parseRangeText(source.sheetId, source.rangeText);
     expect(range).toEqual({start: {row: 0, col: 2}, end: {row: 99, col: 2}});
     if (!range) throw new Error("Expected parsed finite source");
-    expect(await editor.dispatchCommand({kind: "applyListRule", source: {kind: "range", sheetId: source.sheetId, range}})).toEqual({ok: true, changed: true});
+    expect(await editor.dispatchCommand({kind: "applyListRule", source: editor.referenceSourceFromText(source.sheetId, source.rangeText)!})).toEqual({ok: true, changed: true});
     const rules = session.snapshot().workbook.sheet("sheet-1").dataValidationRules;
     expect(rules).toHaveLength(1);
-    expect(rules?.[0].condition).toEqual({kind: "list", source: {kind: "range", sheetId: "sheet-1",
-      range: {start: {row: 0, col: 2}, end: {row: 99, col: 2}}}});
+    expect(rules?.[0].condition).toEqual({kind: "list", source: {kind: "reference", formula: "=$C$1:$C$100"}, formulaAnchor: {row: 0, col: 0}});
     expect(editor.read()?.rules).toHaveLength(1);
   } finally {editor.dispose(); session.dispose();}
 });
@@ -129,10 +128,33 @@ it.each(["sheet-1", "sheet-2"])("DV header source on %s survives helper, parser 
     const range = source && editor.parseRangeText(source.sheetId, source.rangeText);
     expect(range).toEqual({start: {row: 0, col: 2}, end: {row: 1048575, col: 2}});
     if (!source || !range) throw new Error("Expected parsed source");
-    expect(await editor.dispatchCommand({kind: "applyListRule", source: {kind: "range", sheetId: source.sheetId, range}})).toEqual({ok: true, changed: true});
+    expect(await editor.dispatchCommand({kind: "applyListRule", source: editor.referenceSourceFromText(source.sheetId, source.rangeText)!})).toEqual({ok: true, changed: true});
     const rules = session.snapshot().workbook.sheet("sheet-1").dataValidationRules;
     expect(rules).toHaveLength(1);
-    expect(rules?.[0].condition).toEqual({kind: "list", source: {kind: "range", sheetId, range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}}});
+    expect(rules?.[0].condition).toEqual({kind: "list", source: {kind: "reference", formula: sheetId === "sheet-1" ? "=$C:$C" : "='Data 2'!$C:$C"}, formulaAnchor: {row: 0, col: 0}});
     expect(editor.read()?.rules).toHaveLength(1);
+  } finally {editor.dispose(); session.dispose();}
+});
+
+it.each([
+  {formula: "=Missing!$H$1:$H$3", text: "=Missing!$H$1:$H$3", error: "missingSheet"},
+  {formula: "=#REF!", text: "#REF!", error: "deletedRange"},
+  {formula: "='Sheet 2'!#REF!", text: "#REF!", error: "deletedRange"},
+  {formula: "=$H1:H$3", text: "H1:H3", error: "empty"},
+])("preserves unchanged source $formula byte-identically on message edits", async ({formula, text, error}) => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  const editor = createWorkbookDataValidationEditor(session);
+  try {
+    expect(await editor.dispatchCommand({kind: "applyListRule", source: {kind: "reference", formula}})).toEqual({ok: true, changed: true});
+    expect(editor.read()?.sourceRange).toEqual({sheetId: "sheet-1", rangeText: text});
+    const source = editor.referenceSourceFromText("sheet-1", text);
+    expect(source).toEqual({kind: "reference", formula});
+    expect(await editor.dispatchCommand({kind: "applyListRule", source: source!, errorMessage: {message: "Choose again"}})).toEqual({ok: true, changed: true});
+    const rules = session.snapshot().workbook.sheet("sheet-1").dataValidationRules;
+    expect(rules).toHaveLength(1);
+    expect(rules?.[0]).toMatchObject({condition: {source: {kind: "reference", formula}}, errorMessage: {message: "Choose again"}});
+    expect(session.snapshot().workbook.dataValidation("sheet-1", {row: 0, col: 0})?.list?.error).toBe(error);
+    expect(editor.referenceSourceFromText("sheet-1", "SUM(A1)")).toBeNull();
+    expect(editor.referenceSourceFromText("sheet-1", "H2:H4")).toEqual({kind: "reference", formula: "=$H$2:$H$4"});
   } finally {editor.dispose(); session.dispose();}
 });

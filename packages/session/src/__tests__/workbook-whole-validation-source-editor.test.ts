@@ -23,7 +23,7 @@ it("S1 editing an imported whole-source rule's error message retains C:C", async
   const seed = createWorkbookSession({rows: 100, cols: 26}, () => {});
   try {
     expect((await seed.execute({kind: "dataValidation.create", sheetId: id, definition: {
-      ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], condition: {kind: "list", source: {kind: "range", sheetId: id, range: column}},
+      ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], condition: {kind: "list", source: {kind: "reference", formula: "=$C:$C"}, formulaAnchor: {row: 0, col: 0}},
       allowBlank: true, invalidBehavior: "reject",
     }})).status).toBe("committed");
     const imported = await parseRuntimeXlsxWorkbook((await serializeRuntimeXlsxWorkbook(seed.snapshot().workbook.document())).bytes);
@@ -33,11 +33,28 @@ it("S1 editing an imported whole-source rule's error message retains C:C", async
     try {
       const model = editor.read()!;
       expect(model.rules).toHaveLength(1);
-      expect(model.activeRule?.condition).toEqual({kind: "list", source: {kind: "range", sheetId: id, range: column}});
-      expect(await editor.dispatchCommand({kind: "applyListRule", source: {kind: "range", sheetId: id, range: editor.parseRangeText(id, "C:C")!},
+      expect(model.activeRule?.condition).toEqual({kind: "list", source: {kind: "reference", formula: "=$C:$C"}, formulaAnchor: {row: 0, col: 0}});
+      expect(await editor.dispatchCommand({kind: "applyListRule", source: editor.referenceSourceFromText(id, "C:C")!,
         allowBlank: true, invalidBehavior: "reject", errorMessage: {message: "Choose a listed value"}})).toEqual({ok: true, changed: true});
       expect(session.snapshot().workbook.sheet(id).dataValidationRules).toHaveLength(1);
-      expect(session.snapshot().workbook.sheet(id).dataValidationRules![0]).toMatchObject({condition: {kind: "list", source: {kind: "range", sheetId: id, range: column}}, errorMessage: {message: "Choose a listed value"}});
+      expect(session.snapshot().workbook.sheet(id).dataValidationRules![0]).toMatchObject({condition: {kind: "list", source: {kind: "reference", formula: "=$C:$C"}, formulaAnchor: {row: 0, col: 0}}, errorMessage: {message: "Choose a listed value"}});
     } finally {editor.dispose(); session.dispose();}
   } finally {seed.dispose();}
+});
+
+it.each([false, true])("authors absolute source text and preserves panel area (qualified=%s)", async qualified => {
+  const session = createWorkbookSession({rows: 100, cols: 26}, () => {}), editor = createWorkbookDataValidationEditor(session);
+  try {
+    let sourceId = id;
+    if (qualified) {
+      expect((await session.execute({kind: "sheet.create", name: "Bob's Data"})).status).toBe("committed"); sourceId = "sheet-2";
+    }
+    expect((await session.execute({kind: "cells.write", sheetId: sourceId, writes: [{row: 1, col: 7, input: "one"}, {row: 2, col: 7, input: "two"}]})).status).toBe("committed");
+    const source = editor.referenceSourceFromText(sourceId, "H1:H3")!;
+    expect(source).toEqual({kind: "reference", formula: qualified ? "='Bob''s Data'!$H$1:$H$3" : "=$H$1:$H$3"});
+    expect(await editor.dispatchCommand({kind: "applyListRule", source})).toEqual({ok: true, changed: true});
+    expect(editor.read()?.sourceRange).toEqual({sheetId: sourceId, rangeText: "H1:H3"});
+    expect(editor.read()?.activeRule?.condition).toEqual({kind: "list", source, formulaAnchor: {row: 0, col: 0}});
+    expect(session.snapshot().workbook.dataValidation(id, {row: 0, col: 0})?.list).toEqual({values: ["one", "two"]});
+  } finally {editor.dispose(); session.dispose();}
 });

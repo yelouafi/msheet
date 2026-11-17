@@ -143,7 +143,7 @@ async function createInsertCopyDocument(shift: InsertShift): Promise<InsertCopyF
       {kind: "name.setRange", sheetId: inputSheetId, name: "CopiedBlock", ...SOURCE_RANGE},
       {kind: "name.setRange", sheetId: reportSheetId, name: "ShiftedLane", ...TARGET_RANGE},
       {kind: "conditionalFormat.create", sheetId: inputSheetId, definition: {ranges: [SOURCE_RANGE], condition: {type: "formula", formula: "=A2<>Report!E5"}, format: {bold: true, textColor: "#123456"}}},
-      {kind: "dataValidation.create", sheetId: inputSheetId, definition: {allowBlank: true, invalidBehavior: "warn", ranges: [SOURCE_RANGE], condition: {kind: "list", source: {kind: "range", sheetId: inputSheetId, range: {start: {row: 1, col: 0}, end: {row: 2, col: 0}}}}}},
+      {kind: "dataValidation.create", sheetId: inputSheetId, definition: {allowBlank: true, invalidBehavior: "warn", ranges: [SOURCE_RANGE], condition: {kind: "list", source: {kind: "reference", formula: "=Inputs!$A$2:$A$3"}, formulaAnchor: {row: 0, col: 0}}}},
     ]})).toMatchObject({status: "committed"});
     const document = JSON.parse(JSON.stringify(s.snapshot().workbook.document()));
     document.pivotSources[pivotSourceId] = createPivotRangeSource({id: pivotSourceId, sheetId: inputSheetId, range: SOURCE_RANGE});
@@ -228,11 +228,7 @@ describe("native Insert Copied Cells compatibility", () => {
           ranges: [sheet === inputs ? SOURCE_RANGE : TARGET_RANGE],
           condition: {
             kind: "list",
-            source: {
-              kind: "range",
-              sheetId: fixture.inputSheetId,
-              range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
-            },
+            source: {kind: "reference", formula: "=Inputs!$A$2:$A$3"}, formulaAnchor: sheet === inputs ? {row: 0, col: 0} : {row: 4, col: 4},
           },
         }));
       }

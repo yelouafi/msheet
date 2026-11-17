@@ -26,7 +26,7 @@ it.each(fixtures.flatMap(name => [false, true].map(cross => ({name, cross}))))("
       case "data-validation formula range token":
         await execute({kind: "dataValidation.create", sheetId, definition: {ranges: [{start: ownerCell, end: ownerCell}], condition: {kind: "customFormula", formula: "=SUM(A1:C2)>0", formulaAnchor: ownerCell}, invalidBehavior: "warn", allowBlank: true}}); break;
       case "data-validation list range":
-        await execute({kind: "dataValidation.create", sheetId, definition: {ranges: [{start: ownerCell, end: ownerCell}], condition: {kind: "list", source: {kind: "range", sheetId, range: partial}}, invalidBehavior: "warn", allowBlank: true}}); break;
+        await execute({kind: "dataValidation.create", sheetId, definition: {ranges: [{start: ownerCell, end: ownerCell}], condition: {kind: "list", source: {kind: "reference", formula: "=$A$1:$C$2"}, formulaAnchor: {row: 2, col: 7}}, invalidBehavior: "warn", allowBlank: true}}); break;
     }
     s.activateSheet(sheetId); s.goTo("A1:B2"); expect(s.cutSelection()).toMatchObject({status: "cut"});
     s.activateSheet(target); s.goTo("D4"); const before = s.snapshot();

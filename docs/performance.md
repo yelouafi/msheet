@@ -96,14 +96,40 @@ or infer a rendering, GC or scheduler fix from these observations.
 
 ## Validation list sources
 
-A write-validation pass memoizes direct range lists per rule against its settled
-candidate. The traversal clips worksheet-space references to the source sheet's
+A write-validation pass resolves unbound fully absolute reference lists once
+per rule and host sheet, and memoizes lists by source sheet and clipped area
+against its settled candidate. Mixed/relative references and bound programs
+still resolve at each written cell. Absolute classification uses parsed reference
+endpoint flags, including whole-axis pins. Each unbound reference rule charges
+its formula length in expression steps and one materialized eligibility entry;
+an absolute result charges one additional memo entry per host sheet. Cache hits
+add no formula evaluations. Tests pin two passes to two evaluations and reject
+a third pass at that exact limit. The traversal clips worksheet-space references to the source sheet's
 materialized grid before reserving cells. Named sources still resolve per written
 coordinate: formula names and historical bindings may be relative to that cell.
 For N writes sharing a named whole-column list on R materialized rows this costs
 N × R source reads (within the shared calculation budget). Reproduce with a
 100-row generated sheet, a named `=Sheet1!$C:$C` list and a multi-cell write to
-its rule; compare a direct C:C source before considering a name cache.
+its rule; compare an absolute =$C:$C reference source before considering a name cache.
+
+Generated 10,000-cell absolute-list measurements (Node 24.13.1; three fresh
+processes per version, three samples per process, median of process medians;
+2026-11-17):
+
+| Operation | HEAD (`4283e9a1`, direct range) | Reference list with absolute cache |
+| --- | ---: | ---: |
+| Values paste into the list rule | 110.50 ms | 110.73 ms (+0.2%) |
+| Validation writes | 106.50 ms | 106.97 ms (+0.4%) |
+
+Reproduce on a generated 10,000-row, 10-column runtime: H1 = `allowed`,
+H2 = `second`, B1:B10000 = `allowed`, and A1:A10000 validated against
+`=$H$1:$H$3` (HEAD uses its equivalent direct range). Each sample captures
+B1:B10000 before timing, times a values-only paste to A1:A10000, then times a
+10,000-cell write of `second` to that range. Check the last value and the single
+rule after each sample. Bundle each version for Node with Bun and alternate
+fresh HEAD/current processes. The earlier uncached S1 measurements were
+198.61 / 194.37 ms against HEAD's 120.52 / 112.31 ms; the fresh comparison above
+uses the same method and includes both sides again. No budget was changed.
 
 ## Print context lookup
 

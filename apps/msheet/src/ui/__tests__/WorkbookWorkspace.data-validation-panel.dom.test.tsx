@@ -119,7 +119,7 @@ it("offers the nearby list column without filling the source in", async () => {
     fireEvent.click(within(suggestion).getByRole("button", {name: "Use"}));
     expect((inPanel().getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe("E2:E4");
     fireEvent.click(save());
-    await waitFor(() => expect(rules()[0]?.condition).toEqual({kind: "list", source: {kind: "range", sheetId, range: {start: {row: 1, col: 4}, end: {row: 3, col: 4}}}}));
+    await waitFor(() => expect(rules()[0]?.condition).toEqual({kind: "list", source: {kind: "reference", formula: "=$E$2:$E$4"}, formulaAnchor: {row: 1, col: 2}}));
   } finally {await dispose();}
 });
 

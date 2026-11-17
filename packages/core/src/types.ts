@@ -1118,19 +1118,15 @@ export type DataValidationBrokenRangeSourceCode = "deletedRange";
 
 export type DataValidationListSource =
   | { kind: "literal"; values: string[] }
-  | {
-      kind: "range";
-      sheetId: string;
-      range: SelectionRange;
-      /** Set when a structural edit removed every source cell. */
-      broken?: { code: DataValidationBrokenRangeSourceCode };
-    }
+  | { kind: "reference"; formula: string }
   | { kind: "namedRange"; name: string };
 
 export type DataValidationCondition =
   | {
       kind: "list";
       source: DataValidationListSource;
+      /** Basis for relative list references; required for reference sources. */
+      formulaAnchor?: CellCoord;
       /** @deprecated Use source.values for literal list rules. */
       values?: string[];
     }

@@ -648,9 +648,9 @@ describe("XLSX workbook mapping", () => {
         condition: {kind: "list", source: {kind: "literal", values: ["North", "South"]}}, invalidBehavior: "reject", allowBlank: false,
         inputMessage: {title: "Region", message: "Choose a region"}, errorMessage: {title: "Invalid", message: "Use a listed region"}},
       {ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}],
-        condition: {kind: "list", source: {kind: "range", sheetId: rulesSheetId, range: {start: {row: 0, col: 3}, end: {row: 2, col: 3}}}}, invalidBehavior: "warn", allowBlank: true},
+        condition: {kind: "list", source: {kind: "reference", formula: "=$D$1:$D$3"}, formulaAnchor: {row: 1, col: 0}}, invalidBehavior: "warn", allowBlank: true},
       {ranges: [{start: {row: 2, col: 0}, end: {row: 2, col: 0}}],
-        condition: {kind: "list", source: {kind: "range", sheetId: lookupSheetId, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}}}, invalidBehavior: "reject", allowBlank: true},
+        condition: {kind: "list", source: {kind: "reference", formula: "='Lookup Values'!$A$1:$A$3"}, formulaAnchor: {row: 2, col: 0}}, invalidBehavior: "reject", allowBlank: true},
       {ranges: [{start: {row: 3, col: 0}, end: {row: 3, col: 0}}],
         condition: {kind: "list", source: {kind: "namedRange", name: "AllowedColors"}}, invalidBehavior: "reject", allowBlank: true},
       {ranges: [{start: {row: 4, col: 0}, end: {row: 4, col: 0}}],
@@ -675,19 +675,11 @@ describe("XLSX workbook mapping", () => {
       .dataValidationRules!;
     const projectRules = (
       rules: typeof sourceRules,
-      sheets: Readonly<Record<string, {readonly name: string}>>,
+      _sheets: Readonly<Record<string, {readonly name: string}>>,
     ) => rules.map((rule) => ({
       ranges: rule.ranges,
       condition: rule.condition.kind === "list" && rule.condition.source.kind === "literal"
         ? {...rule.condition, values: rule.condition.source.values}
-        : rule.condition.kind === "list" && rule.condition.source.kind === "range"
-        ? {
-            ...rule.condition,
-            source: {
-              ...rule.condition.source,
-              sheetId: sheets[rule.condition.source.sheetId]?.name,
-            },
-          }
         : rule.condition,
       invalidBehavior: rule.invalidBehavior,
       allowBlank: rule.allowBlank,

@@ -1,3 +1,6 @@
+import {parse} from "@msheet/formula/parser";
+import {tokenize} from "@msheet/formula/tokenizer";
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import { doBoundsIntersect, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import type {
   CellCoord,
@@ -19,7 +22,7 @@ export interface DataValidationRuleInput {
   id?: string;
   ranges: readonly SelectionRange[];
   condition:
-    | ({ kind: "list"; source?: DataValidationListSource; /** Legacy literal-list input accepted for native workbook compatibility. */ values?: readonly string[] })
+    | ({ kind: "list"; source: DataValidationListSource; formulaAnchor?: CellCoord })
     | { kind: "boolean" }
     | {
         kind: "number";
@@ -253,13 +256,9 @@ const DATA_VALIDATION_LIST_SOURCE_FIELD_POLICIES = {
       clone: (source) => [...source.values],
     },
   },
-  range: {
-    kind: { clone: () => "range" as const },
-    sheetId: { clone: (source) => source.sheetId },
-    range: { clone: (source) => cloneRange(source.range) },
-    broken: {
-      clone: (source) => source.broken ? { ...source.broken } : undefined,
-    },
+  reference: {
+    kind: { clone: () => "reference" as const },
+    formula: { clone: (source) => source.formula },
   },
   namedRange: {
     kind: { clone: () => "namedRange" as const },
@@ -288,6 +287,7 @@ const DATA_VALIDATION_CONDITION_FIELD_POLICIES = {
     kind: { clone: () => "boolean" as const },
   },
   list: {
+    formulaAnchor: {clone: condition => condition.formulaAnchor ? {...condition.formulaAnchor} : undefined},
     kind: { clone: () => "list" as const },
     source: {
       clone: (condition) => cloneDataValidationListSource(condition.source),
@@ -424,13 +424,8 @@ function normalizeValues(values: readonly string[]): string[] {
 function cloneSource(source: DataValidationListSource): DataValidationListSource {
   return source.kind === "literal"
     ? { kind: "literal", values: [...source.values] }
-    : source.kind === "range"
-      ? {
-          kind: "range",
-          sheetId: source.sheetId.trim(),
-          range: cloneRange(source.range),
-          ...(source.broken ? { broken: { ...source.broken } } : {}),
-        }
+    : source.kind === "reference"
+      ? {kind: "reference", formula: source.formula.trim()}
       : { kind: "namedRange", name: source.name.trim() };
 }
 
@@ -439,14 +434,12 @@ function normalizeSource(
 ): DataValidationListSource | null {
   if (condition.kind !== "list") return null;
   if (condition.source) {
+    if (condition.source.kind === "reference" && !isValidDataValidationReferenceFormula(condition.source.formula)) return null;
     const source = cloneSource(condition.source);
     if (source.kind === "literal") {
       source.values = normalizeValues(source.values);
     }
     return source;
-  }
-  if (condition.values) {
-    return { kind: "literal", values: normalizeValues(condition.values) };
   }
   return null;
 }
@@ -542,6 +535,8 @@ export function normalizeDataValidationRule(
     condition: {
       kind: "list",
       source,
+      ...(source.kind === "reference" ? {formulaAnchor: input.condition.formulaAnchor && isValidCoord(input.condition.formulaAnchor)
+        ? {...input.condition.formulaAnchor} : {...normalizeBounds(ranges[0]).topLeft}} : {}),
       ...(source.kind === "literal" ? { values: [...source.values] } : {}),
     },
     ...(input.presentation ? { presentation: { ...input.presentation } } : {}),
@@ -632,4 +627,19 @@ export function subtractDataValidationRuleRanges(
         })),
       }
     : null;
+}
+
+/** The list-source grammar admits one worksheet area, including durable broken references. */
+export function isValidDataValidationReferenceFormula(formula: string): boolean {
+  if (typeof formula !== "string" || !formula.startsWith("=")) return false;
+  const sheet = "(?:'(?:[^'\\[\\]:]|'')+'|[\\p{L}\\p{N}_][\\p{L}\\p{N}_.]*)!";
+  const cell = "\\$?[A-Za-z]{1,3}\\$?[1-9][0-9]*";
+  const area = `(?:${cell}(?::${cell})?|\\$?[A-Za-z]{1,3}:\\$?[A-Za-z]{1,3}|\\$?[1-9][0-9]*:\\$?[1-9][0-9]*|#REF!)`;
+  if (!new RegExp(`^=(?:${sheet})?${area}$`, "u").test(formula)) return false;
+  if (formula.endsWith("#REF!")) return true;
+  try {
+    const ast = parse(tokenize(formula.slice(1), {decimalSeparator: "."}));
+    const refs = ast.type === "cellRef" ? [ast.ref] : ast.type === "range" ? [ast.start, ast.end] : undefined;
+    return !!refs && refs.every(ref => isCellCoordinate(ref.row, ref.col));
+  } catch {return false;}
 }

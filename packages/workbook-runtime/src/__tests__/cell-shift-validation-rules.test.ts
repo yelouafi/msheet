@@ -59,10 +59,9 @@ it("keeps historical operands, foreign coverage and deleted list-source tombston
   expect(outside).toHaveLength(1); expect(outside[0].ranges).toEqual(base.ranges);
   expect(outside[0].formulaBindings).toBeUndefined();
   expect(outside[0].condition).toEqual(base.condition);
-  const list: AuthoredDataValidationRule = {...base, condition: {kind: "list", source: {kind: "range", sheetId: host.id,
-    range: {start: {row: 2, col: 1}, end: {row: 2, col: 2}}}}};
+  const list: AuthoredDataValidationRule = {...base, condition: {kind: "list", source: {kind: "reference", formula: "=Data!$B$3:$C$3"}, formulaAnchor: {row: 0, col: 0}}};
   const deleted = prepareCellShiftValidationRules(ownData([list]), foreign, host, shift, budget())!;
-  expect(deleted[0].condition).toMatchObject({source: {broken: {code: "deletedRange"}}});
+  expect(deleted[0].condition).toMatchObject({source: {kind: "reference", formula: "=#REF!"}});
   const again = prepareCellShiftValidationRules(deleted, foreign, host, new CellShift("insert", "row", 10, 2, 1, 1, 2), budget())!;
   expect(again[0].condition).toEqual(deleted[0].condition);
   expect(again[0].ranges).toEqual(base.ranges);

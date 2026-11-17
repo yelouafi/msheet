@@ -587,9 +587,7 @@ describe("current workspace validation", () => {
     await waitFor(() => {
       expect((session.snapshot().workbook.dataValidation(targetSheetId, {row: 0, col: 0})?.rule.condition as {source: unknown}).source)
         .toEqual({
-          kind: "range",
-          sheetId: sourceSheetId,
-          range: { start: { row: 0, col: 4 }, end: { row: 1, col: 4 } },
+          kind: "reference", formula: "=Source!$E$1:$E$2",
         });
       expect((within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
     });
@@ -631,7 +629,7 @@ describe("current workspace validation", () => {
       await setCellInput(1, 4, "Closed");
       await execute({kind: "dataValidation.create", sheetId, definition: {
         ranges: [{start: {row: 5, col: 0}, end: {row: 5, col: 0}}], allowBlank: true, invalidBehavior: "reject",
-        condition: {kind: "list", source: {kind: "range", sheetId, range: {start: {row: 0, col: 4}, end: {row: 1, col: 4}}}},
+        condition: {kind: "list", source: {kind: "reference", formula: "=$E$1:$E$2"}, formulaAnchor: {row: 5, col: 0}},
       }});
       await execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "delete", index: 0, count: 2});
       setSelection({ row: 3, col: 0 }, { row: 3, col: 0 });
@@ -660,7 +658,7 @@ describe("current workspace validation", () => {
       await execute({kind: "cells.write", sheetId: sourceSheetId, writes: [{row: 0, col: 0, input: "Open"}, {row: 1, col: 0, input: "Closed"}]});
       await execute({kind: "dataValidation.create", sheetId: targetSheetId, definition: {
         ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], allowBlank: false, invalidBehavior: "reject",
-        condition: {kind: "list", source: {kind: "range", sheetId: sourceSheetId, range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}}},
+        condition: {kind: "list", source: {kind: "reference", formula: "=Source!$A$1:$A$2"}, formulaAnchor: {row: 0, col: 0}},
       }});
       await execute({kind: "sheet.spliceAxis", sheetId: sourceSheetId, axis: "row", operation: "delete", index: 0, count: 2});
       session.activateSheet(targetSheetId);

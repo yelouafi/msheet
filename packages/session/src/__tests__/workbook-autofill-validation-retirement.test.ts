@@ -13,12 +13,12 @@ async function history(session:WorkbookSession,before:ReturnType<WorkbookSession
 it("tiles partial validation coverage and clears uncovered destination rules",async()=>{
   const session=setup();await seeds(session);
   await session.execute({kind:"cells.write",sheetId,writes:[1,3,5].map((value,row)=>({row,col:5,input:String(value)}))});
-  const source={kind:"range" as const,sheetId,range:range(0,2,5)};
-  expect((await session.execute({kind:"dataValidation.create",sheetId,definition:{ranges:[range(0)],condition:{kind:"list",source},allowBlank:false,invalidBehavior:"reject"}})).status).toBe("committed");
+  const source={kind:"reference" as const,formula:"=$F$1:$F$3"};
+  expect((await session.execute({kind:"dataValidation.create",sheetId,definition:{ranges:[range(0)],condition:{kind:"list",source,formulaAnchor:{row:0,col:0}},allowBlank:false,invalidBehavior:"reject"}})).status).toBe("committed");
   await list(session,2,5,["old"],true);select(session);const before=session.snapshot();
   expect((await fill(session,5)).status).toBe("committed");
   expect([2,3,4,5].map(row=>session.snapshot().workbook.cell(sheetId,{row,col:0})?.value)).toEqual([3,4,5,6].map(value=>({kind:"number",value})));
-  for(const row of [2,4])expect(session.snapshot().workbook.dataValidation(sheetId,{row,col:0})?.rule.condition).toEqual({kind:"list",source});
+  for(const row of [2,4])expect(session.snapshot().workbook.dataValidation(sheetId,{row,col:0})?.rule.condition).toEqual({kind:"list",source,formulaAnchor:{row:2,col:0}});
   for(const row of [3,5])expect(session.snapshot().workbook.dataValidation(sheetId,{row,col:0})).toBeNull();
   await history(session,before);
 });

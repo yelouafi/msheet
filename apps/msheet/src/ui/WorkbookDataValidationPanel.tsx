@@ -24,7 +24,7 @@ export function WorkbookDataValidationPanel({session, capture, displayLanguage, 
   const model = useFocusedExternalModel(session.subscribe, () => editor?.read() ?? null);
   if (!editor || !model) return null;
   return <DataValidationPanelView displayLanguage={displayLanguage} viewModel={model} picker={session}
-    actions={{sourceRangeFromPick: editor.sourceRangeFromPick, parseRangeText: editor.parseRangeText, dispatchCommand: editor.dispatchCommand,
+    actions={{referenceSourceFromText: editor.referenceSourceFromText, sourceRangeFromPick: editor.sourceRangeFromPick, dispatchCommand: editor.dispatchCommand,
       recapture: () => {const captured = editor.recapture(); if (captured) setCaptures(count => count + 1); return captured;},
       currentRevision: () => session.snapshot().workbook.revision}}
     onClose={onClose} onCancel={onCancel} onCollapse={onCollapse} onNotice={onNotice} returnFocusToGrid={returnFocusToGrid} />;

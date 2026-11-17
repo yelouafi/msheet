@@ -3,10 +3,11 @@ import {isValidNamedRangeName} from "@msheet/core/named-ranges";
 import {serializeDefinedName} from "@msheet/formula-language";
 import type {Immutable} from "../internal/owned-data";
 
-export type ValidationFormulaSlot = {readonly id: "formula" | "operand" | "operand2" | "namedRange"; readonly formula: string};
+export type ValidationFormulaSlot = {readonly id: "formula" | "operand" | "operand2" | "namedRange" | "reference"; readonly formula: string};
 
 /** Invalid name text must never become executable formula syntax after an edit. */
 export function validationListFormula(condition: Immutable<DataValidationCondition>) {
+  if (condition.kind === "list" && condition.source.kind === "reference") return condition.source.formula;
   if (condition.kind !== "list" || condition.source.kind !== "namedRange" || !isValidNamedRangeName(condition.source.name)) return undefined;
   return `=${serializeDefinedName(condition.source.name.trim())}`;
 }
@@ -33,10 +34,10 @@ export function validationFormulaBasis(condition: Immutable<DataValidationCondit
       break;
     case "list": {
       const formula = validationListFormula(condition);
-      if (formula !== undefined) slots.push({id: "namedRange", formula});
-      anchored = false;
-      anchor = undefined;
-      needsImplicitAnchor = false;
+      if (formula !== undefined) slots.push({id: condition.source.kind === "reference" ? "reference" : "namedRange", formula});
+      anchored = condition.source.kind === "reference";
+      anchor = anchored ? condition.formulaAnchor : undefined;
+      needsImplicitAnchor = anchored && !anchor;
       break;
     }
     case "boolean":
@@ -57,6 +58,12 @@ export function validationFormulaBasis(condition: Immutable<DataValidationCondit
         switch (slot.id) {
           // Synthetic names are binding identities, not editable expression labels.
           case "namedRange": continue;
+          case "reference": {
+            if (next.kind !== "list" || next.source.kind !== "reference") throw new TypeError("Reference slot requires a reference list.");
+            const formula = rewrite(slot);
+            if (formula !== slot.formula) next = {...next, source: {...next.source, formula}};
+            break;
+          }
           case "formula": {
             if (next.kind !== "customFormula") throw new TypeError("Formula slot requires a custom validation condition.");
             const formula = rewrite(slot);
@@ -80,7 +87,7 @@ export function validationFormulaBasis(condition: Immutable<DataValidationCondit
         switch (next.kind) {
           case "number":
           case "customFormula": next = {...next, formulaAnchor: nextAnchor}; break;
-          case "list":
+          case "list": if (next.source.kind === "reference") next = {...next, formulaAnchor: nextAnchor}; break;
           case "boolean": break;
           default: {
             const unhandled: never = next;

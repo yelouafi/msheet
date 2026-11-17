@@ -15,7 +15,7 @@ async function verify(kind: "cell" | "rules", axis: "row" | "column") {
       await commit({kind: "cells.annotate", sheetId, writes: [{...cell, hyperlink: {kind: "range", sheetId, range: partial}}]});
     } else {
       await commit({kind: "conditionalFormat.create", sheetId, definition: {ranges: [deletion], condition: {type: "formula", formula: "=SUM(A1:B3)>0"}, format: {bold: true}}});
-      for (const condition of [{kind: "list" as const, source: {kind: "range" as const, sheetId, range: partial}},
+      for (const condition of [{kind: "list" as const, source: {kind: "reference" as const, formula: "=$B$2:$C$3"}, formulaAnchor: {row: 0, col: 0}},
         {kind: "customFormula" as const, formula: "=SUM(A1:B3)>0", formulaAnchor: cell}])
         await commit({kind: "dataValidation.create", sheetId, definition: {ranges: [deletion], condition, allowBlank: true, invalidBehavior: "reject"}});
     }

@@ -19,7 +19,7 @@ const baseModel: Model = {enabled: true, activeCell: {row: 1, col: 2}, activeShe
 function makeProps(model: Partial<Model> = {}, picker = makeSession()): DataValidationPanelViewProps {
   const editor = createWorkbookDataValidationEditor(picker); editors.push(editor);
   return {displayLanguage: "en", viewModel: {...baseModel, ...model}, picker,
-    actions: {sourceRangeFromPick: editor.sourceRangeFromPick, dispatchCommand: vi.fn(async () => ({ok: true as const, changed: true})), parseRangeText: () => ({start: {row: 0, col: 5}, end: {row: 2, col: 5}}),
+    actions: {referenceSourceFromText: editor.referenceSourceFromText, sourceRangeFromPick: editor.sourceRangeFromPick, dispatchCommand: vi.fn(async () => ({ok: true as const, changed: true})),
       recapture: vi.fn(() => true), currentRevision: vi.fn(() => 9)},
     onClose: vi.fn(), onCancel: vi.fn(), onCollapse: vi.fn(), onNotice: vi.fn(), returnFocusToGrid: vi.fn()};
 }
@@ -41,7 +41,7 @@ it("production DV panel preserves header C through picking, commit and save", as
   fireEvent.click(save(view));
   await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(1));
   expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules?.[0].condition).toEqual({kind: "list",
-    source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}}});
+    source: {kind: "reference", formula: "=$C:$C"}, formulaAnchor: {row: 0, col: 0}});
 });
 
 it("starts a target without a rule at Any value, shows the captured target and focuses the Allow field", async () => {
@@ -271,16 +271,16 @@ it.each([["plain", false], ["StrictMode", true]] as const)("keeps grid focus whe
 });
 
 it.each([
-  {name: "header C", sheetId: "sheet-1", drag: false, text: "C:C", endRow: 1048575},
-  {name: "quoted Sheet2 header C", sheetId: "sheet-2", drag: false, text: "C:C", endRow: 1048575},
-  {name: "cell drag C1:C10", sheetId: "sheet-1", drag: true, text: "C1:C10", endRow: 9},
-])("DV list source $name commits field text and saves the source range", async ({sheetId, drag, text, endRow}) => {
+  {name: "header C", sheetId: "sheet-1", drag: false, text: "C:C", formula: "=$C:$C"},
+  {name: "quoted Sheet2 header C", sheetId: "sheet-2", drag: false, text: "C:C", formula: "='Data 2'!$C:$C"},
+  {name: "cell drag C1:C10", sheetId: "sheet-1", drag: true, text: "C1:C10", formula: "=$C$1:$C$10"},
+])("DV list source $name commits field text and saves the source range", async ({sheetId, drag, text, formula}) => {
   const session = makeSession(), editor = createWorkbookDataValidationEditor(session); editors.push(editor);
   if (sheetId === "sheet-2") expect((await session.createSheet("Data 2")).status).toBe("committed");
   const props = makeProps({}, session);
   expect(session.snapshot().workbook.sheet(sheetId).rows).toBe(100);
   props.viewModel = editor.read()!;
-  props.actions = {...props.actions, sourceRangeFromPick: editor.sourceRangeFromPick, parseRangeText: editor.parseRangeText,
+  props.actions = {...props.actions, referenceSourceFromText: editor.referenceSourceFromText, sourceRangeFromPick: editor.sourceRangeFromPick,
     dispatchCommand: editor.dispatchCommand, currentRevision: () => session.snapshot().workbook.revision};
   const view = render(<DataValidationPanelView {...props} />);
   fireEvent.change(kind(view), {target: {value: "range"}});
@@ -298,6 +298,41 @@ it.each([
   fireEvent.click(save(view));
   await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(1));
   expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules?.[0].condition).toEqual({kind: "list",
-    source: {kind: "range", sheetId, range: {start: {row: 0, col: 2}, end: {row: endRow, col: 2}}}});
+    source: {kind: "reference", formula}, formulaAnchor: {row: 0, col: 0}});
   expect(editor.read()?.rules).toHaveLength(1);
+});
+
+it.each([
+  {formula: "=Missing!$H$1:$H$3", text: "=Missing!$H$1:$H$3", error: "missingSheet"},
+  {formula: "=#REF!", text: "#REF!", error: "deletedRange"},
+  {formula: "='Sheet 2'!#REF!", text: "#REF!", error: "deletedRange"},
+])("saves message-only edits for $formula and reparses only changed source text", async ({formula, text, error}) => {
+  const session = makeSession();
+  expect((await session.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: {
+    ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}],
+    condition: {kind: "list", source: {kind: "reference", formula}, formulaAnchor: {row: 0, col: 0}},
+    allowBlank: true, invalidBehavior: "reject",
+  }})).status).toBe("committed");
+  const view = render(<WorkbookDataValidationPanel session={session} displayLanguage="en"
+    onClose={() => {}} onCancel={() => {}} onCollapse={() => {}} onNotice={() => {}} returnFocusToGrid={() => {}} />);
+  expect((view.getByTestId("data-validation-source-range") as HTMLInputElement).value).toBe(text);
+  fireEvent.click(view.getByTestId("data-validation-more-options").querySelector("button")!);
+  fireEvent.change(view.getByTestId("data-validation-error-message"), {target: {value: "Choose again"}});
+  fireEvent.click(save(view));
+  await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules?.[0].errorMessage).toEqual({message: "Choose again"}));
+  expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(1);
+  expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules?.[0].condition).toEqual({kind: "list",
+    source: {kind: "reference", formula}, formulaAnchor: {row: 0, col: 0}});
+  expect(session.snapshot().workbook.dataValidation("sheet-1", {row: 0, col: 0})?.list).toEqual({values: [], error});
+  fireEvent.change(view.getByTestId("data-validation-source-range"), {target: {value: "SUM(A1)"}});
+  const before = session.snapshot().workbook;
+  fireEvent.click(save(view));
+  expect(view.getByText("Enter a valid range for this workbook.")).toBeTruthy();
+  expect(session.snapshot().workbook).toBe(before);
+  fireEvent.change(view.getByTestId("data-validation-source-range"), {target: {value: "H1:H3"}});
+  fireEvent.click(save(view));
+  await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules?.[0].condition).toEqual({kind: "list",
+    source: {kind: "reference", formula: "=$H$1:$H$3"}, formulaAnchor: {row: 0, col: 0}}));
+  expect(session.snapshot().workbook.sheet("sheet-1").dataValidationRules).toHaveLength(1);
+  expect(session.snapshot().workbook.dataValidation("sheet-1", {row: 0, col: 0})?.list).toEqual({values: [], error: "empty"});
 });

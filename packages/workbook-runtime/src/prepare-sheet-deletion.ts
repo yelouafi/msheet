@@ -12,7 +12,6 @@ import type { CalculationBudget, CalculationLimits } from "./model/calculation-l
 import { removeCalculationSheet } from "./remove-calculation-sheet";
 import {planCalculatedState} from "./prepare-calculated-state";
 import {planPivotDefinitionCalculation, type PivotDefinitionCalculationPreparation} from "./prepare-pivot-definition-calculation";
-import { prepareValidationSourceRemoval } from "./features/validation-source-removal";
 
 /** Assemble deletion ownership, reference rewriting and required result refresh
  * in private state. A failure at any stage discards every preceding stage. */
@@ -43,10 +42,6 @@ export function* planSheetDeletion(commandBase: Immutable<WorkbookState>, candid
       return next;
     }});
   const sheets = {...rewritten.sheets};
-  for (const sheet of Object.values(sheets)) {
-    const dataValidationRules = prepareValidationSourceRemoval(sheet.dataValidationRules, sheetId, budget);
-    if (dataValidationRules !== sheet.dataValidationRules) sheets[sheet.id] = ownData({...sheet, dataValidationRules});
-  }
   const calculated = (yield* planCalculatedState(ownData({...candidate, document: {...document,
     sheets, sheetOrder: removed.order, namedRanges: rewritten.names, tables: rewritten.tables,
     pivotTables: pivots.pivots, pivotSources: omit(document.pivotSources, removed.removedPivotSources), sheetObjects: objects.objects},

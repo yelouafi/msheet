@@ -43,7 +43,7 @@ it("reports unresolved sources and reserves the complete list before exposing va
     invalidBehavior: "reject", condition: {kind: "list", source: {kind: "namedRange", name: "Missing"}}}});
   expect(runtime.snapshot().dataValidation(sheetId, cell)?.list).toEqual({values: [], error: "missingNamedRange"});
   await runtime.execute({kind: "dataValidation.create", sheetId, definition: {ranges: [range(0, 0)], allowBlank: true,
-    invalidBehavior: "reject", condition: {kind: "list", source: {kind: "range", sheetId, range: range(0, 1, 29)}}}});
+    invalidBehavior: "reject", condition: {kind: "list", source: {kind: "reference", formula: "=$B$1:$B$30"}, formulaAnchor: {row: 0, col: 0}}}});
   const limited = loadWorkbookRuntime(runtime.snapshot().document(), {calculationLimits: {maxMaterializedCells: 20}}, () => {});
   if (limited.status !== "loaded") throw new Error(limited.message);
   const before = limited.runtime.snapshot();

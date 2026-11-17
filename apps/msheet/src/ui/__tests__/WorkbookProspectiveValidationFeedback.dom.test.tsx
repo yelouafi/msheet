@@ -11,7 +11,7 @@ it.each(["warn", "reject"] as const)("shows original %s choices from the propose
     await act(async () => {
       await session.execute({kind: "dataValidation.create", sheetId, definition: {
         ranges: [{start: {row: 0, col: 0}, end: {row: behavior === "warn" ? 1 : 0, col: 0}}], allowBlank: true, invalidBehavior: behavior,
-        condition: {kind: "list", source: {kind: "range", sheetId, range: {start: {row: 0, col: 1}, end: {row: 1, col: 1}}}},
+        condition: {kind: "list", source: {kind: "reference", formula: "=$B$1:$B$2"}, formulaAnchor: {row: 0, col: 0}},
       }});
       await session.execute({kind: "cells.write", sheetId, writes: behavior === "warn" ? [
         {row: 0, col: 0, input: "Allowed"}, {row: 1, col: 0, input: "Invalid"},

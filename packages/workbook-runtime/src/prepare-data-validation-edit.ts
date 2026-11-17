@@ -14,7 +14,6 @@ import type { WorkbookState } from "./model/workbook";
 import { CalculationLimitError, type CalculationBudget } from "./model/calculation-limits";
 import { readDocumentRecord } from "./model/document-record";
 import { decodeDocumentDataValidation } from "./features/document-data-validation";
-import { validateDocumentValidationSources } from "./features/document-validation-sources";
 
 /** Root owns rule identity and ordered publication. Feature validation receives
  * only complete rule data, target geometry and explicit source owners. */
@@ -78,7 +77,6 @@ export function prepareDataValidationEdit(state: Immutable<WorkbookState>,
           catch {throw new TypeError("Invalid validation formula syntax.");}
         }
       }
-      validateDocumentValidationSources([rule], document.sheets, budget);
       const nextAnchor = basis.anchor ?? normalizeBounds(rule.ranges[0]).topLeft;
       const bindingSource = existing ?? source;
       const formulaBindings = bindingSource?.formulaBindings

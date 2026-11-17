@@ -21,7 +21,7 @@ export async function createInteropReferenceWorkbook(kind: "validation" | "hyper
       }});
       await commit({kind: "dataValidation.create", sheetId, definition: {
         ranges: [{start: {row: 2, col: 0}, end: {row: 2, col: 0}}], allowBlank: true, invalidBehavior: "reject",
-        condition: {kind: "list", source: {kind: "range", sheetId: targetId, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}}},
+        condition: {kind: "list", source: {kind: "reference", formula: "='Lookup Values'!$A$1:$A$3"}, formulaAnchor: {row: 2, col: 0}},
       }});
     } else {
       await commit({kind: "cells.write", sheetId, writes: ["External link", "Range link", "Named link"].map((input, row) => ({row, col: 0, input}))});

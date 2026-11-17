@@ -119,14 +119,14 @@ it("FC2 O3/O4 preserves fixed list sources and row-absolute CF operands", async 
   const runtime = await fixture();
   try {
     expect((await runtime.execute({kind: "cells.write", sheetId: id, writes: [{row: 0, col: 7, input: "x"}, {row: 1, col: 7, input: "y"}, {row: 2, col: 7, input: "z"}]})).status).toBe("committed");
-    // The explicit range model stores =$H$1:$H$3 as a fixed sheet/range, per A4.
-    await dv(runtime, [area(1, 0, 5, 0)], {kind: "list", source: {kind: "range", sheetId: id, range: area(0, 7, 2, 7)}});
+    // Absolute source text stays unchanged and resolves on the destination worksheet.
+    await dv(runtime, [area(1, 0, 5, 0)], {kind: "list", source: {kind: "reference", formula: "=$H$1:$H$3"}, formulaAnchor: {row: 0, col: 0}});
     await cf(runtime, [area(1, 1, 5, 1)], {type: "cellValue", operator: "greaterThan", value: {kind: "formula", formula: "=B$2"}});
-    expect((await runtime.execute({kind: "cells.write", sheetId: other, writes: [{row: 1, col: 1, input: "20"}]})).status).toBe("committed");
+    expect((await runtime.execute({kind: "cells.write", sheetId: other, writes: [{row: 1, col: 1, input: "20"}, {row: 0, col: 7, input: "x"}, {row: 1, col: 7, input: "y"}, {row: 2, col: 7, input: "z"}]})).status).toBe("committed");
     expect((await runtime.execute({kind: "range.paste", source: copy(runtime), targetSheetId: other, targetStart: {row: 9, col: 0}})).status).toBe("committed");
     const sheet = runtime.snapshot().sheet(other);
     expect(sheet.dataValidationRules).toHaveLength(1);
-    expect(sheet.dataValidationRules![0]).toMatchObject({ranges: [area(9, 0, 11, 0)], condition: {kind: "list", source: {kind: "range", sheetId: id, range: area(0, 7, 2, 7)}}});
+    expect(sheet.dataValidationRules![0]).toMatchObject({ranges: [area(9, 0, 11, 0)], condition: {kind: "list", source: {kind: "reference", formula: "=$H$1:$H$3"}, formulaAnchor: {row: 9, col: 0}}});
     expect(sheet.conditionalFormats).toHaveLength(1);
     expect(sheet.conditionalFormats![0]).toMatchObject({ranges: [area(9, 1, 11, 1)], condition: {type: "cellValue", operator: "greaterThan", value: {kind: "formula", formula: "=B$2"}}});
     expect(bold(runtime, area(9, 1, 11, 1))).toEqual([false, true, true]);

@@ -4,7 +4,7 @@ import {validationFormulaBasis, validationListFormula, type ValidationFormulaSlo
 
 it.each<{label: string; condition: DataValidationCondition; slots: {id: string; formula: string}[]; anchor?: {row: number; col: number}; anchored: boolean; needsImplicitAnchor: boolean}>([
   {label: "literal list", condition: {kind: "list", source: {kind: "literal", values: ["East", "West"]}}, slots: [], anchored: false, needsImplicitAnchor: false},
-  {label: "range list", condition: {kind: "list", source: {kind: "range", sheetId: "s", range: {start: {row: 1, col: 0}, end: {row: 3, col: 0}}}}, slots: [], anchored: false, needsImplicitAnchor: false},
+  {label: "reference list", condition: {kind: "list", source: {kind: "reference", formula: "=Source!$A$2:$A$4"}, formulaAnchor: {row: 0, col: 0}}, slots: [{id: "reference", formula: "=Source!$A$2:$A$4"}], anchor: {row: 0, col: 0}, anchored: true, needsImplicitAnchor: false},
   {label: "named list", condition: {kind: "list", source: {kind: "namedRange", name: " Limits "}}, slots: [{id: "namedRange", formula: "=Limits"}], anchored: false, needsImplicitAnchor: false},
   {label: "boolean", condition: {kind: "boolean"}, slots: [], anchored: false, needsImplicitAnchor: false},
   {label: "literal numbers", condition: {kind: "number", mode: "decimal", operator: "between", operand: {kind: "literal", value: 2}, operand2: {kind: "literal", value: 9}}, slots: [], anchored: true, needsImplicitAnchor: false},

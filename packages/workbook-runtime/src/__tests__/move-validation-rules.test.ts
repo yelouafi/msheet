@@ -33,24 +33,27 @@ it("projects numeric formula anchors and preserves messages across overlapping r
 });
 
 it("moves list source references for moved and retained third-sheet rules", () => {
-  const original = rule({kind: "list", source: {kind: "range", sheetId: "s", range: range(1, 0)}});
+  const original = rule({kind: "list", source: {kind: "reference", formula: "=Source!$A$2:$A$1"}, formulaAnchor: {row: 0, col: 0}});
   const start = {row: 8, col: 2}, refs = {...source, id: "refs", name: "Refs"};
   const plan = moveRangeRulePlacements([original], [], source, target, bounds, start, 1, ["r"], budget());
-  const result = moveValidationRules([...plan.placements, {rule: original, id: "dependent", sheetId: "refs",
+  const result = moveValidationRules([...plan.placements, {rule: {...original, ranges: [range(10, 10)]}, id: "dependent", sheetId: "refs",
     ranges: [range(10, 10)], kind: "retained"}], [source, target, refs], {bounds, start, nameScope: scope(true)}, budget(), registry);
-  for (const sheet of result) for (const next of sheet.rules) expect(next.condition).toEqual({kind: "list",
-    source: {kind: "range", sheetId: "t", range: range(9, 8, 2)}});
-  expect(original.condition).toEqual({kind: "list", source: {kind: "range", sheetId: "s", range: range(1, 0)}});
+  expect(result.map(sheet => sheet.rules.map(next => next.condition))).toEqual([
+    [{kind: "list", source: {kind: "reference", formula: "=Target!$C$10:$C$9"}, formulaAnchor: {row: 2, col: 0}}],
+    [{kind: "list", source: {kind: "reference", formula: "=$C$10:$C$9"}, formulaAnchor: {row: 8, col: 2}}],
+    [{kind: "list", source: {kind: "reference", formula: "=Target!$C$10:$C$9"}, formulaAnchor: {row: 10, col: 0}}],
+  ]);
+  expect(original.condition).toEqual({kind: "list", source: {kind: "reference", formula: "=Source!$A$2:$A$1"}, formulaAnchor: {row: 0, col: 0}});
 });
 
 it("preserves broken list tombstones and checkbox presentation", () => {
-  const broken = rule({kind: "list", source: {kind: "range", sheetId: "s", range: range(0, 3), broken: {code: "deletedRange"}}});
+  const broken = rule({kind: "list", source: {kind: "reference", formula: "=#REF!"}, formulaAnchor: {row: 0, col: 0}});
   const checkbox = ownData({...rule({kind: "boolean"}), id: "check", presentation: {kind: "checkbox" as const}});
   const start = {row: 8, col: 2};
   const result = moveValidationRules([broken, checkbox].map(rule => ({rule, id: rule.id, sheetId: "t",
     ranges: [range(8, 9, 2)], kind: "moved" as const})), [source, target], {bounds, start, nameScope: scope(true)}, budget(), registry);
   expect(result[0].rules).toEqual([]);
-  expect(result[1].rules[0].condition).toEqual(broken.condition);
+  expect(result[1].rules[0].condition).toEqual({...broken.condition, formulaAnchor: {row: 8, col: 2}});
   expect(result[1].rules[1]).toMatchObject({condition: {kind: "boolean"}, presentation: {kind: "checkbox"}});
 });
 
@@ -58,7 +61,7 @@ it("rejects partial list sources and invalid slots while preserving named-source
   const start = {row: 8, col: 2}, move = {bounds, start, nameScope: scope(true)};
   const compose = (original: ReturnType<typeof rule>, nameScope = move.nameScope) => moveValidationRules([{rule: original,
     id: "r", sheetId: "t", ranges: [range(8, 9, 2)], kind: "moved"}], [source, target], {...move, nameScope}, budget(), registry);
-  expect(() => compose(rule({kind: "list", source: {kind: "range", sheetId: "s", range: range(1, 2)}}))).toThrow(/partially/);
+  expect(() => compose(rule({kind: "list", source: {kind: "reference", formula: "=Source!$A$2:$A$3"}, formulaAnchor: {row: 0, col: 0}}))).toThrow(/partially/);
   expect(() => compose(ownData({...rule(), formulaBindings: []}))).toThrow(/match/);
   const named = rule({kind: "list", source: {kind: "namedRange", name: "Choices"}});
   const local = createMoveFormulaNameScope([{name: "Choices", scope: {kind: "worksheet", sheetId: "s"}}], [source, target], "s", "t", null, budget());

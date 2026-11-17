@@ -215,7 +215,7 @@ async function createInsertCopyDocument(shift: InsertShift): Promise<Immutable<W
       {kind: "name.setRange", sheetId: inputSheetId, name: "CopiedBlock", ...SOURCE_RANGE},
       {kind: "name.setRange", sheetId: reportSheetId, name: "ShiftedLane", ...TARGET_RANGE},
       {kind: "conditionalFormat.create", sheetId: inputSheetId, definition: {ranges: [SOURCE_RANGE], condition: {type: "formula", formula: "=A2<>Report!E5"}, format: {bold: true, textColor: "#123456"}}},
-      {kind: "dataValidation.create", sheetId: inputSheetId, definition: {allowBlank: true, invalidBehavior: "warn", ranges: [SOURCE_RANGE], condition: {kind: "list", source: {kind: "range", sheetId: inputSheetId, range: {start: {row: 1, col: 0}, end: {row: 2, col: 0}}}}}},
+      {kind: "dataValidation.create", sheetId: inputSheetId, definition: {allowBlank: true, invalidBehavior: "warn", ranges: [SOURCE_RANGE], condition: {kind: "list", source: {kind: "reference", formula: "=Inputs!$A$2:$A$3"}, formulaAnchor: {row: 0, col: 0}}}},
     ]})).toMatchObject({status: "committed"});
     s.select(inputSheetId, {activeCell: SOURCE_RANGE.start, ranges: [SOURCE_RANGE]}); expect(s.copySelection()).toMatchObject({status: "copied"}); s.selectCell(reportSheetId, TARGET_RANGE.start);
     expect(await s.execute({kind: "session.insertCopiedCells", shift})).toMatchObject({status: "committed"});
@@ -324,22 +324,14 @@ describe("XLSX Insert Copied Cells compatibility", () => {
         ranges: [SOURCE_RANGE],
         condition: {
           kind: "list",
-          source: {
-            kind: "range",
-            sheetId: inputs.id,
-            range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
-          },
+          source: {kind: "reference", formula: "=Inputs!$A$2:$A$3"}, formulaAnchor: {row: 0, col: 0},
         },
       }));
       expect(report.sheet.dataValidationRules).toContainEqual(expect.objectContaining({
         ranges: [TARGET_RANGE],
         condition: {
           kind: "list",
-          source: {
-            kind: "range",
-            sheetId: inputs.id,
-            range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
-          },
+          source: {kind: "reference", formula: "=Inputs!$A$2:$A$3"}, formulaAnchor: {row: 4, col: 4},
         },
       }));
     },

@@ -13,9 +13,9 @@ it("copies validation list owners and formulas without changing coverage", () =>
     condition: {kind: "customFormula", formula: "=Data!A1>SUM(Sales[Amount])", formulaAnchor: origin}});
   expect(copySheetValidationRule(rule, "new-r", owners, budget())).toMatchObject({id: "new-r", ranges,
     condition: {formula: "=Copied!A1>SUM(Sales_2[Amount])"}});
-  const list = ownData<Immutable<AuthoredDataValidationRule>>({...rule, condition: {kind: "list", source: {kind: "range", sheetId: "s", range: ranges[0]!}}});
-  expect(copySheetValidationRule(list, "new-r", owners, budget())).toMatchObject({condition: {source: {sheetId: "copy", range: ranges[0]}}});
-  expect(list.condition).toMatchObject({source: {sheetId: "s"}});
+  const list = ownData<Immutable<AuthoredDataValidationRule>>({...rule, condition: {kind: "list", source: {kind: "reference", formula: "=Data!$A$1:$A$11"}, formulaAnchor: {row: 0, col: 0}}});
+  expect(copySheetValidationRule(list, "new-r", owners, budget())).toMatchObject({condition: {source: {kind: "reference", formula: "=Copied!$A$1:$A$11"}}});
+  expect(list.condition).toMatchObject({source: {kind: "reference", formula: "=Data!$A$1:$A$11"}});
 });
 
 it("copies a Choices named list at the exact 13 expression-step budget boundary", () => {

@@ -8,13 +8,14 @@ import { createFormulaEnvironment } from "../formula-environment";
 
 const budget = (options = {}) => createCalculationBudget(resolveCalculationLimits(options));
 const range = {start: {row: 0, col: 0}, end: {row: 1, col: 1}};
-const queries: ValidationListQueries = {resolveName: () => ({error: "missingNamedRange"}), sheetSize: () => ({rows: 10, cols: 10}),
+const queries: ValidationListQueries = {resolveReference: () => ({sheetId: "s", range}), resolveName: () => ({error: "missingNamedRange"}), sheetSize: () => ({rows: 10, cols: 10}),
   readDisplayValue: (_id, row, col) => [[" I ", "ı"], ["", "A"]][row][col]};
 
 it("normalizes literal and reversed rectangular sources in workbook locale and preserves first display spelling", () => {
-  const source = {kind: "range" as const, sheetId: "s", range: {start: range.end, end: range.start}};
-  expect(resolveValidationList(source, "tr-TR", queries, budget())).toEqual({values: ["I", "A"]});
-  expect(resolveValidationList(source, "en-US", queries, budget())).toEqual({values: ["I", "ı", "A"]});
+  const source = {kind: "reference" as const, formula: "=B2:A1"};
+  const reversed = {...queries, resolveReference: () => ({sheetId: "s", range: {start: range.end, end: range.start}})};
+  expect(resolveValidationList(source, "tr-TR", reversed, budget())).toEqual({values: ["I", "A"]});
+  expect(resolveValidationList(source, "en-US", reversed, budget())).toEqual({values: ["I", "ı", "A"]});
   const values = [" A ", "a", "", " B "];
   const result = resolveValidationList({kind: "literal", values}, "en-US", queries, budget());
   values[0] = "Changed";
@@ -23,22 +24,22 @@ it("normalizes literal and reversed rectangular sources in workbook locale and p
 
 it("distinguishes deleted, missing, invalid and empty sources without reading invalid coordinates", () => {
   const readDisplayValue = vi.fn(() => " "), ports = {...queries, readDisplayValue};
-  expect(resolveValidationList({kind: "range", sheetId: "gone", range, broken: {code: "deletedRange"}}, "en-US", ports, budget())).toMatchObject({error: "deletedRange"});
+  expect(resolveValidationList({kind: "reference", formula: "=#REF!"}, "en-US", {...ports, resolveReference: () => ({error: "deletedRange"})}, budget())).toMatchObject({error: "deletedRange"});
   expect(resolveValidationList({kind: "namedRange", name: "Gone"}, "en-US", ports, budget())).toMatchObject({error: "missingNamedRange"});
-  expect(resolveValidationList({kind: "range", sheetId: "gone", range}, "en-US", {...ports, sheetSize: () => undefined}, budget())).toMatchObject({error: "missingSheet"});
-  expect(resolveValidationList({kind: "range", sheetId: "s", range: {...range, end: {row: -1, col: 1}}}, "en-US", ports, budget())).toMatchObject({error: "invalidRange"});
+  expect(resolveValidationList({kind: "reference", formula: "=Gone!A1:B2"}, "en-US", {...ports, sheetSize: () => undefined}, budget())).toMatchObject({error: "missingSheet"});
+  expect(resolveValidationList({kind: "reference", formula: "=A1:B2"}, "en-US", {...ports, resolveReference: () => ({sheetId: "s", range: {...range, end: {row: -1, col: 1}}})}, budget())).toMatchObject({error: "invalidRange"});
   expect(readDisplayValue).not.toHaveBeenCalled();
-  expect(resolveValidationList({kind: "range", sheetId: "s", range}, "en-US", ports, budget())).toEqual({values: [], error: "empty"});
+  expect(resolveValidationList({kind: "reference", formula: "=A1:B2"}, "en-US", ports, budget())).toEqual({values: [], error: "empty"});
 });
 
 it("reserves traversal before callbacks and propagates sticky resource failures", () => {
   const readDisplayValue = vi.fn(() => "X"), limited = budget({maxMaterializedCells: 3});
-  expect(() => resolveValidationList({kind: "range", sheetId: "s", range}, "en-US", {...queries, readDisplayValue}, limited)).toThrow("maxMaterializedCells");
+  expect(() => resolveValidationList({kind: "reference", formula: "=A1:B2"}, "en-US", {...queries, readDisplayValue}, limited)).toThrow("maxMaterializedCells");
   expect(readDisplayValue).not.toHaveBeenCalled();
   expect(() => limited.charge("maxCellReads", 0)).toThrow("maxMaterializedCells");
   const huge = {start: {row: 0, col: 0}, end: {row: Number.MAX_SAFE_INTEGER - 1, col: 1}};
-  expect(() => resolveValidationList({kind: "range", sheetId: "s", range: huge}, "en-US", {...queries, readDisplayValue,
-    sheetSize: () => ({rows: Number.MAX_SAFE_INTEGER, cols: 2})}, budget({maxMaterializedCells: Number.MAX_SAFE_INTEGER}))).toThrow("maxMaterializedCells");
+  expect(() => resolveValidationList({kind: "reference", formula: "=A1:B2"}, "en-US", {...queries, readDisplayValue,
+    resolveReference: () => ({sheetId: "s", range: huge}), sheetSize: () => ({rows: Number.MAX_SAFE_INTEGER, cols: 2})}, budget({maxMaterializedCells: Number.MAX_SAFE_INTEGER}))).toThrow("maxMaterializedCells");
   expect(readDisplayValue).not.toHaveBeenCalled();
 });
 
@@ -50,9 +51,10 @@ it("reads prospective calculated and formatted values while keeping the publishe
     {kind: "cells.format", sheetId: "sheet-1", writes: [{row: 0, col: 0, format: {displayFormat: "0%"}}]},
   ]}, createFormulaEnvironment([]));
   if (prepared.status !== "prepared") throw new Error(`Unexpected ${prepared.status}`);
-  const source = {kind: "range" as const, sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}};
-  expect(createCandidateValidationListReader(prepared.state, "sheet-1", budget())(source)).toEqual({values: ["25%", "0.5"]});
-  expect(createCandidateValidationListReader(base.state, "sheet-1", budget())(source)).toMatchObject({error: "empty"});
+  const source = {kind: "reference" as const, formula: "=A1:A2"};
+  const resolved = () => ({sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}});
+  expect(createCandidateValidationListReader(prepared.state, "sheet-1", budget(), undefined, undefined, resolved)(source)).toEqual({values: ["25%", "0.5"]});
+  expect(createCandidateValidationListReader(base.state, "sheet-1", budget(), undefined, undefined, resolved)(source)).toMatchObject({error: "empty"});
   expect(runtime.read()).toBe(base);
 });
 
