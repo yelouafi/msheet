@@ -17,7 +17,7 @@ it("applies a captured sort order without overwriting sources and translates mov
     {row: 1, col: 2, input: "Only here"}, {row: 1, col: 3, input: "Outside"},
   ]});
   const state = runtime.read().state, cells = state.document.sheets["sheet-1"].cells;
-  const plan = prepareRowSortPlan({range: {start: bounds.topLeft, end: bounds.bottomRight}, grid: {rows: 10, cols: 10}, keys: [{kind: "value", col: 0, order: "asc"}], locale: "en",
+  const plan = prepareRowSortPlan({range: {start: bounds.topLeft, end: bounds.bottomRight}, grid: {rows: 10, cols: 10}, keys: [{kind: "value", col: 0, order: "asc"}], visibleRows: [1, 2, 3], locale: "en",
     cells, calculated: state.calculation.cells["sheet-1"]}, budget());
   const moved = prepareRowCellPermutation(cells, plan.bounds, plan.sourceRows, budget());
   const at = (row: number, col: number) => readStoredCell<AuthoredCell>(moved.cells, row, col);

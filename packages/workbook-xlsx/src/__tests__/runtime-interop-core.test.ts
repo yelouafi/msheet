@@ -10,8 +10,8 @@ it("preserves the external core fixture's formulas, table, filters, outlines and
   const parsed = await parseXlsxWorkbook(exported.bytes), sheet = parsed.document.sheets["sheet-1"];
   expect(sheet.cells["3,0"]).toMatchObject({input: "=SUM(A2:A3)", value: {kind: "number", value: 20}});
   expect(["8,0", "8,1", "9,0", "9,1"].map(key => sheet.cells[key]?.value)).toEqual([10, 15, 20, 25].map(value => ({kind: "number", value})));
-  expect(sheet.cells["1,1"]?.input).toBe("Coffee");
-  expect(sheet.cells["2,1"]?.input).toBe("Tea");
+  expect(sheet.cells["1,1"]?.input).toBe("Tea");
+  expect(sheet.cells["2,1"]?.input).toBe("Coffee");
   expect(sheet.tabColor).toBe("#7c3aed");
   expect(parsed.document.customColors).toEqual(expect.arrayContaining(["#123456", "#abcdef"]));
   expect(sheet.filters).toMatchObject({range: {start: {row: 0, col: 4}, end: {row: 2, col: 5}}, criteria: {4: {type: "equals", value: "East"}}});

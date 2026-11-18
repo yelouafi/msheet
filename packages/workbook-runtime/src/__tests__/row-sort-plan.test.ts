@@ -12,7 +12,7 @@ async function fixture(inputs: string[]) {
 }
 function input(runtime: WorkbookRuntime, count: number, keys: readonly WorksheetFilterSort[]) {
   const state = runtime.read().state;
-  return {range: {start: {row: 0, col: 0}, end: {row: count - 1, col: 1}}, grid: {rows: 20, cols: 5}, keys, locale: "en-US",
+  return {range: {start: {row: 0, col: 0}, end: {row: count - 1, col: 1}}, grid: {rows: 20, cols: 5}, keys, visibleRows: Array.from({length: count}, (_, row) => row), locale: "en-US",
     cells: state.document.sheets["sheet-1"].cells, calculated: state.calculation.cells["sheet-1"]};
 }
 const budget = () => createCalculationBudget(resolveCalculationLimits());
@@ -60,4 +60,16 @@ it("recognizes ordered plans and rejects invalid or over-budget requests without
 it("requires candidate formula results instead of silently sorting formula inputs as blanks", async () => {
   const runtime = await fixture(["=2+3", "1"]);
   expect(() => prepareRowSortPlan({...input(runtime, 2, [{kind: "value", col: 0, order: "asc"}]), calculated: null}, budget())).toThrow("candidate formula result");
+});
+
+it("maps hidden body positions to themselves and sorts only visible rows 2, 4, 6", async () => {
+  const runtime = await fixture(["K", "d", "c", "b", "a", "e"]);
+  const request = {...input(runtime, 6, [{kind: "value", col: 0, order: "asc"}]),
+    range: {start: {row: 1, col: 0}, end: {row: 5, col: 1}}, visibleRows: [1, 3, 5]};
+  const plan = prepareRowSortPlan(request, createCalculationBudget(resolveCalculationLimits({maxCellReads: 3})));
+  expect(plan.sourceRows).toEqual([3, 2, 1, 4, 5]); expect(plan.changed).toBe(true);
+  const ordered = await fixture(["K", "b", "z", "d", "a", "e"]);
+  const unchanged = prepareRowSortPlan({...request, cells: ordered.read().state.document.sheets["sheet-1"].cells,
+    calculated: ordered.read().state.calculation.cells["sheet-1"]}, budget());
+  expect(unchanged.sourceRows).toEqual([1, 2, 3, 4, 5]); expect(unchanged.changed).toBe(false);
 });

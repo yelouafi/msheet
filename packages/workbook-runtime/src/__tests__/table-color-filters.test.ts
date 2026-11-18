@@ -73,7 +73,7 @@ it("captures table colors for sorting and preserves the same ordering after mate
   const before = runtime.read().state, sheet = before.document.sheets["sheet-1"], table = before.document.tables["table-1"];
   const input = {range: {start: {row: 1, col: 0}, end: range.end}, grid: {rows: sheet.gridRows, cols: sheet.gridCols},
     keys: [{kind: "color" as const, col: 0, target: "bgColor" as const, color: TABLE_BANDED_ROW_FILL}],
-    locale: "en-US", cells: sheet.cells, calculated: null, tables: [table]};
+    visibleRows: [1, 2, 3, 4], locale: "en-US", cells: sheet.cells, calculated: null, tables: [table]};
   const reader = createCandidateFormatReader(before, createFormulaEnvironment([]), budget());
   const readEffectiveFormat = (row: number, col: number) => concreteEffectiveFormat(reader.read(sheet.id, {row, col}));
   const plan = prepareRowSortPlan({...input, readEffectiveFormat}, budget());

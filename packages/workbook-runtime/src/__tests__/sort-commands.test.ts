@@ -57,7 +57,7 @@ it("settles moved filter visibility and subtotal dependencies in the same public
   const observed: unknown[] = [];
   runtime.subscribe(() => observed.push({hidden: runtime.read().state.calculation.filteredRows["sheet-1"], subtotal: cell(runtime, 1, 4)}));
   expect(await runtime.execute(sort)).toMatchObject({status: "committed"});
-  expect(observed).toMatchObject([{hidden: {1: true}, subtotal: {value: {value: {value: 15}}}}]);
+  expect(observed).toMatchObject([{hidden: {2: true}, subtotal: {value: {value: {value: 15}}}}]);
   expect(runtime.read().state.document.sheets["sheet-1"].filters?.default.sort).toEqual(sort.keys[0]);
 });
 

@@ -19,13 +19,13 @@ it("sorts table rows by multiple keys with stable ties filtered totals and outsi
     const result = await runtime.execute(command);
     expect(result.status).toBe("committed");
     expect([1, 2, 3, 4, 5].map(row => [0, 1, 2, 3].map(col => runtime.snapshot().cell(sheetId, {row, col})?.input))).toEqual([
-      ["East", "Banana", "5", "9"], ["East", "Apricot", "5", "13"], ["East", "Pear", "2", "7"], ["West", "Coffee", "3", "11"], ["West", "Tea", "1", "5"],
+      ["West", "Tea", "1", "5"], ["East", "Banana", "5", "9"], ["East", "Apricot", "5", "13"], ["East", "Pear", "2", "7"], ["West", "Coffee", "3", "11"],
     ]);
     expect(runtime.snapshot().tables[tableId].filter?.sort).toEqual({kind: "value", col: 0, order: "asc"});
     expect(runtime.snapshot().cell(sheetId, {row: 2, col: 5})?.input).toBe("outside");
     expect(runtime.snapshot().cell(sheetId, {row: 6, col: 0})?.input).toBe("Total");
     expect(runtime.snapshot().cell(sheetId, {row: 6, col: 3})).toMatchObject({input: "=SUBTOTAL(109,SalesData[Price])", value: {kind: "number", value: 40}});
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({5: true});
+    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({1: true});
     expect((await runtime.execute(command)).status).toBe("unchanged");
     if (result.status !== "committed") throw Error("Expected commit");
     const after = runtime.snapshot().document();

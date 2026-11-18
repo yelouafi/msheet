@@ -157,14 +157,14 @@ it("filter-header value sort settles active conditional red filtering at the unc
   expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1: true, 2: true, 4: true});
   const original = rules(runtime); expect(original).toHaveLength(1);
   await commit(runtime, {...sort, range: area(0, 4), hasHeaders: true});
-  expect(values(runtime, [0, 1, 2, 3, 4])).toEqual(["Header", "b", "c", "d", "e"]);
+  expect(values(runtime, [0, 1, 2, 3, 4])).toEqual(["Header", "c", "d", "b", "e"]);
   expect(rules(runtime)).toBe(original);
   const filters = Object.values(runtime.snapshot().sheet(sheetId).filters);
   expect(filters).toHaveLength(1);
   expect(filters[0].criteria).toEqual(criteria);
   expect(filters[0].sort).toEqual({kind: "value", col: 0, order: "asc"});
-  // b is now at A2; A4 holds d, so =A4="b" is false and no body row is red.
-  expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1: true, 2: true, 3: true, 4: true});
+  // Only A4 is visible; b and its red rule stay at A4.
+  expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1: true, 2: true, 4: true});
 });
 
 it("sort refresh merges same-sheet Pivot groups and rederives scoped G2:G3 coverage while ordinary rules keep their bytes", async () => {
@@ -249,4 +249,31 @@ it("sort by conditional red font moves b to A1 while the same rules leave red fo
   expect(colors()).toEqual(["#000000", "#000000", "#ff0000", "#000000"]);
   await sortAndReplay(runtime, 1, ["b", "c", "d", "e"], {...sort, keys: [{kind: "color", col: 0, target: "textColor", color: "#ff0000"}]});
   expect(colors()).toEqual(["#000000", "#000000", "#ff0000", "#000000"]);
+});
+
+
+it("afsort publishes changed conditional filter membership and SUBTOTAL together after the permutation", async () => {
+  const runtime = fixture();
+  await write(runtime, ["Header", "e", "c", "a", "b"]);
+  await write(runtime, ["Amount", "10", "20", "30", "40"], 1);
+  await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 0, col: 3, input: "=SUBTOTAL(9,B2:B5)"}]});
+  await commit(runtime, {kind: "conditionalFormat.create", sheetId, definition: {
+    ranges: [area(1), area(3)], condition: {type: "formula", formula: '=$A$2="e"'}, format: {bgColor: "#ff0000"},
+  }});
+  await commit(runtime, {kind: "filter.set", target: {kind: "range", sheetId}, range: area(0, 4, 0, 1), hasHeaders: true,
+    criteria: {0: {type: "color", target: "bgColor", color: "#ff0000"}}});
+  expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({2: true, 4: true});
+  expect(runtime.snapshot().cell(sheetId, {row: 0, col: 3})?.value).toEqual({kind: "number", value: 40});
+  const observed: unknown[] = [];
+  runtime.subscribe(() => observed.push({
+    inputs: values(runtime, [0, 1, 2, 3, 4]),
+    amounts: [1, 2, 3, 4].map(row => runtime.snapshot().cell(sheetId, {row, col: 1})?.value),
+    filtered: runtime.snapshot().sheet(sheetId).filteredRows,
+    subtotal: runtime.snapshot().cell(sheetId, {row: 0, col: 3})?.value,
+  }));
+  await commit(runtime, {...sort, range: area(0, 4, 0, 1), hasHeaders: true});
+  // Visible e/10 and a/30 swap; A2=a disables both stationary red rules.
+  expect(observed).toEqual([{inputs: ["Header", "a", "c", "e", "b"], amounts: [
+    {kind: "number", value: 30}, {kind: "number", value: 20}, {kind: "number", value: 10}, {kind: "number", value: 40},
+  ], filtered: {1: true, 2: true, 3: true, 4: true}, subtotal: {kind: "number", value: 0}}]);
 });

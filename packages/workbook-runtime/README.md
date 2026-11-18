@@ -237,7 +237,9 @@ worksheet-filter move guards require source and destination wholly inside the
 same filter body and reject cross-sheet moves (Excel allows the cross-sheet cut).
 
 Contiguous paste overwrites destination hidden rows. Filter visibility re-settles
-after paste, an existing Excel divergence. Whole-axis packed paste leaves data
+after paste and sort, an existing Excel divergence: a sort can change filter
+membership, and msheet re-applies the filter while Excel leaves rows as they are
+until the filter is reapplied. Whole-axis packed paste leaves data
 below its finite extent (Excel clears to its own extent). Fill Down / Delete Row
 visible-only behavior in filter mode remains a roadmap item outside this slice.
 
@@ -981,11 +983,14 @@ Rectangle union, subtraction and displacement also operate in worksheet space
 for clear, move, copy and fill; native
 export/load and history retain this geometry exactly.
 Sort leaves data validation, including checkboxes, on its cells (Excel parity, "dvl c").
+Sort reorders only visible rows; filtered-out, manually hidden and collapsed rows keep their place and contents (Excel parity, "afsort"). Hidden columns move with their row.
 Sort leaves conditional formats on their cells; they re-evaluate at their position (Excel parity, "cfsort"). Pivot-scoped rules follow their Pivot when the sort refreshes it.
 Sort never validates the values it moves; a batch write is checked at its final
 coordinate. Known batch-only gaps (no app path batches a sort): a sort whose
 result is unchanged drops its row mapping, and a move drops a pending write whose
-destination has no rule before a later sort carries it into one.
+destination has no rule before a later sort carries it into one; a sort does not
+see filter visibility changed earlier in the same batch (it uses the published
+filter state; manual hides and collapsed groups are current).
 
 The runtime intersects CF coverage with the sheet grid before preparing the CF
 evaluator, retaining the original first area's top-left as an explicit formula

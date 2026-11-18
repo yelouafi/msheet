@@ -1,3 +1,4 @@
+import { readVisibleRanges } from "./read-visible-ranges";
 import {concreteEffectiveFormat} from "./model/resolved-format";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import type { ValidationRowPermutation } from "./model/validation-step";
@@ -49,13 +50,22 @@ export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Ex
     validateRowSortRegion({sheet, calculated: state.calculation.cells[sheetId] ?? null,
       generated: state.calculation.generated[sheetId], tables: Object.values(document.tables)}, body, budget);
     let formats: ReturnType<typeof createCandidateFormatReader> | undefined;
+    const readEffectiveFormat = (row: number, col: number) => {
+      formats ??= createCandidateFormatReader(state, registry, budget, limits);
+      return concreteEffectiveFormat(formats.read(sheetId, {row, col}));
+    };
+    const filteredRows = state.calculation.filteredRows[sheetId] ?? {};
+    const visibleRanges = readVisibleRanges({hiddenRows: sheet.hiddenRows, filteredRows, rowGroups: sheet.rowGroups},
+      [{start: body.topLeft, end: {row: body.bottomRight.row, col: body.topLeft.col}}], budget);
+    const visibleRows: number[] = [];
+    for (const range of visibleRanges) for (let row = range.start.row; row <= range.end.row; row++) {
+      budget.charge("maxMaterializedCells", 1);
+      visibleRows.push(row);
+    }
     const plan = prepareRowSortPlan({range: {start: body.topLeft, end: body.bottomRight}, grid: {rows: sheet.gridRows, cols: sheet.gridCols},
-      keys: command.keys, locale: document.settings.locale, cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
+      visibleRows, keys: command.keys, locale: document.settings.locale, cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
       tables: Object.values(document.tables).filter(item => item.sheetId === sheetId),
-      readEffectiveFormat: (row, col) => {
-        formats ??= createCandidateFormatReader(state, registry, budget, limits);
-        return concreteEffectiveFormat(formats.read(sheetId, {row, col}));
-      }}, budget);
+      readEffectiveFormat}, budget);
     const cells = yield* planRowCellPermutation(sheet.cells, body, plan.sourceRows, budget, sheet);
     const borderEdges = prepareRowBorderPermutation(sheet.borderEdges, body, plan.sourceRows, budget);
     let tables = prepareRowTablePermutation(document.tables, sheetId, body, plan.sourceRows, budget);

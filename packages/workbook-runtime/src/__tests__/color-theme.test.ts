@@ -141,6 +141,8 @@ it("color criteria observe the shared palette resolver while sorting keeps autho
   expect(next.runtime.snapshot().sheet(id).filteredRows).toEqual({0: true, 2: true});
   expect(resolvedColorHex(old.format(id, at).format!.bgColor!)).toBe("#2468ac");
   expect(resolvedColorHex(next.runtime.snapshot().format(id, at).format!.bgColor!)).toBe("#ff0000");
+  await commit(next.runtime, {kind: "filter.set", target: {kind: "range", sheetId: id}, range: range(0, 0, 2, 0), hasHeaders: false, criteria: {}});
+  expect(next.runtime.snapshot().sheet(id).filteredRows).toEqual({});
   await commit(next.runtime, {kind: "range.sort", sheetId: id, range: range(0, 0, 2, 0), hasHeaders: false, keys: [{kind: "color", col: 0, target: "bgColor", color: "#2468ac"}]});
   expect(next.runtime.snapshot().cells(id, range(0, 0, 2, 0))).toHaveLength(3);
   expect(next.runtime.snapshot().cell(id, at)).toMatchObject({value: "RGB", format: {bgColor: "#2468ac"}});
@@ -232,8 +234,11 @@ it.each(["#404040", "#202020"])("Automatic font filters and sort classify the so
   expect(runtime.snapshot().sheet(id).filteredRows).toEqual({0: true});
   await commit(runtime, {kind: "filter.set", target: {kind: "range", sheetId: id}, criteria: {0: {type: "color", target: "textColor", color: "#404040"}}});
   expect(runtime.snapshot().sheet(id).filteredRows).toEqual({1: true, 2: true});
+  await commit(runtime, {kind: "filter.set", target: {kind: "range", sheetId: id}, criteria: {}});
+  expect(runtime.snapshot().sheet(id).filteredRows).toEqual({});
   await commit(runtime, {kind: "range.sort", sheetId: id, range: range(0, 0, 2, 0), hasHeaders: false, keys: [{kind: "color", col: 0, target: "textColor"}]});
   expect(runtime.snapshot().cells(id, range(0, 0, 2, 0)).map(entry => entry.cell.value)).toEqual(["Inherited", "Reference", "RGB"]);
+  expect(runtime.snapshot().cell(id, {row: 1, col: 0})?.format?.textColor).toEqual({kind: "theme", slot: "dk1"});
 });
 
 it.each([true, false])("Automatic classification keeps hyperlink presentation provenance separate, stored default=%s", async stored => {

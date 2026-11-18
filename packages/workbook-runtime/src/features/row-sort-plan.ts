@@ -26,6 +26,8 @@ export function prepareRowSortPlan(input: {
   readonly range: {readonly start: CellCoord; readonly end: CellCoord};
   readonly grid: {readonly rows: number; readonly cols: number};
   readonly keys: readonly Immutable<WorksheetFilterSort>[];
+  /** Sorted body rows from the row-visibility owner. */
+  readonly visibleRows: readonly number[];
   readonly locale: string;
   readonly cells: CellStore<AuthoredCell>;
   readonly calculated: CellStore<CalculatedCell>;
@@ -52,11 +54,10 @@ export function prepareRowSortPlan(input: {
     return {kind: "color" as const, col: key.col, target: key.target, ...(color === undefined ? {} : {color})};
   });
   const rows = bounds.bottomRight.row - bounds.topLeft.row + 1;
-  budget.charge("maxMaterializedCells", rows * keys.length + rows);
+  budget.charge("maxMaterializedCells", input.visibleRows.length * keys.length + rows);
   const collator = new Intl.Collator(input.locale, {numeric: true, sensitivity: "base"});
   type Captured = {value: Immutable<StoredValue>; format?: Immutable<ConcreteCellFormat>};
-  const captured: {row: number; keys: Captured[]}[] = Array.from({length: rows}, (_, offset) => {
-    const row = bounds.topLeft.row + offset;
+  const captured: {row: number; keys: Captured[]}[] = input.visibleRows.map(row => {
     return {row, keys: keys.map(key => {
       budget.charge("maxCellReads", 1);
       const authored = readStoredCell<AuthoredCell>(input.cells, row, key.col);
@@ -82,6 +83,9 @@ export function prepareRowSortPlan(input: {
     }
     return left.row - right.row;
   });
-  const sourceRows = captured.map(item => item.row);
+  const sourceRows = Array.from({length: rows}, (_, offset) => bounds.topLeft.row + offset);
+  for (let index = 0; index < input.visibleRows.length; index++) {
+    sourceRows[input.visibleRows[index] - bounds.topLeft.row] = captured[index].row;
+  }
   return ownData({bounds, keys, sourceRows, changed: sourceRows.some((row, index) => row !== bounds.topLeft.row + index)});
 }
