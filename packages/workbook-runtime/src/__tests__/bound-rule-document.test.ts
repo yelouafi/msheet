@@ -116,7 +116,7 @@ it("preserves bindings across presentation and validation-policy updates", async
 });
 
 
-it("sorts loaded CF programs while DV programs remain in place with unchanged coverage", async () => {
+it("leaves loaded CF and DV programs in place with unchanged coverage", async () => {
   const loaded = loadWorkbookRuntime(await saved(), {}, () => {});
   if (loaded.status !== "loaded") throw new Error(JSON.stringify(loaded));
   const runtime = loaded.runtime;
@@ -130,6 +130,8 @@ it("sorts loaded CF programs while DV programs remain in place with unchanged co
   const sheet = runtime.snapshot().document().sheets["sheet-1"];
   expect(sheet.dataValidationRules).toBe(before.document().sheets["sheet-1"].dataValidationRules);
   expect(sheet.dataValidationRules).toHaveLength(1);
+  expect(sheet.conditionalFormats).toBe(before.document().sheets["sheet-1"].conditionalFormats);
+  expect(sheet.conditionalFormats).toHaveLength(1);
   for (const rule of [sheet.conditionalFormats![0], sheet.dataValidationRules![0]]) {
     const binding = rule.formulaBindings![0].bindings.find(item => item.range.start.row <= 10 && item.range.end.row >= 10
       && item.range.start.col === 0)!;

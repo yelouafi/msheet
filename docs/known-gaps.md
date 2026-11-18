@@ -581,9 +581,6 @@ bar/color scale/icon set rules (Excel disallows it for those); alignment/wrap ou
 intentional extension; data-bar customization is a deliberate subset. XLSX
 mapping of these is covered in `docs/xlsx-compatibility.md`.
 
-Sort moves conditional-format ranges with the rows. Excel may leave them in place,
-as it does for data validation (unverified; probe before changing).
-
 ## Logical coercion probe limits
 
 L0b follows Excel's single-condition logical conversion for formula conditions

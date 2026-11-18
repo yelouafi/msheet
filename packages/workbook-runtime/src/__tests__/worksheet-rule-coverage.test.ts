@@ -110,12 +110,14 @@ describe.each([undefined, 200000])("worksheet rule operations maxCellReads=%s", 
     try {
       await cf(runtime);
       await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "2"}, {row: 1, col: 0, input: "1"}]});
+      const original = sheet(runtime).conditionalFormats;
       if (operation === "sort") await commit(runtime, {kind: "range.sort", sheetId, range: area(0, 0, 9, 3),
         hasHeaders: false, keys: [{kind: "value", col: 0, order: "asc"}]});
       else if (operation === "whole copy") await commit(runtime, {kind: "range.paste",
         source: runtime.snapshot().captureRange(sheetId, column(2)), targetSheetId: sheetId, targetStart: {row: 0, col: 4}});
       else await commit(runtime, {kind: "range.move", sourceSheetId: sheetId,
         sourceRange: operation === "finite cut" ? area(0, 2, 4, 2) : column(2), targetSheetId: sheetId, targetStart: {row: 0, col: 4}});
+      if (operation === "sort") expect(sheet(runtime).conditionalFormats).toBe(original);
       expect(sheet(runtime).conditionalFormats?.map(rule => rule.ranges)).toEqual(operation === "sort" ? [[column(2)]]
         : operation === "whole cut" ? [[column(4)]] : operation === "whole copy" ? [[column(2)], [column(4)]]
         : [[area(0, 4, 4, 4), area(5, 2, 1048575, 2)]]); reload(runtime);

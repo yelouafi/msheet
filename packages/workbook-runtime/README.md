@@ -978,9 +978,10 @@ projecting pins once per rule. They project surviving callers, then copy the
 adjacent surviving row/column's program into gaps between projected coverage and
 surviving partitions, including leading inserted cells and pinned deletion tails.
 Rectangle union, subtraction and displacement also operate in worksheet space
-for clear, move, copy and fill, and for conditional formats on sort; native
+for clear, move, copy and fill; native
 export/load and history retain this geometry exactly.
 Sort leaves data validation, including checkboxes, on its cells (Excel parity, "dvl c").
+Sort leaves conditional formats on their cells; they re-evaluate at their position (Excel parity, "cfsort"). Pivot-scoped rules follow their Pivot when the sort refreshes it.
 Sort never validates the values it moves; a batch write is checked at its final
 coordinate. Known batch-only gaps (no app path batches a sort): a sort whose
 result is unchanged drops its row mapping, and a move drops a pending write whose

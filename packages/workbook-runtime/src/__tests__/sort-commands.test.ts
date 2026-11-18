@@ -121,7 +121,9 @@ it("composes validation, conditional formats and table overrides, and rolls back
   expect(next.dataValidationRules).toBe(seeded.document.sheets[sheet.id].dataValidationRules);
   expect(next.dataValidationRules).toHaveLength(1);
   expect(next.dataValidationRules?.[0]).toMatchObject({ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}], condition: {formula: "=A2>0", formulaAnchor: {row: 1, col: 0}}});
-  expect(next.conditionalFormats?.[0]).toMatchObject({ranges: [{start: {row: 3, col: 0}, end: {row: 3, col: 0}}], formulaAnchor: {row: 1, col: 0}, condition: {formula: "=A2>0"}});
+  expect(next.conditionalFormats).toBe(seeded.document.sheets[sheet.id].conditionalFormats);
+  expect(next.conditionalFormats).toHaveLength(1);
+  expect(next.conditionalFormats?.[0]).toMatchObject({ranges: coverage, condition: {formula: "=A2>0"}});
   expect(after.document.tables[table.id].columns[0].calculatedFormulaOverrides).toEqual({3: true});
   expect(publications).toBe(1);
   await coordinator.restore(outcome.commit.history, "undo"); expect(coordinator.read().state).toBe(seeded);

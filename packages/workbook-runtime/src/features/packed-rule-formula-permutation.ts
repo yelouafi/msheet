@@ -10,7 +10,7 @@ export interface PackedRuleAxis {
   readonly origin: number;
 }
 
-/** The two-dimensional counterpart of row-rule-formula-permutation. Seek to
+/** Permute formula programs across two-dimensional packed transfers. Seek to
  * intersecting runs, then visit only their Cartesian product, never grid cells. */
 export function* packedRuleRangePieces(ranges: readonly Immutable<CellRange>[], rows: PackedRuleAxis, cols: PackedRuleAxis,
   budget: CalculationBudget) {

@@ -15,7 +15,6 @@ import { prepareRowSortPlan } from "./features/row-sort-plan";
 import { validateRowSortRegion } from "./features/row-sort-guards";
 import { planRowCellPermutation } from "./features/row-cell-permutation";
 import { prepareRowBorderPermutation } from "./features/row-border-permutation";
-import { prepareRowConditionalFormatPermutation } from "./features/row-conditional-format-permutation";
 import { prepareRowTablePermutation } from "./features/row-table-permutation";
 import {planCalculatedState} from "./prepare-calculated-state";
 import { createCandidateFormatReader } from "./create-candidate-format-reader";
@@ -59,7 +58,6 @@ export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Ex
       }}, budget);
     const cells = yield* planRowCellPermutation(sheet.cells, body, plan.sourceRows, budget, sheet);
     const borderEdges = prepareRowBorderPermutation(sheet.borderEdges, body, plan.sourceRows, budget);
-    const conditionalFormats = sheet.conditionalFormats && prepareRowConditionalFormatPermutation(sheet.conditionalFormats, body, plan.sourceRows, budget, registry);
     let tables = prepareRowTablePermutation(document.tables, sheetId, body, plan.sourceRows, budget);
     let filters = sheet.filters;
     // The existing filter schema displays the primary key. All keys participate
@@ -78,10 +76,10 @@ export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Ex
       }
     }
     if (!cells.changes.length && borderEdges === sheet.borderEdges
-      && conditionalFormats === sheet.conditionalFormats && tables === document.tables && filters === sheet.filters) return {status: "unchanged"};
+      && tables === document.tables && filters === sheet.filters) return {status: "unchanged"};
     const candidate = ownData({...state, document: {...document, tables, sheets: {...document.sheets, [sheetId]: {
       ...sheet, cells: cells.cells, borderEdges,
-      ...(conditionalFormats ? {conditionalFormats} : {}), ...(filters ? {filters} : {}),
+      ...(filters ? {filters} : {}),
     }}}});
     const prepared = (yield* planCalculatedState(candidate, {[sheetId]: cells.changes}, registry, limits, budget, true));
     return prepared.status === "prepared" ? {...prepared, rowPermutation: ownData({sheetId, bounds: body, sourceRows: plan.sourceRows})} : prepared;

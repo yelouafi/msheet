@@ -79,3 +79,39 @@ it.each([
     expect(session.snapshot().workbook.formats(sheetId, rule.ranges[0])[0].format?.italic).toBe(true);
   } finally {session.dispose();}
 });
+
+
+it("preserves nonuniform conditional-format programs on editor format edits after a partial range move", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), sheetId = "sheet-1";
+  try {
+    await session.execute({kind: "cells.editMany", sheetId, writes: [
+      {row: 0, col: 1, input: "10"}, {row: 1, col: 1, input: "10"}, {row: 2, col: 1, input: "10"}, {row: 4, col: 1, input: "0"},
+    ]});
+    await session.execute({kind: "conditionalFormat.create", sheetId, definition: {
+      ranges: [{start: {row: 0, col: 0}, end: {row: 2, col: 0}}],
+      condition: {type: "formula", formula: "=B1>5"}, format: {bold: true},
+    }});
+    expect((await session.execute({kind: "range.move", sourceSheetId: sheetId,
+      sourceRange: {start: {row: 1, col: 0}, end: {row: 1, col: 0}}, targetSheetId: sheetId, targetStart: {row: 4, col: 0}})).status).toBe("committed");
+    const before = session.snapshot(), model = getWorkbookConditionalFormatReadModel(before);
+    expect(model.rules).toHaveLength(1);
+    const rule = model.rules[0].rule;
+    expect(rule.condition).toEqual({type: "formula", formula: "=B1>5"});
+    expect(rule.ranges).toEqual([
+      {start: {row: 0, col: 0}, end: {row: 0, col: 0}},
+      {start: {row: 2, col: 0}, end: {row: 2, col: 0}},
+      {start: {row: 4, col: 0}, end: {row: 4, col: 0}},
+    ]);
+    const bindings = before.workbook.document().sheets[sheetId].conditionalFormats![0].formulaBindings;
+    expect(bindings).toHaveLength(1); expect(bindings![0].bindings).toHaveLength(3);
+    expect((await session.execute(createWorkbookConditionalFormatCommand(before, {
+      ranges: rule.ranges, condition: rule.condition, format: {...rule.format, italic: true},
+    }, rule.id))).status).toBe("committed");
+    const after = session.snapshot();
+    expect(after.workbook.document().sheets[sheetId].conditionalFormats![0].formulaBindings).toEqual(bindings);
+    // A5 retains =B2>5 after the move; uniform fallback =B5>5 would be false.
+    expect([0, 2, 4].map(row => after.workbook.format(sheetId, {row, col: 0}).format?.italic)).toEqual([true, true, true]);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
+  } finally {session.dispose();}
+});
