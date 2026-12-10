@@ -51,7 +51,7 @@ it("shrinks a table and recreates filtered totals after stable case-insensitive 
     expect(runtime.snapshot().cell(sheetId, {row: 4, col: 0})?.input).toBe("Total");
     expect(runtime.snapshot().cell(sheetId, {row: 3, col: 0})?.input).toBe("Mint");
     expect(runtime.snapshot().cell(sheetId, {row: 4, col: 2})).toMatchObject({input: "=SUBTOTAL(109,SalesData[Price])", value: {kind: "number", value: 18}});
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({1: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1: true});
     expect(runtime.snapshot().cell(sheetId, {row: 5, col: 0})).toBeUndefined();
     expect(runtime.snapshot().cell(sheetId, {row: 3, col: 4})?.input).toBe("outside");
     const repeated = await runtime.execute({kind: "table.removeDuplicates", tableId, columnIndexes: [0, 1]});

@@ -42,7 +42,7 @@ describe("formulas over a calculation limit on load", () => {
     expect(value(loaded.runtime, 0, 0)).toEqual({kind: "number", value: 1});
     // The ordinary empty FILTER result is #CALC! too, but it was not a resource error.
     expect(value(loaded.runtime, 0, 5)).toMatchObject(CALC);
-    expect(loaded.report).toEqual({changedCells: 3, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 1,
+    expect(loaded.report).toEqual({changedCells: 3, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 1,
       samples: [{sheetId: "sheet-1", row: 0, col: 1, reason: "resourceLimit"}, {sheetId: "sheet-1", row: 0, col: 2, reason: "changed"},
         {sheetId: "sheet-1", row: 0, col: 3, reason: "changed"}],
       semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
@@ -98,12 +98,12 @@ describe("formulas over a calculation limit on load", () => {
     const saved = json(first.runtime.snapshot().document());
     const again = recompute(saved);
     expect(value(again.runtime, 0, 1)).toMatchObject(CALC);
-    expect(again.report).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 1,
+    expect(again.report).toEqual({changedCells: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 1,
       samples: [{sheetId: "sheet-1", row: 0, col: 1, reason: "resourceLimit"}], semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
     // Strict agrees with a saved #CALC! that recomputes to #CALC!: the resource error is informational.
     const strict = loadWorkbookRuntime(json(saved), LOW, error => {throw error;});
     if (strict.status !== "loaded") throw new Error(`Strict rejected: ${JSON.stringify(strict)}`);
-    expect(strict.report).toMatchObject({resourceErrors: 1, changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0,
+    expect(strict.report).toMatchObject({resourceErrors: 1, changedCells: 0, changedPivots: 0, droppedClaimCells: 0,
       samples: [{sheetId: "sheet-1", row: 0, col: 1, reason: "resourceLimit"}]});
     const cooperativeStrict = await startLoadWorkbookRuntime(json(saved), LOW, error => {throw error;}).result;
     if (cooperativeStrict.status !== "loaded") throw new Error(`Strict rejected: ${JSON.stringify(cooperativeStrict)}`);
@@ -181,8 +181,8 @@ describe("calculation semantics stamp", () => {
     return document;
   };
 
-  it("exports the selected-read calculation stamp, which is 4", async () => {
-    expect(CALCULATION_SEMANTICS_VERSION).toBe(4);
+  it("exports the selected-read calculation stamp, which is 5", async () => {
+    expect(CALCULATION_SEMANTICS_VERSION).toBe(5);
     expect((await fixture()).results.evaluation.calculationSemantics).toBe(CALCULATION_SEMANTICS_VERSION);
   });
 

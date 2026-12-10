@@ -61,7 +61,7 @@ if (regeneratingCorpus) {
       expect(loaded.status).toBe("loaded");
       if (loaded.status !== "loaded") throw new Error(loaded.message);
       try {
-        expect(loaded.report).toEqual({resultsCompared: false, changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0,
+        expect(loaded.report).toEqual({resultsCompared: false, changedCells: 0, changedPivots: 0, droppedClaimCells: 0,
           resourceErrors: workbook.resourceErrors, samples: workbook.resourceSamples,
           semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
         expect((await new RuntimeMsheetFormatAdapter({...workbook.options, resultAgreement: "strict"}).import(bytes)).diagnostics).toEqual([]);

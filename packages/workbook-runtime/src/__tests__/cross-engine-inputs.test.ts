@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {CALCULATION_SEMANTICS_VERSION, createWorkbookRuntime, loadWorkbookRuntime, type WorkbookDocument, type WorkbookRuntime} from "../index";
@@ -7,7 +8,7 @@ const packs = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
 const number = (value: number) => ({kind: "number" as const, value});
 const clone = <T>(value: T): Mutable<T> => JSON.parse(JSON.stringify(value));
 const value = (runtime: WorkbookRuntime, row: number, col: number) => runtime.snapshot().cell("sheet-1", {row, col})?.value;
-const previousReport = {changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0,
+const previousReport = {changedCells: 0, changedPivots: 0, droppedClaimCells: 0,
   resourceErrors: 0, samples: [], semanticsChanged: true, savedSemantics: 1};
 function open(document: WorkbookDocument) {
   const loaded = loadWorkbookRuntime(document, {...packs, resultAgreement: "recompute"}, error => {throw error;});
@@ -95,22 +96,20 @@ it("E7 replays perturbed per-formula seed and times at stamp 1 through filter se
       {row: 2, col: 2, data: {timeZoneOffsetMinutes: 0, randomSeed: 44, time: 1704304800000}},
     ];
     document.results.formulaEvaluations["sheet-1"] = evaluations;
-    // Force a second calculation pass; replaySeeds:false would replace all three inputs with the workbook stamp.
-    expect(document.results.filteredRows["sheet-1"]).toEqual({1: true});
-    document.results.filteredRows["sheet-1"] = {};
+    expect(readSheetFilteredRows(document, "sheet-1")).toEqual({1: true});
     const loaded = open(document);
     try {
       const opened = loaded.runtime.snapshot().document();
       expect(opened.results.formulaEvaluations["sheet-1"]).toEqual(evaluations);
       expect(opened.results.cells["sheet-1"]).toHaveLength(6);
-      expect(opened.results.filteredRows["sheet-1"]).toEqual({1: true});
+      expect(readSheetFilteredRows(opened, "sheet-1")).toEqual({1: true});
       // RAND's stream was calculated independently with unsigned integer arithmetic in Python:
       // seed 42, owner ["cell","sheet-1",0,2] yields 13299134 / 2^32, then multiply by visible 9.
       expect(value(loaded.runtime, 0, 2)).toEqual(number(0.027868013363331556));
       // 2024-01-02 noon is serial 45293.5; 2024-01-03 18:00 truncates to 45294. Both add visible 9.
       expect(value(loaded.runtime, 1, 2)).toEqual(number(45302.5));
       expect(value(loaded.runtime, 2, 2)).toEqual(number(45303));
-      expect(loaded.report).toEqual({...previousReport, changedCells: 3, changedFilterRows: 1, samples: [
+      expect(loaded.report).toEqual({...previousReport, changedCells: 3, samples: [
         {sheetId: "sheet-1", row: 0, col: 2, reason: "changed"},
         {sheetId: "sheet-1", row: 1, col: 2, reason: "changed"},
         {sheetId: "sheet-1", row: 2, col: 2, reason: "changed"},

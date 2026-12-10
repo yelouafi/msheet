@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
 import { expect, it } from "vitest";
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
 import { WorkbookRuntime } from "../WorkbookRuntime";
@@ -35,7 +36,7 @@ it("settles header hiding, filter removal and manual row visibility in one exact
   expect(after.document.tables[tableId].columns).toBe(before.document.tables[tableId].columns);
   expect(after.document.tables[tableId].filter).toBeUndefined();
   expect(after.document.sheets[sheetId].cells).toBe(before.document.sheets[sheetId].cells);
-  expect(after.calculation.filteredRows[sheetId]).toEqual({});
+  expect(readSheetFilteredRows(after.document, sheetId)).toEqual({});
   await runtime.restore(result.commit.history, "undo"); expect(runtime.read().state).toBe(before);
   await runtime.restore(result.commit.history, "redo"); expect(runtime.read().state).toBe(after);
   expect(await runtime.execute(hide)).toMatchObject({status: "unchanged"});

@@ -91,10 +91,10 @@ it("renames and removes table metadata through workbook methods", async () => {
     expect(runtime.snapshot().cell(sheetId, {row: 0, col: 3})?.input).toBe("=SUM(Q1_Orders[Amount])");
     expect(runtime.snapshot().cell(sheetId, {row: 0, col: 3})?.value).toEqual({kind: "number", value: 10});
     await commit({kind: "filter.set", target: {kind: "table", sheetId, tableId: "table-1"}, criteria: {0: {type: "equals", value: "Closed"}}});
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({1: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1: true});
     await commit({kind: "table.delete", tableIds: [renamed!.id]});
     expect(runtime.snapshot().tables["table-1"]).toBeUndefined();
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({});
     await reject({kind: "table.delete", tableIds: ["table-1"]});
     expect(runtime.snapshot().tables["table-2"].name).toBe("Archive");
   } finally {runtime.dispose();}

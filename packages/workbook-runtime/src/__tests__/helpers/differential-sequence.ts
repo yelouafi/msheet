@@ -1,3 +1,4 @@
+import {CalculationLimitError} from "../../model/calculation-limits";
 import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
 import {FORMULA_FUNCTION_PACKS as fullPreset} from "@msheet/formula-packs-full-preset";
 import type {CalculationLimits} from "../../model/calculation-limits";
@@ -19,10 +20,12 @@ import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand, type W
 export type HarnessStep = (WorkbookCommand & {
   /** Resolve clipboard contents from the version reached during replay. */
   readonly captureAxis?: true;
+  /** Placement for a copy step resolved to a captured range.paste at replay. */
+  readonly targetPlacement?: Extract<WorkbookCommand, {kind: "range.paste"}>["targetPlacement"];
   readonly captureSource?: {readonly sheetId: string; readonly coord: {readonly row: number; readonly col: number}};
 }) | {readonly kind: "@undo"} | {readonly kind: "@redo"};
-export type HarnessFamily = "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat" | "wholeAxisClear" | "wholeAxisFormat" | "wholeAxisCopy" | "wholeAxisMove" | "copy" | "fill" | "autofill" | "paste-special" | "worksheetCF" | "worksheetDV" | "worksheetFormulaCF" | "worksheetFormulaDV";
-export const FAMILIES: readonly HarnessFamily[] = ["write", "formula", "spill", "structure", "move", "sort", "history", "copy", "fill", "autofill", "paste-special"];
+export type HarnessFamily = "filter" | "write" | "formula" | "spill" | "structure" | "move" | "sort" | "history" | "format" | "clearFormat" | "wholeAxisClear" | "wholeAxisFormat" | "wholeAxisCopy" | "wholeAxisMove" | "copy" | "fill" | "autofill" | "paste-special" | "worksheetCF" | "worksheetDV" | "worksheetFormulaCF" | "worksheetFormulaDV";
+export const FAMILIES: readonly HarnessFamily[] = ["write", "formula", "spill", "structure", "move", "sort", "history", "copy", "fill", "autofill", "paste-special", "filter"];
 
 export interface HarnessFailure {readonly stepIndex: number; readonly step: HarnessStep | "final-undo" | "final-redo"; readonly reason: string}
 export interface HarnessConfig {
@@ -133,6 +136,14 @@ export function generateSteps(seed: number, config: HarnessConfig, families: rea
         end: {row: axis === "rows" ? index : WHOLE_AXIS_END.row, col: axis === "columns" ? index : WHOLE_AXIS_END.col}},
         targetSheetId: sheetId(), targetStart: {row: axis === "rows" ? int(hotRows) : 0, col: axis === "columns" ? int(hotCols) : 0}};
     },
+    filter: () => {
+      const id = sheetId();
+      return random() < 0.3 ? {kind: "filter.remove", target: {kind: "range", sheetId: id}} : {
+        kind: "filter.set", target: {kind: "range", sheetId: id},
+        range: {start: {row: 0, col: 0}, end: {row: 13, col: 5}}, hasHeaders: true,
+        criteria: {0: {type: "oneOf", values: ["alpha", 5, true]}},
+      };
+    },
     copy: () => {const r = range(), sid = sheetId(); return {kind: "range.copy", sourceSheetId: sid, sourceRange: r, targetSheetId: sid, targetStart: cell()};},
     fill: () => ({kind: "range.fill", sheetId: sheetId(), range: range(), options: {kind: "copy", direction: pick(["down", "right"] as const)}}),
     autofill: () => ({kind: "range.autofill", sheetId: sheetId(), source: range(), target: cell()}),
@@ -178,6 +189,34 @@ export function generateSteps(seed: number, config: HarnessConfig, families: rea
   return steps;
 }
 
+/** Seeded filtered-region regressions: geometry and compaction must remain
+ * native-decodable at each intermediate version, including rejected commands. */
+export function generateFilteredSteps(seed: number, scenario: "shift" | "paste" | "rangeDuplicates" | "tableDuplicates"): HarnessStep[] {
+  const random = mulberry32(seed), top = 3 + Math.floor(random() * 3), sheetId = "sheet-1";
+  const range = {start: {row: top, col: 0}, end: {row: top + 5, col: 1}};
+  const duplicate = scenario === "rangeDuplicates" || scenario === "tableDuplicates";
+  const matrix = duplicate ? [["K", "T"], ["a", "x"], ["a", "x"], ["b", "x"], ["c", "y"], ["c", "y"]] :
+    [["K", "T"], ["a", "x"], ["b", "y"], ["c", "x"], ["d", "x"], ["e", "y"]];
+  const steps: HarnessStep[] = [{kind: "cells.write", sheetId,
+    writes: matrix.flatMap((values, offset) => values.map((input, col) => ({row: top + offset, col, input})))}];
+  if (scenario === "tableDuplicates") steps.push({kind: "table.create", sheetId, ...range});
+  steps.push({kind: "filter.set", target: scenario === "tableDuplicates" ? {kind: "table", sheetId, tableId: "table-1"} : {kind: "range", sheetId},
+    ...(scenario === "tableDuplicates" ? {} : {range, hasHeaders: true}), criteria: {1: {type: "equals", value: "x"}}});
+  if (scenario === "shift") steps.push(
+    {kind: "range.shiftCells", sheetId, range: {start: {row: 1, col: 0}, end: {row: 1, col: 1}}, axis: "row", operation: "delete"},
+    {kind: "range.shiftCells", sheetId, range: {start: {row: top + 1, col: 0}, end: {row: top + 1, col: 1}}, axis: "row", operation: "insert"},
+    {kind: "range.shiftCells", sheetId, range: {start: {row: top - 1, col: 0}, end: {row: top + 5, col: 0}}, axis: "column", operation: "insert"},
+    {kind: "range.shiftCells", sheetId, range: {start: {row: top - 1, col: 2}, end: {row: top + 5, col: 2}}, axis: "column", operation: "delete"},
+  );
+  else if (scenario === "paste") steps.push({kind: "range.copy", captureAxis: true, sourceSheetId: sheetId,
+    sourceRange: {start: {row: top + 2, col: 0}, end: {row: top + 2, col: 1}}, targetSheetId: sheetId,
+    targetStart: {row: top + 1, col: 0}, targetPlacement: {kind: "insertCells", shift: "down"}});
+  else steps.push(scenario === "tableDuplicates" ? {kind: "table.removeDuplicates", tableId: "table-1", columnIndexes: [0, 1]} :
+    {kind: "range.removeDuplicates", sheetId, range, hasHeaders: true, columnIndexes: [0, 1]});
+  steps.push({kind: "@undo"}, {kind: "@redo"});
+  return steps;
+}
+
 /** Environment access without Node typings (the package type-checks against DOM libs only). */
 export const harnessEnv: Readonly<Record<string, string | undefined>> =
   (globalThis as {process?: {env: Record<string, string | undefined>}}).process?.env ?? {};
@@ -207,6 +246,18 @@ export function firstDifference(left: unknown, right: unknown, path = "$"): stri
 
 function strictRoundTrip(runtime: WorkbookRuntime, config: HarnessConfig, stats?: HarnessStats): string | null {
   const live = json(runtime.snapshot().document());
+  for (const sheet of Object.values(live.sheets)) for (const filter of Object.values(sheet.filters ?? {})) {
+    for (const row of Object.keys(filter.hiddenRows ?? {}).map(Number))
+      if (!Number.isSafeInteger(row) || row < filter.range.start.row + Number(filter.hasHeaders)
+        || row > filter.range.end.row - Number(filter.hasTotals) || Object.keys(filter.criteria).length === 0)
+        return "Filter snapshot violates body invariant";
+  }
+  for (const table of Object.values(live.tables)) {
+    for (const row of Object.keys(table.filter?.hiddenRows ?? {}).map(Number))
+      if (!table.hasHeaders || !Number.isSafeInteger(row) || row < table.range.start.row + 1
+        || row > table.range.end.row - Number(!!table.showTotals) || Object.keys(table.filter!.criteria).length === 0)
+        return "Table filter snapshot violates body invariant";
+  }
   let outcome;
   try {
     outcome = loadWorkbookRuntime(json(live), {formulaFunctionPacks: fullPreset, ...(config.calculationLimits ? {calculationLimits: config.calculationLimits} : {})}, () => {});
@@ -256,7 +307,11 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
       let committed = false;
       if (step.kind === "@undo" || step.kind === "@redo") {
         const source = step.kind === "@undo" ? stack : redo, change = source.pop();
-        if (!change) continue;
+        if (!change) {
+          const reason = strictRoundTrip(runtime, config, stats);
+          if (reason) return fail(reason);
+          continue;
+        }
         const outcome = await runtime.restore(change, step.kind === "@undo" ? "undo" : "redo");
         if (outcome.status !== "committed") return fail(`${step.kind} was not committed: ${JSON.stringify(outcome).slice(0, 300)}`);
         (step.kind === "@undo" ? redo : stack).push(change);
@@ -267,14 +322,25 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
       } else {
         // Capture at this step's version, so shrinking and replaying a seed uses
         // the same public clipboard path as a user copying then pasting formats.
-        const command: WorkbookCommand = step.kind === "range.copy" && step.captureAxis ? {
+        const beforeCapture = runtime.snapshot();
+        let command: WorkbookCommand;
+        try {command = step.kind === "range.copy" && step.captureAxis ? {
           kind: "range.paste", source: runtime.snapshot().captureRange(step.sourceSheetId, step.sourceRange),
           targetSheetId: step.targetSheetId, targetStart: step.targetStart,
+          ...(step.targetPlacement ? {targetPlacement: step.targetPlacement} : {}),
         } : step.kind === "range.pasteSpecial" && step.captureSource ? (() => {
           const {captureSource, ...command} = step, sheet = runtime.snapshot().document().sheets[captureSource.sheetId];
           const at = {row: Math.min(captureSource.coord.row, sheet.gridRows - 1), col: Math.min(captureSource.coord.col, sheet.gridCols - 1)};
           return {...command, sources: [runtime.snapshot().captureRange(captureSource.sheetId, {start: at, end: at})]};
         })() : step;
+        } catch (error) {
+          if (!config.calculationLimits || !(error instanceof CalculationLimitError)) throw error;
+          if (runtime.snapshot() !== beforeCapture) return fail("A rejected bounded clipboard read changed the snapshot");
+          rejections?.push(`${stepIndex}:calculationLimit`);
+          const reason = strictRoundTrip(runtime, config, stats);
+          if (reason) return fail(reason);
+          continue;
+        }
         const outcome = await runtime.execute(command);
         if (outcome.status === "rejected" && ["invalidRangeCopy", "invalidRangeFill"].includes(outcome.code)
           && !["Range copy destination must contain the complete overwritten spill footprint.", "Fill destination must contain the complete overwritten spill footprint."].includes(outcome.message))
@@ -297,9 +363,9 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
         if (stats && Object.values(runtime.snapshot().document().sheets).some(sheet => sheet.cells.some(cell => cell.data.format !== undefined && Object.keys(cell.data.format).length === 0))) {
           stats.committedWithExplicitDefault = (stats.committedWithExplicitDefault ?? 0) + 1;
         }
-        const reason = strictRoundTrip(runtime, config, stats);
-        if (reason) return fail(reason);
       }
+      const reason = strictRoundTrip(runtime, config, stats);
+      if (reason) return fail(reason);
     }
     const final = json(runtime.snapshot().document());
     const depthAtEnd = stack.length;
@@ -308,6 +374,8 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
     while (stack.length) {
       const change = stack.pop()!, outcome = await runtime.restore(change, "undo");
       if (outcome.status !== "committed") return {stepIndex: steps.length, step: "final-undo", reason: `undo to depth ${stack.length} rejected: ${JSON.stringify(outcome).slice(0, 300)}`};
+      const reason = strictRoundTrip(runtime, config, stats);
+      if (reason) return {stepIndex: steps.length, step: "final-undo", reason};
       undone.push(change);
     }
     const initialDiff = firstDifference(documents[0], json(runtime.snapshot().document()));
@@ -315,6 +383,8 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
     while (undone.length) {
       const change = undone.pop()!, outcome = await runtime.restore(change, "redo");
       if (outcome.status !== "committed") return {stepIndex: steps.length, step: "final-redo", reason: `redo rejected: ${JSON.stringify(outcome).slice(0, 300)}`};
+      const reason = strictRoundTrip(runtime, config, stats);
+      if (reason) return {stepIndex: steps.length, step: "final-redo", reason};
     }
     const finalDiff = firstDifference(final, json(runtime.snapshot().document()));
     if (finalDiff) return {stepIndex: steps.length, step: "final-redo", reason: `redo of all ${depthAtEnd} commits did not restore the final version: ${finalDiff}`};
@@ -341,7 +411,7 @@ export async function shrink(steps: readonly HarnessStep[], config: HarnessConfi
 
 /** Random transfers may partially overwrite spills; runSequence checks their
  * precise guard messages before accepting these two additional codes. */
-export const EXPECTED_REJECTION_CODES: readonly string[] = ["unchanged", "invalidStructuralEdit", "invalidRangeMove", "invalidSort", "invalidRangeCopy", "invalidRangeFill"];
+export const EXPECTED_REJECTION_CODES: readonly string[] = ["unchanged", "invalidStructuralEdit", "invalidRangeMove", "invalidSort", "invalidRangeCopy", "invalidRangeFill", "invalidFilter", "invalidFilterTarget"];
 
 /** The low-limit variant: ranges of the hot area exceed these per-formula limits, so formulas show #CALC!. */
 export const LOW_CALCULATION_LIMITS: Partial<CalculationLimits> = {maxCellReads: 40, maxExpressionSteps: 150, maxArrayCells: 12};

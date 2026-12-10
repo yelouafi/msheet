@@ -30,7 +30,7 @@ it("recalculates SUBTOTAL when range filters and color filters update visibility
     expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({2: true}); subtotal(40);
     await commit({kind: "filter.set", target, range, hasHeaders: true, criteria: {0: {type: "color", target: "bgColor", color: "#34A853"}}}); subtotal(0);
     await commit({kind: "cells.format", sheetId, writes: [{row: 1, col: 0, format: {bgColor: "#34A853"}}]});
-    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({2: true, 3: true}); subtotal(10);
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1: true, 2: true, 3: true}); subtotal(0);
     await commit({kind: "filter.remove", target}); subtotal(60);
   } finally {runtime.dispose();}
 });

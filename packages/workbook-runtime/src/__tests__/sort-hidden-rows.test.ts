@@ -68,11 +68,10 @@ it.each(["S1", "S2", "S3", "M1", "M2", "F5", "F6", "T2"])("afsort %s preserves E
   });
 });
 
-it("afsort documented batch-only limitation: filter changes earlier in a batch use published visibility", async () => {
+it("afsort batch filter.set then range.sort uses the new snapshot and S1 literals", async () => {
   const runtime = await fixture();
   await historyAndReload(runtime, {kind: "workbook.batch", commands: [filter("x"), sort]}, current => {
-    // All five rows sort before the new filter settles: a/y, b/x, c/y, d/x, e/x.
-    assertRows(current, [["K", "T"], ["a", "y"], ["b", "x"], ["c", "y"], ["d", "x"], ["e", "x"]], {1: true, 3: true}, {});
+    assertRows(current, [["K", "T"], ["b", "x"], ["c", "y"], ["d", "x"], ["a", "y"], ["e", "x"]], {2: true, 4: true}, {});
   });
 });
 
@@ -204,7 +203,7 @@ it("afsort adjacent C-only range respects the A:B table's published hidden rows"
   });
 });
 
-it("afsort TODAY filter sorts day-1 visible rows on day 2 and publishes day-2 visibility", async () => {
+it("afsort TODAY filter sorts day-1 visible rows on day 2 and retains day-1 visibility", async () => {
   vi.useFakeTimers({toFake: ["Date"]}); vi.setSystemTime(new Date(2024, 0, 1, 12));
   const runtime = createWorkbookRuntime({rows: 12, cols: 6, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
   try {
@@ -225,10 +224,10 @@ it("afsort TODAY filter sorts day-1 visible rows on day 2 and publishes day-2 vi
       filtered: runtime.snapshot().sheet(sheetId).filteredRows,
     }));
     await commit(runtime, sort);
-    // Only c/1 and a/1 were visible: exchange them, then hide both on day 2.
+    // Only c/1 and a/1 were visible: exchange them and retain the day-1 snapshot.
     expect(observed).toEqual([{values: ["d", "a", "b", "c", "e"], days: [
       {kind: "number", value: 2}, {kind: "number", value: 1}, {kind: "number", value: 2}, {kind: "number", value: 1}, {kind: "number", value: 2},
-    ], filtered: {2: true, 4: true}}]);
+    ], filtered: {1: true, 3: true, 5: true}}]);
   } finally {runtime.dispose(); vi.useRealTimers();}
 });
 

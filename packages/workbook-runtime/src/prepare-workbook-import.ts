@@ -53,10 +53,9 @@ export function* planWorkbookImport(input: unknown, registry: FormulaFunctionReg
     }
     const pivots = decodeDocumentPivotCalculations(retained, retainedOwners, document.pivotSources, document.settings.locale, budget, readEnvironmentNumeric(registry));
     const identities = restoreDocumentIdentities(document, pivots, nextBorderOrder, budget);
-    const emptyBySheet = Object.fromEntries(Object.keys(document.sheets).map(id => [id, {}]));
-    const candidate = ownData({document, identities, evaluation, calculation: {tableDefinitions: document.tables,
+    const candidate = ownData({document, identities, evaluation, calculation: {visibility: {}, tableDefinitions: document.tables,
       cells: {}, programs: {}, dependencies: {}, readIndex: {}, volatileFormulas: {}, spillAnchors: {}, formulaEvaluations: {},
-      filteredRows: emptyBySheet, pivots, generated: {}}});
+      pivots, generated: {}}});
     onProgress?.("formulaCalculation"); yield;
     const calculated = yield* planDocumentFormulaCalculation(candidate, registry, limits, budget);
     if (calculated.status !== "prepared") return calculated;

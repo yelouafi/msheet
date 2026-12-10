@@ -399,6 +399,7 @@ it("FC2 multi-row visible runs carry complete CF/DV coverage and evaluate every 
   const runtime = await fixture();
   try {
     expect((await runtime.execute({kind: "cells.write", sheetId: id, writes: [{row: 2, col: 0, input: "x"}, {row: 3, col: 0, input: "y"}, {row: 4, col: 0, input: "x"}]})).status).toBe("committed");
+    expect((await runtime.execute({kind: "filter.set", target: {kind: "range", sheetId: id}, range: area(0, 0, 5, 2), criteria: {0: {type: "equals", value: "x"}}})).status).toBe("committed");
     await cf(runtime, [selected], {type: "formula", formula: "=$B2>0"});
     await dv(runtime, [area(1, 2, 5, 2)], {kind: "customFormula", formula: "=C2>B2", formulaAnchor: {row: 1, col: 2}});
     const source = copy(runtime), captured = readRangeCopySource(source).sheet;

@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "@msheet/workbook-runtime";
 import {readFileSync, readdirSync} from "node:fs";
 import {beforeEach, afterEach, expect, it, vi} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
@@ -18,8 +19,8 @@ async function roundtrip(bytes: Uint8Array) {
   const encoded = await native.exportPrepared(prepared.prepared), restored = await native.prepareImport(encoded.bytes);
   expect(encoded.diagnostics).toEqual([]);
   expect(restored.diagnostics).toEqual([]);
-  expect(restored.report).toEqual({resultsCompared: false, changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0,
-    resourceErrors: 0, samples: [], semanticsChanged: false, savedSemantics: 4});
+  expect(restored.report).toEqual({resultsCompared: false, changedCells: 0, changedPivots: 0, droppedClaimCells: 0,
+    resourceErrors: 0, samples: [], semanticsChanged: false, savedSemantics: 5});
   expect(preparedWorkbookLoadDocument(restored.prepared)).toEqual(document);
   expect(await adapter.import(bytes)).toEqual({document, diagnostics: prepared.diagnostics});
   return {document, diagnostics: prepared.diagnostics};
@@ -64,8 +65,8 @@ it.each(["range", "table"] as const)("strictly round trips synthetic %s filters 
     const {document, diagnostics} = await roundtrip(exported.bytes);
     expect(diagnostics).toEqual([]);
     expect(document.sheetOrder).toEqual(["sheet-1"]);
-    expect(document.sheets[sheetId].hiddenRows).toEqual({1: true});
-    expect(document.results.filteredRows).toEqual({"sheet-1": {2: true}});
+    expect(document.sheets[sheetId].hiddenRows).toEqual({});
+    expect(readSheetFilteredRows(document, "sheet-1")).toEqual({1: true, 2: true});
     expect(Object.keys(document.pivotTables)).toHaveLength(1);
     expect(Object.keys(document.results.pivots)).toHaveLength(1);
     const pivot = Object.values(document.results.pivots)[0];

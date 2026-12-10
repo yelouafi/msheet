@@ -24,7 +24,7 @@ function document() {
     rowGroups: [group("rdeep1", 19, 25), group("rdeep2", 19, 24), group("rdeep3", 19, 23)],
     cells: [record(0, 4, "keep"), record(29, 4, "old", {...green, italic: true}), record(19, 20, "old-row")]};
   delete doc.sheets[dest].rowFormats;
-  doc.sheetOrder.push(dest); doc.results.cells[dest] = []; doc.results.formulaEvaluations[dest] = []; doc.results.filteredRows[dest] = {};
+  doc.sheetOrder.push(dest); doc.results.cells[dest] = []; doc.results.formulaEvaluations[dest] = [];
   return doc;
 }
 function load(doc = document(), calculationLimits = {}) {

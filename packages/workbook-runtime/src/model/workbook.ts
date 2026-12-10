@@ -39,6 +39,8 @@ export interface AuthoredName extends NamedRange {
 }
 
 export interface AuthoredRangeFilter extends WorksheetFilter {
+  /** Absolute sheet rows excluded when this filter was last applied. */
+  hiddenRows?: Readonly<Record<number, true>>;
   hasHeaders: boolean;
   hasTotals: boolean;
 }
@@ -131,6 +133,8 @@ export interface CalculatedPivot extends StoredDomain<PivotComputationOutput> {
 
 /** Semantic results are installed with authored data and restored exactly. */
 export interface WorkbookCalculation {
+  /** Filter unions reflected by the current calculated values; never persisted. */
+  visibility: Record<string, Readonly<Record<number, boolean>>>;
   formulaEvaluations: Record<string, CellStore<FormulaEvaluationInput>>;
   tableDefinitions: Record<string, SpreadsheetTable>;
   cells: Record<string, CellStore<CalculatedCell>>;
@@ -139,7 +143,6 @@ export interface WorkbookCalculation {
   readIndex: ReadIndex;
   volatileFormulas: Record<string, CellStore<true>>;
   spillAnchors: Record<string, CellStore<{ readonly height: number; readonly width: number }>>;
-  filteredRows: Record<string, Readonly<Record<number, boolean>>>;
   pivots: Record<string, CalculatedPivot>;
   generated: Record<string, GeneratedSheet>;
 }

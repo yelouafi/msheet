@@ -84,6 +84,8 @@ export type SpreadsheetTableTotalRowCommand = {
 };
 
 export interface SpreadsheetTableFilter {
+  /** Absolute sheet rows excluded when this filter was last applied. */
+  hiddenRows?: Readonly<Record<number, true>>;
   criteria: Record<number, WorksheetFilterCriterion>;
   sort?: WorksheetFilterSort;
 }
@@ -1209,7 +1211,8 @@ export interface Worksheet {
   defaultRowHeight?: number;
   rowHeights: Record<number, number>;
   /**
-   * Manual row/column hide state. Filter-hidden rows live in `filteredRows`
+   * Manual row/column hide state. Filter-hidden snapshots belong to filter
+   * regions and are exposed as the derived `filteredRows` union
    * so filters can be cleared without un-hiding manually hidden rows.
    */
   hiddenColumns?: Record<number, boolean>;

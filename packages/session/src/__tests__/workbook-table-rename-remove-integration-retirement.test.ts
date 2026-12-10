@@ -35,12 +35,12 @@ it("renames and removes the original filtered table with exact history", async (
       criteria: { 0: { type: "equals", value: "Open" } },
     })).toMatchObject({ status: "committed" });
     const filtered = session.snapshot();
-    expect(filtered.workbook.document().results.filteredRows[sheetId]).toEqual({ 2: true });
+    expect(filtered.workbook.sheet(sheetId).filteredRows).toEqual({ 2: true });
     expect(await session.execute({ kind: "table.delete", tableIds: [tableId] }))
       .toMatchObject({ status: "committed" });
     const removed = session.snapshot();
     expect(removed.workbook.tables[tableId]).toBeUndefined();
-    expect(removed.workbook.document().results.filteredRows[sheetId]).toEqual({});
+    expect(removed.workbook.sheet(sheetId).filteredRows).toEqual({});
     expect(removed.history.undoDepth).toBe(filtered.history.undoDepth + 1);
     expect(removed.workbook.cell(sheetId, { row: 1, col: 0 })?.input).toBe("Open");
     expect(removed.workbook.cell(sheetId, { row: 2, col: 0 })?.input).toBe("Closed");

@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "@msheet/workbook-runtime";
 import {expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookSnapshot} from "@msheet/workbook-runtime";
 import {resolvedColorHex, OFFICE_COLOR_THEME} from "@msheet/core/colors";
@@ -97,17 +98,17 @@ it("imports Excel's Automatic font criterion stored as a DXF fill and settles on
   const {document} = await adapter.import(bytes), id = document.sheetOrder[0];
   expect(Object.values(document.sheets[id].filters!)).toHaveLength(1);
   expect(Object.values(document.sheets[id].filters!)[0].criteria).toEqual({0: {type: "color", target: "textColor"}});
-  expect(document.results.filteredRows[id]).toEqual({3: true});
+  expect(readSheetFilteredRows(document, id)).toEqual({3: true});
   const loaded = loadWorkbookRuntime(document, {}, () => {});
   expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
   expect(loaded.runtime.snapshot().sheet(id).filteredRows).toEqual({3: true});
 });
-it("settles the independently saved stale RGB fill criterion immediately without linking it to the current palette", async () => {
+it("retains the independently saved stale RGB fill visibility without linking it to the current palette", async () => {
   const {document} = await adapter.import(await fixture("palette-filter-reference")), id = document.sheetOrder[0];
   expect(document.colorTheme?.colors.accent1).toBe("#4472c4");
   expect(Object.values(document.sheets[id].filters!)).toHaveLength(1);
   expect(Object.values(document.sheets[id].filters!)[0].criteria).toEqual({0: {type: "color", target: "bgColor", color: "#156082"}});
-  expect(document.results.filteredRows[id]).toEqual({1: true, 2: true});
+  expect(readSheetFilteredRows(document, id)).toEqual({2: true});
 });
 it.each([undefined, "#404040", {kind: "theme", slot: "dk1", tint: 0.5}] as const)("exports font0 default %j without inventing old native links", async defaultTextColor => {
   const seed = createWorkbookRuntime({}, () => {}), document = {...seed.snapshot().document(), defaultTextColor};

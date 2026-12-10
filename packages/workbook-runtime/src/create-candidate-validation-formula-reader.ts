@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
 import { createNameFormulaReader } from "./features/name-formula-reader";
 import type { AuthoredName as NamedRange } from "./model/workbook";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
@@ -150,7 +151,7 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
             return referenceFromBounds({sheet, startRow: row, startCol: col, height: spill.height, width: spill.width}, referenceIntent);
           },
           getCellInput: (sheet, row, col) => read(sheet, row, col)?.input ?? null, getRangeValues, getRangeExtent,
-          isRowFiltered(sheet, row) {charge("maxCellReads"); const id = ids.get(sheet.toUpperCase()); return id !== undefined && state.calculation.filteredRows[id]?.[row] === true;},
+          isRowFiltered(sheet, row) {charge("maxCellReads"); const id = ids.get(sheet.toUpperCase()); return id !== undefined && readSheetFilteredRows(state.document, id)?.[row] === true;},
           isRowManuallyHidden(sheet, row) {
             charge("maxCellReads"); const id = ids.get(sheet.toUpperCase());
             if (!id) return false;

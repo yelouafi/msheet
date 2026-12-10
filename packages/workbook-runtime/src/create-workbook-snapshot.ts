@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
 import {readFindMatchReplaceBlock} from "./read-find-match-replace-block";
 import {readCellLayoutFacts} from "./read-cell-layout-facts";
 import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
@@ -406,7 +407,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
         if (!range || range.sheet !== undefined) throw new RangeError("Snapshot range must be local to its worksheet.");
         validateCoordinate(sheetId, range.start); validateCoordinate(sheetId, range.end);
       }
-      return readVisibleRanges({...sheet, filteredRows: state.calculation.filteredRows[sheetId]}, ranges, budget);
+      return readVisibleRanges({...sheet, filteredRows: readSheetFilteredRows(state.document, sheetId)}, ranges, budget);
     },
     usedRange(sheetId: string, within?: Immutable<CellRange>) {
       const sheet = requireSheet(sheetId);
@@ -609,7 +610,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
         tabColor: sheet.tabColor ?? null, frozenRows: sheet.frozenRows ?? 0, frozenColumns: sheet.frozenColumns ?? 0,
         borderEdges: sheet.borderEdges, merges: sheet.merges, columnWidths: sheet.columnWidths, rowHeights: sheet.rowHeights,
         hiddenRows: sheet.hiddenRows ?? {}, hiddenColumns: sheet.hiddenColumns ?? {},
-        filteredRows: state.calculation.filteredRows[sheetId] ?? {},
+        filteredRows: readSheetFilteredRows(state.document, sheetId) ?? {},
         rowGroups: sheet.rowGroups ?? [], columnGroups: sheet.columnGroups ?? [], filters: sheet.filters ?? {},
         conditionalFormats: sheet.conditionalFormats ?? [], dataValidationRules: sheet.dataValidationRules ?? [],
         ...(sheet.printSettings === undefined ? {} : {printSettings: sheet.printSettings}),

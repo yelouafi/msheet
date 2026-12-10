@@ -17,7 +17,7 @@ it("generates deterministic sequences of 20-60 steps covering every command fami
   expect(config.length).toBeLessThanOrEqual(60);
   expect(first.length).toBe(config.length);
   const kinds = new Set(Array.from({length: 40}, (_, i) => generateSteps(i, configFor(i)).map(step => step.kind)).flat());
-  expect([...kinds].sort()).toEqual(["@redo", "@undo", "cells.write", "range.autofill", "range.copy", "range.fill", "range.move", "range.pasteSpecial", "range.sort", "sheet.spliceAxis"]);
+  expect([...kinds].sort()).toEqual(["@redo", "@undo", "cells.write", "filter.remove", "filter.set", "range.autofill", "range.copy", "range.fill", "range.move", "range.pasteSpecial", "range.sort", "sheet.spliceAxis"]);
   expect(generateSteps(8, configFor(8))).not.toEqual(generateSteps(9, configFor(9)));
 });
 
@@ -191,3 +191,22 @@ it.each([11, 42, 73])("worksheet formula CF/DV seed %i strictly reloads whole an
   expect(await runSequence(steps, config, rejections)).toBeNull();
   expect(rejections.filter(entry => !EXPECTED_REJECTION_CODES.includes(entry.slice(entry.indexOf(":") + 1)))).toEqual([]);
 }, 120_000);
+
+
+it.each([11, 42, 73])("filtered-region seed %i exercises both shift axes/directions, insertCells and both duplicate commands", async seed => {
+  const {generateFilteredSteps, runSequence} = await import("./helpers/differential-sequence");
+  const scenarios = ["shift", "paste", "rangeDuplicates", "tableDuplicates"] as const;
+  const generated = scenarios.map(scenario => generateFilteredSteps(seed, scenario));
+  expect(generated.map(steps => steps.length)).toEqual([8, 5, 5, 6]);
+  expect(generated[0].flatMap(step => step.kind === "range.shiftCells" ? [`${step.axis}:${step.operation}`] : []))
+    .toEqual(["row:delete", "row:insert", "column:insert", "column:delete"]);
+  expect(generated[1][2]).toMatchObject({kind: "range.copy", targetPlacement: {kind: "insertCells", shift: "down"}});
+  expect(generated[2][2].kind).toBe("range.removeDuplicates");
+  expect(generated[3][3].kind).toBe("table.removeDuplicates");
+  for (const steps of generated) {
+    const rejections: string[] = [];
+    const failure = await runSequence(steps, {rows: 30, cols: 10, sheets: 1, length: steps.length}, rejections);
+    expect(failure, JSON.stringify(failure)).toBeNull();
+    expect(rejections).toEqual([]);
+  }
+});

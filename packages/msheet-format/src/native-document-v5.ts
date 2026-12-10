@@ -104,7 +104,7 @@ export function decodeNativeDocumentV5(input: unknown): WorkbookRecalculationInp
   const workbook = object(wire.workbook);
   if (Object.hasOwn(workbook, "sheets") || Object.hasOwn(workbook, "results")) invalidWire("Invalid native workbook residual.");
   const results = object(wire.results);
-  keys(results, ["evaluation", "formulaEvaluations", "spillClaims", "pivots", "filteredRows", ...(Object.hasOwn(results, "automaticRows") ? ["automaticRows"] : [])]);
+  keys(results, ["evaluation", "formulaEvaluations", "spillClaims", "pivots", ...(Object.hasOwn(results, "automaticRows") ? ["automaticRows"] : [])]);
   const sheets: Record<string, unknown> = Object.create(null), formulaEvaluations: Record<string, unknown> = Object.create(null);
   for (const [id, value] of Object.entries(object(wire.sheets))) {
     const sheet = object(value), {cells, ...metadata} = sheet;

@@ -45,7 +45,7 @@ it("recalculates authored inputs without saved results or agreement work", async
   expect(wire.document.results).not.toHaveProperty("cells");
   const adapter = new RuntimeMsheetFormatAdapter({}), load = await adapter.prepareImport(bytes);
   await expect(adapter.export(decodeNativeDocumentV5(wire.document) as never)).rejects.toMatchObject({code: "invalid-document"});
-  expect(load.report).toMatchObject({resultsCompared: false, changedCells: 0, changedPivots: 0, changedFilterRows: 0});
+  expect(load.report).toMatchObject({resultsCompared: false, changedCells: 0, changedPivots: 0, });
   const canonical = await adapter.exportPrepared(load.prepared);
   expect(await readNativeTestFile(canonical.bytes)).toBe(await readNativeTestFile(bytes));
   const loaded = loadPreparedWorkbookRuntime(load.prepared, {}, onError);

@@ -29,7 +29,7 @@ it('identifies baseline-stamped false cycles as a calculation-semantics correcti
     const corrected = loadWorkbookRuntime(baseline, {...options, resultAgreement: 'recompute'}, () => {});
     expect(corrected.status).toBe('loaded'); if (corrected.status !== 'loaded') throw Error(corrected.message);
     try {
-      expect(corrected.report).toEqual({changedCells: 2, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0,
+      expect(corrected.report).toEqual({changedCells: 2, changedPivots: 0, droppedClaimCells: 0,
         resourceErrors: 0, semanticsChanged: true, savedSemantics: 3, samples: [
           {sheetId: 'sheet-1', row: 1, col: 0, reason: 'changed'}, {sheetId: 'sheet-2', row: 0, col: 3, reason: 'changed'},
         ]});

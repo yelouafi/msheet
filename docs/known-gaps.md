@@ -212,11 +212,9 @@ formula's own scope refuses a command with `calculationLimit`.
 
 Remaining gaps, owner-deferred to M3:
 
-- Limits outside a cell formula can still reject a load: colour-filter format
-  reads exceeding a single computation's limit, one PivotTable calculation,
+- Limits outside a cell formula can still reject a load: one PivotTable calculation,
   static dependency ordering (`maxDependencyEdges`), nesting deeper than
-  `maxDynamicDepth`, defined-name/GETPIVOTDATA resolution, and the filter/Pivot
-  settle loop.
+  `maxDynamicDepth`, and defined-name/GETPIVOTDATA resolution.
 - `maxDynamicDepth` depends on evaluation order. A live commit can produce a
   document that strict validation rejects; autosave then fails repeatedly while
   the edit stays committed.

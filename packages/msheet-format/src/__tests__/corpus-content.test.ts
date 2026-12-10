@@ -131,7 +131,7 @@ it("filters-cf publishes value, custom and cross-sheet conditional-colour filter
     expect(document.sheets["sheet-3"].filters?.default.criteria).toEqual({0: {type: "greaterThan", value: 120}});
     expect(snapshot.sheet("sheet-1").filteredRows).toEqual({1: true, 2: true, 4: true, 6: true});
     expect(snapshot.sheet("sheet-2").filteredRows).toEqual({});
-    expect(snapshot.sheet("sheet-3").filteredRows).toEqual({1: true});
+    expect(snapshot.sheet("sheet-3").filteredRows).toEqual({});
     expect(["A7", "B7", "C7"].map(address => snapshot.cell("sheet-1", corpusCoordinate(address))?.value)).toEqual(["Keep", number(20), number(1)]);
     expect(["E1", "E2", "E3", "E4"].map(address => snapshot.cell("sheet-1", corpusCoordinate(address))?.value)).toEqual([number(55), number(55), number(55), number(55)]);
     expect(["E3", "E4"].map(address => snapshot.cell("sheet-1", corpusCoordinate(address))?.input)).toEqual(["=SUBTOTAL(9,B2:B7)", "=AGGREGATE(9,5,B2:B7)"]);

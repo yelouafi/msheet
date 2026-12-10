@@ -33,7 +33,7 @@ export const SHEET_FIELD_OWNERSHIP = {
   rowHeights: "authored",
   hiddenColumns: "authored",
   hiddenRows: "authored",
-  filteredRows: "calculated",
+  filteredRows: "derived",
   rowGroups: "authored",
   columnGroups: "authored",
   frozenRows: "authored",
@@ -43,4 +43,4 @@ export const SHEET_FIELD_OWNERSHIP = {
   dataValidationRules: "authored",
   printSettings: "authored",
   protection: "authored",
-} as const satisfies Record<keyof Worksheet, "authored" | "calculated" | "cell-store">;
+} as const satisfies Record<keyof Worksheet, "authored" | "derived" | "cell-store">;

@@ -71,10 +71,10 @@ describe("a resource error that a later settle pass recovers from", () => {
     expect(set.status).toBe("committed");
     const document = json(runtime.snapshot().document()) as Doc;
     runtime.dispose();
-    document.results.filteredRows["sheet-1"] = {};
+
     const loaded = recompute(document);
     expect(value(loaded.runtime, 0, 2)).toEqual({kind: "number", value: 0});
-    expect(loaded.report).toMatchObject({resourceErrors: 0, changedFilterRows: 1});
+    expect(loaded.report).toMatchObject({resourceErrors: 0, });
     expect(loaded.report.samples.filter(sample => sample.reason === "resourceLimit")).toHaveLength(0);
   });
 });

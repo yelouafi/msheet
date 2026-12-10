@@ -94,7 +94,7 @@ it("strictly loads the rich oracle with zero differences and exactly one recorde
     expect(loaded.status).toBe("loaded");
     if (loaded.status !== "loaded") throw new Error(loaded.message);
     try {
-      expect(loaded.report).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0,
+      expect(loaded.report).toEqual({changedCells: 0, changedPivots: 0, droppedClaimCells: 0,
         resourceErrors: 1, samples: [{sheetId: "sheet-1", row: 3, col: 0, reason: "resourceLimit"}],
         semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
       expect(loaded.runtime.snapshot().cell("sheet-1", {row: 3, col: 0})?.value).toEqual({kind: "error", type: "#CALC!"});

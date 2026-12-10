@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "@msheet/workbook-runtime";
 import {test, expect, beforeAll, afterAll} from 'bun:test';
 import {resolve} from 'node:path';
 import {mkdir,rm} from 'node:fs/promises';
@@ -152,7 +153,7 @@ scenario('02-reconciliation','people.xlsx','Ledger',async({act,check,edit,filter
   await check('Ledger','J2',1783.3);await check('Ledger','K2',1780.8);await check('Ledger','L2',2.5);await check('Ledger','M2',2);
   await check('Ledger','H60',73.26);
   await act('Filter nonzero reconciliation differences',()=>filter(7,['2.5','73.26']));
-  const d=await document(),id=d.sheetOrder.find((id:string)=>d.sheets[id].name==='Ledger');expect(Object.keys(d.results.filteredRows[id])).toHaveLength(58);
+  const d=await document(),id=d.sheetOrder.find((id:string)=>d.sheets[id].name==='Ledger');expect(Object.keys(readSheetFilteredRows(d,id))).toHaveLength(58);
   await act('Undo discrepancy filter',()=>history());
   await act('Correct wrong charge',()=>edit('D6','24.88'));await check('Ledger','L2',0);
   await act('Repair duplicated identifier to missing bank ID',()=>edit('A60','R0059'));await check('Ledger','M2',1);await check('Ledger','H60',0);
@@ -182,7 +183,7 @@ scenario('03-orders','operations.xlsx','Orders',async({act,check,edit,sheet,copy
   expect(revised.data.format.bold).toBe(true);
   expect(sorted.results.cells[id].find((c:any)=>c.row===revised.row&&c.col===9).data.hyperlinkTarget).toBe('http://127.0.0.1:9/updated');
   await act('Filter high-quantity linked invoices',()=>filter(2,['7']));
-  const filtered=await document();expect(Object.keys(filtered.results.filteredRows[id])).toHaveLength(52);
+  const filtered=await document();expect(Object.keys(readSheetFilteredRows(filtered,id))).toHaveLength(52);
   await act('Undo invoice filter with full metadata restoration',()=>history());expect(await document()).toEqual(sorted);
   await act('Redo invoice filter with full metadata restoration',()=>history(true));expect(await document()).toEqual(filtered);
   await act('Reload filtered linked invoices',()=>reload('Orders'));await check('Orders','H2',132.16);

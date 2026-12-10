@@ -263,7 +263,7 @@ it.each(["copy", "cut"] as const)("%s default empty row resets destination heigh
   } finally {detach(); runtime.dispose();}
 });
 
-it("sheet paste rejects the last visible row using POST filter results atomically", async () => {
+it("sheet paste keeps the last row visible under the stored snapshot", async () => {
   const seed = createWorkbookRuntime({rows: 3, cols: 3}, () => {});
   await seed.execute({kind: "sheet.create", name: "Sheet2"});
   const doc = JSON.parse(JSON.stringify(seed.snapshot().document())); seed.dispose();
@@ -275,17 +275,14 @@ it("sheet paste rejects the last visible row using POST filter results atomicall
     await runtime.execute({kind: "cells.write", sheetId: other, writes: [{row: 1, col: 0, input: "Keep"}, {row: 2, col: 0, input: "Drop"}]});
     await runtime.execute({kind: "filter.set", target: {kind: "range", sheetId: other}, range: area(0, 0, 2, 0), criteria: {0: {type: "equals", value: "Keep"}}});
     expect(runtime.snapshot().sheet(other).filteredRows).toEqual({2: true});
-    const before = runtime.snapshot(), published: unknown[] = [];
-    const unsubscribe = runtime.subscribe(() => published.push(runtime.snapshot()));
-    expect(await runtime.execute(paste(runtime, all, 0, 0, other)))
-      .toEqual({status: "rejected", code: "lastVisibleAxisEntry", message: "Manual hiding must retain a visible row or column."});
-    expect(runtime.snapshot()).toBe(before);
-    expect(published).toEqual([]);
-    unsubscribe();
+    await history(runtime, paste(runtime, all, 0, 0, other),
+      {hiddenRows: {0: true, 2: true}}, {hiddenRows: {0: true, 2: true}});
+    expect(runtime.snapshot().sheet(other).filteredRows).toEqual({2: true});
+    expect(runtime.snapshot().cell(other, {row: 1, col: 0})?.value).toBe("Drop");
   } finally {runtime.dispose();}
 });
 
-it("sheet paste commits when POST filter results reveal the remaining row", async () => {
+it("sheet paste rejects when the stored snapshot hides the remaining row", async () => {
   const seed = createWorkbookRuntime({rows: 3, cols: 3}, () => {});
   await seed.execute({kind: "sheet.create", name: "Sheet2"});
   const doc = JSON.parse(JSON.stringify(seed.snapshot().document())); seed.dispose();
@@ -297,10 +294,9 @@ it("sheet paste commits when POST filter results reveal the remaining row", asyn
     await runtime.execute({kind: "cells.write", sheetId: other, writes: [{row: 1, col: 0, input: "Drop"}, {row: 2, col: 0, input: "Keep"}]});
     await runtime.execute({kind: "filter.set", target: {kind: "range", sheetId: other}, range: area(0, 0, 2, 0), criteria: {0: {type: "equals", value: "Keep"}}});
     expect(runtime.snapshot().sheet(other).filteredRows).toEqual({1: true});
-    await history(runtime, paste(runtime, all, 0, 0, other),
-      {hiddenRows: {0: true, 2: true}}, {hiddenRows: {0: true, 2: true}});
-    expect(runtime.snapshot().sheet(other).filteredRows).toEqual({2: true});
-    expect(runtime.snapshot().cell(other, {row: 1, col: 0})?.value).toBe("Keep");
+    const before = runtime.snapshot();
+    expect(await runtime.execute(paste(runtime, all, 0, 0, other))).toEqual({status: "rejected", code: "lastVisibleAxisEntry", message: "Manual hiding must retain a visible row or column."});
+    expect(runtime.snapshot()).toBe(before);
   } finally {runtime.dispose();}
 });
 
@@ -339,7 +335,7 @@ it.each(["copy", "cut"] as const)("%s column transfer preserves source and targe
   } finally {detach(); runtime.dispose();}
 });
 
-it("row cut within a filter body rejects the last visible row after vacated source filtering", async () => {
+it("row cut leaves the vacated source visible under the stored snapshot", async () => {
   const seed = createWorkbookRuntime({rows: 3, cols: 3}, () => {});
   const doc = JSON.parse(JSON.stringify(seed.snapshot().document())); seed.dispose();
   doc.sheets[id].hiddenRows = {0: true, 2: true};
@@ -350,12 +346,15 @@ it("row cut within a filter body rejects the last visible row after vacated sour
     await runtime.execute({kind: "filter.set", target: {kind: "range", sheetId: id}, range: area(0, 0, 2, 2),
       hasHeaders: false, criteria: {0: {type: "equals", value: "Keep"}}});
     expect(runtime.snapshot().sheet(id).filteredRows).toEqual({2: true});
-    const before = runtime.snapshot(), published: unknown[] = [];
-    const unsubscribe = runtime.subscribe(() => published.push(runtime.snapshot()));
-    expect(await runtime.execute(move(rows(0), 1, 0)))
-      .toEqual({status: "rejected", code: "lastVisibleAxisEntry", message: "Manual hiding must retain a visible row or column."});
-    expect(runtime.snapshot()).toBe(before);
-    expect(published).toEqual([]);
-    unsubscribe();
+    const result = await runtime.execute(move(rows(0), 1, 0));
+    expect(result.status).toBe("committed");
+    if (result.status !== "committed") throw Error("Expected row cut");
+    const after = runtime.snapshot();
+    expect(after.sheet(id).filteredRows).toEqual({2: true});
+    expect(after.sheet(id).hiddenRows).toEqual({1: true, 2: true});
+    await runtime.restore(result.commit.history, "undo");
+    expect(runtime.snapshot().sheet(id).hiddenRows).toEqual({0: true, 2: true});
+    await runtime.restore(result.commit.history, "redo");
+    expect(runtime.snapshot().document()).toEqual(after.document());
   } finally {runtime.dispose();}
 });

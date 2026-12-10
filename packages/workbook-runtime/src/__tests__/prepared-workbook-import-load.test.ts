@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
 import {expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookRuntime, importWorkbookRuntime, prepareWorkbookImportLoad, preparedWorkbookLoadDocument,
@@ -25,7 +26,7 @@ it("prepares and adopts the same import as importWorkbookRuntime, including vola
     if (prepared.status !== "prepared" || imported.status !== "loaded") throw Error("Expected import");
     const reader = preparedWorkbookLoadReader(prepared.prepared), document = preparedWorkbookLoadDocument(prepared.prepared);
     expect(document.sheetOrder).toEqual(["sheet-1"]);
-    expect(document.results.filteredRows).toEqual({"sheet-1": {1: true}});
+    expect(readSheetFilteredRows(document, "sheet-1")).toEqual({1: true});
     expect(document.results.cells["sheet-1"]).toHaveLength(9);
     expect(document.results.cells["sheet-1"]).toContainEqual({row: 4, col: 0, data: {value: {kind: "number", value: 9}}});
     expect(reader.volatileDependentFormulas()).toEqual([
@@ -37,7 +38,7 @@ it("prepares and adopts the same import as importWorkbookRuntime, including vola
       expect(adopted.runtime.snapshot().document()).toEqual(imported.runtime.snapshot().document());
       expect(adopted.runtime.snapshot().document()).toEqual(document);
       expect(adopted.runtime.snapshot().revision).toBe(0);
-      expect(adopted.report).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 0, samples: [], semanticsChanged: false, savedSemantics: 4});
+      expect(adopted.report).toEqual({changedCells: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 0, samples: [], semanticsChanged: false, savedSemantics: 5});
       expect(() => loadPreparedWorkbookRuntime(prepared.prepared, {}, onError)).toThrow("unused prepared workbook load");
       expect(() => preparedWorkbookLoadDocument(prepared.prepared)).toThrow("unused prepared workbook load");
       expect(reader.volatileDependentFormulas()).toHaveLength(3);

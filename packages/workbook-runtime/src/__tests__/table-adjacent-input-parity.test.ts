@@ -62,14 +62,14 @@ it("keeps table totals and filtered rows aligned across body row insertion and d
     expect(runtime.snapshot().tables[tableId]).toMatchObject({range: {start: {row: 0, col: 0}, end: {row: 5, col: 1}}, showTotals: true});
     expect(runtime.snapshot().cell(sheetId, {row: 2, col: 0})).toBeUndefined();
     totalsAt(5, 40);
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({2: true, 3: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({3: true});
     await runtime.execute({kind: "cells.edit", sheetId, row: 2, col: 0, input: "Open"});
     await runtime.execute({kind: "cells.edit", sheetId, row: 2, col: 1, input: "40"});
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({3: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({3: true});
     totalsAt(5, 80);
     expect((await runtime.execute({kind: "table.spliceRows", tableId, operation: "delete", index: 1, count: 1})).status).toBe("committed");
     expect(runtime.snapshot().tables[tableId]).toMatchObject({range: {start: {row: 0, col: 0}, end: {row: 4, col: 1}}, showTotals: true});
     totalsAt(4, 40);
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({2: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({2: true});
   } finally {runtime.dispose();}
 });

@@ -22,7 +22,7 @@ export interface WorkbookOpenProgress {readonly fileName: string; readonly phase
 export const WORKBOOK_OPEN_PHASE_STAGES: Readonly<Record<string, WorkbookOpenStage>> = Object.freeze({
   reading: "reading",
   xlsxUnzip: "preparing", xlsxParse: "preparing", mapDecodedXlsxWorkbook: "preparing", formulaMapping: "preparing",
-  mapAuthoredCells: "preparing", decodeNative: "preparing", decodeAuthored: "preparing",
+  mapAuthoredCells: "preparing", attributeFilterVisibility: "preparing", decodeNative: "preparing", decodeAuthored: "preparing",
   formulaCalculation: "calculating", exportDocument: "calculating", reconstructResults: "calculating",
   encodeNative: "saving", serializeNative: "saving", gzipNative: "saving", saving: "saving",
 });

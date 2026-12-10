@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "@msheet/workbook-runtime";
 import {validationFormulaBasis} from "@msheet/workbook-runtime";
 import {resolveAuthoredCellFormat} from "@msheet/core/axis-formats";
 import {hasSeparateFont, INHERITED_FONT_EXPORT_WARNING} from "./xlsx-codec-cells-styles";
@@ -132,7 +133,7 @@ async function serializeSnapshot(snapshot: WorkbookSerializationReadModel, ruleB
   const sheets: Record<string, Worksheet> = {};
   for (const id of document.sheetOrder) {
     const {cells: authored, filters: regions, conditionalFormats, dataValidationRules, ...metadata} = document.sheets[id];
-    if (Object.entries(metadata.hiddenRows ?? {}).some(([row, hidden]) => hidden && document.results.filteredRows[id]?.[Number(row)]))
+    if (Object.entries(metadata.hiddenRows ?? {}).some(([row, hidden]) => hidden && readSheetFilteredRows(document, id)?.[Number(row)]))
       warnings.add("dimensions-approximated", "Rows hidden both manually and by filters may lose their separate manual hiding state in XLSX.", metadata.name);
     const cells: Record<string, CellData> = {};
     for (const entry of snapshot.nonBlankCells(id, [{start: {row: 0, col: 0}, end: {row: metadata.gridRows - 1, col: metadata.gridCols - 1}}]))
@@ -155,7 +156,7 @@ async function serializeSnapshot(snapshot: WorkbookSerializationReadModel, ruleB
       borderEdges: Object.fromEntries(Object.entries(metadata.borderEdges).map(([key, edge]) => [key,
         Object.fromEntries(Object.entries(edge).filter(([, value]) => value !== undefined).map(([owner, value]) => [owner,
           {...value, style: {...value!.style, color: domainData(value!.style.color)}}]))])),
-      filteredRows: {...document.results.filteredRows[id]}, ...(filter ? {filters: filter as Worksheet["filters"]} : {}),
+      filteredRows: {...readSheetFilteredRows(document, id)}, ...(filter ? {filters: filter as Worksheet["filters"]} : {}),
       ...(conditionalFormats ? {conditionalFormats: conditionalFormats.flatMap(rule => {
         const {formulaBindings, pivotFormulas, ...data} = rule;
         if (formulaBindings?.length && !pivotFormulas && !rule.scope && hasIndependentFormulaCondition(rule.condition))

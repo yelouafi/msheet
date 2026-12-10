@@ -9,7 +9,6 @@ import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runti
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {mockGridLayout} from "../ui/__tests__/grid-canvas-dom-test-harness";
 import {seedLibrary, librarySnapshot} from "./workbook-library-test-storage";
-import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {gzipNativeTestFile, readNativeTestFile} from "../../../../packages/msheet-format/src/__tests__/helpers/native-test-file";
 import {IndexedDbWorkbookLibrary} from "../browser-persistence/workbook-library";
 import {storedDocument} from "../browser-persistence/__tests__/indexeddb-test-storage";
@@ -126,20 +125,6 @@ it("shows a load failure for an autosave missing its evaluation offset and keeps
   expect(stored.workbooks.find(workbook => workbook.entry.id === record.entry.id)!.document).toEqual(bytes);
 });
 
-async function unsettledFilterBytes() {
-  const source = createWorkbookSession({rows: 20, cols: 10, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, error => {throw error;});
-  try {
-    expect((await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
-      {row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "=10"}, {row: 1, col: 1, input: "x"},
-    ]})).status).toBe("committed");
-    expect((await source.execute({kind: "filter.set", target: {kind: "range", sheetId: "sheet-1"}, hasHeaders: true,
-      range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, criteria: {0: {type: "greaterThan", value: 5}}})).status).toBe("committed");
-    const bytes = (await new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}).export(source.snapshot().workbook.document())).bytes;
-    const text = await readNativeTestFile(bytes);
-    expect(text).toContain('"=10"');
-    return gzipNativeTestFile(text.replace('"=10"', '"=IF(SUBTOTAL(103,B2:B2)=1,0,10)"'));
-  } finally {source.dispose();}
-}
 async function seedNamed(bytes: Uint8Array, name: string | null = "Quarterly report", fileName = "original.msheet") {
   const repository = new IndexedDbWorkbookLibrary(indexedDB), record = await repository.create(bytes, name, fileName);
   await repository.setActive(record.entry.id);
@@ -153,68 +138,9 @@ async function keptLibraryRow(screen: ReturnType<typeof within>, id: string) {
   return within(row);
 }
 
-it.each([
-  ["en", "loop.msheet could not be opened: its filters and formulas keep changing each other’s results (circular filter dependency)."],
-  ["fr", "loop.msheet n’a pas pu être ouvert : ses filtres et ses formules modifient sans cesse leurs résultats respectifs (dépendance circulaire des filtres)."],
-] as const)("opening a non-settling filter file shows its specific reason in %s", async (language, reason) => {
-  localStorage.setItem("msheet-ui-settings", JSON.stringify({displayLanguage: language}));
-  const screen = await mount(), before = session.snapshot().workbook;
-  const bytes = await unsettledFilterBytes();
-  const file = new File([bytes], "loop.msheet");
-  Object.defineProperty(file, "arrayBuffer", {value: async () => bytes.buffer});
-  fireEvent.change(screen.getByTestId("workbook-open-file"), {target: {files: [file]}});
-  await vi.waitFor(() => expect(screen.getByTestId("workbook-message-text").textContent).toBe(reason));
-  expect(session.snapshot().workbook).toBe(before);
-  expect((await library()).workbooks).toHaveLength(1);
-  expect(screen.getAllByRole("alert")).toHaveLength(1);
-  const banner = screen.getByRole("alert");
-  const saved = screen.getByText(language === "fr" ? "Enregistré localement" : "Saved locally");
-  expect(document.querySelector('[role="status"]')).toBe(saved);
-  // The save state lives in the identity header; notices sit in the message area under the formula bar (docs/ui-shell.md).
-  expect(saved.closest("header")).not.toBeNull();
-  expect(saved.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
-  expect(screen.getByTestId("workbook-message-layer").contains(banner)).toBe(true);
-  const dismiss = screen.getByRole("button", {name: language === "fr" ? "Ignorer" : "Dismiss"});
-  expect(dismiss.className).toContain("focus-visible:ring-offset-2");
-  dismiss.focus(); fireEvent.click(dismiss);
-  expect(screen.queryByRole("alert")).toBeNull();
-  expect(document.activeElement).toBe(screen.getByTestId("workbook-grid"));
-});
 
-it.each([
-  ["en", '“Quarterly report” could not be opened because its filters and formulas keep changing each other’s results (circular filter dependency). A new workbook was started; the saved copy is kept in this browser (File > Workbooks).', "Download saved copy", "Dismiss"],
-  ["fr", '« Quarterly report » n’a pas pu être ouvert : ses filtres et ses formules modifient sans cesse leurs résultats respectifs (dépendance circulaire des filtres). Un nouveau classeur a été créé ; la copie enregistrée est conservée dans ce navigateur (Fichier > Classeurs).', "Télécharger la copie enregistrée", "Ignorer"],
-] as const)("startup names the kept non-settling workbook and explains the refusal in %s", async (language, notice, download, dismiss) => {
-  const bytes = await unsettledFilterBytes(), stored = await seedNamed(bytes);
-  localStorage.setItem("msheet-ui-settings", JSON.stringify({displayLanguage: language}));
-  const screen = await mount();
-  const banner = screen.getByTestId("unopenable-workbook-notice");
-  expect(within(banner).getByTestId("workbook-message-text").textContent).toBe(notice);
-  expect(within(banner).getAllByRole("button")).toHaveLength(2);
-  expect(within(banner).getByRole("button", {name: download})).toBeTruthy();
-  expect(banner.className).toContain("bg-warning-subtle");
-  expect(banner.className).toContain("border-b");
-  expect(banner.className).toContain("items-start justify-between");
-  expect(banner.className).not.toContain("flex-wrap");
-  expect(session.snapshot().workbook.document().sheets["sheet-1"].cells).toHaveLength(0);
-  const current = await library();
-  expect(current.workbooks).toHaveLength(2);
-  expect(current.workbooks.find(record => record.entry.id === stored.entry.id)).toEqual(stored);
-  const saved = screen.getByText(language === "fr" ? "Enregistré localement" : "Saved locally");
-  expect(saved.getAttribute("role")).toBe("status");
-  expect(saved.closest("header")).not.toBeNull();
-  expect(document.querySelector('[role="status"]')).toBe(saved);
-  expect(screen.getAllByText(language === "fr" ? "Enregistré localement" : "Saved locally")).toHaveLength(1);
-  expect(saved.compareDocumentPosition(screen.getByTestId("workbook-grid")) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
-  expect(banner.getAttribute("role")).toBe("alert");
-  expect(saved.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
-  expect(screen.getByTestId("workbook-message-layer").contains(banner)).toBe(true);
-  const button = within(banner).getByRole("button", {name: dismiss});
-  expect(button.className).toContain("focus-visible:ring-offset-2");
-  button.focus(); fireEvent.click(button);
-  await vi.waitFor(() => expect(screen.queryByTestId("unopenable-workbook-notice")).toBeNull());
-  expect(document.activeElement).toBe(screen.getByTestId("workbook-grid"));
-});
+
+
 
 it.each([
   ["en", "Quarterly report", '“Quarterly report” could not be opened because the saved file is damaged or is not an msheet workbook. A new workbook was started; the saved copy is kept in this browser (File > Workbooks).'],
@@ -231,10 +157,10 @@ it.each([
 });
 
 it.each([
-  ["en", "File", "Workbooks…", "Open", "Dismiss", "Quarterly report could not be opened: its filters and formulas keep changing each other’s results (circular filter dependency)."],
-  ["fr", "Fichier", "Classeurs…", "Ouvrir", "Ignorer", "Quarterly report n’a pas pu être ouvert : ses filtres et ses formules modifient sans cesse leurs résultats respectifs (dépendance circulaire des filtres)."],
+  ["en", "File", "Workbooks…", "Open", "Dismiss", "Quarterly report could not be opened: the file is damaged or is not an msheet workbook. Try the original or a backup copy."],
+  ["fr", "Fichier", "Classeurs…", "Ouvrir", "Ignorer", "Quarterly report n’a pas pu être ouvert : le fichier est endommagé ou n’est pas un classeur msheet. Essayez l’original ou une copie de sauvegarde."],
 ] as const)("opening the kept unopenable entry later from the library reports its reason and preserves the active workbook in %s", async (language, fileMenu, workbooks, open, dismiss, message) => {
-  const stored = await seedNamed(await unsettledFilterBytes());
+  const stored = await seedNamed(BROKEN);
   localStorage.setItem("msheet-ui-settings", JSON.stringify({displayLanguage: language}));
   const screen = await mount(), before = session.snapshot().workbook;
   fireEvent.click(screen.getByRole("button", {name: dismiss}));

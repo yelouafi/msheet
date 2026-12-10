@@ -6,6 +6,7 @@ import { equalData } from "../internal/equal-data";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 import {validateCellShiftRectangularReference} from "./cell-shift-rectangular-reference";
+import {prepareFilterSnapshotRows} from "./filter-snapshot-rows";
 import { prepareBorderOwnerPositions } from "./structural-borders";
 
 /** Rectangular structural owners cannot be torn across a lane or truncated by
@@ -98,7 +99,7 @@ function prepareCellShiftFilters(current: Immutable<AuthoredSheet["filters"]>, s
     if (!range) continue;
     if (!shift.affects(filter.range)) {next[id] = filter; continue;}
     budget.charge("maxMaterializedCells", 1);
-    let criteria = filter.criteria, sort = filter.sort;
+    let criteria = filter.criteria, sort = filter.sort, removedCriterion = false;
     if (shift.axis === "col") {
       const mapped: Record<number, Immutable<WorksheetFilterCriterion>> = Object.create(null);
       for (const [key, criterion] of Object.entries(criteria)) {
@@ -106,7 +107,7 @@ function prepareCellShiftFilters(current: Immutable<AuthoredSheet["filters"]>, s
         const col = Number(key);
         if (String(col) !== key) throw new TypeError("Invalid cell shift filter column.");
         const destination = shift.mapCoordinate({row: filter.range.start.row, col});
-        if (!destination) continue;
+        if (!destination) {removedCriterion = true; continue;}
         budget.charge("maxMaterializedCells", 1);
         mapped[destination.col] = criterion;
       }
@@ -119,6 +120,10 @@ function prepareCellShiftFilters(current: Immutable<AuthoredSheet["filters"]>, s
     const result = {...filter, range, criteria,
       hasHeaders: filter.hasHeaders && (shift.axis !== "row" || shift.mapCoordinate(filter.range.start) !== null),
       hasTotals: filter.hasTotals && (shift.axis !== "row" || shift.mapCoordinate(filter.range.end) !== null)};
+    const hiddenRows = removedCriterion ? ownData({}) : prepareFilterSnapshotRows(filter.hiddenRows,
+      {top: range.start.row + Number(result.hasHeaders), bottom: range.end.row - Number(result.hasTotals)}, budget,
+      row => shift.axis === "row" ? shift.mapCoordinate({row, col: filter.range.start.col})?.row ?? null : row);
+    if (hiddenRows !== undefined) result.hiddenRows = hiddenRows;
     if (sort) result.sort = sort; else delete result.sort;
     next[id] = equalData(result, filter) ? filter : ownData(result);
   }

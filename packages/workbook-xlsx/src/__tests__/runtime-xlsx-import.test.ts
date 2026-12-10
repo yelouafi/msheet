@@ -46,15 +46,15 @@ it("yields once per XLSX preparation phase on multiple sheets and propagates can
   const phases: string[] = [], yielded: string[] = []; let phase = "";
   const result = await parseRuntimeXlsxWorkbook(bytes, options, evaluation, {onProgress(value) {phase = value; phases.push(value);}, async yieldControl() {yielded.push(phase);}});
   expect(result).toEqual(await parseRuntimeXlsxWorkbook(bytes, options, evaluation));
-  expect(phases).toEqual(["xlsxUnzip", "xlsxParse", "mapDecodedXlsxWorkbook", "formulaMapping", "mapAuthoredCells", "decodeAuthored", "formulaCalculation", "exportDocument", "reconstructResults", "formulaCalculation", "reconstructResults"]);
-  expect([...new Set(yielded)]).toEqual(["xlsxUnzip", "xlsxParse", "mapDecodedXlsxWorkbook", "formulaMapping", "mapAuthoredCells", "decodeAuthored", "formulaCalculation", "exportDocument", "reconstructResults"]);
+  expect(phases).toEqual(["xlsxUnzip", "xlsxParse", "mapDecodedXlsxWorkbook", "formulaMapping", "mapAuthoredCells", "attributeFilterVisibility", "decodeAuthored", "formulaCalculation", "exportDocument", "reconstructResults", "formulaCalculation", "reconstructResults"]);
+  expect([...new Set(yielded)]).toEqual(["xlsxUnzip", "xlsxParse", "mapDecodedXlsxWorkbook", "formulaMapping", "mapAuthoredCells", "attributeFilterVisibility", "decodeAuthored", "formulaCalculation", "exportDocument", "reconstructResults"]);
   expect(yielded.filter(value => value === "formulaMapping").length).toBeGreaterThan(2);
   expect(result.document.sheetOrder).toEqual(["sheet-1", "sheet-2"]);
   expect(result.document.sheets["sheet-1"].cells).toHaveLength(2050);
   expect(result.document.results.cells["sheet-2"]).toHaveLength(2050);
   expect(result.document.results.cells["sheet-2"]).toContainEqual({row: 2049, col: 0, data: {value: {kind: "number", value: 7}}});
   expect(result.warnings).toEqual([]);
-  for (const target of ["xlsxUnzip", "xlsxParse", "mapDecodedXlsxWorkbook", "formulaMapping", "mapAuthoredCells", "decodeAuthored", "formulaCalculation", "exportDocument", "reconstructResults"]) {
+  for (const target of ["xlsxUnzip", "xlsxParse", "mapDecodedXlsxWorkbook", "formulaMapping", "mapAuthoredCells", "attributeFilterVisibility", "decodeAuthored", "formulaCalculation", "exportDocument", "reconstructResults"]) {
     const error = new Error("Cancelled");
     await expect(parseRuntimeXlsxWorkbook(bytes, options, evaluation, {onProgress(value) {phase = value;}, async yieldControl() {
       if (phase === target) throw error;

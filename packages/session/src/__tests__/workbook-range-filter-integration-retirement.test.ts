@@ -11,11 +11,11 @@ it("keeps the original range filter header visible and matches text without case
     expect(await s.execute({kind: "filter.set", target: {kind: "range", sheetId}, range, criteria: {0: {type: "equals", value: "open"}}})).toMatchObject({status: "committed"});
     const after = s.snapshot();
     expect(after.workbook.sheet(sheetId).filters.default.range).toEqual(range);
-    expect(after.workbook.document().results.filteredRows[sheetId]).toEqual({2: true});
-    expect(after.workbook.document().results.filteredRows[sheetId][0]).toBeUndefined();
+    expect(after.workbook.sheet(sheetId).filteredRows).toEqual({2: true});
+    expect(after.workbook.sheet(sheetId).filteredRows[0]).toBeUndefined();
     expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
     await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());
-    expect(s.snapshot().workbook.sheet(sheetId).filters).toEqual({}); expect(s.snapshot().workbook.document().results.filteredRows[sheetId]).toEqual({});
+    expect(s.snapshot().workbook.sheet(sheetId).filters).toEqual({}); expect(s.snapshot().workbook.sheet(sheetId).filteredRows).toEqual({});
     await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after.workbook.document());
   } finally {s.dispose();}
 });
@@ -32,13 +32,13 @@ it("creates and updates the original current-region filter from semantic read mo
     expect(await s.execute(selectedValue!)).toMatchObject({status: "committed"});
     const filtered = s.snapshot();
     expect(filtered.workbook.sheet(sheetId).filters.default.criteria[0]).toEqual({type: "equals", value: "Open"});
-    expect(filtered.workbook.document().results.filteredRows[sheetId]).toEqual({2: true});
+    expect(filtered.workbook.sheet(sheetId).filteredRows).toEqual({2: true});
     const header = getWorkbookRangeFilterHeadersReadModel(filtered)[0];
     expect(await s.execute({...header.clearCommand, criterion: {type: "equals", value: "Closed"}})).toMatchObject({status: "committed"});
-    const changed = s.snapshot(); expect(changed.workbook.document().results.filteredRows[sheetId]).toEqual({1: true, 3: true});
+    const changed = s.snapshot(); expect(changed.workbook.sheet(sheetId).filteredRows).toEqual({1: true, 3: true});
     expect(await s.execute(getWorkbookRangeFilterHeadersReadModel(changed)[0].clearCommand)).toMatchObject({status: "committed"});
     const cleared = s.snapshot(); expect(cleared.workbook.sheet(sheetId).filters.default.criteria).toEqual({});
-    expect(cleared.workbook.document().results.filteredRows[sheetId]).toEqual({}); expect(getWorkbookToolbarFilterReadModel(cleared).canClearFilters).toBe(true);
+    expect(cleared.workbook.sheet(sheetId).filteredRows).toEqual({}); expect(getWorkbookToolbarFilterReadModel(cleared).canClearFilters).toBe(true);
     expect(cleared.history.undoDepth).toBe(initial.history.undoDepth + 4);
     for (const expected of [changed, filtered, created, initial]) {
       await s.undo(); expect(s.snapshot().workbook.document()).toEqual(expected.workbook.document()); expect(s.snapshot().selection).toEqual(expected.selection);

@@ -38,7 +38,7 @@ it("updates table style options without changing table structure", async () => {
       showHeaderRow: true, showFilterButtons: true, bandedRows: true, bandedColumns: false, firstColumn: false, lastColumn: false,
     });
     await commit({kind: "filter.set", target: {kind: "table", sheetId, tableId}, criteria: {0: {type: "equals", value: "Tea"}}});
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({2: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({2: true});
     await commit({kind: "table.setStyle", tableId, options: {
       showHeaderRow: false, showFilterButtons: true, bandedRows: false, bandedColumns: true, firstColumn: true, lastColumn: true,
     }});
@@ -48,7 +48,7 @@ it("updates table style options without changing table structure", async () => {
     });
     expect(runtime.snapshot().tables[tableId].hasHeaders).toBe(true);
     expect(runtime.snapshot().tables[tableId].filter).toBeUndefined();
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({});
     expect(runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.input).toBe("Product");
     const before = runtime.snapshot();
     expect((await runtime.execute({kind: "table.setStyle", tableId, options: {showHeaderRow: false}})).status).toBe("unchanged");
@@ -72,7 +72,7 @@ it("does not apply table filters or sorts while the header row is hidden", async
     await reject({kind: "table.sort", tableId, keys: [{kind: "value", col: 0, order: "asc"}]});
     await reject({kind: "table.sort", tableId, keys: [{kind: "color", col: 0, target: "bgColor"}]});
     expect(runtime.snapshot().tables[tableId].filter).toBeUndefined();
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({});
     expect(runtime.snapshot().cell(sheetId, {row: 1, col: 0})?.input).toBe("Pending");
     expect(runtime.snapshot().cell(sheetId, {row: 2, col: 0})?.input).toBe("Open");
     expect(runtime.snapshot().cell(sheetId, {row: 3, col: 0})?.input).toBe("Closed");

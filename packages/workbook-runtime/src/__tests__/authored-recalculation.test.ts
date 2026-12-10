@@ -36,7 +36,7 @@ it("replays distinct volatile evaluations, cycles and held spills, then supports
     expect(await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 2, col: 4, input: "=TODAY()"}]})).toMatchObject({status: "committed"});
     const expected = source.snapshot().document(), input = replay(expected), prepared = prepareWorkbookLoad(input, options);
     if (prepared.status !== "prepared") throw Error(prepared.message);
-    expect(prepared.report).toMatchObject({resultsCompared: false, changedCells: 0, changedPivots: 0, changedFilterRows: 0, resourceErrors: 0});
+    expect(prepared.report).toMatchObject({resultsCompared: false, changedCells: 0, changedPivots: 0, resourceErrors: 0});
     expect(preparedWorkbookLoadDocument(prepared.prepared)).toEqual(expected);
     const loaded = loadPreparedWorkbookRuntime(prepared.prepared, {}, onError);
     if (loaded.status !== "loaded") throw Error(loaded.message);

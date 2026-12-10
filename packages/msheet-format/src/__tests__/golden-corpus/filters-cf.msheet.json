@@ -76,6 +76,12 @@
                 "target": "bgColor",
                 "type": "color"
               }
+            },
+            "hiddenRows": {
+              "1": true,
+              "2": true,
+              "4": true,
+              "6": true
             }
           },
           "hasHeaders": true,
@@ -531,6 +537,7 @@
             },
             "hasHeaders": true,
             "hasTotals": false,
+            "hiddenRows": {},
             "range": {
               "end": {
                 "col": 0,
@@ -591,22 +598,10 @@
     },
     "results": {
       "evaluation": {
-        "calculationSemantics": 4,
+        "calculationSemantics": 5,
         "randomSeed": 1073741824,
         "time": 1735690080000,
         "timeZoneOffsetMinutes": 0
-      },
-      "filteredRows": {
-        "sheet-1": {
-          "1": true,
-          "2": true,
-          "4": true,
-          "6": true
-        },
-        "sheet-2": {},
-        "sheet-3": {
-          "1": true
-        }
       },
       "spillClaims": {
         "sheet-1": [],

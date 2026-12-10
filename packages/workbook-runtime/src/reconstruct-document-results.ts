@@ -11,13 +11,12 @@ import { readDocumentRecord } from "./model/document-record";
 import { decodeDocumentEvaluation } from "./model/document-evaluation";
 import { planDocumentCalculatedCells } from "./features/document-calculated-cells";
 import { planDocumentFormulaEvaluations } from "./features/document-formula-evaluations";
-import { decodeDocumentFilteredRows } from "./features/document-filtered-rows";
 import { reconstructDocumentPivots } from "./reconstruct-document-pivots";
 import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 import { planDocumentFormulaCalculation } from "./prepare-document-formula-calculation";
 import { planWorkbookCandidate } from "./prepare-workbook-candidate";
 import { advanceDisagreeingManualRevisions, countChangedPivots, withholdInconsistentAutomaticPivots } from "./reconstruct-document-pivot-agreement";
-import { compareDocumentResultAgreement, countChangedFilterRows } from "./features/document-result-agreement";
+import { compareDocumentResultAgreement } from "./features/document-result-agreement";
 import { LOAD_REPORT_SAMPLE_LIMIT, createLoadReport, describeLoadDisagreement, type WorkbookLoadReport, type WorkbookResultAgreement } from "./load-report";
 import { validateDocumentPivotConsumers } from "./features/document-pivot-consumers";
 import { restoreDocumentIdentities } from "./restore-document-identities";
@@ -28,12 +27,10 @@ import { restoreDocumentIdentities } from "./restore-document-identities";
  *
  * One pipeline serves both agreement modes, shaped like a workbook import:
  * calculate every formula from the authored cells (saved evaluation records and
- * spill claims are retained inputs), settle Pivot refreshes and filter
- * visibility against that calculation (saved Pivot results and filtered rows
- * seed the loop as they seed a live command), then compare the outcome with the
- * saved results and report what differs. "recompute" returns the recomputed
- * workbook; "strict" returns it only when the report is all zero. Structural
- * decoding failures and workbooks whose filters or Pivots never settle are
+ * spill claims are retained inputs), refresh Pivots, then compare the outcome
+ * with saved results. Authored filter snapshots are read without re-evaluation.
+ * "recompute" returns the recalculated workbook; "strict" returns it only when
+ * the report is all zero. Structural decoding failures and unsettled Pivots are
  * refused in both modes. With inputsOnly, validated replay metadata replaces
  * saved results: no calculated values/Pivot outputs are decoded or compared. */
 export function reconstructDocumentResults(...args: Parameters<typeof planReconstructDocumentResults>) {
@@ -48,7 +45,7 @@ export function* planReconstructDocumentResults(authored: Immutable<Pick<Workboo
   registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget,
   agreement: WorkbookResultAgreement = "strict", inputsOnly = false, onProgress?: (phase: string) => void):
   PivotCalculationPlan<{status: "rejected"; code: string; message: string} | {status: "unchanged"} | {status: "prepared"; state: Immutable<WorkbookState>; report: WorkbookLoadReport}> {
-  const data = readDocumentRecord(input, ["evaluation", "formulaEvaluations", inputsOnly ? "spillClaims" : "cells", "pivots", "filteredRows", "automaticRows"]);
+  const data = readDocumentRecord(input, ["evaluation", "formulaEvaluations", inputsOnly ? "spillClaims" : "cells", "pivots", "automaticRows"]);
   const {calculationSemantics: savedSemantics, ...evaluation} = decodeDocumentEvaluation(data.evaluation), document = authored.document, ids = Object.keys(document.sheets);
   function catalog(input: unknown) {
     if (!input || typeof input !== "object" || Array.isArray(input)
@@ -78,15 +75,14 @@ export function* planReconstructDocumentResults(authored: Immutable<Pick<Workboo
     } else cells[id] = yield* planDocumentCalculatedCells(savedCells[id].value, grid, limits, budget, {topology: "claims"});
     formulaEvaluations[id] = yield* planDocumentFormulaEvaluations(savedEvaluations[id].value, sheet.cells, grid, budget);
   }
-  const filteredRows = decodeDocumentFilteredRows(data.filteredRows, document.sheets, budget);
   const {pivots, generated, disagreeing} = reconstructDocumentPivots({results: data.pivots, owners: document.pivotTables, sources: document.pivotSources,
     sheets: document.sheets, tables: document.tables, locale: document.settings.locale}, budget, readEnvironmentNumeric(registry), inputsOnly);
   validateDocumentPivotConsumers(document.namedRanges, document.sheets, document.pivotTables, pivots, budget);
   const identities = "identities" in authored ? authored.identities
     : restoreDocumentIdentities(document, pivots, authored.nextBorderOrder, budget);
   const automaticRows = decodeAutomaticRows(data.automaticRows, document.sheets, budget);
-  const saved = ownData({document, identities, evaluation, ...(automaticRows.length ? {automaticRows} : {}), calculation: {tableDefinitions: document.tables, cells, formulaEvaluations,
-    programs: {}, dependencies: {}, readIndex: {}, volatileFormulas: {}, spillAnchors: {}, filteredRows, pivots, generated}});
+  const saved = ownData({document, identities, evaluation, ...(automaticRows.length ? {automaticRows} : {}), calculation: {visibility: {}, tableDefinitions: document.tables, cells, formulaEvaluations,
+    programs: {}, dependencies: {}, readIndex: {}, volatileFormulas: {}, spillAnchors: {}, pivots, generated}});
   onProgress?.("formulaCalculation"); yield;
   const calculated = yield* planDocumentFormulaCalculation(saved, registry, limits, budget, saved.calculation.formulaEvaluations, inputsOnly ? replayClaims : undefined);
   if (calculated.status !== "prepared") return calculated;
@@ -102,7 +98,7 @@ export function* planReconstructDocumentResults(authored: Immutable<Pick<Workboo
 
   onProgress?.("reconstructResults"); yield;
   const ledger = formulaLimitLedger(budget);
-  let changedCells = 0, changedFilterRows = 0;
+  let changedCells = 0;
   const samples: WorkbookLoadReport["samples"][number][] = [];
   for (const id of state.document.sheetOrder) {
     yield;
@@ -115,9 +111,8 @@ export function* planReconstructDocumentResults(authored: Immutable<Pick<Workboo
     for (const address of ledger?.addresses(id).slice(0, LOAD_REPORT_SAMPLE_LIMIT) ?? []) found.set(`${address.row},${address.col}`, {sheetId: id, ...address, reason: "resourceLimit"});
     for (const sample of [...found.values()].sort((a, b) => a.row - b.row || a.col - b.col))
       if (samples.length < LOAD_REPORT_SAMPLE_LIMIT) samples.push(sample);
-    if (!inputsOnly) changedFilterRows += countChangedFilterRows(saved.calculation.filteredRows[id], state.calculation.filteredRows[id], budget);
   }
-  const report = createLoadReport({...(inputsOnly ? {resultsCompared: false as const} : {}), changedCells, changedFilterRows, changedPivots: inputsOnly ? 0 : countChangedPivots(saved, state, budget, disagreeing),
+  const report = createLoadReport({...(inputsOnly ? {resultsCompared: false as const} : {}), changedCells, changedPivots: inputsOnly ? 0 : countChangedPivots(saved, state, budget, disagreeing),
     droppedClaimCells: calculated.droppedClaimCells, resourceErrors: ledger?.count() ?? 0, samples,
     semanticsChanged: savedSemantics !== CALCULATION_SEMANTICS_VERSION, savedSemantics});
   const disagreement = inputsOnly ? null : describeLoadDisagreement(report);

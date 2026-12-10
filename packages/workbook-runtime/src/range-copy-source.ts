@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
 import {captureAxisOutlines, type CapturedAxisOutlines} from "./features/whole-axis-outlines";
 import {captureAxisMetadata} from "./features/whole-axis-metadata";
 import {axisSpans, resolveWholeAxisRanges} from "./features/whole-axis-ranges";
@@ -72,7 +73,7 @@ export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId:
   // synthetic destination so no generated source owner is treated as a write.
   validateCopyRangeOwners({...grid, merges: original.merges}, {...grid, merges: {}, calculated: null}, bounds, bounds.topLeft, budget);
   if (options.visibleCellsInFilterMode && activeFilterRegions(original, Object.values(state.document.tables), budget).length) {
-    const visible = readVisibleRanges({...original, filteredRows: state.calculation.filteredRows[sheetId]},
+    const visible = readVisibleRanges({...original, filteredRows: readSheetFilteredRows(state.document, sheetId)},
       [{start: bounds.topLeft, end: bounds.bottomRight}], budget);
     if (!visible.length) throw new TypeError("No visible cells to copy.");
     if (visible.length > 1) return registerRangeCopySource(packVisibleCopySource({sheet: original,
@@ -145,7 +146,7 @@ export function captureCopyRanges(state: Immutable<WorkbookState>, sheetId: stri
     budget.charge("maxMaterializedCells", bounds.length);
     const range = {start: {row: Math.min(...bounds.map(b => b.topLeft.row)), col: Math.min(...bounds.map(b => b.topLeft.col))},
       end: {row: Math.max(...bounds.map(b => b.bottomRight.row)), col: Math.max(...bounds.map(b => b.bottomRight.col))}};
-    const blocks = readVisibleRanges({...sheet, filteredRows: state.calculation.filteredRows[sheetId]}, [range], budget);
+    const blocks = readVisibleRanges({...sheet, filteredRows: readSheetFilteredRows(state.document, sheetId)}, [range], budget);
     const keys = new Set(blocks.map(b => `${b.start.row}:${b.start.col}:${b.end.row}:${b.end.col}`));
     budget.charge("maxMaterializedCells", keys.size);
     if (blocks.length === ranges.length && bounds.every(b => {

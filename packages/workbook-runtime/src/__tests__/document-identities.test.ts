@@ -16,7 +16,7 @@ it("restores sparse owner cursors and permits subsequent commands without collis
       sheetId: "sheet-42", range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, fieldIds: ["amount"]}}});
   const identities = restoreDocumentIdentities(document, {}, 19, budget());
   expect(identities).toMatchObject({nextSheet: 43, nextPivot: 92, nextBorderOrder: 19});
-  const candidate = ownData({...state, document, identities, calculation: {...state.calculation, cells: {}, filteredRows: {"sheet-42": {}}}});
+  const candidate = ownData({...state, document, identities, calculation: {...state.calculation, cells: {}}});
   const created = prepareWorkbookCommand({revision: 0, state: candidate}, {kind: "sheet.create", name: "New"}, createFormulaEnvironment([]));
   if (created.status !== "prepared") throw new Error(`Unexpected ${created.status}`);
   expect(created.state.document.sheets["sheet-43"].name).toBe("New");

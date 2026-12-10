@@ -13,7 +13,7 @@ it("removes deleted formula owners but preserves surviving read-target indexes",
   ]});
   const before = runtime.read();
   const removed = removeCalculationSheet(before.state.calculation, "sheet-1", []);
-  for (const store of [removed.cells, removed.programs, removed.dependencies, removed.volatileFormulas, removed.spillAnchors, removed.filteredRows]) {
+  for (const store of [removed.cells, removed.programs, removed.dependencies, removed.volatileFormulas, removed.spillAnchors]) {
     expect(Object.hasOwn(store, "sheet-1")).toBe(false);
   }
   expect(removed.readIndex.DATA).toBeUndefined();

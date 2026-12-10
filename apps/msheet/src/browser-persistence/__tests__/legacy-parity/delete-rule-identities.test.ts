@@ -36,7 +36,7 @@ async function verify(kind: Kind, ordering: "unaffected-first" | "affected-first
       delete document.sheets[old]; sheet.id = id; document.sheets[id] = sheet;
       document.sheetOrder[document.sheetOrder.indexOf(old)] = id;
       sheet[collection][0].id = index === 0 ? "c" : "b:c";
-      for (const catalog of [document.results.cells, document.results.formulaEvaluations, document.results.filteredRows]) {
+      for (const catalog of [document.results.cells, document.results.formulaEvaluations]) {
         if (!Object.hasOwn(catalog, old)) continue;
         catalog[id] = catalog[old]; delete catalog[old];
       }

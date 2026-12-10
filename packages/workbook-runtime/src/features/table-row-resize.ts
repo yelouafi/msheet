@@ -1,3 +1,4 @@
+import {prepareFilterSnapshotRows} from "./filter-snapshot-rows";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableDataBodyBounds, getSpreadsheetTableTotalRowIndex } from "@msheet/core/tables";
 import type { SpreadsheetTable } from "@msheet/core/types";
@@ -37,8 +38,10 @@ export function prepareTableRowResize(table: Immutable<SpreadsheetTable>, bodyRo
     const {calculatedFormulaOverrides: _removed, ...rest} = column;
     return ownData({...rest, ...(Object.keys(kept).length ? {calculatedFormulaOverrides: kept} : {})});
   });
-  const next: Immutable<SpreadsheetTable> = equalData(nextRange, table.range) && columns.every((column, index) => column === table.columns[index])
-    ? table : ownData({...table, range: nextRange, columns});
+  const hiddenRows = prepareFilterSnapshotRows(table.filter?.hiddenRows, {top: nextBody?.topLeft.row ?? 0, bottom: nextBody?.bottomRight.row ?? -1}, budget);
+  const filter = table.filter && hiddenRows !== table.filter.hiddenRows ? {...table.filter, hiddenRows} : table.filter;
+  const next: Immutable<SpreadsheetTable> = filter === table.filter && equalData(nextRange, table.range) && columns.every((column, index) => column === table.columns[index])
+    ? table : ownData({...table, range: nextRange, columns, ...(filter ? {filter} : {})});
   return ownData({table: next, previousBody: getSpreadsheetTableDataBodyBounds(table), nextBody,
     previousTotalRow: getSpreadsheetTableTotalRowIndex(table), nextTotalRow: getSpreadsheetTableTotalRowIndex(next)});
 }

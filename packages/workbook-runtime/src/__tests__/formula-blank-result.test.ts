@@ -79,7 +79,7 @@ it("reconstructs blank formula results as zero and round trips native results wi
     if (loaded.status !== "loaded") throw Error(loaded.message);
     try {
       expectBlankResults(loaded.runtime);
-      expect(loaded.report).toMatchObject({changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 0, samples: []});
+      expect(loaded.report).toMatchObject({changedCells: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 0, samples: []});
       expect(loaded.runtime.snapshot().document()).toEqual(document);
     } finally {loaded.runtime.dispose();}
   } finally {runtime.dispose();}

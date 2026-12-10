@@ -24,7 +24,7 @@ function document(): WorkbookDocument {
   doc.sheets[other] = {...doc.sheets[id], id: other, name: "Sheet2", cells: []};
   delete doc.sheets[other].columnFormats; delete doc.sheets[other].rowFormats;
   doc.sheetOrder.push(other);
-  doc.results.cells[other] = []; doc.results.formulaEvaluations[other] = []; doc.results.filteredRows[other] = {};
+  doc.results.cells[other] = []; doc.results.formulaEvaluations[other] = [];
   return doc;
 }
 function load(doc: unknown = document(), calculationLimits = {}) {
@@ -185,7 +185,7 @@ it("rewrites points, whole columns, past-grid references, overwritten references
 });
 it("moves whole sheets across worksheets and rewrites third-sheet references", async () => {
   const doc = document(); doc.sheets["sheet-3"] = {...doc.sheets[other], id: "sheet-3", name: "Sheet3"}; doc.sheetOrder = [...doc.sheetOrder, "sheet-3"];
-  doc.results.cells["sheet-3"] = []; doc.results.formulaEvaluations["sheet-3"] = []; doc.results.filteredRows = {...doc.results.filteredRows, "sheet-3": {}};
+  doc.results.cells["sheet-3"] = []; doc.results.formulaEvaluations["sheet-3"] = [];
   const runtime = load(doc);
   try {
     await runtime.execute({kind: "cells.write", sheetId: "sheet-3", writes: [{row: 0, col: 0, input: "=Sheet1!C2"}]});

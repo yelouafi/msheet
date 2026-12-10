@@ -22,7 +22,7 @@ function codecDocument() {
     sheetOrder: ["s"],
     sheets: {s: {cells: literals.map((content, col) => ({row: 0, col,
       data: {content: {kind: "literal", ...content}, format: {bold: true}}}))}},
-    results: {pivots: {}, filteredRows: {s: {}}, evaluation: {timeZoneOffsetMinutes: 0, time: 10, randomSeed: 20, calculationSemantics: CALCULATION_SEMANTICS_VERSION}, formulaEvaluations: {s: []}, cells: {s: [
+    results: {pivots: {}, evaluation: {timeZoneOffsetMinutes: 0, time: 10, randomSeed: 20, calculationSemantics: CALCULATION_SEMANTICS_VERSION}, formulaEvaluations: {s: []}, cells: {s: [
       // The first literal has no result; the next differs in numeric value.
       {row: 0, col: 1, data: {value: {kind: "number", value: 8}}},
       {row: 0, col: 2, data: {value: {kind: "number", value: 0.5}, futureResult: true}},
@@ -70,7 +70,7 @@ it("round-trips the rich S1 oracle exactly in original list order and strictly l
     expect(loaded.status).toBe("loaded");
     if (loaded.status !== "loaded") throw new Error(loaded.message);
     try {
-      expect(loaded.report).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0,
+      expect(loaded.report).toEqual({changedCells: 0, changedPivots: 0, droppedClaimCells: 0,
         resourceErrors: 1, samples: [{sheetId: "sheet-1", row: 3, col: 0, reason: "resourceLimit"}], semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
       expect(loaded.runtime.snapshot().document()).toEqual(document);
     } finally {loaded.runtime.dispose();}
@@ -157,7 +157,7 @@ it("preserves an explicit empty-input exception for a nonempty numeric literal",
   const document = {
     sheetOrder: ["s"],
     sheets: {s: {cells: [{row: 0, col: 0, data: {content: {kind: "literal", value: {kind: "number", value: 1.5}, input: ""}}}]}},
-    results: {pivots: {}, filteredRows: {s: {}}, evaluation: {timeZoneOffsetMinutes: 0, time: 10, randomSeed: 20, calculationSemantics: CALCULATION_SEMANTICS_VERSION}, formulaEvaluations: {s: []},
+    results: {pivots: {}, evaluation: {timeZoneOffsetMinutes: 0, time: 10, randomSeed: 20, calculationSemantics: CALCULATION_SEMANTICS_VERSION}, formulaEvaluations: {s: []},
       cells: {s: [{row: 0, col: 0, data: {value: {kind: "number", value: 1.5}}}]}},
   } as unknown as WorkbookDocument;
   const wire = encodeNativeDocumentV5(document);

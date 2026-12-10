@@ -1,3 +1,5 @@
+import {prepareFilterSnapshot} from "./prepare-filter-snapshot";
+import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
 import {readCandidateEditorInput} from "./read-candidate-editor-input";
 import {checkRangeTransferVisibility} from "./range-transfer-visibility";
 import {resolveWholeAxisRanges, touchesWholeAxes, type WholeAxisRanges} from "./features/whole-axis-ranges";
@@ -138,14 +140,13 @@ export function* planWorkbookCommand(base: Version<WorkbookState>, command: Immu
     ? yield* planWorkbookCandidate(base.state, ownData(prepared.state), registry, limits, budget, prepared.retainedPivots) : prepared;
   if (settled.status === "rejected") return ownCommandRejection(settled);
   try {
-    // Axis transfers must retain a visible lane after filters settle against
-    // the pasted values. Checking during range planning observes PRE filters.
+    // Axis transfers must retain a visible lane under the candidate snapshots.
     if (settled.status === "prepared") for (const step of prepared.validationSteps ?? []) {
       const command = step.command;
       if (command?.kind !== "range.paste" && command?.kind !== "range.move" && command?.kind !== "range.pasteSpecial") continue;
       const sheetId = command.targetSheetId;
       const refusal = checkRangeTransferVisibility(base.state.document.sheets[sheetId], settled.state.document.sheets[sheetId],
-        settled.state.calculation.filteredRows[sheetId], budget);
+        readSheetFilteredRows(settled.state.document, sheetId), budget);
       if (refusal) return refusal;
     }
     const validation = validateCommandWrites(settled.status === "prepared" ? ownData(settled.state) : base.state, prepared.validationSteps ?? [], registry, limits, budget);
@@ -600,7 +601,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
           // Check this axis independently: filters and collapsed outlines count
           // as hidden, while an atomic unhide/hide swap may retain visibility.
           const visibility = command.axis === "row"
-            ? {hiddenRows: next, filteredRows: base.state.calculation.filteredRows[sheet.id], rowGroups: sheet.rowGroups}
+            ? {hiddenRows: next, filteredRows: readSheetFilteredRows(base.state.document, sheet.id), rowGroups: sheet.rowGroups}
             : {hiddenColumns: next, columnGroups: sheet.columnGroups};
           const end = command.axis === "row" ? {row: count - 1, col: 0} : {row: 0, col: count - 1};
           if (!readVisibleRanges(visibility, [{start: {row: 0, col: 0}, end}], budget).length)
@@ -646,9 +647,14 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         if (table) {
           const protectedFilter = checkFilterProtection(sheet.protection, "criteria", tableHasAutoFilter(table));
           if (protectedFilter) return protectedFilter;
-          const next = {...table.filter, criteria: filter.criteria};
-          return equalData(next, table.filter) ? {status: "unchanged"} : {status: "prepared", state: {...base.state,
-            document: {...document, tables: {...document.tables, [table.id]: {...table, filter: next}}}}};
+          const definition = {...table.filter, criteria: filter.criteria};
+          const snapshot = yield* prepareFilterSnapshot(base.state, sheet.id, {table: {...table, filter: definition}}, registry, limits, budget);
+          if (snapshot.status !== "prepared") return snapshot;
+          const next = {...definition, hiddenRows: snapshot.hiddenRows};
+          if (equalData(next, table.filter)) return snapshot.state === base.state ? {status: "unchanged"} : {status: "prepared", state: snapshot.state};
+          const calculatedDocument = snapshot.state.document;
+          return {status: "prepared", state: {...snapshot.state, document: {...calculatedDocument,
+            tables: {...calculatedDocument.tables, [table.id]: {...calculatedDocument.tables[table.id], filter: next}}}}};
         }
         const hasHeaders = command.hasHeaders === undefined ? current?.hasHeaders ?? true : command.hasHeaders;
         const hasTotals = command.hasTotals === undefined ? current?.hasTotals ?? false : command.hasTotals;
@@ -660,10 +666,15 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
           next: {range: filter.range, hasHeaders, hasTotals},
         } : undefined);
         if (protectedFilter) return protectedFilter;
-        const next = {...filter, hasHeaders, hasTotals,
+        const definition = {...filter, hasHeaders, hasTotals,
           ...(current?.sort && equalData(current.range, filter.range) && hasHeaders === current.hasHeaders && hasTotals === current.hasTotals ? {sort: current.sort} : {})};
-        return equalData(next, current) ? {status: "unchanged"} : {status: "prepared", state: {...base.state,
-          document: {...document, sheets: {...document.sheets, [sheet.id]: {...sheet, filters: {...sheet.filters, [filterId]: next}}}}}};
+        const snapshot = yield* prepareFilterSnapshot(base.state, sheet.id, {range: definition}, registry, limits, budget);
+        if (snapshot.status !== "prepared") return snapshot;
+        const next = {...definition, hiddenRows: snapshot.hiddenRows};
+        if (equalData(next, current)) return snapshot.state === base.state ? {status: "unchanged"} : {status: "prepared", state: snapshot.state};
+        const calculatedDocument = snapshot.state.document, calculatedSheet = calculatedDocument.sheets[sheet.id];
+        return {status: "prepared", state: {...snapshot.state, document: {...calculatedDocument,
+          sheets: {...calculatedDocument.sheets, [sheet.id]: {...calculatedSheet, filters: {...calculatedSheet.filters, [filterId]: next}}}}}};
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidFilter", message: error.message};
@@ -1017,8 +1028,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         document: { ...document, sheets, sheetOrder, namedRanges },
         identities: { ...base.state.identities, nextSheet: next + 1 },
         calculation: { ...base.state.calculation,
-          programs: { ...base.state.calculation.programs, [id]: null },
-          filteredRows: { ...base.state.calculation.filteredRows, [id]: {} } },
+          programs: { ...base.state.calculation.programs, [id]: null } },
       }, {}, registry, limits, budget));
     }
 

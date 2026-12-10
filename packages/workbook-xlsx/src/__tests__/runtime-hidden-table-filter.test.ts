@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "@msheet/workbook-runtime";
 import {expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {RuntimeWorkbookXlsxAdapter} from "../runtime";
@@ -21,8 +22,8 @@ it("preserves active table predicates when their filter buttons are hidden", asy
     const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
     expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
     try {
-      expect(source.results.filteredRows[sheetId][2]).toBe(true);
-      expect(imported.document.results.filteredRows[sheetId]).toEqual(source.results.filteredRows[sheetId]);
+      expect(readSheetFilteredRows(source, sheetId)[2]).toBe(true);
+      expect(readSheetFilteredRows(imported.document, sheetId)).toEqual(readSheetFilteredRows(source, sheetId));
       expect(await loaded.runtime.execute({kind: "table.setStyle", tableId: table.id, options: {showFilterButtons: true}})).toMatchObject({status: "committed"});
       expect(loaded.runtime.snapshot().document().tables[table.id].filter?.criteria).toEqual(table.filter?.criteria);
     } finally {loaded.runtime.dispose();}

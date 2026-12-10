@@ -18,7 +18,8 @@ type Sheet = {readonly id: string; readonly rows: number; readonly cols: number;
  * be detached by a range cut. Destination table writes and protection settle separately. */
 export function validateMoveRangeOwners(source: Sheet, destination: Sheet, bounds: Immutable<RectBounds>,
   start: Readonly<CellCoord>, budget: CalculationBudget,
-  tables: Readonly<Record<string, {readonly sheetId: string; readonly range: Immutable<CellRange>}>>) {
+  tables: Readonly<Record<string, {readonly sheetId: string; readonly range: Immutable<CellRange>}>>,
+  wholeRows = false) {
   validateCopyRangeOwners(source, destination, bounds, start, budget);
   for (const id in tables) if (Object.hasOwn(tables, id)) {
     budget.charge("maxCellReads", 1);
@@ -36,7 +37,15 @@ export function validateMoveRangeOwners(source: Sheet, destination: Sheet, bound
         && !(sheet.id === destination.id && doBoundsIntersect(target, region))) continue;
       const body = {topLeft: {...region.topLeft, row: region.topLeft.row + (filter.hasHeaders ? 1 : 0)},
         bottomRight: {...region.bottomRight, row: region.bottomRight.row - (filter.hasTotals ? 1 : 0)}};
-      if (source.id !== destination.id || !isBoundsContained(body, bounds) || !isBoundsContained(body, target))
+      if (wholeRows) {
+        // Whole-row metadata follows the cut independently on each sheet. Only
+        // body rows may participate; headers and totals keep their owner guards.
+        for (const moved of [sheet.id === source.id ? bounds : undefined, sheet.id === destination.id ? target : undefined]) {
+          if (moved && doBoundsIntersect(moved, region)
+            && (moved.topLeft.row < body.topLeft.row || moved.bottomRight.row > body.bottomRight.row))
+            throw new TypeError("Whole-row filter moves must stay inside the filter body.");
+        }
+      } else if (source.id !== destination.id || !isBoundsContained(body, bounds) || !isBoundsContained(body, target))
         throw new TypeError("Worksheet filter moves require source and destination wholly inside the same filter body; headers, totals, boundary crossings and cross-sheet moves are unsupported.");
     }
   }

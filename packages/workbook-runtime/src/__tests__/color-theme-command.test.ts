@@ -91,7 +91,7 @@ it("hidden sheet protection blocks palette Apply and formatCells permission perm
   await commit(runtime, command(second)); expect(runtime.snapshot().colorTheme).toEqual(second);
   runtime.dispose();
 });
-it("palette settlement updates concrete filters and SUBTOTAL without re-sorting or recalculating RAND", async () => {
+it("palette changes preserve concrete filter snapshots and SUBTOTAL without re-sorting or recalculating RAND", async () => {
   const runtime = await fixture();
   await commit(runtime, {kind: "cells.write", sheetId: id, writes: [{...at, input: "10"}, {row: 1, col: 0, input: "20"}, {row: 2, col: 0, input: "30"},
     {row: 0, col: 2, input: "=SUBTOTAL(109,A1:A3)"}, {row: 0, col: 3, input: "=RAND()"}]});
@@ -103,15 +103,15 @@ it("palette settlement updates concrete filters and SUBTOTAL without re-sorting 
   expect(doc.results.formulaEvaluations[id]).toHaveLength(2);
   expect(doc.results.formulaEvaluations[id].find(entry => entry.col === 3)?.data).toBeDefined();
   const change = await commit(runtime, command(second)), after = runtime.snapshot();
-  expect(after.sheet(id).filteredRows).toEqual({0: true, 2: true});
-  expect(after.cell(id, {row: 0, col: 2})).toMatchObject({input: "=SUBTOTAL(109,A1:A3)", value: {kind: "number", value: 20}});
+  expect(after.sheet(id).filteredRows).toEqual({2: true});
+  expect(after.cell(id, {row: 0, col: 2})).toMatchObject({input: "=SUBTOTAL(109,A1:A3)", value: {kind: "number", value: 30}});
   expect(after.cell(id, {row: 0, col: 3})).toEqual(before.cell(id, {row: 0, col: 3}));
   expect(after.document().results.formulaEvaluations[id].find(entry => entry.col === 3)).toEqual(doc.results.formulaEvaluations[id].find(entry => entry.col === 3));
   expect(after.document().sheets[id]).toEqual(doc.sheets[id]);
   expect(after.cells(id, range).map(entry => entry.cell.input)).toEqual(["10", "20", "30"]);
   expect(after.document().sheets[id].cells).toHaveLength(5);
   await runtime.restore(change.history, "undo"); expect(runtime.snapshot().sheet(id).filteredRows).toEqual({2: true});
-  await runtime.restore(change.history, "redo"); expect(runtime.snapshot().sheet(id).filteredRows).toEqual({0: true, 2: true});
+  await runtime.restore(change.history, "redo"); expect(runtime.snapshot().sheet(id).filteredRows).toEqual({2: true});
   runtime.dispose();
 });
 it("absent native default and palette keep their authored absence on an equivalent Office no-op", async () => {
@@ -125,7 +125,7 @@ it("absent native default and palette keep their authored absence on an equivale
   expect(runtime.snapshot().format(id, at).format?.textColor).toBeUndefined();
   runtime.dispose(); seed.dispose();
 });
-it("table color filters settle immediately while a previously applied color sort retains its concrete key and row order", async () => {
+it("table color filter snapshots persist while a previously applied color sort retains its concrete key and row order", async () => {
   const runtime = await fixture();
   await commit(runtime, {kind: "cells.write", sheetId: id, writes: [{...at, input: "Amount"}, {row: 1, col: 0, input: "30"}, {row: 2, col: 0, input: "10"}, {row: 3, col: 0, input: "20"}]});
   await commit(runtime, {kind: "table.create", sheetId: id, start: at, end: {row: 3, col: 0}});
@@ -136,7 +136,7 @@ it("table color filters settle immediately while a previously applied color sort
   expect(before.cells(id, {start: {row: 1, col: 0}, end: {row: 3, col: 0}}).map(entry => entry.cell.input)).toEqual(["10", "20", "30"]);
   await commit(runtime, command(second));
   const next = runtime.snapshot();
-  expect(next.sheet(id).filteredRows).toEqual({1: true, 3: true});
+  expect(next.sheet(id).filteredRows).toEqual({3: true});
   expect(next.tables).toEqual(before.tables); expect(Object.values(next.tables)).toHaveLength(1);
   expect(next.tables["table-1"].filter?.criteria).toEqual({0: {type: "color", target: "bgColor", color: "#404040"}});
   expect(next.tables["table-1"].filter?.sort).toEqual({kind: "color", col: 0, target: "bgColor", color: "#404040"});

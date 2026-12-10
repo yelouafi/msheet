@@ -1,10 +1,11 @@
+import {readSheetFilteredRows} from "@msheet/workbook-runtime";
 import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file";
 import {expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
 
-it.each(["range", "table"] as const)("retains independent manual and %s filter hiding and recalculates from the retained filter seed", async kind => {
+it.each(["range", "table"] as const)("retains independent manual and %s filter hiding with a stale stored snapshot", async kind => {
   const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, sheetId = "sheet-1";
   const runtime = createWorkbookRuntime({...options, rows: 10, cols: 5}, () => {});
   const commit = async (command: WorkbookCommand) => expect(await runtime.execute(command)).toMatchObject({status: "committed"});
@@ -16,21 +17,27 @@ it.each(["range", "table"] as const)("retains independent manual and %s filter h
     const target = kind === "table" ? {kind, sheetId, tableId: "table-1"} : {kind, sheetId};
     await commit({kind: "filter.set", target, ...(kind === "range" ? {range, hasHeaders: true} : {}), criteria: {0: {type: "greaterThan", value: 5}}});
     await commit({kind: "sheet.setAxisVisibility", sheetId, axis: "row", writes: [{index: 1, hidden: true}, {index: 2, hidden: true}]});
+    await commit({kind: "cells.write", sheetId, writes: [{row: 2, col: 0, input: "9"}]});
+    expect(runtime.snapshot().cell(sheetId, {row: 2, col: 0})?.value).toEqual({kind: "number", value: 9});
     const before = runtime.snapshot(), document = before.document(), adapter = new RuntimeMsheetFormatAdapter(options);
     expect(document.sheets[sheetId].hiddenRows).toEqual({1: true, 2: true});
-    expect(document.results.filteredRows[sheetId]).toEqual({2: true});
+    expect(readSheetFilteredRows(document, sheetId)).toEqual({2: true});
     const exported = await adapter.export(document), imported = await adapter.import(exported.bytes);
     expect(exported.diagnostics).toEqual([]); expect(imported.diagnostics).toEqual([]);
     expect(imported.document).toEqual(document);
     const envelope = JSON.parse(await readNativeTestFile(exported.bytes));
-    envelope.document.results.filteredRows[sheetId] = {};
+    const wireFilter = kind === "range" ? envelope.document.sheets[sheetId].filters.default : envelope.document.workbook.tables["table-1"].filter;
+    expect(wireFilter.hiddenRows).toEqual({2: true});
     const replayed = await adapter.import(await gzipNativeTestFile(JSON.stringify(envelope)));
-    expect(replayed.document.results.filteredRows[sheetId]).toEqual({2: true});
+    expect(readSheetFilteredRows(replayed.document, sheetId)).toEqual({2: true});
     expect(replayed.document).toEqual(document);
-    // The strict full-document oracle still detects both visibility and value drift.
+    // Invalid authored snapshots and stale calculated values are refused.
     for (const corrupt of ["filter", "subtotal"] as const) {
       const stale = JSON.parse(JSON.stringify(document));
-      if (corrupt === "filter") stale.results.filteredRows[sheetId] = {};
+      if (corrupt === "filter") {
+        const filter = kind === "range" ? stale.sheets[sheetId].filters.default : stale.tables["table-1"].filter;
+        filter.hiddenRows = {0: true};
+      }
       else stale.results.cells[sheetId].find((cell: {row: number; col: number}) => cell.row === 0 && cell.col === 2).data.value = {kind: "number", value: 10};
       await expect(adapter.export(stale)).rejects.toMatchObject({code: "invalid-document"});
     }

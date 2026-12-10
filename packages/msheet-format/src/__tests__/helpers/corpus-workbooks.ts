@@ -197,7 +197,7 @@ async function filtersCf() {
       condition: {type: "formula", formula: "=C2>Threshold!$A$1"}, format: {bgColor: "#0000ff"},
     }});
     await write("sheet-3", [["A1", "Settled total", "Second filter header."],
-      ["A2", "=Sheet1!E1+Sheet1!E2", "Filtered aggregates feed the second filter through the settle loop."],
+      ["A2", "=Sheet1!E1+Sheet1!E2", "Filtered aggregates are read when the second filter snapshot is applied."],
       ["A3", "=A2+50", "Second-filter survivor after the first filter settles."]]);
     await commit({kind: "filter.set", target: {kind: "range", sheetId: "sheet-3"},
       range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, hasHeaders: true,

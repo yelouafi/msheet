@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from "vitest";
 import {ErrorType} from "@msheet/core/errors";
-import {compareDocumentResultAgreement, countChangedFilterRows} from "../features/document-result-agreement";
+import {compareDocumentResultAgreement} from "../features/document-result-agreement";
 import {CellEditor, readStoredCell} from "../internal/cell-store";
 import {CellStoreBuilder} from "../internal/cell-store-builder";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
@@ -76,15 +76,6 @@ describe("comparing saved and recomputed cell results", () => {
   });
 });
 
-describe("comparing saved and recomputed filter visibility", () => {
-  it("counts rows whose visibility differs in either direction", () => {
-    expect(countChangedFilterRows({1: true, 2: true, 4: true}, {2: true, 3: true, 4: true}, budget())).toBe(2);
-    expect(countChangedFilterRows({}, {7: true}, budget())).toBe(1);
-    expect(countChangedFilterRows({7: true}, undefined, budget())).toBe(1);
-    expect(countChangedFilterRows({3: true}, {3: true}, budget())).toBe(0);
-    expect(countChangedFilterRows(undefined, undefined, budget())).toBe(0);
-  });
-});
 
 it.each([false, true])("compares complete irregular shapes with alias-value semantics (packed: %s)", packed => {
   const holes = new Array(2), explicit = [undefined, undefined], shared = {value: 7};

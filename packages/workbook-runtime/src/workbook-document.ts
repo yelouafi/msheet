@@ -31,14 +31,13 @@ export interface WorkbookDocument extends Omit<AuthoredWorkbook, "sheets"> {
     formulaEvaluations: Record<string, readonly {readonly row: number; readonly col: number; readonly data: Immutable<WorkbookState["evaluation"]>}[]>;
     cells: Record<string, readonly WorkbookDocumentResultCell[]>;
     pivots: Immutable<Record<string, CalculatedPivot>>;
-    filteredRows: Immutable<Record<string, Readonly<Record<number, boolean>>>>;
   };
 }
 
 /** Adapter input for a fresh calculation. Pivot owners must have a retained capture or be explicitly
  * selected for rebuilding, and evaluation inputs must be chosen explicitly. This is
  * distinct from lossless native replay, which also supplies per-formula evaluations,
- * spill claims and the filter fixed-point seed. */
+ * spill claims and authored filter snapshots. */
 export interface WorkbookImportDocument {
   readonly authored: Omit<WorkbookDocument, "results">;
   readonly retainedPivots: WorkbookDocument["results"]["pivots"];

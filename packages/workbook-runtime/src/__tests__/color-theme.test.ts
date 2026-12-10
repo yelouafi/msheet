@@ -135,10 +135,10 @@ it("color criteria observe the shared palette resolver while sorting keeps autho
   await commit(runtime, {kind: "filter.set", target: {kind: "range", sheetId: id}, range: range(0, 0, 2, 0), hasHeaders: false, criteria: {0: {type: "color", target: "bgColor", color: "#2468ac"}}});
   const old = runtime.snapshot();
   expect(old.sheet(id).filteredRows).toEqual({2: true});
-  const changed = {...old.document(), colorTheme: {colors: {...theme.colors, accent1: "#ff0000"}}, results: {...old.document().results, filteredRows: {[id]: {0: true, 2: true}}}};
+  const changed = {...old.document(), colorTheme: {colors: {...theme.colors, accent1: "#ff0000"}}};
   const next = loadWorkbookRuntime(changed, {}, () => {});
   expect(next.status).toBe("loaded"); if (next.status !== "loaded") throw Error(next.message);
-  expect(next.runtime.snapshot().sheet(id).filteredRows).toEqual({0: true, 2: true});
+  expect(next.runtime.snapshot().sheet(id).filteredRows).toEqual({2: true});
   expect(resolvedColorHex(old.format(id, at).format!.bgColor!)).toBe("#2468ac");
   expect(resolvedColorHex(next.runtime.snapshot().format(id, at).format!.bgColor!)).toBe("#ff0000");
   await commit(next.runtime, {kind: "filter.set", target: {kind: "range", sheetId: id}, range: range(0, 0, 2, 0), hasHeaders: false, criteria: {}});

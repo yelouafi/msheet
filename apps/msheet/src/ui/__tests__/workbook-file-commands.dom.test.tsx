@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
-import {workbookOpenErrorMessage} from "../../workbook-open-error";
-import {getUiStrings} from "../ui-messages";
 import {useWorkbookOpenFile, useWorkbookSaveCopy} from "../workbook-file-commands";
 import {WorkbookMessageArea} from "../WorkbookMessageArea";
 import type {DisplayLanguageSetting} from "../display-language";
@@ -67,8 +65,6 @@ it("explains unsupported versions and stale opens instead of treating them as un
 });
 
 it.each([
-  ["en", "filterCalculationDidNotSettle", "its filters and formulas keep changing each other’s results (circular filter dependency)."],
-  ["fr", "filterCalculationDidNotSettle", "ses filtres et ses formules modifient sans cesse leurs résultats respectifs (dépendance circulaire des filtres)."],
   ["en", "pivotDependencyCycle", "a PivotTable calculation contains a dependency cycle. Open it in the application that created it and break the cycle."],
   ["fr", "pivotDependencyCycle", "le calcul d’un tableau croisé dynamique contient une dépendance circulaire. Ouvrez-le dans l’application qui l’a créé et supprimez le cycle."],
   ["en", "calculationLimit", "a calculation limit was exceeded. Open it in the application that created it and simplify its formulas."],
@@ -106,11 +102,4 @@ it.each([
   expect(banner.className).not.toContain("flex-wrap");
   fireEvent.click(view.getByRole("button", {name: displayLanguage === "fr" ? "Ignorer" : "Dismiss"}));
   expect(view.queryByRole("alert")).toBeNull();
-});
-
-it.each([
-  ["en", "Its filters and formulas keep changing each other’s results (circular filter dependency)."],
-  ["fr", "Ses filtres et ses formules modifient sans cesse leurs résultats respectifs (dépendance circulaire des filtres)."],
-] as const)("keeps standalone refusal sentences capitalized in %s", (language, message) => {
-  expect(workbookOpenErrorMessage({code: "filterCalculationDidNotSettle"}, getUiStrings(language).t)).toBe(message);
 });

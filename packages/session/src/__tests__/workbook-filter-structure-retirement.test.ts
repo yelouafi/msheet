@@ -29,11 +29,11 @@ async function verifyReload(session: WorkbookSession) {
     expect(loaded.session.snapshot().workbook.sheet(sheetId).filteredRows).toEqual(snapshot.workbook.sheet(sheetId).filteredRows);
   } finally {loaded.session.dispose();}
 }
-it("expands and shrinks range filters and recomputes blank-row visibility through structural history",async()=>{
+it("expands and shrinks range filters and projects snapshots with inserted rows visible through structural history",async()=>{
   const session=await fixture(true), before=session.snapshot().workbook.document();
   await verifyHistory(session,{kind:"sheet.spliceAxis",sheetId,axis:"row",operation:"insert",index:1,count:1});
   expect(session.snapshot().workbook.sheet(sheetId).filters?.status.range).toEqual({start:{row:0,col:0},end:{row:4,col:0}});
-  expect(session.snapshot().workbook.sheet(sheetId).filteredRows).toEqual({1:true,3:true});
+  expect(session.snapshot().workbook.sheet(sheetId).filteredRows).toEqual({3:true});
   await verifyReload(session);
   await verifyHistory(session,{kind:"sheet.spliceAxis",sheetId,axis:"row",operation:"delete",index:1,count:1});
   expect(session.snapshot().workbook.sheet(sheetId).filters?.status.range).toEqual({start:{row:0,col:0},end:{row:3,col:0}});

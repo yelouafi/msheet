@@ -1,3 +1,4 @@
+import {prepareFilterSnapshotRows} from "./filter-snapshot-rows";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { createSpreadsheetTableColumnNames } from "@msheet/core/tables";
 import type { AuthoredTable } from "../model/workbook";
@@ -81,7 +82,9 @@ export function prepareStructuralTable(table: Immutable<AuthoredTable>, axis: "r
   const next = {...metadata, range, columns, hasHeaders, ...(showTotals === undefined ? {} : {showTotals})};
   if (projectedFilter) {
     const {criteria, sort} = projectedFilter;
-    next.filter = sort ? {criteria, sort} : {criteria};
+    const hiddenRows = prepareFilterSnapshotRows(projectedFilter.hiddenRows,
+      {top: range.start.row + Number(hasHeaders), bottom: range.end.row - Number(!!showTotals)}, budget);
+    next.filter = {criteria, ...(sort ? {sort} : {}), ...(hiddenRows === undefined ? {} : {hiddenRows})};
   }
   return ownData({table: equalData(next, table) ? table : next, addedColumns, removedColumns});
 }

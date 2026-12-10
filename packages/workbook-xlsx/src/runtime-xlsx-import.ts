@@ -1,3 +1,4 @@
+import {planAttributeFilterRows} from "./runtime-xlsx-filter-snapshots";
 import {captureEvaluationClock} from "@msheet/core/temporal";
 import {planMapRuntimeXlsxFormulas,mapFormulaExpression} from "./runtime-xlsx-formulas";
 import {normalizeSpreadsheetFormula} from "@msheet/xlsx";
@@ -7,7 +8,7 @@ import {ownData} from "@msheet/core/owned-data";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import {cellKey, parseKey} from "@msheet/core/cell-address";
 import type {CellData} from "@msheet/core/types";
-import {captureWorkbookFormulaFunctionPacks, createWorkbookRuntime, prepareWorkbookImportLoad, preparedWorkbookLoadReader, preparedWorkbookLoadDocument, type WorkbookDocument, type WorkbookImportDocument, type WorkbookLoadOptions, type WorkbookSettings, type WorkbookOpenCheckpoints} from "@msheet/workbook-runtime";
+import {captureWorkbookFormulaFunctionPacks, createCalculationBudget, resolveCalculationLimits, createWorkbookRuntime, prepareWorkbookImportLoad, preparedWorkbookLoadReader, preparedWorkbookLoadDocument, type WorkbookDocument, type WorkbookImportDocument, type WorkbookLoadOptions, type WorkbookSettings, type WorkbookOpenCheckpoints} from "@msheet/workbook-runtime";
 import {readXlsx, XlsxWorkbookFormatError} from "@msheet/xlsx";
 import {planMapDecodedXlsxWorkbook} from "./xlsx-codec";
 import {mapRuntimeXlsxPivotCaptures} from "./runtime-xlsx-pivot-captures";
@@ -111,34 +112,34 @@ export async function prepareRuntimeXlsxWorkbook(
     sheetObjects: mapped.sheetObjects ?? {}, customColors: mapped.customColors ?? [],
     pivotSources: mapped.pivotSources ?? {}, pivotTables},
     retainedPivots: {}, capturedPivotSources, rebuildPivots: Object.keys(pivotTables).filter(id => !Object.hasOwn(capturedPivotSources, id)), reconcileTables: Object.keys(tables), evaluation};
-  // Recovery is monotonic: each additional import restores at least one of
-  // the finite decoded hidden rows. Restored visibility can change a formula
-  // used by another filter, so a single correction pass is insufficient.
-  for (;;) {
-    const imported = checkpoints ? await prepareWorkbookImportLoad(source, options, checkpoints) : prepareWorkbookImportLoad(source, options);
-    if (imported.status !== "prepared") throw new XlsxWorkbookFormatError("invalid-file", imported.message);
-    const reader = preparedWorkbookLoadReader(imported.prepared);
-    const document = reader.document;
-    let restoredManualRows = false;
-    // XLSX has one hidden flag for both manual and filter visibility. Rows
-    // marked hidden that pass the reconstructed filters must remain manually
-    // hidden. Use calculated values, never potentially stale formula caches.
-    for (const id of mapped.sheetOrder) {
-      const manual = {...sheets[id].hiddenRows};
-      for (const [row, hidden] of Object.entries(mapped.sheets[id].filteredRows ?? {})) {
-        if (hidden && !manual[Number(row)] && !document.results.filteredRows[id]?.[Number(row)]) {
-          manual[Number(row)] = true; restoredManualRows = true;
-        }
-      }
-      sheets[id] = {...sheets[id], hiddenRows: manual};
-    }
-    if (!restoredManualRows) {
-      compareFormulaResults(raw, reader, warnings);
-      return {...imported, warnings: warnings.values()};
-    }
-    // Recalculate from corrected authored input before inspecting dependent
-    // filters or publishing. Reuse the same clock/random and Pivot inputs.
+  // Raw regions include unsupported owners that the codec omitted. They must
+  // retain manual fallback even where a represented owner also owns the bit.
+  const attributionBudget = createCalculationBudget(resolveCalculationLimits(options.calculationLimits));
+  await phase("attributeFilterVisibility");
+  for (const [index, id] of mapped.sheetOrder.entries()) {
+    const manual = {...sheets[id].hiddenRows};
+    const rawSheet = raw.workbook.sheets[index];
+    const rangeFilter = sheets[id].filters?.default;
+    const regions = [
+      ...(rawSheet.autoFilter?.columns.length ? [{filter: rangeFilter,
+        complete: !!rangeFilter && Object.keys(rangeFilter.criteria).length === rawSheet.autoFilter.columns.length,
+        top: rawSheet.autoFilter.range.start.row + 1, bottom: rawSheet.autoFilter.range.end.row}] : []),
+      ...(rawSheet.tables ?? []).filter(table => table.autoFilter?.columns.length).map(rawTable => {
+        const table = Object.values(tables).find(table => table.sheetId === id && table.name === rawTable.name);
+        const filter = table?.filter;
+        return {filter, complete: !!filter && table?.style?.showHeaderRow !== false
+          && Object.keys(filter.criteria).length === rawTable.autoFilter!.columns.length,
+          top: rawTable.range.start.row + Number(rawTable.hasHeaders), bottom: rawTable.range.end.row - Number(rawTable.showTotals)};
+      }),
+    ];
+    await run(planAttributeFilterRows(Object.entries(mapped.sheets[id].filteredRows ?? {})
+      .map(([row, hidden]) => ({index: Number(row), hidden})), regions, manual, attributionBudget));
+    sheets[id] = {...sheets[id], hiddenRows: manual};
   }
+  const imported = checkpoints ? await prepareWorkbookImportLoad(source, options, checkpoints) : prepareWorkbookImportLoad(source, options);
+  if (imported.status !== "prepared") throw new XlsxWorkbookFormatError("invalid-file", imported.message);
+  compareFormulaResults(raw, preparedWorkbookLoadReader(imported.prepared), warnings);
+  return {...imported, warnings: warnings.values()};
 }
 
 /** Document compatibility entry point over the sole prepared import path. */

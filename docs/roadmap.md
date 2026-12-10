@@ -87,9 +87,9 @@ Owner decisions, 2026-10-11 (after the S4 review):
   the persisted shape before the compact native encoding.
 - **Done:** live `#CALC!`, per-formula limits and strict reload agreement. Persisted
   shape: an ordinary `#CALC!` error value, no marker; it is re-derived on load.
-- Limits outside one cell formula that still reject a load (colour-filter
-  format reads, one PivotTable calculation, `maxDependencyEdges`, defined-name
-  and GETPIVOTDATA resolution, the settle loop, and `maxDynamicDepth` including
+- Limits outside one cell formula that still reject a load (one PivotTable
+  calculation, `maxDependencyEdges`, defined-name
+  and GETPIVOTDATA resolution, and `maxDynamicDepth` including
   its evaluation-order dependence) stay a documented gap until M3.
 - Native capacity (compact encoding): 1M typical-mix cells and 500k all-formula
   cells must save and reopen within the caps at the default heap (owner,

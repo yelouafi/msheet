@@ -1,3 +1,5 @@
+import {equalData} from "./internal/equal-data";
+import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
 import type {DocumentFormulaFeed} from "./internal/document-formula-feed";
 import { prepareNameGridGrowth } from "./features/name-grid-growth";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -28,6 +30,8 @@ export function* planCalculatedState(
     readonly placed?: Readonly<Record<string, Iterable<CellChange<AuthoredCell>>>>} = {},
 ): PivotCalculationPlan<Preparation<WorkbookState>> {
   let document = candidate.document;
+  const visibility = Object.fromEntries(Object.keys(document.sheets).map(id => [id, readSheetFilteredRows(document, id)]));
+  const visibilityChanged = !equalData(visibility, candidate.calculation.visibility);
   let calculation: ReturnType<typeof prepareCalculation>;
   let generated: ReturnType<typeof preparePivotProjection>;
   try {
@@ -43,7 +47,7 @@ export function* planCalculatedState(
       pivots: document.pivotTables, pivotResults: candidate.calculation.pivots, pivotDataChanged: options.pivotDataChanged,
       replayEvaluations: options.replayEvaluations, evaluation: candidate.evaluation, previousEvaluations: candidate.calculation.formulaEvaluations,
       tables: document.tables, previousTables: candidate.calculation.tableDefinitions,
-      filteredRows: candidate.calculation.filteredRows, visibilityChanged: options.visibilityChanged,
+      filteredRows: Object.fromEntries(Object.keys(document.sheets).map(id => [id, readSheetFilteredRows(document, id)])), visibilityChanged: options.visibilityChanged || visibilityChanged,
       sheets: document.sheets, names: document.namedRanges, previousCells: candidate.calculation.cells,
       previousVolatileFormulas: candidate.calculation.volatileFormulas, previousSpillAnchors: candidate.calculation.spillAnchors,
       claims: options.claims, placed: options.placed,
@@ -72,7 +76,7 @@ export function* planCalculatedState(
   }
   return { status: "prepared", state: {
     ...candidate, document: { ...document, sheets, namedRanges },
-    calculation: { ...candidate.calculation, formulaEvaluations: calculation.formulaEvaluations, tableDefinitions: document.tables, generated, cells: calculation.cells, programs: calculation.programs, dependencies: calculation.dependencies, readIndex: calculation.readIndex, volatileFormulas: calculation.volatileFormulas, spillAnchors: calculation.spillAnchors },
+    calculation: { ...candidate.calculation, visibility, formulaEvaluations: calculation.formulaEvaluations, tableDefinitions: document.tables, generated, cells: calculation.cells, programs: calculation.programs, dependencies: calculation.dependencies, readIndex: calculation.readIndex, volatileFormulas: calculation.volatileFormulas, spillAnchors: calculation.spillAnchors },
   } };
 }
 

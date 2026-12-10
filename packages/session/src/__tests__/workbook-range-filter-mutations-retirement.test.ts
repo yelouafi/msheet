@@ -61,16 +61,16 @@ it("clears the original range filter without unhiding manually hidden rows", asy
     await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after.workbook.document());
   } finally {s.dispose();}
 });
-it("reapplies the original numeric filter after data edits and history navigation", async () => {
+it("retains the original numeric snapshot after data edits and history navigation", async () => {
   const s = createWorkbookSession({}, error => {throw error;});
   try {
     await s.pasteText("Amount\n12\n8");
     await s.execute({kind: "filter.set", target, range: range(2), criteria: {0: {type: "greaterThanOrEqual", value: 10}}});
     const filtered = s.snapshot(); expect(filtered.workbook.sheet(sheetId).filteredRows).toEqual({2: true});
     expect(await s.execute({kind: "cells.write", sheetId, writes: [{row: 2, col: 0, input: "10"}]})).toMatchObject({status: "committed"});
-    const firstEdit = s.snapshot(); expect(firstEdit.workbook.sheet(sheetId).filteredRows).toEqual({});
+    const firstEdit = s.snapshot(); expect(firstEdit.workbook.sheet(sheetId).filteredRows).toEqual({2: true});
     expect(await s.execute({kind: "cells.write", sheetId, writes: [{row: 1, col: 0, input: "5"}]})).toMatchObject({status: "committed"});
-    const secondEdit = s.snapshot(); expect(secondEdit.workbook.sheet(sheetId).filteredRows).toEqual({1: true});
+    const secondEdit = s.snapshot(); expect(secondEdit.workbook.sheet(sheetId).filteredRows).toEqual({2: true});
     for (const expected of [firstEdit, filtered]) {await s.undo(); expect(s.snapshot().workbook.document()).toEqual(expected.workbook.document());}
     for (const expected of [firstEdit, secondEdit]) {await s.redo(); expect(s.snapshot().workbook.document()).toEqual(expected.workbook.document());}
   } finally {s.dispose();}

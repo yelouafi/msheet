@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
 import { expect, it } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
@@ -51,7 +52,7 @@ it("shrinks without totals while preserving released row formulas and dropping o
   expect(readStoredCell(runtime.read().state.document.sheets[sheetId].cells, 2, 1)).toMatchObject({value: {content: {formula: "=$A3*2"}}});
   expect(value(runtime, 2, 1)).toMatchObject({value: {value: {value: 6}}});
   expect(value(runtime, 0, 4)).toMatchObject({value: {value: {value: 18}}});
-  expect(runtime.read().state.calculation.filteredRows[sheetId]).toEqual({});
+  expect(readSheetFilteredRows(runtime.read().state.document, sheetId)).toEqual({});
 });
 
 it("requires an explicit totals overwrite policy on shrink and rolls back earlier batch work on collision", async () => {

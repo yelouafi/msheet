@@ -30,7 +30,7 @@ export function createEmptyWorkbook(options: {
       sheetOrder: ["sheet-1"], namedRanges: {}, tables: {}, pivotSources: {}, pivotTables: {}, sheetObjects: {},
       defaultGrid: { rows, cols }, settings, customColors: [], defaultTextColor: {kind: "theme", slot: "dk1"},
     },
-    calculation: { formulaEvaluations: {}, tableDefinitions: {}, cells: { "sheet-1": null }, programs: { "sheet-1": null }, dependencies: { "sheet-1": null }, readIndex: {}, volatileFormulas: { "sheet-1": null }, spillAnchors: { "sheet-1": null }, filteredRows: { "sheet-1": {} }, pivots: {}, generated: {} },
+    calculation: {visibility: {}, formulaEvaluations: {}, tableDefinitions: {}, cells: { "sheet-1": null }, programs: { "sheet-1": null }, dependencies: { "sheet-1": null }, readIndex: {}, volatileFormulas: { "sheet-1": null }, spillAnchors: { "sheet-1": null }, pivots: {}, generated: {} },
     identities: { nextSheet: 2, nextTable: 1, nextTableColumn: 1, nextPivotField: 1, nextRule: 1, nextObject: 1, nextPivot: 1, nextBorderOrder: 1 },
   });
 }

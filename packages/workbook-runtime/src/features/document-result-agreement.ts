@@ -47,15 +47,3 @@ export function compareDocumentResultAgreement(
   }
   return {changed, samples};
 }
-
-/** Rows whose filter visibility differs (absent means visible). */
-export function countChangedFilterRows(saved: Readonly<Record<number, boolean>> | undefined,
-  rebuilt: Readonly<Record<number, boolean>> | undefined, budget: CalculationBudget): number {
-  if (saved === rebuilt) return 0;
-  let changed = 0;
-  const savedRows = Object.keys(saved ?? {}), rebuiltRows = Object.keys(rebuilt ?? {});
-  budget.charge("maxCellReads", savedRows.length + rebuiltRows.length);
-  for (const row of savedRows) if (Boolean(saved![Number(row)]) !== Boolean(rebuilt?.[Number(row)])) changed++;
-  for (const row of rebuiltRows) if (!Object.hasOwn(saved ?? {}, row) && rebuilt![Number(row)]) changed++;
-  return changed;
-}

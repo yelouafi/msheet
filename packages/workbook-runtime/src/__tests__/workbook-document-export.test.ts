@@ -19,7 +19,7 @@ it("exports logical authored cells separately from error and spill results", asy
   expect(document.results.cells[sheetId].find(cell => cell.row === 0 && cell.col === 1)?.data)
     .toMatchObject({value: {kind: "number", value: 2}, spill: {kind: "child", anchor: {row: 0, col: 0}}});
   expect(document.results.cells[sheetId].find(cell => cell.row === 1)?.data.value).toMatchObject({kind: "error"});
-  expect(Object.keys(document.results).sort()).toEqual(["cells", "evaluation", "filteredRows", "formulaEvaluations", "pivots"]);
+  expect(Object.keys(document.results).sort()).toEqual(["cells", "evaluation", "formulaEvaluations", "pivots"]);
   expect(document).not.toHaveProperty("identities");
   expect(document).not.toHaveProperty("calculation");
   expect(JSON.parse(JSON.stringify(document))).toEqual(document);

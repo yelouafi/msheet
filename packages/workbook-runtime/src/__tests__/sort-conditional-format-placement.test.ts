@@ -275,5 +275,5 @@ it("afsort publishes changed conditional filter membership and SUBTOTAL together
   // Visible e/10 and a/30 swap; A2=a disables both stationary red rules.
   expect(observed).toEqual([{inputs: ["Header", "a", "c", "e", "b"], amounts: [
     {kind: "number", value: 30}, {kind: "number", value: 20}, {kind: "number", value: 10}, {kind: "number", value: 40},
-  ], filtered: {1: true, 2: true, 3: true, 4: true}, subtotal: {kind: "number", value: 0}}]);
+  ], filtered: {2: true, 4: true}, subtotal: {kind: "number", value: 40}}]);
 });

@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
 import { readVisibleRanges } from "./read-visible-ranges";
 import {concreteEffectiveFormat} from "./model/resolved-format";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
@@ -22,7 +23,7 @@ import { createCandidateFormatReader } from "./create-candidate-format-reader";
 
 /** Root composition only. Features receive one immutable source and narrow
  * inputs; all provisional writes are discarded if any participant fails. The
- * outer command finalizer settles filters/Pivots before publication. */
+ * outer command finalizer recalculates visibility dependents and refreshes Pivots before publication. */
 export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Extract<WorkbookCommand, {kind: "range.sort" | "table.sort"}>>,
   registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState> & {readonly rowPermutation?: Immutable<ValidationRowPermutation>}> {
   const reject = (message: string): Preparation<WorkbookState> => ({status: "rejected", code: "invalidSort", message});
@@ -54,7 +55,7 @@ export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Ex
       formats ??= createCandidateFormatReader(state, registry, budget, limits);
       return concreteEffectiveFormat(formats.read(sheetId, {row, col}));
     };
-    const filteredRows = state.calculation.filteredRows[sheetId] ?? {};
+    const filteredRows = readSheetFilteredRows(state.document, sheetId);
     const visibleRanges = readVisibleRanges({hiddenRows: sheet.hiddenRows, filteredRows, rowGroups: sheet.rowGroups},
       [{start: body.topLeft, end: {row: body.bottomRight.row, col: body.topLeft.col}}], budget);
     const visibleRows: number[] = [];

@@ -18,7 +18,12 @@ async function companionDocument(): Promise<WorkbookDocument> {
   const {readFile} = await import(fsModule), {createHash} = await import(cryptoModule);
   const bytes = await readFile(new URL("../../test-data/pivot-export-repair/fixed-style-companion-document.json", import.meta.url));
   expect(createHash("sha256").update(bytes).digest("hex")).toBe("93afd8a89223a5181c14436fd9e11bf915c6c5c00aa4f58ba64b82f71a54b305");
-  return JSON.parse(decoder.decode(bytes));
+  const document = JSON.parse(decoder.decode(bytes));
+  // Retain the independent historical archive/hash; present its authored input
+  // in the current schema without its four obsolete empty result maps.
+  const {filteredRows, ...results} = document.results;
+  expect(filteredRows).toEqual({"sheet-1": {}, "sheet-2": {}, "sheet-3": {}, "sheet-4": {}});
+  return {...document, results};
 }
 
 it("writes the original ordinary two-row two-measure companion view parts exactly", async () => {

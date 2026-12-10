@@ -44,25 +44,25 @@ describe("filter visibility reconstruction", () => {
     return runtime.snapshot().document();
   }
 
-  it("yields to the host while walking a tall filtered range and reconstructs blank-row membership", async () => {
+  it("loads a tall stored snapshot without evaluating blank-row membership", async () => {
     const document = await tall();
     let yields = 0;
     const outcome = await startLoadWorkbookRuntime(document, {preparationScheduler: async () => {yields++;}}, error => {throw error;}).result;
     if (outcome.status !== "loaded") throw new Error(`Rejected: ${JSON.stringify(outcome)}`);
-    expect(yields).toBeGreaterThanOrEqual(97);
-    const filtered = outcome.runtime.snapshot().document().results.filteredRows["sheet-1"] as Record<number, boolean>;
+    expect(yields).toBeGreaterThan(0);
+    const filtered = outcome.runtime.snapshot().sheet("sheet-1").filteredRows as Record<number, boolean>;
     expect(Object.keys(filtered)).toHaveLength(99_999);
     expect([filtered[0], filtered[1], filtered[99_999]]).toEqual([undefined, true, true]);
     outcome.runtime.dispose();
   }, 60_000);
 
-  it("can be cancelled in the middle of the walk", async () => {
+  it("can be cancelled while loading stored snapshots", async () => {
     const document = await tall();
     let yields = 0, cancel: (() => void) | undefined;
-    const load = startLoadWorkbookRuntime(document, {preparationScheduler: async () => {if (++yields === 40) cancel?.();}}, error => {throw error;});
+    const load = startLoadWorkbookRuntime(document, {preparationScheduler: async () => {if (++yields === 2) cancel?.();}}, error => {throw error;});
     cancel = load.cancel;
     expect(await load.result).toEqual(cancelled);
-    expect(yields).toBe(40);
+    expect(yields).toBe(2);
   }, 60_000);
 });
 
@@ -79,21 +79,25 @@ describe("conditional-format reads during visibility reconstruction are separate
     return runtime;
   }
 
-  it("rejects when a single format computation exceeds its limit", async () => {
+  it("loads snapshots without re-running a format computation above the read limit", async () => {
     const runtime = await colorFiltered();
     const document = runtime.snapshot().document();
     const loaded = loadWorkbookRuntime(document, packs, () => {});
     if (loaded.status !== "loaded") throw new Error(`Rejected: ${JSON.stringify(loaded)}`);
-    expect(loaded.runtime.snapshot().document().results.filteredRows["sheet-1"]).toEqual({5: true});
+    expect(loaded.runtime.snapshot().sheet("sheet-1").filteredRows).toEqual({5: true});
     loaded.runtime.dispose();
-    expect(loadWorkbookRuntime(document, {...packs, calculationLimits: {maxCellReads: 21}}, () => {})).toMatchObject({status: "rejected", code: "calculationLimit", message: "Calculation limit exceeded: maxCellReads"});
+    const limited = loadWorkbookRuntime(document, {...packs, calculationLimits: {maxCellReads: 21}}, () => {});
+    expect(limited.status).toBe("loaded");
+    if (limited.status !== "loaded") throw Error(limited.message);
+    expect(limited.runtime.snapshot().sheet("sheet-1").filteredRows).toEqual({5: true});
+    limited.runtime.dispose();
   });
 
   it("loads strictly when each computation fits though the aggregate exceeds the limit", async () => {
     const runtime = await colorFiltered();
     const loaded = loadWorkbookRuntime(runtime.snapshot().document(), {...packs, calculationLimits: {maxCellReads: 25}}, () => {});
     if (loaded.status !== "loaded") throw new Error(`Rejected: ${JSON.stringify(loaded)}`);
-    expect(loaded.runtime.snapshot().document().results.filteredRows["sheet-1"]).toEqual({5: true});
+    expect(loaded.runtime.snapshot().sheet("sheet-1").filteredRows).toEqual({5: true});
     loaded.runtime.dispose();
   });
 });

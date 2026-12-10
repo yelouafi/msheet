@@ -29,7 +29,7 @@ it.each([false, true])("appends body rows with totals=%s while projecting outsid
     }
     expect(runtime.snapshot().cell(sheetId, {row: 9, col: 5})?.input).toBe("outside");
     expect(runtime.snapshot().cell(sheetId, {row: 9, col: 6})?.input).toBe("=F10");
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({3: true, 4: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({});
     if (totals) expect(runtime.snapshot().cell(sheetId, {row: 5, col: 2})).toMatchObject({input: "=SUBTOTAL(109,Sales[Amount])", value: {kind: "number", value: 6}});
     const after = runtime.snapshot().document();
     const loaded = loadWorkbookRuntime(after, {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});

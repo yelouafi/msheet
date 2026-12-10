@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "@msheet/workbook-runtime";
 import {expect,test} from "bun:test";
 import {mkdir,readdir,rm} from "node:fs/promises";
 import {resolve} from "node:path";
@@ -22,7 +23,7 @@ test("production protected filters: independent permissions, history, native/XLS
  const unprotect=async()=>{await finder("unprotect-sheet","unprotect sheet");await view.click('[data-testid="protection-apply"]');await ui.wait(`!!document.querySelector('[data-testid="protection-dialog"]')`,false);await ui.saved();};
  const edit=async(ref:string,input:string)=>{await ui.goTo(ref);await type(ui.formula,input);await view.press("Enter");await ui.saved();};
  const doc=()=>ui.document();
- const rows=async()=>{const d=await doc();return d.results.filteredRows[d.sheetOrder[0]]??{};};
+ const rows=async()=>{const d=await doc();return readSheetFilteredRows(d,d.sheetOrder[0])??{};};
  const sum=async(expected:number,row=0,col=3)=>{const d=await doc(),loaded=loadWorkbookRuntime(d,{formulaFunctionPacks:FORMULA_FUNCTION_PACKS},()=>{});if(loaded.status!=="loaded")throw Error(loaded.message);try{expect(loaded.runtime.snapshot().cell(d.sheetOrder[0],{row,col})?.value).toEqual({kind:"number",value:expected});}finally{loaded.runtime.dispose();}};
  const open=async()=>{await view.click('[data-testid="workbook-table-filter-0"]');await ui.wait(`!!document.querySelector('[data-testid="workbook-table-filter-menu"]')`);};
  const disabled=(id:string)=>view.evaluate(`document.querySelector('[data-testid="${id}"]').disabled`);

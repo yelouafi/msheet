@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
 import {expect, it, vi} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookRuntime, loadWorkbookRuntime} from "../create-workbook-runtime";
@@ -59,6 +60,6 @@ it("settles imported filters and visibility-dependent formulas before strict ver
   const prepared = prepareWorkbookImport({authored, retainedPivots: {}, evaluation: results.evaluation}, registry, limits);
   if (prepared.status !== "prepared") throw new Error(prepared.status === "rejected" ? prepared.message : "Unexpected import result");
   const document = exportWorkbookDocument(ownData(prepared.state), createCalculationBudget(limits));
-  expect(document.results.filteredRows).toEqual({"sheet-1": {1: true}});
+  expect(readSheetFilteredRows(document, "sheet-1")).toEqual({1: true});
   expect(document.results.cells["sheet-1"].find(cell => cell.row === 4)?.data.value).toEqual({kind: "number", value: 9});
 });

@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
 import { expect, it } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import type { ConditionalFormatRule } from "@msheet/core/types";
@@ -23,12 +24,12 @@ it("creates and updates conditional rules and filters through one command bounda
   const state = runtime.read().state;
   expect(state.identities.nextRule).toBe(2);
   expect(state.document.sheets["sheet-1"].conditionalFormats![0]).toMatchObject({id: "rule-1", priority: 0, format: {bgColor: "#0000ff"}});
-  expect(state.calculation.filteredRows["sheet-1"]).toEqual({0: true});
+  expect(readSheetFilteredRows(state.document, "sheet-1")).toEqual({0: true, 1: true});
   expect(publications).toBe(1);
   await runtime.restore(created.commit.history, "undo"); expect(runtime.read().state).toBe(before);
   await runtime.restore(created.commit.history, "redo"); expect(runtime.read().state).toBe(state);
   expect((await runtime.execute({kind: "conditionalFormat.update", sheetId: "sheet-1", ruleId: "rule-1", definition: definition("=A1<5")})).status).toBe("committed");
-  expect(runtime.read().state.calculation.filteredRows["sheet-1"]).toEqual({1: true});
+  expect(readSheetFilteredRows(runtime.read().state.document, "sheet-1")).toEqual({0: true, 1: true});
   expect(runtime.read().state.identities.nextRule).toBe(2);
   expect((await runtime.execute({kind: "conditionalFormat.update", sheetId: "sheet-1", ruleId: "rule-1", definition: definition("=A1<5")})).status).toBe("unchanged");
 });
@@ -66,7 +67,7 @@ it("clears coverage without changing relative formula meaning and restores exact
   const after = runtime.read().state;
   expect(after.document.sheets["sheet-1"].conditionalFormats![0]).toMatchObject({id: "rule-1", formulaAnchor: {row: 0, col: 0},
     ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}]});
-  expect(after.calculation.filteredRows["sheet-1"]).toEqual({0: true});
+  expect(readSheetFilteredRows(after.document, "sheet-1")).toEqual({0: true});
   expect(after.identities).toBe(before.identities);
   expect(publications).toBe(1);
   await runtime.restore(cleared.commit.history, "undo"); expect(runtime.read().state).toBe(before);
@@ -83,10 +84,10 @@ it("retains the independent formula anchor when an update omits it after clearin
   const update = {...definition(), ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}], format: {bgColor: "#0000ff", bold: true}};
   expect((await runtime.execute({kind: "conditionalFormat.update", sheetId: "sheet-1", ruleId: "rule-1", definition: update})).status).toBe("committed");
   expect(runtime.read().state.document.sheets["sheet-1"].conditionalFormats![0].formulaAnchor).toEqual({row: 0, col: 0});
-  expect(runtime.read().state.calculation.filteredRows["sheet-1"]).toEqual({0: true});
+  expect(readSheetFilteredRows(runtime.read().state.document, "sheet-1")).toEqual({0: true});
   // Explicit rebasing remains available and deliberately changes the formula's meaning.
   await runtime.execute({kind: "conditionalFormat.update", sheetId: "sheet-1", ruleId: "rule-1", definition: {...update, formulaAnchor: {row: 1, col: 0}}});
-  expect(runtime.read().state.calculation.filteredRows["sheet-1"]).toEqual({0: true, 1: true});
+  expect(readSheetFilteredRows(runtime.read().state.document, "sheet-1")).toEqual({0: true});
 });
 
 it("inserts a highest-priority rule atomically while preserving append defaults and history", async () => {

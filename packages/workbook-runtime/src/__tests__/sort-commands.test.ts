@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
 import { expect, it } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
@@ -55,7 +56,7 @@ it("settles moved filter visibility and subtotal dependencies in the same public
   await runtime.execute({kind: "filter.set", target: {kind: "range", sheetId: "sheet-1"}, range,
     criteria: {0: {type: "greaterThan", value: 4}}});
   const observed: unknown[] = [];
-  runtime.subscribe(() => observed.push({hidden: runtime.read().state.calculation.filteredRows["sheet-1"], subtotal: cell(runtime, 1, 4)}));
+  runtime.subscribe(() => observed.push({hidden: readSheetFilteredRows(runtime.read().state.document, "sheet-1"), subtotal: cell(runtime, 1, 4)}));
   expect(await runtime.execute(sort)).toMatchObject({status: "committed"});
   expect(observed).toMatchObject([{hidden: {2: true}, subtotal: {value: {value: {value: 15}}}}]);
   expect(runtime.read().state.document.sheets["sheet-1"].filters?.default.sort).toEqual(sort.keys[0]);

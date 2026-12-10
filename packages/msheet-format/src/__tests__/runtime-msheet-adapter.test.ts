@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "@msheet/workbook-runtime";
 import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file";
 import {encodeNativeDocumentV5, decodeNativeDocumentV5} from "../native-document-v5";
 import { expect, it, vi } from "vitest";
@@ -235,7 +236,7 @@ it("exports a document whose over-limit formula is already recorded as #CALC!, a
   const savedDocument = decodeNativeDocumentV5(JSON.parse(await readNativeTestFile(exported.bytes)).document);
   const reloaded = loadWorkbookRuntime(savedDocument, {...limits, resultAgreement: "strict"}, () => {});
   if (reloaded.status !== "loaded") throw Error(reloaded.message);
-  expect(reloaded.report).toMatchObject({resourceErrors: 1, changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0});
+  expect(reloaded.report).toMatchObject({resourceErrors: 1, changedCells: 0, changedPivots: 0, droppedClaimCells: 0});
   expect(reloaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "error", type: "#CALC!"});
   expect(reloaded.runtime.snapshot().cell("sheet-1", {row: 0, col: 1})?.value).toEqual({kind: "number", value: 7});
   // A different disagreement in the same document is still refused.
@@ -244,7 +245,7 @@ it("exports a document whose over-limit formula is already recorded as #CALC!, a
   await expect(adapter.export(tampered)).rejects.toMatchObject({code: "invalid-document"});
 });
 
-it("refuses to export a filter-visibility disagreement even when resource errors are accepted", async () => {
+it("refuses to export an out-of-body filter snapshot even when resource errors are accepted", async () => {
   const live = createWorkbookRuntime({rows: 60, cols: 5, ...options}, () => {}), sheetId = "sheet-1";
   const commit = async (command: Parameters<typeof live.execute>[0]) => expect(await live.execute(command)).toMatchObject({status: "committed"});
   await commit({kind: "cells.write", sheetId, writes: [...Array.from({length: 50}, (_, row) => ({row, col: 2, input: "1"})),
@@ -255,11 +256,11 @@ it("refuses to export a filter-visibility disagreement even when resource errors
   const opened = loadWorkbookRuntime(live.snapshot().document(), {...limits, resultAgreement: "recompute"}, () => {});
   if (opened.status !== "loaded") throw Error(opened.message);
   const published = opened.runtime.snapshot().document();
-  expect(published.results.filteredRows[sheetId]).toEqual({2: true});
+  expect(readSheetFilteredRows(published, sheetId)).toEqual({2: true});
   const adapter = new RuntimeMsheetFormatAdapter(limits);
   expect((await adapter.export(published)).bytes.length).toBeGreaterThan(0);
   const tampered = JSON.parse(JSON.stringify(published));
-  tampered.results.filteredRows[sheetId] = {};
+  tampered.tables["table-1"].filter.hiddenRows = {0: true};
   await expect(adapter.export(tampered)).rejects.toMatchObject({code: "invalid-document"});
 });
 
@@ -285,8 +286,8 @@ it.each(["strict", "recompute"] as const)("preserves load-refusal codes across n
     filter.sheets["sheet-1"].cells[1].data.content.formula = "=IF(SUBTOTAL(103,B2:B2)=1,0,10)";
     const native = async (document: typeof filter) => gzipNativeTestFile(JSON.stringify({format: "msheet", version: 5, document: encodeNativeDocumentV5(document)}));
     const adapter = new RuntimeMsheetFormatAdapter({...options, resultAgreement});
-    await expect(adapter.import(await native(filter))).rejects.toMatchObject({code: "filterCalculationDidNotSettle",
-      message: "Filtering and calculation did not settle within the command limit."});
+    const openedFilter = await adapter.import(await native(filter));
+    expect(readSheetFilteredRows(openedFilter.document, "sheet-1")).toEqual({});
 
     expect((await runtime.execute({kind: "filter.remove", target: {kind: "range", sheetId: "sheet-1"}})).status).toBe("committed");
     expect((await runtime.execute({kind: "pivot.create", name: "Report", sheetId: "sheet-1", anchor: {row: 0, col: 4},

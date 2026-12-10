@@ -70,12 +70,12 @@ it("clears filters when hiding the original table header and restores them on un
     expect(await session.execute({kind: "filter.set", target, criteria})).toMatchObject({status: "committed"});
     const filtered = session.snapshot();
     const sortCommand = getWorkbookTableFilterHeadersReadModel(filtered)[0].sortOptions[0].command;
-    expect(filtered.workbook.document().results.filteredRows["sheet-1"]).toEqual({2: true});
+    expect(filtered.workbook.sheet("sheet-1").filteredRows).toEqual({2: true});
     expect(await session.execute({kind: "table.setStyle", tableId, options: {showHeaderRow: false, showFilterButtons: true}})).toMatchObject({status: "committed"});
     const hidden = session.snapshot();
     expect(hidden.workbook.tables[tableId].style).toMatchObject({showHeaderRow: false, showFilterButtons: false});
     expect(hidden.workbook.tables[tableId].filter).toBeUndefined();
-    expect(hidden.workbook.document().results.filteredRows["sheet-1"]).toEqual({});
+    expect(hidden.workbook.sheet("sheet-1").filteredRows).toEqual({});
     expect(hidden.history.undoDepth).toBe(filtered.history.undoDepth + 1);
     expect(getWorkbookTableFilterHeadersReadModel(hidden)).toEqual([]);
     await session.undo();

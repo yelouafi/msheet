@@ -51,13 +51,13 @@ function criterion(input: unknown, budget: CalculationBudget, leafOnly = false):
 }
 
 /** Decode persisted range filters without normalizing away invalid boundaries or
- * dropping unknown variant fields. Visibility is reconstructed separately. */
+ * dropping unknown variant fields. Visibility snapshots are validated against the authored body. */
 export function decodeDocumentFilters(input: unknown, grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget) {
   if (![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid filter grid.");
   const filters: Record<string, AuthoredRangeFilter> = Object.create(null);
   for (const [id, value] of entries(input, budget)) {
     if (!id.length) throw new TypeError("Invalid filter identity.");
-    const filter = readDocumentRecord(value, ["range", "criteria", "sort", "hasHeaders", "hasTotals"]);
+    const filter = readDocumentRecord(value, ["range", "criteria", "sort", "hasHeaders", "hasTotals", "hiddenRows"]);
     if (typeof filter.hasHeaders !== "boolean" || typeof filter.hasTotals !== "boolean") throw new TypeError("Invalid filter header or totals flags.");
     const range = readDocumentRecord(filter.range, ["start", "end"]);
     const start = readDocumentRecord(range.start, ["row", "col"]), end = readDocumentRecord(range.end, ["row", "col"]);
@@ -87,7 +87,16 @@ export function decodeDocumentFilters(input: unknown, grid: {readonly rows: numb
         sort = {kind: "color", col: item.col, target: item.target, ...(color === undefined ? {} : {color})};
       } else throw new TypeError("Invalid filter sort kind.");
     }
-    filters[id] = {...prepared, hasHeaders: filter.hasHeaders, hasTotals: filter.hasTotals, ...(sort ? {sort} : {})} as AuthoredRangeFilter;
+    const hiddenRows: Record<number, true> = {};
+    if (filter.hiddenRows !== undefined) for (const [key, value] of entries(filter.hiddenRows, budget)) {
+      const row = Number(key);
+      if (!Number.isSafeInteger(row) || String(row) !== key || value !== true
+        || row < bounds.start.row + Number(filter.hasHeaders) || row > bounds.end.row - Number(filter.hasTotals)
+        || Object.keys(criteria).length === 0) throw new TypeError("Invalid filter visibility snapshot.");
+      hiddenRows[row] = true;
+    }
+    filters[id] = {...prepared, hasHeaders: filter.hasHeaders, hasTotals: filter.hasTotals, ...(sort ? {sort} : {}),
+      ...(filter.hiddenRows === undefined ? {} : {hiddenRows})} as AuthoredRangeFilter;
   }
   return ownData(filters);
 }

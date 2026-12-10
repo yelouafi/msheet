@@ -197,11 +197,16 @@ overlay and uses the packed dimensions for TSV, paste selection and tiling.
 The existing portable range document already carries this finite content and
 formatting unchanged; source runs are not serialized.
 
-Filter mode uses the same active-region predicate as visibility settlement:
+Filter visibility is a snapshot taken when a filter command applies (Excel parity, "resettle"); sort, edits, recalculation and reload never re-hide rows.
+Snapshot rows follow their records through structural edits, cell shifts and whole-row moves. Remove Duplicates
+also moves surviving records' flags to their compacted rows and drops removed records' flags; this rule is
+inferred, not probed against Excel.
+
+Filter mode uses the same active-region predicate as snapshot evaluation:
 at least one criterion column inside the region and a nonempty body, adjusted
 for headers/totals. Table filters count only on this sheet with a filter and
 `showHeaderRow !== false`. A criterion hiding nothing still enables this mode;
-the derived `calculation.filteredRows` map is not the predicate. No active
+the derived union of filter snapshots is not the predicate. No active
 criterion means ordinary copy, including hidden lanes and whole-axis intent.
 
 Packed copies retain effective formatting (including inherited axis formats),
@@ -236,10 +241,7 @@ Cut is unchanged: accepted moves carry hidden rows and formulas. Existing
 worksheet-filter move guards require source and destination wholly inside the
 same filter body and reject cross-sheet moves (Excel allows the cross-sheet cut).
 
-Contiguous paste overwrites destination hidden rows. Filter visibility re-settles
-after paste and sort, an existing Excel divergence: a sort can change filter
-membership, and msheet re-applies the filter while Excel leaves rows as they are
-until the filter is reapplied. Whole-axis packed paste leaves data
+Contiguous paste overwrites destination hidden rows. Whole-axis packed paste leaves data
 below its finite extent (Excel clears to its own extent). Fill Down / Delete Row
 visible-only behavior in filter mode remains a roadmap item outside this slice.
 
@@ -362,8 +364,7 @@ per sheet; exceeding either bound fails the whole preview.
 
 Palette publication invalidates shared font/fill/border resolution for grid,
 editor and print presentation. Grid and print share the border reader; table and
-conditional styles retain their precedence. Concrete color filters and dependent
-visibility-aware formulas settle before publication. Palette changes do not
+conditional styles retain their precedence. Concrete color filter snapshots remain fixed through palette changes. Palette changes do not
 rewrite authored formulas or ordinary values, reevaluate volatile `RAND`, or
 replay color sorts. Consumer boundaries are:
 
@@ -632,10 +633,8 @@ specific reference rewrites are supported.
 
 Worksheet-filter moves require both rectangles wholly inside the same filter
 body. Coverage and criteria remain fixed; headers, totals, boundary crossings
-and cross-sheet filter moves are rejected. The normal workbook settlement
-re-evaluates filter visibility and dependent summaries. This existing automatic
-refresh corresponds to Excel after Reapply, rather than Excel's sometimes stale
-visibility immediately after cut/paste. Tables, spills, merges, generated output
+and cross-sheet filter moves are rejected. Filter snapshots remain fixed across
+cell moves. Tables, spills, merges, generated output
 and protection retain their existing owner checks.
 
 Snapshot `cell`/`cells` read authored and calculated/generated content. `format`/
@@ -683,9 +682,9 @@ the adapter's responsibility.
 Native replay uses the format-neutral `WorkbookRecalculationInput` discriminator
 `kind:"authored-recalculation"` through the same `prepareWorkbookLoad` transaction
 and opaque, one-use adoption. Its authored document and validated replay inputs
-retain per-formula evaluations, spill claims, filter fixed-point seed, automatic
+retain per-formula evaluations, spill claims, authored filter snapshots, automatic
 row heights and all Pivot captures/revisions, with no saved calculated values or
-Pivot output. The existing calculation/spill/Pivot/filter plans build runtime
+Pivot output. The existing calculation/spill/Pivot plans build runtime
 metadata once. Reports explicitly mark `resultsCompared:false` and preserve resource,
 semantics and dropped-claim diagnostics. Full `WorkbookDocument` loading still
 recalculates and compares saved outputs strictly, including the differential oracle.
@@ -988,9 +987,8 @@ Sort leaves conditional formats on their cells; they re-evaluate at their positi
 Sort never validates the values it moves; a batch write is checked at its final
 coordinate. Known batch-only gaps (no app path batches a sort): a sort whose
 result is unchanged drops its row mapping, and a move drops a pending write whose
-destination has no rule before a later sort carries it into one; a sort does not
-see filter visibility changed earlier in the same batch (it uses the published
-filter state; manual hides and collapsed groups are current).
+destination has no rule before a later sort carries it into one. Sort sees filter
+snapshots, manual hides and collapsed groups changed earlier in the same batch.
 
 The runtime intersects CF coverage with the sheet grid before preparing the CF
 evaluator, retaining the original first area's top-left as an explicit formula

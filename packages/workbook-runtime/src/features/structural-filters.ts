@@ -1,3 +1,4 @@
+import {prepareFilterSnapshotRows} from "./filter-snapshot-rows";
 import type { AuthoredRangeFilter } from "../model/workbook";
 import type { WorksheetFilterCriterion } from "@msheet/core/types";
 import type { AxisProjection } from "../internal/axis-splice";
@@ -6,8 +7,7 @@ import { ownData, type Immutable } from "../internal/owned-data";
 import { equalData } from "../internal/equal-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 
-/** Authored filter projection only. Visibility must be recomputed from final
- * data; moving stale filtered-row flags would hide the wrong surviving rows. */
+/** Project authored geometry and its visibility snapshot; inserted rows start visible. */
 export function prepareStructuralFilters(current: Readonly<Record<string, Immutable<AuthoredRangeFilter>>> | undefined,
   axis: "row" | "col", splice: AxisProjection, budget: CalculationBudget) {
   if (current === undefined) return current;
@@ -19,7 +19,7 @@ export function prepareStructuralFilters(current: Readonly<Record<string, Immuta
     const filter = current[id], range = projectStructuralRange(filter.range, axis, splice);
     if (!range) {changed = true; continue;}
     budget.charge("maxMaterializedCells", 1);
-    let criteria = filter.criteria, sort = filter.sort;
+    let criteria = filter.criteria, sort = filter.sort, removedCriterion = false;
     if (axis === "col") {
       const next: Record<number, Immutable<WorksheetFilterCriterion>> = Object.create(null);
       for (const key in criteria) {
@@ -28,7 +28,7 @@ export function prepareStructuralFilters(current: Readonly<Record<string, Immuta
         const col = Number(key);
         if (String(col) !== key) throw new TypeError("Invalid structural filter column.");
         const destination = splice.mapIndex(col);
-        if (destination === null) continue;
+        if (destination === null) {removedCriterion = true; continue;}
         budget.charge("maxMaterializedCells", 1);
         next[destination] = criteria[col];
       }
@@ -42,7 +42,9 @@ export function prepareStructuralFilters(current: Readonly<Record<string, Immuta
     // that exclude those rows from filtering.
     const hasHeaders = filter.hasHeaders && (axis !== "row" || splice.mapIndex(filter.range.start.row) !== null);
     const hasTotals = filter.hasTotals && (axis !== "row" || splice.mapIndex(filter.range.end.row) !== null);
-    const next = {...filter, range, criteria, hasHeaders, hasTotals};
+    const hiddenRows = removedCriterion || Object.keys(criteria).length === 0 ? (filter.hiddenRows === undefined ? undefined : {})
+      : prepareFilterSnapshotRows(filter.hiddenRows, {top: range.start.row + Number(hasHeaders), bottom: range.end.row - Number(hasTotals)}, budget, axis === "row" ? row => splice.mapIndex(row) : undefined);
+    const next = {...filter, range, criteria, hasHeaders, hasTotals, ...(hiddenRows === undefined ? {} : {hiddenRows})};
     if (sort) next.sort = sort; else delete next.sort;
     result[id] = equalData(next, filter) ? filter : ownData(next);
     changed ||= result[id] !== filter;

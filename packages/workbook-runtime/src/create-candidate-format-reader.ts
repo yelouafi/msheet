@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
 import {readEffectiveAuthoredFormat} from "./features/authored-format-base";
 import {projectRuleRangeToGrid} from "./features/grid-rule-ranges";
 import {resolveValueConversion} from "@msheet/formula/coercion";
@@ -60,7 +61,7 @@ function prepareCandidateFormatData(input: Immutable<WorkbookState>, registry: F
     sheets[id] = {id, name: sheet.name, gridRows: sheet.gridRows, gridCols: sheet.gridCols,
       cells: {}, borderEdges: {}, merges: {}, columnWidths: {}, rowHeights: {},
       hiddenRows: sheet.hiddenRows, rowGroups: sheet.rowGroups,
-      filteredRows: state.calculation.filteredRows[id],
+      filteredRows: readSheetFilteredRows(state.document, id),
       conditionalFormats: prepareConditionalFormatRules(detachData<ConditionalFormatRule[]>(rules).map(rule => ({...rule,
         formulaAnchor: rule.formulaAnchor ?? (rule.ranges[0] && normalizeBounds(rule.ranges[0]).topLeft),
         ranges: rule.ranges.flatMap(range => {

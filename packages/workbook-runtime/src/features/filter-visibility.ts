@@ -12,7 +12,7 @@ import { detachData } from "../internal/detach-data";
 import { equalData } from "../internal/equal-data";
 import { ownData, type Immutable } from "../internal/owned-data";
 
-/** Active filter regions are shared by visibility settlement and clipboard capture.
+/** Active filter regions are shared by snapshot evaluation and clipboard capture.
  * Empty bodies and criteria outside the region do not put a sheet in filter mode. */
 export function activeFilterRegions(sheet: Immutable<Pick<AuthoredSheet, "id" | "filters">>,
   tables: Iterable<Immutable<SpreadsheetTable>>, budget: CalculationBudget) {
@@ -43,7 +43,7 @@ export function activeFilterRegions(sheet: Immutable<Pick<AuthoredSheet, "id" | 
 
 /** Derive visibility from candidate values. Only criterion cells are read;
  * dense excluded-row output and every inspected row consume command budget. */
-export function prepareFilterVisibility(...args: Parameters<typeof planFilterVisibility>): Readonly<Record<number, boolean>> {
+export function prepareFilterVisibility(...args: Parameters<typeof planFilterVisibility>): Readonly<Record<number, true>> {
   const plan = planFilterVisibility(...args);
   let step = plan.next();
   while (!step.done) step = plan.next();
@@ -57,12 +57,12 @@ export function* planFilterVisibility(input: {
   readonly tables: readonly Immutable<SpreadsheetTable>[];
   readonly calculated: CellStore<CalculatedCell>;
   readonly generated?: Immutable<GeneratedSheet>;
-  readonly previous: Readonly<Record<number, boolean>>;
+  readonly previous: Readonly<Record<number, true>>;
   /** Read-only composition bound to the current private candidate. */
   readonly readEffectiveFormat: (row: number, col: number) => Immutable<ConcreteCellFormat> | undefined;
-}, budget: CalculationBudget): Generator<void, Readonly<Record<number, boolean>>, unknown> {
+}, budget: CalculationBudget): Generator<void, Readonly<Record<number, true>>, unknown> {
   const regions = activeFilterRegions(input.sheet, input.tables, budget);
-  const filtered: Record<number, boolean> = Object.create(null);
+  const filtered: Record<number, true> = Object.create(null);
   let inspected = 0;
   for (const region of regions) {
     const criteria = region.criteria.map(([col, criterion]) => [col, detachData<WorksheetFilterCriterion>(criterion)] as const);

@@ -69,13 +69,10 @@
     },
     "results": {
       "evaluation": {
-        "calculationSemantics": 4,
+        "calculationSemantics": 5,
         "randomSeed": 0,
         "time": 0,
         "timeZoneOffsetMinutes": 0
-      },
-      "filteredRows": {
-        "sheet-1": {}
       },
       "spillClaims": {
         "sheet-1": []

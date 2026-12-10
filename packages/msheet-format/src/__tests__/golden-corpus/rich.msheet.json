@@ -316,14 +316,10 @@
     },
     "results": {
       "evaluation": {
-        "calculationSemantics": 4,
+        "calculationSemantics": 5,
         "randomSeed": 2147483648,
         "time": 1735862400000,
         "timeZoneOffsetMinutes": 0
-      },
-      "filteredRows": {
-        "sheet-1": {},
-        "sheet-2": {}
       },
       "spillClaims": {
         "sheet-1": [

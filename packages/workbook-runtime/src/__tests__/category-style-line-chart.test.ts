@@ -330,7 +330,7 @@ it("table conversion keeps styles on hidden and filtered categories at their raw
     await edit(runtime, {kind: "table.convertToRange", tableId: "table-1", hiddenHeaderPolicy: "reveal"});
     expect(runtime.snapshot().object(objectId)?.chart?.categoryStyles).toEqual([{}, {color: "#112233"}, {color: "#778899"}, {color: "#445566"}]);
     expect(colors(runtime)).toEqual([["A", null], ["B", "#112233"], ["C", "#778899"], ["D", "#445566"]]);
-    expect(colors(runtime, "visible")).toEqual([["A", null], ["D", "#445566"]]);
+    expect(colors(runtime, "visible")).toEqual([["A", null], ["C", "#778899"], ["D", "#445566"]]);
   } finally {runtime.dispose();}
 });
 

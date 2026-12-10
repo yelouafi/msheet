@@ -69,7 +69,7 @@ it("autosaves a live #CALC! edit and silently reopens under the same limits", as
     expect(host.state).toBe("saved");
     const saved = await repository.get(record.entry.id);
     expect(saved.entry.version).toBe(2);
-    expect(await strictReport(saved.document, limits)).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0,
+    expect(await strictReport(saved.document, limits)).toEqual({changedCells: 0, changedPivots: 0,
       droppedClaimCells: 0, resourceErrors: 1, samples: [{sheetId: "sheet-1", row: 0, col: 0, reason: "resourceLimit"}],
       semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
     host.dispose();
@@ -121,7 +121,7 @@ it("duplicates and renames library workbooks replaying #CALC!", async () => {
       expect(host.session.snapshot().workbook.cell("sheet-1", A1)?.input).toBe("=B1+SUM(C1:C20)");
       expect(value(host.session, A1)).toEqual({kind: "error", type: "#CALC!"});
       expect(host.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.input).toBe("=TODAY()");
-      expect(await strictReport(saved.document, limits)).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0,
+      expect(await strictReport(saved.document, limits)).toEqual({changedCells: 0, changedPivots: 0,
         droppedClaimCells: 0, resourceErrors: 1, samples: [{sheetId: "sheet-1", row: 0, col: 0, reason: "resourceLimit"}],
         semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
     }
@@ -175,7 +175,7 @@ it("opens native autosave inputs recalculated, without saving or marking modifie
   expect((await owner.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 2, col: 0, input: "5"}]})).status).toBe("committed");
   await owner.flush();
   expect(backend.save.mock.calls).toHaveLength(1);
-  expect(await strictReport(raw!)).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 0, samples: [],
+  expect(await strictReport(raw!)).toEqual({changedCells: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 0, samples: [],
     semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
   expect(JSON.parse(await readNativeTestFile(raw!)).document.results.evaluation.calculationSemantics).toBe(CALCULATION_SEMANTICS_VERSION);
   owner.dispose();
@@ -244,7 +244,7 @@ it("E9 silently opens a stamp 1 IndexedDB autosave without rewriting it, then st
     const saved = await repository.get(record.entry.id);
     expect(saved.entry.version).toBe(2);
     expect(JSON.parse(await readNativeTestFile(saved.document)).document.results.evaluation.calculationSemantics).toBe(CALCULATION_SEMANTICS_VERSION);
-    expect(await strictReport(saved.document)).toEqual({changedCells: 0, changedFilterRows: 0, changedPivots: 0,
+    expect(await strictReport(saved.document)).toEqual({changedCells: 0, changedPivots: 0,
       droppedClaimCells: 0, resourceErrors: 0, samples: [], semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION});
     expect(errors).toEqual([]);
   } finally {host.dispose();}
@@ -299,27 +299,4 @@ it("still routes a structurally invalid stored copy to startup recovery in recom
   expect(onError).toHaveBeenCalledOnce();
   expect((await repository.get(record.entry.id)).document).toEqual(broken);
   host.dispose();
-});
-
-it("preserves a session load-refusal code without replacing or saving the published workbook", async () => {
-  const source = createWorkbookSession({rows: 20, cols: 10, ...packs}, error => {throw error;});
-  const owner = await openPersistedWorkbookSession({backend: {load: async () => null, save: async () => {throw new Error("Unexpected save");}},
-    runtime: packs, onError: error => {throw error;}, onState: () => {}});
-  try {
-    expect((await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
-      {row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "=10"}, {row: 1, col: 1, input: "x"},
-    ]})).status).toBe("committed");
-    expect((await source.execute({kind: "filter.set", target: {kind: "range", sheetId: "sheet-1"}, hasHeaders: true,
-      range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, criteria: {0: {type: "greaterThan", value: 5}}})).status).toBe("committed");
-    const document = JSON.parse(JSON.stringify(source.snapshot().workbook.document()));
-    expect(document.sheets["sheet-1"].cells).toHaveLength(3);
-    document.sheets["sheet-1"].cells[1].data.content.formula = "=IF(SUBTOTAL(103,B2:B2)=1,0,10)";
-    const session = owner.session, before = session.snapshot();
-    expect(() => owner.replaceDocument(document)).toThrow(expect.objectContaining({code: "filterCalculationDidNotSettle",
-      message: "Filtering and calculation did not settle within the command limit."}));
-    expect(owner.session).toBe(session);
-    expect(owner.session.snapshot()).toBe(before);
-    await owner.flush();
-    expect(owner.state).toBe("idle");
-  } finally {source.dispose(); owner.dispose();}
 });

@@ -1,5 +1,5 @@
 {
-  "calculationSemantics": 4,
+  "calculationSemantics": 5,
   "limits": {},
   "sheets": {
     "sheet-1": {
@@ -252,7 +252,7 @@
           "spill": null,
           "time": 1735690080000,
           "randomSeed": 1073741824,
-          "intent": "Filtered aggregates feed the second filter through the settle loop."
+          "intent": "Filtered aggregates are read when the second filter snapshot is applied."
         },
         "A3": {
           "input": "=A2+50",
@@ -266,9 +266,7 @@
           "intent": "Second-filter survivor after the first filter settles."
         }
       },
-      "filteredRows": {
-        "1": true
-      }
+      "filteredRows": {}
     }
   },
   "pivots": {}

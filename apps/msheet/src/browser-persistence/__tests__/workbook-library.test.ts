@@ -248,6 +248,11 @@ it.each(["msheet", "xlsx"] as const)("classifies every %s open phase into a coar
     await host.import({name: `Phases.${format}`, size: bytes.length, arrayBuffer: async () => new Uint8Array(bytes).buffer} as File);
   } finally {stop();}
   expect(seen.length).toBeGreaterThan(5);
+  if (format === "xlsx") {
+    expect(WORKBOOK_OPEN_PHASE_STAGES).toHaveProperty("attributeFilterVisibility", "preparing");
+    expect(seen.filter(item => item.phase === "attributeFilterVisibility"))
+      .toEqual([{phase: "attributeFilterVisibility", stage: "preparing"}]);
+  }
   for (const {phase, stage} of seen) {
     expect(Object.keys(WORKBOOK_OPEN_PHASE_STAGES)).toContain(phase);
     expect(stage).toBe(WORKBOOK_OPEN_PHASE_STAGES[phase]);

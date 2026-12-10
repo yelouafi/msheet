@@ -203,7 +203,7 @@ export async function exerciseTableRowPaste(view: Bun.WebView, origin: string) {
   expect(result.table.columns[3].calculatedFormula).toBe("=[@Qty]*[@Price]");
   expect([0, 1, 2, 3].map(col => result.cells[`3:${col}`]?.input)).toEqual(["Tea", "5", "8", "=[@Qty]*[@Price]"]);
   expect(result.cells['4:3']?.input).toBe("=[@Qty]*[@Price]"); expect(result.cells['3:3']?.value).toEqual({kind: "number", value: 40});
-  expect(result.cells['4:3']?.value).toEqual({kind: "number", value: 54}); expect(result.filteredRows).toEqual({2: true, 4: true});
+  expect(result.cells['4:3']?.value).toEqual({kind: "number", value: 54}); expect(result.filteredRows).toEqual({2: true});
   await ui.wait(`!document.querySelector('textarea[aria-label="Cell editor"]')`); await history(view, ui, before, result.document);
 }
 

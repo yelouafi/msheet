@@ -26,7 +26,7 @@ export function* planWorkbookDocumentProjection<Collected extends boolean>(state
   budget?.charge("maxMaterializedCells", state.automaticRows?.length ?? 0);
   return Object.freeze({...state.document, sheets: Object.freeze(sheets), results: Object.freeze({...(state.automaticRows?.length ? {automaticRows: state.automaticRows} : {}),
     evaluation: Object.freeze({...state.evaluation, calculationSemantics: CALCULATION_SEMANTICS_VERSION}),
-    formulaEvaluations: Object.freeze(formulaEvaluations), cells: Object.freeze(cells), pivots: state.calculation.pivots, filteredRows: state.calculation.filteredRows})});
+    formulaEvaluations: Object.freeze(formulaEvaluations), cells: Object.freeze(cells), pivots: state.calculation.pivots})});
 }
 
 /** Materialize logical sparse records only; never enumerate a worksheet grid.

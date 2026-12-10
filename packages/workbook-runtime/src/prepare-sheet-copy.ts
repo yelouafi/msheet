@@ -71,7 +71,7 @@ export function* planSheetCopy(state: Immutable<WorkbookState>, sheetId: string,
     tables: {...state.document.tables, ...tables}, pivotTables: {...state.document.pivotTables, ...externalReports.reports, ...pivots.reports},
     pivotSources: {...state.document.pivotSources, ...pivots.sources}, sheetObjects: {...state.document.sheetObjects, ...externalSlicers, ...objects},
   }, calculation: {...state.calculation, pivots: {...state.calculation.pivots, ...retainedPivots},
-    programs: {...state.calculation.programs, [sheet.id]: null}, filteredRows: {...state.calculation.filteredRows, [sheet.id]: {}},
+    programs: {...state.calculation.programs, [sheet.id]: null},
   }});
   const copiedRows = [];
   for (const row of state.automaticRows ?? []) {

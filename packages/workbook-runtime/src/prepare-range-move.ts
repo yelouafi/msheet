@@ -1,3 +1,4 @@
+import {prepareFilterRowMove, prepareTableFilterRowMove} from "./features/filter-snapshot-rows";
 import {applyWholeAxisOutlineUpdate, captureAxisOutlines, createOutlineTransferAllocator, prepareWholeAxisOutlines, OutlineTransferIdentityError} from "./features/whole-axis-outlines";
 import {captureAxisMetadata, prepareWholeAxisMetadata} from "./features/whole-axis-metadata";
 import {mapAutomaticRows} from "./automatic-row-heights";
@@ -89,7 +90,7 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
         return {status: "rejected", code: "pivotResultCell", message: "Axis move intersects a generated Pivot result."};
     }
     validateMoveRangeOwners({...sourceHost, calculated: state.calculation.cells[source.id] ?? null, generated: state.calculation.generated[source.id]},
-      {...targetHost, calculated: state.calculation.cells[target.id] ?? null, generated: state.calculation.generated[target.id]}, bounds, start, budget, document.tables);
+      {...targetHost, calculated: state.calculation.cells[target.id] ?? null, generated: state.calculation.generated[target.id]}, bounds, start, budget, document.tables, axis === "rows");
     const withAxes = (sheet: typeof source, formats: NonNullable<typeof axes>) => {
       const {rowFormats: _rows, columnFormats: _cols, ...rest} = sheet;
       return {...rest, ...(formats.rowFormats ? {rowFormats: formats.rowFormats} : {}),
@@ -108,6 +109,12 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
     const sheets = {...document.sheets};
     if (removed) sheets[source.id] = applyWholeAxisOutlineUpdate({...withAxes(source, removed), ...removedMetadata}, outlines?.sourceGroups ?? {});
     sheets[target.id] = applyWholeAxisOutlineUpdate({...(axes ? withAxes(sheets[target.id], axes) : target), ...metadata, gridRows: rows, gridCols: cols}, outlines?.targetGroups ?? {});
+    if (axis === "rows") for (const id of new Set([source.id, target.id])) {
+      const sheet = sheets[id];
+      if (sheet.filters) sheets[id] = {...sheet, filters: prepareFilterRowMove(sheet.filters,
+        bounds.topLeft.row, bounds.bottomRight.row, start.row, budget,
+        source.id === target.id ? "sameSheet" : id === source.id ? "source" : "target")};
+    }
     const rowState = axis && axis !== "columns" ? mapAutomaticRows(state, budget, row => {
       const resetSource = row.sheetId === source.id && row.row >= bounds.topLeft.row && row.row <= bounds.bottomRight.row;
       const writtenTarget = row.sheetId === target.id && row.row >= start.row && row.row <= (axis === "sheet" ? rows - 1 : end.row);
@@ -156,7 +163,11 @@ export function* planRangeMove(state: Immutable<WorkbookState>, command: {
     const tables = {...document.tables};
     for (const id in tables) if (Object.hasOwn(tables, id)) {
       budget.charge("maxCellReads", 1);
-      const table = tables[id], host = sheets[table.sheetId];
+      let table = tables[id];
+      if (axis === "rows" && (table.sheetId === source.id || table.sheetId === target.id))
+        table = prepareTableFilterRowMove(table, bounds.topLeft.row, bounds.bottomRight.row, start.row, budget,
+          source.id === target.id ? "sameSheet" : table.sheetId === source.id ? "source" : "target");
+      const host = sheets[table.sheetId];
       tables[id] = moveTableFormulas(table, host, {sourceSheetName: source.name, targetSheetName: target.name,
         sourceStart: formulaBounds.topLeft, sourceEnd: formulaBounds.bottomRight, targetStart: start}, changes.get(host.id)?.cells ?? host.cells, budget);
     }

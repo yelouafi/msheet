@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "@msheet/workbook-runtime";
 import type {WorkbookLoadOptions, WorkbookSnapshot} from "@msheet/workbook-runtime";
 
 export type CorpusIntents = Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -53,7 +54,7 @@ function projectRawCorpus(snapshot: WorkbookSnapshot, options: WorkbookLoadOptio
       return [address, {input: cell?.input ?? null, value: cell?.value ?? null, spill: cell?.spill ?? null,
         ...(evaluation ? {time: evaluation.time, randomSeed: evaluation.randomSeed} : {}), intent}];
     }));
-    return [sheet.id, {name: sheet.name, cells, filteredRows: document.results.filteredRows[sheet.id]}];
+    return [sheet.id, {name: sheet.name, cells, filteredRows: readSheetFilteredRows(document, sheet.id)}];
   }));
   return {calculationSemantics: document.results.evaluation.calculationSemantics,
     limits: options.calculationLimits ?? {}, sheets, pivots: document.results.pivots};

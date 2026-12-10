@@ -93,3 +93,5 @@ export type {WorkbookSettings} from "./model/workbook";
 export type {WorkbookRuleFormulaRunsQuery, WorkbookRuleFormulaRun} from "./read-rule-formula-runs";
 
 export {validationFormulaBasis} from "./features/validation-formula-basis";
+
+export {readSheetFilteredRows} from "./read-sheet-filtered-rows";

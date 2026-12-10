@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
 import {describe, expect, it} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookRuntime, loadWorkbookRuntime, startLoadWorkbookRuntime, type WorkbookLoadReport, type WorkbookRuntime, CALCULATION_SEMANTICS_VERSION} from "../index";
@@ -9,7 +10,7 @@ import {createWorkbookRuntime, loadWorkbookRuntime, startLoadWorkbookRuntime, ty
 // or a half-written file would leave behind.
 
 const packs = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
-const NOTHING: WorkbookLoadReport = {changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 0,
+const NOTHING: WorkbookLoadReport = {changedCells: 0, changedPivots: 0, droppedClaimCells: 0, resourceErrors: 0,
   samples: [], semanticsChanged: false, savedSemantics: CALCULATION_SEMANTICS_VERSION};
 type Doc = any;
 
@@ -65,7 +66,7 @@ describe("a saved file that agrees with recalculation", () => {
     // An unrelated later edit leaves the volatile cells with the stamp of their last evaluation.
     expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 8, col: 8, input: "x"}]})).status).toBe("committed");
     const doc = exported(runtime);
-    expect(doc.results.filteredRows["sheet-1"]).toEqual({1: true});
+    expect(readSheetFilteredRows(doc, "sheet-1")).toEqual({1: true});
     const first = recompute(doc), second = strict(doc);
     if (second.status !== "loaded") throw new Error(JSON.stringify(second));
     expect(first.report).toEqual(NOTHING);
@@ -85,9 +86,8 @@ describe("settling on load replays each formula's saved seed and time", () => {
     expect((await runtime.execute({kind: "sheet.setGridlines", sheetId: "sheet-1", visible: false})).status).toBe("committed");
     const doc = exported(runtime), saved = evaluationOf(doc, 0, 2), savedValue = savedAt(doc, 0, 2).data.value.value;
     expect(saved.randomSeed).not.toBe(doc.results.evaluation.randomSeed); // the command stamp moved on; the formula keeps its own
-    doc.results.filteredRows["sheet-1"] = {}; // forces the filter loop to settle again
     const loaded = recompute(doc);
-    expect(loaded.report).toEqual({...NOTHING, changedFilterRows: 1});
+    expect(loaded.report).toEqual(NOTHING);
     const opened = json(loaded.runtime.snapshot().document());
     expect(evaluationOf(opened, 0, 2)).toEqual(saved);
     expect(value(loaded.runtime, 0, 2)).toEqual(num(savedValue));
@@ -121,19 +121,19 @@ describe("recomputing a stale file", () => {
     return exported(runtime);
   }
 
-  it("(a) derives fresh hidden rows and visibility-aware formulas when a criterion's formula result was stale", async () => {
+  it("(a) retains hidden rows while recalculating visibility-aware formulas when a criterion's result was stale", async () => {
     const doc = await filtered();
-    expect(doc.results.filteredRows["sheet-1"]).toEqual({3: true});
+    expect(readSheetFilteredRows(doc, "sheet-1")).toEqual({3: true});
     expect(savedAt(doc, 0, 2).data.value).toEqual(num(16));
     setFormula(doc, 2, 0, "=2+2"); // the saved 6 is stale: the formula now gives 4, which the filter hides
     const loaded = recompute(doc);
-    expect(loaded.report).toEqual({...NOTHING, changedCells: 2, changedFilterRows: 1, samples: [
+    expect(loaded.report).toEqual({...NOTHING, changedCells: 2, samples: [
       {sheetId: "sheet-1", row: 0, col: 2, reason: "changed"}, {sheetId: "sheet-1", row: 2, col: 0, reason: "changed"}]});
     expect(Object.isFrozen(loaded.report)).toBe(true);
     expect(Object.isFrozen(loaded.report.samples)).toBe(true);
-    expect(loaded.runtime.snapshot().document().results.filteredRows["sheet-1"]).toEqual({2: true, 3: true});
+    expect(loaded.runtime.snapshot().sheet("sheet-1").filteredRows).toEqual({3: true});
     expect(value(loaded.runtime, 2, 0)).toEqual(num(4));
-    expect(value(loaded.runtime, 0, 2)).toEqual(num(10));
+    expect(value(loaded.runtime, 0, 2)).toEqual(num(14));
     expectStrictRefuses(doc);
     expectStrictRoundTrip(loaded);
   });
@@ -141,13 +141,13 @@ describe("recomputing a stale file", () => {
   it("(a) recomputes a stale saved formula result in place", async () => {
     const doc = await filtered();
     savedAt(doc, 2, 0).data.value = num(4); // the saved result is wrong; the saved hidden rows follow it
-    doc.results.filteredRows["sheet-1"] = {2: true, 3: true};
+    doc.sheets["sheet-1"].filters.default.hiddenRows = {2: true, 3: true};
     savedAt(doc, 0, 2).data.value = num(10);
     const loaded = recompute(doc);
-    expect(loaded.report).toEqual({...NOTHING, changedCells: 2, changedFilterRows: 1, samples: [
-      {sheetId: "sheet-1", row: 0, col: 2, reason: "changed"}, {sheetId: "sheet-1", row: 2, col: 0, reason: "changed"}]});
-    expect(loaded.runtime.snapshot().document().results.filteredRows["sheet-1"]).toEqual({3: true});
-    expect(value(loaded.runtime, 0, 2)).toEqual(num(16));
+    expect(loaded.report).toEqual({...NOTHING, changedCells: 1, samples: [
+      {sheetId: "sheet-1", row: 2, col: 0, reason: "changed"}]});
+    expect(loaded.runtime.snapshot().sheet("sheet-1").filteredRows).toEqual({2: true, 3: true});
+    expect(value(loaded.runtime, 0, 2)).toEqual(num(10));
     expectStrictRefuses(doc);
     expectStrictRoundTrip(loaded);
   });
@@ -466,7 +466,7 @@ describe("saved results that contradict the authored cells are differences, not 
 });
 
 describe("color filters read the effective formatting of the recalculated workbook", () => {
-  it("derives different hidden rows when the conditional format behind the filter is gone", async () => {
+  it("retains stored hidden rows when the conditional format behind the filter is gone", async () => {
     const runtime = await build([{row: 0, col: 0, input: "3"}, {row: 1, col: 0, input: "9"}]);
     const range = {start: {row: 0, col: 0}, end: {row: 1, col: 0}};
     expect((await runtime.execute({kind: "conditionalFormat.create", sheetId: "sheet-1", definition: {ranges: [range],
@@ -474,12 +474,14 @@ describe("color filters read the effective formatting of the recalculated workbo
     expect((await runtime.execute({kind: "filter.set", target: {kind: "range", sheetId: "sheet-1"}, range, hasHeaders: false,
       criteria: {0: {type: "color", target: "bgColor", color: "#0000ff"}}})).status).toBe("committed");
     const doc = exported(runtime);
-    expect(doc.results.filteredRows["sheet-1"]).toEqual({0: true});
+    expect(readSheetFilteredRows(doc, "sheet-1")).toEqual({0: true});
     doc.sheets["sheet-1"].conditionalFormats = [];
     const loaded = recompute(doc);
-    expect(loaded.report).toEqual({...NOTHING, changedFilterRows: 1});
-    expect(loaded.runtime.snapshot().document().results.filteredRows["sheet-1"]).toEqual({0: true, 1: true});
-    expectStrictRefuses(doc);
+    expect(loaded.report).toEqual(NOTHING);
+    expect(loaded.runtime.snapshot().sheet("sheet-1").filteredRows).toEqual({0: true});
+    const accepted = strict(doc);
+    expect(accepted.status).toBe("loaded");
+    if (accepted.status === "loaded") accepted.runtime.dispose();
     expectStrictRoundTrip(loaded);
   });
 });
@@ -525,7 +527,7 @@ describe("what still refuses a document in both modes", () => {
       (doc: Doc) => { doc.results.cells["sheet-1"].push({row: 0, col: 0, data: {value: null}}); },
       (doc: Doc) => { doc.results.cells["sheet-1"].push({row: 99, col: 0, data: {value: null}}); },
       (doc: Doc) => { doc.results.extra = {}; },
-      (doc: Doc) => { delete doc.results.filteredRows; },
+      (doc: Doc) => { doc.results.filteredRows = {}; },
       (doc: Doc) => { doc.resultAgreement = "recompute"; },
       (doc: Doc) => { doc.results.resultAgreement = "recompute"; },
     ]) {
@@ -541,20 +543,6 @@ describe("what still refuses a document in both modes", () => {
     expect(() => loadWorkbookRuntime(exported(runtime), {...packs, resultAgreement: "lenient" as never}, () => {})).toThrow("strict or recompute");
   });
 
-  it("refuses filters that never settle on open, with the specific code, in both modes", async () => {
-    // Row 2's value depends on whether row 2 is visible, and the filter hides it exactly when it is 0.
-    const runtime = await build([{row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "10"}, {row: 1, col: 1, input: "x"}]);
-    expect((await runtime.execute({kind: "filter.set", target: {kind: "range", sheetId: "sheet-1"}, hasHeaders: true,
-      range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, criteria: {0: {type: "greaterThan", value: 5}}})).status).toBe("committed");
-    const doc = exported(runtime);
-    authoredAt(doc, 1, 0).data.content = {kind: "formula", formula: "=IF(SUBTOTAL(103,B2:B2)=1,0,10)"};
-    doc.results.formulaEvaluations["sheet-1"].push({row: 1, col: 0,
-      data: {timeZoneOffsetMinutes: doc.results.evaluation.timeZoneOffsetMinutes, time: doc.results.evaluation.time, randomSeed: doc.results.evaluation.randomSeed}});
-    for (const resultAgreement of ["strict", "recompute"] as const) {
-      expect(loadWorkbookRuntime(json(doc), {...packs, resultAgreement}, () => {}))
-        .toMatchObject({status: "rejected", code: "filterCalculationDidNotSettle"});
-    }
-  });
 
   it("refuses an automatic PivotTable that feeds its own source, in both modes", async () => {
     const runtime = await build([{row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "0"}]);

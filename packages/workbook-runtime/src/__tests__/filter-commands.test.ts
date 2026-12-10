@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
 import { expect, it } from "vitest";
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
 import { WorkbookRuntime } from "../WorkbookRuntime";
@@ -25,14 +26,14 @@ it("owns criteria and publishes visibility/subtotals together with exact undo an
   const result = await pending;
   expect(result.status).toBe("committed"); if (result.status !== "committed") return;
   const after = runtime.read().state;
-  expect(after.calculation.filteredRows["sheet-1"]).toEqual({1: true, 3: true});
+  expect(readSheetFilteredRows(after.document, "sheet-1")).toEqual({1: true, 3: true});
   expect(observed).toMatchObject([{value: {value: {kind: "number", value: 9}}}]);
   expect(after.document.sheets["sheet-1"].filters?.default.criteria[0]).toEqual({type: "oneOf", values: [9]});
   unsubscribe();
   await runtime.restore(result.commit.history, "undo"); expect(runtime.read().state).toBe(before);
   await runtime.restore(result.commit.history, "redo"); expect(runtime.read().state).toBe(after);
   expect(await runtime.execute({kind: "filter.remove", target})).toMatchObject({status: "committed"});
-  expect(runtime.read().state.calculation.filteredRows["sheet-1"]).toEqual({});
+  expect(readSheetFilteredRows(runtime.read().state.document, "sheet-1")).toEqual({});
   expect(subtotal(runtime)).toMatchObject({value: {value: {kind: "number", value: 14}}});
 });
 
@@ -69,12 +70,11 @@ it("rejects malformed criteria, invalid ranges and foreign targets without mutat
   expect(runtime.read().state).toBe(before);
 });
 
-it("rolls back nonsettling feedback and late batch failure through the public coordinator", async () => {
+it("rolls back late batch failure through the public coordinator", async () => {
   const runtime = await fixture();
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 1, input: "=5-2*SUBTOTAL(9,A2:A2)"}]});
   const before = runtime.read().state;
   let publications = 0; runtime.subscribe(() => publications++);
-  expect(await runtime.execute({kind: "filter.set", target, range: {start: {row: 0, col: 1}, end: {row: 1, col: 1}}, criteria: {1: {type: "greaterThan", value: 0}}})).toMatchObject({status: "rejected", code: "filterCalculationDidNotSettle"});
   expect(await runtime.execute({kind: "workbook.batch", commands: [
     {kind: "filter.set", target, range, criteria: {0: {type: "equals", value: 9}}},
     {kind: "filter.set", target, criteria: {5: {type: "blank"}}},

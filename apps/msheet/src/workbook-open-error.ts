@@ -6,7 +6,6 @@ const errorLabels: Record<string, UiMessageKey> = {
   "invalid-compression": "file.openError.invalidCompression", "too-large": "file.openError.tooLarge",
   "invalid-json": "file.openError.invalidJson", "invalid-envelope": "file.openError.invalidEnvelope",
   "invalidDocument": "file.openError.invalidDocument",
-  "filterCalculationDidNotSettle": "file.openError.filterCalculationDidNotSettle",
   "pivotDependencyCycle": "file.openError.pivotDependencyCycle",
   "calculationLimit": "file.openError.calculationLimit",
   "invalid-document": "file.openError.invalidDocument", "unsupported-version": "file.openError.unsupportedVersion",
@@ -28,7 +27,6 @@ const noticeReasons: Partial<Record<UiMessageKey, UiMessageKey>> = {
   "file.openError.unsupportedVersion": "recovery.reason.unsupportedVersion",
   "file.openError.changed": "recovery.reason.changed",
   "file.openError.tooLarge": "recovery.reason.tooLarge",
-  "file.openError.filterCalculationDidNotSettle": "recovery.reason.filterCalculationDidNotSettle",
   "file.openError.pivotDependencyCycle": "recovery.reason.pivotDependencyCycle",
   "file.openError.calculationLimit": "recovery.reason.calculationLimit",
 };
@@ -41,7 +39,6 @@ const refusalReasons: Partial<Record<UiMessageKey, UiMessageKey>> = {
   "file.openError.unsupportedVersion": "file.openRefusalReason.unsupportedVersion",
   "file.openError.changed": "file.openRefusalReason.changed",
   "file.openError.tooLarge": "file.openRefusalReason.tooLarge",
-  "file.openError.filterCalculationDidNotSettle": "file.openRefusalReason.filterCalculationDidNotSettle",
   "file.openError.pivotDependencyCycle": "file.openRefusalReason.pivotDependencyCycle",
   "file.openError.calculationLimit": "file.openRefusalReason.calculationLimit",
   "file.openError.generic": "file.openRefusalReason.generic",

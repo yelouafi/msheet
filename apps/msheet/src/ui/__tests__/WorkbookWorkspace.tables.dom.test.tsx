@@ -507,7 +507,7 @@ describe("current workspace table commands", () => {
     await user.click(within(filterDialog).getByRole("button", { name: "Clear filter" }));
     await waitFor(() => {
       const state = session.snapshot();
-      expect(state.workbook.tables[tableId]?.filter).toEqual({criteria: {}});
+      expect(state.workbook.tables[tableId]?.filter).toEqual({criteria: {}, hiddenRows: {}});
       expect(session.snapshot().workbook.sheet(session.snapshot().activeSheetId).filteredRows).toEqual({});
     });
     expect(session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 2);

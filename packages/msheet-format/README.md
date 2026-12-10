@@ -66,8 +66,8 @@ formula's evaluation history and the local calendar it was evaluated in.
 Exact literal inputs, precision, source descriptors, original A1 formula spelling,
 error messages and authored metadata are retained. Native files contain no calculated cell records, duplicate literal
 results, spill children or derived Pivot fields/results/layout. Replay retains the
-global evaluation/semantics stamp, automatic row heights, filtered-row fixed-point
-seed, explicit spill-anchor coordinates/extents, and every Pivot's sourceSnapshot,
+global evaluation/semantics stamp, automatic row heights, per-filter hidden-row
+snapshots, explicit spill-anchor coordinates/extents, and every Pivot's sourceSnapshot,
 definitionSnapshot, locale, sourceRevision and resultRevision, including automatic
 captures and distinct sibling manual captures.
 

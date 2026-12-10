@@ -65,7 +65,7 @@ it("rejects incomplete data, accessors and late result corruption without changi
     (input: any) => {delete input.results;},
     (input: any) => {delete input.sheets;},
     (input: any) => {input.registry = {};},
-    (input: any) => {input.results.filteredRows["sheet-1"] = {1: true};},
+    (input: any) => {input.results.filteredRows = {"sheet-1": {1: true}};},
     (input: any) => {input.results.cells["sheet-1"].find((cell: any) => cell.row === 10 && cell.col === 0).data.value.value = 999;},
   ]) {
     const input = JSON.parse(JSON.stringify(runtime.snapshot().document())); mutate(input);

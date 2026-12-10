@@ -23,9 +23,7 @@ async function fixture() {
     {row: 0, col: 0, input: "=SUM(Orders!$H$2:$H$5)"}, {row: 1, col: 0, input: "=Orders!H2"}, {row: 2, col: 0, input: "=Orders!H4"}]});
   return runtime;
 }
-// Excel 16.114, native cut/paste and Reapply, 2026-10-20. msheet already
-// re-evaluates filters on every command; Excel's immediate stale visibility is
-// not our oracle (>=20 yields 70 immediately, 60 after Reapply).
+// Excel 16.114 immediate cut/paste visibility: snapshots persist until a filter applies.
 it.each(["none", "label", "value"] as const)("moves inside a filter body with %s criteria atomically", async criteria => {
   const runtime = await fixture();
   try {
@@ -43,8 +41,8 @@ it.each(["none", "label", "value"] as const)("moves inside a filter body with %s
     expect(Array.from({length: 6}, (_, row) => snapshot.cell(s, {row, col: 9})?.input))
       .toEqual(["=SUM(H3:H5)", "=SUBTOTAL(9,H3:H5)", "=H4", "=#REF!", "=SUM(F4:H4)", "=SUM(#REF!)"]);
     expect(snapshot.cell(s, {row: 0, col: 9})?.value).toEqual({kind: "number", value: 70});
-    expect(snapshot.cell(s, {row: 1, col: 9})?.value).toEqual({kind: "number", value: criteria === "none" ? 70 : criteria === "label" ? 10 : 60});
-    expect(snapshot.sheet(s).filteredRows).toEqual(criteria === "none" ? {} : criteria === "label" ? {2: true, 4: true} : {1: true, 3: true});
+    expect(snapshot.cell(s, {row: 1, col: 9})?.value).toEqual({kind: "number", value: criteria === "none" ? 70 : criteria === "label" ? 10 : 70});
+    expect(snapshot.sheet(s).filteredRows).toEqual(criteria === "none" ? {} : criteria === "label" ? {2: true, 4: true} : {1: true});
     expect(snapshot.document().sheets[s].filters).toEqual(filters);
     expect(snapshot.cell("sheet-2", {row: 0, col: 0})).toMatchObject({input: "=SUM(Orders!$H$3:$H$5)", value: {kind: "number", value: 70}});
     expect(snapshot.cell("sheet-2", {row: 1, col: 0})).toMatchObject({input: "=Orders!H4", value: {kind: "number", value: 10}});

@@ -40,7 +40,7 @@ it("grows both axes from one grouped paste and reapplies calculated followers an
     expect(tax).toMatchObject({kind: "number"});
     if (typeof tax !== "object" || tax === null || !("value" in tax)) throw Error("Expected numeric tax");
     expect(tax.value).toBeCloseTo(5.4);
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({2: true, 4: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({2: true});
   } finally {runtime.dispose();}
 });
 it("stops growth at row and column gaps while retaining distant pasted inputs", async () => {
@@ -58,10 +58,10 @@ it("reapplies an existing filter to an automatically added table row", async () 
   const runtime = await fixture([["Status", "Amount"], ["Open", "10"], ["Closed", "20"]]);
   try {
     expect((await runtime.execute({kind: "filter.set", target: {kind: "table", sheetId, tableId}, criteria: {0: {type: "equals", value: "Open"}}})).status).toBe("committed");
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({2: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({2: true});
     expect((await runtime.execute({kind: "cells.edit", sheetId, row: 3, col: 0, input: "Closed"})).status).toBe("committed");
     expect(runtime.snapshot().tables[tableId].range).toEqual({start: {row: 0, col: 0}, end: {row: 3, col: 1}});
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({2: true, 3: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({2: true});
   } finally {runtime.dispose();}
 });
 async function totals() {

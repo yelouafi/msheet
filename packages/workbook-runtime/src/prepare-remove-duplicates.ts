@@ -13,6 +13,7 @@ import {planUniqueRows, planCompactRows} from "./features/duplicate-rows";
 import {validateRowSortRegion} from "./features/row-sort-guards";
 import {prepareTableColumnFormula} from "./features/table-column-formula";
 import {prepareTableTotalCells} from "./features/table-totals";
+import {prepareFilterSnapshotRows} from "./features/filter-snapshot-rows";
 import {planCalculatedState} from "./prepare-calculated-state";
 
 /** Detached orchestration. Table geometry and all cell writes settle together;
@@ -52,10 +53,32 @@ export function* planRemoveDuplicates(state: Immutable<WorkbookState>, command: 
     const feedback = ownData({duplicateRemovals: [{sheetId, ...(table ? {tableId: table.id} : {}), range: nextRange, removedRowCount, uniqueRowCount: keepRows.length}]});
     if (!removedRowCount) return {status: "unchanged", duplicateRemovals: feedback.duplicateRemovals};
     const compacted = yield* planCompactRows(sheet.cells, {topLeft: body!.topLeft, bottomRight: entire.bottomRight}, keepRows, budget);
+    // Surviving records retain their exclusions at their compacted row. Removed
+    // records drop their flags; cleared tail rows are newly visible.
+    const destinations = new Map<number, number>();
+    for (let offset = 0; offset < keepRows.length; offset++) {
+      budget.charge("maxMaterializedCells", 1);
+      destinations.set(keepRows[offset], body!.topLeft.row + offset);
+    }
+    const mapRow = (row: number) => row < body!.topLeft.row || row > body!.bottomRight.row ? row : destinations.get(row) ?? null;
+    let filters = sheet.filters;
+    if (filters) {
+      const projected = {...filters};
+      for (const [id, filter] of Object.entries(filters)) {
+        budget.charge("maxCellReads", 1);
+        if (!doBoundsIntersect(entire, normalizeBounds(filter.range))) continue;
+        const hiddenRows = prepareFilterSnapshotRows(filter.hiddenRows,
+          {top: filter.range.start.row + Number(filter.hasHeaders), bottom: filter.range.end.row - Number(filter.hasTotals)}, budget, mapRow);
+        if (hiddenRows !== filter.hiddenRows) projected[id] = ownData({...filter, hiddenRows});
+      }
+      filters = ownData(projected);
+    }
     let cells = compacted.cells, tables = document.tables;
     const changes = [...compacted.changes];
     if (table) {
-      const nextTable = ownData({...table, range: {...table.range, ...nextRange}, columns: table.columns.map(column => {
+      const hiddenRows = prepareFilterSnapshotRows(table.filter?.hiddenRows,
+        {top: nextRange.start.row + Number(table.hasHeaders), bottom: nextRange.end.row - Number(!!table.showTotals)}, budget, mapRow);
+      const nextTable = ownData({...table, ...(table.filter ? {filter: {...table.filter, hiddenRows}} : {}), range: {...table.range, ...nextRange}, columns: table.columns.map(column => {
         const {calculatedFormulaOverrides: previous, ...rest} = column;
         const overrides: Record<number, true> = {};
         for (let offset = 0; offset < keepRows.length; offset++) {
@@ -72,7 +95,7 @@ export function* planRemoveDuplicates(state: Immutable<WorkbookState>, command: 
       cells = totals.cells; changes.push(...totals.changes);
       tables = ownData({...tables, [table.id]: nextTable});
     }
-    const result = yield* planCalculatedState(ownData({...state, document: {...document, tables, sheets: {...document.sheets, [sheetId]: {...sheet, cells}}}}), {[sheetId]: changes}, registry, limits, budget, true);
+    const result = yield* planCalculatedState(ownData({...state, document: {...document, tables, sheets: {...document.sheets, [sheetId]: {...sheet, cells, ...(filters ? {filters} : {})}}}}), {[sheetId]: changes}, registry, limits, budget, true);
     return result.status === "rejected" ? result : {...result, duplicateRemovals: feedback.duplicateRemovals,
       validationSteps: ownData([{command, rowCompaction: {sheetId, bounds: {topLeft: body!.topLeft, bottomRight: entire.bottomRight}, sourceRows: keepRows}}])};
   } catch (error) {

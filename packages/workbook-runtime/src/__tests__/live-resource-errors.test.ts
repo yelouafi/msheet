@@ -26,7 +26,7 @@ describe("a live write of a formula over a per-formula limit", () => {
     expect((await write(runtime, ...numbers(11), {row: 0, col: 1, input: "=SUM(A1:A11)"})).status).toBe("committed");
     expect(value(runtime, 0, 1)).toMatchObject(CALC);
     const reloaded = strictReload(runtime, {...packs, calculationLimits}, [at(0, 1), at(10, 0)]);
-    expect(reloaded.report).toMatchObject({resourceErrors: 1, changedCells: 0, changedFilterRows: 0, changedPivots: 0, droppedClaimCells: 0,
+    expect(reloaded.report).toMatchObject({resourceErrors: 1, changedCells: 0, changedPivots: 0, droppedClaimCells: 0,
       samples: [{sheetId, row: 0, col: 1, reason: "resourceLimit"}]});
     expect(reloaded.values).toEqual([CALC, num(11)]);
     // The N-cell neighbour fits the same limit.

@@ -48,7 +48,7 @@ it.each([7, 91, 2026])("matches fresh calculation after mixed edits and exact hi
         // No volatile formulas are used: compare all values/spills and filter
         // results, independently reconstructed without cached cell results.
         expect(freshResults.cells, context).toEqual(results.cells);
-        expect(freshResults.filteredRows, context).toEqual(results.filteredRows);
+        expect(rebuilt.runtime.snapshot().sheet(sheetId).filteredRows, context).toEqual(runtime.snapshot().sheet(sheetId).filteredRows);
       } finally {rebuilt.runtime.dispose();}
       if (outcome.status === "committed") {
         await runtime.restore(outcome.commit.history, "undo");

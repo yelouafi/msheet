@@ -7,7 +7,7 @@ import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file
 import {corpusAddress, projectCorpus} from "./helpers/corpus-projection";
 import {CORPUS_WORKBOOKS} from "./helpers/corpus-workbooks";
 
-type Family = "cell" | "message" | "child" | "filter" | "pivot" | "rand" | "boundary";
+type Family = "cell" | "message" | "child" | "pivot" | "rand" | "boundary";
 type Perturbation = {family: Family; sheetId: string; row: number; col: number; before?: unknown};
 const number = (value: number) => ({kind: "number", value});
 // Explicit coordinates and literal oracles keep family coverage independent of discovery logic.
@@ -38,9 +38,8 @@ const cases: Record<string, {count: number; sheets: Record<string, number>; pert
     {family: "rand", sheetId: "sheet-1", row: 0, col: 0, before: number(0.7041992351878434)},
     {family: "boundary", sheetId: "sheet-1", row: 0, col: 7, before: {kind: "error", type: "#CALC!"}},
   ]},
-  "filters-cf": {count: 2, sheets: {"sheet-1": 25, "sheet-2": 1, "sheet-3": 3}, perturbations: [
+  "filters-cf": {count: 1, sheets: {"sheet-1": 25, "sheet-2": 1, "sheet-3": 3}, perturbations: [
     {family: "cell", sheetId: "sheet-1", row: 0, col: 4, before: number(55)},
-    {family: "filter", sheetId: "sheet-1", row: 1, col: 0},
   ]},
   pivots: {count: 3, sheets: {"sheet-1": 19, "sheet-2": 12, "sheet-3": 4}, perturbations: [
     {family: "cell", sheetId: "sheet-1", row: 0, col: 4, before: number(120)},
@@ -52,28 +51,22 @@ const cases: Record<string, {count: number; sheets: Record<string, number>; pert
     {family: "message", sheetId: "sheet-2", row: 0, col: 1, before: {kind: "error", type: "#REF!"}},
   ]},
 };
-const counts: Record<Family, {changedCells: number; changedFilterRows: number; changedPivots: number}> = {
-  cell: {changedCells: 1, changedFilterRows: 0, changedPivots: 0},
-  message: {changedCells: 1, changedFilterRows: 0, changedPivots: 0},
-  child: {changedCells: 1, changedFilterRows: 0, changedPivots: 0},
-  filter: {changedCells: 0, changedFilterRows: 1, changedPivots: 0},
-  pivot: {changedCells: 0, changedFilterRows: 0, changedPivots: 1},
-  rand: {changedCells: 1, changedFilterRows: 0, changedPivots: 0},
-  boundary: {changedCells: 1, changedFilterRows: 0, changedPivots: 0},
+const counts: Record<Family, {changedCells: number; changedPivots: number}> = {
+  cell: {changedCells: 1, changedPivots: 0},
+  message: {changedCells: 1, changedPivots: 0},
+  child: {changedCells: 1, changedPivots: 0},
+  pivot: {changedCells: 0, changedPivots: 1},
+  rand: {changedCells: 1, changedPivots: 0},
+  boundary: {changedCells: 1, changedPivots: 0},
 };
 const editedCellCounts: Record<string, number> = {rich: 17, "literals-errors": 19, "refs-names-tables": 13,
   "spills-cycles": 41, "volatile-limits": 14, "filters-cf": 26, pivots: 20, "structural-history": 5};
 const variantCounts: Record<string, number> = {rich: 17, "literals-errors": 8, "refs-names-tables": 5,
-  "spills-cycles": 11, "volatile-limits": 17, "filters-cf": 8, pivots: 11, "structural-history": 8};
-const zero = {changedCells: 0, changedFilterRows: 0, changedPivots: 0};
+  "spills-cycles": 11, "volatile-limits": 17, "filters-cf": 5, pivots: 11, "structural-history": 8};
+const zero = {changedCells: 0, changedPivots: 0};
 
 function perturb(document: WorkbookDocument, target: Perturbation) {
-  if (target.family === "filter") {
-    const rows = document.results.filteredRows[target.sheetId] as Record<number, boolean>;
-    expect(rows).toEqual({1: true, 2: true, 4: true, 6: true});
-    // Visibility maps store excluded rows only; deleting true flips this row to visible.
-    delete rows[1];
-  } else if (target.family === "pivot") {
+  if (target.family === "pivot") {
     expect(Object.keys(document.results.pivots)).toEqual(["pivot-1", "pivot-2"]);
     expect(document.pivotSources[document.pivotTables["pivot-1"].sourceId].refreshPolicy).toBe("onSourceChange");
     const cells = document.results.pivots["pivot-1"].result.cells;
@@ -100,12 +93,12 @@ function perturb(document: WorkbookDocument, target: Perturbation) {
 beforeEach(() => vi.stubEnv("TZ", "UTC"));
 afterEach(() => {vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllEnvs();});
 
-it("pins all eight stamped corpus workbooks and all 23 derived-family perturbations", async () => {
+it("pins all eight stamped corpus workbooks and all 22 derived-family perturbations", async () => {
   expect(CORPUS_WORKBOOKS.map(workbook => workbook.name)).toEqual([
     "rich", "literals-errors", "refs-names-tables", "spills-cycles", "volatile-limits", "filters-cf", "pivots", "structural-history",
   ]);
   expect(Object.keys(cases)).toHaveLength(8);
-  expect(Object.values(cases).flatMap(entry => entry.perturbations)).toHaveLength(23);
+  expect(Object.values(cases).flatMap(entry => entry.perturbations)).toHaveLength(22);
   for (const workbook of CORPUS_WORKBOOKS) {
     expect(cases[workbook.name].perturbations).toHaveLength(cases[workbook.name].count);
     const envelope = JSON.parse(await readCorpusFile(workbook.name, "msheet"));

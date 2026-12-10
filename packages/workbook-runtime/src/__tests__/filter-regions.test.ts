@@ -1,15 +1,10 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
 import { expect, it } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import type { WorkbookCommand } from "../commands";
-import { prepareTableRangeFilter } from "../features/table-range-filter";
-import { prepareFilterVisibility } from "./helpers/filter-visibility";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
-import { ownData } from "../internal/owned-data";
-import type { SpreadsheetTable } from "@msheet/core/types";
 
 const target = (filterId: string) => ({kind: "range" as const, sheetId: "sheet-1", filterId});
 const range = {start: {row: 0, col: 0}, end: {row: 2, col: 0}};
-const budget = () => createCalculationBudget(resolveCalculationLimits());
 
 it("owns independent filter regions, includes headerless first rows and excludes totals", async () => {
   const runtime = new WorkbookRuntime({}, () => {});
@@ -21,16 +16,16 @@ it("owns independent filter regions, includes headerless first rows and excludes
     criteria: {0: {type: "greaterThan", value: 5}}} satisfies WorkbookCommand;
   const pending = runtime.execute(command); command.criteria[0].value = 99;
   expect(await pending).toMatchObject({status: "committed"});
-  expect(runtime.read().state.calculation.filteredRows["sheet-1"]).toEqual({0: true});
+  expect(readSheetFilteredRows(runtime.read().state.document, "sheet-1")).toEqual({0: true});
   expect(await runtime.execute({kind: "filter.set", target: target("second"),
     range: {start: {row: 4, col: 0}, end: {row: 5, col: 0}}, criteria: {0: {type: "greaterThan", value: 4}}})).toMatchObject({status: "committed"});
   const before = runtime.read().state;
-  expect(before.calculation.filteredRows["sheet-1"]).toEqual({0: true, 5: true});
+  expect(readSheetFilteredRows(before.document, "sheet-1")).toEqual({0: true, 5: true});
   const removed = await runtime.execute({kind: "filter.remove", target: target("first")});
   expect(removed.status).toBe("committed"); if (removed.status !== "committed") return;
   const after = runtime.read().state;
   expect(Object.keys(after.document.sheets["sheet-1"].filters!)).toEqual(["second"]);
-  expect(after.calculation.filteredRows["sheet-1"]).toEqual({5: true});
+  expect(readSheetFilteredRows(after.document, "sheet-1")).toEqual({5: true});
   await runtime.restore(removed.commit.history, "undo"); expect(runtime.read().state).toBe(before);
   await runtime.restore(removed.commit.history, "redo"); expect(runtime.read().state).toBe(after);
 });
@@ -74,22 +69,4 @@ it("budgets even empty filter regions and discards the whole batch on exhaustion
   }))});
   expect(result).toMatchObject({status: "rejected", code: "calculationLimit"});
   expect(publications).toBe(0); expect(runtime.read().state).toBe(before);
-});
-
-it.each([true, false])("preserves table filter visibility alongside an existing range (headers=%s)", async hasHeaders => {
-  const runtime = new WorkbookRuntime({}, () => {});
-  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
-    {row: 0, col: 0, input: "1"}, {row: 1, col: 0, input: "8"}, {row: 2, col: 0, input: "3"}, {row: 3, col: 0, input: "0"},
-  ]});
-  await runtime.execute({kind: "filter.set", target: target("existing"), range: {start: {row: 0, col: 0}, end: {row: 3, col: 0}}, criteria: {0: {type: "lessThan", value: 7}}});
-  const sheet = runtime.read().state.document.sheets["sheet-1"];
-  const table = ownData<SpreadsheetTable>({id: "t", name: "Sales", sheetId: sheet.id, range: {start: {row: 0, col: 0}, end: {row: 3, col: 0}}, hasHeaders, showTotals: true,
-    columns: [{id: "a", name: "A", index: 0}], filter: {criteria: {0: {type: "greaterThan", value: 5}}}});
-  const input = {sheet, tables: [table], calculated: null, previous: {}};
-  const before = prepareFilterVisibility(input, budget());
-  const filter = prepareTableRangeFilter(table, {rows: sheet.gridRows, cols: sheet.gridCols}, budget())!;
-  const after = prepareFilterVisibility({...input, tables: [], sheet: {...sheet, filters: {...sheet.filters, converted: filter}}}, budget());
-  expect(after).toEqual(before);
-  expect(after).toEqual(hasHeaders ? {1: true, 2: true} : {0: true, 1: true, 2: true});
-  expect(Object.isFrozen(filter)).toBe(true);
 });

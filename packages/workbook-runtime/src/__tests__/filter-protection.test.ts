@@ -20,7 +20,7 @@ it("requires AutoFilter permission for existing range and table criteria changes
     const outcome = await runtime.execute({kind: "filter.set", target, criteria: {0: {type: "equals", value: 2}}});
     expect(outcome.status).toBe(allowed ? "committed" : "rejected");
     if (!allowed) {expect(runtime.snapshot()).toBe(before); continue;}
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({1: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1: true});
     if (outcome.status !== "committed") throw new Error("Expected commit");
     await runtime.restore(outcome.commit.history, "undo"); expect(runtime.snapshot().document()).toEqual(before.document());
   }

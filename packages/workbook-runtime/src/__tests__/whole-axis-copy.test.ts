@@ -23,7 +23,7 @@ function document(): WorkbookDocument {
   doc.sheets[other] = {...doc.sheets[id], id: other, name: "Sheet2", cells: []};
   delete doc.sheets[other].columnFormats; delete doc.sheets[other].rowFormats;
   doc.sheetOrder.push(other);
-  doc.results.cells[other] = []; doc.results.formulaEvaluations[other] = []; doc.results.filteredRows[other] = {};
+  doc.results.cells[other] = []; doc.results.formulaEvaluations[other] = [];
   return doc;
 }
 function load(doc: unknown = document(), calculationLimits = {}) {

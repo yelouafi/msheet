@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
 import {logicalStorageData} from "./helpers/logical-storage-data";
 import { expect, it, vi } from "vitest";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
@@ -60,7 +61,7 @@ it("reconstructs exported formulas, Pivots and visibility together without publi
   expect(logicalStorageData(result.state.calculation.cells)).toEqual(logicalStorageData(original.calculation.cells));
   expect(logicalStorageData(result.state.calculation.generated)).toEqual(logicalStorageData(original.calculation.generated));
   expect(result.state.calculation.pivots).toEqual(original.calculation.pivots);
-  expect(result.state.calculation.filteredRows).toEqual({"sheet-1": {1: true}});
+  expect(readSheetFilteredRows(result.state.document, "sheet-1")).toEqual({1: true});
   expect(readStoredCell(result.state.calculation.cells["sheet-1"], 4, 0)).toMatchObject({value: {value: {kind: "number", value: 9}}});
   input.pivots["pivot-1"].sourceSnapshot.records[0].amount.value = 500;
   expect(result.state.calculation.pivots["pivot-1"].sourceSnapshot.records[0].amount).toEqual({kind: "number", value: 3});
@@ -75,7 +76,7 @@ it("rejects incomplete catalogs and late cross-part corruption", async () => {
     (input: any) => {input.formulaEvaluations.extra = [];},
     (input: any) => {input.formulaEvaluations["sheet-1"].pop();},
     (input: any) => {input.pivots = {};},
-    (input: any) => {input.filteredRows["sheet-1"] = {};},
+    (input: any) => {input.filteredRows = {};},
     (input: any) => {input.cells["sheet-1"].find((cell: any) => cell.row === 4).data.value.value = 99;},
   ]) {
     const input = JSON.parse(JSON.stringify(runtime.snapshot().document().results)); mutate(input);

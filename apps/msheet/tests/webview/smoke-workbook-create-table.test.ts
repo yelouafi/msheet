@@ -55,7 +55,7 @@ test("replacement toolbar creates a table with rendered filter headers", async (
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'B'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-table-controls-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`Array.from(document.querySelectorAll('${panel} button')).find(button => button.textContent === 'Convert to range').click()`);
-    await waitForExpression(view, `!document.querySelector('${panel}') && document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 2 && document.querySelector('[data-testid="workbook-table-filter-0"]')?.dataset.sorted === 'true'`, "true");
+    await waitForExpression(view, `!document.querySelector('${panel}') && document.querySelectorAll('button[data-testid^="workbook-table-filter-"], button[data-testid^="workbook-range-filter-"]').length === 0`, "true");
     await view.click('button[aria-label="Undo"]');
     await waitForMenuCommandEnabled(view, "table-options", true);
     await runMenuCommand(view, "table-options");
