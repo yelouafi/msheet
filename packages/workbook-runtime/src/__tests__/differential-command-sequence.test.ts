@@ -17,7 +17,7 @@ it("generates deterministic sequences of 20-60 steps covering every command fami
   expect(config.length).toBeLessThanOrEqual(60);
   expect(first.length).toBe(config.length);
   const kinds = new Set(Array.from({length: 40}, (_, i) => generateSteps(i, configFor(i)).map(step => step.kind)).flat());
-  expect([...kinds].sort()).toEqual(["@redo", "@undo", "cells.write", "filter.remove", "filter.set", "range.autofill", "range.copy", "range.fill", "range.move", "range.pasteSpecial", "range.sort", "sheet.setAxisVisibility", "sheet.spliceAxis"]);
+  expect([...kinds].sort()).toEqual(["@redo", "@undo", "cells.write", "filter.reapply", "filter.remove", "filter.set", "range.autofill", "range.copy", "range.fill", "range.move", "range.pasteSpecial", "range.sort", "sheet.setAxisVisibility", "sheet.spliceAxis"]);
   expect(generateSteps(8, configFor(8))).not.toEqual(generateSteps(9, configFor(9)));
 });
 

@@ -117,6 +117,7 @@ export type SingleWorkbookCommand =
   | { readonly kind: "sheet.setAxisVisibility"; readonly sheetId: string; readonly axis: "row" | "column"; readonly writes: readonly AxisVisibilityWrite[] }
   | { readonly kind: "sheet.setAxisRangeVisibility"; readonly sheetId: string; readonly axis: "row" | "column"; readonly ranges: readonly AxisVisibilityRange[]; readonly hidden: boolean }
   | { readonly kind: "filter.set"; readonly target: WorkbookFilterTarget; readonly range?: {readonly start: CellCoord; readonly end: CellCoord}; readonly hasHeaders?: boolean; readonly hasTotals?: boolean; readonly criteria: Readonly<Record<number, WorksheetFilterCriterion>> }
+  | { readonly kind: "filter.reapply"; readonly target: WorkbookFilterTarget }
   | { readonly kind: "filter.remove"; readonly target: WorkbookFilterTarget }
   | { readonly kind: "table.spliceColumns"; readonly tableId: string; readonly operation: "insert" | "delete"; readonly index: number; readonly count: number }
   | { readonly kind: "table.spliceRows"; readonly tableId: string; readonly operation: "insert" | "delete"; readonly index: number; readonly count: number }

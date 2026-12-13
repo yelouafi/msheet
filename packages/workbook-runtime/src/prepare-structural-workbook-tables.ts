@@ -39,17 +39,8 @@ export function* planStructuralWorkbookTables(document: Immutable<AuthoredWorkbo
       throw new TypeError("Table insertion exceeds the worksheet axis.");
   }
   const references = prepareStructuralTableReferences(document, sheetId, axis, splice, budget, registry);
-  const source = references.document;
-  const base = yield* planStructuralWorkbookBase(source, sheetId, axis, kind, index, count, budget, generatedRegions, registry);
-  const target = base.document.sheets[sheetId], sheets = {...base.document.sheets};
-  const tables: Record<string, Immutable<AuthoredTable>> = Object.create(null);
-  const changes: Record<string, readonly CellChange<AuthoredCell>[]> = {};
-  for (const id of Object.keys(sheets)) {
-    const final = reconcileCellChanges(document.sheets[id].cells, sheets[id].cells,
-      [references.changes[id] ?? [], base.changes[id] ?? []], budget);
-    if (final.changes.length) changes[id] = final.changes;
-  }
-  const removed: {table: Immutable<AuthoredTable>; columns: readonly Immutable<AuthoredTable["columns"][number]>[]; entireTable: boolean}[] = [];
+  let source = references.document;
+  const projections = new Map<string, ReturnType<typeof prepareStructuralTable>>();
   const used = new Set<string>();
   for (const table of Object.values(source.tables)) {
     const local = new Set<string>();
@@ -64,7 +55,7 @@ export function* planStructuralWorkbookTables(document: Immutable<AuthoredWorkbo
   }
   for (const table of Object.values(source.tables)) {
     budget.charge("maxMaterializedCells", 1);
-    const host = sheets[table.sheetId];
+    const host = source.sheets[table.sheetId];
     if (!host) throw new TypeError("Missing table worksheet.");
     const bounds = normalizeBounds(table.range);
     const additionCount = table.sheetId === sheetId && axis === "col" && kind === "insert"
@@ -78,15 +69,30 @@ export function* planStructuralWorkbookTables(document: Immutable<AuthoredWorkbo
       used.add(id); return {id};
     });
     const droppedBodies: {top: number; bottom: number}[] = [];
-    const geometry = table.sheetId === sheetId ? prepareStructuralTable(table, axis, base.splice, additions, budget, table.id === expandTableId, droppedBodies)
+    const geometry = table.sheetId === sheetId ? prepareStructuralTable(table, axis, splice, additions, budget, table.id === expandTableId, droppedBodies)
       : {table, removedColumns: [], addedColumns: []};
+    projections.set(table.id, geometry);
     if (!geometry.table && table.filter) droppedBodies.push(filterBody(table));
+    let cleared = host;
     for (const body of droppedBodies) {
-      // Column deletion keeps row positions; full row deletion projects survivors.
-      if (body.top > body.bottom) continue;
-      const projected = axis === "row" ? base.splice.mapInterval(body.top, body.bottom) : [body.top, body.bottom];
-      if (projected) sheets[host.id] = clearManualRowsInBody(sheets[host.id], {top: projected[0], bottom: projected[1]}, budget);
+      cleared = clearManualRowsInBody(cleared, body, budget);
     }
+    if (cleared !== host) source = ownData({...source, sheets: {...source.sheets, [host.id]: cleared}});
+  }
+  // Clear dropped owners' manual flags in their old bodies, before row metadata
+  // is projected, just like dropped worksheet filter criteria.
+  const base = yield* planStructuralWorkbookBase(source, sheetId, axis, kind, index, count, budget, generatedRegions, registry);
+  const target = base.document.sheets[sheetId], sheets = {...base.document.sheets};
+  const tables: Record<string, Immutable<AuthoredTable>> = Object.create(null);
+  const changes: Record<string, readonly CellChange<AuthoredCell>[]> = {};
+  for (const id of Object.keys(sheets)) {
+    const final = reconcileCellChanges(document.sheets[id].cells, sheets[id].cells,
+      [references.changes[id] ?? [], base.changes[id] ?? []], budget);
+    if (final.changes.length) changes[id] = final.changes;
+  }
+  const removed: {table: Immutable<AuthoredTable>; columns: readonly Immutable<AuthoredTable["columns"][number]>[]; entireTable: boolean}[] = [];
+  for (const table of Object.values(source.tables)) {
+    const host = sheets[table.sheetId], geometry = projections.get(table.id)!;
     if (geometry.removedColumns.length || !geometry.table)
       removed.push({table, columns: geometry.removedColumns, entireTable: !geometry.table});
     if (!geometry.table) continue;

@@ -199,10 +199,21 @@ formatting unchanged; source runs are not serialized.
 
 Filter visibility is a snapshot taken when a filter command applies (Excel parity, "resettle"); sort, edits, recalculation and reload never re-hide rows.
 Inside an active filter body, manual and filter-hidden rows are one hidden bit:
-a manual unhide shows a filtered row, and filter application, removal or dropping
+a manual unhide shows a filtered row, and full filter application, removal or dropping
 that region clears manual hides throughout its body (Excel "resettle" probes Q1,
 P6, M1–M5). Applying criteria then hides the rows they exclude. Headers and totals
 are excluded from the body. Rows outside it keep their manual visibility.
+`filter.reapply` fully evaluates one active range or table filter using its current
+criteria and geometry, clears manual body hides, and replaces its snapshot.
+It preserves criteria and sort metadata; inactive regions reject Reapply.
+Adding criteria only on previously unfiltered columns of an active owner with
+unchanged geometry is incremental (Excel "resettle" Q4 and P7). It checks only
+the added criteria and unions failures with that owner's previous snapshot.
+Identical, changed, narrowed or removed criteria, first criteria and geometry
+changes fully re-evaluate and clear manual body hides. Incremental application
+retains manual hides and skips rows hidden by its own snapshot, manual hides or
+collapsed row groups. Other owners' snapshots do not exclude rows from evaluation:
+each owner's incremental snapshot is independent.
 An XLSX round trip may move a manually hidden body row into the snapshot without
 changing visibility. Collapsed outline groups remain separate: manual unhide
 clears every filter snapshot containing the row, but a collapsed group still

@@ -1,4 +1,4 @@
-import {prepareFilterSnapshotRows} from "./filter-snapshot-rows";
+import {filterBody, prepareFilterSnapshotRows} from "./filter-snapshot-rows";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { createSpreadsheetTableColumnNames } from "@msheet/core/tables";
 import type { AuthoredTable } from "../model/workbook";
@@ -76,15 +76,16 @@ export function prepareStructuralTable(table: Immutable<AuthoredTable>, axis: "r
   });
   const hasHeaders = table.hasHeaders && (axis !== "row" || splice.mapIndex(bounds.topLeft.row) !== null);
   const showTotals = table.showTotals && (axis !== "row" || splice.mapIndex(bounds.bottomRight.row) !== null);
-  const projectedFilter = table.filter ? prepareStructuralFilters({table: {...table.filter, range: table.range,
+  if (table.filter && !hasHeaders) droppedBodies?.push(filterBody(table));
+  const projectedFilter = table.filter && hasHeaders ? prepareStructuralFilters({table: {...table.filter, range: table.range,
     hasHeaders: table.hasHeaders, hasTotals: !!table.showTotals}}, axis, splice, budget, droppedBodies)!.table : undefined;
-  const {showTotals: _previousTotals, ...metadata} = table;
-  const next = {...metadata, range, columns, hasHeaders, ...(showTotals === undefined ? {} : {showTotals})};
+  const {showTotals: _previousTotals, filter: _previousFilter, ...metadata} = table;
+  let next: Immutable<AuthoredTable> = {...metadata, range, columns, hasHeaders, ...(showTotals === undefined ? {} : {showTotals})};
   if (projectedFilter) {
     const {criteria, sort} = projectedFilter;
     const hiddenRows = prepareFilterSnapshotRows(projectedFilter.hiddenRows,
       {top: range.start.row + Number(hasHeaders), bottom: range.end.row - Number(!!showTotals)}, budget);
-    next.filter = {criteria, ...(sort ? {sort} : {}), hiddenRows};
+    next = {...next, filter: {criteria, ...(sort ? {sort} : {}), hiddenRows}};
   }
   return ownData({table: equalData(next, table) ? table : next, addedColumns, removedColumns});
 }

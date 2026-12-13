@@ -3,7 +3,7 @@ import { readCandidateDomainCell } from "./candidate-cell";
 import type { SpreadsheetTable, WorksheetFilterCriterion } from "@msheet/core/types";
 import { matchesWorksheetFilterCriterion } from "@msheet/core/worksheet-filters";
 import { normalizeBounds } from "@msheet/core/bounds";
-import { getSpreadsheetTableDataBodyBounds } from "@msheet/core/tables";
+import { isSpreadsheetTableHeaderRowVisible, getSpreadsheetTableDataBodyBounds } from "@msheet/core/tables";
 import type { AuthoredSheet, CalculatedCell } from "../model/workbook";
 import type { GeneratedSheet } from "../model/generated-sheet";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -25,7 +25,7 @@ export function activeFilterRegions(sheet: Immutable<Pick<AuthoredSheet, "id" | 
   for (const table of tables) {
     budget.charge("maxDependencyEdges", 1);
     if (table.sheetId !== sheet.id) continue;
-    if (table.style?.showHeaderRow === false || !table.filter) continue;
+    if (!isSpreadsheetTableHeaderRowVisible(table) || !table.filter) continue;
     const bounds = getSpreadsheetTableDataBodyBounds(detachData<SpreadsheetTable>(table));
     if (bounds) regions.push({top: bounds.topLeft.row, bottom: bounds.bottomRight.row, left: bounds.topLeft.col, right: bounds.bottomRight.col, criteria: table.filter.criteria});
   }
@@ -58,15 +58,23 @@ export function* planFilterVisibility(input: {
   readonly calculated: CellStore<CalculatedCell>;
   readonly generated?: Immutable<GeneratedSheet>;
   readonly previous: Readonly<Record<number, true>>;
+  readonly regions?: ReturnType<typeof activeFilterRegions>;
+  readonly evaluation?: {
+    readonly criteria: Readonly<Record<number, Immutable<WorksheetFilterCriterion>>>;
+    readonly rows: readonly {readonly start: number; readonly end: number}[];
+    readonly hiddenRows: Readonly<Record<number, true>>;
+  };
   /** Read-only composition bound to the current private candidate. */
   readonly readEffectiveFormat: (row: number, col: number) => Immutable<ConcreteCellFormat> | undefined;
 }, budget: CalculationBudget): Generator<void, Readonly<Record<number, true>>, unknown> {
-  const regions = activeFilterRegions(input.sheet, input.tables, budget);
-  const filtered: Record<number, true> = Object.create(null);
+  const regions = input.regions ?? activeFilterRegions(input.sheet, input.tables, budget);
+  budget.charge("maxMaterializedCells", Object.keys(input.evaluation?.hiddenRows ?? {}).length);
+  const filtered: Record<number, true> = {...input.evaluation?.hiddenRows};
   let inspected = 0;
   for (const region of regions) {
-    const criteria = region.criteria.map(([col, criterion]) => [col, detachData<WorksheetFilterCriterion>(criterion)] as const);
-    for (let row = region.top; row <= region.bottom; row++) {
+    const criteria = region.criteria.filter(([col]) => !input.evaluation || Object.hasOwn(input.evaluation.criteria, col)).map(([col, criterion]) => [col, detachData<WorksheetFilterCriterion>(criterion)] as const);
+    const rows = input.evaluation?.rows ?? [{start: region.top, end: region.bottom}];
+    for (const run of rows) for (let row = Math.max(region.top, run.start); row <= Math.min(region.bottom, run.end); row++) {
       if (++inspected % 1024 === 0) yield;
       budget.charge("maxCellReads", 1);
       if (filtered[row]) continue;

@@ -376,7 +376,7 @@ export function coreTablesToState(
           lastColumn: table.style.lastColumn,
         },
         columns,
-        ...(filter && (Object.keys(filter.criteria).length > 0 || filter.sort)
+        ...(table.hasHeaders && filter && (Object.keys(filter.criteria).length > 0 || filter.sort)
           ? {
               filter: {
                 criteria: filter.criteria,

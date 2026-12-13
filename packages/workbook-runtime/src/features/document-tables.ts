@@ -1,4 +1,4 @@
-import { isValidSpreadsheetTableName, normalizeSpreadsheetTableNameKey } from "@msheet/core/tables";
+import { isSpreadsheetTableHeaderRowVisible, isValidSpreadsheetTableName, normalizeSpreadsheetTableNameKey } from "@msheet/core/tables";
 import type { CellRange, SpreadsheetTableStyleOptions } from "@msheet/core/types";
 import type { AuthoredTable as SpreadsheetTable } from "../model/workbook";
 import { ownData, type Immutable } from "../internal/owned-data";
@@ -53,7 +53,7 @@ export function decodeDocumentTables(input: unknown,
       const input = record(value.filter, ["criteria", "sort", "hiddenRows"]);
       const decoded = decodeDocumentFilters({table: {range, criteria: input.criteria, hasHeaders: value.hasHeaders, hasTotals: value.showTotals ?? false, ...(input.hiddenRows === undefined ? {} : {hiddenRows: input.hiddenRows}),
         ...(input.sort === undefined ? {} : {sort: input.sort})}}, grid, budget).table;
-      if (style?.showHeaderRow === false && Object.keys(decoded.hiddenRows).length)
+      if (!isSpreadsheetTableHeaderRowVisible({hasHeaders: value.hasHeaders, style}) && Object.keys(decoded.hiddenRows).length)
         throw new TypeError("Invalid filter visibility snapshot with hidden table header.");
       filter = {criteria: decoded.criteria, hiddenRows: decoded.hiddenRows, ...(decoded.sort === undefined ? {} : {sort: decoded.sort})};
     }

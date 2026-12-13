@@ -1,5 +1,6 @@
 import {clearManualRowsInBody, clearSnapshotRows, filterBody} from "./features/filter-snapshot-rows";
-import {prepareFilterSnapshot} from "./prepare-filter-snapshot";
+import {isSpreadsheetTableHeaderRowVisible} from "@msheet/core/tables";
+import {classifyCriteriaChange, prepareFilterSnapshot} from "./prepare-filter-snapshot";
 import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
 import {readCandidateEditorInput} from "./read-candidate-editor-input";
 import {checkRangeTransferVisibility} from "./range-transfer-visibility";
@@ -99,7 +100,7 @@ import { prepareFormulaRewrite, prepareSheetReferenceRename } from "./features/s
 import { CalculationLimitError, createCommandBudget, DEFAULT_CALCULATION_LIMITS, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import type { WorkbookCommand } from "./commands";
-import type { AuthoredCell, AuthoredSheet, CalculatedPivot, WorkbookState } from "./model/workbook";
+import type { AuthoredRangeFilter, AuthoredCell, AuthoredSheet, CalculatedPivot, WorkbookState } from "./model/workbook";
 import type {GeneratedSheet} from "./model/generated-sheet";
 import type {CellCoord} from "@msheet/core/types";
 import { ownData, type Immutable } from "./internal/owned-data";
@@ -628,7 +629,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         throw error;
       }
     }
-    case "filter.set": case "filter.remove": {
+    case "filter.set": case "filter.remove": case "filter.reapply": {
       const target = command.target;
       if (!target || (target.kind !== "range" && target.kind !== "table") || typeof target.sheetId !== "string" || !Object.hasOwn(document.sheets, target.sheetId))
         return {status: "rejected", code: "invalidFilterTarget", message: "Expected an existing worksheet filter target."};
@@ -638,6 +639,12 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       const current = sheet.filters && Object.hasOwn(sheet.filters, filterId) ? sheet.filters[filterId] : undefined;
       const table = target.kind === "table" && typeof target.tableId === "string" && Object.hasOwn(document.tables, target.tableId) ? document.tables[target.tableId] : undefined;
       if (target.kind === "table" && (!table || table.sheetId !== target.sheetId)) return {status: "rejected", code: "invalidFilterTarget", message: "The table does not belong to the target worksheet."};
+      if (command.kind === "filter.reapply") {
+        if (Object.keys(command).some(key => key !== "kind" && key !== "target")
+          || Object.keys(target).some(key => !(target.kind === "range" ? ["kind", "sheetId", "filterId"] : ["kind", "sheetId", "tableId"]).includes(key))
+          || (table ? !table.filter : !current))
+          return {status: "rejected", code: "invalidFilterTarget", message: "Expected an existing worksheet filter region."};
+      }
       if (command.kind === "filter.remove") {
         const protectedFilter = checkFilterProtection(sheet.protection, "remove", table ? tableHasAutoFilter(table) : !!current);
         if (protectedFilter) return protectedFilter;
@@ -654,46 +661,40 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         const next = Object.keys(remaining).length ? {...cleared, filters: remaining} : withoutFilters;
         return {status: "prepared", state: ownData({...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: next}}})};
       }
-      if (table && (command.range !== undefined || command.hasHeaders !== undefined || command.hasTotals !== undefined)) return {status: "rejected", code: "invalidFilterRange", message: "A table filter uses its table geometry."};
-      if (table?.style?.showHeaderRow === false) return {status: "rejected", code: "invalidFilterTarget", message: "Show table headers before applying a filter."};
+      if (command.kind === "filter.set" && table && (command.range !== undefined || command.hasHeaders !== undefined || command.hasTotals !== undefined)) return {status: "rejected", code: "invalidFilterRange", message: "A table filter uses its table geometry."};
+      if (table && !isSpreadsheetTableHeaderRowVisible(table)) return {status: "rejected", code: "invalidFilterTarget", message: "Show table headers before applying a filter."};
       try {
-        const filter = prepareFilterDefinition(table?.range ?? command.range ?? current?.range, {rows: sheet.gridRows, cols: sheet.gridCols}, command.criteria, budget);
-        if (table) {
-          const protectedFilter = checkFilterProtection(sheet.protection, "criteria", tableHasAutoFilter(table));
-          if (protectedFilter) return protectedFilter;
-          const definition = {...table.filter, hiddenRows: table.filter?.hiddenRows ?? {}, criteria: filter.criteria};
-          const cleared = clearManualRowsInBody(sheet, filterBody(table), budget);
-          const state = cleared === sheet ? base.state : ownData({...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: cleared}}});
-          const snapshot = yield* prepareFilterSnapshot(state, sheet.id, {table: {...table, filter: definition}}, registry, limits, budget);
-          if (snapshot.status !== "prepared") return snapshot;
-          const next = {...definition, hiddenRows: snapshot.hiddenRows};
-          if (equalData(next, table.filter)) return snapshot.state === base.state ? {status: "unchanged"} : {status: "prepared", state: snapshot.state};
-          const calculatedDocument = snapshot.state.document;
-          return {status: "prepared", state: ownData({...snapshot.state, document: {...calculatedDocument,
-            tables: {...calculatedDocument.tables, [table.id]: {...calculatedDocument.tables[table.id], filter: next}}}})};
-        }
-        const hasHeaders = command.hasHeaders === undefined ? current?.hasHeaders ?? true : command.hasHeaders;
-        const hasTotals = command.hasTotals === undefined ? current?.hasTotals ?? false : command.hasTotals;
+        const filter = command.kind === "filter.reapply" ? (table ? table.filter! : current!) :
+          prepareFilterDefinition(table?.range ?? command.range ?? current?.range, {rows: sheet.gridRows, cols: sheet.gridCols}, command.criteria, budget);
+        const hasHeaders = table ? table.hasHeaders : command.kind === "filter.reapply" || command.hasHeaders === undefined ? current?.hasHeaders ?? true : command.hasHeaders;
+        const hasTotals = table ? !!table.showTotals : command.kind === "filter.reapply" || command.hasTotals === undefined ? current?.hasTotals ?? false : command.hasTotals;
         if (typeof hasHeaders !== "boolean" || typeof hasTotals !== "boolean") throw new TypeError("Filter header and totals flags must be boolean.");
-        const height = filter.range.end.row - filter.range.start.row + 1;
-        if (Number(hasHeaders) + Number(hasTotals) > height) throw new TypeError("Filter headers and totals overlap.");
-        const protectedFilter = checkFilterProtection(sheet.protection, "criteria", !!current, current ? {
+        const range = table?.range ?? (filter as AuthoredRangeFilter).range;
+        if (Number(hasHeaders) + Number(hasTotals) > range.end.row - range.start.row + 1) throw new TypeError("Filter headers and totals overlap.");
+        const definition = command.kind === "filter.reapply" ? (table ? table.filter! : current!) : table ? {...table.filter, criteria: filter.criteria, hiddenRows: table.filter?.hiddenRows ?? {}} :
+          {...filter, range, hasHeaders, hasTotals, hiddenRows: {},
+            ...(current?.sort && equalData(current.range, range) && hasHeaders === current.hasHeaders && hasTotals === current.hasTotals ? {sort: current.sort} : {})};
+        const protectedFilter = checkFilterProtection(sheet.protection, "criteria", table ? tableHasAutoFilter(table) : !!current, table || !current ? undefined : {
           current: {range: current.range, hasHeaders: current.hasHeaders, hasTotals: current.hasTotals},
-          next: {range: filter.range, hasHeaders, hasTotals},
-        } : undefined);
+          next: {range, hasHeaders, hasTotals},
+        });
         if (protectedFilter) return protectedFilter;
-        const definition = {...filter, hasHeaders, hasTotals, hiddenRows: {},
-          ...(current?.sort && equalData(current.range, filter.range) && hasHeaders === current.hasHeaders && hasTotals === current.hasTotals ? {sort: current.sort} : {})};
-        let cleared = current ? clearManualRowsInBody(sheet, filterBody(current), budget) : sheet;
-        cleared = clearManualRowsInBody(cleared, filterBody(definition), budget);
+        const region = table ? {table: {...table, filter: definition}} : {range: definition as AuthoredRangeFilter};
+        const previous = table ? {table} : current ? {range: current} : undefined;
+        const previousFilter = table ? table.filter : current;
+        const incremental = command.kind === "filter.set" && classifyCriteriaChange(previous, region) === "incremental"
+          ? {hiddenRows: previousFilter!.hiddenRows, criteria: Object.fromEntries(Object.entries(definition.criteria).filter(([col]) => !Object.hasOwn(previousFilter!.criteria, col)))} : undefined;
+        let cleared = !incremental && !table && current ? clearManualRowsInBody(sheet, filterBody(current), budget) : sheet;
+        if (!incremental) cleared = clearManualRowsInBody(cleared, filterBody(table ?? (definition as AuthoredRangeFilter)), budget);
         const state = cleared === sheet ? base.state : ownData({...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: cleared}}});
-        const snapshot = yield* prepareFilterSnapshot(state, sheet.id, {range: definition}, registry, limits, budget);
+        const snapshot = yield* prepareFilterSnapshot(state, sheet.id, region, registry, limits, budget, {incremental, requireActive: command.kind === "filter.reapply"});
         if (snapshot.status !== "prepared") return snapshot;
         const next = {...definition, hiddenRows: snapshot.hiddenRows};
-        if (equalData(next, current)) return snapshot.state === base.state ? {status: "unchanged"} : {status: "prepared", state: snapshot.state};
+        if (equalData(next, previousFilter)) return snapshot.state === base.state ? {status: "unchanged"} : {status: "prepared", state: snapshot.state};
         const calculatedDocument = snapshot.state.document, calculatedSheet = calculatedDocument.sheets[sheet.id];
-        return {status: "prepared", state: ownData({...snapshot.state, document: {...calculatedDocument,
-          sheets: {...calculatedDocument.sheets, [sheet.id]: {...calculatedSheet, filters: {...calculatedSheet.filters, [filterId]: next}}}}})};
+        return {status: "prepared", state: ownData({...snapshot.state, document: table ? {...calculatedDocument,
+          tables: {...calculatedDocument.tables, [table.id]: {...calculatedDocument.tables[table.id], filter: next}}} : {...calculatedDocument,
+          sheets: {...calculatedDocument.sheets, [sheet.id]: {...calculatedSheet, filters: {...calculatedSheet.filters, [filterId]: next as AuthoredRangeFilter}}}}})};
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidFilter", message: error.message};

@@ -145,6 +145,23 @@ async function generatedOwnerFile(unsupported: boolean, hiddenCount = 1) {
     }],
   }]});
 }
+it("imports a headerless table without a filter and retains manual hidden-row fallback", async () => {
+  const {createOoxmlPackage, readOoxmlArchive, writeOoxmlArchive} = await import("@msheet/ooxml");
+  const parts = new Map((await readOoxmlArchive(await generatedOwnerFile(false))).parts);
+  const path = "xl/tables/table1.xml", xml = new TextDecoder().decode(parts.get(path));
+  parts.set(path, new TextEncoder().encode(xml.replace('headerRowCount="1"', 'headerRowCount="0"')));
+  const imported = await new RuntimeWorkbookXlsxAdapter().import(await writeOoxmlArchive(createOoxmlPackage(parts)));
+  const document = imported.document;
+  expect(Object.keys(document.tables)).toEqual(["xlsx-table-1-1"]);
+  expect(document.tables["xlsx-table-1-1"].hasHeaders).toBe(false);
+  expect(document.tables["xlsx-table-1-1"].filter).toBeUndefined();
+  expect(document.sheets["sheet-1"].hiddenRows).toEqual({2: true});
+  expect(document.sheets["sheet-1"].filters?.default.hiddenRows).toEqual({2: true});
+  const loaded = loadWorkbookRuntime(document, {}, () => {});
+  expect(loaded.status).toBe("loaded");
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  try {expect(loaded.runtime.snapshot().document()).toEqual(document);} finally {loaded.runtime.dispose();}
+});
 it("F4 unsupported table body keeps manual fallback shared with a representable worksheet owner", async () => {
   const imported = await new RuntimeWorkbookXlsxAdapter().import(await generatedOwnerFile(true));
   const document = imported.document, sheetId = "sheet-1";

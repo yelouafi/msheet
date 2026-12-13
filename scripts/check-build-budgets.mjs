@@ -506,12 +506,16 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total gzip: 1,091,573 -> 1,091,631 B (+58).
 // Owner decision, 2026-11-17: XLSX keeps relative data-validation list sources; sheet qualifiers quoted only when needed (DVL-S2).
 // - total gzip: 1,091,631 -> 1,091,739 B (+108).
+// Owner decision, 2026-12-13: filter.reapply and Excel's incremental new-column criterion rule (SNAPFILTER-S1b-b).
+// - largest JS: 1,645,658 -> 1,647,405 B (+1,747).
+// - total JS: 4,042,253 -> 4,044,208 B (+1,955).
+// - total gzip: 1,091,739 -> 1,091,910 B (+171).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_645_658,
+  largestJavaScriptBytes: 1_647_405,
   largestJavaScriptGzipBytes: 445_762,
-  totalJavaScriptBytes: 4_042_253,
+  totalJavaScriptBytes: 4_044_208,
   beforeGridUsableJavaScriptGzipBytes: 830_118,
-  totalJavaScriptGzipBytes: 1_091_739,
+  totalJavaScriptGzipBytes: 1_091_910,
   largestCssBytes: 60_083,
 });
 

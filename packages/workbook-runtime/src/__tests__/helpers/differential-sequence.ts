@@ -1,3 +1,4 @@
+import {filterBody} from "../../features/filter-snapshot-rows";
 import {CalculationLimitError} from "../../model/calculation-limits";
 import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
 import {FORMULA_FUNCTION_PACKS as fullPreset} from "@msheet/formula-packs-full-preset";
@@ -29,6 +30,8 @@ export const FAMILIES: readonly HarnessFamily[] = ["write", "formula", "spill", 
 
 export interface HarnessFailure {readonly stepIndex: number; readonly step: HarnessStep | "final-undo" | "final-redo"; readonly reason: string}
 export interface HarnessConfig {
+  /** Literal oracle for a generated fixture whose Reapply steps share one expected snapshot. */
+  readonly expectedReapplyHiddenRows?: Readonly<Record<number, true>>;
   readonly rows: number; readonly cols: number; readonly sheets: number; readonly length: number;
   /** Seed sparse row and column formats for explicit-default command sequences. */
   readonly authoredAxes?: boolean;
@@ -139,7 +142,8 @@ export function generateSteps(seed: number, config: HarnessConfig, families: rea
     filter: () => {
       const id = sheetId();
       if (random() < 0.25) return {kind: "sheet.setAxisVisibility", sheetId: id, axis: "row", writes: [{index: 1 + int(13), hidden: false}]};
-      return random() < 0.3 ? {kind: "filter.remove", target: {kind: "range", sheetId: id}} : {
+      const operation = random();
+      return operation < 0.15 ? {kind: "filter.reapply", target: {kind: "range", sheetId: id}} : operation < 0.3 ? {kind: "filter.remove", target: {kind: "range", sheetId: id}} : {
         kind: "filter.set", target: {kind: "range", sheetId: id},
         range: {start: {row: 0, col: 0}, end: {row: 13, col: 5}}, hasHeaders: true,
         criteria: {0: {type: "oneOf", values: ["alpha", 5, true]}},
@@ -342,7 +346,26 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
           if (reason) return fail(reason);
           continue;
         }
+        const beforeCommand = runtime.snapshot();
         const outcome = await runtime.execute(command);
+        if (command.kind === "filter.reapply") {
+          if (outcome.status === "rejected") {
+            if (runtime.snapshot() !== beforeCommand) return fail("Rejected Reapply changed the published snapshot");
+          } else {
+            const after = runtime.snapshot().document(), before = beforeCommand.document(), target = command.target;
+            const previousOwner = target.kind === "range" ? before.sheets[target.sheetId].filters![target.filterId ?? "default"] : before.tables[target.tableId];
+            const previousFilter = target.kind === "range" ? before.sheets[target.sheetId].filters![target.filterId ?? "default"] : before.tables[target.tableId].filter!;
+            const nextFilter = target.kind === "range" ? after.sheets[target.sheetId].filters![target.filterId ?? "default"] : after.tables[target.tableId].filter!;
+            if (config.expectedReapplyHiddenRows && firstDifference(nextFilter.hiddenRows, config.expectedReapplyHiddenRows))
+              return fail("Reapply snapshot differs from the literal fixture oracle");
+            const {hiddenRows: _previousRows, ...definition} = previousFilter;
+            const {hiddenRows: _nextRows, ...nextDefinition} = nextFilter;
+            if (firstDifference(definition, nextDefinition)) return fail("Reapply changed the filter definition");
+            const body = filterBody(previousOwner);
+            if (Object.entries(after.sheets[target.sheetId].hiddenRows ?? {}).some(([row, hidden]) => hidden && Number(row) >= body.top && Number(row) <= body.bottom))
+              return fail("Reapply retained manual body hides");
+          }
+        }
         if (outcome.status === "rejected" && ["invalidRangeCopy", "invalidRangeFill"].includes(outcome.code)
           && !["Range copy destination must contain the complete overwritten spill footprint.", "Fill destination must contain the complete overwritten spill footprint."].includes(outcome.message))
           return fail(`Unexpected transfer rejection: ${JSON.stringify(outcome)}`);
@@ -421,7 +444,7 @@ export async function shrink(steps: readonly HarnessStep[], config: HarnessConfi
 
 /** Random transfers may partially overwrite spills; runSequence checks their
  * precise guard messages before accepting these two additional codes. */
-export const EXPECTED_REJECTION_CODES: readonly string[] = ["unchanged", "invalidStructuralEdit", "invalidRangeMove", "invalidSort", "invalidRangeCopy", "invalidRangeFill", "invalidFilter", "invalidFilterTarget"];
+export const EXPECTED_REJECTION_CODES: readonly string[] = ["unchanged", "invalidStructuralEdit", "invalidRangeMove", "invalidSort", "invalidRangeCopy", "invalidRangeFill", "invalidFilter", "invalidFilterTarget", "noActiveFilterCriteria"];
 
 /** The low-limit variant: ranges of the hot area exceed these per-formula limits, so formulas show #CALC!. */
 export const LOW_CALCULATION_LIMITS: Partial<CalculationLimits> = {maxCellReads: 40, maxExpressionSteps: 150, maxArrayCells: 12};
