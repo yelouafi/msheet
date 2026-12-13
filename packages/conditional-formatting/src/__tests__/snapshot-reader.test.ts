@@ -1,6 +1,8 @@
 import {captureEvaluationClock} from "@msheet/core/temporal";
 import {numberBackend} from "@msheet/core/numeric";
 import {resolveValueConversion} from "@msheet/formula/coercion";
+import {createFormulaFunctionRegistry} from "@msheet/formula/function-registry";
+import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import { expect, it } from "vitest";
 import { cellKey } from "@msheet/core/cell-address";
 import type { CellData, ConditionalFormatCondition, Worksheet } from "@msheet/core/types";
@@ -14,6 +16,23 @@ function sheet(condition: ConditionalFormatCondition): Worksheet {
 }
 const cells = (values: number[]): Record<string, CellData> => Object.fromEntries(values.map((value, row) =>
   [cellKey(row, 0), {input: `${value}`, value: {kind: "number", value}}]));
+
+it("propagates the original SUBTOTAL mode reader error as the only host callback", () => {
+  const source = sheet({type: "formula", formula: "=SUBTOTAL(9,A1:A2)=3"});
+  source.cells = cells([1, 2]);
+  expect(source.conditionalFormats).toHaveLength(1);
+  const failure = new Error("Filter mode read failed");
+  const registry = createFormulaFunctionRegistry(FORMULA_FUNCTION_PACKS);
+  let caught: unknown;
+  try {
+    getConditionalFormatPatch(source, {row: 0, col: 0}, {
+      clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")),
+      conversion: resolveValueConversion({locale: "en-US"}, numberBackend), functionRegistry: registry,
+      isSheetFilterMode: () => {throw failure;},
+    });
+  } catch (error) {caught = error;}
+  expect(caught).toBe(failure);
+});
 
 it.each([
   {type: "formula", formula: "=B1"},

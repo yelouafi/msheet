@@ -105,6 +105,13 @@ nesting, and paste allocates destination ids through the same outline path.
 Frozen panes, defaults (defaultRowHeight/default column width), and filter state
 are not transferred.
 
+Filter mode means at least one active criterion in a range or table filter,
+including a criterion with an empty hidden-row snapshot. Its memoized runtime
+read also governs [SUBTOTAL hidden-row semantics](../formula-pack-aggregates/README.md#subtotal-and-filter-mode),
+including cross-sheet references and the inferred collapsed-group case from
+Excel probes `resettle` s/t. Calculation visibility records include this mode,
+so criteria-only changes recalculate visibility-dependent formulas.
+
 COPY in filter mode takes visible cells only, including outside the filter range.
 Manual hiding, filter hiding and collapsed outlines all exclude rows/columns.
 One visible rectangle is an ordinary finite copy with relative formulas and rules;

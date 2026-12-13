@@ -1,4 +1,4 @@
-import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
+import {readSheetFilteredRows, readSheetFilterMode} from "./read-sheet-filtered-rows";
 import {captureAxisOutlines, type CapturedAxisOutlines} from "./features/whole-axis-outlines";
 import {captureAxisMetadata} from "./features/whole-axis-metadata";
 import {axisSpans, resolveWholeAxisRanges} from "./features/whole-axis-ranges";
@@ -21,7 +21,6 @@ import type {CalculationBudget} from "./model/calculation-limits";
 import {getCopyRangeGeometry} from "./features/copy-range-geometry";
 import {prepareCopyRangeSource} from "./features/copy-range-source";
 import {validateCopyRangeOwners} from "./features/copy-range-guards";
-import {activeFilterRegions} from "./features/filter-visibility";
 import {readVisibleRanges} from "./read-visible-ranges";
 import {packVisibleCopySource} from "./features/visible-copy-source";
 
@@ -72,7 +71,7 @@ export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId:
   // Source Pivot values are copyable. Reuse the geometry/merge guard with a blank
   // synthetic destination so no generated source owner is treated as a write.
   validateCopyRangeOwners({...grid, merges: original.merges}, {...grid, merges: {}, calculated: null}, bounds, bounds.topLeft, budget);
-  if (options.visibleCellsInFilterMode && activeFilterRegions(original, Object.values(state.document.tables), budget).length) {
+  if (options.visibleCellsInFilterMode && readSheetFilterMode(state.document, sheetId)) {
     const visible = readVisibleRanges({...original, filteredRows: readSheetFilteredRows(state.document, sheetId)},
       [{start: bounds.topLeft, end: bounds.bottomRight}], budget);
     if (!visible.length) throw new TypeError("No visible cells to copy.");
@@ -141,7 +140,7 @@ export function captureCopyRanges(state: Immutable<WorkbookState>, sheetId: stri
   if (ranges.length === 1) return [captureRangeCopySource(state, sheetId, ranges[0], budget, origin, {visibleCellsInFilterMode: true})];
   const sheet = state.document.sheets[sheetId];
   if (!sheet || !ranges.length) throw new TypeError("Missing copy source worksheet.");
-  if (activeFilterRegions(sheet, Object.values(state.document.tables), budget).length) {
+  if (readSheetFilterMode(state.document, sheetId)) {
     const bounds = ranges.map(normalizeBounds);
     budget.charge("maxMaterializedCells", bounds.length);
     const range = {start: {row: Math.min(...bounds.map(b => b.topLeft.row)), col: Math.min(...bounds.map(b => b.topLeft.col))},

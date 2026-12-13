@@ -80,6 +80,7 @@ type AggregateTraversalOptions = {
   ignoreErrors?: boolean;
   ignoreFilteredRows?: boolean;
   ignoreHiddenRows?: boolean;
+  ignoreHiddenRowsInFilterMode?: boolean;
   ignoreNestedAggregates?: boolean;
 };
 
@@ -258,6 +259,9 @@ function visitArgumentValues(
         ? resolved.areas
         : [resolved];
       for (const referenceArea of areas) {
+      const areaOptions = options.ignoreHiddenRowsInFilterMode
+        ? {...options, ignoreHiddenRows: options.ignoreHiddenRows || !!ctx.isSheetFilterMode?.(referenceArea.sheet)}
+        : options;
       // Rows past the host's extent are blank: skip or count them without reading.
       const values = options.blankTail ? readReferencePrefix(referenceArea, ctx.getRangeExtent?.bind(ctx)) : referenceArea.values;
       const rows = options.blankTail ? Math.min(referenceArea.height, values.length, blankTailStart(values)) : referenceArea.height;
@@ -269,7 +273,7 @@ function visitArgumentValues(
               referenceArea.sheet,
               referenceArea.startRow + rowIndex,
               ctx,
-              options,
+              areaOptions,
             )
           ) {
             continue;
@@ -1082,6 +1086,7 @@ function subtotalAggregate(
   return applyAggregateByCode(subtotalFunction.normalizedFunctionNum, args.slice(1), null, ctx, evaluate, {
     ignoreFilteredRows: true,
     ignoreHiddenRows: subtotalFunction.ignoreHiddenRows,
+    ignoreHiddenRowsInFilterMode: true,
     ignoreNestedAggregates: true,
   });
 }

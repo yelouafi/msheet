@@ -52,6 +52,8 @@ export interface ConditionalFormatEvaluationOptions {
   /** Reserve a rectangular formula range before allocating or reading it.
    * Does not cover arrays allocated internally by formula functions. */
   reserveFormulaRange?: (height: number, width: number) => void;
+  /** Filter-mode query for any referenced worksheet ID. */
+  isSheetFilterMode?: (sheetId: string) => boolean;
   /** The last row of a range a host cannot read cell by cell (A:A) that can hold a value;
    * every row below it is blank. The host charges the rows it stands for. */
   rangeExtent?: (sheetId: string, top: number, left: number, bottom: number, right: number) => number;

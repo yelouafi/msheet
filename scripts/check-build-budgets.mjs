@@ -510,12 +510,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - largest JS: 1,645,658 -> 1,647,405 B (+1,747).
 // - total JS: 4,042,253 -> 4,044,208 B (+1,955).
 // - total gzip: 1,091,739 -> 1,091,910 B (+171).
+// Owner decision, 2026-12-13: SUBTOTAL 1-11 skips every hidden row on a sheet in filter mode (SUBTOTAL-FM).
+// - largest JS: 1,647,405 -> 1,648,243 B (+838).
+// - largest JS gzip: 445,762 -> 446,029 B (+267).
+// - total JS: 4,044,208 -> 4,045,313 B (+1,105).
+// - before-grid gzip: 830,118 -> 830,233 B (+115).
+// - total gzip: 1,091,910 -> 1,092,348 B (+438).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_647_405,
-  largestJavaScriptGzipBytes: 445_762,
-  totalJavaScriptBytes: 4_044_208,
-  beforeGridUsableJavaScriptGzipBytes: 830_118,
-  totalJavaScriptGzipBytes: 1_091_910,
+  largestJavaScriptBytes: 1_648_243,
+  largestJavaScriptGzipBytes: 446_029,
+  totalJavaScriptBytes: 4_045_313,
+  beforeGridUsableJavaScriptGzipBytes: 830_233,
+  totalJavaScriptGzipBytes: 1_092_348,
   largestCssBytes: 60_083,
 });
 

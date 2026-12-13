@@ -45,6 +45,7 @@ export interface AuditContextOptions {
   clock?: EvaluationClock;
   cellInputs?: Record<string, string>;
   filteredRows?: Iterable<number>;
+  filterMode?: boolean;
   hiddenRows?: Iterable<number>;
   currentCell?: {
     row: number;
@@ -173,6 +174,7 @@ function makeContext(
       const key = `${row},${col}`;
       return options.cellInputs?.[key] ?? null;
     },
+    isSheetFilterMode() {return options.filterMode ?? false;},
     isRowFiltered(_sheet: string, row: number): boolean {
       return filteredRows.has(row);
     },

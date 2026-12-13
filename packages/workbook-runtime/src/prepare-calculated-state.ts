@@ -1,5 +1,5 @@
 import {equalData} from "./internal/equal-data";
-import {readSheetFilteredRows, readSheetRowVisibility} from "./read-sheet-filtered-rows";
+import {readSheetRowVisibility} from "./read-sheet-filtered-rows";
 import type {DocumentFormulaFeed} from "./internal/document-formula-feed";
 import { prepareNameGridGrowth } from "./features/name-grid-growth";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -47,7 +47,8 @@ export function* planCalculatedState(
       pivots: document.pivotTables, pivotResults: candidate.calculation.pivots, pivotDataChanged: options.pivotDataChanged,
       replayEvaluations: options.replayEvaluations, evaluation: candidate.evaluation, previousEvaluations: candidate.calculation.formulaEvaluations,
       tables: document.tables, previousTables: candidate.calculation.tableDefinitions,
-      filteredRows: Object.fromEntries(Object.keys(document.sheets).map(id => [id, readSheetFilteredRows(document, id)])), visibilityChanged: options.visibilityChanged || visibilityChanged,
+      filteredRows: Object.fromEntries(Object.entries(visibility).map(([id, value]) => [id, value.filteredRows])),
+      filterMode: Object.fromEntries(Object.entries(visibility).map(([id, value]) => [id, value.filterMode])), visibilityChanged: options.visibilityChanged || visibilityChanged,
       sheets: document.sheets, names: document.namedRanges, previousCells: candidate.calculation.cells,
       previousVolatileFormulas: candidate.calculation.volatileFormulas, previousSpillAnchors: candidate.calculation.spillAnchors,
       claims: options.claims, placed: options.placed,

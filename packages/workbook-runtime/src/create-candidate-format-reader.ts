@@ -1,4 +1,4 @@
-import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
+import {readSheetFilteredRows, readSheetFilterMode} from "./read-sheet-filtered-rows";
 import {readEffectiveAuthoredFormat} from "./features/authored-format-base";
 import {projectRuleRangeToGrid} from "./features/grid-rule-ranges";
 import {resolveValueConversion} from "@msheet/formula/coercion";
@@ -185,6 +185,10 @@ function createFormatReader(prepare: (budget: CalculationBudget) => PreparedForm
   const options = {conversion: resolveValueConversion(settings, readEnvironmentNumeric(registry)), sheets, sheetOrder: state.document.sheetOrder, namedRanges: state.document.namedRanges,
     getCellData, resolveNameFormula: nameFormulas.resolve, resolveFormula: formulaEntries.length || pivotReaders.size ? resolveFormula : undefined, resolveTableReference, cache: createConditionalFormatEvaluationCache(), ...(separateComputations ? {recordCharges} : {}), functionRegistry: registry,
     reserveFormulaRange: reserveArray,
+    isSheetFilterMode(sheetId: string) {
+      budget.charge("maxCellReads", 1);
+      return readSheetFilterMode(state.document, sheetId);
+    },
     // A range that could never be read cell by cell (A:A) stops below its last row with content.
     rangeExtent(sheetId: string, top: number, left: number, bottom: number, right: number) {
       const width = right - left + 1;

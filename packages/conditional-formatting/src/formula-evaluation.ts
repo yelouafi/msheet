@@ -293,6 +293,10 @@ function buildConditionalFormulaEvalContext(
       const cell = readConditionalFormatCell(targetSheet, row, col, options);
       return cell?.input ?? null;
     },
+    isSheetFilterMode(sheetName: string) {
+      const targetSheet = findSheet(sheetName);
+      return targetSheet ? runConditionalFormatRead(options, () => options.isSheetFilterMode?.(targetSheet.id) ?? false) : false;
+    },
     isRowFiltered(sheetName: string, row: number) {
       return !!findSheet(sheetName)?.filteredRows?.[row];
     },

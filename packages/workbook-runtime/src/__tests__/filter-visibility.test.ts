@@ -311,13 +311,13 @@ it("settles SUBTOTAL and its dependents after filter changes and table deletion"
   expect(cell(deleted, 5)).toMatchObject({value: {value: {kind: "number", value: 14}}});
 });
 
-it("distinguishes filtered rows from manually hidden rows for aggregate options", async () => {
+it("SUBTOTAL in filter mode and hidden-aware AGGREGATE skip manual rows", async () => {
   const initial = await fixture();
   const state = ownData({...initial, document: {...initial.document, sheets: {...initial.document.sheets, "sheet-1": {...initial.document.sheets["sheet-1"], hiddenRows: {2: true}}}}});
   const result = command(state, {kind: "cells.write", sheetId: "sheet-1", writes: [
     {row: 0, col: 5, input: "=SUBTOTAL(9,A2:A4)"}, {row: 0, col: 6, input: "=SUBTOTAL(109,A2:A4)"}, {row: 0, col: 7, input: "=AGGREGATE(9,5,A2:A4)"},
   ]});
-  for (const [col, value] of [[5, 9], [6, 0], [7, 0]]) expect(readStoredCell<CalculatedCell>(result.calculation.cells["sheet-1"], 0, col)).toMatchObject({value: {value: {kind: "number", value}}});
+  for (const [col, value] of [[5, 0], [6, 0], [7, 0]]) expect(readStoredCell<CalculatedCell>(result.calculation.cells["sheet-1"], 0, col)).toMatchObject({value: {value: {kind: "number", value}}});
 });
 
 

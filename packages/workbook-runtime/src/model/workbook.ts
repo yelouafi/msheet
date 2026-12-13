@@ -135,7 +135,7 @@ export interface CalculatedPivot extends StoredDomain<PivotComputationOutput> {
 /** Semantic results are installed with authored data and restored exactly. */
 export interface WorkbookCalculation {
   /** Row visibility reflected by current calculated values; never persisted. */
-  visibility: Record<string, Pick<AuthoredSheet, "hiddenRows" | "rowGroups"> & {readonly filteredRows: Readonly<Record<number, boolean>>}>;
+  visibility: Record<string, Pick<AuthoredSheet, "hiddenRows" | "rowGroups"> & {readonly filteredRows: Readonly<Record<number, boolean>>; readonly filterMode: boolean}>;
   formulaEvaluations: Record<string, CellStore<FormulaEvaluationInput>>;
   tableDefinitions: Record<string, SpreadsheetTable>;
   cells: Record<string, CellStore<CalculatedCell>>;

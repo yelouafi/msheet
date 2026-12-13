@@ -48,6 +48,8 @@ export interface EvalContext {
   resolveSpillReference?(sheet: string, row: number, col: number, referenceIntent?: boolean): FormulaResult;
   getCellInput?(sheet: string, row: number, col: number): string | null;
   resolvePivotData?(request: FormulaPivotDataRequest): CellValue;
+  /** Active criteria on the referenced sheet, independent of the snapshot row union. */
+  isSheetFilterMode?(sheet: string): boolean;
   isRowFiltered?(sheet: string, row: number): boolean;
   isRowManuallyHidden?(sheet: string, row: number): boolean;
   currentSheet: string;

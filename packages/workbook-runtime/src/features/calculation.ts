@@ -77,6 +77,7 @@ export function* planCalculation(input: {
   readonly tables?: Readonly<Record<string, Immutable<SpreadsheetTable>>>;
   readonly previousTables?: Readonly<Record<string, Immutable<SpreadsheetTable>>>;
   readonly filteredRows?: Readonly<Record<string, Readonly<Record<number, boolean>>>>;
+  readonly filterMode?: Readonly<Record<string, boolean>>;
   readonly visibilityChanged?: boolean;
   readonly previousCells: Readonly<Record<string, CellStore<CalculatedCell>>>;
   readonly previousVolatileFormulas: Readonly<Record<string, CellStore<true>>>;
@@ -818,6 +819,13 @@ export function* planCalculation(input: {
             collector()?.visibility(sheet, row, "filtered");
             const id = sheetIdsByName.get(sheet.toUpperCase());
             return id !== undefined && input.filteredRows?.[id]?.[row] === true;
+          },
+          isSheetFilterMode(sheet) {
+            charge("maxCellReads"); charge("maxDependencyEdges");
+            // Any visibility record change invalidates all visibility readers.
+            collector()?.visibility(sheet, 0, "filtered");
+            const id = sheetIdsByName.get(sheet.toUpperCase());
+            return id !== undefined && input.filterMode?.[id] === true;
           },
           isRowManuallyHidden(sheet, row) {
             charge("maxCellReads"); charge("maxDependencyEdges");
