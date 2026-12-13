@@ -1,5 +1,5 @@
 import {PackedCellCodec} from "../internal/packed-cell-codec";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { createSpreadsheetTableColumnNames } from "@msheet/core/tables";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { CellEditor, readStoredCell, type CellChange, type CellStore } from "../internal/cell-store";

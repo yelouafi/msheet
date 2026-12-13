@@ -351,9 +351,9 @@ it("row cut leaves the vacated source visible under the stored snapshot", async 
     if (result.status !== "committed") throw Error("Expected row cut");
     const after = runtime.snapshot();
     expect(after.sheet(id).filteredRows).toEqual({2: true});
-    expect(after.sheet(id).hiddenRows).toEqual({1: true, 2: true});
+    expect(after.sheet(id).hiddenRows).toEqual({});
     await runtime.restore(result.commit.history, "undo");
-    expect(runtime.snapshot().sheet(id).hiddenRows).toEqual({0: true, 2: true});
+    expect(runtime.snapshot().sheet(id).hiddenRows).toEqual({});
     await runtime.restore(result.commit.history, "redo");
     expect(runtime.snapshot().document()).toEqual(after.document());
   } finally {runtime.dispose();}

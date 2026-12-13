@@ -69,7 +69,7 @@ it("sorts headerless tables and records primary sort metadata even if rows are a
   const command = {kind: "table.sort" as const, tableId: "table-1", keys: sort.keys};
   expect(await runtime.execute(command)).toMatchObject({status: "committed"});
   expect(cell(runtime, 0)).toMatchObject({value: {value: {value: 1}}});
-  expect(runtime.read().state.document.tables["table-1"].filter).toEqual({criteria: {}, sort: sort.keys[0]});
+  expect(runtime.read().state.document.tables["table-1"].filter).toEqual({hiddenRows: {}, criteria: {}, sort: sort.keys[0]});
   expect(await runtime.execute(command)).toMatchObject({status: "unchanged"});
   const ordered = await fixture();
   await ordered.execute(sort);

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { ownData } from "../internal/owned-data";
 import { prepareTableColumnResize } from "../features/table-column-resize";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
@@ -11,7 +11,7 @@ const table = ownData<SpreadsheetTable>({id: "t", sheetId: "s", name: "Sales", h
   columns: [{id: "a", name: "Amount", index: 0}, {id: "b", name: "Product", index: 1,
     calculatedFormula: "=[@Amount]*2", calculatedFormulaOverrides: {5: true}, total: {function: "sum"}},
   {id: "c", name: "Tax", index: 2}],
-  filter: {criteria: {5: {type: "greaterThan", value: 1}, 7: {type: "greaterThan", value: 10}}, sort: {kind: "value", col: 7, order: "asc"}}});
+  filter: {hiddenRows: {}, criteria: {5: {type: "greaterThan", value: 1}, 7: {type: "greaterThan", value: 10}}, sort: {kind: "value", col: 7, order: "asc"}}});
 
 it("retains stable definitions and normalizes only newly admitted column names", () => {
   const additions = [{id: "fresh-1", name: " amount "}, {id: "fresh-2", name: ""}];
@@ -30,7 +30,7 @@ it("releases full removed definitions and drops only filters owned by removed co
   const result = prepareTableColumnResize(table, 2, [], grid, budget());
   expect(result.table.columns[1]).toBe(table.columns[1]);
   expect(result.removedColumns).toEqual([table.columns[2]]);
-  expect(result.table.filter).toEqual({criteria: {5: {type: "greaterThan", value: 1}}});
+  expect(result.table.filter).toEqual({hiddenRows: {}, criteria: {5: {type: "greaterThan", value: 1}}});
   expect(result.table.range.end).toEqual({row: 8, col: 6});
   expect(table.filter?.sort?.col).toBe(7);
   const allButFirst = prepareTableColumnResize(table, 1, [], grid, budget());
@@ -50,11 +50,11 @@ it("reuses no-op metadata and requires fresh caller-reserved identities on regro
 
 it("drops an empty filter after resizing but retains a surviving sort without criteria", () => {
   const criterion = {type: "greaterThan" as const, value: 10};
-  const filtered = {...table, filter: {criteria: {7: criterion}, sort: {kind: "value" as const, col: 7, order: "asc" as const}}};
+  const filtered = {...table, filter: {hiddenRows: {}, criteria: {7: criterion}, sort: {kind: "value" as const, col: 7, order: "asc" as const}}};
   expect(prepareTableColumnResize(filtered, 2, [], grid, budget()).table.filter).toBeUndefined();
   const sorted = {...filtered, filter: {...filtered.filter, sort: {...filtered.filter.sort, col: 5}}};
   expect(prepareTableColumnResize(sorted, 2, [], grid, budget()).table.filter).toEqual({
-    criteria: {}, sort: {kind: "value", col: 5, order: "asc"},
+    hiddenRows: {}, criteria: {}, sort: {kind: "value", col: 5, order: "asc"},
   });
   expect(filtered.filter.criteria).toEqual({7: criterion});
 });

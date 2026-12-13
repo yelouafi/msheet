@@ -326,11 +326,11 @@ it("table conversion keeps styles on hidden and filtered categories at their raw
         categoryStyles: [{sourceLine: rowLine(4), color: "#445566"}, {sourceLine: rowLine(2), color: "#112233"}, {sourceLine: rowLine(3), color: "#778899"}]}}})).status).toBe("committed");
     expect((await runtime.execute({kind: "sheet.setAxisVisibility", sheetId, axis: "row", writes: [{index: 2, hidden: true}]})).status).toBe("committed");
     expect((await runtime.execute({kind: "filter.set", target: {kind: "table", sheetId, tableId: "table-1"}, criteria: {0: {type: "notEquals", value: "C"}}})).status).toBe("committed");
-    expect(colors(runtime, "visible")).toEqual([["A", null], ["D", "#445566"]]);
+    expect(colors(runtime, "visible")).toEqual([["A", null], ["B", "#112233"], ["D", "#445566"]]);
     await edit(runtime, {kind: "table.convertToRange", tableId: "table-1", hiddenHeaderPolicy: "reveal"});
     expect(runtime.snapshot().object(objectId)?.chart?.categoryStyles).toEqual([{}, {color: "#112233"}, {color: "#778899"}, {color: "#445566"}]);
     expect(colors(runtime)).toEqual([["A", null], ["B", "#112233"], ["C", "#778899"], ["D", "#445566"]]);
-    expect(colors(runtime, "visible")).toEqual([["A", null], ["C", "#778899"], ["D", "#445566"]]);
+    expect(colors(runtime, "visible")).toEqual([["A", null], ["B", "#112233"], ["C", "#778899"], ["D", "#445566"]]);
   } finally {runtime.dispose();}
 });
 

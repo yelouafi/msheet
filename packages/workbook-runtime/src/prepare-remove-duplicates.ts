@@ -76,9 +76,9 @@ export function* planRemoveDuplicates(state: Immutable<WorkbookState>, command: 
     let cells = compacted.cells, tables = document.tables;
     const changes = [...compacted.changes];
     if (table) {
-      const hiddenRows = prepareFilterSnapshotRows(table.filter?.hiddenRows,
-        {top: nextRange.start.row + Number(table.hasHeaders), bottom: nextRange.end.row - Number(!!table.showTotals)}, budget, mapRow);
-      const nextTable = ownData({...table, ...(table.filter ? {filter: {...table.filter, hiddenRows}} : {}), range: {...table.range, ...nextRange}, columns: table.columns.map(column => {
+      const filter = table.filter && {...table.filter, hiddenRows: prepareFilterSnapshotRows(table.filter.hiddenRows,
+        {top: nextRange.start.row + Number(table.hasHeaders), bottom: nextRange.end.row - Number(!!table.showTotals)}, budget, mapRow)};
+      const nextTable = ownData({...table, ...(filter ? {filter} : {}), range: {...table.range, ...nextRange}, columns: table.columns.map(column => {
         const {calculatedFormulaOverrides: previous, ...rest} = column;
         const overrides: Record<number, true> = {};
         for (let offset = 0; offset < keepRows.length; offset++) {

@@ -9,20 +9,7 @@ export interface AxisVisibilityRange {readonly start: number; readonly end: numb
 export function prepareAxisRangeVisibility(current: Readonly<Record<number, boolean>>, count: number,
   ranges: readonly AxisVisibilityRange[], hidden: boolean, budget: CalculationBudget) {
   if (!Array.isArray(ranges) || typeof hidden !== "boolean") throw new TypeError("Expected visibility ranges and a hidden flag.");
-  const sorted: AxisVisibilityRange[] = [];
-  for (const range of ranges) {
-    budget.charge("maxMaterializedCells", 1);
-    if (!range || !Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end)
-      || range.start < 0 || range.end < range.start || range.end >= count) throw new TypeError("Visibility ranges must be ordered and inside the axis.");
-    sorted.push(range);
-  }
-  sorted.sort((a, b) => {budget.charge("maxExpressionSteps", 1); return a.start - b.start || a.end - b.end;});
-  const merged: {start: number; end: number}[] = [];
-  for (const range of sorted) {
-    const last = merged.at(-1);
-    if (last && range.start <= last.end + 1) last.end = Math.max(last.end, range.end);
-    else merged.push({...range});
-  }
+  const merged = prepareAxisVisibilityRanges(count, ranges, budget);
   if (!merged.length) return current;
   let next: Record<number, boolean> | undefined;
   if (hidden) {
@@ -33,22 +20,7 @@ export function prepareAxisRangeVisibility(current: Readonly<Record<number, bool
       (next ??= {...current})[index] = true;
     }
   } else {
-    const contains = (index: number) => {
-      let low = 0, high = merged.length;
-      while (low < high) {
-        budget.charge("maxExpressionSteps", 1);
-        const middle = Math.floor((low + high) / 2), range = merged[middle];
-        if (index < range.start) high = middle;
-        else if (index > range.end) low = middle + 1;
-        else return true;
-      }
-      return false;
-    };
-    for (const key of Object.keys(current)) {
-      budget.charge("maxCellReads", 1);
-      const index = Number(key);
-      if (current[index] && contains(index)) {budget.charge("maxMaterializedCells", 1); delete (next ??= {...current})[index];}
-    }
+    return clearAxisVisibilityRanges(current, merged, budget);
   }
   return next ? ownData(next) : current;
 }
@@ -73,4 +45,45 @@ export function prepareAxisVisibility(current: Readonly<Record<number, boolean>>
     else delete next[index];
   }
   return changed ? ownData(next) : current;
+}
+
+/** Shared sparse range normalization for manual flags and filter snapshots. */
+export function prepareAxisVisibilityRanges(count: number, ranges: readonly AxisVisibilityRange[], budget: CalculationBudget) {
+  const sorted: AxisVisibilityRange[] = [];
+  for (const range of ranges) {
+    budget.charge("maxMaterializedCells", 1);
+    if (!range || !Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end)
+      || range.start < 0 || range.end < range.start || range.end >= count) throw new TypeError("Visibility ranges must be ordered and inside the axis.");
+    sorted.push(range);
+  }
+  sorted.sort((a, b) => {budget.charge("maxExpressionSteps", 1); return a.start - b.start || a.end - b.end;});
+  const merged: {start: number; end: number}[] = [];
+  for (const range of sorted) {
+    const last = merged.at(-1);
+    if (last && range.start <= last.end + 1) last.end = Math.max(last.end, range.end);
+    else merged.push({...range});
+  }
+  return merged;
+}
+/** Clear a sparse map against already validated, sorted and merged intervals. */
+export function clearAxisVisibilityRanges<T extends boolean>(current: Readonly<Record<number, T>>,
+  merged: readonly AxisVisibilityRange[], budget: CalculationBudget, clearFalseEntries = false): Readonly<Record<number, T>> {
+  let next: Record<number, T> | undefined;
+  const contains = (index: number) => {
+    let low = 0, high = merged.length;
+    while (low < high) {
+      budget.charge("maxExpressionSteps", 1);
+      const middle = Math.floor((low + high) / 2), range = merged[middle];
+      if (index < range.start) high = middle;
+      else if (index > range.end) low = middle + 1;
+      else return true;
+    }
+    return false;
+  };
+  for (const key of Object.keys(current)) {
+    budget.charge("maxCellReads", 1);
+    const index = Number(key);
+    if ((clearFalseEntries || current[index]) && contains(index)) {budget.charge("maxMaterializedCells", 1); delete (next ??= {...current})[index];}
+  }
+  return next ? ownData(next) as Readonly<Record<number, T>> : current;
 }

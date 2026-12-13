@@ -1,3 +1,4 @@
+import {clearManualRowsInBody, clearSnapshotRows, filterBody} from "./features/filter-snapshot-rows";
 import {prepareFilterSnapshot} from "./prepare-filter-snapshot";
 import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
 import {readCandidateEditorInput} from "./read-candidate-editor-input";
@@ -528,9 +529,12 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       try {
         const table = document.tables[command.tableId], next = prepareTableStyle(table, command.options);
         if (next === table) return {status: "unchanged"};
-        return (yield* planCalculatedState(ownData({...base.state, document: {...document, tables: {...document.tables, [table.id]: next}}}),
-          {}, registry, limits, budget, true, {includeVolatile: false}));
+        const sheet = document.sheets[table.sheetId];
+        const cleared = table.filter && !next.filter ? clearManualRowsInBody(sheet, filterBody(table), budget) : sheet;
+        return (yield* planCalculatedState(ownData({...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: cleared}, tables: {...document.tables, [table.id]: next}}}),
+          {}, registry, limits, budget, true, {includeVolatile: false, visibilityChanged: cleared !== sheet}));
       } catch (error) {
+        if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidTableStyle", message: error.message};
         throw error;
       }
@@ -591,7 +595,16 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         const next = command.kind === "sheet.setAxisRangeVisibility"
           ? prepareAxisRangeVisibility(current, count, command.ranges, command.hidden, budget)
           : prepareAxisVisibility(current, count, command.writes, budget);
-        if (next === current) return {status: "unchanged"};
+        let candidateDocument = next === current ? document : ownData({...document, sheets: {...document.sheets, [sheet.id]: {...sheet, [field]: next}}});
+        if (command.axis === "row") {
+          const rows = command.kind === "sheet.setAxisRangeVisibility" ? command.hidden ? [] : command.ranges :
+            [...new Map(command.writes.map(write => [write.index, write.hidden])).entries()]
+              .flatMap(([index, hidden]) => hidden ? [] : [{start: index, end: index}]);
+          const snapshots = clearSnapshotRows({sheets: candidateDocument.sheets, tables: candidateDocument.tables}, sheet.id, rows, budget);
+          if (snapshots.sheets !== candidateDocument.sheets || snapshots.tables !== candidateDocument.tables)
+            candidateDocument = ownData({...candidateDocument, ...snapshots});
+        }
+        if (equalData(candidateDocument, document)) return {status: "unchanged"};
         let addsHiddenEntry = false;
         for (const key of Object.keys(next)) {
           budget.charge("maxExpressionSteps", 1);
@@ -601,15 +614,14 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
           // Check this axis independently: filters and collapsed outlines count
           // as hidden, while an atomic unhide/hide swap may retain visibility.
           const visibility = command.axis === "row"
-            ? {hiddenRows: next, filteredRows: readSheetFilteredRows(base.state.document, sheet.id), rowGroups: sheet.rowGroups}
+            ? {hiddenRows: next, filteredRows: readSheetFilteredRows(candidateDocument, sheet.id), rowGroups: sheet.rowGroups}
             : {hiddenColumns: next, columnGroups: sheet.columnGroups};
           const end = command.axis === "row" ? {row: count - 1, col: 0} : {row: 0, col: count - 1};
           if (!readVisibleRanges(visibility, [{start: {row: 0, col: 0}, end}], budget).length)
             return {status: "rejected", code: "lastVisibleAxisEntry", message: "Manual hiding must retain a visible row or column."};
         }
-        const candidate = ownData({...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: {...sheet, [field]: next}}}});
-        return command.axis === "column" ? {status: "prepared", state: candidate}
-          : (yield* planCalculatedState(candidate, {}, registry, limits, budget, true, {visibilityChanged: true}));
+        const candidate = ownData({...base.state, document: candidateDocument});
+        return {status: "prepared", state: candidate};
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidAxisVisibility", message: error.message};
@@ -632,13 +644,15 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         if (table) {
           if (!table.filter) return {status: "unchanged"};
           const {filter: _removed, ...next} = table;
-          return {status: "prepared", state: {...base.state, document: {...document, tables: {...document.tables, [table.id]: next}}}};
+          const cleared = clearManualRowsInBody(sheet, filterBody(table), budget);
+          return {status: "prepared", state: ownData({...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: cleared}, tables: {...document.tables, [table.id]: next}}})};
         }
         if (!current) return {status: "unchanged"};
         const remaining = {...sheet.filters}; delete remaining[filterId];
-        const {filters: _removed, ...withoutFilters} = sheet;
-        const next = Object.keys(remaining).length ? {...sheet, filters: remaining} : withoutFilters;
-        return {status: "prepared", state: {...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: next}}}};
+        const cleared = clearManualRowsInBody(sheet, filterBody(current), budget);
+        const {filters: _removed, ...withoutFilters} = cleared;
+        const next = Object.keys(remaining).length ? {...cleared, filters: remaining} : withoutFilters;
+        return {status: "prepared", state: ownData({...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: next}}})};
       }
       if (table && (command.range !== undefined || command.hasHeaders !== undefined || command.hasTotals !== undefined)) return {status: "rejected", code: "invalidFilterRange", message: "A table filter uses its table geometry."};
       if (table?.style?.showHeaderRow === false) return {status: "rejected", code: "invalidFilterTarget", message: "Show table headers before applying a filter."};
@@ -647,14 +661,16 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         if (table) {
           const protectedFilter = checkFilterProtection(sheet.protection, "criteria", tableHasAutoFilter(table));
           if (protectedFilter) return protectedFilter;
-          const definition = {...table.filter, criteria: filter.criteria};
-          const snapshot = yield* prepareFilterSnapshot(base.state, sheet.id, {table: {...table, filter: definition}}, registry, limits, budget);
+          const definition = {...table.filter, hiddenRows: table.filter?.hiddenRows ?? {}, criteria: filter.criteria};
+          const cleared = clearManualRowsInBody(sheet, filterBody(table), budget);
+          const state = cleared === sheet ? base.state : ownData({...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: cleared}}});
+          const snapshot = yield* prepareFilterSnapshot(state, sheet.id, {table: {...table, filter: definition}}, registry, limits, budget);
           if (snapshot.status !== "prepared") return snapshot;
           const next = {...definition, hiddenRows: snapshot.hiddenRows};
           if (equalData(next, table.filter)) return snapshot.state === base.state ? {status: "unchanged"} : {status: "prepared", state: snapshot.state};
           const calculatedDocument = snapshot.state.document;
-          return {status: "prepared", state: {...snapshot.state, document: {...calculatedDocument,
-            tables: {...calculatedDocument.tables, [table.id]: {...calculatedDocument.tables[table.id], filter: next}}}}};
+          return {status: "prepared", state: ownData({...snapshot.state, document: {...calculatedDocument,
+            tables: {...calculatedDocument.tables, [table.id]: {...calculatedDocument.tables[table.id], filter: next}}}})};
         }
         const hasHeaders = command.hasHeaders === undefined ? current?.hasHeaders ?? true : command.hasHeaders;
         const hasTotals = command.hasTotals === undefined ? current?.hasTotals ?? false : command.hasTotals;
@@ -666,15 +682,18 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
           next: {range: filter.range, hasHeaders, hasTotals},
         } : undefined);
         if (protectedFilter) return protectedFilter;
-        const definition = {...filter, hasHeaders, hasTotals,
+        const definition = {...filter, hasHeaders, hasTotals, hiddenRows: {},
           ...(current?.sort && equalData(current.range, filter.range) && hasHeaders === current.hasHeaders && hasTotals === current.hasTotals ? {sort: current.sort} : {})};
-        const snapshot = yield* prepareFilterSnapshot(base.state, sheet.id, {range: definition}, registry, limits, budget);
+        let cleared = current ? clearManualRowsInBody(sheet, filterBody(current), budget) : sheet;
+        cleared = clearManualRowsInBody(cleared, filterBody(definition), budget);
+        const state = cleared === sheet ? base.state : ownData({...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: cleared}}});
+        const snapshot = yield* prepareFilterSnapshot(state, sheet.id, {range: definition}, registry, limits, budget);
         if (snapshot.status !== "prepared") return snapshot;
         const next = {...definition, hiddenRows: snapshot.hiddenRows};
         if (equalData(next, current)) return snapshot.state === base.state ? {status: "unchanged"} : {status: "prepared", state: snapshot.state};
         const calculatedDocument = snapshot.state.document, calculatedSheet = calculatedDocument.sheets[sheet.id];
-        return {status: "prepared", state: {...snapshot.state, document: {...calculatedDocument,
-          sheets: {...calculatedDocument.sheets, [sheet.id]: {...calculatedSheet, filters: {...calculatedSheet.filters, [filterId]: next}}}}}};
+        return {status: "prepared", state: ownData({...snapshot.state, document: {...calculatedDocument,
+          sheets: {...calculatedDocument.sheets, [sheet.id]: {...calculatedSheet, filters: {...calculatedSheet.filters, [filterId]: next}}}}})};
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidFilter", message: error.message};
@@ -712,7 +731,9 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
             return formula;
           }});
         const objects = prepareSheetObjectRemoval({objects: document.sheetObjects, removedTables: removed.tableIds, removedPivots: []});
-        return (yield* planCalculatedState(ownData({...base.state, document: {...document, sheets: rewritten.sheets, tables: rewritten.tables,
+        const sheets = {...rewritten.sheets};
+        for (const table of removedTables) if (table.filter) sheets[table.sheetId] = clearManualRowsInBody(sheets[table.sheetId], filterBody(table), budget);
+        return (yield* planCalculatedState(ownData({...base.state, document: {...document, sheets, tables: rewritten.tables,
           namedRanges: rewritten.names, sheetObjects: objects.objects,
           pivotSources: Object.fromEntries(Object.entries(document.pivotSources).filter(([id]) => !sourceIds.has(id)))}}), rewritten.changes, registry, limits, budget));
       } catch (error) {

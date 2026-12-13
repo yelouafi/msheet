@@ -87,7 +87,7 @@ export async function prepareRuntimeXlsxWorkbook(
     }
     sheets[id] = {...sheet, gridRows: sheet.gridRows ?? defaultGrid.rows, gridCols: sheet.gridCols ?? defaultGrid.cols,
       cells: records.sort((a, b) => a.row - b.row || a.col - b.col),
-      ...(filters ? {filters: {default: {...filters, hasHeaders: true, hasTotals: false}}} : {})};
+      ...(filters ? {filters: {default: {...filters, hiddenRows: {}, hasHeaders: true, hasTotals: false}}} : {})};
     if (checkpoints?.yieldControl) await checkpoints.yieldControl();
   }
   const pivotTables = Object.fromEntries(Object.entries(mapped.pivotTables ?? {}).map(([id, persisted]) => {

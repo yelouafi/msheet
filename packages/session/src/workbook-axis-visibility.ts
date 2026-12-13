@@ -32,9 +32,10 @@ function mapIntervals(map: Readonly<Record<number, boolean>>): Interval[] {
 function visibility(sheet: WorkbookSheetDetails, axis: Axis) {
   const cached = visibilityCache.get(sheet)?.[axis];
   if (cached) return cached;
-  const manual = mergeIntervals(mapIntervals(axis === "row" ? sheet.hiddenRows : sheet.hiddenColumns));
+  const manual = mergeIntervals([...mapIntervals(axis === "row" ? sheet.hiddenRows : sheet.hiddenColumns),
+    ...(axis === "row" ? mapIntervals(sheet.filteredRows) : [])]);
   const groups = axis === "row" ? sheet.rowGroups : sheet.columnGroups;
-  const effective = mergeIntervals([...manual, ...(axis === "row" ? mapIntervals(sheet.filteredRows) : []),
+  const effective = mergeIntervals([...manual,
     ...groups.filter(group => group.collapsed).map(group => ({start: group.start, end: group.end}))]);
   const result = {manual, effective};
   visibilityCache.set(sheet, {...visibilityCache.get(sheet), [axis]: result});
@@ -100,7 +101,7 @@ export function prepareWorkbookAxisVisibility(workbook: WorkbookSnapshot, sheetI
 }
 
 /** Derive completion from the committed visibility, including any recalculated
- * filters. Showing manual overrides never clears filtering or collapsed groups. */
+ * filters. Showing rows clears manual and filter flags, preserving collapsed groups. */
 export function completeWorkbookAxisVisibility(workbook: WorkbookSnapshot, sheetId: string,
   selection: Immutable<SelectionState>, command: WorkbookAxisVisibilityCommand) {
   if (command.operation !== "hide") return null;

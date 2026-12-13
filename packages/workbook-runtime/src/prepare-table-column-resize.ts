@@ -1,3 +1,4 @@
+import {clearManualRowsInBody} from "./features/filter-snapshot-rows";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import { prepareChartTableColumnRemoval } from "./features/chart-table-columns";
@@ -24,7 +25,8 @@ export function *planTableColumnResizeCommand(state: Immutable<WorkbookState>, c
   const document = state.document;
   if (typeof command.tableId !== "string" || !Object.hasOwn(document.tables, command.tableId)) return reject("The table does not exist.");
   if (command.totalsContentPolicy !== "reject" && command.totalsContentPolicy !== "replace") return reject("Expected an explicit totals content policy.");
-  const table = document.tables[command.tableId], sheet = document.sheets[table.sheetId], bounds = normalizeBounds(table.range);
+  const table = document.tables[command.tableId], bounds = normalizeBounds(table.range);
+  let sheet = document.sheets[table.sheetId];
   if (!sheet) return reject("The table worksheet does not exist.");
   if (!Number.isSafeInteger(command.columns) || command.columns < 1 || bounds.topLeft.col + command.columns > sheet.gridCols) return reject("Invalid table width.");
   try {
@@ -36,7 +38,9 @@ export function *planTableColumnResizeCommand(state: Immutable<WorkbookState>, c
       const cell = table.hasHeaders ? readStoredCell<AuthoredCell>(sheet.cells, bounds.topLeft.row, bounds.bottomRight.col + index + 1) : undefined;
       return {id: `column-${nextId + index}`, name: cell?.present ? cell.value.content.kind === "formula" ? cell.value.content.formula : cell.value.content.input : undefined};
     });
-    const plan = prepareTableColumnResize(table, command.columns, additions, {rows: sheet.gridRows, cols: sheet.gridCols}, budget);
+    const droppedBodies: {top: number; bottom: number}[] = [];
+    const plan = prepareTableColumnResize(table, command.columns, additions, {rows: sheet.gridRows, cols: sheet.gridCols}, budget, droppedBodies);
+    for (const body of droppedBodies) sheet = clearManualRowsInBody(sheet, body, budget);
     if (plan.table === table) return {status: "unchanged"};
     validateTableResizePlacement(table, plan.table, command.totalsContentPolicy, {sheet, tables: Object.values(document.tables),
       calculated: state.calculation.cells[sheet.id] ?? null, generated: state.calculation.generated[sheet.id]}, budget);

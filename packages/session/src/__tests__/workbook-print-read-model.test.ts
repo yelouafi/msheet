@@ -326,9 +326,10 @@ it("omits hidden and filtered row fills and bold-only column runs", async () => 
       printArea: [{start: {row: 0, col: 0}, end: {row: 3, col: 2}}],
     }}));
     const sheet = getWorkbookPrintReadModel(session.snapshot()).sheets[0];
-    expect(sheet.hiddenRows[1]).toBe(true); expect(sheet.filteredRows[2]).toBe(true);
+    expect(sheet.hiddenRows[1]).toBeUndefined(); expect(sheet.filteredRows[2]).toBe(true);
     expect(sheet.fillRuns).toEqual([
       {row: 0, startCol: 1, endCol: 1, backgroundColor: "#ffff00"},
+      {row: 1, startCol: 1, endCol: 1, backgroundColor: "#ffff00"},
       {row: 3, startCol: 1, endCol: 1, backgroundColor: "#ffff00"},
     ]);
   } finally {session.dispose();}

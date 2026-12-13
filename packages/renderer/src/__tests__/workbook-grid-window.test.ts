@@ -91,7 +91,10 @@ it("combines calculated filter visibility with authored hiding and follows the a
     range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, hasHeaders: true,
     criteria: {0: {type: "greaterThan", value: 5}}})).status).toBe("committed");
   const captured = session.snapshot(), height = DEFAULT_ROW_HEIGHT;
-  expect(createWorkbookGridWindowInput(captured).layout.rowBoundaries).toEqual([0, height, height, height, height * 2]);
+  expect(createWorkbookGridWindowInput(captured).layout.rowBoundaries).toEqual([0, height, height, height * 2, height * 3]);
+  expect((await session.execute({kind: "sheet.setAxisVisibility", sheetId, axis: "row", writes: [{index: 2, hidden: true}]})).status).toBe("committed");
+  expect(session.snapshot().workbook.sheet(sheetId)).toMatchObject({hiddenRows: {2: true}, filteredRows: {1: true}});
+  expect(createWorkbookGridWindowInput(session.snapshot()).layout.rowBoundaries).toEqual([0, height, height, height, height * 2]);
   await session.createSheet("Other");
   const current = createWorkbookGridWindowInput(session.snapshot());
   expect(current.activeSheetId).toBe(session.snapshot().activeSheetId);

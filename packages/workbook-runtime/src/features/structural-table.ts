@@ -12,7 +12,7 @@ import { prepareStructuralFilters } from "./structural-filters";
 /** Table ownership projection. The root reserves added column identities and
  * settles formulas, generated cells and removed-column dependents separately. */
 export function prepareStructuralTable(table: Immutable<AuthoredTable>, axis: "row" | "col", splice: AxisProjection,
-  additions: readonly {readonly id: string; readonly name?: string}[], budget: CalculationBudget, includeInsertionBoundary = false) {
+  additions: readonly {readonly id: string; readonly name?: string}[], budget: CalculationBudget, includeInsertionBoundary = false, droppedBodies?: {top: number; bottom: number}[]) {
   const bounds = normalizeBounds(table.range);
   const leadingBoundary = axis === "row" ? bounds.topLeft.row + (table.hasHeaders ? 1 : 0) : bounds.topLeft.col;
   const trailingBoundary = axis === "row" ? bounds.bottomRight.row + 1 - (table.showTotals ? 1 : 0) : bounds.bottomRight.col + 1;
@@ -77,14 +77,14 @@ export function prepareStructuralTable(table: Immutable<AuthoredTable>, axis: "r
   const hasHeaders = table.hasHeaders && (axis !== "row" || splice.mapIndex(bounds.topLeft.row) !== null);
   const showTotals = table.showTotals && (axis !== "row" || splice.mapIndex(bounds.bottomRight.row) !== null);
   const projectedFilter = table.filter ? prepareStructuralFilters({table: {...table.filter, range: table.range,
-    hasHeaders: table.hasHeaders, hasTotals: !!table.showTotals}}, axis, splice, budget)!.table : undefined;
+    hasHeaders: table.hasHeaders, hasTotals: !!table.showTotals}}, axis, splice, budget, droppedBodies)!.table : undefined;
   const {showTotals: _previousTotals, ...metadata} = table;
   const next = {...metadata, range, columns, hasHeaders, ...(showTotals === undefined ? {} : {showTotals})};
   if (projectedFilter) {
     const {criteria, sort} = projectedFilter;
     const hiddenRows = prepareFilterSnapshotRows(projectedFilter.hiddenRows,
       {top: range.start.row + Number(hasHeaders), bottom: range.end.row - Number(!!showTotals)}, budget);
-    next.filter = {criteria, ...(sort ? {sort} : {}), ...(hiddenRows === undefined ? {} : {hiddenRows})};
+    next.filter = {criteria, ...(sort ? {sort} : {}), hiddenRows};
   }
   return ownData({table: equalData(next, table) ? table : next, addedColumns, removedColumns});
 }

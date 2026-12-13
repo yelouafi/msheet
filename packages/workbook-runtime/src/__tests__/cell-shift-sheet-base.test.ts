@@ -19,7 +19,7 @@ function fixture() {
   return ownData({...base, cells: editor.finish().cells, merges: {[cellKey(2, 1)]: range},
     rowHeights: {2: 60}, hiddenRows: {3: true}, frozenRows: 3,
     borderEdges: {"h:2:1": {start: edge, end: edge}, "v:1:2": {start: edge, end: edge}},
-    filters: {f: {range: {start: {row: 5, col: 1}, end: {row: 7, col: 2}}, criteria: {1: {type: "blank" as const}},
+    filters: {f: {hiddenRows: {}, range: {start: {row: 5, col: 1}, end: {row: 7, col: 2}}, criteria: {1: {type: "blank" as const}},
       hasHeaders: true, hasTotals: true, sort: {kind: "value" as const, col: 1, order: "asc" as const}}},
     rowGroups: [{id: "outline", start: 2, end: 4, collapsed: true}],
     protection: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS,
@@ -95,4 +95,12 @@ it("keeps no-op identity and rejects invalid bounds and resource exhaustion with
   for (const limits of [{maxCellReads: 1}, {maxMaterializedCells: 1}])
     expect(() => prepareCellShiftSheetBase(source, new CellShift("insert", "row", 10, 2, 2, 1, 2), budget(limits))).toThrow("Calculation limit");
   expect(source.merges[cellKey(2, 1)]).toEqual(range);
+});
+
+it("preserves empty-criteria snapshot exclusions when a complete filter moves with its lane", () => {
+  const original = fixture();
+  const source = ownData({...original, filters: {f: {...original.filters.f, criteria: {}, hiddenRows: {6: true as const}}}});
+  const next = prepareCellShiftSheetBase(source, new CellShift("insert", "row", 10, 6, 1, 1, 2), budget()).sheet;
+  expect(next.filters).toEqual({f: {...source.filters.f, range: {start: {row: 5, col: 1}, end: {row: 8, col: 2}}, hiddenRows: {7: true}}});
+  expect(next.hiddenRows).toEqual({3: true});
 });

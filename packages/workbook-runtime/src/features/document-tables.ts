@@ -53,9 +53,9 @@ export function decodeDocumentTables(input: unknown,
       const input = record(value.filter, ["criteria", "sort", "hiddenRows"]);
       const decoded = decodeDocumentFilters({table: {range, criteria: input.criteria, hasHeaders: value.hasHeaders, hasTotals: value.showTotals ?? false, ...(input.hiddenRows === undefined ? {} : {hiddenRows: input.hiddenRows}),
         ...(input.sort === undefined ? {} : {sort: input.sort})}}, grid, budget).table;
-      if (style?.showHeaderRow === false && Object.keys(decoded.hiddenRows ?? {}).length)
+      if (style?.showHeaderRow === false && Object.keys(decoded.hiddenRows).length)
         throw new TypeError("Invalid filter visibility snapshot with hidden table header.");
-      filter = {criteria: decoded.criteria, ...(decoded.hiddenRows === undefined ? {} : {hiddenRows: decoded.hiddenRows}), ...(decoded.sort === undefined ? {} : {sort: decoded.sort})};
+      filter = {criteria: decoded.criteria, hiddenRows: decoded.hiddenRows, ...(decoded.sort === undefined ? {} : {sort: decoded.sort})};
     }
     const intersects = (other: Immutable<CellRange>) => {
       budget.charge("maxDependencyEdges", 1);

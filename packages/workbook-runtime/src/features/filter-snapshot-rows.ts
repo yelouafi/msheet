@@ -1,14 +1,14 @@
+import {prepareAxisVisibilityRanges, clearAxisVisibilityRanges} from "./axis-visibility";
 import type {Immutable} from "../internal/owned-data";
-import type {AuthoredTable, AuthoredRangeFilter} from "../model/workbook";
+import type {AuthoredTable, AuthoredRangeFilter, AuthoredSheet} from "../model/workbook";
 import type {CalculationBudget} from "../model/calculation-limits";
 import {equalData} from "../internal/equal-data";
 import {ownData} from "../internal/owned-data";
 
 /** Project only existing excluded rows. Newly admitted body rows start visible. */
-export function prepareFilterSnapshotRows(previous: Readonly<Record<number, true>> | undefined,
+export function prepareFilterSnapshotRows(previous: Readonly<Record<number, true>>,
   body: {readonly top: number; readonly bottom: number}, budget: CalculationBudget,
-  map: (row: number) => number | null = row => row): Readonly<Record<number, true>> | undefined {
-  if (previous === undefined) return previous;
+  map: (row: number) => number | null = row => row): Readonly<Record<number, true>> {
   const next: Record<number, true> = {};
   for (const key of Object.keys(previous)) {
     budget.charge("maxCellReads", 1);
@@ -52,4 +52,43 @@ export function prepareTableFilterRowMove(table: Immutable<AuthoredTable>,
     hasHeaders: table.hasHeaders, hasTotals: !!table.showTotals}}, first, last, start, budget, role).table;
   return projected.hiddenRows === table.filter.hiddenRows ? table : ownData({...table,
     filter: {...table.filter, hiddenRows: projected.hiddenRows}});
+}
+
+/** The body excludes headers and totals, for both kinds of filter owner. */
+export function filterBody(owner: Pick<AuthoredRangeFilter, "range" | "hasHeaders"> & {readonly hasTotals?: boolean; readonly showTotals?: boolean}) {
+  return {top: owner.range.start.row + Number(owner.hasHeaders), bottom: owner.range.end.row - Number(owner.hasTotals ?? !!owner.showTotals)};
+}
+
+/** Filter applications/drops clear only manual flags inside this body. */
+export function clearManualRowsInBody(sheet: Immutable<AuthoredSheet>, body: {readonly top: number; readonly bottom: number}, budget: CalculationBudget): Immutable<AuthoredSheet> {
+  const previous = sheet.hiddenRows;
+  if (!previous) return sheet;
+  const hiddenRows = clearAxisVisibilityRanges(previous, [{start: body.top, end: body.bottom}], budget, true);
+  return hiddenRows === previous ? sheet : ownData({...sheet, hiddenRows});
+}
+
+/** Manual row unhide visits exactly the owners unioned by readSheetFilteredRows.
+ * Requests have already passed axis validation; sparse ranges never expand. */
+export function clearSnapshotRows(document: {
+  readonly sheets: Readonly<Record<string, Immutable<AuthoredSheet>>>;
+  readonly tables: Readonly<Record<string, Immutable<AuthoredTable>>>;
+}, sheetId: string, rows: readonly {readonly start: number; readonly end: number}[], budget: CalculationBudget) {
+  if (!rows.length) return document;
+  const ranges = prepareAxisVisibilityRanges(document.sheets[sheetId].gridRows, rows, budget);
+  const clear = (previous: Readonly<Record<number, true>>) => clearAxisVisibilityRanges(previous, ranges, budget);
+  const sheet = document.sheets[sheetId];
+  let filters = sheet.filters, tables = document.tables;
+  for (const [id, filter] of Object.entries(sheet.filters ?? {})) {
+    budget.charge("maxCellReads", 1);
+    const hiddenRows = clear(filter.hiddenRows);
+    if (hiddenRows !== filter.hiddenRows) filters = {...filters, [id]: ownData({...filter, hiddenRows})};
+  }
+  for (const [id, table] of Object.entries(document.tables)) {
+    budget.charge("maxCellReads", 1);
+    if (table.sheetId !== sheetId || !table.filter) continue;
+    const hiddenRows = clear(table.filter.hiddenRows);
+    if (hiddenRows !== table.filter.hiddenRows) tables = {...tables, [id]: ownData({...table, filter: {...table.filter, hiddenRows}})};
+  }
+  return filters === sheet.filters && tables === document.tables ? document : ownData({...document, tables,
+    sheets: filters === sheet.filters ? document.sheets : {...document.sheets, [sheetId]: {...sheet, filters}}});
 }

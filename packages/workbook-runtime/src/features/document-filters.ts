@@ -96,7 +96,7 @@ export function decodeDocumentFilters(input: unknown, grid: {readonly rows: numb
       hiddenRows[row] = true;
     }
     filters[id] = {...prepared, hasHeaders: filter.hasHeaders, hasTotals: filter.hasTotals, ...(sort ? {sort} : {}),
-      ...(filter.hiddenRows === undefined ? {} : {hiddenRows})} as AuthoredRangeFilter;
+      hiddenRows} as AuthoredRangeFilter;
   }
   return ownData(filters);
 }

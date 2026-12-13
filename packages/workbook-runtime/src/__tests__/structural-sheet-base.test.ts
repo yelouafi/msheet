@@ -16,7 +16,7 @@ function fixture() {
   editor.set(2, 1, {content: {kind: "literal", input: "Link", value: "Link"}, hyperlink: {kind: "range", sheetId: base.id, range}});
   return ownData({...base, cells: editor.finish().cells, merges: {[cellKey(2, 1)]: range}, rowHeights: {2: 60}, hiddenRows: {3: true}, frozenRows: 3,
     borderEdges: {"h:2:1": {end: {style: {color: "#111111", width: 1, lineStyle: "solid" as const}, order: 1}}},
-    filters: {f: {range: {start: {row: 2, col: 4}, end: {row: 5, col: 6}}, criteria: {4: {type: "blank" as const}}, hasHeaders: true, hasTotals: false}},
+    filters: {f: {hiddenRows: {}, range: {start: {row: 2, col: 4}, end: {row: 5, col: 6}}, criteria: {4: {type: "blank" as const}}, hasHeaders: true, hasTotals: false}},
     rowGroups: [{id: "outline", start: 2, end: 4, collapsed: true}],
     protection: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, editableRanges: [{name: "Input", ranges: [range], access: {kind: "open" as const}}]},
     printSettings: {orientation: "portrait" as const, paperSize: {kind: "preset" as const, id: "a4" as const}, margins: {kind: "preset" as const, id: "normal" as const},

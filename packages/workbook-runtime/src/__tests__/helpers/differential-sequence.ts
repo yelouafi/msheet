@@ -138,6 +138,7 @@ export function generateSteps(seed: number, config: HarnessConfig, families: rea
     },
     filter: () => {
       const id = sheetId();
+      if (random() < 0.25) return {kind: "sheet.setAxisVisibility", sheetId: id, axis: "row", writes: [{index: 1 + int(13), hidden: false}]};
       return random() < 0.3 ? {kind: "filter.remove", target: {kind: "range", sheetId: id}} : {
         kind: "filter.set", target: {kind: "range", sheetId: id},
         range: {start: {row: 0, col: 0}, end: {row: 13, col: 5}}, hasHeaders: true,
@@ -247,7 +248,7 @@ export function firstDifference(left: unknown, right: unknown, path = "$"): stri
 function strictRoundTrip(runtime: WorkbookRuntime, config: HarnessConfig, stats?: HarnessStats): string | null {
   const live = json(runtime.snapshot().document());
   for (const sheet of Object.values(live.sheets)) for (const filter of Object.values(sheet.filters ?? {})) {
-    for (const row of Object.keys(filter.hiddenRows ?? {}).map(Number))
+    for (const row of Object.keys(filter.hiddenRows).map(Number))
       if (!Number.isSafeInteger(row) || row < filter.range.start.row + Number(filter.hasHeaders)
         || row > filter.range.end.row - Number(filter.hasTotals) || Object.keys(filter.criteria).length === 0)
         return "Filter snapshot violates body invariant";
@@ -346,6 +347,15 @@ export async function runSequence(steps: readonly HarnessStep[], config: Harness
           && !["Range copy destination must contain the complete overwritten spill footprint.", "Fill destination must contain the complete overwritten spill footprint."].includes(outcome.message))
           return fail(`Unexpected transfer rejection: ${JSON.stringify(outcome)}`);
         if (outcome.status !== "committed") rejections?.push(`${stepIndex}:${outcome.status === "rejected" ? outcome.code : outcome.status}`);
+        if (outcome.status !== "rejected" && command.kind === "sheet.setAxisVisibility" && command.axis === "row") {
+          const after = runtime.snapshot().document(), sheet = after.sheets[command.sheetId];
+          for (const [row, hidden] of new Map(command.writes.map(write => [write.index, write.hidden]))) {
+            if (hidden) continue;
+            if (sheet.hiddenRows?.[row] || Object.values(sheet.filters ?? {}).some(filter => filter.hiddenRows[row])
+              || Object.values(after.tables).some(table => table.sheetId === sheet.id && table.filter?.hiddenRows[row]))
+              return fail("Manual unhide retained an owner flag");
+          }
+        }
         if (outcome.status === "committed") {
           stack.push(outcome.commit.history); redo.length = 0;
           documents.length = stack.length; documents.push(json(runtime.snapshot().document()));

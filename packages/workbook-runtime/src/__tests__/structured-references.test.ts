@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { createFormulaEnvironment } from "../formula-environment";

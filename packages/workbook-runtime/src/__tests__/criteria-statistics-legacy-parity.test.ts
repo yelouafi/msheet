@@ -101,8 +101,8 @@ it("recalculates SUBTOTAL and AGGREGATE when rows are hidden or filtered", async
     // Replace the unowned legacy filtered-row setter with a durable criterion.
     await commit({kind: "filter.set", target: {kind: "range", sheetId}, range: {start: {row: 0, col: 0}, end: {row: 3, col: 0}}, hasHeaders: false,
       criteria: {0: {type: "notEquals", value: 3}}});
-    check([7, 5, 5, 10], [7 / 3, 4.5]);
-    await write(2, 2, "=AGGREGATE(15,5,A1:A4,2)"); number(runtime, 2, 2, 4);
+    check([7, 7, 7, 10], [7 / 3, 7 / 3]);
+    await write(2, 2, "=AGGREGATE(15,5,A1:A4,2)"); number(runtime, 2, 2, 2);
   });
 });
 

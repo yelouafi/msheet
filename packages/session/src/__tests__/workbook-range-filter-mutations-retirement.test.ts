@@ -43,7 +43,7 @@ for (const color of [false, true]) it(`sorts the original filtered range by ${co
     await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after.workbook.document());
   } finally {s.dispose();}
 });
-it("clears the original range filter without unhiding manually hidden rows", async () => {
+it("clears the original range filter and its body manual hides", async () => {
   const s = createWorkbookSession({}, error => {throw error;});
   try {
     await s.pasteText("Status\nOpen\nClosed");
@@ -55,7 +55,7 @@ it("clears the original range filter without unhiding manually hidden rows", asy
     expect(await s.execute(toolbar.primary.command!)).toMatchObject({status: "committed"});
     const after = s.snapshot();
     expect(after.workbook.sheet(sheetId).filters).toEqual({}); expect(after.workbook.sheet(sheetId).filteredRows).toEqual({});
-    expect(after.workbook.sheet(sheetId).hiddenRows).toEqual({3: true}); expect(getWorkbookToolbarFilterReadModel(after).canClearFilters).toBe(false);
+    expect(after.workbook.sheet(sheetId).hiddenRows).toEqual({}); expect(getWorkbookToolbarFilterReadModel(after).canClearFilters).toBe(false);
     expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
     await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());
     await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after.workbook.document());

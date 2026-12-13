@@ -198,6 +198,15 @@ The existing portable range document already carries this finite content and
 formatting unchanged; source runs are not serialized.
 
 Filter visibility is a snapshot taken when a filter command applies (Excel parity, "resettle"); sort, edits, recalculation and reload never re-hide rows.
+Inside an active filter body, manual and filter-hidden rows are one hidden bit:
+a manual unhide shows a filtered row, and filter application, removal or dropping
+that region clears manual hides throughout its body (Excel "resettle" probes Q1,
+P6, M1–M5). Applying criteria then hides the rows they exclude. Headers and totals
+are excluded from the body. Rows outside it keep their manual visibility.
+An XLSX round trip may move a manually hidden body row into the snapshot without
+changing visibility. Collapsed outline groups remain separate: manual unhide
+clears every filter snapshot containing the row, but a collapsed group still
+hides it. This deliberately diverges from Excel's shared group/hidden bit.
 Snapshot rows follow their records through structural edits, cell shifts and whole-row moves. Remove Duplicates
 also moves surviving records' flags to their compacted rows and drops removed records' flags; this rule is
 inferred, not probed against Excel.

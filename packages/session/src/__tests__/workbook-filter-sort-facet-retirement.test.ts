@@ -19,13 +19,13 @@ for (const seed of RANGE_MUTATION_CASE_SEEDS.slice(0, 4)) it(`${seedLabel(seed)}
     expect(headers[0].sortOptions).toHaveLength(2);
     const command = headers[0].sortOptions.find(option => option.order === order)!.command;
     expect(await s.execute(command)).toMatchObject({status: "committed"});
-    const after = s.snapshot(), sorted = order === "asc" ? [2, 1, 4, 3] : [3, 1, 4, 2];
+    const after = s.snapshot(), sorted = order === "asc" ? [2, 1, 3, 4] : [4, 1, 3, 2];
     expect(after.workbook.cells(sheetId, {start: {row: 1, col: 0}, end: {row: 4, col: 1}})).toHaveLength(8);
     for (const [i, value] of sorted.entries()) {
       expect(after.workbook.cell(sheetId, {row: i + 1, col: 0})?.input).toBe(String(value));
       expect(after.workbook.cell(sheetId, {row: i + 1, col: 1})).toMatchObject({input: `row-${value}`, note: {author: "Sort", text: `note-${value}`}, hyperlink: {kind: "external", target: `https://rows.example.test/${value}`}});
     }
-    expect(after.workbook.sheet(sheetId).hiddenRows).toEqual({3: true});
+    expect(after.workbook.sheet(sheetId).hiddenRows).toEqual({});
     expect(after.workbook.sheet(sheetId).filteredRows).toEqual({2: true});
     expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
     await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());

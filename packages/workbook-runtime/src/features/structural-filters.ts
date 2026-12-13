@@ -1,4 +1,4 @@
-import {prepareFilterSnapshotRows} from "./filter-snapshot-rows";
+import {filterBody, prepareFilterSnapshotRows} from "./filter-snapshot-rows";
 import type { AuthoredRangeFilter } from "../model/workbook";
 import type { WorksheetFilterCriterion } from "@msheet/core/types";
 import type { AxisProjection } from "../internal/axis-splice";
@@ -9,7 +9,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
 
 /** Project authored geometry and its visibility snapshot; inserted rows start visible. */
 export function prepareStructuralFilters(current: Readonly<Record<string, Immutable<AuthoredRangeFilter>>> | undefined,
-  axis: "row" | "col", splice: AxisProjection, budget: CalculationBudget) {
+  axis: "row" | "col", splice: AxisProjection, budget: CalculationBudget, droppedBodies?: {top: number; bottom: number}[], preserveEmptySnapshot = false) {
   if (current === undefined) return current;
   const result: Record<string, Immutable<AuthoredRangeFilter>> = Object.create(null);
   let changed = false;
@@ -17,7 +17,7 @@ export function prepareStructuralFilters(current: Readonly<Record<string, Immuta
     if (!Object.hasOwn(current, id)) continue;
     budget.charge("maxCellReads", 1);
     const filter = current[id], range = projectStructuralRange(filter.range, axis, splice);
-    if (!range) {changed = true; continue;}
+    if (!range) {droppedBodies?.push(filterBody(filter)); changed = true; continue;}
     budget.charge("maxMaterializedCells", 1);
     let criteria = filter.criteria, sort = filter.sort, removedCriterion = false;
     if (axis === "col") {
@@ -42,9 +42,10 @@ export function prepareStructuralFilters(current: Readonly<Record<string, Immuta
     // that exclude those rows from filtering.
     const hasHeaders = filter.hasHeaders && (axis !== "row" || splice.mapIndex(filter.range.start.row) !== null);
     const hasTotals = filter.hasTotals && (axis !== "row" || splice.mapIndex(filter.range.end.row) !== null);
-    const hiddenRows = removedCriterion || Object.keys(criteria).length === 0 ? (filter.hiddenRows === undefined ? undefined : {})
+    if (removedCriterion) droppedBodies?.push(filterBody(filter));
+    const hiddenRows = removedCriterion || !preserveEmptySnapshot && Object.keys(criteria).length === 0 ? {}
       : prepareFilterSnapshotRows(filter.hiddenRows, {top: range.start.row + Number(hasHeaders), bottom: range.end.row - Number(hasTotals)}, budget, axis === "row" ? row => splice.mapIndex(row) : undefined);
-    const next = {...filter, range, criteria, hasHeaders, hasTotals, ...(hiddenRows === undefined ? {} : {hiddenRows})};
+    const next = {...filter, range, criteria, hasHeaders, hasTotals, hiddenRows};
     if (sort) next.sort = sort; else delete next.sort;
     result[id] = equalData(next, filter) ? filter : ownData(next);
     changed ||= result[id] !== filter;

@@ -9,7 +9,11 @@ type Region = {
 };
 
 /** Attribute the file's single hidden bit to every represented owner, retaining
- * manual fallback wherever an unrepresented owner covers the same row. */
+ * manual fallback wherever an unrepresented owner covers the same row. Inside
+ * an active represented body, manual and snapshot rows cannot be distinguished
+ * under the one-bit rule, so the row belongs to the snapshot. Partly unsupported
+ * fallback rows stay manual; a later msheet full re-evaluation or removal clears
+ * them in that body. The import diagnostic already reports this loss. */
 export function* planAttributeFilterRows(rows: Iterable<{readonly index: number; readonly hidden?: boolean}>,
   regions: readonly Region[], manual: Record<number, boolean>, budget: CalculationBudget) {
   const snapshots = regions.map(() => ({} as Record<number, true>));

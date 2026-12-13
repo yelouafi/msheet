@@ -37,7 +37,7 @@ it("owns hidden-row writes and publishes recalculated aggregates with exact hist
   expect(value(runtime, 4)).toMatchObject({value: {value: {kind: "number", value: 14}}});
 });
 
-it("keeps manual visibility separate from filtering and column visibility", async () => {
+it("filter applications clear body manual visibility and preserve column visibility", async () => {
   const runtime = await fixture();
   await runtime.execute(hide);
   const calculation = runtime.read().state.calculation;
@@ -45,10 +45,10 @@ it("keeps manual visibility separate from filtering and column visibility", asyn
   expect(runtime.read().state.calculation).toBe(calculation);
   await runtime.execute({kind: "filter.set", target: {kind: "range", sheetId: "sheet-1"}, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, criteria: {0: {type: "lessThan", value: 8}}});
   expect(value(runtime, 3)).toMatchObject({value: {value: {kind: "number", value: 5}}});
-  expect(value(runtime, 4)).toMatchObject({value: {value: {kind: "number", value: 0}}});
+  expect(value(runtime, 4)).toMatchObject({value: {value: {kind: "number", value: 5}}});
   await runtime.execute({kind: "filter.remove", target: {kind: "range", sheetId: "sheet-1"}});
-  expect(runtime.read().state.document.sheets["sheet-1"].hiddenRows).toEqual({1: true});
-  expect(value(runtime, 4)).toMatchObject({value: {value: {kind: "number", value: 9}}});
+  expect(runtime.read().state.document.sheets["sheet-1"].hiddenRows).toEqual({});
+  expect(value(runtime, 4)).toMatchObject({value: {value: {kind: "number", value: 14}}});
 });
 
 it("rejects invalid and over-budget writes and treats net-zero writes as unchanged", async () => {

@@ -24,3 +24,12 @@ export function readSheetFilteredRows(document: {
   bySheet.set(sheetId, result);
   return result;
 }
+
+/** Formula visibility distinguishes filtered rows from manual/outline hiding:
+ * SUBTOTAL 3 ignores only filtering, while SUBTOTAL 103 also ignores hiding. */
+export function readSheetRowVisibility(document: Parameters<typeof readSheetFilteredRows>[0] & {
+  readonly sheets: Readonly<Record<string, Immutable<AuthoredSheet>>>;
+}, sheetId: string) {
+  const sheet = document.sheets[sheetId];
+  return {filteredRows: readSheetFilteredRows(document, sheetId), hiddenRows: sheet.hiddenRows ?? {}, rowGroups: sheet.rowGroups ?? []};
+}

@@ -68,6 +68,6 @@ it("charges large value lists before materialization and publishes no partial de
   expect(() => decodeDocumentFilters({r: {...filter(), criteria: {0: {type: "oneOf", values: new Array(1000)}}}}, grid,
     budget({maxMaterializedCells: 10}))).toThrow("maxMaterializedCells");
   expect(() => decode({valid: filter(), invalid: {...filter(), hasHeaders: "yes"}})).toThrow(TypeError);
-  expect(decode({valid: filter()})).toEqual({valid: filter()});
+  expect(decode({valid: filter()})).toEqual({valid: {...filter(), hiddenRows: {}}});
   expect(() => decode({"": filter()})).toThrow(TypeError);
 });

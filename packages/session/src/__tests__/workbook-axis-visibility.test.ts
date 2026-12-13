@@ -35,7 +35,7 @@ it("uses the active axis entry for cell rectangles and moves backward at the edg
   expect(session.snapshot().workbook.sheet(id).hiddenRows).toEqual({}); session.dispose();
 });
 
-it("skips filters and collapsed groups without showing either when manual rows are restored", async () => {
+it("shows filter-hidden rows while preserving collapsed groups when rows are restored", async () => {
   const session = createWorkbookSession({rows: 8, cols: 6}, () => {});
   await session.pasteText("Label\nkeep\nhide");
   expect((await session.execute({kind: "filter.set", target: {kind: "range", sheetId: id}, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}},
@@ -46,7 +46,7 @@ it("skips filters and collapsed groups without showing either when manual rows a
   const before = session.snapshot().workbook.sheet(id);
   session.goTo("A1:F5"); await session.execute(command("row", "show"));
   const after = session.snapshot().workbook.sheet(id);
-  expect(after.hiddenRows).toEqual({}); expect(after.filteredRows).toEqual(before.filteredRows); expect(after.rowGroups).toEqual(before.rowGroups);
+  expect(after.hiddenRows).toEqual({}); expect(after.filteredRows).toEqual({}); expect(after.rowGroups).toEqual(before.rowGroups);
   session.dispose();
 });
 
@@ -95,4 +95,27 @@ it("rejects over-budget hiding atomically", async () => {
   session.goTo("1:500"); const before = session.snapshot();
   expect(await session.execute(command("row", "hide"))).toMatchObject({status: "rejected", code: "calculationLimit"});
   expect(session.snapshot()).toBe(before); session.dispose();
+});
+
+it.each([false, true])("Unhide includes filter-only rows with exact history (Select All=%s)", async all => {
+  const session = createWorkbookSession({rows: 8, cols: 3}, () => {});
+  try {
+    await session.pasteText("K\nx\ny\nx");
+    expect((await session.execute({kind: "filter.set", target: {kind: "range", sheetId: id},
+      range: {start: {row: 0, col: 0}, end: {row: 3, col: 0}}, criteria: {0: {type: "equals", value: "x"}}})).status).toBe("committed");
+    if (all) await session.selectHeader(id, {kind: "all"});
+    else {await session.selectHeader(id, {kind: "row", index: 1}); await session.selectHeader(id, {kind: "row", index: 3}, true);}
+    const before = session.snapshot();
+    expect(before.workbook.sheet(id).filteredRows).toEqual({2: true});
+    const options = getWorkbookStructuralReadModel(before).axes[0].options;
+    expect(options.filter(option => option.operation === "show")).toHaveLength(1);
+    expect(options.find(option => option.operation === "show")?.enabled).toBe(true);
+    expect((await session.execute(command("row", "show"))).status).toBe("committed");
+    const after = session.snapshot();
+    expect(after.workbook.sheet(id).filteredRows).toEqual({});
+    expect(after.workbook.document().sheets[id].filters?.default.hiddenRows).toEqual({});
+    expect(after.workbook.sheet(id).hiddenRows).toEqual({});
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
+  } finally {session.dispose();}
 });

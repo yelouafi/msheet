@@ -1,3 +1,4 @@
+import {clearManualRowsInBody, filterBody} from "./features/filter-snapshot-rows";
 import {resolveChartSeriesSource} from "./chart-series-source";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {readCandidateChartSeriesName} from "./read-candidate-chart-series-name";
@@ -71,6 +72,6 @@ export function prepareTableConversion(state: Immutable<WorkbookState>, tableId:
     else editor.delete(change.row, change.col);
   }
   changes[sheet.id] = editor.finish().changes;
-  return {state: ownData({...state, identities: {...state.identities, nextBorderOrder: borders.nextOrder}, document: {...document, sheets: rewritten.sheets, tables: rewritten.tables,
+  return {state: ownData({...state, identities: {...state.identities, nextBorderOrder: borders.nextOrder}, document: {...document, sheets: table.filter ? {...rewritten.sheets, [sheet.id]: clearManualRowsInBody(rewritten.sheets[sheet.id], filterBody(table), budget)} : rewritten.sheets, tables: rewritten.tables,
     namedRanges: rewritten.names, pivotSources: sources, sheetObjects: objects}}), changes};
 }

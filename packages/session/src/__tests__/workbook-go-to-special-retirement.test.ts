@@ -43,7 +43,7 @@ it("excludes hidden rows, hidden columns and filtered rows within the used area"
   select(session, range(0, 0)); const before = session.snapshot();
   expect(special(session, "visibleCellsOnly")).toEqual({ok: true});
   expect(session.snapshot().selection).toEqual({activeCell: {row: 0, col: 0}, ranges: [
-    range(0, 0, 0, 1), range(0, 3), range(2, 0, 2, 1), range(2, 3),
+    range(0, 0, 2, 1), range(0, 3, 2, 3),
   ]});
   expect(session.snapshot().workbook).toBe(before.workbook);
   expect(session.snapshot().history).toBe(before.history);

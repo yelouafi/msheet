@@ -55,10 +55,10 @@ it("reads committed filter visibility separately from manual row hiding", async 
     range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, hasHeaders: true,
     criteria: {0: {type: "greaterThan", value: 5}}});
   const captured = runtime.snapshot();
-  expect(captured.sheet("sheet-1")).toMatchObject({filteredRows: {1: true}, hiddenRows: {2: true},
+  expect(captured.sheet("sheet-1")).toMatchObject({filteredRows: {1: true}, hiddenRows: {},
     filters: {amounts: {hasHeaders: true, criteria: {0: {type: "greaterThan", value: 5}}}}});
   await commit(runtime, {kind: "filter.remove", target: {kind: "range", sheetId: "sheet-1", filterId: "amounts"}});
-  expect(runtime.snapshot().sheet("sheet-1")).toMatchObject({filteredRows: {}, hiddenRows: {2: true}, filters: {}});
+  expect(runtime.snapshot().sheet("sheet-1")).toMatchObject({filteredRows: {}, hiddenRows: {}, filters: {}});
   expect(captured.sheet("sheet-1").filteredRows).toEqual({1: true});
 });
 

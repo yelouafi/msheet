@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import type { SpreadsheetTable, SpreadsheetTableTotalFunction } from "@msheet/core/types";
+import type {SpreadsheetTableTotalFunction} from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { prepareTableColumnTotal, prepareTableTotalCells, type TableTotalDefinition } from "../features/table-totals";
 import { CellEditor, readStoredCell } from "../internal/cell-store";
 import { ownData } from "../internal/owned-data";

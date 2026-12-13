@@ -21,7 +21,7 @@ import { activeFilterRegions } from "../features/filter-visibility";
 // Public filter commands reject out-of-range criteria. Pin the shared predicate
 // directly so neither visibility settlement nor copy treats such a region as active.
 it.each([0, 3])("criterion column %s outside the filter region is not filter mode", col => {
-  const sheet = {id: "sheet-1", filters: {filter: {
+  const sheet = {id: "sheet-1", filters: {filter: {hiddenRows: {},
     range: {start: {row: 0, col: 1}, end: {row: 5, col: 2}}, hasHeaders: true, hasTotals: false,
     criteria: {[col]: {type: "notEquals" as const, value: "zzz"}},
   }}};
@@ -43,7 +43,7 @@ async function fixture() {
   await runtime.execute({kind: "table.create", sheetId: "sheet-1", ...range});
   const initial = runtime.read().state;
   return applyTableFilter(ownData({...initial, document: {...initial.document, tables: {...initial.document.tables,
-    "table-1": {...initial.document.tables["table-1"], filter: {criteria: {0: {type: "greaterThan" as const, value: 6}}}},
+    "table-1": {...initial.document.tables["table-1"], filter: {hiddenRows: {}, criteria: {0: {type: "greaterThan" as const, value: 6}}}},
   }}}));
 }
 function command(state: Immutable<WorkbookState>, command: WorkbookCommand) {
@@ -68,7 +68,7 @@ function conditionalColorFilter(initial: Immutable<WorkbookState>, formula: stri
       condition: {type: "formula" as const, formula}, format: {bgColor: "#0000ff"},
     }]}},
     tables: {...initial.document.tables, "table-1": {...initial.document.tables["table-1"],
-      filter: {criteria: {0: {type: "color" as const, target: "bgColor" as const, color: "#0000ff"}}},
+      filter: {hiddenRows: {}, criteria: {0: {type: "color" as const, target: "bgColor" as const, color: "#0000ff"}}},
     }},
   }});
 }
@@ -127,7 +127,7 @@ it.each([
   const state = ownData({...seeded, document: {...seeded.document,
     sheets: {...seeded.document.sheets, "sheet-1": {...seeded.document.sheets["sheet-1"], conditionalFormats: [duplicateRule("a", 1, 10), duplicateRule("b", 2, 11)]}},
     tables: {...seeded.document.tables, "table-1": {...table, range: {start: {row: firstRow, col: 0}, end: {row: 2, col: 1}},
-      filter: {criteria: {0: {type: "color" as const, target: "bgColor" as const, color: "#ff0000"}}}}}}});
+      filter: {hiddenRows: {}, criteria: {0: {type: "color" as const, target: "bgColor" as const, color: "#ff0000"}}}}}}});
   const limits = resolveCalculationLimits({maxCellReads: 20});
   // Both rules cover A3, so reading it costs both statistics (about 10 reads each) whatever was read before it.
   expect(prepareWorkbookCommand({revision: 0, state}, ownData(tableFilter(state)), registry, limits))
@@ -251,7 +251,7 @@ it("combines independent filter regions and excludes table totals", async () => 
 it("retains color criteria snapshots after formatting-only commands and keeps unchanged visibility identity", async () => {
   const initial = await fixture();
   const state = ownData({...initial, document: {...initial.document, tables: {...initial.document.tables, "table-1": {...initial.document.tables["table-1"],
-    filter: {criteria: {0: {type: "color" as const, target: "bgColor" as const, color: "#FF0000"}}},
+    filter: {hiddenRows: {}, criteria: {0: {type: "color" as const, target: "bgColor" as const, color: "#FF0000"}}},
   }}}});
   const filtered = applyTableFilter(state);
   const formatted = command(filtered, {kind: "cells.format", sheetId: "sheet-1", writes: [{row: 1, col: 0, format: {bgColor: "#FF0000"}}]});
@@ -283,7 +283,7 @@ it("snapshots generated Pivot values independently of later automatic refresh", 
   if (!numeric || numeric[0] < 1) throw new Error("Expected a Pivot value beneath its header");
   const [row, col] = numeric;
   state = ownData({...state, document: {...state.document, sheets: {...state.document.sheets, "sheet-2": {...state.document.sheets["sheet-2"],
-    filters: {default: {hasHeaders: true, hasTotals: false, range: {start: {row: row - 1, col}, end: {row, col}}, criteria: {[col]: {type: "greaterThan" as const, value: 20}}}},
+    filters: {default: {hiddenRows: {}, hasHeaders: true, hasTotals: false, range: {start: {row: row - 1, col}, end: {row, col}}, criteria: {[col]: {type: "greaterThan" as const, value: 20}}}},
   }}}});
   const definition = state.document.sheets["sheet-2"].filters!.default;
   const filtered = command(state, {kind: "filter.set", target: {kind: "range", sheetId: "sheet-2"}, range: definition.range, criteria: detachData<Record<number, WorksheetFilterCriterion>>(definition.criteria)});

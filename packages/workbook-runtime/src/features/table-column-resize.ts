@@ -1,6 +1,7 @@
+import {filterBody} from "./filter-snapshot-rows";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { createSpreadsheetTableColumnNames } from "@msheet/core/tables";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { equalData } from "../internal/equal-data";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -11,7 +12,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
  * Cell contents, headers, placements and publication are separate participants. */
 export function prepareTableColumnResize(table: Immutable<SpreadsheetTable>, width: number,
   additions: readonly {readonly id: string; readonly name?: string}[],
-  grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget) {
+  grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget, droppedBodies?: {top: number; bottom: number}[]) {
   const bounds = normalizeBounds(table.range);
   const right = bounds.topLeft.col + width - 1;
   if (!Number.isSafeInteger(width) || width < 1 || !Number.isSafeInteger(right)
@@ -51,9 +52,12 @@ export function prepareTableColumnResize(table: Immutable<SpreadsheetTable>, wid
     const sort = filter.sort;
     if (sort && (!Number.isSafeInteger(sort.col) || sort.col < bounds.topLeft.col || sort.col > bounds.bottomRight.col))
       throw new TypeError("Invalid table sort column.");
-    const nextFilter = {...filter, criteria, ...(Object.keys(criteria).length < Object.keys(filter.criteria).length && filter.hiddenRows ? {hiddenRows: {}} : {})};
+    const removedCriterion = Object.keys(criteria).length < Object.keys(filter.criteria).length;
+    const nextFilter = {...filter, criteria, ...(removedCriterion ? {hiddenRows: {}} : {})};
     if (sort && sort.col > right) delete nextFilter.sort;
-    if (Object.keys(criteria).length === 0 && !nextFilter.sort) filter = undefined;
+    const removedFilter = Object.keys(criteria).length === 0 && !nextFilter.sort;
+    if (removedCriterion || removedFilter) droppedBodies?.push(filterBody(table));
+    if (removedFilter) filter = undefined;
     else if (!equalData(filter, nextFilter)) filter = ownData(nextFilter);
   }
   const {filter: _previousFilter, ...withoutFilter} = table;

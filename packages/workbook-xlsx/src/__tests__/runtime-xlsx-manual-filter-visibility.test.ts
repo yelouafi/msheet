@@ -157,7 +157,7 @@ it("F4 unsupported table body keeps manual fallback shared with a representable 
   try {
     expect((await loaded.runtime.execute({kind: "filter.remove", target: {kind: "range", sheetId}})).status).toBe("committed");
     expect(loaded.runtime.snapshot().sheet(sheetId).filteredRows).toEqual({});
-    expect(loaded.runtime.snapshot().sheet(sheetId).hiddenRows).toEqual({2: true});
+    expect(loaded.runtime.snapshot().sheet(sheetId).hiddenRows).toEqual({});
   } finally {loaded.runtime.dispose();}
 });
 it.each(["range", "table"] as const)("F8 overlapping representable bodies retain both snapshots after clearing the %s owner", async kind => {
@@ -218,4 +218,34 @@ it("F3 attribution uses linear materialization work for 20000 flags", async () =
   const expected = Object.fromEntries(Array.from({length: 20_000}, (_, i) => [i + 2, true]));
   expect(filters.map(filter => filter.hiddenRows)).toEqual([expected, expected]);
   expect(manual).toEqual({});
+});
+
+it("fallback import is evaluated by msheet and its body manual flags clear on filter.set", async () => {
+  const {writeXlsx} = await import("@msheet/xlsx");
+  const bytes = await writeXlsx({dateSystem: "1900", calculationMode: "automatic", fullCalculationOnLoad: false, styles: [{}], sheets: [{
+    name: "GeneratedPartialFilter", visibility: "visible", showGridlines: true, frozenRows: 0, frozenColumns: 0, columns: [], merges: [],
+    rows: [{index: 1, hidden: true}],
+    cells: [{row: 0, col: 0, value: {kind: "string", value: "K"}}, {row: 0, col: 1, value: {kind: "string", value: "T"}},
+      {row: 1, col: 0, value: {kind: "string", value: "x"}}, {row: 2, col: 0, value: {kind: "string", value: "y"}}],
+    autoFilter: {range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}, columns: [
+      {col: 0, criterion: {kind: "values", values: ["x"], includeBlank: false}},
+      {col: 1, criterion: {kind: "custom", join: "and", criteria: [{operator: "equal", value: "a?"}]}},
+    ]},
+  }]});
+  const imported = await new RuntimeWorkbookXlsxAdapter().import(bytes);
+  expect(imported.document.sheets["sheet-1"].hiddenRows).toEqual({1: true});
+  expect(imported.document.sheets["sheet-1"].filters?.default.hiddenRows).toEqual({});
+  expect(imported.diagnostics).toEqual([expect.objectContaining({code: "tables-and-filters", message: "An unsupported wildcard filter was not imported."})]);
+  const loaded = loadWorkbookRuntime(imported.document, {}, () => {});
+  expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
+  try {
+    expect((await loaded.runtime.execute({kind: "filter.set", target: {kind: "range", sheetId: "sheet-1"},
+      criteria: {0: {type: "oneOf", values: ["x"]}}})).status).toBe("committed");
+    const after = loaded.runtime.snapshot();
+    expect(after.sheet("sheet-1").hiddenRows).toEqual({});
+    expect(after.sheet("sheet-1").filteredRows).toEqual({2: true});
+    expect(after.document().sheets["sheet-1"].filters?.default.hiddenRows).toEqual({2: true});
+    expect(Object.keys(after.document().tables)).toEqual([]);
+    expect([1, 2].map(row => after.cell("sheet-1", {row, col: 0})?.value)).toEqual(["x", "y"]);
+  } finally {loaded.runtime.dispose();}
 });

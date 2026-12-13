@@ -1,3 +1,4 @@
+import {clearManualRowsInBody} from "./features/filter-snapshot-rows";
 import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import {buildRowFormatRuns, buildColumnFormatRuns} from "@msheet/core/axis-formats";
 import type {AxisFormatRun} from "@msheet/core/types";
@@ -30,8 +31,12 @@ export function* planStructuralSheetBase(sheet: Immutable<AuthoredSheet>, axis: 
       axis === "row" ? sheet.gridCols : sheet.gridRows, budget)
     : {cells: moved.cells, changes: []};
   const linked = yield* planStructuralHyperlinks(inherited.cells, sheet.id, axis, splice, budget, generatedRegions);
+  const droppedBodies: {top: number; bottom: number}[] = [];
+  const filters = prepareStructuralFilters(sheet.filters, axis, splice, budget, droppedBodies);
+  let cleared = sheet;
+  for (const body of droppedBodies) cleared = clearManualRowsInBody(cleared, body, budget);
   const metadata = prepareStructuralAxisMetadata(axis === "row"
-    ? {sizes: sheet.rowHeights, hidden: sheet.hiddenRows, frozen: sheet.frozenRows}
+    ? {sizes: sheet.rowHeights, hidden: cleared.hiddenRows, frozen: sheet.frozenRows}
     : {sizes: sheet.columnWidths, hidden: sheet.hiddenColumns, frozen: sheet.frozenColumns}, splice, budget);
   const groupKey = axis === "row" ? "rowGroups" : "columnGroups";
   const groups = sheet[groupKey];
@@ -39,10 +44,10 @@ export function* planStructuralSheetBase(sheet: Immutable<AuthoredSheet>, axis: 
   const {[formatKey]: formats, ...base} = sheet;
   const projectedFormats = formats === undefined ? undefined : projectStructuralAxisFormats(formats, kind, index, count,
     axis === "row" ? MAX_ROWS : MAX_COLS, budget, axis);
-  const next = {...base, cells: linked.cells,
+  const next = {...base, ...(cleared.hiddenRows === undefined ? {} : {hiddenRows: cleared.hiddenRows}), cells: linked.cells,
     ...(projectedFormats === undefined ? {} : {[formatKey]: projectedFormats}),
     borderEdges: prepareStructuralBorders(sheet.borderEdges, axis, splice, budget),
-    ...(sheet.filters === undefined ? {} : {filters: prepareStructuralFilters(sheet.filters, axis, splice, budget)}),
+    ...(sheet.filters === undefined ? {} : {filters}),
     merges: prepareStructuralMerges(sheet.merges, axis, splice, budget),
     ...(axis === "row" ? {gridRows: splice.nextSize, rowHeights: metadata.sizes,
       ...(metadata.hidden === undefined ? {} : {hiddenRows: metadata.hidden}), ...(metadata.frozen === undefined ? {} : {frozenRows: metadata.frozen})}

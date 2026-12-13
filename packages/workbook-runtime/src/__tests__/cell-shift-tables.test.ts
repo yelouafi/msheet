@@ -19,7 +19,7 @@ const table = ownData<AuthoredTable>({id: "t", sheetId: "s", name: "Sales", hasH
     calculatedFormula: "=[@Amount]*2", calculatedFormulaOverrides: {5: true, 6: true},
     totalOverride: {kind: "literal", input: "9", value: {kind: "number", value: 9}}, total: {function: "sum"}},
   {id: "c", name: "Tax", index: 2}],
-  filter: {criteria: {5: {type: "greaterThan", value: 1}, 7: {type: "greaterThan", value: 10}}, sort: {kind: "value", col: 7, order: "asc"}}});
+  filter: {hiddenRows: {}, criteria: {5: {type: "greaterThan", value: 1}, 7: {type: "greaterThan", value: 10}}, sort: {kind: "value", col: 7, order: "asc"}}});
 
 it("moves and grows contained tables without renaming surviving columns or moving other tables", () => {
   const other = ownData({...table, id: "other", name: "Other", range: {start: {row: 12, col: 5}, end: {row: 17, col: 7}}});

@@ -40,13 +40,14 @@ export interface AuthoredName extends NamedRange {
 
 export interface AuthoredRangeFilter extends WorksheetFilter {
   /** Absolute sheet rows excluded when this filter was last applied. */
-  hiddenRows?: Readonly<Record<number, true>>;
+  hiddenRows: Readonly<Record<number, true>>;
   hasHeaders: boolean;
   hasTotals: boolean;
 }
 
 /** Direct total-cell authorship survives rematerialization and hidden totals. */
-export interface AuthoredTable extends Omit<SpreadsheetTable, "columns"> {
+export interface AuthoredTable extends Omit<SpreadsheetTable, "columns" | "filter"> {
+  filter?: Omit<NonNullable<SpreadsheetTable["filter"]>, "hiddenRows"> & {hiddenRows: Readonly<Record<number, true>>};
   columns: (SpreadsheetTable["columns"][number] & {totalOverride?: CellContent})[];
 }
 
@@ -133,8 +134,8 @@ export interface CalculatedPivot extends StoredDomain<PivotComputationOutput> {
 
 /** Semantic results are installed with authored data and restored exactly. */
 export interface WorkbookCalculation {
-  /** Filter unions reflected by the current calculated values; never persisted. */
-  visibility: Record<string, Readonly<Record<number, boolean>>>;
+  /** Row visibility reflected by current calculated values; never persisted. */
+  visibility: Record<string, Pick<AuthoredSheet, "hiddenRows" | "rowGroups"> & {readonly filteredRows: Readonly<Record<number, boolean>>}>;
   formulaEvaluations: Record<string, CellStore<FormulaEvaluationInput>>;
   tableDefinitions: Record<string, SpreadsheetTable>;
   cells: Record<string, CellStore<CalculatedCell>>;

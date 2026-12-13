@@ -1,3 +1,4 @@
+import {clearManualRowsInBody, filterBody} from "./features/filter-snapshot-rows";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
 import { prepareTableRemovalDependents } from "./features/table-removal-dependents";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -76,8 +77,16 @@ export function* planStructuralWorkbookTables(document: Immutable<AuthoredWorkbo
       if (used.has(id)) throw new TypeError("Reserved table column identity already exists.");
       used.add(id); return {id};
     });
-    const geometry = table.sheetId === sheetId ? prepareStructuralTable(table, axis, base.splice, additions, budget, table.id === expandTableId)
+    const droppedBodies: {top: number; bottom: number}[] = [];
+    const geometry = table.sheetId === sheetId ? prepareStructuralTable(table, axis, base.splice, additions, budget, table.id === expandTableId, droppedBodies)
       : {table, removedColumns: [], addedColumns: []};
+    if (!geometry.table && table.filter) droppedBodies.push(filterBody(table));
+    for (const body of droppedBodies) {
+      // Column deletion keeps row positions; full row deletion projects survivors.
+      if (body.top > body.bottom) continue;
+      const projected = axis === "row" ? base.splice.mapInterval(body.top, body.bottom) : [body.top, body.bottom];
+      if (projected) sheets[host.id] = clearManualRowsInBody(sheets[host.id], {top: projected[0], bottom: projected[1]}, budget);
+    }
     if (geometry.removedColumns.length || !geometry.table)
       removed.push({table, columns: geometry.removedColumns, entireTable: !geometry.table});
     if (!geometry.table) continue;
@@ -90,7 +99,7 @@ export function* planStructuralWorkbookTables(document: Immutable<AuthoredWorkbo
     const final = reconcileCellChanges(document.sheets[host.id].cells, totals.cells,
       [changes[host.id] ?? [], contents.changes, headers.changes, totals.changes], budget);
     if (final.changes.length) changes[host.id] = final.changes; else delete changes[host.id];
-    sheets[host.id] = ownData({...host, cells: final.cells});
+    sheets[host.id] = ownData({...sheets[host.id], cells: final.cells});
     tables[table.id] = contents.table;
   }
   const dependents = prepareTableRemovalDependents({tables: document.tables, sources: document.pivotSources,

@@ -1,6 +1,6 @@
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { doBoundsIntersect, normalizeBounds } from "@msheet/core/bounds";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { CellEditor, storedCellsInRange, type CellStore } from "../internal/cell-store";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { AuthoredCell, AuthoredSheet, CalculatedCell } from "../model/workbook";

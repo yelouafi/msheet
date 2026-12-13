@@ -1,6 +1,7 @@
 import { doBoundsIntersect, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableDataBodyBounds } from "@msheet/core/tables";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {SpreadsheetTable} from "@msheet/core/types";
+import type {AuthoredTable} from "../model/workbook";
 import { prepareRowDestinations } from "../internal/row-permutation";
 import { equalData } from "../internal/equal-data";
 import { ownData, type Immutable } from "../internal/owned-data";
@@ -19,7 +20,7 @@ export function validateTableRowPermutation(table: Immutable<SpreadsheetTable>, 
 
 /** Override flags belong to the same row bundle as authored formula inputs.
  * Table identities, geometry, column definitions and unrelated tables are shared. */
-export function prepareRowTablePermutation(current: Readonly<Record<string, Immutable<SpreadsheetTable>>>, sheetId: string,
+export function prepareRowTablePermutation(current: Readonly<Record<string, Immutable<AuthoredTable>>>, sheetId: string,
   bounds: Immutable<RectBounds>, sourceRows: readonly number[], budget: CalculationBudget) {
   const destinations = prepareRowDestinations(bounds, sourceRows, budget);
   let changed = false;

@@ -1,5 +1,5 @@
 import {equalData} from "./internal/equal-data";
-import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
+import {readSheetFilteredRows, readSheetRowVisibility} from "./read-sheet-filtered-rows";
 import type {DocumentFormulaFeed} from "./internal/document-formula-feed";
 import { prepareNameGridGrowth } from "./features/name-grid-growth";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -30,7 +30,7 @@ export function* planCalculatedState(
     readonly placed?: Readonly<Record<string, Iterable<CellChange<AuthoredCell>>>>} = {},
 ): PivotCalculationPlan<Preparation<WorkbookState>> {
   let document = candidate.document;
-  const visibility = Object.fromEntries(Object.keys(document.sheets).map(id => [id, readSheetFilteredRows(document, id)]));
+  const visibility = Object.fromEntries(Object.keys(document.sheets).map(id => [id, readSheetRowVisibility(document, id)]));
   const visibilityChanged = !equalData(visibility, candidate.calculation.visibility);
   let calculation: ReturnType<typeof prepareCalculation>;
   let generated: ReturnType<typeof preparePivotProjection>;

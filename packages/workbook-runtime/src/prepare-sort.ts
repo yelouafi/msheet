@@ -74,7 +74,7 @@ export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Ex
     // The existing filter schema displays the primary key. All keys participate
     // in this command's stable row ordering.
     if (table) {
-      const current = tables[table.id], filter = {...current.filter, criteria: current.filter?.criteria ?? {}, sort: plan.keys[0]};
+      const current = tables[table.id], filter = {...current.filter, hiddenRows: current.filter?.hiddenRows ?? {}, criteria: current.filter?.criteria ?? {}, sort: plan.keys[0]};
       if (!equalData(filter, current.filter)) tables = ownData({...tables, [table.id]: {...current, filter}});
     } else if (filters && command.kind === "range.sort") {
       for (const [id, filter] of Object.entries(filters)) {

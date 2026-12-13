@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { prepareReleasedTableCellReferences } from "../features/table-released-references";
 import { prepareTableRowResize } from "../features/table-row-resize";
 import { CellEditor, readStoredCell } from "../internal/cell-store";

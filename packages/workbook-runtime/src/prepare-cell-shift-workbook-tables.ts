@@ -1,3 +1,4 @@
+import {clearManualRowsInBody} from "./features/filter-snapshot-rows";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
 import type { AuthoredWorkbook, AuthoredTable, AuthoredCell } from "./model/workbook";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
@@ -23,7 +24,9 @@ export function prepareCellShiftWorkbookTables(document: Immutable<AuthoredWorkb
   const references = prepareCellShiftTableReferences(document, geometry.removed, budget, registry,
     (id, cell) => id !== sheetId || shift.mapCoordinate(cell) !== null);
   const cells = prepareCellShiftWorkbookCells(references.document, sheetId, shift, budget);
-  const sheets = {...cells.document.sheets}, target = sheets[sheetId];
+  const sheets = {...cells.document.sheets};
+  for (const body of geometry.droppedBodies) sheets[sheetId] = clearManualRowsInBody(sheets[sheetId], body, budget);
+  const target = sheets[sheetId];
   const tables: Record<string, Immutable<AuthoredTable>> = Object.create(null);
   const changes: Record<string, readonly CellChange<AuthoredCell>[]> = Object.create(null);
   for (const [id, sheet] of Object.entries(sheets)) {

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { prepareRowTablePermutation } from "../features/row-table-permutation";
 import { ownData } from "../internal/owned-data";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";

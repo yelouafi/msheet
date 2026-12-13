@@ -1,7 +1,7 @@
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableTotalRowIndex } from "@msheet/core/tables";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { CellEditor, storedCellsInRange, type CellStore } from "../internal/cell-store";
 import { equalData } from "../internal/equal-data";
 import type { Immutable } from "../internal/owned-data";

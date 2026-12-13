@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { prepareTableTotalGeometry } from "../features/table-total-geometry";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { createEmptyWorkbook } from "../model/create-workbook";

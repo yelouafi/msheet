@@ -5,7 +5,7 @@ import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "../runtime-msheet-adapter";
 
-it.each(["range", "table"] as const)("retains independent manual and %s filter hiding with a stale stored snapshot", async kind => {
+it.each(["range", "table"] as const)("retains authored manual rows and a stale %s snapshot until filter removal", async kind => {
   const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, sheetId = "sheet-1";
   const runtime = createWorkbookRuntime({...options, rows: 10, cols: 5}, () => {});
   const commit = async (command: WorkbookCommand) => expect(await runtime.execute(command)).toMatchObject({status: "committed"});
@@ -46,8 +46,8 @@ it.each(["range", "table"] as const)("retains independent manual and %s filter h
     try {
       expect(await loaded.runtime.execute({kind: "filter.remove", target})).toMatchObject({status: "committed"});
       const after = loaded.runtime.snapshot();
-      expect(after.document().sheets[sheetId].hiddenRows).toEqual({1: true, 2: true});
-      expect(after.cell(sheetId, {row: 0, col: 2})?.value).toEqual({kind: "number", value: 0});
+      expect(after.document().sheets[sheetId].hiddenRows).toEqual({});
+      expect(after.cell(sheetId, {row: 0, col: 2})?.value).toEqual({kind: "number", value: 16});
       expect((await adapter.import((await adapter.export(after.document())).bytes)).document).toEqual(after.document());
     } finally {loaded.runtime.dispose();}
     expect(runtime.snapshot()).toBe(before); expect(before.document()).toEqual(document);

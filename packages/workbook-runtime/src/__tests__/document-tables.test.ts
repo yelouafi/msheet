@@ -22,7 +22,7 @@ it("round-trips an exported table with totals, style, column formulas and filter
 it("permits table-local column identities and preserves optional flags and sort metadata", () => {
   const input = {t: {...table(), showTotals: false, filter: {criteria: {}, sort: {kind: "value", col: 0, order: "desc"}}}, u: table("u", "Other", 2)};
   const decoded = decode(input);
-  expect(decoded).toEqual(input);
+  expect(decoded).toEqual({...input, t: {...input.t, filter: {...input.t.filter, hiddenRows: {}}}});
   input.t.columns[0].name = "Changed";
   expect(decoded.t.columns[0].name).toBe("Amount"); expect(Object.isFrozen(decoded.t.filter)).toBe(true);
 });

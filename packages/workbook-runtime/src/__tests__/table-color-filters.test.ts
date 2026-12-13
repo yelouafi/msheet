@@ -3,7 +3,7 @@ import {createCandidateFormatReader} from "../create-candidate-format-reader";
 import {createFormulaEnvironment} from "../formula-environment";
 import {concreteEffectiveFormat} from "../model/resolved-format";
 import { expect, it } from "vitest";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { TABLE_BANDED_ROW_FILL } from "@msheet/core/table-cell-style";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { ownData } from "../internal/owned-data";
@@ -38,7 +38,7 @@ it("retains the color snapshot after table-style changes and restores exact hist
 
 it("ignores style from other sheets and includes local table styles in range color filters", async () => {
   const runtime = new WorkbookRuntime({}, () => {}), sheet = runtime.read().state.document.sheets["sheet-1"];
-  const filtered = {...sheet, filters: {region: {range, hasHeaders: true, hasTotals: false,
+  const filtered = {...sheet, filters: {region: {hiddenRows: {}, range, hasHeaders: true, hasTotals: false,
     criteria: {0: {type: "color" as const, target: "bgColor" as const, color: TABLE_BANDED_ROW_FILL}}}}};
   const table = ownData<SpreadsheetTable>({id: "t", name: "Sales", sheetId: "other", range, hasHeaders: true,
     columns: [{id: "amount", name: "Amount", index: 0}]});

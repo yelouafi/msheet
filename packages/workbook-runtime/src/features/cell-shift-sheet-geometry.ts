@@ -1,12 +1,14 @@
+import {cellShiftAxisProjection} from "../internal/cell-shift-axis-projection";
+import {prepareStructuralFilters} from "./structural-filters";
 import { cellKey, spansWholeAxis } from "@msheet/core/cell-address";
-import type { SelectionRange, WorksheetFilterCriterion } from "@msheet/core/types";
+import type { SelectionRange } from "@msheet/core/types";
 import type { AuthoredRangeFilter, AuthoredSheet } from "../model/workbook";
 import type { CellShift } from "../internal/cell-shift";
 import { equalData } from "../internal/equal-data";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 import {validateCellShiftRectangularReference} from "./cell-shift-rectangular-reference";
-import {prepareFilterSnapshotRows} from "./filter-snapshot-rows";
+import {clearManualRowsInBody} from "./filter-snapshot-rows";
 import { prepareBorderOwnerPositions } from "./structural-borders";
 
 /** Rectangular structural owners cannot be torn across a lane or truncated by
@@ -45,7 +47,9 @@ export function prepareCellShiftSheetGeometry(sheet: Immutable<AuthoredSheet>, s
     budget.charge("maxMaterializedCells", 1);
     merges[nextKey] = next;
   }
-  const filters = prepareCellShiftFilters(sheet.filters, shift, budget);
+  const droppedBodies: {top: number; bottom: number}[] = [];
+  const filters = prepareCellShiftFilters(sheet.filters, shift, budget, droppedBodies);
+  for (const body of droppedBodies) sheet = clearManualRowsInBody(sheet, body, budget);
   const projectRanges = (ranges: readonly Immutable<SelectionRange>[]) => {
     const next = [];
     for (const range of ranges) {
@@ -90,42 +94,17 @@ export function prepareCellShiftSheetGeometry(sheet: Immutable<AuthoredSheet>, s
   return equalData(next, sheet) ? sheet : ownData(next);
 }
 
-function prepareCellShiftFilters(current: Immutable<AuthoredSheet["filters"]>, shift: CellShift, budget: CalculationBudget) {
+function prepareCellShiftFilters(current: Immutable<AuthoredSheet["filters"]>, shift: CellShift, budget: CalculationBudget, droppedBodies: {top: number; bottom: number}[]) {
   if (current === undefined) return current;
   const next: Record<string, Immutable<AuthoredRangeFilter>> = Object.create(null);
   for (const [id, filter] of Object.entries(current)) {
     budget.charge("maxCellReads", 1);
-    const range = projectCellShiftOwner(filter.range, shift);
-    if (!range) continue;
+    projectCellShiftOwner(filter.range, shift);
     if (!shift.affects(filter.range)) {next[id] = filter; continue;}
-    budget.charge("maxMaterializedCells", 1);
-    let criteria = filter.criteria, sort = filter.sort, removedCriterion = false;
-    if (shift.axis === "col") {
-      const mapped: Record<number, Immutable<WorksheetFilterCriterion>> = Object.create(null);
-      for (const [key, criterion] of Object.entries(criteria)) {
-        budget.charge("maxCellReads", 1);
-        const col = Number(key);
-        if (String(col) !== key) throw new TypeError("Invalid cell shift filter column.");
-        const destination = shift.mapCoordinate({row: filter.range.start.row, col});
-        if (!destination) {removedCriterion = true; continue;}
-        budget.charge("maxMaterializedCells", 1);
-        mapped[destination.col] = criterion;
-      }
-      criteria = equalData(criteria, mapped) ? criteria : ownData(mapped);
-      if (sort) {
-        const destination = shift.mapCoordinate({row: filter.range.start.row, col: sort.col});
-        sort = destination ? ownData({...sort, col: destination.col}) : undefined;
-      }
-    }
-    const result = {...filter, range, criteria,
-      hasHeaders: filter.hasHeaders && (shift.axis !== "row" || shift.mapCoordinate(filter.range.start) !== null),
-      hasTotals: filter.hasTotals && (shift.axis !== "row" || shift.mapCoordinate(filter.range.end) !== null)};
-    const hiddenRows = removedCriterion ? ownData({}) : prepareFilterSnapshotRows(filter.hiddenRows,
-      {top: range.start.row + Number(result.hasHeaders), bottom: range.end.row - Number(result.hasTotals)}, budget,
-      row => shift.axis === "row" ? shift.mapCoordinate({row, col: filter.range.start.col})?.row ?? null : row);
-    if (hiddenRows !== undefined) result.hiddenRows = hiddenRows;
-    if (sort) result.sort = sort; else delete result.sort;
-    next[id] = equalData(result, filter) ? filter : ownData(result);
+    // The lane has been proved to contain this complete owner. Reuse the
+    // structural criterion-drop plan, retaining lane shifts' empty snapshots.
+    Object.assign(next, prepareStructuralFilters({[id]: filter}, shift.axis,
+      cellShiftAxisProjection(shift), budget, droppedBodies, true));
   }
   return equalData(next, current) ? current : ownData(next);
 }

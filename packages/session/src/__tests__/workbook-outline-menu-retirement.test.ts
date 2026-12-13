@@ -55,7 +55,7 @@ it.each(["row", "column"] as const)("collapses a whole %s band in one entry and 
     expect(session.snapshot().selection).toEqual(after.selection);
   } finally {session.dispose();}
 });
-it("enables Show hidden only for manual overrides, preserving outlines and filters", async () => {
+it("enables Show hidden for manual and filter overrides while preserving outlines", async () => {
   const session = create();
   try {
     await session.pasteText("Label\nkeep\nhide");
@@ -65,7 +65,13 @@ it("enables Show hidden only for manual overrides, preserving outlines and filte
     await session.execute(getWorkbookOutlineReadModel(session.snapshot()).axes[0].groups[0].command);
     await session.execute({kind: "filter.set", target: {kind: "range", sheetId: id}, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, criteria: {0: {type: "oneOf", values: ["keep"]}}});
     expect(session.snapshot().workbook.sheet(id).filteredRows).toEqual({2: true});
-    expect((await items(session)).find(item => item.id === "row.show")?.enabled).toBe(false);
+    const rowShows = (await items(session)).filter(item => item.id === "row.show");
+    expect(rowShows).toHaveLength(1); expect(rowShows[0].enabled).toBe(true);
+    const filtered = session.snapshot().workbook;
+    expect((await session.execute(rowShows[0].command!)).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet(id).filteredRows).toEqual({});
+    expect(session.snapshot().workbook.sheet(id).rowGroups).toEqual(filtered.sheet(id).rowGroups);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(filtered.document());
     await session.execute({kind: "outline.create", sheetId: id, axis: "column", start: 1, end: 2, collapsed: true});
     await selectBand(session, "column", 3);
     expect((await items(session)).find(item => item.id === "column.show")?.enabled).toBe(false);

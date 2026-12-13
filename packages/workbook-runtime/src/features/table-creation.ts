@@ -1,4 +1,5 @@
-import type { CellCoord, SpreadsheetTable } from "@msheet/core/types";
+import type {CellCoord} from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { doBoundsIntersect, normalizeBounds } from "@msheet/core/bounds";
 import { createSpreadsheetTableColumnNames, createSpreadsheetTableColumns, normalizeSpreadsheetTableNameKey, normalizeSpreadsheetTableStyleOptions } from "@msheet/core/tables";
 import { prepareTableName } from "./table-name";

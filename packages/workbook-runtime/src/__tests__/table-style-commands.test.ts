@@ -30,7 +30,7 @@ it("settles header hiding, filter removal and manual row visibility in one exact
   const result = await runtime.execute(hide);
   expect(result.status).toBe("committed"); if (result.status !== "committed") return;
   const after = runtime.read().state;
-  expect(observed).toMatchObject([{value: {value: {value: 3}}}]);
+  expect(observed).toMatchObject([{value: {value: {value: 12}}}]);
   expect(after.document.tables[tableId]).toMatchObject({hasHeaders: true, style: {showHeaderRow: false, showFilterButtons: false}});
   expect(after.document.tables[tableId].range).toBe(before.document.tables[tableId].range);
   expect(after.document.tables[tableId].columns).toBe(before.document.tables[tableId].columns);
@@ -44,7 +44,7 @@ it("settles header hiding, filter removal and manual row visibility in one exact
   expect(runtime.read().state).toBe(after);
   expect(await runtime.execute({kind: "table.setStyle", tableId, options: {showHeaderRow: true, showFilterButtons: true}})).toMatchObject({status: "committed"});
   expect(runtime.read().state.document.tables[tableId].filter).toBeUndefined();
-  expect(subtotal(runtime)).toMatchObject({value: {value: {value: 3}}});
+  expect(subtotal(runtime)).toMatchObject({value: {value: {value: 12}}});
 });
 
 it("owns submitted options, preserves filters for visual changes, and rejects malformed patches atomically", async () => {
