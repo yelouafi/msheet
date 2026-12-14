@@ -269,3 +269,5 @@ export {getWorkbookNoteReadModel, type WorkbookNoteCommand, type WorkbookNoteDra
 export {WORKBOOK_PROTECTION_PERMISSIONS, getWorkbookProtectionReadModel, getWorkbookCellLockReadModel, createWorkbookProtectionCommand, type WorkbookProtectionPermissions, type WorkbookProtectionChange, type WorkbookProtectionCommand} from "./workbook-protection";
 
 export {getWorkbookColorThemeReadModel, createWorkbookColorThemeCommand, createWorkbookColorThemeEditor} from "./workbook-color-theme";
+
+export {getWorkbookFilterReapplyReadModel} from "./workbook-filter-reapply";

@@ -539,12 +539,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total JS: 4,054,407 -> 4,055,659 B (+1,252).
 // - before-grid gzip: 831,031 -> 831,490 B (+459).
 // - total gzip: 1,095,847 -> 1,096,352 B (+505).
+// Owner decision, 2026-12-14: Reapply filter in the Data menu, context menu and command finder (SNAPFILTER-S3).
+// - largest JS: 1,651,505 -> 1,653,352 B (+1,847).
+// - largest JS gzip: 447,287 -> 447,894 B (+607).
+// - total JS: 4,055,659 -> 4,058,342 B (+2,683).
+// - before-grid gzip: 831,490 -> 832,349 B (+859).
+// - total gzip: 1,096,352 -> 1,097,209 B (+857).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_651_505,
-  largestJavaScriptGzipBytes: 447_287,
-  totalJavaScriptBytes: 4_055_659,
-  beforeGridUsableJavaScriptGzipBytes: 831_490,
-  totalJavaScriptGzipBytes: 1_096_352,
+  largestJavaScriptBytes: 1_653_352,
+  largestJavaScriptGzipBytes: 447_894,
+  totalJavaScriptBytes: 4_058_342,
+  beforeGridUsableJavaScriptGzipBytes: 832_349,
+  totalJavaScriptGzipBytes: 1_097_209,
   largestCssBytes: 60_083,
 });
 

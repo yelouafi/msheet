@@ -210,6 +210,8 @@ a manual unhide shows a filtered row, and full filter application, removal or dr
 that region clears manual hides throughout its body (Excel "resettle" probes Q1,
 P6, M1–M5). Applying criteria then hides the rows they exclude. Headers and totals
 are excluded from the body. Rows outside it keep their manual visibility.
+The snapshot method `filterReapplyStatus` supplies availability for session’s `getWorkbookFilterReapplyReadModel`, which exposes Reapply; availability does not predict evaluation cost, so execution may still reject with `calculationLimit`.
+
 `filter.reapply` fully evaluates one active range or table filter using its current
 criteria and geometry, clears manual body hides, and replaces its snapshot.
 It preserves criteria and sort metadata; inactive regions reject Reapply.

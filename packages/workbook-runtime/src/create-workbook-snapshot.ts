@@ -1,3 +1,6 @@
+import type {WorkbookFilterTarget} from "./commands";
+import {resolveSnapshotRegions, resolveFilterReapplyTarget} from "./prepare-filter-snapshot";
+import {checkFilterProtection, tableHasAutoFilter} from "./features/filter-protection";
 import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
 import {readFindMatchReplaceBlock} from "./read-find-match-replace-block";
 import {readCellLayoutFacts} from "./read-cell-layout-facts";
@@ -205,10 +208,13 @@ export interface WorkbookSnapshot {
   };
   /** Durable report identity only when the range exactly covers its retained result. */
   pivotResultForRange(sheetId: string, range: Immutable<CellRange>): {readonly kind: "pivotTableResult"; readonly pivotTableId: string} | null;
-  /** Merge eligibility and explicit covered-data disposition for a local range. */
+  /** Authored availability only; execution can still reject with calculationLimit
+   * because evaluating the filter's current values has a separate cost. */
+  filterReapplyStatus(target: WorkbookFilterTarget): "available" | "noFilter" | "noCriteria" | "worksheetProtected";
   /** Protection only: other sort guards are checked when executing the command.
    * One bounded authored-cell scan, including blanks and filtered-out rows. */
   sortProtection(sheetId: string, range: Immutable<CellRange>): "allowed" | "worksheetProtected" | "calculationLimit";
+  /** Merge eligibility and explicit covered-data disposition for a local range. */
   mergeOptions(sheetId: string, range: Immutable<CellRange>): Immutable<WorkbookMergeOptions>;
   /** Authored/table/conditional styling evaluated against this version. */
   resolvedBorders(sheetId: string): Readonly<Record<string, Immutable<ResolvedBorder>>>;
@@ -442,6 +448,15 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
           return Object.freeze({range: null, exceededCellLimit: true as const, partialRange: error.partialRange});
         throw error;
       }
+    },
+    filterReapplyStatus(target: WorkbookFilterTarget) {
+      const resolved = resolveFilterReapplyTarget(state.document, target);
+      if (!resolved) return "noFilter";
+      const {sheet, current, table} = resolved;
+      // A containing table owns the UI target even when it has only dropdowns.
+      if (table && !table.filter) return "noCriteria";
+      if (checkFilterProtection(sheet.protection, "criteria", table ? tableHasAutoFilter(table) : !!current)) return "worksheetProtected";
+      return resolveSnapshotRegions(table ? {table} : {range: current!}, createUnmeteredBudget()).length ? "available" : "noCriteria";
     },
     sortProtection(sheetId: string, range: Immutable<CellRange>) {
       const sheet = requireSheet(sheetId);

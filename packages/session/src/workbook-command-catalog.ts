@@ -1,3 +1,4 @@
+import {getWorkbookFilterReapplyReadModel} from "./workbook-filter-reapply";
 import {getWorkbookColorThemeReadModel} from "./workbook-color-theme";
 import {getWorkbookProtectionReadModel} from "./workbook-protection";
 import {getWorkbookNoteReadModel} from "./workbook-note";
@@ -24,7 +25,7 @@ export type WorkbookCatalogCommand = Extract<WorkbookSessionCommand, {kind:
   | "session.formatSelection" | "session.toggleTextStyle" | "session.stepDecimalPlaces"
   | "session.clearSelection" | "session.fillSelection" | "session.spliceSelection" | "session.shiftSelectionCells"
   | "session.setSelectedAxisVisibility" | "session.groupSelection"
-  | "cells.merge" | "cells.unmerge" | "session.confirmMerge" | "sheet.setFreeze" | "sheet.setGridlines"
+  | "filter.reapply" | "cells.merge" | "cells.unmerge" | "session.confirmMerge" | "sheet.setFreeze" | "sheet.setGridlines"
   | "session.editProtection" | "session.editNote" | "session.trimWhitespace" | "session.editPrintSettings" | "session.pasteSpecial" | "session.editHyperlink"
 }> | NonNullable<ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["command"]>;
 
@@ -40,7 +41,8 @@ export type WorkbookCommandCatalogItem = {
   readonly category: "edit" | "format" | "view" | "file" | "data" | "insert";
   readonly enabled: boolean;
   /** Why the item is disabled, where its read model says (workbook color themes, Paste Special, filters). */
-  readonly disabledReason?: ReturnType<typeof getWorkbookColorThemeReadModel>["disabledReason"]
+  readonly disabledReason?: ReturnType<typeof getWorkbookFilterReapplyReadModel>["disabledReason"]
+    | ReturnType<typeof getWorkbookColorThemeReadModel>["disabledReason"]
     | ReturnType<typeof getWorkbookPasteSpecialReadModel>["disabledReason"]
     | ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["disabledReason"];
   readonly active?: boolean;
@@ -134,6 +136,7 @@ export function getWorkbookCommandCatalogReadModel(snapshot: WorkbookSessionSnap
   for (const item of view.freeze.options) add(`view-${item.id}`, "view", item);
   add("view-gridlines", "view", {...view.gridlines, active: view.gridlines.checked});
   add(filter.primary.active ? "clear-filter" : "create-filter", "data", filter.primary);
+  add("reapply-filter", "data", getWorkbookFilterReapplyReadModel(snapshot));
   add("trim-whitespace", "data", trim);
   const printItems = [
     ["set-print-area-from-selection", print.activeSheetPrintArea.setFromSelection],

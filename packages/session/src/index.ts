@@ -473,3 +473,5 @@ export type {ConditionalFormulaReferenceEditInput as FormulaReferenceEditInput, 
 export type {ChartEditorAxisKey, ChartEditorDisplayOptionsPatch, ChartEditorSeriesRangeTarget, ChartEditorSeriesNameInput} from "./chart-editor-command-types";
 
 export {getWorkbookColorThemeReadModel, createWorkbookColorThemeCommand, createWorkbookColorThemeEditor} from "./workbook-color-theme";
+
+export {getWorkbookFilterReapplyReadModel} from "./workbook-filter-reapply";

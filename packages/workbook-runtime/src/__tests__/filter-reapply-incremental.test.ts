@@ -176,15 +176,18 @@ it("Reapply rejects missing sheet range table filter and hidden table headers wi
   const runtime = await fixture(undefined, true);
   try {
     for (const target of [{kind: "range", sheetId: "missing"}, {kind: "range", sheetId}, {kind: "range", sheetId, filterId: "missing"},
-      {kind: "table", sheetId, tableId: "missing"}, tableTarget]) {
+      {kind: "table", sheetId, tableId: "missing"}]) {
       const before = runtime.snapshot();
       expect(await runtime.execute({kind: "filter.reapply", target} as WorkbookCommand)).toMatchObject({status: "rejected", code: "invalidFilterTarget"});
       expect(runtime.snapshot()).toBe(before);
     }
+    const withoutFilter = runtime.snapshot();
+    expect(await runtime.execute(reapply(true))).toMatchObject({status: "rejected", code: "noActiveFilterCriteria"});
+    expect(runtime.snapshot()).toBe(withoutFilter);
     await commit(runtime, set({1: x}, true));
     await commit(runtime, {kind: "table.setStyle", tableId: "table-1", options: {showHeaderRow: false}});
     const before = runtime.snapshot();
-    expect(await runtime.execute(reapply(true))).toMatchObject({status: "rejected", code: "invalidFilterTarget"});
+    expect(await runtime.execute(reapply(true))).toMatchObject({status: "rejected", code: "noActiveFilterCriteria"});
     expect(runtime.snapshot()).toBe(before);
   } finally {runtime.dispose();}
 });
@@ -362,7 +365,7 @@ it("Reapply rejects a reloaded headerless table with an authored empty snapshot"
     expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
     try {
       const before = loaded.runtime.snapshot();
-      expect(await loaded.runtime.execute(reapply(true))).toMatchObject({status: "rejected", code: "invalidFilterTarget"});
+      expect(await loaded.runtime.execute(reapply(true))).toMatchObject({status: "rejected", code: "noActiveFilterCriteria"});
       expect(loaded.runtime.snapshot()).toBe(before);
       expect(loaded.runtime.snapshot().sheet(sheetId).hiddenRows).toEqual({1: true});
     } finally {loaded.runtime.dispose();}

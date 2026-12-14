@@ -1,3 +1,4 @@
+import {getWorkbookFilterReapplyReadModel} from "./workbook-filter-reapply";
 import {getWorkbookNoteReadModel, type WorkbookNoteCommand} from "./workbook-note";
 import {getWorkbookToolbarTableReadModel} from "./workbook-toolbar-table";
 import {getWorkbookCellValueFilterCommand} from "./workbook-cell-value-filter";
@@ -24,7 +25,7 @@ import {getWorkbookDataValidationReadModel} from "./workbook-data-validation";
 export type WorkbookContextMenuTarget = {readonly kind: "cell"; readonly row: number; readonly col: number}
   | {readonly kind: "row" | "column"; readonly index: number} | {readonly kind: "all" | "selection"};
 export type WorkbookContextMenuKind = "cell" | "row" | "column" | "all";
-type ContextCommand = WorkbookNoteCommand | ReturnType<typeof getWorkbookToolbarTableReadModel>["rowEdits"][number]["command"] | ReturnType<typeof getWorkbookToolbarTableReadModel>["columnEdits"][number]["command"] | ReturnType<typeof getWorkbookCellValueFilterCommand> | WorkbookPivotEditorCommand | WorkbookPivotSelectionCommand | WorkbookCellShiftSelectionCommand | WorkbookPivotDetailsCommand | WorkbookInsertCutCommand | WorkbookInsertCopiedCommand | WorkbookTrimWhitespaceCommand | WorkbookHyperlinkCommand | ReturnType<typeof getWorkbookStructuralReadModel>["axes"][number]["options"][number]["command"]
+type ContextCommand = ReturnType<typeof getWorkbookFilterReapplyReadModel>["command"] | WorkbookNoteCommand | ReturnType<typeof getWorkbookToolbarTableReadModel>["rowEdits"][number]["command"] | ReturnType<typeof getWorkbookToolbarTableReadModel>["columnEdits"][number]["command"] | ReturnType<typeof getWorkbookCellValueFilterCommand> | WorkbookPivotEditorCommand | WorkbookPivotSelectionCommand | WorkbookCellShiftSelectionCommand | WorkbookPivotDetailsCommand | WorkbookInsertCutCommand | WorkbookInsertCopiedCommand | WorkbookTrimWhitespaceCommand | WorkbookHyperlinkCommand | ReturnType<typeof getWorkbookStructuralReadModel>["axes"][number]["options"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarClearReadModel>["options"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarFillReadModel>["directions"][number]["command"]
   | ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["command"]
@@ -122,8 +123,10 @@ export function getWorkbookContextMenuReadModel(snapshot: WorkbookSessionSnapsho
     sections.push({id: "fill", items: getWorkbookToolbarFillReadModel(snapshot).directions.map(option =>
       ({id: `fill.${option.direction}`, enabled: option.enabled, command: option.command}))});
     const filter = getWorkbookToolbarFilterReadModel(snapshot).primary;
+    const reapply = getWorkbookFilterReapplyReadModel(snapshot);
     const byCell = getWorkbookCellValueFilterCommand(snapshot);
-    sections.push({id: "filter", items: [{id: "filterByCellValue", enabled: !!byCell, command: byCell}, {id: filter.active ? "clearFilter" : "createFilter", enabled: filter.enabled, command: filter.command}]});
+    sections.push({id: "filter", items: [{id: "filterByCellValue", enabled: !!byCell, command: byCell}, {id: filter.active ? "clearFilter" : "createFilter", enabled: filter.enabled, command: filter.command},
+      ...(reapply.disabledReason !== "noFilter" ? [{id: "reapplyFilter", enabled: reapply.enabled, command: reapply.command}] : [])]});
   }
   return ownData({kind, sheetId: snapshot.activeSheetId, revision: snapshot.workbook.revision, sections});
 }

@@ -307,6 +307,7 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
     items: [
       command("create-filter"),
       command("clear-filter"),
+      command("reapply-filter"),
       separator(),
       // "Table options" opens the table design inspector panel for the active cell's table (docs/ui-shell.md).
       submenu("table", "menu.table", [

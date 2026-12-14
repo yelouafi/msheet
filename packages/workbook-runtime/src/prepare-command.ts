@@ -1,6 +1,6 @@
 import {clearManualRowsInBody, clearSnapshotRows, filterBody} from "./features/filter-snapshot-rows";
 import {isSpreadsheetTableHeaderRowVisible} from "@msheet/core/tables";
-import {classifyCriteriaChange, prepareFilterSnapshot} from "./prepare-filter-snapshot";
+import {classifyCriteriaChange, prepareFilterSnapshot, resolveFilterReapplyTarget} from "./prepare-filter-snapshot";
 import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
 import {readCandidateEditorInput} from "./read-candidate-editor-input";
 import {checkRangeTransferVisibility} from "./range-transfer-visibility";
@@ -631,20 +631,25 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
     }
     case "filter.set": case "filter.remove": case "filter.reapply": {
       const target = command.target;
-      if (!target || (target.kind !== "range" && target.kind !== "table") || typeof target.sheetId !== "string" || !Object.hasOwn(document.sheets, target.sheetId))
-        return {status: "rejected", code: "invalidFilterTarget", message: "Expected an existing worksheet filter target."};
-      const sheet = document.sheets[target.sheetId];
-      const filterId = target.kind === "range" && target.filterId !== undefined ? target.filterId : "default";
-      if (typeof filterId !== "string" || !filterId.length) return {status: "rejected", code: "invalidFilterTarget", message: "Expected a nonempty filter ID."};
-      const current = sheet.filters && Object.hasOwn(sheet.filters, filterId) ? sheet.filters[filterId] : undefined;
-      const table = target.kind === "table" && typeof target.tableId === "string" && Object.hasOwn(document.tables, target.tableId) ? document.tables[target.tableId] : undefined;
-      if (target.kind === "table" && (!table || table.sheetId !== target.sheetId)) return {status: "rejected", code: "invalidFilterTarget", message: "The table does not belong to the target worksheet."};
+      let resolved: ReturnType<typeof resolveFilterReapplyTarget>;
       if (command.kind === "filter.reapply") {
-        if (Object.keys(command).some(key => key !== "kind" && key !== "target")
-          || Object.keys(target).some(key => !(target.kind === "range" ? ["kind", "sheetId", "filterId"] : ["kind", "sheetId", "tableId"]).includes(key))
-          || (table ? !table.filter : !current))
+        resolved = resolveFilterReapplyTarget(document, target);
+        if (!resolved || Object.keys(command).some(key => key !== "kind" && key !== "target"))
           return {status: "rejected", code: "invalidFilterTarget", message: "Expected an existing worksheet filter region."};
+        if (resolved.table && !resolved.table.filter)
+          return {status: "rejected", code: "noActiveFilterCriteria", message: "The filter region has no active criteria."};
+      } else {
+        if (!target || (target.kind !== "range" && target.kind !== "table") || typeof target.sheetId !== "string" || !Object.hasOwn(document.sheets, target.sheetId))
+          return {status: "rejected", code: "invalidFilterTarget", message: "Expected an existing worksheet filter target."};
+        const sheet = document.sheets[target.sheetId];
+        const filterId = target.kind === "range" && target.filterId !== undefined ? target.filterId : "default";
+        if (typeof filterId !== "string" || !filterId.length) return {status: "rejected", code: "invalidFilterTarget", message: "Expected a nonempty filter ID."};
+        const current = sheet.filters && Object.hasOwn(sheet.filters, filterId) ? sheet.filters[filterId] : undefined;
+        const table = target.kind === "table" && typeof target.tableId === "string" && Object.hasOwn(document.tables, target.tableId) ? document.tables[target.tableId] : undefined;
+        if (target.kind === "table" && (!table || table.sheetId !== target.sheetId)) return {status: "rejected", code: "invalidFilterTarget", message: "The table does not belong to the target worksheet."};
+        resolved = {sheet, filterId, current, table};
       }
+      const {sheet, filterId, current, table} = resolved;
       if (command.kind === "filter.remove") {
         const protectedFilter = checkFilterProtection(sheet.protection, "remove", table ? tableHasAutoFilter(table) : !!current);
         if (protectedFilter) return protectedFilter;
@@ -662,7 +667,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         return {status: "prepared", state: ownData({...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: next}}})};
       }
       if (command.kind === "filter.set" && table && (command.range !== undefined || command.hasHeaders !== undefined || command.hasTotals !== undefined)) return {status: "rejected", code: "invalidFilterRange", message: "A table filter uses its table geometry."};
-      if (table && !isSpreadsheetTableHeaderRowVisible(table)) return {status: "rejected", code: "invalidFilterTarget", message: "Show table headers before applying a filter."};
+      if (command.kind !== "filter.reapply" && table && !isSpreadsheetTableHeaderRowVisible(table)) return {status: "rejected", code: "invalidFilterTarget", message: "Show table headers before applying a filter."};
       try {
         const filter = command.kind === "filter.reapply" ? (table ? table.filter! : current!) :
           prepareFilterDefinition(table?.range ?? command.range ?? current?.range, {rows: sheet.gridRows, cols: sheet.gridCols}, command.criteria, budget);

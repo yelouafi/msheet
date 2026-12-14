@@ -2144,7 +2144,7 @@ function dismissesSubmittedClipboard(command: WorkbookSessionCommand): boolean {
     case "sheet.create": case "sheet.duplicate": case "sheet.moveBefore": case "sheet.reorder":
     case "sheet.rename": case "sheet.setTabColor": case "sheet.setVisibility": case "sheet.delete":
     case "sheet.setFreeze": case "sheet.setGridlines": return true;
-    case "filter.set": case "filter.remove": return command.target?.kind === "range";
+    case "filter.set": case "filter.remove": case "filter.reapply": return command.target?.kind === "range";
     case "workbook.batch": return Array.isArray(command.commands) && command.commands.length > 0
       && command.commands.every(item => item?.kind === "filter.remove" && item.target?.kind === "range");
     default: return false;

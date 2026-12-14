@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import {
+  RefreshIcon,
   ArrowDownIcon,
   ArrowLeftIcon,
   ArrowMergeIcon,
@@ -238,6 +239,7 @@ const APP_MENU_ICONS: Readonly<Record<string, ReactNode>> = {
 
   "create-filter": <FilterIcon />,
   "clear-filter": <ClearFilterIcon />,
+  "reapply-filter": <RefreshIcon />,
   "named-range-manager": <TagIcon />,
   "data-validation": <ListCheckIcon />,
   "text-to-columns": <TextToColumnsIcon />,

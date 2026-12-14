@@ -71,7 +71,7 @@ it.each(["en", "fr"] as const)("ends a %s menu label with an ellipsis exactly wh
   const host = await mount(language);
   try {
     const labels = readMenuLabels(host.view);
-    expect(labels.size).toBe(148);
+    expect(labels.size).toBe(149);
     const surfaces = [...labels].filter(([key]) => SURFACE_COMMANDS.includes(key.split(":")[1]!));
     expect(surfaces.map(([key]) => key).sort()).toEqual([
       "data:data-validation", "data:named-range-manager", "data:remove-duplicates",
@@ -84,6 +84,7 @@ it.each(["en", "fr"] as const)("ends a %s menu label with an ellipsis exactly wh
     ].sort());
     for (const [key, label] of labels) expect([key, label.endsWith("…")]).toEqual([key, SURFACE_COMMANDS.includes(key.split(":")[1]!)]);
     expect(labels.get("format:workbook-color-themes")).toBe(language === "en" ? "Workbook color themes…" : "Couleurs du thème du classeur…");
+    expect(labels.get("data:reapply-filter")).toBe(language === "en" ? "Reapply filter" : "Réappliquer le filtre");
     expect(labels.get("edit:clear-content")).toBe(language === "en" ? "Clear content" : "Effacer le contenu");
   } finally {host.dispose();}
 });
@@ -92,7 +93,7 @@ it("writes English menu labels in sentence case", async () => {
   const host = await mount("en");
   try {
     const labels = readMenuLabels(host.view);
-    expect(labels.size).toBe(148);
+    expect(labels.size).toBe(149);
     const titleCased = [...labels].filter(([, label]) => label.split(/\s+/).slice(1)
       .some(word => /^[A-Z][a-z]/.test(word) && !PROPER.has(word.replace(/[…,:]$/, ""))));
     expect(titleCased).toEqual([]);

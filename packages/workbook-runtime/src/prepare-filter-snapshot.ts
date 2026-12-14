@@ -11,12 +11,31 @@ import {activeFilterRegions, prepareFilterVisibility} from "./features/filter-vi
 import type {Immutable} from "./internal/owned-data";
 import {createUnmeteredBudget, isolateComputation, type CalculationBudget, type CalculationLimits} from "./model/calculation-limits";
 import {concreteEffectiveFormat} from "./model/resolved-format";
-import type {AuthoredRangeFilter, AuthoredTable, WorkbookState} from "./model/workbook";
+import type {AuthoredRangeFilter, AuthoredSheet, AuthoredTable, WorkbookState} from "./model/workbook";
+import type {WorkbookFilterTarget} from "./commands";
 
 type FilterRegion = {range: Immutable<AuthoredRangeFilter>} | {table: Immutable<AuthoredTable>};
 
+/** Validate the exact Reapply descriptor before resolving its authored owner. */
+export function resolveFilterReapplyTarget(document: Immutable<WorkbookState["document"]>, target: WorkbookFilterTarget): {
+  sheet: Immutable<AuthoredSheet>; filterId: string; current?: Immutable<AuthoredRangeFilter>; table?: Immutable<AuthoredTable>;
+} | undefined {
+  if (!target || typeof target !== "object" || (target.kind !== "range" && target.kind !== "table")
+    || typeof target.sheetId !== "string" || !Object.hasOwn(document.sheets, target.sheetId)
+    || Object.keys(target).some(key => !(target.kind === "range" ? ["kind", "sheetId", "filterId"] : ["kind", "sheetId", "tableId"]).includes(key))) return;
+  const sheet = document.sheets[target.sheetId];
+  if (target.kind === "table") {
+    const table = typeof target.tableId === "string" && Object.hasOwn(document.tables, target.tableId) ? document.tables[target.tableId] : undefined;
+    return table && table.sheetId === target.sheetId ? {sheet, filterId: "default", table} : undefined;
+  }
+  const filterId = target.filterId === undefined ? "default" : target.filterId;
+  if (typeof filterId !== "string" || !filterId.length) return;
+  const current = sheet.filters && Object.hasOwn(sheet.filters, filterId) ? sheet.filters[filterId] : undefined;
+  return current ? {sheet, filterId, current} : undefined;
+}
+
 /** One owner's active region, shared by classification and evaluation. */
-function resolveSnapshotRegions(region: FilterRegion, budget: CalculationBudget) {
+export function resolveSnapshotRegions(region: FilterRegion, budget: CalculationBudget) {
   return activeFilterRegions({id: "table" in region ? region.table.sheetId : "",
     filters: "range" in region ? {region: region.range} : {}}, "table" in region ? [region.table] : [], budget);
 }

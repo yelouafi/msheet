@@ -27,7 +27,7 @@ const labels: Partial<Record<string, UiMessageKey>> = {
   "row.insertBefore": "contextMenu.insertRowsAbove", "row.insertAfter": "contextMenu.insertRowsBelow", "row.delete": "contextMenu.deleteRows", "row.hide": "contextMenu.hideRows", "row.show": "contextMenu.showHiddenRows", "row.group": "contextMenu.groupRows", "row.ungroup": "contextMenu.ungroupRows",
   "column.insertBefore": "contextMenu.insertColumnsLeft", "column.insertAfter": "contextMenu.insertColumnsRight", "column.delete": "contextMenu.deleteColumns", "column.hide": "contextMenu.hideColumns", "column.show": "contextMenu.showHiddenColumns", "column.group": "contextMenu.groupColumns", "column.ungroup": "contextMenu.ungroupColumns",
   filterByCellValue: "contextMenu.filterByCellValue",
-  createFilter: "contextMenu.createFilter", clearFilter: "contextMenu.clearFilter",
+  createFilter: "contextMenu.createFilter", clearFilter: "contextMenu.clearFilter", reapplyFilter: "contextMenu.reapplyFilter",
   "pasteSpecial.values": "toolbar.pasteSpecial.values", "pasteSpecial.formula": "toolbar.pasteSpecial.formulas", "pasteSpecial.formats": "toolbar.pasteSpecial.formats", "pasteSpecial.validation": "toolbar.pasteSpecial.validation", "pasteSpecial.column-width": "toolbar.pasteSpecial.columnWidths",
 };
 /** Context menu items whose label shows a shortcut, by the command id the shortcut tables use. */

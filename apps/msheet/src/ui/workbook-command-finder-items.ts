@@ -38,7 +38,7 @@ const labels: Record<string, UiMessageKey> = {
   "merge-horizontal": "toolbar.merge.horizontal", "merge-vertical": "toolbar.merge.vertical",
   "view-freeze-panes": "toolbar.freezePanes", "view-freeze-top-row": "toolbar.freezeTopRow",
   "view-freeze-first-column": "toolbar.freezeFirstColumn", "view-unfreeze": "toolbar.unfreezePanes", "view-gridlines": "toolbar.gridlines",
-  "create-filter": "contextMenu.createFilter", "clear-filter": "contextMenu.clearFilter", "trim-whitespace": "trimWhitespace.title",
+  "create-filter": "contextMenu.createFilter", "clear-filter": "contextMenu.clearFilter", "reapply-filter": "contextMenu.reapplyFilter", "trim-whitespace": "trimWhitespace.title",
   "set-print-area-from-selection": "print.area.set", "clear-print-area": "print.area.clear",
   "add-row-page-break": "print.breaks.insertRow", "add-column-page-break": "print.breaks.insertColumn", "clear-page-breaks": "print.breaks.clear",
   "set-repeat-title-rows": "print.titles.setRows", "set-repeat-title-columns": "print.titles.setColumns",
@@ -46,6 +46,7 @@ const labels: Record<string, UiMessageKey> = {
 };
 
 const searchKeywords: Record<string, string> = {
+  "reapply-filter": "reapply refresh rerun filter criteria",
   "format-painter": "copy formatting paint styles number format borders conditional formatting",
   "formula-suggestion-sum": "formula function sum total calculation", "formula-suggestion-average": "formula function average total calculation",
   "formula-suggestion-count": "formula function count total calculation", "formula-suggestion-min": "formula function min total calculation",
@@ -107,6 +108,7 @@ export function getWorkbookCommandFinderKeywords(id: string): string {
 /** The message for a session-supplied disabled reason, by the command it belongs to. */
 export function getWorkbookDisabledReasonKey(id: string, reason: string): UiMessageKey {
   if (id.startsWith("paste-special")) return `pasteSpecial.disabled.${reason as "editing" | "emptyClipboard"}`;
+  if (id === "reapply-filter") return `filter.disabled.${reason as "editing" | "protected" | "noFilter" | "noCriteria"}`;
   if (id === "create-filter" || id === "clear-filter") return `filter.disabled.${reason as "editing" | "protected" | "calculationLimit" | "multipleRanges" | "noRange"}`;
   if (id === "text-to-columns") return `textToColumns.error.${reason as "editing" | "invalidSelection" | "multipleColumns" | "sourceTooLarge" | "mergedCells" | "emptySource"}`;
   if (id === "duplicate-object") return `object.duplicateDisabled.${reason as "noObject" | "editing" | "protected" | "unavailable"}`;
