@@ -86,9 +86,19 @@ function expectedSnapshotExport(document: Awaited<ReturnType<typeof parseXlsxWor
   if (referenceId !== "xlsx-codec.test:365" && referenceId !== "xlsx-codec.test:442") return document;
   const id = document.sheetOrder[0], sheet = document.sheets[id];
   expect(sheet.filteredRows).toEqual({1: true, 2: true, 3: true});
-  if (referenceId === "xlsx-codec.test:442") return {...document, sheets: {...document.sheets, [id]: {...sheet, filteredRows: {2: true}}}};
+  if (referenceId === "xlsx-codec.test:442") {
+    // S2 pass 2: the historical red color criterion has no directly matching E cell.
+    // Export omits it, so the new archive no longer carries its import-only loss.
+    expect(sheet.filterLoss?.lossyColumns).toEqual(new Set([4]));
+    return {...document, sheets: {...document.sheets, [id]: {...sheet,
+      filterLoss: {lossyColumns: new Set(), descriptions: []}, filteredRows: {2: true}}}};
+  }
   expect(sheet.cells["3,2"].value).toEqual({kind: "number", value: 0});
-  return {...document, sheets: {...document.sheets, [id]: {...sheet, filteredRows: {}, cells: {...sheet.cells,
+  // S2: this historical output still carries an unmatched Tea criterion in E.
+  // The new export drops it, so its import-only loss set is now empty.
+  expect(sheet.filterLoss?.lossyColumns).toEqual(new Set([4]));
+  return {...document, sheets: {...document.sheets, [id]: {...sheet,
+    filterLoss: {lossyColumns: new Set(), descriptions: []}, filteredRows: {}, cells: {...sheet.cells,
     "3,2": {...sheet.cells["3,2"], value: {kind: "number" as const, value: 18}},
   }}}};
 }
@@ -122,7 +132,12 @@ export async function expectRuntimeAdapterParity(referenceId: string, bytes: Uin
   const adapter = new RuntimeWorkbookXlsxAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
   const imported = await adapter.import(bytes), before = JSON.stringify(imported.document);
   const exported = await adapter.export(imported.document);
-  expect(imported.diagnostics).toEqual(original.warnings.map(warning => ({severity: "warning", ...warning})));
+  expect(imported.diagnostics).toEqual([...original.warnings.map(warning => ({severity: "warning", ...warning})),
+    ...(referenceId === "xlsx-codec.test:365" ? [{severity: "warning", code: "tables-and-filters", sheetName: "Sheet1",
+      message: "Filter on Sheet1!E1:F4 uses criteria msheet cannot represent (column E: values that match no cell (e.g. formatted numbers such as 1,234)). Rows Excel hid stay hidden, but msheet will not re-evaluate those criteria. Changing or removing this filter unhides them."}] : []),
+    ...(referenceId === "xlsx-codec.test:442" ? [{severity: "warning", code: "tables-and-filters", sheetName: "Sheet1",
+      message: "Filter on Sheet1!A1:F4 uses criteria msheet cannot represent (column E: colors that match no cell's own format). Rows Excel hid stay hidden, but msheet will not re-evaluate those criteria. Reapplying, changing or removing this filter unhides them; only the remaining criteria are then evaluated."}] : []),
+  ]);
   expect(exported.diagnostics).toEqual([...additionalExportDiagnostics, ...reference.warnings.map(warning => ({severity: "warning", ...warning}))]);
   const actual = await parseXlsxWorkbook(exported.bytes);
   expect(actual.warnings).toEqual(expected.warnings);

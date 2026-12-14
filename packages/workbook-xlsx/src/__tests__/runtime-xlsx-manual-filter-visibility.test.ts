@@ -126,7 +126,8 @@ it("keeps hidden flags manual when a filter criterion cannot be represented", as
   expect(imported.document.sheets["sheet-1"].hiddenRows).toEqual({2: true, 8: true});
   expect(readSheetFilteredRows(imported.document, "sheet-1")).toEqual({});
   expect(imported.document.sheets["sheet-1"].filters?.default.criteria).toEqual({});
-  expect(imported.diagnostics).toEqual([expect.objectContaining({code: "tables-and-filters", message: "An unsupported wildcard filter was not imported."})]);
+  expect(imported.diagnostics).toEqual([{severity: "warning", code: "tables-and-filters", sheetName: "Generated",
+    message: "Filter on Generated!A1:A3 uses criteria msheet cannot represent (column A: unsupported wildcards). Rows Excel hid stay hidden, but msheet will not re-evaluate those criteria. Changing or removing this filter unhides them. SUBTOTAL counts manually hidden rows because the sheet is not in filter mode."}]);
 });
 
 async function generatedOwnerFile(unsupported: boolean, hiddenCount = 1) {
@@ -252,7 +253,8 @@ it("fallback import is evaluated by msheet and its body manual flags clear on fi
   const imported = await new RuntimeWorkbookXlsxAdapter().import(bytes);
   expect(imported.document.sheets["sheet-1"].hiddenRows).toEqual({1: true});
   expect(imported.document.sheets["sheet-1"].filters?.default.hiddenRows).toEqual({});
-  expect(imported.diagnostics).toEqual([expect.objectContaining({code: "tables-and-filters", message: "An unsupported wildcard filter was not imported."})]);
+  expect(imported.diagnostics).toEqual([{severity: "warning", code: "tables-and-filters", sheetName: "GeneratedPartialFilter",
+    message: "Filter on GeneratedPartialFilter!A1:B3 uses criteria msheet cannot represent (column B: unsupported wildcards). Rows Excel hid stay hidden, but msheet will not re-evaluate those criteria. Reapplying, changing or removing this filter unhides them; only the remaining criteria are then evaluated."}]);
   const loaded = loadWorkbookRuntime(imported.document, {}, () => {});
   expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
   try {

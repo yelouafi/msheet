@@ -172,12 +172,16 @@ interface MutableTableColumn {
 
 interface MutableAutoFilter {
   hiddenButtonColumns?: Set<number>;
+  seenColumns?: Set<number>;
+  unsupportedColumns?: Array<NonNullable<XlsxCoreAutoFilterRecord["unsupportedColumns"]>[number]>;
   range: XlsxCoreAutoFilterRecord["range"];
   columns: Array<{ col: number; criterion: XlsxCoreFilterCriterionRecord }>;
   sort?: XlsxCoreAutoFilterRecord["sort"];
   currentColumn?: {
     col: number;
     criterion?: XlsxCoreFilterCriterionRecord;
+    criterionTypes?: number;
+    unsupported?: NonNullable<XlsxCoreAutoFilterRecord["unsupportedColumns"]>[number]["kinds"][number][];
   };
 }
 
@@ -280,20 +284,26 @@ const CUSTOM_FILTER_OPERATORS = new Set<XlsxCoreCustomFilterOperator>([
 function setMutableFilterCriterion(
   filter: MutableAutoFilter,
   criterion: XlsxCoreFilterCriterionRecord,
-  warnings: WarningBag,
-  sheetName: string,
 ): void {
   const column = filter.currentColumn;
   if (!column) invalidFile("An auto-filter criterion appears outside a filter column.");
-  if (column.criterion) {
-    warnings.add(
-      "tables-and-filters",
-      "A filter column with multiple criterion types was reduced to its first supported criterion.",
-      sheetName,
-    );
-    return;
-  }
+  noteMutableCriterionType(filter);
   column.criterion = criterion;
+}
+
+function markUnsupportedFilter(filter: MutableAutoFilter,
+  kind: NonNullable<XlsxCoreAutoFilterRecord["unsupportedColumns"]>[number]["kinds"][number]): void {
+  const column = filter.currentColumn;
+  if (!column) invalidFile("An auto-filter criterion appears outside a filter column.");
+  const kinds = column.unsupported ??= [];
+  if (!kinds.includes(kind)) kinds.push(kind);
+}
+
+function noteMutableCriterionType(filter: MutableAutoFilter): void {
+  const column = filter.currentColumn;
+  if (!column) invalidFile("An auto-filter criterion appears outside a filter column.");
+  column.criterionTypes = (column.criterionTypes ?? 0) + 1;
+  if (column.criterionTypes > 1) markUnsupportedFilter(filter, "multipleCriteria");
 }
 
 function parseAutoFilterChild(
@@ -305,6 +315,15 @@ function parseAutoFilterChild(
   tableFilter = false,
 ): boolean {
   const localName = token.name.localName;
+  if (filter.currentColumn && localName === "AlternateContent"
+    && token.name.namespaceUri === "http://schemas.openxmlformats.org/markup-compatibility/2006") {
+    // No extension Choices are implemented. A fallback can be empty, partial,
+    // or describe a different predicate; never read its leaves as a criterion.
+    markUnsupportedFilter(filter, "extension");
+    return true;
+  }
+  if (!isSpreadsheetMlNamespace(token.name.namespaceUri)) return false;
+  if (filter.currentColumn?.unsupported?.includes("extension")) return true;
   if (localName === "filterColumn" && isSpreadsheetParent(parent, "autoFilter")) {
     if (filter.currentColumn) invalidFile("An auto-filter column cannot contain another column.");
     const colId = parseUnsignedInteger(attribute(token, "colId"), "An auto-filter column id");
@@ -331,7 +350,7 @@ function parseAutoFilterChild(
       kind: "values",
       values: [],
       includeBlank: parseBoolean(attribute(token, "blank"), false),
-    }, warnings, sheetName);
+    });
     return true;
   }
   if (localName === "filter" && isSpreadsheetParent(parent, "filters")) {
@@ -348,7 +367,7 @@ function parseAutoFilterChild(
       kind: "custom",
       join: parseBoolean(attribute(token, "and"), false) ? "and" : "or",
       criteria: [],
-    }, warnings, sheetName);
+    });
     return true;
   }
   if (localName === "customFilter" && isSpreadsheetParent(parent, "customFilters")) {
@@ -361,11 +380,7 @@ function parseAutoFilterChild(
       || value === undefined
     ) invalidFile("A custom filter contains an invalid operator or value.");
     if (criterion.criteria.length >= 2) {
-      warnings.add(
-        "tables-and-filters",
-        "A custom filter with more than two comparisons was reduced to its first two.",
-        sheetName,
-      );
+      markUnsupportedFilter(filter, "extraComparisons");
       return true;
     }
     (criterion.criteria as Array<{ operator: XlsxCoreCustomFilterOperator; value: string }>).push({
@@ -386,7 +401,7 @@ function parseAutoFilterChild(
       kind: "color",
       target: parseBoolean(attribute(token, "cellColor"), true) ? "fill" : "font",
       differentialStyleIndex,
-    }, warnings, sheetName);
+    });
     return true;
   }
   if (localName === "sortCondition" && isSpreadsheetParent(parent, "sortState")) {
@@ -444,19 +459,12 @@ function parseAutoFilterChild(
       || localName === "iconFilter")
     && isSpreadsheetParent(parent, "filterColumn")
   ) {
-    warnings.add(
-      "tables-and-filters",
-      "An unsupported dynamic, ranking, or icon filter was not imported.",
-      sheetName,
-    );
+    markUnsupportedFilter(filter, localName === "dynamicFilter" ? "dynamic" : localName === "top10" ? "top10" : "icon");
+    noteMutableCriterionType(filter);
     return true;
   }
   if (localName === "dateGroupItem" && isSpreadsheetParent(parent, "filters")) {
-    warnings.add(
-      "tables-and-filters",
-      "A grouped calendar filter was not imported.",
-      sheetName,
-    );
+    markUnsupportedFilter(filter, "dateGroup");
     return true;
   }
   return false;
@@ -468,11 +476,13 @@ function finishAutoFilterElement(
 ): void {
   if (!filter || !isSpreadsheetParent(ended, "filterColumn")) return;
   const column = filter.currentColumn;
-  if (column?.criterion) {
-    if (filter.columns.some((candidate) => candidate.col === column.col)) {
-      invalidFile("An auto-filter contains duplicate filter-column metadata.");
-    }
-    filter.columns.push({ col: column.col, criterion: column.criterion });
+  if (column) {
+    const seen = filter.seenColumns ??= new Set();
+    if (seen.has(column.col)) invalidFile("An auto-filter contains duplicate filter-column metadata.");
+    seen.add(column.col);
+    if (column.unsupported?.length) {
+      (filter.unsupportedColumns ??= []).push({col: column.col, kinds: column.unsupported});
+    } else if (column.criterion) filter.columns.push({col: column.col, criterion: column.criterion});
   }
   filter.currentColumn = undefined;
 }
@@ -481,6 +491,7 @@ function finalizeAutoFilter(filter: MutableAutoFilter): XlsxCoreAutoFilterRecord
   return {
     range: filter.range,
     columns: filter.columns,
+    ...(filter.unsupportedColumns?.length ? {unsupportedColumns: filter.unsupportedColumns} : {}),
     ...(filter.sort ? { sort: filter.sort } : {}),
   };
 }
@@ -1190,6 +1201,8 @@ function* parseWorksheetPart(
         invalidFile(`Worksheet ${JSON.stringify(name)} has an invalid root element.`);
       }
       rootSeen = true;
+    } else if (autoFilter && parseAutoFilterChild(token, parent, autoFilter, warnings, name)) {
+      // Includes markup-compatibility elements inside filter columns.
     } else if (isSpreadsheetMlNamespace(token.name.namespaceUri)) {
       if (token.name.localName === "sheetData" && isSpreadsheetParent(parent, "worksheet")) {
         if (sheetDataSeen) invalidFile("A worksheet contains more than one sheetData element.");
@@ -1234,8 +1247,6 @@ function* parseWorksheetPart(
           range: parseCellOrRangeReference(reference),
           columns: [],
         };
-      } else if (autoFilter && parseAutoFilterChild(token, parent, autoFilter, warnings, name)) {
-        // Parsed by the shared worksheet/table auto-filter reader.
       } else if (
         token.name.localName === "tableParts"
         && isSpreadsheetParent(parent, "worksheet")
@@ -1599,6 +1610,8 @@ function parseTablePart(
           sheetName,
         );
       }
+    } else if (autoFilter && parseAutoFilterChild(token, parent, autoFilter, warnings, sheetName, true)) {
+      // Includes markup-compatibility elements inside filter columns.
     } else if (isSpreadsheetMlNamespace(token.name.namespaceUri)) {
       if (token.name.localName === "autoFilter" && isSpreadsheetParent(parent, "table")) {
         if (autoFilterSeen) invalidFile(`Table ${JSON.stringify(tableName)} has duplicate autoFilter elements.`);
@@ -1623,11 +1636,6 @@ function parseTablePart(
             sheetName,
           );
         }
-      } else if (
-        autoFilter
-        && parseAutoFilterChild(token, parent, autoFilter, warnings, sheetName, true)
-      ) {
-        // Parsed by the shared worksheet/table auto-filter reader.
       } else if (token.name.localName === "tableColumns" && isSpreadsheetParent(parent, "table")) {
         if (tableColumnsSeen) invalidFile(`Table ${JSON.stringify(tableName)} has duplicate tableColumns elements.`);
         tableColumnsSeen = true;

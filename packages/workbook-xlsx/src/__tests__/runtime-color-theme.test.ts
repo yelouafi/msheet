@@ -103,12 +103,19 @@ it("imports Excel's Automatic font criterion stored as a DXF fill and settles on
   expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
   expect(loaded.runtime.snapshot().sheet(id).filteredRows).toEqual({3: true});
 });
-it("retains the independently saved stale RGB fill visibility without linking it to the current palette", async () => {
-  const {document} = await adapter.import(await fixture("palette-filter-reference")), id = document.sheetOrder[0];
+it("keeps stale RGB fill visibility manual when no own fill matches the current palette", async () => {
+  const {document, diagnostics} = await adapter.import(await fixture("palette-filter-reference")), id = document.sheetOrder[0];
   expect(document.colorTheme?.colors.accent1).toBe("#4472c4");
   expect(Object.values(document.sheets[id].filters!)).toHaveLength(1);
-  expect(Object.values(document.sheets[id].filters!)[0].criteria).toEqual({0: {type: "color", target: "bgColor", color: "#156082"}});
-  expect(readSheetFilteredRows(document, id)).toEqual({2: true});
+  expect(Object.values(document.sheets[id].filters!)[0].criteria).toEqual({});
+  expect(Object.values(document.sheets[id].filters!)[0].hiddenRows).toEqual({});
+  expect(document.sheets[id].hiddenRows).toEqual({2: true});
+  expect(readSheetFilteredRows(document, id)).toEqual({});
+  expect(diagnostics).toEqual([
+    {severity: "warning", code: "dimensions-approximated", sheetName: "Sheet1", message: "Excel column widths and row heights are converted approximately."},
+    {severity: "warning", code: "named-ranges", message: "Reserved SpreadsheetML defined names are not imported as user names."},
+    {severity: "warning", code: "tables-and-filters", sheetName: "Sheet1", message: "Filter on Sheet1!A1:A3 uses criteria msheet cannot represent (column A: colors that match no cell's own format). Rows Excel hid stay hidden, but msheet will not re-evaluate those criteria. Changing or removing this filter unhides them. SUBTOTAL counts manually hidden rows because the sheet is not in filter mode."},
+  ]);
 });
 it.each([undefined, "#404040", {kind: "theme", slot: "dk1", tint: 0.5}] as const)("exports font0 default %j without inventing old native links", async defaultTextColor => {
   const seed = createWorkbookRuntime({}, () => {}), document = {...seed.snapshot().document(), defaultTextColor};

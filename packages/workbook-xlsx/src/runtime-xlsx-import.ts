@@ -1,3 +1,4 @@
+import {addFilterLossWarnings} from "./xlsx-codec-tables-filters";
 import {planAttributeFilterRows} from "./runtime-xlsx-filter-snapshots";
 import {captureEvaluationClock} from "@msheet/core/temporal";
 import {planMapRuntimeXlsxFormulas,mapFormulaExpression} from "./runtime-xlsx-formulas";
@@ -8,7 +9,7 @@ import {ownData} from "@msheet/core/owned-data";
 import {createOwnedNumericBackend} from "@msheet/core/numeric";
 import {cellKey, parseKey} from "@msheet/core/cell-address";
 import type {CellData} from "@msheet/core/types";
-import {captureWorkbookFormulaFunctionPacks, createCalculationBudget, resolveCalculationLimits, createWorkbookRuntime, prepareWorkbookImportLoad, preparedWorkbookLoadReader, preparedWorkbookLoadDocument, type WorkbookDocument, type WorkbookImportDocument, type WorkbookLoadOptions, type WorkbookSettings, type WorkbookOpenCheckpoints} from "@msheet/workbook-runtime";
+import {captureWorkbookFormulaFunctionPacks, createCalculationBudget, resolveCalculationLimits, createWorkbookRuntime, readSheetFilterMode, prepareWorkbookImportLoad, preparedWorkbookLoadReader, preparedWorkbookLoadDocument, type WorkbookDocument, type WorkbookImportDocument, type WorkbookLoadOptions, type WorkbookSettings, type WorkbookOpenCheckpoints} from "@msheet/workbook-runtime";
 import {readXlsx, XlsxWorkbookFormatError} from "@msheet/xlsx";
 import {planMapDecodedXlsxWorkbook} from "./xlsx-codec";
 import {mapRuntimeXlsxPivotCaptures} from "./runtime-xlsx-pivot-captures";
@@ -79,7 +80,7 @@ export async function prepareRuntimeXlsxWorkbook(
   await phase("mapAuthoredCells");
   const sheets: Record<string, Omit<WorkbookDocument["sheets"][string], "cells"> & {cells: {row: number; col: number; data: AuthoredCell}[]}> = {};
   for (const id of mapped.sheetOrder) {
-    const {cells, filters, filteredRows: _filtered, ...sheet} = mapped.sheets[id];
+    const {cells, filters, filterLoss: _filterLoss, filteredRows: _filtered, ...sheet} = mapped.sheets[id];
     const records: {row: number; col: number; data: AuthoredCell}[] = [];
     for (const [key, cell] of Object.entries(cells)) {
       records.push({...parseKey(key), data: authoredCell(cell)});
@@ -96,17 +97,20 @@ export async function prepareRuntimeXlsxWorkbook(
   }));
   // XLSX stores unconfigured total-row content in cells. Preserve direct edits
   // as explicit overrides instead of allowing the runtime to regenerate labels.
-  const tables = Object.fromEntries(Object.entries(mapped.tables ?? {}).map(([id, table]) => [id, {...table,
-    columns: table.columns.map(column => {
-      if (!table.showTotals || column.total?.customFormula || column.total && column.total.function !== "none") return column;
-      const source = mapped.sheets[table.sheetId].cells[cellKey(table.range.end.row, table.range.start.col + column.index)];
-      const content = source ? authoredCell(source).content : {kind: "literal" as const, input: "", value: null};
-      const label = column.index === 0 ? "Total" : "";
-      const standard = content.kind === "literal" && content.input === label && content.value === (label || null)
-        && (label ? content.source?.kind === "text" : content.source === undefined);
-      return standard ? column : {...column, totalOverride: content};
-    }),
-  }]));
+  const tables = Object.fromEntries(Object.entries(mapped.tables ?? {}).map(([id, mappedTable]) => {
+    const {filterLoss: _filterLoss, ...table} = mappedTable;
+    return [id, {...table,
+      columns: table.columns.map(column => {
+        if (!table.showTotals || column.total?.customFormula || column.total && column.total.function !== "none") return column;
+        const source = mapped.sheets[table.sheetId].cells[cellKey(table.range.end.row, table.range.start.col + column.index)];
+        const content = source ? authoredCell(source).content : {kind: "literal" as const, input: "", value: null};
+        const label = column.index === 0 ? "Total" : "";
+        const standard = content.kind === "literal" && content.input === label && content.value === (label || null)
+          && (label ? content.source?.kind === "text" : content.source === undefined);
+        return standard ? column : {...column, totalOverride: content};
+      }),
+    }];
+  }));
   const source = {authored: {sheets, sheetOrder: mapped.sheetOrder, defaultGrid,
     settings: defaults.settings, colorTheme: mapped.colorTheme, defaultTextColor: mapped.defaultTextColor, namedRanges: mapped.namedRanges ?? {}, tables,
     sheetObjects: mapped.sheetObjects ?? {}, customColors: mapped.customColors ?? [],
@@ -121,15 +125,16 @@ export async function prepareRuntimeXlsxWorkbook(
     const rawSheet = raw.workbook.sheets[index];
     const rangeFilter = sheets[id].filters?.default;
     const regions = [
-      ...(rawSheet.autoFilter?.columns.length ? [{filter: rangeFilter,
-        complete: !!rangeFilter && Object.keys(rangeFilter.criteria).length === rawSheet.autoFilter.columns.length,
+      ...(rawSheet.autoFilter && (Object.keys(rangeFilter?.criteria ?? {}).length || mapped.sheets[id].filterLoss?.lossyColumns.size) ? [{filter: rangeFilter,
+        complete: !!rangeFilter && mapped.sheets[id].filterLoss?.lossyColumns.size === 0,
         top: rawSheet.autoFilter.range.start.row + 1, bottom: rawSheet.autoFilter.range.end.row}] : []),
-      ...(rawSheet.tables ?? []).filter(table => table.autoFilter?.columns.length).map(rawTable => {
+      ...(rawSheet.tables ?? []).filter(table => table.autoFilter).flatMap(rawTable => {
         const table = Object.values(tables).find(table => table.sheetId === id && table.name === rawTable.name);
         const filter = table?.filter;
-        return {filter, complete: !!filter && table?.style?.showHeaderRow !== false
-          && Object.keys(filter.criteria).length === rawTable.autoFilter!.columns.length,
-          top: rawTable.range.start.row + Number(rawTable.hasHeaders), bottom: rawTable.range.end.row - Number(rawTable.showTotals)};
+        if (table && table.hasHeaders && !Object.keys(filter?.criteria ?? {}).length && !mapped.tables?.[table.id].filterLoss?.lossyColumns.size) return [];
+        return [{filter, complete: !!filter && table?.style?.showHeaderRow !== false
+          && mapped.tables?.[table.id].filterLoss?.lossyColumns.size === 0,
+          top: rawTable.range.start.row + Number(rawTable.hasHeaders), bottom: rawTable.range.end.row - Number(rawTable.showTotals)}];
       }),
     ];
     await run(planAttributeFilterRows(Object.entries(mapped.sheets[id].filteredRows ?? {})
@@ -138,6 +143,8 @@ export async function prepareRuntimeXlsxWorkbook(
   }
   const imported = checkpoints ? await prepareWorkbookImportLoad(source, options, checkpoints) : prepareWorkbookImportLoad(source, options);
   if (imported.status !== "prepared") throw new XlsxWorkbookFormatError("invalid-file", imported.message);
+  const preparedDocument = preparedWorkbookLoadReader(imported.prepared).document;
+  addFilterLossWarnings(mapped, warnings, id => readSheetFilterMode(preparedDocument, id));
   compareFormulaResults(raw, preparedWorkbookLoadReader(imported.prepared), warnings);
   return {...imported, warnings: warnings.values()};
 }

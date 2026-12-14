@@ -94,7 +94,7 @@ function isPercentFormat(format: string | undefined, value: number): boolean {
 }
 
 
-function normalizeExcelSerial(value: number, dateSystem: XlsxCoreDateSystem): number {
+export function normalizeExcelSerial(value: number, dateSystem: XlsxCoreDateSystem): number {
   return dateSystem === "1904" ? value + DATE_1904_SERIAL_OFFSET : value;
 }
 

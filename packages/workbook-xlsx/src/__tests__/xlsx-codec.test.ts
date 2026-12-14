@@ -341,10 +341,8 @@ describe("XLSX workbook mapping", () => {
     const reparsedTable = Object.values(reparsed.state.tables ?? {})[0]!;
     expect(filtered.warnings).toEqual([]);
     expect(reparsed.warnings).toEqual([]);
-    expect(reparsedSheet.filters).toMatchObject({
-      criteria: { 4: { type: "equals", value: "Tea" } },
-      sort: { kind: "value", col: 5, order: "desc" },
-    });
+    expect(reparsedSheet.filters?.criteria).toEqual({}); // Column E has no Tea body cell.
+    expect(reparsedSheet.filters?.sort).toEqual({ kind: "value", col: 5, order: "desc" });
     expect(reparsedTable.filter).toEqual({
       criteria: { 0: { type: "equals", value: "Tea" } },
       sort: { kind: "value", col: 2, order: "asc" },
@@ -416,7 +414,17 @@ describe("XLSX workbook mapping", () => {
 
     expect(serialized.warnings).toEqual([]);
     expect(parsed.warnings).toEqual([]);
-    expect(restored).toEqual(state.sheets[sheetId]!.filters);
+    // The generated E column has no own red fill; it is now lossy.
+    expect(restored).toEqual({
+      range: {start: {row: 0, col: 0}, end: {row: 3, col: 5}},
+      criteria: {
+        0: {type: "oneOf", values: ["Tea", 2, true], includeBlank: true},
+        1: {type: "contains", value: "a*b?"},
+        2: {type: "compound", operator: "and", criteria: [{type: "greaterThan", value: 1}, {type: "lessThanOrEqual", value: 10}]},
+        3: {type: "dateAfter", value: 45290},
+      },
+      sort: {kind: "color", col: 5, target: "textColor", color: "#0000ff"},
+    });
     expect(parsed.state.sheets[parsed.state.sheetOrder[0]!]!.filteredRows).toEqual({ 2: true });
     expect(parsed.state.sheets[parsed.state.sheetOrder[0]!]!.hiddenRows).toEqual({});
   });

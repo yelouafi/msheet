@@ -22,6 +22,66 @@ diagnostic translation, and a small set of externally-authored end-to-end
 fixtures. XLSX package validity and broad vendor-corpus coverage belong to
 `@msheet/xlsx`.
 
+## XLSX filter loss policy
+
+Import drops an entire criterion column when any part cannot be represented:
+calendar groups (including groups mixed with plain values), unsupported
+AlternateContent extensions (including their fallback), dynamic/ranking/icon
+filters, extra custom comparisons, multiple criterion types, unsupported
+wildcards, missing color DXFs, non-finite thresholds, and values that match no
+body cell (e.g. formatted numbers such as `1,234`). Display text such as `1,234` for numeric 1234 is not matched through
+number formatting; calendar groups and display-text matching are deferred.
+Other represented columns remain active. The standalone reader records format
+losses in `autoFilter.unsupportedColumns`; the adapter owns cell-dependent losses
+and carries one unmapped-column set through mapping and hidden-row attribution.
+Value matching uses only the runtime's data body (excluding headers and table
+totals). Text matches case-insensitively before numeric/boolean inference. An
+uncached formula anywhere in the body makes a values list or numeric custom
+equal/notEqual comparison lossy with `unverifiedValue`, even if a literal or
+cached value matches: the formula result may round to the same displayed value.
+For text custom comparisons, an uncached formula cannot verify a match when no
+literal or cached value matches. The codec does not calculate formulas.
+Numeric values lists and custom equal/notEqual
+comparisons are lossy when another body number rounds to the raw filter value
+at its stated decimal precision; number formatting is not evaluated.
+Date comparison thresholds use the same workbook-epoch conversion as cells.
+Fractional or imprecise date thresholds are lossy because runtime date predicates
+compare whole days; any fractional numeric body cell also makes a date-mapped
+comparison lossy. Custom numeric thresholds on date-time formatted columns in
+1904 workbooks are dropped because the cells shift to the 1900 epoch while the
+numeric threshold does not. Time-only cells are not epoch-shifted, so their
+numeric thresholds remain represented.
+
+Color filters are dropped with `unmatchedColor` when no body cell's own format
+matches the criterion as msheet evaluates it. Conditional-formatting colors are
+not considered. A column with both direct matches and CF-only matches remains
+represented and may differ from Excel.
+
+A lossy region receives no hidden-row snapshot. Excel's hidden rows stay manual
+and survive strict native reload. Applying represented criteria later clears
+manual hides in that body and evaluates only the remaining criteria. An inactive
+region cannot Reapply. Import emits one `tables-and-filters` consequence diagnostic
+per affected region, naming the region, table if applicable, columns and losses:
+“Rows Excel hid stay hidden, but msheet will not re-evaluate those criteria.
+Reapplying, changing or removing this filter unhides them; only the remaining
+criteria are then evaluated.” With no represented criteria, the range-filter
+wording is “Changing or removing this filter unhides them.” An inactive table
+filter instead says “Changing this filter or unhiding the rows shows them.”
+Removing it is a no-op.
+Lossy columns are listed in column order. When the prepared runtime's sheet filter mode is false, it adds:
+“SUBTOTAL counts manually hidden rows because the sheet is not in filter mode.”
+This refers to SUBTOTAL functions 1–11; functions 101–111 still exclude manual hides.
+The predicate comes from the runtime's public read-only
+`readSheetFilterMode(document, sheetId): boolean`, using the prepared document;
+criteria in a header-only table do not enable filter mode.
+The public bridge adapter shares the consequence wording but omits the SUBTOTAL
+clause, since it has no prepared runtime filter mode.
+
+Export writes the remaining criteria and hidden rows, with no new consequence
+diagnostic. On XLSX reimport, a remaining represented owner takes every hidden
+body row into its snapshot under the one-bit rule; rows outside stay manual.
+The dropped criterion is absent and generates no consequence diagnostic again.
+
 ## Regional short-date number formats
 
 | XLSX identity | msheet cell display format | Export |

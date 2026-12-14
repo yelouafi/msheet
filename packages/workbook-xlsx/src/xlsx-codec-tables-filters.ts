@@ -1,11 +1,18 @@
+import {matchesWorksheetFilterCriterion} from "@msheet/core/worksheet-filters";
+import type {RectBounds} from "@msheet/core/bounds";
+import {isNumericValue, numericToApproxNumber} from "@msheet/core/numeric";
+import {resolveColor, resolvedColorHex, type ColorTheme} from "@msheet/core/colors";
+import type {XlsxBridgeDocument, XlsxBridgeTable, XlsxFilterLoss, XlsxFilterLossKind} from "./xlsx-bridge-document";
 import {fixedTableStyleName, isFixedTableStyle} from "./xlsx-table-style";
-import { cellKey } from "@msheet/core/cell-address";
+import { cellKey, colToLetter } from "@msheet/core/cell-address";
 import {
   isValidSpreadsheetTableName,
+  getSpreadsheetTableDataBodyBounds,
   normalizeSpreadsheetTableStyleOptions,
 } from "@msheet/core/tables";
 import type {
   SpreadsheetTable,
+  CellData,
   SpreadsheetTableColumn,
   Worksheet,
   WorksheetFilter,
@@ -18,44 +25,71 @@ import { inferTemporalInputKindFromDisplayFormat } from "@msheet/formula";
 import {
   XlsxWorkbookFormatError,
   type XlsxCoreAutoFilterRecord,
+  type XlsxCoreDateSystem,
   type XlsxCoreCustomFilterRecord,
   type XlsxCoreFilterCriterionRecord,
   type XlsxCoreConcreteStyleRecord,
   type XlsxCoreTableRecord,
   type XlsxCoreWorkbookRecord,
 } from "@msheet/xlsx";
-import { CoreDifferentialStyleRegistry } from "./xlsx-codec-cells-styles";
+import { CoreDifferentialStyleRegistry, normalizeExcelSerial } from "./xlsx-codec-cells-styles";
 import { WarningBag, XlsxNameSet } from "./xlsx-codec-shared";
+
+function* filterBodyCells(sheet: Worksheet, body: RectBounds | null, col: number): Generator<CellData | undefined> {
+  for (let row = body?.topLeft.row ?? 1; row <= (body?.bottomRight.row ?? 0); row += 1) {
+    yield sheet.cells[cellKey(row, col)];
+  }
+}
+
+function filterCellNumber(cell: CellData | undefined): number | null {
+  return typeof cell?.value === "number" ? cell.value : isNumericValue(cell?.value) ? numericToApproxNumber(cell.value) : null;
+}
+
+/** Raw filter text supplies the precision; display formatting is deliberately not evaluated. */
+function hasRoundedFilterValue(raw: string, value: number, sheet: Worksheet, body: RectBounds | null, col: number): boolean {
+  const [mantissa, exponent = "0"] = raw.toLowerCase().split("e");
+  const decimals = Math.max(0, (mantissa.split(".")[1]?.length ?? 0) - Number(exponent));
+  for (const cell of filterBodyCells(sheet, body, col)) {
+    const number = filterCellNumber(cell);
+    if (number !== null && number !== value && Number(number.toFixed(Math.min(decimals, 100))) === value) return true;
+  }
+  return false;
+}
+
 function inferWorksheetFilterValue(
   raw: string,
   sheet: Worksheet,
-  range: XlsxCoreAutoFilterRecord["range"],
+  body: RectBounds | null,
   col: number,
-): WorksheetFilterValue {
-  for (let row = range.start.row + 1; row <= range.end.row; row += 1) {
-    const cell = sheet.cells[cellKey(row, col)];
-    if (!cell) continue;
-    if (typeof cell.value === "string" && cell.value === raw) return cell.value;
-    if (typeof cell.value === "number" && (cell.input === raw || String(cell.value) === raw)) {
-      return cell.value;
-    }
-    if (typeof cell.value === "boolean" && (
-      cell.input.toUpperCase() === raw.toUpperCase()
-      || String(cell.value).toUpperCase() === raw.toUpperCase()
-    )) return cell.value;
-  }
-  if (/^(?:true|false)$/i.test(raw)) return raw.toLowerCase() === "true";
+  losses: Set<XlsxFilterLossKind>,
+): WorksheetFilterValue | undefined {
   const numeric = Number(raw);
-  return raw.trim() !== "" && Number.isFinite(numeric) ? numeric : raw;
+  if (raw.trim() !== "" && Number.isFinite(numeric) && hasRoundedFilterValue(raw, numeric, sheet, body, col)) {
+    losses.add("roundedValue");
+    return undefined;
+  }
+  let uncachedFormula = false;
+  for (const cell of filterBodyCells(sheet, body, col)) {
+    if (!cell) continue;
+    if (typeof cell.value === "string" && matchesWorksheetFilterCriterion(cell, {type: "equals", value: raw})) return cell.value;
+    if (cell.source?.kind === "formula" && cell.value === null) uncachedFormula = true;
+  }
+  const inferred = /^(?:true|false)$/i.test(raw) ? raw.toLowerCase() === "true"
+    : raw.trim() !== "" && Number.isFinite(numeric) ? numeric : raw;
+  for (const cell of filterBodyCells(sheet, body, col)) {
+    if (matchesWorksheetFilterCriterion(cell, {type: "equals", value: inferred})) return inferred;
+  }
+  losses.add(uncachedFormula ? "unverifiedValue" : "unmatchedValue");
+  return undefined;
 }
 
 
 function worksheetFilterColumnIsDate(
   sheet: Worksheet,
-  range: XlsxCoreAutoFilterRecord["range"],
+  body: RectBounds | null,
   col: number,
 ): boolean {
-  for (let row = range.start.row + 1; row <= range.end.row; row += 1) {
+  for (let row = body?.topLeft.row ?? 1; row <= (body?.bottomRight.row ?? 0); row += 1) {
     const cell = sheet.cells[cellKey(row, col)];
     const displayFormat = cell?.format?.displayFormat;
     const numericValue = typeof cell?.value === "number" ? cell.value : Number(cell?.input ?? 0);
@@ -110,10 +144,26 @@ function parseExcelWildcardPattern(raw: string): {
 function coreCustomFilterToState(
   filter: XlsxCoreCustomFilterRecord,
   sheet: Worksheet,
-  range: XlsxCoreAutoFilterRecord["range"],
+  body: RectBounds | null,
   col: number,
+  dateSystem: XlsxCoreDateSystem,
+  losses: Set<XlsxFilterLossKind>,
 ): WorksheetFilterLeafCriterion | null {
   const { operator, value: raw } = filter;
+  const date = worksheetFilterColumnIsDate(sheet, body, col);
+  for (const cell of filterBodyCells(sheet, body, col)) {
+    const value = filterCellNumber(cell);
+    if (date && value !== null && !Number.isInteger(value)) {
+      losses.add("unsupportedComparison");
+      return null;
+    }
+    if (dateSystem === "1904" && raw.trim() !== "" && Number.isFinite(Number(raw))
+      && cell?.format?.displayFormat
+      && inferTemporalInputKindFromDisplayFormat(cell.format.displayFormat, value ?? 0) === "date-time") {
+      losses.add("unsupportedComparison");
+      return null;
+    }
+  }
   if (operator === "equal" || operator === "notEqual") {
     if (raw === "") return { type: operator === "equal" ? "blank" : "nonBlank" };
     const wildcard = parseExcelWildcardPattern(raw);
@@ -127,12 +177,14 @@ function coreCustomFilterToState(
           : operator === "equal" ? "equals" : "notEquals";
     const inferredValue = wildcard.leading || wildcard.trailing
       ? wildcard.value
-      : inferWorksheetFilterValue(wildcard.value, sheet, range, col);
+      : inferWorksheetFilterValue(date && wildcard.value.trim() !== "" && Number.isFinite(Number(wildcard.value))
+        ? String(normalizeExcelSerial(Number(wildcard.value), dateSystem)) : wildcard.value, sheet, body, col, losses);
+    if (inferredValue === undefined) return null;
     if (
       !wildcard.leading
       && !wildcard.trailing
       && typeof inferredValue === "number"
-      && worksheetFilterColumnIsDate(sheet, range, col)
+      && date
     ) {
       return {
         type: operator === "equal" ? "dateEquals" : "dateNotEquals",
@@ -144,9 +196,11 @@ function coreCustomFilterToState(
       value: inferredValue,
     };
   }
-  const value = Number(raw);
+  const value = date ? normalizeExcelSerial(Number(raw), dateSystem) : Number(raw);
   if (!Number.isFinite(value)) return null;
-  const date = worksheetFilterColumnIsDate(sheet, range, col);
+  // Runtime date predicates compare whole days; fractional or imprecise serial
+  // thresholds would change Excel's numeric comparison.
+  if (date && (!Number.isSafeInteger(Number(raw)) || !Number.isSafeInteger(value))) return null;
   const type = date
     ? ({
         greaterThan: "dateAfter",
@@ -167,39 +221,66 @@ function coreCustomFilterToState(
 function coreFilterCriterionToState(
   criterion: XlsxCoreFilterCriterionRecord,
   sheet: Worksheet,
-  range: XlsxCoreAutoFilterRecord["range"],
+  body: RectBounds | null,
   col: number,
   differentialStyles: readonly XlsxCoreConcreteStyleRecord[],
-  warnings: WarningBag,
-  sheetName: string,
+  losses: Set<XlsxFilterLossKind>,
+  dateSystem: XlsxCoreDateSystem,
+  colorTheme?: ColorTheme,
 ): WorksheetFilterCriterion | null {
+  const valueMatched = criterion.kind === "values" || criterion.kind === "custom" && criterion.criteria.some(entry =>
+    (entry.operator === "equal" || entry.operator === "notEqual") && entry.value.trim() !== "" && Number.isFinite(Number(entry.value)));
+  if (valueMatched) {
+    // A literal match cannot rule out rounded matches in uncached formula results.
+    for (const cell of filterBodyCells(sheet, body, col)) {
+      if (cell?.source?.kind === "formula" && cell.value === null) {
+        losses.add("unverifiedValue");
+        return null;
+      }
+    }
+  }
   if (criterion.kind === "values") {
+    const values = criterion.values.map(value => inferWorksheetFilterValue(value, sheet, body, col, losses));
+    if (values.some(value => value === undefined)) return null;
     return {
       type: "oneOf",
-      values: criterion.values.map((value) => inferWorksheetFilterValue(value, sheet, range, col)),
+      values: values as WorksheetFilterValue[],
       ...(criterion.includeBlank ? { includeBlank: true } : {}),
     };
   }
   if (criterion.kind === "color") {
     const style = differentialStyles[criterion.differentialStyleIndex];
     if (!style) {
-      warnings.add("tables-and-filters", "A color filter referencing a missing style was not imported.", sheetName);
+      losses.add("missingDxf");
       return null;
     }
     const color = criterion.target === "fill" ? style.fillColor : style.font?.color;
-    return {
+    const mapped: WorksheetFilterLeafCriterion = {
       type: "color",
       target: criterion.target === "fill" ? "bgColor" : "textColor",
       ...(color ? { color } : {}),
     };
-  }
-  const leaves = criterion.criteria.map((entry) => (
-    coreCustomFilterToState(entry, sheet, range, col)
-  ));
-  if (leaves.some((leaf) => !leaf)) {
-    warnings.add("tables-and-filters", "An unsupported wildcard filter was not imported.", sheetName);
+    for (const cell of filterBodyCells(sheet, body, col)) {
+      const cellColor = cell?.format?.[mapped.target];
+      const resolved = cell && cellColor !== undefined
+        ? {...cell, format: {...cell.format, [mapped.target]: resolvedColorHex(resolveColor(cellColor, colorTheme))}} : cell;
+      if (matchesWorksheetFilterCriterion(resolved, mapped)) return mapped;
+    }
+    losses.add("unmatchedColor");
     return null;
   }
+  const leaves = criterion.criteria.map((entry) => {
+    const leafLosses = new Set<XlsxFilterLossKind>();
+    const leaf = coreCustomFilterToState(entry, sheet, body, col, dateSystem, leafLosses);
+    if (!leaf && !leafLosses.size) {
+      const equality = entry.operator === "equal" || entry.operator === "notEqual";
+      leafLosses.add(equality ? parseExcelWildcardPattern(entry.value) ? "unmatchedValue" : "unsupportedWildcard"
+        : Number.isFinite(Number(entry.value)) ? "unsupportedComparison" : "nonFiniteThreshold");
+    }
+    for (const kind of leafLosses) losses.add(kind);
+    return leaf;
+  });
+  if (leaves.some((leaf) => !leaf)) return null;
   if (leaves.length === 1) return leaves[0]!;
   if (leaves.length === 2) {
     return {
@@ -208,6 +289,7 @@ function coreFilterCriterionToState(
       criteria: [leaves[0]!, leaves[1]!],
     };
   }
+  losses.add("unsupportedComparison");
   return null;
 }
 
@@ -218,19 +300,31 @@ export function coreAutoFilterToState(
   differentialStyles: readonly XlsxCoreConcreteStyleRecord[],
   warnings: WarningBag,
   sheetName: string,
-): WorksheetFilter {
+  dateSystem: XlsxCoreDateSystem,
+  body = getSpreadsheetTableDataBodyBounds({range: source.range, hasHeaders: true}),
+  colorTheme?: ColorTheme,
+): {filter: WorksheetFilter; loss: XlsxFilterLoss} {
+  const descriptions: {col: number; kinds: readonly XlsxFilterLossKind[]}[] = [...(source.unsupportedColumns ?? [])];
+  const lossyColumns = new Set(descriptions.map(column => column.col));
   const criteria: Record<number, WorksheetFilterCriterion> = {};
   for (const column of source.columns) {
+    if (lossyColumns.has(column.col)) continue;
+    const losses = new Set<XlsxFilterLossKind>();
     const mapped = coreFilterCriterionToState(
       column.criterion,
       sheet,
-      source.range,
+      body,
       column.col,
       differentialStyles,
-      warnings,
-      sheetName,
+      losses,
+      dateSystem,
+      colorTheme,
     );
     if (mapped) criteria[column.col] = mapped;
+    else {
+      lossyColumns.add(column.col);
+      descriptions.push({col: column.col, kinds: [...losses]});
+    }
   }
   let sort: WorksheetFilterSort | undefined;
   if (source.sort?.kind === "value") {
@@ -249,11 +343,11 @@ export function coreAutoFilterToState(
       };
     }
   }
-  return {
+  return {filter: {
     range: source.range,
     criteria,
     ...(sort ? { sort } : {}),
-  };
+  }, loss: {lossyColumns, descriptions}};
 }
 
 
@@ -315,8 +409,8 @@ export function coreTablesToState(
   sheets: Record<string, Worksheet>,
   warnings: WarningBag,
   definedNames: readonly string[] = [],
-): Record<string, SpreadsheetTable> {
-  const result: Record<string, SpreadsheetTable> = {};
+): Record<string, XlsxBridgeTable> {
+  const result: Record<string, XlsxBridgeTable> = {};
   const occupiedNames = new XlsxNameSet(definedNames);
   source.sheets.forEach((sheet, sheetIndex) => {
     const sheetId = sheetOrder[sheetIndex];
@@ -347,20 +441,25 @@ export function coreTablesToState(
         return coreTableColumnToState({...column, name}, index);
       });
       const id = `xlsx-table-${sheetIndex + 1}-${tableIndex + 1}`;
-      const filter = table.autoFilter
+      const mapping = table.autoFilter
         ? coreAutoFilterToState(
             table.autoFilter,
             stateSheet,
             source.differentialStyles ?? [],
             warnings,
             sheet.name,
+            source.dateSystem,
+            getSpreadsheetTableDataBodyBounds(table),
+            source.colorTheme,
           )
         : undefined;
+      const filter = mapping?.filter;
       const styleName = table.style.name;
       if (styleName && styleName !== "TableStyleMedium2" && !isFixedTableStyle(source, styleName)) {
         warnings.add("tables-and-filters", "SpreadsheetML table theme colors are approximated with the supported model's table palette.", sheet.name);
       }
       result[id] = {
+        ...(mapping ? {filterLoss: mapping.loss} : {}),
         id,
         name: table.name,
         sheetId,
@@ -635,4 +734,34 @@ export function stateTableToCore(
       bandedColumns: style.bandedColumns,
     },
   };
+}
+
+const filterLossLabels: Record<XlsxFilterLossKind, string> = {
+  extension: "extensions", dynamic: "dynamic filters", top10: "ranking filters", icon: "icon filters", dateGroup: "calendar groups",
+  extraComparisons: "extra comparisons", multipleCriteria: "multiple criterion types",
+  unmatchedValue: "values that match no cell (e.g. formatted numbers such as 1,234)", missingDxf: "missing color styles", unsupportedWildcard: "unsupported wildcards",
+  unverifiedValue: "values msheet could not check (formulas without cached results)", roundedValue: "rounded numeric values",
+  unmatchedColor: "colors that match no cell's own format",
+  nonFiniteThreshold: "non-finite thresholds", unsupportedComparison: "unsupported comparisons",
+};
+
+/** Bridge imports have no prepared runtime filter mode; only runtime imports
+ * can state the SUBTOTAL consequence. Both adapters share the loss wording. */
+export function addFilterLossWarnings(mapped: XlsxBridgeDocument, warnings: WarningBag, filterMode?: (sheetId: string) => boolean): void {
+  for (const id of mapped.sheetOrder) {
+    const sheet = mapped.sheets[id];
+    const regions = [
+      ...(sheet.filters && sheet.filterLoss ? [{range: sheet.filters.range, loss: sheet.filterLoss, name: "", criteria: sheet.filters.criteria}] : []),
+      ...Object.values(mapped.tables ?? {}).filter(table => table.sheetId === id && table.filterLoss)
+        .map(table => ({range: table.range, loss: table.filterLoss!, name: ` (table ${JSON.stringify(table.name)})`, criteria: table.filter?.criteria})),
+    ];
+    for (const {range, loss, name, criteria} of regions) if (loss.lossyColumns.size) {
+      const reference = `${colToLetter(range.start.col)}${range.start.row + 1}:${colToLetter(range.end.col)}${range.end.row + 1}`;
+      const details = [...loss.descriptions].sort((a, b) => a.col - b.col).map(column => `column ${colToLetter(column.col)}: ${column.kinds.map(kind => filterLossLabels[kind]).join(", ")}`).join("; ");
+      const consequence = Object.keys(criteria ?? {}).length
+        ? "Reapplying, changing or removing this filter unhides them; only the remaining criteria are then evaluated."
+        : name ? "Changing this filter or unhiding the rows shows them." : "Changing or removing this filter unhides them.";
+      warnings.add("tables-and-filters", `Filter on ${sheet.name}!${reference}${name} uses criteria msheet cannot represent (${details}). Rows Excel hid stay hidden, but msheet will not re-evaluate those criteria. ${consequence}${filterMode?.(id) !== false ? "" : " SUBTOTAL counts manually hidden rows because the sheet is not in filter mode."}`, sheet.name);
+    }
+  }
 }

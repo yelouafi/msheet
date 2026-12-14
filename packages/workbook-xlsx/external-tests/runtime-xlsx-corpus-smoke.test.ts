@@ -17,9 +17,9 @@ for (const [vendor, file] of [
   const legacy = await parseXlsxWorkbook(bytes), imported = await parseRuntimeXlsxWorkbook(bytes, options, evaluation);
   expect(imported.warnings).toEqual([...legacy.warnings, ...(file === "TableStyleTest.xlsx" ? [{code: "unsupported-content", sheetName: "Sheet1", message: "2 legacy cell formula(s) use unverified implicit-intersection contexts (for example B10, C10); formulas were retained unchanged and may calculate differently."}] : [])]);
   expect(imported.document.sheetOrder).toEqual(legacy.document.sheetOrder);
-  expect(imported.document.tables).toMatchObject(legacy.document.tables ?? {});
+  expect(imported.document.tables).toMatchObject(Object.fromEntries(Object.entries(legacy.document.tables ?? {}).map(([id, {filterLoss: _filterLoss, ...table}]) => [id, table])));
   for (const id of imported.document.sheetOrder) {
-    const {cells, filters: _filters, filteredRows: _filtered, ...metadata} = legacy.document.sheets[id];
+    const {cells, filters: _filters, filteredRows: _filtered, filterLoss: _filterLoss, ...metadata} = legacy.document.sheets[id];
     expect(imported.document.sheets[id]).toMatchObject(Object.fromEntries(Object.entries(metadata).filter(([, value]) => value !== undefined)));
     for (const [key, cell] of Object.entries(cells)) {
       const [row, col] = key.split(",").map(Number);

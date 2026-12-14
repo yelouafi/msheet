@@ -94,4 +94,4 @@ export type {WorkbookRuleFormulaRunsQuery, WorkbookRuleFormulaRun} from "./read-
 
 export {validationFormulaBasis} from "./features/validation-formula-basis";
 
-export {readSheetFilteredRows} from "./read-sheet-filtered-rows";
+export {readSheetFilteredRows, readSheetFilterMode} from "./read-sheet-filtered-rows";

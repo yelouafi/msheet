@@ -516,12 +516,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total JS: 4,044,208 -> 4,045,313 B (+1,105).
 // - before-grid gzip: 830,118 -> 830,233 B (+115).
 // - total gzip: 1,091,910 -> 1,092,348 B (+438).
+// Owner decision, 2026-12-14: XLSX filter columns msheet cannot represent or verify are dropped with a diagnostic (SNAPFILTER-S2).
+// - largest JS: 1,648,243 -> 1,648,279 B (+36).
+// - largest JS gzip: 446,029 -> 446,048 B (+19).
+// - total JS: 4,045,313 -> 4,049,877 B (+4,564).
+// - before-grid gzip: 830,233 -> 830,261 B (+28).
+// - total gzip: 1,092,348 -> 1,094,164 B (+1,816).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_648_243,
-  largestJavaScriptGzipBytes: 446_029,
-  totalJavaScriptBytes: 4_045_313,
-  beforeGridUsableJavaScriptGzipBytes: 830_233,
-  totalJavaScriptGzipBytes: 1_092_348,
+  largestJavaScriptBytes: 1_648_279,
+  largestJavaScriptGzipBytes: 446_048,
+  totalJavaScriptBytes: 4_049_877,
+  beforeGridUsableJavaScriptGzipBytes: 830_261,
+  totalJavaScriptGzipBytes: 1_094_164,
   largestCssBytes: 60_083,
 });
 

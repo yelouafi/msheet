@@ -29,7 +29,7 @@ import type {
 } from "@msheet/core/types";
 import {normalizeWorksheetPrintSettings} from "@msheet/core/print-settings";
 import {normalizeWorksheetProtection} from "@msheet/core/protection";
-import type {XlsxBridgeDocument} from "./xlsx-bridge-document";
+import type {XlsxBridgeDocument, XlsxBridgeWorksheet} from "./xlsx-bridge-document";
 import {
   normalizeSpreadsheetFormula,
   readXlsx,
@@ -307,7 +307,8 @@ function* coreWorksheetToWorksheet(
   differentialStyles: readonly XlsxCoreConcreteStyleRecord[],
   dateSystem: XlsxCoreDateSystem,
   automaticAxisFontStyles: ReadonlySet<number>,
-): Generator<void, Worksheet, unknown> {
+  colorTheme?: XlsxCoreWorkbookRecord["colorTheme"],
+): Generator<void, XlsxBridgeWorksheet, unknown> {
   const tabColor = normalizeDocumentColor(source.tabColor);
   const cells: Record<string, CellData> = {};
   const axes = importAxisFormats(source, styles, warnings, automaticAxisFontStyles);
@@ -410,7 +411,7 @@ function* coreWorksheetToWorksheet(
     })),
     "column",
   );
-  const worksheet: Worksheet = {
+  const worksheet: XlsxBridgeWorksheet = {
     id: sheetId,
     name: source.name,
     visibility: source.visibility === "visible" ? "visible" : "hidden",
@@ -557,18 +558,23 @@ function* coreWorksheetToWorksheet(
   worksheet.gridRows = Math.max(DEFAULT_ROWS, maxRow);
   worksheet.gridCols = Math.max(DEFAULT_COLS, maxCol);
   if (source.autoFilter) {
-    worksheet.filters = coreAutoFilterToState(
+    const mapping = coreAutoFilterToState(
       source.autoFilter,
       worksheet,
       differentialStyles,
       warnings,
       source.name,
+      dateSystem,
+      undefined,
+      colorTheme,
     );
+    worksheet.filters = mapping.filter;
+    worksheet.filterLoss = mapping.loss;
   }
   const activeFilterRanges = [
-    ...(source.autoFilter?.columns.length ? [source.autoFilter.range] : []),
+    ...(source.autoFilter && (source.autoFilter.columns.length || source.autoFilter.unsupportedColumns?.length) ? [source.autoFilter.range] : []),
     ...(source.tables ?? []).flatMap((table) => (
-      table.autoFilter?.columns.length ? [table.autoFilter.range] : []
+      table.autoFilter && (table.autoFilter.columns.length || table.autoFilter.unsupportedColumns?.length) ? [table.autoFilter.range] : []
     )),
   ];
   for (const key of Object.keys(worksheet.hiddenRows ?? {})) {
@@ -816,7 +822,7 @@ function* coreWorkbookToState(
   automaticFontStyleIndexes: readonly number[],
 ): Generator<void, XlsxBridgeDocument, unknown> {
   const automaticAxisFonts = new Set(source.defaultFontColor === undefined ? [] : automaticFontStyleIndexes);
-  const sheets: Record<string, Worksheet> = {};
+  const sheets: Record<string, XlsxBridgeWorksheet> = {};
   const sheetOrder: string[] = [];
   let rows = DEFAULT_ROWS;
   let cols = DEFAULT_COLS;
@@ -831,6 +837,7 @@ function* coreWorkbookToState(
       source.differentialStyles ?? [],
       source.dateSystem,
       automaticAxisFonts,
+      source.colorTheme,
     );
     sheets[sheetId] = mapped;
     sheetOrder.push(sheetId);

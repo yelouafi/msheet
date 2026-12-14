@@ -720,9 +720,13 @@ export type XlsxCoreFilterSortRecord =
       readonly differentialStyleIndex: number;
     };
 
+export type XlsxCoreUnsupportedFilterKind = "dynamic" | "top10" | "icon" | "dateGroup" | "extraComparisons" | "multipleCriteria" | "extension";
+
 export interface XlsxCoreAutoFilterRecord {
   readonly range: XlsxCoreMergeRecord;
   readonly columns: readonly XlsxCoreFilterColumnRecord[];
+  /** Columns read incompletely; never also present as clean entries in columns. */
+  readonly unsupportedColumns?: readonly {readonly col: number; readonly kinds: readonly XlsxCoreUnsupportedFilterKind[]}[];
   readonly sort?: XlsxCoreFilterSortRecord;
 }
 

@@ -221,6 +221,8 @@ changes fully re-evaluate and clear manual body hides. Incremental application
 retains manual hides and skips rows hidden by its own snapshot, manual hides or
 collapsed row groups. Other owners' snapshots do not exclude rows from evaluation:
 each owner's incremental snapshot is independent.
+Unrepresentable XLSX criteria retain manual hides under the
+[adapter filter loss policy](../workbook-xlsx/README.md#xlsx-filter-loss-policy).
 An XLSX round trip may move a manually hidden body row into the snapshot without
 changing visibility. Collapsed outline groups remain separate: manual unhide
 clears every filter snapshot containing the row, but a collapsed group still
