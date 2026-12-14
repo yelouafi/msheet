@@ -529,6 +529,16 @@ export type WorksheetFilterLeafCriterion =
       color?: string;
     };
 
+export interface WorksheetFilterDateGroup {
+  grouping: "year" | "month" | "day" | "hour" | "minute" | "second";
+  year: number;
+  month?: number;
+  day?: number;
+  hour?: number;
+  minute?: number;
+  second?: number;
+}
+
 export type WorksheetFilterCriterion =
   | WorksheetFilterLeafCriterion
   | {
@@ -540,6 +550,7 @@ export type WorksheetFilterCriterion =
       type: "oneOf";
       values: WorksheetFilterValue[];
       includeBlank?: boolean;
+      dateGroups?: WorksheetFilterDateGroup[];
     };
 
 export type WorksheetFilterSort =

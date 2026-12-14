@@ -583,8 +583,13 @@ function stateFilterCriterionToCore(
   styleRegistry: CoreDifferentialStyleRegistry,
   warnings: WarningBag,
   sheetName: string,
+  col: number,
 ): XlsxCoreFilterCriterionRecord | null {
   if (criterion.type === "oneOf") {
+    if (criterion.dateGroups) {
+      warnings.add("tables-and-filters", `Date-group filter on column ${colToLetter(col)} was not exported; Excel will show the rows msheet hid but cannot reapply the criterion.`, sheetName);
+      return null;
+    }
     return {
       kind: "values",
       values: criterion.values.map(serializeWorksheetFilterValue),
@@ -640,6 +645,7 @@ export function stateAutoFilterToCore(
         styleRegistry,
         warnings,
         sheetName,
+        col,
       );
       return mapped ? [{ col, criterion: mapped }] : [];
     });

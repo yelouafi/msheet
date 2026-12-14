@@ -30,9 +30,9 @@ function array(input: unknown, budget: CalculationBudget): unknown[] {
 }
 
 function criterion(input: unknown, budget: CalculationBudget, leafOnly = false): WorksheetFilterCriterion {
-  const record = readDocumentRecord(input, ["type", "value", "target", "color", "operator", "criteria", "values", "includeBlank"]);
+  const record = readDocumentRecord(input, ["type", "value", "target", "color", "operator", "criteria", "values", "includeBlank", "dateGroups"]);
   const type = record.type;
-  const allowed = type === "compound" ? ["type", "operator", "criteria"] : type === "oneOf" ? ["type", "values", "includeBlank"]
+  const allowed = type === "compound" ? ["type", "operator", "criteria"] : type === "oneOf" ? ["type", "values", "includeBlank", "dateGroups"]
     : type === "color" ? ["type", "target", "color"] : type === "blank" || type === "nonBlank" ? ["type"] : ["type", "value"];
   readDocumentRecord(record, allowed);
   if (type === "compound") {
@@ -43,7 +43,8 @@ function criterion(input: unknown, budget: CalculationBudget, leafOnly = false):
   }
   if (type === "oneOf") {
     if (leafOnly) throw new TypeError("Compound filters require leaf criteria.");
-    return {...record, values: array(record.values, budget)} as WorksheetFilterCriterion;
+    return {...record, values: array(record.values, budget),
+      ...(record.dateGroups === undefined ? {} : {dateGroups: array(record.dateGroups, budget)})} as WorksheetFilterCriterion;
   }
   // Scalar validation is shared with command preparation, after descriptor-safe capture.
   if (type === "color" && record.color !== undefined && typeof record.color !== "string") throw new TypeError("Invalid filter color.");

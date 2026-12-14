@@ -39,10 +39,10 @@ export function getWorkbookFilterMenuReadModel(snapshot: WorkbookSessionSnapshot
     const options = new Map<string, ValueOption>(), settings = workbook.settings;
     const active = header.criterion;
     const valueTypes = new Set<FilterColumnValueType>();
-    const selected = (criterion: ValueCriterion) => {
+    const selected = (criterion: ValueCriterion, temporalKind?: ReturnType<typeof getCellTemporalKind>) => {
       if (!active || !["blank", "equals", "oneOf"].includes(active.type)) return true;
       return matchesWorksheetFilterCriterion(criterion.type === "blank" ? undefined : {input: "",
-        value: typeof criterion.value === "number" ? {kind: "number", value: criterion.value} : criterion.value}, active as WorksheetFilterCriterion);
+        value: typeof criterion.value === "number" ? {kind: "number", value: criterion.value} : criterion.value}, active as WorksheetFilterCriterion, {temporalKind});
     };
     let blankCount = body ? body.bottomRight.row - body.topLeft.row + 1 : 0;
     if (body) {
@@ -56,13 +56,14 @@ export function getWorkbookFilterMenuReadModel(snapshot: WorkbookSessionSnapshot
         valueTypes.add(typeof value === "boolean" ? "boolean" : typeof value === "object" && value.kind === "number"
           ? temporalKind && temporalKind !== "time" ? "date" : "number" : "text");
         const criterion: ValueCriterion = {type: "equals", value: getWorkbookFilterValue(value)};
-        const key = getWorksheetFilterCriterionKey(criterion), existing = options.get(key);
+        // Equal serials can belong to different date-group selections.
+        const key = getWorksheetFilterCriterionKey(criterion) + (typeof criterion.value === "number" ? `:temporal:${temporalKind ?? "none"}` : ""), existing = options.get(key);
         if (existing) {existing.count++; continue;}
         const displayCell = {input: entry.cell.input, source: entry.cell.source, value: typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value,
           format};
         const label = formatCellDisplay(displayCell, settings.locale, settings.dateOrderPreference, settings.decimalSeparator,
           settings.thousandsSeparator, settings.functionLanguage).text || String(criterion.value);
-        options.set(key, {key, label, count: 1, criterion, selected: selected(criterion)});
+        options.set(key, {key, label, count: 1, criterion, selected: selected(criterion, temporalKind)});
       }
     }
     const collator = new Intl.Collator(settings.locale, {numeric: true, sensitivity: "base"});
@@ -94,9 +95,12 @@ export function createWorkbookTableFilterSelectionCommand(model: ReturnType<type
   if (model.status !== "available" || !model.header.filterEnabled) return null;
   const selected = new Set(keys);
   if ([...selected].some(key => !model.options.some(option => option.key === key))) return null;
+  const active = model.header.criterion;
+  if (active?.type === "oneOf" && active.dateGroups && model.options.every(option => option.selected === selected.has(option.key)))
+    return ownData({...model.header.clearCommand, criterion: active});
   const options = model.options.filter(option => selected.has(option.key));
   const criterion: WorksheetFilterCriterion | null = options.length === model.options.length ? null
-    : options.length === 1 ? options[0].criterion : {type: "oneOf",
+    : options.length === 1 && !(active?.type === "oneOf" && active.dateGroups) ? options[0].criterion : {type: "oneOf",
       values: options.flatMap(option => option.criterion.type === "equals" ? [option.criterion.value] : []),
       includeBlank: options.some(option => option.criterion.type === "blank")};
   return ownData({...model.header.clearCommand, criterion});

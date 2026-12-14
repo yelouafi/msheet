@@ -31,6 +31,10 @@ filters, extra custom comparisons, multiple criterion types, unsupported
 wildcards, missing color DXFs, non-finite thresholds, and values that match no
 body cell (e.g. formatted numbers such as `1,234`). Display text such as `1,234` for numeric 1234 is not matched through
 number formatting; calendar groups and display-text matching are deferred.
+Native/runtime date-group criteria are supported, but XLSX date-group reading,
+mapping and export remain deferred to DG-b. Export omits the entire criterion
+column when it contains date groups, including mixed values-plus-groups, and
+reports a `tables-and-filters` diagnostic. Hidden row flags are still exported.
 Other represented columns remain active. The standalone reader records format
 losses in `autoFilter.unsupportedColumns`; the adapter owns cell-dependent losses
 and carries one unmapped-column set through mapping and hidden-row attribution.

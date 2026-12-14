@@ -17,6 +17,7 @@ import type {
 import { isNumericValue, numericToApproxNumber } from "./numeric";
 import { normalizeBounds } from "./bounds";
 import type { DeepReadonly } from "./readonly";
+import { getSerialDateParts } from "./temporal";
 
 export function criterionForCell(
   cell: DeepReadonly<CellData> | undefined,
@@ -172,6 +173,7 @@ export function cloneFilterCriterion(
         type: "oneOf",
         values: [...criterion.values],
         includeBlank: criterion.includeBlank,
+        ...(criterion.dateGroups ? {dateGroups: criterion.dateGroups.map(group => ({...group}))} : {}),
       };
     case "compound":
       return {
@@ -237,7 +239,7 @@ export function getWorksheetFilterCriterionKey(criterion: WorksheetFilterCriteri
     case "compound":
       return `compound:${criterion.operator}:${criterion.criteria.map(getWorksheetFilterCriterionKey).join("::")}`;
     case "oneOf":
-      return `oneOf:${criterion.values.map(getWorksheetFilterValueKey).join("|")}:blank=${criterion.includeBlank ? "1" : "0"}`;
+      return `oneOf:${criterion.values.map(getWorksheetFilterValueKey).join("|")}:blank=${criterion.includeBlank ? "1" : "0"}${criterion.dateGroups ? `:groups=${JSON.stringify(criterion.dateGroups.map(group => [group.grouping, group.year, group.month, group.day, group.hour, group.minute, group.second]))}` : ""}`;
   }
 }
 
@@ -249,7 +251,8 @@ export function worksheetFilterCriteriaEqual(
   return getWorksheetFilterCriterionKey(left) === getWorksheetFilterCriterionKey(right);
 }
 
-export function evaluateWorksheetFilter(sheet: Worksheet, filter: WorksheetFilter): Record<number, boolean> {
+export function evaluateWorksheetFilter(sheet: Worksheet, filter: WorksheetFilter,
+  classification?: (row: number, col: number) => Parameters<typeof matchesWorksheetFilterCriterion>[2]): Record<number, boolean> {
   const bounds = normalizeBounds(filter.range);
   const criteria = Object.entries(filter.criteria)
     .map(([col, criterion]) => [Number(col), criterion] as const)
@@ -261,7 +264,7 @@ export function evaluateWorksheetFilter(sheet: Worksheet, filter: WorksheetFilte
   for (let row = bounds.topLeft.row + 1; row <= bounds.bottomRight.row; row += 1) {
     const visible = criteria.every(([col, criterion]) => {
       const cell = sheet.cells[cellKey(row, col)];
-      return matchesWorksheetFilterCriterion(cell, criterion);
+      return matchesWorksheetFilterCriterion(cell, criterion, classification?.(row, col));
     });
     if (!visible) {
       filteredRows[row] = true;
@@ -274,32 +277,51 @@ export function evaluateWorksheetFilter(sheet: Worksheet, filter: WorksheetFilte
 export function evaluateWorksheetFilterRegions(
   sheet: Worksheet,
   regions: readonly WorksheetFilterRegion[],
+  classification?: (row: number, col: number) => Parameters<typeof matchesWorksheetFilterCriterion>[2],
 ): Record<number, boolean> {
   const filteredRows: Record<number, boolean> = {};
 
   for (const region of regions) {
     if (getWorksheetFilterTargetSheetId(region.target) !== sheet.id) continue;
-    Object.assign(filteredRows, evaluateWorksheetFilter(sheet, region.filter));
+    Object.assign(filteredRows, evaluateWorksheetFilter(sheet, region.filter, classification));
   }
 
   return filteredRows;
 }
 
 /** Evaluate an effective cell without granting mutable worksheet access. */
-export function matchesWorksheetFilterCriterion(cell: CellData | undefined, criterion: WorksheetFilterCriterion): boolean {
+export function matchesWorksheetFilterCriterion(cell: CellData | undefined, criterion: WorksheetFilterCriterion,
+  context?: {readonly temporalKind: "date" | "date-time" | "time" | undefined}): boolean {
   switch (criterion.type) {
     case "compound":
       return criterion.operator === "and"
         ? criterion.criteria.every((item) => matchesLeafCriterion(cell, item))
         : criterion.criteria.some((item) => matchesLeafCriterion(cell, item));
     case "oneOf":
+      if (criterion.dateGroups && !context) throw new TypeError("Date group criteria require resolved temporal classification.");
       return (
         (criterion.includeBlank && isBlankValue(cell?.value ?? null))
         || criterion.values.some((candidate) => equalsCriterionValue(cell?.value ?? null, candidate))
+        || !!criterion.dateGroups && matchesDateGroups(cell, criterion.dateGroups, context!.temporalKind)
       );
     default:
       return matchesLeafCriterion(cell, criterion);
   }
+}
+
+function matchesDateGroups(cell: CellData | undefined,
+  groups: NonNullable<Extract<WorksheetFilterCriterion, {type: "oneOf"}>["dateGroups"]>,
+  temporalKind: "date" | "date-time" | "time" | undefined): boolean {
+  if (temporalKind !== "date" && temporalKind !== "date-time" || !isNumericValue(cell?.value)) return false;
+  const serial = numericToApproxNumber(cell.value);
+  if (!(serial >= 1 && serial < 2958466)) return false;
+  const parts = getSerialDateParts(serial);
+  if (parts.year < 1900 || parts.year > 9999) return false;
+  const components = {year: parts.year, month: parts.month, day: parts.day,
+    hour: parts.hours24, minute: parts.minutes, second: parts.seconds};
+  const fields = ["year", "month", "day", "hour", "minute", "second"] as const;
+  return groups.some(group => fields.slice(0, fields.indexOf(group.grouping) + 1)
+    .every(field => components[field] === group[field]));
 }
 
 function matchesLeafCriterion(cell: CellData | undefined, criterion: WorksheetFilterLeafCriterion): boolean {

@@ -221,6 +221,23 @@ changes fully re-evaluate and clear manual body hides. Incremental application
 retains manual hides and skips rows hidden by its own snapshot, manual hides or
 collapsed row groups. Other owners' snapshots do not exclude rows from evaluation:
 each owner's incremental snapshot is independent.
+
+`oneOf` may also store a non-empty `dateGroups` array. Blank inclusion, exact
+values and date groups are OR alternatives. Each group requires integer calendar
+fields from year down to its `grouping` (year/month/day/hour/minute/second), with
+no fields below it. Native saves preserve group records and their stored order.
+Matching uses the shared display serial conversion, including serial 60 as
+1900-02-29 and rounding the full serial to the nearest second (inferred).
+Only serials at least 1 and below 2958466, with rounded years 1900–9999, match.
+A date cell (inferred; Excel probe pending) has effective temporal kind `date`
+or `date-time` from `getCellTemporalKind`; General numbers and time-only or elapsed
+formats do not match groups. The core matcher requires this classification as an
+explicit input; runtime and session resolve the effective format before classifying.
+The flat session menu retains a group criterion when its option selection is
+unchanged, including when all options are selected. A changed subset becomes a
+plain `oneOf` of exact values; selecting all options after a change clears it.
+Plain value-list menu behavior is unchanged. No date tree is provided.
+
 Unrepresentable XLSX criteria retain manual hides under the
 [adapter filter loss policy](../workbook-xlsx/README.md#xlsx-filter-loss-policy).
 An XLSX round trip may move a manually hidden body row into the snapshot without

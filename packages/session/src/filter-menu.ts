@@ -747,6 +747,7 @@ export function inferFilterTypeFromCriterion(
       if (typeof criterion.value === "boolean") return "boolean";
       return "text";
     case "oneOf": {
+      if (criterion.dateGroups) return "date";
       if (criterion.values.length === 0) return null;
       const valueKinds = new Set(criterion.values.map((value) => typeof value));
       if (valueKinds.size !== 1) return "text";

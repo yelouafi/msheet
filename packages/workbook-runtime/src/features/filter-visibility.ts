@@ -1,4 +1,6 @@
 import type { CellData, ConcreteCellFormat } from "@msheet/core/types";
+import { isNumericValue } from "@msheet/core/numeric";
+import { getCellTemporalKind } from "@msheet/formula";
 import { readCandidateDomainCell } from "./candidate-cell";
 import type { SpreadsheetTable, WorksheetFilterCriterion } from "@msheet/core/types";
 import { matchesWorksheetFilterCriterion } from "@msheet/core/worksheet-filters";
@@ -79,17 +81,19 @@ export function* planFilterVisibility(input: {
       budget.charge("maxCellReads", 1);
       if (filtered[row]) continue;
       for (const [col, criterion] of criteria) {
-        budget.charge("maxDependencyEdges", criterion.type === "oneOf" ? criterion.values.length : criterion.type === "compound" ? 2 : 1);
+        budget.charge("maxDependencyEdges", criterion.type === "oneOf" ? criterion.values.length + (criterion.dateGroups?.length ?? 0) : criterion.type === "compound" ? 2 : 1);
         const base = readCandidateDomainCell({cells: input.sheet.cells, calculated: input.calculated, generated: input.generated}, row, col, budget);
         let format = base?.format;
-        if (criterion.type === "color" || criterion.type === "compound" && criterion.criteria.some(item => item.type === "color")) {
-          // Color criteria observe table defaults beneath authored colors, just
-          // as conversion materialization does. Never persist derived formats.
+        const needsDateFormat = criterion.type === "oneOf" && criterion.dateGroups && isNumericValue(base?.value)
+          && !matchesWorksheetFilterCriterion(base, {...criterion, dateGroups: undefined});
+        if (criterion.type === "color" || needsDateFormat || criterion.type === "compound" && criterion.criteria.some(item => item.type === "color")) {
+          // Color and date-group criteria observe effective inherited formats.
+          // Never persist derived formats.
           const effective = input.readEffectiveFormat(row, col);
           format = effective ? detachData<NonNullable<CellData["format"]>>(effective) : undefined;
         }
         const cell: CellData = {...(base ?? {input: "", value: null}), ...(format ? {format} : {})};
-        if (!matchesWorksheetFilterCriterion(cell, criterion)) {
+        if (!matchesWorksheetFilterCriterion(cell, criterion, {temporalKind: getCellTemporalKind(cell)})) {
           budget.charge("maxMaterializedCells", 1);
           filtered[row] = true; break;
         }
