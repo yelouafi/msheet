@@ -2,7 +2,7 @@ import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runt
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {expect} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
-import {cellMenu} from "./workbook-context-menu-behavior";
+import {cellMenu, openContextItem} from "./workbook-context-menu-behavior";
 import {runMenuCommand} from "./workbook-test-controls";
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 const menu = (category: string) => `[data-menu-category="${category}"]`;
@@ -39,9 +39,9 @@ export async function exerciseCommandEntryPoints(view: Bun.WebView, origin: stri
   await view.click(`${menu("insert")} [data-command-id="insert-rows-above"]`); expect(await ui.cell(1, 0)).toMatchObject({input: "Anchor"});
   await historyKey(view, ui, false); expect(await ui.document()).toEqual(before);
   await ui.goTo("A1"); await cellMenu(view, 0, 0);
-  await ui.wait(`!!document.querySelector('[data-testid="workbook-context-row.insertBefore"]:not(:disabled)')`);
-  await view.evaluate(`document.querySelector('[data-testid="workbook-context-row.insertBefore"]').scrollIntoView({block: 'nearest'})`);
-  await view.click('[data-testid="workbook-context-row.insertBefore"]'); expect(await ui.cell(1, 0)).toMatchObject({input: "Anchor"});
+  const insertRows = await openContextItem(view, "row.insertBefore");
+  await ui.wait(`!!document.querySelector('${insertRows}:not(:disabled)')`);
+  await view.click(insertRows); expect(await ui.cell(1, 0)).toMatchObject({input: "Anchor"});
   await historyKey(view, ui, false); expect(await ui.document()).toEqual(before);
   await ui.goTo("A1"); await finder(view, ui, "insert rows above");
   await ui.wait(`!!document.querySelector('[role="option"][data-command-id="insert-rows-above"]:not(:disabled)')`);

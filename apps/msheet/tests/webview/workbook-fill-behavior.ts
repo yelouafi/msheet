@@ -1,5 +1,6 @@
 import {expect} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {openContextItem} from "./workbook-context-menu-behavior";
 import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 async function primary(view: Bun.WebView, ui: Browser, key: string) {
@@ -42,9 +43,9 @@ export async function exerciseFillCommands(view: Bun.WebView, origin: string) {
   await view.evaluate(`(() => {const grid = document.querySelector('${ui.grid}'), rect = grid.getBoundingClientRect();
     grid.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, button: 2,
       clientX: rect.left + 50 + ${DEFAULT_COL_WIDTH / 2}, clientY: rect.top + 24 + ${DEFAULT_ROW_HEIGHT * 5.5}}));})()`);
-  await ui.wait(`!!document.querySelector('[data-testid="workbook-context-fill.down"]:not(:disabled)')`);
-  await view.evaluate(`document.querySelector('[data-testid="workbook-context-fill.down"]').scrollIntoView({block: 'nearest'})`);
-  await view.click('[data-testid="workbook-context-fill.down"]'); await ui.wait(`!document.querySelector('[data-testid="workbook-context-menu"]')`);
+  const fillDown = await openContextItem(view, "fill.down");
+  await ui.wait(`!!document.querySelector('${fillDown}:not(:disabled)')`);
+  await view.click(fillDown); await ui.wait(`!document.querySelector('[data-testid="workbook-context-menu"]')`);
   await ui.goTo("A7"); await ui.value("Context"); expect(await ui.cell(5, 0)).toMatchObject({input: "Context"});
   const afterContext = await ui.document(); await history(view, ui, beforeContext, afterContext, "A7", "Context");
 

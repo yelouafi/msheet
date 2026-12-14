@@ -54,6 +54,26 @@ export function contextSubmenu(menu: HTMLElement, label: string) {
   return within(document.body).getByRole("menu", {name: label});
 }
 
+/** The cell context menu's submenu for each nested item id; items not listed sit in the root menu. */
+const cellContextItemSubmenus: Readonly<Record<string, string>> = {
+  "row.insertBefore": "insert", "row.insertAfter": "insert", "column.insertBefore": "insert", "column.insertAfter": "insert",
+  "cellShift.insert.row": "insert", "cellShift.insert.column": "insert",
+  "row.delete": "delete", "column.delete": "delete", "cellShift.delete.row": "delete", "cellShift.delete.column": "delete",
+  "clear.content": "clear", "clear.formatting": "clear", "clear.all": "clear",
+  filterByCellValue: "filter", createFilter: "filter", clearFilter: "filter", reapplyFilter: "filter",
+  "fill.down": "fill", "fill.up": "fill", "fill.left": "fill", "fill.right": "fill",
+  trimWhitespace: "dataTools", removeDuplicates: "dataTools", dataValidation: "dataTools",
+};
+
+/** Waits for the open cell context menu and returns the item `itemId`, opening its submenu first. */
+export async function findCellContextItem(itemId: string): Promise<HTMLElement> {
+  const menu = await within(document.body).findByTestId("workbook-context-menu");
+  const submenu = cellContextItemSubmenus[itemId];
+  if (!submenu) return within(menu).getByTestId(`workbook-context-${itemId}`);
+  fireEvent.click(within(menu).getByTestId(`workbook-context-${submenu}-trigger`), {detail: 1});
+  return within(within(document.body).getByTestId(`workbook-context-${submenu}-menu`)).getByTestId(`workbook-context-${itemId}`);
+}
+
 function menuPath(nodes: readonly AppMenuNode[], commandId: string): string[] | null {
   for (const node of nodes) {
     if (node.kind === "command" && node.commandId === commandId) return [];

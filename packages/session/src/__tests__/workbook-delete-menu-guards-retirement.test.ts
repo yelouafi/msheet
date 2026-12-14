@@ -2,6 +2,7 @@ import {expect, it, vi} from "vitest";
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession} from "../runtime";
 import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
+import {contextMenuItem} from "./helpers/context-menu-items";
 const id = "sheet-1";
 const restrictions = ["merge", "table", "filter", "spill", "pivotSource", "pivotResult", "protection"] as const;
 it.each(restrictions.flatMap(restriction => (["row", "column"] as const).map(axis => ({restriction, axis}))))(
@@ -36,7 +37,7 @@ it.each(restrictions.flatMap(restriction => (["row", "column"] as const).map(axi
       session.select(targetSheet, {activeCell: range.start, ranges: [range]});
       const result = await session.prepareContextMenu(targetSheet, {kind: "selection"});
       if (result.status !== "ready") throw Error("Expected menu");
-      const item = result.readModel.sections.find(section => section.id === "cellShift")!.items.find(item => item.id === `cellShift.delete.${axis}`)!;
+      const item = contextMenuItem(result.readModel, `cellShift.delete.${axis}`);
       expect(item.enabled).toBe(false);
       const before = session.snapshot(), listener = vi.fn(), unsubscribe = session.subscribe(listener);
       try {

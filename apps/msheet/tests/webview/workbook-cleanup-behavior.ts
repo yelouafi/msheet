@@ -1,6 +1,7 @@
 import {expect} from "bun:test";
 import {parseDelimitedText, serializeDelimitedText} from "@msheet/core/delimited-text";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {openContextItem} from "./workbook-context-menu-behavior";
 import {runMenuCommand} from "./workbook-test-controls";
 
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
@@ -67,10 +68,7 @@ export async function exerciseRemoveDuplicates(view: Bun.WebView, origin: string
   if (context) {
     await view.evaluate(`(() => {const grid = document.querySelector('${ui.grid}'), rect = grid.getBoundingClientRect();
       grid.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: rect.left + 60, clientY: rect.top + 58}));})()`);
-    const entry = '[data-testid="workbook-context-removeDuplicates"]';
-    await ui.wait(`!!document.querySelector('${entry}')`);
-    await view.evaluate(`document.querySelector('${entry}').scrollIntoView({block: 'nearest'})`);
-    await view.click(entry);
+    await view.click(await openContextItem(view, "removeDuplicates"));
   } else await command(view, ui, "remove-duplicates");
   const dialog = '[data-testid="workbook-remove-duplicates-dialog"]';
   await ui.wait(`!!document.querySelector('${dialog}')`);

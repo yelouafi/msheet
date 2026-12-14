@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
+import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
+import {contextSubmenu} from "./workbook-toolbar-test-helpers";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
@@ -61,7 +62,8 @@ it.each(["en", "fr"] as const)("grid context menu localizes and invokes Reapply 
     expect(dataItem.querySelectorAll(".tabler-icon-refresh")).toHaveLength(1);
     fireEvent.click(view.getByRole("menuitem", {name: language === "en" ? "Data" : "Données"}));
     fireEvent.contextMenu(view.getByTestId("workbook-grid"), {clientX: 60, clientY: 34});
-    const item = await view.findByRole("menuitem", {name: label});
+    const menu = await view.findByRole("menu", {name: language === "en" ? "Cell actions" : "Actions de cellule"});
+    const item = within(contextSubmenu(menu, language === "en" ? "Filter" : "Filtrer")).getByRole("menuitem", {name: label});
     expect(item.getAttribute("data-testid")).toBe("workbook-context-reapplyFilter");
     expect((item as HTMLButtonElement).disabled).toBe(false);
     await act(async () => {fireEvent.click(item);});

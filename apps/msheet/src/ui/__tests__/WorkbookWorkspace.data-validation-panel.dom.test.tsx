@@ -5,7 +5,7 @@ import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
-import {runAppMenuCommand} from "./workbook-toolbar-test-helpers";
+import {contextSubmenu, runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
 
 // Data validation is a Draft + Save inspector panel (docs/ui-shell.md) on a captured "Applies to" target.
@@ -62,7 +62,7 @@ it("opens from the cell context menu on the right-clicked selection", async () =
   try {
     fireEvent.contextMenu(view.getByTestId("workbook-grid"), {clientX: 60 + 2 * 100, clientY: 34 + 2 * 24});
     const menu = await within(document.body).findByRole("menu", {name: "Cell actions"});
-    const item = within(menu).getByRole("menuitem", {name: "Data validation…"});
+    const item = within(contextSubmenu(menu, "Data tools")).getByRole("menuitem", {name: "Data validation…"});
     expect(item.getAttribute("data-testid")).toBe("workbook-context-dataValidation");
     fireEvent.click(item);
     await waitFor(() => expect(panel()).not.toBeNull());

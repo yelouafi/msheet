@@ -27,7 +27,7 @@ function surfaces(s: WorkbookSession, reason: "noFilter" | "noCriteria" | "editi
   expect(catalog).toEqual([{id: "reapply-filter", category: "data", enabled: reason === null, command: read.command,
     ...(reason ? {disabledReason: reason} : {})}]);
   const context = getWorkbookContextMenuReadModel(s.snapshot(), "cell").sections.flatMap(section => section.items).filter(item => item.id === "reapplyFilter");
-  expect(context).toEqual(reason === "noFilter" ? [] : [{id: "reapplyFilter", enabled: read.enabled, command: read.command}]);
+  expect(context).toEqual(reason === "noFilter" ? [] : [{id: "reapplyFilter", enabled: read.enabled, disabledReason: read.disabledReason, command: read.command}]);
 }
 it("resolves containing range, sole range fallback, and no target outside two ranges", async () => {
   const s = await fixture();

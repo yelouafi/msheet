@@ -4,6 +4,7 @@ import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {openContextItem} from "./workbook-context-menu-behavior";
 import {runMenuCommand} from "./workbook-test-controls";
 
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
@@ -199,9 +200,7 @@ async function exerciseContextValueFilter(view: Bun.WebView, origin: string) {
   await ui.goTo("C8");
   await view.evaluate(`(() => {const grid = document.querySelector('${ui.grid}'), rect = grid.getBoundingClientRect();
     grid.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: rect.left + 260, clientY: rect.top + 202}));})()`);
-  await ui.wait(`!!document.querySelector('[data-testid="workbook-context-filterByCellValue"]')`);
-  await view.evaluate(`document.querySelector('[data-testid="workbook-context-filterByCellValue"]').scrollIntoView({block: "nearest"})`);
-  await view.click('[data-testid="workbook-context-filterByCellValue"]');
+  await view.click(await openContextItem(view, "filterByCellValue"));
   const filtered = await state(ui);
   expect(filtered.filters.default).toMatchObject({range: {start: {row: 5, col: 2}, end: {row: 8, col: 2}}, criteria: {2: {type: "equals", value: "Closed"}}});
   expect(filtered.filteredRows).toEqual({6: true, 8: true});

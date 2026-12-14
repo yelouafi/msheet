@@ -83,7 +83,7 @@ describe("current workspace command entry points", () => {
 
     rightClickCell(container, 0, 0);
     const contextMenu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    const contextCommand = within(contextMenu).getByRole("menuitem", {
+    const contextCommand = within(contextSubmenu(contextMenu, "Data tools")).getByRole("menuitem", {
       name: "Trim whitespace",
     });
     expect(contextCommand.getAttribute("data-testid")).toBe("workbook-context-trimWhitespace");
@@ -201,7 +201,7 @@ describe("current workspace command entry points", () => {
 
     rightClickCell(container, 2, 1);
     const contextMenu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    const contextCommand = within(contextMenu).getByRole("menuitem", {
+    const contextCommand = within(contextSubmenu(contextMenu, "Data tools")).getByRole("menuitem", {
       name: /Remove duplicates/i,
     });
     expect(contextCommand.getAttribute("data-testid")).toBe("workbook-context-removeDuplicates");
@@ -544,7 +544,7 @@ describe("current workspace command entry points", () => {
     const before = session.snapshot().workbook.document(), undoDepth = session.snapshot().history.undoDepth;
     rightClickCell(container, 5, 0);
     const contextMenu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    const contextFillDown = within(contextMenu).getByRole("menuitem", { name: "Fill down" });
+    const contextFillDown = within(contextSubmenu(contextMenu, "Fill")).getByRole("menuitem", { name: "Fill down" });
     expect(contextFillDown.getAttribute("data-testid")).toBe("workbook-context-fill.down");
     await user.click(contextFillDown);
     await waitFor(() => {
@@ -608,7 +608,7 @@ describe("current workspace command entry points", () => {
 
     rightClickCell(container, 0, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    const shiftDown = within(menu).getByRole("menuitem", {
+    const shiftDown = within(contextSubmenu(menu, "Insert")).getByRole("menuitem", {
       name: "Insert cells, shift down",
     });
     expect(shiftDown.getAttribute("data-testid")).toBe("workbook-context-cellShift.insert.row");
@@ -650,7 +650,7 @@ describe("current workspace command entry points", () => {
 
       rightClickCell(container, target.row, target.col);
       const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-      const command = within(menu).getByRole("menuitem", { name: label });
+      const command = within(contextSubmenu(menu, "Delete")).getByRole("menuitem", { name: label });
       expect((command as HTMLButtonElement).disabled).toBe(false);
       await user.click(command);
 
@@ -704,7 +704,7 @@ describe("current workspace command entry points", () => {
 
     rightClickCell(container, deleteRange.start.row, deleteRange.start.col);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    const command = within(menu).getByRole("menuitem", { name: "Delete cells, shift up" });
+    const command = within(contextSubmenu(menu, "Delete")).getByRole("menuitem", { name: "Delete cells, shift up" });
     expect((command as HTMLButtonElement).disabled).toBe(true);
     const preparedState = session.snapshot();
     expect(preparedState).toEqual({...stateBefore, cellShiftAvailability: preparedState.cellShiftAvailability});
@@ -823,10 +823,12 @@ describe("current workspace command entry points", () => {
     const cell = before.selection.activeCell;
     rightClickCell(container, cell.row, cell.col);
     const context = await within(document.body).findByRole("menu", {name: "Cell actions"});
-    for (const label of ["Insert cells, shift right", "Insert cells, shift down", "Delete cells, shift left", "Delete cells, shift up"]) {
-      const command = within(context).getByRole("menuitem", {name: label}) as HTMLButtonElement;
-      expect(command.disabled).toBe(true);
-      fireEvent.click(command);
+    // Every Insert and Delete option is disabled, so both submenus are disabled and do not open.
+    for (const submenu of ["insert", "delete"]) {
+      const trigger = within(context).getByTestId(`workbook-context-${submenu}-trigger`) as HTMLButtonElement;
+      expect(trigger.disabled).toBe(true);
+      fireEvent.click(trigger, {detail: 1}); fireEvent.keyDown(trigger, {key: "ArrowRight"});
+      expect(within(document.body).queryByTestId(`workbook-context-${submenu}-menu`)).toBeNull();
       expect(within(document.body).getByRole("menu", {name: "Cell actions"})).toBe(context);
     }
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());

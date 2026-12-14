@@ -1,4 +1,4 @@
-import {cellMenu} from "./workbook-context-menu-behavior";
+import {cellMenu, openContextItem} from "./workbook-context-menu-behavior";
 import {expect} from "bun:test";
 import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {openWorkbookBrowser} from "./workbook-browser";
@@ -103,10 +103,10 @@ export async function exerciseCellShiftHistory(view: Bun.WebView, origin: string
   expect(await ui.cell(0, 2)).toMatchObject({input: "=A2", value: {kind: "number", value: 10}});
   const shifted = await ui.document();
   await cellMenu(view, 0, 0);
-  await ui.wait(`!!document.querySelector('[data-testid="workbook-context-cellShift.delete.row"]:not(:disabled)')`);
-  await view.evaluate(`document.querySelector('[data-testid="workbook-context-cellShift.delete.row"]').scrollIntoView({block: 'nearest'})`);
+  const deleteUp = await openContextItem(view, "cellShift.delete.row");
+  await ui.wait(`!!document.querySelector('${deleteUp}:not(:disabled)')`);
   await Bun.write(new URL("../../../../.tmp/cell-shift-context-preview.png", import.meta.url), await view.screenshot({format: "png"}));
-  await view.click('[data-testid="workbook-context-cellShift.delete.row"]');
+  await view.click(deleteUp);
   await ui.wait(`!document.querySelector('[data-testid="workbook-context-menu"]')`);
   expect(await ui.cell(0, 0)).toMatchObject({input: "10"}); expect(await ui.cell(1, 0)).toMatchObject({input: "20"});
   expect(await ui.cell(0, 2)).toMatchObject({input: "=A1", value: {kind: "number", value: 10}});

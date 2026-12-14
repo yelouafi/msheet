@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {contextSubmenu} from "./workbook-toolbar-test-helpers";
+import {contextSubmenu, findCellContextItem} from "./workbook-toolbar-test-helpers";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
@@ -803,7 +803,7 @@ it("keeps typed letters in the open context menu: typeahead moves focus and no c
     const menu = await f.view.findByTestId("workbook-context-menu");
     expect(document.activeElement).toBe(within(menu).getByRole("menuitem", {name: "Cut"}));
     await user.keyboard("d");
-    expect(document.activeElement).toBe(within(menu).getByRole("menuitem", {name: "Delete rows"}));
+    expect(document.activeElement).toBe(within(menu).getByRole("menuitem", {name: "Delete"}));
     expect(f.session.snapshot().editing).toBeNull();
     expect(f.session.snapshot().workbook.document()).toEqual(before);
     expect(f.view.getByTestId("workbook-context-menu")).toBe(menu);
@@ -846,7 +846,7 @@ it("clears the existing cell selection through a right-click menu and undoes exa
   await act(async () => {await f.session.pasteText("1\t2\n3\t4"); f.session.goTo("A1:B2"); f.session.clearHistory();});
   const before = f.session.snapshot().workbook.document();
   fireEvent.contextMenu(f.root, {clientX: 160, clientY: 65});
-  fireEvent.click(await f.view.findByRole("menuitem", {name: "Clear content"}));
+  fireEvent.click(await findCellContextItem("clear.content"));
   await waitFor(() => expect(f.session.snapshot().history.undoDepth).toBe(1));
   expect(f.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})).toBeUndefined();
   fireEvent.keyDown(f.root, {key: "z", ctrlKey: true});
@@ -886,7 +886,7 @@ it("edits, follows and removes hyperlinks through the cell menu", async () => {
 });
 const openContextItem = async (f: ReturnType<typeof fixture>, testId: string) => {
   fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
-  fireEvent.click(await f.view.findByTestId(testId));
+  fireEvent.click(await findCellContextItem(testId.replace(/^workbook-context-/, "")));
 };
 const contextDialogs = [["Hyperlink", "workbook-context-hyperlink.insert", "Insert link"],
   ["Remove duplicates", "workbook-context-removeDuplicates", "Remove duplicates"], ["Note", "workbook-context-note.add", "Add note · A1"]] as const;
@@ -894,12 +894,12 @@ it("ends context-menu items that open a dialog with an ellipsis and says why Pas
   const f = fixture();
   await act(async () => {await f.session.pasteText("a\nb");});
   fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
-  const label = async (testId: string) => (await f.view.findByTestId(testId)).querySelector("span.flex-1")!.textContent;
-  expect(await label("workbook-context-removeDuplicates")).toBe("Remove duplicates…");
-  expect(await label("workbook-context-note.add")).toBe("Add note…");
-  expect(await label("workbook-context-hyperlink.insert")).toBe("Link…");
-  expect(await label("workbook-context-trimWhitespace")).toBe("Trim whitespace");
-  expect(await label("workbook-context-clear.content")).toBe("Clear content");
+  const label = async (itemId: string) => (await findCellContextItem(itemId)).querySelector("span.flex-1")!.textContent;
+  expect(await label("removeDuplicates")).toBe("Remove duplicates…");
+  expect(await label("note.add")).toBe("Add note…");
+  expect(await label("hyperlink.insert")).toBe("Link…");
+  expect(await label("trimWhitespace")).toBe("Trim whitespace");
+  expect(await label("clear.content")).toBe("Clear content");
   const pasteSpecial = f.view.getByTestId("workbook-context-pasteSpecial-trigger") as HTMLButtonElement;
   expect([pasteSpecial.disabled, pasteSpecial.title]).toEqual([true, "Copy cells in this workbook first."]);
   fireEvent.keyDown(document.activeElement!, {key: "Escape"});
@@ -970,7 +970,7 @@ it("drops an open context-menu Paste special dialog when the grid switches to an
 it("trims selected literal whitespace from the context menu", async () => {
   const f = fixture(); await act(async () => {await f.session.pasteText("  tea   house  ");});
   fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
-  fireEvent.click(await f.view.findByTestId("workbook-context-trimWhitespace"));
+  fireEvent.click(await findCellContextItem("trimWhitespace"));
   await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.value).toBe("tea house"));
   expect(document.activeElement).toBe(f.root); f.dispose();
 });
@@ -1060,7 +1060,7 @@ it.each(["Enter", " "])("activates a context command once with %j and restores g
   try {
     await act(async () => {await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Erase"}]});});
     fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
-    const clear = await f.view.findByRole("menuitem", {name: "Clear content"}); clear.focus(); f.onOutcome.mockClear();
+    const clear = await findCellContextItem("clear.content"); clear.focus(); f.onOutcome.mockClear();
     await user.keyboard(key === "Enter" ? "{Enter}" : " ");
     await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})).toBeUndefined());
     expect(f.onOutcome).toHaveBeenCalledTimes(1); expect(f.session.snapshot().history.undoDepth).toBe(2);

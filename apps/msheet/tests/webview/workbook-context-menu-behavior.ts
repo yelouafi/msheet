@@ -11,23 +11,60 @@ async function pointer(view: Bun.WebView, x: number, y: number, context = false)
 }
 export const cellMenu = (view: Bun.WebView, row: number, col: number) => pointer(view, 50 + (col + 0.5) * DEFAULT_COL_WIDTH, 24 + (row + 0.5) * DEFAULT_ROW_HEIGHT, true);
 export const clickWorkbookCell = (view: Bun.WebView, row: number, col: number) => pointer(view, 50 + (col + 0.5) * DEFAULT_COL_WIDTH, 24 + (row + 0.5) * DEFAULT_ROW_HEIGHT);
+/** The cell context menu's submenu for each nested item id. Header and select-all menus keep these items flat,
+ * except Paste special, Table and PivotTable selection, which nest in every menu. */
+const contextItemSubmenus: Readonly<Record<string, string>> = {
+  "row.insertBefore": "insert", "row.insertAfter": "insert", "column.insertBefore": "insert", "column.insertAfter": "insert",
+  "cellShift.insert.row": "insert", "cellShift.insert.column": "insert",
+  "row.delete": "delete", "column.delete": "delete", "cellShift.delete.row": "delete", "cellShift.delete.column": "delete",
+  "clear.content": "clear", "clear.formatting": "clear", "clear.all": "clear",
+  filterByCellValue: "filter", createFilter: "filter", clearFilter: "filter", reapplyFilter: "filter",
+  "fill.down": "fill", "fill.up": "fill", "fill.left": "fill", "fill.right": "fill",
+  trimWhitespace: "dataTools", removeDuplicates: "dataTools", dataValidation: "dataTools",
+};
+const everyMenuSubmenu = (id: string) => id.startsWith("pasteSpecial.") ? "pasteSpecial" : id.startsWith("table.") ? "table"
+  : id.startsWith("pivot.select.") ? "pivotSelection" : undefined;
+async function present(view: Bun.WebView, expression: string, what: string, timeout = 6000) {
+  const deadline = Date.now() + timeout;
+  do {if (await view.evaluate(expression)) return; await Bun.sleep(50);} while (Date.now() < deadline);
+  throw new Error(`Timed out waiting for ${what}`);
+}
+/** Waits for the open context menu, opens the submenu holding `id` (by the menu kind's grouping) and returns a selector
+ * scoped to that parent menu: a root item must sit directly in the root menu, a nested one inside its submenu. The scoped
+ * selector must match exactly one item; a missing trigger or item fails instead of being skipped. */
+export async function openContextItem(view: Bun.WebView, id: string, kind: "cell" | "row" | "column" | "all" = "cell") {
+  await present(view, `!!document.querySelector('${menu}')`, "the context menu");
+  const submenu = everyMenuSubmenu(id) ?? (kind === "cell" ? contextItemSubmenus[id] : undefined);
+  const item = `[data-testid="workbook-context-${id}"]`;
+  let selector = `${menu} > [role="group"] > ${item}`;
+  if (submenu) {
+    const trigger = `${menu} > [role="group"] > [data-testid="workbook-context-${submenu}-trigger"]`;
+    const parent = `${menu} [data-testid="workbook-context-${submenu}-menu"]`;
+    await present(view, `!!document.querySelector('${trigger}')`, `the ${submenu} submenu trigger`);
+    if (!await view.evaluate(`!!document.querySelector('${parent}')`)) {
+      await view.evaluate(`document.querySelector('${trigger}').scrollIntoView({block: 'nearest'})`);
+      await view.click(trigger);
+    }
+    await present(view, `!!document.querySelector('${parent}')`, `the ${submenu} submenu`);
+    selector = `${parent} > ${item}`;
+  }
+  await present(view, `document.querySelectorAll('${selector}').length === 1`, `context menu item ${id} in its parent menu`);
+  await view.evaluate(`document.querySelector('${selector}').scrollIntoView({block: 'nearest'})`);
+  return selector;
+}
 async function copy(view: Bun.WebView, ui: Browser) {
   const text = await view.evaluate(`(() => {const data = new DataTransfer(); document.querySelector('${ui.grid}').dispatchEvent(new ClipboardEvent('copy', {bubbles: true, cancelable: true, clipboardData: data})); return data.getData('text/plain');})()`);
   return text;
 }
 async function ready(ui: Browser, kind: "Cell" | "Row" | "Column") {await ui.wait(`document.querySelector('${menu}')?.getAttribute('aria-label')`, `${kind} actions`);}
-async function items(view: Bun.WebView, ids: readonly string[], enabled = true) {
+async function items(view: Bun.WebView, ids: readonly string[], kind: "cell" | "row" | "column" = "cell", enabled = true) {
   for (const id of ids) {
-    if (id.startsWith("pasteSpecial.")) {
-      await view.click('[data-testid="workbook-context-pasteSpecial-trigger"]');
-    }
-    expect(await view.evaluate(`(() => {const item = document.querySelector('[data-testid="workbook-context-${id}"]'); return !!item && ${enabled ? "!item.disabled" : "true"};})()`), id).toBe(true);
+    const selector = await openContextItem(view, id, kind);
+    expect(await view.evaluate(`(() => {const item = document.querySelector('${selector}'); return !!item && ${enabled ? "!item.disabled" : "true"};})()`), id).toBe(true);
   }
 }
-async function run(view: Bun.WebView, ui: Browser, id: string, keyboard = false) {
-  if (id.startsWith("pasteSpecial.")) await view.click('[data-testid="workbook-context-pasteSpecial-trigger"]');
-  const selector = `[data-testid="workbook-context-${id}"]`;
-  await view.evaluate(`document.querySelector('${selector}').scrollIntoView({block: 'nearest'})`);
+async function run(view: Bun.WebView, ui: Browser, id: string, keyboard = false, kind: "cell" | "row" | "column" = "cell") {
+  const selector = await openContextItem(view, id, kind);
   if (keyboard) {await view.evaluate(`document.querySelector('${selector}').focus()`); await view.press("Enter");}
   else await view.click(selector);
   await ui.wait(`!document.querySelector('${menu}')`); await ui.saved();
@@ -62,24 +99,24 @@ export async function exerciseAxisContextMenus(view: Bun.WebView, origin: string
   await pointer(view, 50 + 1.5 * DEFAULT_COL_WIDTH, 12);
   await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, "B1:B100");
   await cellMenu(view, 5, 1); await ready(ui, "Column");
-  await items(view, ["cut", "copy", "paste", "clear.content", "column.hide", "column.insertBefore", "pasteSpecial.column-width"]);
+  await items(view, ["cut", "copy", "paste", "clear.content", "column.hide", "column.insertBefore", "pasteSpecial.column-width"], "column");
   expect(await view.evaluate(`!!document.querySelector('[data-testid="workbook-context-row.insertBefore"]')`)).toBe(false);
   await ui.key("Escape"); await pointer(view, 25, 24 + 4.5 * DEFAULT_ROW_HEIGHT);
   await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, "A5:Z5");
   await cellMenu(view, 4, 3); await ready(ui, "Row");
-  await items(view, ["cut", "copy", "paste", "clear.content", "row.hide", "row.insertBefore", "pasteSpecial.values", "pasteSpecial.formats", "pasteSpecial.formula"]);
+  await items(view, ["cut", "copy", "paste", "clear.content", "row.hide", "row.insertBefore", "pasteSpecial.values", "pasteSpecial.formats", "pasteSpecial.formula"], "row");
   expect(await view.evaluate(`!!document.querySelector('[data-testid="workbook-context-column.insertBefore"]')`)).toBe(false);
   expect(await view.evaluate(`!!document.querySelector('[data-testid="workbook-context-pasteSpecial.column-width"]')`)).toBe(false);
   expect(await ui.document()).toEqual(before);
-  await run(view, ui, "row.hide"); expect((await ui.document()).sheets["sheet-1"]!.hiddenRows).toEqual({4: true});
+  await run(view, ui, "row.hide", false, "row"); expect((await ui.document()).sheets["sheet-1"]!.hiddenRows).toEqual({4: true});
   // The next visible row now occupies the hidden row's former position.
-  await pointer(view, 25, 24 + 4.5 * DEFAULT_ROW_HEIGHT, true); await ready(ui, "Row"); await items(view, ["row.show"]);
-  await run(view, ui, "row.show"); expect((await ui.document()).sheets["sheet-1"]!.hiddenRows).toEqual({});
+  await pointer(view, 25, 24 + 4.5 * DEFAULT_ROW_HEIGHT, true); await ready(ui, "Row"); await items(view, ["row.show"], "row");
+  await run(view, ui, "row.show", false, "row"); expect((await ui.document()).sheets["sheet-1"]!.hiddenRows).toEqual({});
   const shown = await ui.document();
   await pointer(view, 50 + 1.5 * DEFAULT_COL_WIDTH, 12, true); await ready(ui, "Column");
-  await run(view, ui, "column.hide"); expect((await ui.document()).sheets["sheet-1"]!.hiddenColumns).toEqual({1: true});
+  await run(view, ui, "column.hide", false, "column"); expect((await ui.document()).sheets["sheet-1"]!.hiddenColumns).toEqual({1: true});
   const hidden = await ui.document();
-  await pointer(view, 50 + 1.5 * DEFAULT_COL_WIDTH, 12, true); await ready(ui, "Column"); await items(view, ["column.show"]);
+  await pointer(view, 50 + 1.5 * DEFAULT_COL_WIDTH, 12, true); await ready(ui, "Column"); await items(view, ["column.show"], "column");
   await ui.key("Escape"); await undo(view, ui, shown);
   await view.click('[data-testid="workbook-command-toolbar"] button[aria-label="Redo"]'); await ui.saved(); expect(await ui.document()).toEqual(hidden);
   await view.navigate(origin); await ui.wait(`!!document.querySelector('${ui.grid}')`); expect(await ui.document()).toEqual(hidden);

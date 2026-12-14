@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {appMenuItem, contextSubmenu, runAppMenuCommand} from "./workbook-toolbar-test-helpers";
+import {appMenuItem, contextSubmenu, findCellContextItem, runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {act, cleanup, fireEvent, render, waitFor, within, type RenderResult} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Replacement workspace must not load the legacy store.");});
@@ -525,7 +525,7 @@ it.each([["Hyperlink", "workbook-context-hyperlink.insert", "Insert link"], ["Re
     const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" viewport={viewport} onError={() => {}} />);
     const openFromGrid = async () => {
       fireEvent.contextMenu(view.getByTestId("workbook-grid"), {clientX: 60, clientY: 34});
-      fireEvent.click(await within(document.body).findByTestId(testId));
+      fireEvent.click(await findCellContextItem(testId.replace(/^workbook-context-/, "")));
     };
     try {
       runAppMenuCommand(view.container, "create-table"); await act(async () => {});

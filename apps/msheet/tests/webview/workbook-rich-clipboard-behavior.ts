@@ -3,7 +3,7 @@ import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection"
 import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
-import {cellMenu} from "./workbook-context-menu-behavior";
+import {cellMenu, openContextItem} from "./workbook-context-menu-behavior";
 
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 const thread = {persons: [{id: "11111111-1111-4111-8111-111111111111", displayName: "Ada"}],
@@ -55,9 +55,8 @@ async function project(ui: Browser, row: number, col: number) {
 }
 async function command(view: Bun.WebView, ui: Browser, reference: string, row: number, col: number, id: string) {
   await ui.goTo(reference); await cellMenu(view, row, col);
-  const selector = `[data-testid="workbook-context-${id}"]`;
+  const selector = await openContextItem(view, id);
   await ui.wait(`!!document.querySelector('${selector}:not(:disabled)')`);
-  await view.evaluate(`document.querySelector('${selector}').scrollIntoView({block: 'nearest'})`);
   await view.click(selector); await ui.wait(`!document.querySelector('[data-testid="workbook-context-menu"]')`); await ui.saved();
 }
 async function screenshot(view: Bun.WebView, name: string) {
@@ -160,7 +159,7 @@ export async function exerciseRichDelete(view: Bun.WebView, origin: string) {
 export async function exerciseGuardedRichDelete(view: Bun.WebView, origin: string) {
   const ui = await fixture(view, origin, "guardDelete"); const before = await ui.document();
   await command(view, ui, "A1", 0, 0, "copy"); await ui.goTo("D4:E5"); await cellMenu(view, 3, 3);
-  const selector = '[data-testid="workbook-context-cellShift.delete.row"]';
+  const selector = await openContextItem(view, "cellShift.delete.row");
   await ui.wait(`document.querySelector('${selector}')?.disabled`);
   await view.evaluate(`document.querySelector('${selector}').click()`);
   expect(await ui.document()).toEqual(before);

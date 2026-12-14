@@ -192,7 +192,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 1, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
@@ -265,7 +265,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 1, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
@@ -316,7 +316,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 1, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
@@ -364,7 +364,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 1, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
@@ -410,7 +410,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 2, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
@@ -448,7 +448,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 1, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
@@ -512,7 +512,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 1, 0);
     const contextMenu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(contextMenu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(contextMenu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
     const trigger = await within(container).findByTestId("workbook-table-filter-0");
     await user.click(trigger);
 
@@ -553,7 +553,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 1, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
@@ -630,7 +630,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     const before = session.snapshot();
     rightClickCell(container, 2, 0);
     let menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Filter by cell value" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Filter by cell value" }));
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -640,7 +640,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 0, 0);
     menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Clear filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Clear filter" }));
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -682,7 +682,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     const before = session.snapshot();
     rightClickCell(container, 23, 5);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Filter by cell value" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Filter by cell value" }));
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -720,7 +720,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     const before = session.snapshot();
     rightClickCell(container, 2, 0);
     let menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -1023,11 +1023,13 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 0, 0);
     let menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
-    expect(within(menu).getByRole("menuitem", { name: "Clear formatting" })).toBeTruthy();
-    expect(within(menu).getByRole("menuitem", { name: "Clear all" })).toBeTruthy();
-    expect(within(menu).getByRole("menuitem", { name: "Insert rows above" })).toBeTruthy();
-    expect(within(menu).getByRole("menuitem", { name: "Insert columns left" })).toBeTruthy();
+    const clearMenu = contextSubmenu(menu, "Clear");
+    expect(within(clearMenu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
+    expect(within(clearMenu).getByRole("menuitem", { name: "Clear formatting" })).toBeTruthy();
+    expect(within(clearMenu).getByRole("menuitem", { name: "Clear all" })).toBeTruthy();
+    const insertMenu = contextSubmenu(menu, "Insert");
+    expect(within(insertMenu).getByRole("menuitem", { name: "Insert rows above" })).toBeTruthy();
+    expect(within(insertMenu).getByRole("menuitem", { name: "Insert columns left" })).toBeTruthy();
     await user.click(within(menu).getByRole("menuitem", { name: "Copy" }));
     await waitFor(() => {
       expect(session.snapshot().clipboard?.mode).toBe("copy");
@@ -1049,7 +1051,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 0, 1);
     menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Clear content" }));
+    await user.click(within(contextSubmenu(menu, "Clear")).getByRole("menuitem", { name: "Clear content" }));
 
     await waitFor(() => {
       expect(cell(0, 1)).toBeUndefined();

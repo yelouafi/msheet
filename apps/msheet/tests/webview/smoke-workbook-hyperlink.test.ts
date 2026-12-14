@@ -1,6 +1,7 @@
 import {expect, test} from "bun:test";
 import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir} from "./harness";
 import {runMenuCommand, waitForMenuCommandEnabled} from "./workbook-test-controls";
+import {openContextItem} from "./workbook-context-menu-behavior";
 test("replacement hyperlinks edit, follow, undo, remove and persist", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1200, height: 850, dataStore: "ephemeral"});
@@ -56,8 +57,7 @@ test("replacement cell menus open the hyperlink dialog and trim literal text", a
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-context-menu"]')`, "true");
   };
   const clickMenu = async (id: string) => {
-    const selector = `[data-testid="workbook-context-${id}"]`;
-    await view.evaluate(`document.querySelector('${selector}').scrollIntoView({block:'nearest'})`);
+    const selector = await openContextItem(view, id);
     expect(await view.evaluate(`(() => {const item=document.querySelector('${selector}'), rect=item.getBoundingClientRect(), menu=item.closest('[role="menu"]').getBoundingClientRect();
       return !item.disabled && rect.top>=menu.top && rect.bottom<=menu.bottom;})()`)).toBe(true);
     await view.click(selector);
