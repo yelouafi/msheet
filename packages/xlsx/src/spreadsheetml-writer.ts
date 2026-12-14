@@ -1,3 +1,4 @@
+import {dateGroupFields, isFilterDateGroup} from "./filter-date-groups";
 import {writeXstringAttribute, xstringUnsupportedFields, writeXstringXml as writeXml} from "./spreadsheetml-xstring";
 import {pivotNameKey} from "./spreadsheetml-pivot-tables";
 import {writeSpreadsheetMlTheme} from "./spreadsheetml-theme-writer";
@@ -585,7 +586,14 @@ function writeAutoFilter(
     if (criterion.kind === "values") {
       child = element("filters", [
         ...(criterion.includeBlank ? [plainAttribute("blank", "1")] : []),
-      ], criterion.values.map((value) => element("filter", [plainAttribute("val", value)])));
+      ], [
+        ...criterion.values.map((value) => element("filter", [plainAttribute("val", value)])),
+        ...(criterion.dateGroups ?? []).map(group => {
+          if (!group || !isFilterDateGroup(group as unknown as Record<string, unknown>)) invalidFile("An auto-filter contains an invalid date group.");
+          return element("dateGroupItem", [plainAttribute("dateTimeGrouping", group.grouping),
+            ...dateGroupFields.slice(0, dateGroupFields.indexOf(group.grouping) + 1).map(field => plainAttribute(field, String(group[field])))]);
+        }),
+      ]);
     } else if (criterion.kind === "custom") {
       if (criterion.criteria.length < 1 || criterion.criteria.length > 2) {
         invalidFile("A custom auto-filter must contain one or two criteria.");

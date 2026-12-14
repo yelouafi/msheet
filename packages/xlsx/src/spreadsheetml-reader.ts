@@ -1,3 +1,5 @@
+import {dateGroupFields, isFilterDateGroup} from "./filter-date-groups";
+import type {XlsxCoreFilterDateGroupRecord} from "./xlsx-core-records";
 import {readXstringAttribute, readXstringText} from "./spreadsheetml-xstring";
 import {tokenizeXml, forbiddenCharacterReplacementCount} from "./spreadsheetml-xml";
 import type {ColorSpec} from "@msheet/color";
@@ -180,6 +182,8 @@ interface MutableAutoFilter {
   currentColumn?: {
     col: number;
     criterion?: XlsxCoreFilterCriterionRecord;
+    calendarType?: string;
+    hasDateGroups?: boolean;
     criterionTypes?: number;
     unsupported?: NonNullable<XlsxCoreAutoFilterRecord["unsupportedColumns"]>[number]["kinds"][number][];
   };
@@ -346,6 +350,7 @@ function parseAutoFilterChild(
     return true;
   }
   if (localName === "filters" && isSpreadsheetParent(parent, "filterColumn")) {
+    if (filter.currentColumn) filter.currentColumn.calendarType = attribute(token, "calendarType");
     setMutableFilterCriterion(filter, {
       kind: "values",
       values: [],
@@ -464,7 +469,20 @@ function parseAutoFilterChild(
     return true;
   }
   if (localName === "dateGroupItem" && isSpreadsheetParent(parent, "filters")) {
-    markUnsupportedFilter(filter, "dateGroup");
+    const column = filter.currentColumn;
+    if (column) column.hasDateGroups = true;
+    const record: Record<string, unknown> = {grouping: attribute(token, "dateTimeGrouping")};
+    for (const field of dateGroupFields) {
+      const raw = attribute(token, field);
+      if (raw !== undefined) record[field] = /^[+-]?\d+$/.test(raw) ? Number(raw) : NaN;
+    }
+    if (!isFilterDateGroup(record)) markUnsupportedFilter(filter, "dateGroup");
+    else if (column?.criterion?.kind === "values") {
+      const criterion = column.criterion;
+      const groups = criterion.dateGroups ?? [];
+      (groups as XlsxCoreFilterDateGroupRecord[]).push(record as unknown as XlsxCoreFilterDateGroupRecord);
+      if (!criterion.dateGroups) column.criterion = {...criterion, dateGroups: groups};
+    }
     return true;
   }
   return false;
@@ -474,7 +492,14 @@ function finishAutoFilterElement(
   ended: ElementFrame | undefined,
   filter: MutableAutoFilter | undefined,
 ): void {
-  if (!filter || !isSpreadsheetParent(ended, "filterColumn")) return;
+  if (!filter) return;
+  if (isSpreadsheetParent(ended, "filters")) {
+    const column = filter.currentColumn;
+    if (column?.hasDateGroups && column.calendarType !== undefined
+      && !["none", "gregorian", "gregorianUs", "gregorianMeFrench", "gregorianArabic", "gregorianXlitEnglish", "gregorianXlitFrench"].includes(column.calendarType)) markUnsupportedFilter(filter, "calendar");
+    return;
+  }
+  if (!isSpreadsheetParent(ended, "filterColumn")) return;
   const column = filter.currentColumn;
   if (column) {
     const seen = filter.seenColumns ??= new Set();

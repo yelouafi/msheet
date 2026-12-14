@@ -1,4 +1,5 @@
 import type { CellData, ConcreteCellFormat } from "@msheet/core/types";
+import {readEffectiveAuthoredFormat} from "./authored-format-base";
 import { isNumericValue } from "@msheet/core/numeric";
 import { getCellTemporalKind } from "@msheet/formula";
 import { readCandidateDomainCell } from "./candidate-cell";
@@ -55,7 +56,7 @@ export function prepareFilterVisibility(...args: Parameters<typeof planFilterVis
 /** The same derivation as a resumable plan: it yields every 1,024 inspected rows
  * so cooperative loading stays responsive over very tall filtered ranges. */
 export function* planFilterVisibility(input: {
-  readonly sheet: Immutable<Pick<AuthoredSheet, "id" | "cells" | "filters">>;
+  readonly sheet: Immutable<Pick<AuthoredSheet, "id" | "cells" | "filters" | "rowFormats" | "columnFormats">>;
   readonly tables: readonly Immutable<SpreadsheetTable>[];
   readonly calculated: CellStore<CalculatedCell>;
   readonly generated?: Immutable<GeneratedSheet>;
@@ -86,8 +87,9 @@ export function* planFilterVisibility(input: {
         let format = base?.format;
         const needsDateFormat = criterion.type === "oneOf" && criterion.dateGroups && isNumericValue(base?.value)
           && !matchesWorksheetFilterCriterion(base, {...criterion, dateGroups: undefined});
-        if (criterion.type === "color" || needsDateFormat || criterion.type === "compound" && criterion.criteria.some(item => item.type === "color")) {
-          // Color and date-group criteria observe effective inherited formats.
+        if (needsDateFormat) format = detachData(readEffectiveAuthoredFormat(input.sheet, row, col, base));
+        if (criterion.type === "color" || criterion.type === "compound" && criterion.criteria.some(item => item.type === "color")) {
+          // Color criteria observe conditional formatting.
           // Never persist derived formats.
           const effective = input.readEffectiveFormat(row, col);
           format = effective ? detachData<NonNullable<CellData["format"]>>(effective) : undefined;

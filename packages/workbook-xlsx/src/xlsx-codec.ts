@@ -100,6 +100,7 @@ import {
 import {
   coreAutoFilterToState,
   coreTablesToState,
+  createHiddenInFilePredicate,
   stateAutoFilterToCore,
   stateTableToCore,
 } from "./xlsx-codec-tables-filters";
@@ -558,6 +559,7 @@ function* coreWorksheetToWorksheet(
   worksheet.gridRows = Math.max(DEFAULT_ROWS, maxRow);
   worksheet.gridCols = Math.max(DEFAULT_COLS, maxCol);
   if (source.autoFilter) {
+    const isHiddenInFile = createHiddenInFilePredicate(source.rows);
     const mapping = coreAutoFilterToState(
       source.autoFilter,
       worksheet,
@@ -565,6 +567,7 @@ function* coreWorksheetToWorksheet(
       warnings,
       source.name,
       dateSystem,
+      isHiddenInFile,
       undefined,
       colorTheme,
     );

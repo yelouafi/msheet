@@ -314,7 +314,7 @@ function matchesDateGroups(cell: CellData | undefined,
   temporalKind: "date" | "date-time" | "time" | undefined): boolean {
   if (temporalKind !== "date" && temporalKind !== "date-time" || !isNumericValue(cell?.value)) return false;
   const serial = numericToApproxNumber(cell.value);
-  if (!(serial >= 1 && serial < 2958466)) return false;
+  if (!(serial >= 0 && serial < 2958466)) return false;
   const parts = getSerialDateParts(serial);
   if (parts.year < 1900 || parts.year > 9999) return false;
   const components = {year: parts.year, month: parts.month, day: parts.day,

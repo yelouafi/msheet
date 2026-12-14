@@ -24,17 +24,40 @@ fixtures. XLSX package validity and broad vendor-corpus coverage belong to
 
 ## XLSX filter loss policy
 
+Date groups are represented as `oneOf.dateGroups` and round-trip through range
+and table filters, including groups mixed with plain values and blank inclusion.
+Classification uses `getCellTemporalKind` on the authored resolved format;
+conditional formatting does not affect date groups. Imported cells carry their
+own style (including an explicit default), so they mask axis formats.
+
 Import drops an entire criterion column when any part cannot be represented:
-calendar groups (including groups mixed with plain values), unsupported
-AlternateContent extensions (including their fallback), dynamic/ranking/icon
-filters, extra custom comparisons, multiple criterion types, unsupported
-wildcards, missing color DXFs, non-finite thresholds, and values that match no
-body cell (e.g. formatted numbers such as `1,234`). Display text such as `1,234` for numeric 1234 is not matched through
-number formatting; calendar groups and display-text matching are deferred.
-Native/runtime date-group criteria are supported, but XLSX date-group reading,
-mapping and export remain deferred to DG-b. Export omits the entire criterion
-column when it contains date groups, including mixed values-plus-groups, and
-reports a `tables-and-filters` diagnostic. Hidden row flags are still exported.
+date groups msheet cannot read (`dateGroup`), non-Gregorian calendar groups
+(`calendar`), unsupported AlternateContent extensions (including their fallback),
+dynamic/ranking/icon filters, extra custom comparisons, multiple criterion types,
+unsupported wildcards, missing color DXFs, non-finite thresholds, and values that
+match no body cell (e.g. formatted numbers such as `1,234`). Gregorian calendar
+variants, `none` and an absent calendar are accepted. Display-text matching
+through number formatting remains deferred.
+
+A group column must have a date-classified evaluated body cell matching a group
+(`unmatchedDateGroup` otherwise). Inferred string or numeric value alternatives that would also match date cells
+which no group matches cause `dateValueOverlap`. Every body row visible in the
+source file must match the complete mapped criterion; disagreement causes
+`unverifiedDateGroup`. This one-directional check uses source row hidden bits,
+including outline-hidden rows, and does not attribute hidden rows to criteria.
+A stale file with a visible cell edited after filtering therefore drops the
+column: this is the safe direction. These checks do not extend to plain value
+or custom columns. Group verification costs body rows × groups per column.
+
+In 1904 workbooks, a cached formula in a date-group column makes the column
+`epochFormula` ("formulas whose results change in msheet's date system"):
+its normalized cached serial cannot verify the result after
+recalculation in the runtime's 1900 epoch. Literal date cells remain supported.
+Normalization can also change the selected section of a conditional number
+format (for example `[<1]m/d/yy;0.00` at serial `0.5`); a group that then matches
+no date cell is safely dropped as `unmatchedDateGroup`. Preserving that original
+format-section classification is a known 1904 limitation.
+
 Other represented columns remain active. The standalone reader records format
 losses in `autoFilter.unsupportedColumns`; the adapter owns cell-dependent losses
 and carries one unmapped-column set through mapping and hidden-row attribution.

@@ -1,6 +1,7 @@
 import {expect, it} from "vitest";
 import {cellKey} from "../cell-address";
 import {numberBackend} from "../numeric";
+import {getSerialDateParts} from "../temporal";
 import type {CellValue, Worksheet, SpreadsheetTable, WorksheetFilterCriterion, WorksheetFilterDateGroup} from "../types";
 import {cloneSpreadsheetTables} from "../tables";
 import {evaluateWorksheetFilter, evaluateWorksheetFilterRegions, createWorksheetRangeFilterRegion, cloneFilterCriterion, cloneWorksheetFilter, getWorksheetFilterCriterionKey, matchesWorksheetFilterCriterion} from "../worksheet-filters";
@@ -26,9 +27,23 @@ it.each([
   [{grouping: "second", year: 2024, month: 3, day: 15, hour: 12, minute: 1, second: 0}, 45366.500689814814, true],
   [{grouping: "day", year: 2024, month: 3, day: 16}, 45366.99999537037, true],
   [{grouping: "year", year: 1900}, -1, false],
-  [{grouping: "year", year: 1900}, 0, false],
-  [{grouping: "year", year: 1900}, 0.99999537037, false],
+  [{grouping: "year", year: 1900}, 0, true],
+  [{grouping: "year", year: 1900}, 0.99999537037, true],
   [{grouping: "year", year: 1900}, 1, true],
+  [{grouping: "year", year: 1900}, 0.5, true],
+  [{grouping: "month", year: 1900, month: 1}, 0, true],
+  [{grouping: "month", year: 1900, month: 1}, 0.5, true],
+  [{grouping: "day", year: 1900, month: 1, day: 1}, 0, false],
+  [{grouping: "day", year: 1900, month: 1, day: 1}, 0.5, false],
+  [{grouping: "day", year: 1900, month: 1, day: 1}, 0.99999537037, true],
+  [{grouping: "hour", year: 1900, month: 1, day: 1, hour: 12}, 0.5, false],
+  [{grouping: "hour", year: 1900, month: 1, day: 1, hour: 12}, 1.5, true],
+  [{grouping: "year", year: 1899}, -1, false],
+  [{grouping: "year", year: 1899}, 0, false],
+  [{grouping: "year", year: 9999}, 2958465.99999, true],
+  [{grouping: "day", year: 2024, month: 3, day: 16}, 45366.9999999, true],
+  [{grouping: "hour", year: 2024, month: 3, day: 15, hour: 18}, 45366.7499999, true],
+  [{grouping: "day", year: 2024, month: 3, day: 15}, 45365.9999999, true],
   [{grouping: "year", year: 9999}, 2958465, true],
   [{grouping: "year", year: 9999}, 2958466, false],
 ] satisfies [WorksheetFilterDateGroup, number, boolean][])("matches display-rounded calendar components %j at %s → %s", (item, serial, expected) => {
@@ -111,4 +126,10 @@ it("worksheet and region evaluators accept caller-resolved date classification",
   const classification = (row: number, col: number) => ({temporalKind: row === 1 && col === 0 ? "date" as const : undefined});
   expect(evaluateWorksheetFilter(sheet, filter, classification)).toEqual({2: true, 3: true});
   expect(evaluateWorksheetFilterRegions(sheet, [createWorksheetRangeFilterRegion(sheet.id, filter)!], classification)).toEqual({2: true, 3: true});
+});
+
+it("rejects negative serials that round to Excel day zero", () => {
+  expect(getSerialDateParts(-0.000001)).toEqual({year: 1900, month: 1, day: 0, hours24: 0, minutes: 0, seconds: 0});
+  expect(matchesWorksheetFilterCriterion(value(-0.000001), group({grouping: "year", year: 1900}), date)).toBe(false);
+  expect(matchesWorksheetFilterCriterion(value(-0.000001), group({grouping: "month", year: 1900, month: 1}), date)).toBe(false);
 });

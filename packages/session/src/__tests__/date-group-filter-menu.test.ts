@@ -108,3 +108,21 @@ it.each([
     ]);
   } finally {session.dispose();}
 });
+
+it("date-group option classification ignores opposite conditional formats", async () => {
+  const {session, read} = await fixture(["45366", "45366"], groups);
+  try {
+    expect((await session.execute({kind: "cells.format", sheetId, writes: [
+      {row: 1, col: 0, format: {displayFormat: "General"}},
+    ]})).status).toBe("committed");
+    for (const [row, displayFormat] of [[1, "m/d/yyyy"], [2, "General"]] as const)
+      expect((await session.execute({kind: "conditionalFormat.create", sheetId, definition: {
+        ranges: [{start: {row, col: 0}, end: {row, col: 0}}], condition: {type: "formula", formula: "=TRUE"}, format: {displayFormat},
+      }})).status).toBe("committed");
+    const model = read();
+    expect(model.options).toHaveLength(2);
+    expect(model.options.map(({label, selected}) => ({label, selected}))).toEqual([
+      {label: "3/15/2024", selected: false}, {label: "45366", selected: true},
+    ]);
+  } finally {session.dispose();}
+});

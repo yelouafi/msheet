@@ -9,8 +9,8 @@ import {formulaResultFixture} from "./fixtures/formula-result-ooxml";
 import {OFFICE_COLOR_THEME} from "@msheet/core/colors";
 
 const cases = [
-  ["dateGroup-only", '<filters><dateGroupItem year="2026" month="1" dateTimeGrouping="month"/></filters>', "calendar groups"],
-  ["dateGroup-mixed", '<filters><filter val="1234"/><dateGroupItem year="2026" dateTimeGrouping="year"/></filters>', "calendar groups"],
+  ["dateGroup-only", '<filters><dateGroupItem year="2026" month="1" dateTimeGrouping="month"/></filters>', "date groups no cell matches"],
+  ["dateGroup-mixed", '<filters><filter val="1234"/><dateGroupItem year="2026" dateTimeGrouping="year"/></filters>', "date groups no cell matches"],
   ["extraComparisons", '<customFilters><customFilter operator="greaterThan" val="0"/><customFilter operator="lessThan" val="2000"/><customFilter operator="notEqual" val="1000"/></customFilters>', "extra comparisons"],
   ["multipleCriteria", '<filters><filter val="1234"/></filters><customFilters><customFilter operator="greaterThan" val="0"/></customFilters>', "multiple criterion types"],
   ["dynamic", '<dynamicFilter type="aboveAverage"/>', "dynamic filters"],
@@ -398,11 +398,11 @@ it("uses prepared filter mode when the only represented table has an empty body"
   const imported = await adapter.import(await fixture("range", cases[0][1], false, true));
   expect(Object.keys(imported.document.tables)).toEqual(["xlsx-table-1-1"]);
   expect(imported.document.tables["xlsx-table-1-1"].filter?.criteria).toEqual({5: {type: "greaterThan", value: 0}});
-  expect(imported.diagnostics).toEqual([diagnostic("range", "calendar groups", false)]);
+  expect(imported.diagnostics).toEqual([diagnostic("range", "date groups no cell matches", false)]);
 });
 it.each(["range", "table"] as const)("zero-criteria %s removal preserves its defined fallback behavior and rejects Reapply", async owner => {
   const imported = await adapter.import(await fixture(owner, cases[0][1], false));
-  expect(imported.diagnostics).toEqual([diagnostic(owner, "calendar groups", false)]);
+  expect(imported.diagnostics).toEqual([diagnostic(owner, "date groups no cell matches", false)]);
   const loaded = loadWorkbookRuntime(imported.document, options, () => {});
   if (loaded.status !== "loaded") throw Error(loaded.message);
   try {
@@ -421,7 +421,7 @@ it("omits the SUBTOTAL clause for a lossy-only region when another table enables
   const imported = await adapter.import(await fixture("range", cases[0][1], false, false, true));
   expect(imported.document.sheets["sheet-1"].filters?.default.criteria).toEqual({});
   expect(imported.document.tables["xlsx-table-1-1"].filter?.criteria).toEqual({5: {type: "greaterThan", value: 0}});
-  expect(imported.diagnostics).toEqual([diagnostic("range", "calendar groups", false, true)]);
+  expect(imported.diagnostics).toEqual([diagnostic("range", "date groups no cell matches", false, true)]);
 });
 it.each(["range", "table"] as const)("%s applying represented criteria after losing every column clears fallback", async owner => {
   const imported = await adapter.import(await fixture(owner, cases[0][1], false));
@@ -451,3 +451,21 @@ for (const owner of ["range", "table"] as const) {
     expect(imported.diagnostics).toEqual([]);
   });
 }
+
+it("table date groups cannot verify a match using only its totals row", async () => {
+  const imported = await adapter.import(await fixture("table", '<filters><dateGroupItem year="2024" month="3" dateTimeGrouping="month"/></filters>', true, false, false, source => {
+    const dates = numericBody([45397, 45398, 45366], "m/d/yy")(source);
+    return {...dates, sheets: dates.sheets.map(sheet => ({...sheet,
+      tables: sheet.tables?.map(table => ({...table, showTotals: true,
+        autoFilter: {range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}, columns: []}})),
+    }))};
+  }));
+  expect(Object.keys(imported.document.tables)).toEqual(["xlsx-table-1-1"]);
+  expect(imported.document.tables["xlsx-table-1-1"].filter?.criteria).toEqual({0: {type: "oneOf", values: ["Tea"]}});
+  expect(imported.document.tables["xlsx-table-1-1"].filter?.hiddenRows).toEqual({});
+  expect(imported.document.sheets["sheet-1"].hiddenRows).toEqual({1: true, 8: true});
+  expect(imported.diagnostics).toEqual([
+    {severity: "warning", code: "tables-and-filters", sheetName: "Generated", message: "A table filter range that differs from its table bounds was normalized."},
+    diagnostic("table", "date groups no cell matches", true),
+  ]);
+});

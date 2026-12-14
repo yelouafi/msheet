@@ -247,6 +247,11 @@ It does not depend on an application-specific cell or document abstraction.
 | Page setup | Print areas, titles, breaks, orientation, paper size, margins, scaling, headers, and footers |
 | Protection | Worksheet permissions, legacy or modern verifiers, and editable ranges |
 
+AutoFilter value records support ordered `dateGroups` alongside values and blank
+inclusion. The reader accepts either child order; the writer emits values before
+groups and rejects malformed records. Non-Gregorian groups are marked `calendar`
+in `unsupportedColumns`; malformed groups are marked `dateGroup`.
+
 Built-in time formats 46 and 47 use `[h]:mm:ss` and `mm:ss.0`, respectively.
 The colon in 47 follows Excel rendering; ECMA's `mmss.0` spelling is a typo.
 A custom `mmss.0` definition remains literal and is not mapped to built-in 47.

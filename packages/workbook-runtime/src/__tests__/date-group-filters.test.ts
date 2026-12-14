@@ -177,7 +177,7 @@ it.each([
   } finally {runtime.dispose();}
 });
 
-it("date groups use conditional formats overriding opposite authored formats", async () => {
+it("date groups ignore conditional formats overriding opposite authored formats", async () => {
   const runtime = createWorkbookRuntime({rows: 8, cols: 2}, () => {});
   try {
     await commit(runtime, {kind: "cells.write", sheetId, writes: [
@@ -191,7 +191,7 @@ it("date groups use conditional formats overriding opposite authored formats", a
         ranges: [{start: {row, col: 0}, end: {row, col: 0}}], condition: {type: "formula", formula: "=TRUE"}, format: {displayFormat},
       }});
     await commit(runtime, {kind: "filter.set", target, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, criteria: {0: march}});
-    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({2: true});
-    expect(runtime.snapshot().document().sheets[sheetId].filters?.default.hiddenRows).toEqual({2: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1: true});
+    expect(runtime.snapshot().document().sheets[sheetId].filters?.default.hiddenRows).toEqual({1: true});
   } finally {runtime.dispose();}
 });

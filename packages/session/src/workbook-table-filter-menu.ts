@@ -52,7 +52,7 @@ export function getWorkbookFilterMenuReadModel(snapshot: WorkbookSessionSnapshot
         if (value === null || value === "") continue;
         blankCount--;
         const format = presentCellFormat(workbook.format(sheetId, {row: entry.row, col: entry.col}).format);
-        const temporalKind = getCellTemporalKind({value, format});
+        const temporalKind = getCellTemporalKind({value, format: workbook.authoredFormat(sheetId, {row: entry.row, col: entry.col})});
         valueTypes.add(typeof value === "boolean" ? "boolean" : typeof value === "object" && value.kind === "number"
           ? temporalKind && temporalKind !== "time" ? "date" : "number" : "text");
         const criterion: ValueCriterion = {type: "equals", value: getWorkbookFilterValue(value)};

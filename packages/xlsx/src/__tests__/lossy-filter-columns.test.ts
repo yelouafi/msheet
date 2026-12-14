@@ -3,8 +3,6 @@ import {createOoxmlPackage} from "@msheet/ooxml";
 import {decodeXlsxCoreWorkbook, encodeXlsxCoreWorkbook, type XlsxCoreWorkbookRecord} from "../index";
 
 const cases = [
-  ['<filters><dateGroupItem year="2026" dateTimeGrouping="year"/></filters>', ["dateGroup"]],
-  ['<filters><filter val="Tea"/><dateGroupItem year="2026" dateTimeGrouping="year"/></filters>', ["dateGroup"]],
   ['<customFilters><customFilter val="1"/><customFilter val="2"/><customFilter val="3"/></customFilters>', ["extraComparisons"]],
   ['<filters><filter val="Tea"/></filters><customFilters><customFilter val="Tea"/></customFilters>', ["multipleCriteria"]],
   ['<customFilters><customFilter val="Tea"/></customFilters><filters><filter val="Tea"/></filters>', ["multipleCriteria"]],
@@ -52,3 +50,32 @@ for (const owner of ["range", "table"] as const) {
       .toThrow("An auto-filter contains duplicate filter-column metadata.");
   });
 }
+
+for (const owner of ["range", "table"] as const) {
+  it.each(["", ' calendarType="gregorian"', ' calendarType="gregorianUs"', ' calendarType="gregorianMeFrench"', ' calendarType="gregorianArabic"', ' calendarType="gregorianXlitEnglish"', ' calendarType="gregorianXlitFrench"', ' calendarType="none"'])(`${owner} reads mixed groups in file order with calendar %s`, calendar => {
+    expect(decode(owner, `<filterColumn colId="0"><filters blank="1"${calendar}><dateGroupItem year="2024" month="3" dateTimeGrouping="month"/><filter val="Tea"/><dateGroupItem year="2025" dateTimeGrouping="year"/></filters></filterColumn>`)).toEqual({
+      range: {start: {row: 0, col: 0}, end: {row: 3, col: 1}},
+      columns: [{col: 0, criterion: {kind: "values", values: ["Tea"], includeBlank: true,
+        dateGroups: [{grouping: "month", year: 2024, month: 3}, {grouping: "year", year: 2025}]}}],
+    });
+  });
+  it.each([
+    ['year="2024" dateTimeGrouping="week"', "dateGroup"],
+    ['year="2024" dateTimeGrouping="month"', "dateGroup"],
+    ['year="2024.5" dateTimeGrouping="year"', "dateGroup"],
+    ['year="0" dateTimeGrouping="year"', "dateGroup"],
+    ['year="10000" dateTimeGrouping="year"', "dateGroup"],
+    ['year="2024" month="13" dateTimeGrouping="month"', "dateGroup"],
+    ['year="2024" month="1" dateTimeGrouping="year"', "dateGroup"],
+    ['year="2024" dateTimeGrouping="year"', "calendar"],
+  ])(`${owner} marks malformed or non-Gregorian groups: %s`, (attributes, kind) => {
+    expect(decode(owner, `<filterColumn colId="0"><filters${kind === "calendar" ? ' calendarType="thai"' : ""}><dateGroupItem ${attributes}/></filters></filterColumn>`)).toEqual({
+      range: {start: {row: 0, col: 0}, end: {row: 3, col: 1}}, columns: [], unsupportedColumns: [{col: 0, kinds: [kind]}],
+    });
+  });
+}
+
+it("a non-Gregorian calendar with no groups leaves ordinary values represented", () => {
+  expect(decode("range", '<filterColumn colId="0"><filters calendarType="thai"><filter val="Tea"/></filters></filterColumn>')?.columns)
+    .toEqual([{col: 0, criterion: {kind: "values", values: ["Tea"], includeBlank: false}}]);
+});

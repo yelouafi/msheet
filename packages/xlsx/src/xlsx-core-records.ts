@@ -684,10 +684,21 @@ export interface XlsxCoreCustomFilterRecord {
   readonly value: string;
 }
 
+export interface XlsxCoreFilterDateGroupRecord {
+  readonly grouping: "year" | "month" | "day" | "hour" | "minute" | "second";
+  readonly year: number;
+  readonly month?: number;
+  readonly day?: number;
+  readonly hour?: number;
+  readonly minute?: number;
+  readonly second?: number;
+}
+
 export type XlsxCoreFilterCriterionRecord =
   | {
       readonly kind: "values";
       readonly values: readonly string[];
+      readonly dateGroups?: readonly XlsxCoreFilterDateGroupRecord[];
       readonly includeBlank: boolean;
     }
   | {
@@ -720,7 +731,7 @@ export type XlsxCoreFilterSortRecord =
       readonly differentialStyleIndex: number;
     };
 
-export type XlsxCoreUnsupportedFilterKind = "dynamic" | "top10" | "icon" | "dateGroup" | "extraComparisons" | "multipleCriteria" | "extension";
+export type XlsxCoreUnsupportedFilterKind = "dynamic" | "top10" | "icon" | "dateGroup" | "calendar" | "extraComparisons" | "multipleCriteria" | "extension";
 
 export interface XlsxCoreAutoFilterRecord {
   readonly range: XlsxCoreMergeRecord;

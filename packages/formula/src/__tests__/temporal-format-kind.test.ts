@@ -31,3 +31,7 @@ it("elapsed policy applies only to the selected duration section", () => {
   expect(inferTemporalInputKindFromDisplayFormat("[<1][h]:mm;m/d/yy", 45293, {elapsed: "number"})).toBe("date");
   expect(inferTemporalInputKindFromDisplayFormat("h:mm", 0.5, {elapsed: "number"})).toBe("time");
 });
+
+it("Excel probe's exact long-date format classifies serial 45366 as a date", () => {
+  expect(getCellTemporalKind({value: {kind: "number", value: 45366}, format: {displayFormat: "[$-F800]dddd\\,\\ mmmm\\ dd\\,\\ yyyy"}})).toBe("date");
+});

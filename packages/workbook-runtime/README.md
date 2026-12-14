@@ -227,12 +227,18 @@ values and date groups are OR alternatives. Each group requires integer calendar
 fields from year down to its `grouping` (year/month/day/hour/minute/second), with
 no fields below it. Native saves preserve group records and their stored order.
 Matching uses the shared display serial conversion, including serial 60 as
-1900-02-29 and rounding the full serial to the nearest second (inferred).
-Only serials at least 1 and below 2958466, with rounded years 1900–9999, match.
-A date cell (inferred; Excel probe pending) has effective temporal kind `date`
+1900-02-29 and rounding the full serial to the nearest second (probed in Excel).
+Only normalized serials at least 0 and below 2958466, with rounded years
+1900–9999, match (probed in Excel). Serials 0 and 0.5 match year 1900 and
+month 1900-01, but day 0 cannot match day-and-finer groups. Rounding can carry
+0.99999537037 to day 1; negative serials never match. Serial 2958465.99999
+matches year 9999; 2958466 does not (probed in Excel).
+A date cell (probed in Excel) has authored resolved temporal kind `date`
 or `date-time` from `getCellTemporalKind`; General numbers and time-only or elapsed
 formats do not match groups. The core matcher requires this classification as an
-explicit input; runtime and session resolve the effective format before classifying.
+explicit input; runtime and session resolve the authored format, including row/column
+inheritance, before classifying. Conditional formatting does not affect date
+grouping; color criteria still use conditional formatting (probed in Excel).
 The flat session menu retains a group criterion when its option selection is
 unchanged, including when all options are selected. A changed subset becomes a
 plain `oneOf` of exact values; selecting all options after a change clears it.
