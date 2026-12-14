@@ -1,3 +1,4 @@
+import {getSerialDateParts} from "@msheet/core/temporal";
 import {getCellTemporalKind} from "@msheet/formula";
 import {presentCellFormat} from "@msheet/core/cell-format";
 import {getWorkbookFilterValue} from "./workbook-cell-value-filter";
@@ -8,7 +9,7 @@ import {
   getWorksheetFilterCriterionKey,
   matchesWorksheetFilterCriterion,
 } from "@msheet/core/worksheet-filters";
-import type { WorksheetFilterValue, WorksheetFilterCriterion } from "@msheet/core/types";
+import type { WorksheetFilterValue, WorksheetFilterCriterion, WorksheetFilterDateGroup } from "@msheet/core/types";
 import { CalculationLimitError } from "@msheet/workbook-runtime";
 import { formatCellDisplay } from "./cell-display";
 import {
@@ -23,7 +24,8 @@ import { buildFilterMenuCriterionFromDraft, getInitialFilterMenuDraftState, getF
   type FilterMenuConditionDraft, type FilterMenuConditionRelation } from "./filter-menu";
 
 type ValueCriterion = {type: "blank"} | {type: "equals"; value: WorksheetFilterValue};
-type ValueOption = {key: string; label: string; count: number; criterion: ValueCriterion; selected: boolean};
+// Keep source serials so an ungroupable selection can fall back without losing merged rows.
+type ValueOption = {key: string; label: string; count: number; criterion: ValueCriterion; dateSerials?: number[]; temporalKind?: ReturnType<typeof getCellTemporalKind>; selected: boolean};
 
 /** Sparse values from all data rows, independent of current filter visibility. */
 export function getWorkbookTableFilterMenuReadModel(snapshot: WorkbookSessionSnapshot, tableId: string, columnId: string) {
@@ -56,14 +58,21 @@ export function getWorkbookFilterMenuReadModel(snapshot: WorkbookSessionSnapshot
         valueTypes.add(typeof value === "boolean" ? "boolean" : typeof value === "object" && value.kind === "number"
           ? temporalKind && temporalKind !== "time" ? "date" : "number" : "text");
         const criterion: ValueCriterion = {type: "equals", value: getWorkbookFilterValue(value)};
-        // Equal serials can belong to different date-group selections.
-        const key = getWorksheetFilterCriterionKey(criterion) + (typeof criterion.value === "number" ? `:temporal:${temporalKind ?? "none"}` : ""), existing = options.get(key);
-        if (existing) {existing.count++; continue;}
+        // Dates sharing a displayed second share a choice; General serials stay separate.
+        const dateKind = temporalKind === "date" || temporalKind === "date-time";
+        const key = dateKind && typeof criterion.value === "number"
+          ? `date-second:${Math.round(criterion.value * 86400)}`
+          : getWorksheetFilterCriterionKey(criterion) + (typeof criterion.value === "number" ? `:temporal:${temporalKind ?? "none"}` : ""), existing = options.get(key);
+        if (existing) {
+          existing.count++;
+          if (existing.dateSerials && typeof criterion.value === "number" && !existing.dateSerials.includes(criterion.value)) existing.dateSerials.push(criterion.value);
+          continue;
+        }
         const displayCell = {input: entry.cell.input, source: entry.cell.source, value: typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value,
           format};
         const label = formatCellDisplay(displayCell, settings.locale, settings.dateOrderPreference, settings.decimalSeparator,
           settings.thousandsSeparator, settings.functionLanguage).text || String(criterion.value);
-        options.set(key, {key, label, count: 1, criterion, selected: selected(criterion, temporalKind)});
+        options.set(key, {key, label, count: 1, criterion, ...(dateKind && typeof criterion.value === "number" ? {dateSerials: [criterion.value]} : {}), temporalKind, selected: selected(criterion, temporalKind)});
       }
     }
     const collator = new Intl.Collator(settings.locale, {numeric: true, sensitivity: "base"});
@@ -99,10 +108,44 @@ export function createWorkbookTableFilterSelectionCommand(model: ReturnType<type
   if (active?.type === "oneOf" && active.dateGroups && model.options.every(option => option.selected === selected.has(option.key)))
     return ownData({...model.header.clearCommand, criterion: active});
   const options = model.options.filter(option => selected.has(option.key));
-  const criterion: WorksheetFilterCriterion | null = options.length === model.options.length ? null
-    : options.length === 1 && !(active?.type === "oneOf" && active.dateGroups) ? options[0].criterion : {type: "oneOf",
-      values: options.flatMap(option => option.criterion.type === "equals" ? [option.criterion.value] : []),
-      includeBlank: options.some(option => option.criterion.type === "blank")};
+  if (options.length === model.options.length) return ownData({...model.header.clearCommand, criterion: null});
+  const values: WorksheetFilterValue[] = [], dateGroups: WorksheetFilterDateGroup[] = [];
+  const groupKeys = new Set<string>();
+  const dateOptions = model.options.filter(option => option.temporalKind === "date" || option.temporalKind === "date-time");
+  const partsByKey = new Map<string, ReturnType<typeof getSerialDateParts>>();
+  const days = new Map<string, {total: number; selected: number}>();
+  let ungroupableSelected = false;
+  for (const option of dateOptions) {
+    const value = option.criterion.type === "equals" ? option.criterion.value : null;
+    const parts = typeof value === "number" && value >= 0 && value < 2958466 ? getSerialDateParts(value) : null;
+    if (!parts || parts.day === 0 || parts.year > 9999) {
+      if (selected.has(option.key)) ungroupableSelected = true;
+      continue;
+    }
+    partsByKey.set(option.key, parts);
+    const dayKey = `${parts.year}-${parts.month}-${parts.day}`;
+    const day = days.get(dayKey) ?? {total: 0, selected: 0};
+    day.total++;
+    if (selected.has(option.key)) day.selected++;
+    days.set(dayKey, day);
+  }
+  for (const option of options) {
+    if (option.criterion.type !== "equals") continue;
+    const parts = partsByKey.get(option.key);
+    if (parts && !ungroupableSelected) {
+      const {year, month, day, hours24: hour, minutes: minute, seconds: second} = parts;
+      const counts = days.get(`${year}-${month}-${day}`)!;
+      const group: WorksheetFilterDateGroup = counts.selected === counts.total
+        ? {grouping: "day", year, month, day}
+        : {grouping: "second", year, month, day, hour, minute, second};
+      const key = JSON.stringify(group);
+      if (!groupKeys.has(key)) {groupKeys.add(key); dateGroups.push(group);}
+    } else values.push(...(option.dateSerials ?? [option.criterion.value]));
+  }
+  const hasDateOptions = model.options.some(option => option.temporalKind === "date" || option.temporalKind === "date-time");
+  const criterion: WorksheetFilterCriterion = options.length === 1 && !hasDateOptions && !(active?.type === "oneOf" && active.dateGroups) ? options[0].criterion : {type: "oneOf",
+      values, includeBlank: options.some(option => option.criterion.type === "blank"),
+      ...(dateGroups.length ? {dateGroups} : {})};
   return ownData({...model.header.clearCommand, criterion});
 }
 

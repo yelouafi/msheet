@@ -42,9 +42,16 @@ export function createHiddenInFilePredicate(rows: XlsxCoreWorksheetRecord["rows"
   return row => hiddenInFile.has(row);
 }
 
-function* filterBodyCells(sheet: Worksheet, body: RectBounds | null, col: number): Generator<CellData | undefined> {
+function* filterBodyCells(sheet: Worksheet, body: RectBounds | null, col: number, excludeDates = false): Generator<CellData | undefined> {
   for (let row = body?.topLeft.row ?? 1; row <= (body?.bottomRight.row ?? 0); row += 1) {
-    yield sheet.cells[cellKey(row, col)];
+    const cell = sheet.cells[cellKey(row, col)];
+    const number = filterCellNumber(cell);
+    if (excludeDates && cell && number !== null) {
+      const temporalKind = getCellTemporalKind({...cell, value: numberBackend.fromNumber(number),
+        format: resolveAuthoredCellFormat(cell.format, sheet.rowFormats, sheet.columnFormats, row, col)});
+      if (temporalKind === "date" || temporalKind === "date-time") continue;
+    }
+    yield cell;
   }
 }
 
@@ -53,10 +60,10 @@ function filterCellNumber(cell: CellData | undefined): number | null {
 }
 
 /** Raw filter text supplies the precision; display formatting is deliberately not evaluated. */
-function hasRoundedFilterValue(raw: string, value: number, sheet: Worksheet, body: RectBounds | null, col: number): boolean {
+function hasRoundedFilterValue(raw: string, value: number, sheet: Worksheet, body: RectBounds | null, col: number, excludeDates: boolean): boolean {
   const [mantissa, exponent = "0"] = raw.toLowerCase().split("e");
   const decimals = Math.max(0, (mantissa.split(".")[1]?.length ?? 0) - Number(exponent));
-  for (const cell of filterBodyCells(sheet, body, col)) {
+  for (const cell of filterBodyCells(sheet, body, col, excludeDates)) {
     const number = filterCellNumber(cell);
     if (number !== null && number !== value && Number(number.toFixed(Math.min(decimals, 100))) === value) return true;
   }
@@ -69,21 +76,22 @@ function inferWorksheetFilterValue(
   body: RectBounds | null,
   col: number,
   losses: Set<XlsxFilterLossKind>,
+  excludeDates = false,
 ): WorksheetFilterValue | undefined {
   const numeric = Number(raw);
-  if (raw.trim() !== "" && Number.isFinite(numeric) && hasRoundedFilterValue(raw, numeric, sheet, body, col)) {
+  if (raw.trim() !== "" && Number.isFinite(numeric) && hasRoundedFilterValue(raw, numeric, sheet, body, col, excludeDates)) {
     losses.add("roundedValue");
     return undefined;
   }
   let uncachedFormula = false;
-  for (const cell of filterBodyCells(sheet, body, col)) {
+  for (const cell of filterBodyCells(sheet, body, col, excludeDates)) {
     if (!cell) continue;
     if (typeof cell.value === "string" && matchesWorksheetFilterCriterion(cell, {type: "equals", value: raw})) return cell.value;
     if (cell.source?.kind === "formula" && cell.value === null) uncachedFormula = true;
   }
   const inferred = /^(?:true|false)$/i.test(raw) ? raw.toLowerCase() === "true"
     : raw.trim() !== "" && Number.isFinite(numeric) ? numeric : raw;
-  for (const cell of filterBodyCells(sheet, body, col)) {
+  for (const cell of filterBodyCells(sheet, body, col, excludeDates)) {
     if (matchesWorksheetFilterCriterion(cell, {type: "equals", value: inferred})) return inferred;
   }
   losses.add(uncachedFormula ? "unverifiedValue" : "unmatchedValue");
@@ -249,7 +257,7 @@ function coreFilterCriterionToState(
     }
   }
   if (criterion.kind === "values") {
-    const values = criterion.values.map(value => inferWorksheetFilterValue(value, sheet, body, col, losses));
+    const values = criterion.values.map(value => inferWorksheetFilterValue(value, sheet, body, col, losses, !!criterion.dateGroups));
     if (values.some(value => value === undefined)) return null;
     // The reader validates the ECMA fields; msheet's only narrower limit is year 1900.
     if (criterion.dateGroups?.some(group => group.year < 1900)) {
@@ -313,9 +321,8 @@ function coreFilterCriterionToState(
  * Source hidden bits survive table snapshot attribution and collapsed outlines. */
 function verifyDateGroups(criterion: Extract<WorksheetFilterCriterion, {type: "oneOf"}>, sheet: Worksheet,
   body: RectBounds | null, col: number, isHiddenInFile: (row: number) => boolean, losses: Set<XlsxFilterLossKind>): void {
-  let matchedGroup = false, visibleMismatch = false, valueOverlap = false;
+  let matchedGroup = false, visibleMismatch = false;
   const groupsOnly = {...criterion, values: [], includeBlank: false};
-  const literalsOnly = {...criterion, dateGroups: undefined};
   for (let row = body?.topLeft.row ?? 1; row <= (body?.bottomRight.row ?? 0); row++) {
     const base = sheet.cells[cellKey(row, col)];
     const cell = base && {...base,
@@ -323,14 +330,11 @@ function verifyDateGroups(criterion: Extract<WorksheetFilterCriterion, {type: "o
       format: resolveAuthoredCellFormat(base.format, sheet.rowFormats, sheet.columnFormats, row, col)};
     const context = {temporalKind: getCellTemporalKind(cell)};
     const grouped = matchesWorksheetFilterCriterion(cell, groupsOnly, context);
-    const literalMatched = matchesWorksheetFilterCriterion(cell, literalsOnly);
+    const matches = matchesWorksheetFilterCriterion(cell, criterion, context);
     if (grouped) matchedGroup = true;
-    if (!grouped && (context.temporalKind === "date" || context.temporalKind === "date-time")
-      && literalMatched) valueOverlap = true;
-    if (!isHiddenInFile(row) && !grouped && !literalMatched) visibleMismatch = true;
+    if (!isHiddenInFile(row) && !matches) visibleMismatch = true;
   }
-  if (valueOverlap) losses.add("dateValueOverlap");
-  else if (!matchedGroup) losses.add("unmatchedDateGroup");
+  if (!matchedGroup) losses.add("unmatchedDateGroup");
   else if (visibleMismatch) losses.add("unverifiedDateGroup");
 }
 
@@ -785,7 +789,6 @@ const filterLossLabels: Record<XlsxFilterLossKind, string> = {
   extension: "extensions", dynamic: "dynamic filters", top10: "ranking filters", icon: "icon filters", dateGroup: "date groups msheet cannot read",
   calendar: "non-Gregorian calendar groups", unmatchedDateGroup: "date groups no cell matches",
   unverifiedDateGroup: "date groups that disagree with the rows shown in the file (the file may be out of date)",
-  dateValueOverlap: "values that would also match date cells",
   extraComparisons: "extra comparisons", multipleCriteria: "multiple criterion types",
   unmatchedValue: "values that match no cell (e.g. formatted numbers such as 1,234)", missingDxf: "missing color styles", unsupportedWildcard: "unsupported wildcards",
   unverifiedValue: "values msheet could not check (formulas without cached results)", roundedValue: "rounded numeric values",

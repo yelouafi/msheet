@@ -301,8 +301,9 @@ export function matchesWorksheetFilterCriterion(cell: CellData | undefined, crit
       if (criterion.dateGroups && !context) throw new TypeError("Date group criteria require resolved temporal classification.");
       return (
         (criterion.includeBlank && isBlankValue(cell?.value ?? null))
-        || criterion.values.some((candidate) => equalsCriterionValue(cell?.value ?? null, candidate))
-        || !!criterion.dateGroups && matchesDateGroups(cell, criterion.dateGroups, context!.temporalKind)
+        || (criterion.dateGroups && (context!.temporalKind === "date" || context!.temporalKind === "date-time")
+          ? matchesDateGroups(cell, criterion.dateGroups, context!.temporalKind)
+          : criterion.values.some((candidate) => equalsCriterionValue(cell?.value ?? null, candidate)))
       );
     default:
       return matchesLeafCriterion(cell, criterion);

@@ -85,8 +85,7 @@ export function* planFilterVisibility(input: {
         budget.charge("maxDependencyEdges", criterion.type === "oneOf" ? criterion.values.length + (criterion.dateGroups?.length ?? 0) : criterion.type === "compound" ? 2 : 1);
         const base = readCandidateDomainCell({cells: input.sheet.cells, calculated: input.calculated, generated: input.generated}, row, col, budget);
         let format = base?.format;
-        const needsDateFormat = criterion.type === "oneOf" && criterion.dateGroups && isNumericValue(base?.value)
-          && !matchesWorksheetFilterCriterion(base, {...criterion, dateGroups: undefined});
+        const needsDateFormat = criterion.type === "oneOf" && criterion.dateGroups && isNumericValue(base?.value);
         if (needsDateFormat) format = detachData(readEffectiveAuthoredFormat(input.sheet, row, col, base));
         if (criterion.type === "color" || criterion.type === "compound" && criterion.criteria.some(item => item.type === "color")) {
           // Color criteria observe conditional formatting.

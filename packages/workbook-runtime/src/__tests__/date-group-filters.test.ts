@@ -1,4 +1,5 @@
-import {expect, it} from "vitest";
+import {expect, it, vi} from "vitest";
+import * as authoredFormats from "../features/authored-format-base";
 import {FORMULA_FUNCTION_PACK as aggregates} from "@msheet/formula-pack-aggregates";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import type {WorksheetFilterCriterion} from "@msheet/core/types";
@@ -65,7 +66,7 @@ it.each(["range", "table"] as const)("changes only a group field and restores th
     if (loaded.status !== "loaded") throw Error(loaded.message);
     try {
       expect(loaded.runtime.snapshot().document()).toEqual(saved);
-      expect(loaded.runtime.snapshot().sheet(sheetId).filteredRows).toEqual({3: true});
+      expect(loaded.runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1: true, 3: true});
     } finally {loaded.runtime.dispose();}
   } finally {runtime.dispose();}
 });
@@ -193,5 +194,50 @@ it("date groups ignore conditional formats overriding opposite authored formats"
     await commit(runtime, {kind: "filter.set", target, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, criteria: {0: march}});
     expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1: true});
     expect(runtime.snapshot().document().sheets[sheetId].filters?.default.hiddenRows).toEqual({1: true});
+  } finally {runtime.dispose();}
+});
+
+
+it("probe 3 uses groups only for date cells, including inherited column formats", async () => {
+  const runtime = createWorkbookRuntime({rows: 8, cols: 2}, () => {});
+  try {
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [
+      {row: 1, col: 0, input: "45366"}, {row: 2, col: 0, input: "45366"},
+      {row: 3, col: 0, input: "45366"}, {row: 4, col: 0, input: "45367"},
+      {row: 5, col: 0, input: "45658"},
+    ]});
+    await commit(runtime, {kind: "cells.formatRanges", sheetId,
+      ranges: [{start: {row: 0, col: 0}, end: {row: 1048575, col: 0}}], format: {displayFormat: "m/d/yy"}});
+    await commit(runtime, {kind: "cells.format", sheetId, writes: [
+      {row: 2, col: 0, format: {displayFormat: "General"}}, {row: 3, col: 0, format: {displayFormat: "0.00"}},
+    ]});
+    await commit(runtime, {kind: "filter.set", target, range: {start: {row: 0, col: 0}, end: {row: 5, col: 0}},
+      criteria: {0: {type: "oneOf", values: [45366], dateGroups: [{grouping: "year", year: 2025}]}}});
+    // Excel hides the 0.00 row: display-text matching remains a separate limitation.
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1: true, 4: true});
+    expect(runtime.snapshot().document().sheets[sheetId].filters?.default.hiddenRows).toEqual({1: true, 4: true});
+    expect(runtime.snapshot().document().sheets[sheetId].cells.find(cell => cell.row === 1 && cell.col === 0)?.data.format).toBeUndefined();
+    expect(runtime.snapshot().document().sheets[sheetId].columnFormats).toEqual([{start: 0, end: 0, format: {displayFormat: "m/d/yy"}}]);
+  } finally {runtime.dispose();}
+});
+
+
+it("group filtering reads inherited authored formats only for numeric rows", async () => {
+  const runtime = createWorkbookRuntime({rows: 8, cols: 1}, () => {});
+  try {
+    await commit(runtime, {kind: "cells.write", sheetId, writes: [
+      {row: 1, col: 0, input: "45366"}, {row: 2, col: 0, input: "text"},
+    ]});
+    await commit(runtime, {kind: "cells.formatRanges", sheetId,
+      ranges: [{start: {row: 0, col: 0}, end: {row: 1048575, col: 0}}], format: {displayFormat: "m/d/yyyy"}});
+    const reads = vi.spyOn(authoredFormats, "readEffectiveAuthoredFormat");
+    try {
+      await commit(runtime, {kind: "filter.set", target, range: {start: {row: 0, col: 0}, end: {row: 3, col: 0}},
+        criteria: {0: {type: "oneOf", values: [45366, "text"], includeBlank: true, dateGroups: [{grouping: "year", year: 2025}]}}});
+      // The authored-format read boundary is the laziness contract, including axis inheritance.
+      expect(reads.mock.calls.map(([, row, col]) => ({row, col}))).toEqual([{row: 1, col: 0}]);
+      expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1: true});
+      expect(runtime.snapshot().document().sheets[sheetId].filters?.default.hiddenRows).toEqual({1: true});
+    } finally {reads.mockRestore();}
   } finally {runtime.dispose();}
 });

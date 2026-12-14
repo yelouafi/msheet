@@ -37,12 +37,18 @@ dynamic/ranking/icon filters, extra custom comparisons, multiple criterion types
 unsupported wildcards, missing color DXFs, non-finite thresholds, and values that
 match no body cell (e.g. formatted numbers such as `1,234`). Gregorian calendar
 variants, `none` and an absent calendar are accepted. Display-text matching
-through number formatting remains deferred.
+through number formatting remains deferred. After import, Reapply on a column
+whose selected value matches a non-General number cell (`0.00`, `#,##0`, ...)
+shows rows Excel hides because msheet matches values rather than display text.
+No diagnostic fires for this limitation.
 
 A group column must have a date-classified evaluated body cell matching a group
-(`unmatchedDateGroup` otherwise). Inferred string or numeric value alternatives that would also match date cells
-which no group matches cause `dateValueOverlap`. Every body row visible in the
-source file must match the complete mapped criterion; disagreement causes
+(`unmatchedDateGroup` otherwise). With groups present, date cells match only
+through groups; literal alternatives apply to non-date cells. Literal inference
+and rounded-value overlap checks exclude date-classified cells (including inherited
+axis formats) in columns with groups. Every body row
+visible in the source file must match the complete core criterion; disagreement
+causes
 `unverifiedDateGroup`. This one-directional check uses source row hidden bits,
 including outline-hidden rows, and does not attribute hidden rows to criteria.
 A stale file with a visible cell edited after filtering therefore drops the

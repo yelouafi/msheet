@@ -5,7 +5,7 @@ import type {DateOrderPreference} from "@msheet/core/temporal";
 import type {FormulaLanguageSetting} from "@msheet/formula/formula-locale";
 import type {PersistedPivotDefinitionV6, PivotSource} from "@msheet/pivot";
 
-export type XlsxFilterLossKind = XlsxCoreUnsupportedFilterKind | "missingDxf" | "unsupportedWildcard" | "nonFiniteThreshold" | "unmatchedValue" | "unsupportedComparison" | "unverifiedValue" | "epochFormula" | "roundedValue" | "unmatchedColor" | "dateValueOverlap" | "unmatchedDateGroup" | "unverifiedDateGroup";
+export type XlsxFilterLossKind = XlsxCoreUnsupportedFilterKind | "missingDxf" | "unsupportedWildcard" | "nonFiniteThreshold" | "unmatchedValue" | "unsupportedComparison" | "unverifiedValue" | "epochFormula" | "roundedValue" | "unmatchedColor" | "unmatchedDateGroup" | "unverifiedDateGroup";
 
 /** Import-only filter losses, shared by attribution and consequence diagnostics. */
 export interface XlsxFilterLoss {

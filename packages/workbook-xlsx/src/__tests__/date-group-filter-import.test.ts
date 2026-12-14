@@ -86,7 +86,7 @@ for (const owner of ["range", "table"] as const) {
     [{visibleGeneral: true}, "date groups that disagree with the rows shown in the file (the file may be out of date)"],
     [{unmatched: true}, "date groups no cell matches"],
     [{uncached: true}, "values msheet could not check (formulas without cached results)"],
-    [{overlap: true}, "values that would also match date cells"],
+    [{overlap: true}, "date groups no cell matches"],
     [{valuesBlank: true}, "date groups no cell matches"],
     [{modelInvalid: true}, "date groups msheet cannot read"],
   ])(`${owner} drops lossy groups %j`, async (options, label) => {
@@ -144,25 +144,60 @@ for (const owner of ["range", "table"] as const) {
   });
 }
 
-it("P3b drops numeric values beside unmatched groups when they overlap date cells", async () => {
+async function p3bFixture(represented = false) {
   const bytes = await formulaResultFixture([{name: "Values", cells:
     '<row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c></row>' +
     '<row r="2"><c r="A2"><v>45366</v></c></row>' +
     '<row r="3" hidden="1"><c r="A3" s="1"><v>45366</v></c></row>' +
-    '<row r="4" hidden="1"><c r="A4" s="2"><v>45366</v></c></row>',
-    afterSheetData: '<autoFilter ref="A1:A4"><filterColumn colId="0"><filters><filter val="45366"/><dateGroupItem year="2025" dateTimeGrouping="year"/></filters></filterColumn></autoFilter>',
+    '<row r="4" hidden="1"><c r="A4" s="2"><v>45366</v></c></row>' +
+    (represented ? '<row r="5"><c r="A5" s="1"><v>45658</v></c></row>' : ""),
+    afterSheetData: `<autoFilter ref="A1:A${represented ? 5 : 4}"><filterColumn colId="0"><filters><filter val="45366"/><dateGroupItem year="2025" dateTimeGrouping="year"/></filters></filterColumn></autoFilter>`,
   }]);
   // The generated helper supplies General and date; append the probe's 0.00 style.
   const archive = await readOoxmlArchive(bytes), parts = new Map(archive.parts);
   const styles = new TextDecoder().decode(parts.get("xl/styles.xml")).replace('cellXfs count="2"', 'cellXfs count="3"')
     .replace('</cellXfs>', '<xf numFmtId="2" applyNumberFormat="1"/></cellXfs>');
   parts.set("xl/styles.xml", new TextEncoder().encode(styles));
-  const imported = await adapter.import(await writeOoxmlArchive(createOoxmlPackage(parts)));
+  return adapter.import(await writeOoxmlArchive(createOoxmlPackage(parts)));
+}
+
+it("P3b retains the unmatchedDateGroup guard and the unchanged Excel hidden rows", async () => {
+  const imported = await p3bFixture();
   expect(imported.document.sheets["sheet-1"].filters?.default.criteria).toEqual({});
   expect(imported.document.sheets["sheet-1"].filters?.default.hiddenRows).toEqual({});
   expect(imported.document.sheets["sheet-1"].hiddenRows).toEqual({2: true, 3: true});
   expect(imported.diagnostics).toHaveLength(1);
-  expect(imported.diagnostics[0].message).toContain("values that would also match date cells");
+  expect(imported.diagnostics[0].message).toContain("date groups no cell matches");
+});
+
+
+it("P3b plus a visible 2025 date is represented and round-trips groups-only date matching", async () => {
+  const imported = await p3bFixture(true);
+  const expected = {0: {type: "oneOf", values: [45366], dateGroups: [{grouping: "year", year: 2025}]}};
+  expect(imported.diagnostics).toEqual([]);
+  expect(filter(imported, "range").criteria).toEqual(expected);
+  expect(filter(imported, "range").hiddenRows).toEqual({2: true, 3: true});
+  expect(imported.document.sheets["sheet-1"].hiddenRows).toEqual({});
+  const loaded = loadWorkbookRuntime(imported.document, {}, () => {});
+  expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
+  try {
+    expect((await loaded.runtime.execute({kind: "filter.reapply", target: {kind: "range", sheetId: "sheet-1"}})).status).toBe("committed");
+    // Excel hides the 0.00 row; msheet's known display-text limitation shows it on Reapply, without a diagnostic.
+    expect(loaded.runtime.snapshot().sheet("sheet-1").filteredRows).toEqual({2: true});
+    const exported = await adapter.export(loaded.runtime.snapshot().document());
+    expect(exported.diagnostics).toEqual([]);
+    const reimported = await adapter.import(exported.bytes);
+    expect(reimported.diagnostics).toEqual([]);
+    expect(filter(reimported, "range").criteria).toEqual(expected);
+    expect(filter(reimported, "range").hiddenRows).toEqual({2: true});
+    const roundTrip = loadWorkbookRuntime(reimported.document, {}, () => {});
+    expect(roundTrip.status).toBe("loaded"); if (roundTrip.status !== "loaded") throw Error(roundTrip.message);
+    try {
+      expect((await roundTrip.runtime.execute({kind: "filter.reapply", target: {kind: "range", sheetId: "sheet-1"}})).status).toBe("unchanged");
+      expect(roundTrip.runtime.snapshot().sheet("sheet-1").filteredRows).toEqual({2: true});
+      expect(roundTrip.runtime.snapshot().sheet("sheet-1").hiddenRows).toEqual({});
+    } finally {roundTrip.runtime.dispose();}
+  } finally {loaded.runtime.dispose();}
 });
 
 async function groupColumnFixture(owner: Owner, cells: XlsxCoreWorkbookRecord["sheets"][number]["cells"],
@@ -179,18 +214,50 @@ async function groupColumnFixture(owner: Owner, cells: XlsxCoreWorkbookRecord["s
   return adapter.import(await writeOoxmlArchive(createOoxmlPackage(encodeXlsxCoreWorkbook(source).parts)));
 }
 for (const owner of ["range", "table"] as const) {
-  it(`${owner} rejects numeric-looking text alternatives that expose an unselected date`, async () => {
+  it(`${owner} cannot infer a grouped literal from date-classified cells alone`, async () => {
+    const imported = await groupColumnFixture(owner, [
+      {row: 1, col: 0, styleIndex: 1, value: {kind: "number", value: 45658}},
+      {row: 2, col: 0, styleIndex: 1, value: {kind: "number", value: 45366}},
+      {row: 3, col: 0, value: {kind: "number", value: 999}},
+      {row: 4, col: 0, value: {kind: "number", value: 999}},
+    ], [2, 3, 4], ["45366"], [{grouping: "year", year: 2025}]);
+    expect(filter(imported, owner).criteria).toEqual({});
+    expect(filter(imported, owner).hiddenRows).toEqual({});
+    expect(imported.document.sheets["sheet-1"].hiddenRows).toEqual({2: true, 3: true, 4: true});
+    expect(imported.diagnostics).toHaveLength(1);
+    expect(imported.diagnostics[0].message).toContain("values that match no cell (e.g. formatted numbers such as 1,234)");
+  });
+  it(`${owner} represents numeric-looking text alternatives while keeping the unselected date hidden`, async () => {
     const imported = await groupColumnFixture(owner, [
       {row: 1, col: 0, styleIndex: 1, value: {kind: "number", value: 45658}},
       {row: 2, col: 0, value: {kind: "string", value: "45366"}},
       {row: 3, col: 0, styleIndex: 1, value: {kind: "number", value: 45366}},
       {row: 4, col: 0, value: {kind: "number", value: 999}},
     ], [3, 4], ["45366"], [{grouping: "year", year: 2025}]);
+    expect(filter(imported, owner).criteria).toEqual({0: {type: "oneOf", values: ["45366"], dateGroups: [{grouping: "year", year: 2025}]}});
+    expect(filter(imported, owner).hiddenRows).toEqual({3: true, 4: true});
+    expect(imported.document.sheets["sheet-1"].hiddenRows).toEqual({});
+    expect(imported.diagnostics).toEqual([]);
+    const loaded = loadWorkbookRuntime(imported.document, {}, () => {});
+    expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
+    try {
+      expect((await loaded.runtime.execute({kind: "filter.reapply", target: owner === "range" ? {kind: owner, sheetId: "sheet-1"} : {kind: owner, sheetId: "sheet-1", tableId: "xlsx-table-1-1"}})).status).toBe("unchanged");
+      expect(loaded.runtime.snapshot().sheet("sheet-1").filteredRows).toEqual({3: true, 4: true});
+      expect(loaded.runtime.snapshot().sheet("sheet-1").hiddenRows).toEqual({});
+    } finally {loaded.runtime.dispose();}
+  });
+  it(`${owner} rejects a visible date literal outside groups with the full matcher`, async () => {
+    const imported = await groupColumnFixture(owner, [
+      {row: 1, col: 0, styleIndex: 1, value: {kind: "number", value: 45658}},
+      {row: 2, col: 0, value: {kind: "number", value: 45366}},
+      {row: 3, col: 0, styleIndex: 1, value: {kind: "number", value: 45366}},
+      {row: 4, col: 0, value: {kind: "number", value: 999}},
+    ], [4], ["45366"], [{grouping: "year", year: 2025}]);
     expect(filter(imported, owner).criteria).toEqual({});
     expect(filter(imported, owner).hiddenRows).toEqual({});
-    expect(imported.document.sheets["sheet-1"].hiddenRows).toEqual({3: true, 4: true});
+    expect(imported.document.sheets["sheet-1"].hiddenRows).toEqual({4: true});
     expect(imported.diagnostics).toHaveLength(1);
-    expect(imported.diagnostics[0].message).toContain("values that would also match date cells");
+    expect(imported.diagnostics[0].message).toContain("date groups that disagree with the rows shown in the file (the file may be out of date)");
   });
   it.each([false, true])(`${owner} accepts already-grouped date overlap and a literal-only visible row, text=%s`, async text => {
     const imported = await groupColumnFixture(owner, [

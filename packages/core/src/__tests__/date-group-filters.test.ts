@@ -133,3 +133,22 @@ it("rejects negative serials that round to Excel day zero", () => {
   expect(matchesWorksheetFilterCriterion(value(-0.000001), group({grouping: "year", year: 1900}), date)).toBe(false);
   expect(matchesWorksheetFilterCriterion(value(-0.000001), group({grouping: "month", year: 1900, month: 1}), date)).toBe(false);
 });
+
+
+it.each([
+  {kind: "date" as const, serial: 45366, expected: false},
+  {kind: "date-time" as const, serial: 45366.5, expected: false},
+  {kind: undefined, serial: 45366, expected: true},
+  {kind: "time" as const, serial: 45366, expected: true},
+  {kind: "date" as const, serial: 45658, expected: true},
+])("probe 3 values never select a date outside groups: $kind $serial", ({kind, serial, expected}) => {
+  const criterion: WorksheetFilterCriterion = {type: "oneOf", values: [45366, 45366.5],
+    dateGroups: [{grouping: "year", year: 2025}]};
+  expect(matchesWorksheetFilterCriterion(value(serial), criterion, {temporalKind: kind})).toBe(expected);
+});
+
+it("probe 3 preserves blank inclusion and plain values without groups", () => {
+  expect(matchesWorksheetFilterCriterion(undefined, {type: "oneOf", values: [45366], includeBlank: true,
+    dateGroups: [{grouping: "year", year: 2025}]}, date)).toBe(true);
+  expect(matchesWorksheetFilterCriterion(value(45366), {type: "oneOf", values: [45366]}, date)).toBe(true);
+});

@@ -222,8 +222,11 @@ retains manual hides and skips rows hidden by its own snapshot, manual hides or
 collapsed row groups. Other owners' snapshots do not exclude rows from evaluation:
 each owner's incremental snapshot is independent.
 
-`oneOf` may also store a non-empty `dateGroups` array. Blank inclusion, exact
-values and date groups are OR alternatives. Each group requires integer calendar
+`oneOf` may also store a non-empty `dateGroups` array. With groups present,
+a date cell matches only through groups, never through exact `values` (probe 3,
+probed in Excel). Non-date cells still match exact values, and blank inclusion is
+unchanged. Without groups, exact values apply to all cells as usual. Each group
+requires integer calendar
 fields from year down to its `grouping` (year/month/day/hour/minute/second), with
 no fields below it. Native saves preserve group records and their stored order.
 Matching uses the shared display serial conversion, including serial 60 as
@@ -233,16 +236,27 @@ Only normalized serials at least 0 and below 2958466, with rounded years
 month 1900-01, but day 0 cannot match day-and-finer groups. Rounding can carry
 0.99999537037 to day 1; negative serials never match. Serial 2958465.99999
 matches year 9999; 2958466 does not (probed in Excel).
-A date cell (probed in Excel) has authored resolved temporal kind `date`
-or `date-time` from `getCellTemporalKind`; General numbers and time-only or elapsed
+A date cell is the `date` or `date-time` kind of the authored format,
+resolved by `getCellTemporalKind` (probe 3, probed in Excel); General numbers and
+time-only or elapsed
 formats do not match groups. The core matcher requires this classification as an
 explicit input; runtime and session resolve the authored format, including row/column
 inheritance, before classifying. Conditional formatting does not affect date
 grouping; color criteria still use conditional formatting (probed in Excel).
 The flat session menu retains a group criterion when its option selection is
-unchanged, including when all options are selected. A changed subset becomes a
-plain `oneOf` of exact values; selecting all options after a change clears it.
-Plain value-list menu behavior is unchanged. No date tree is provided.
+unchanged, including when all options are selected. The menu keys
+date/date-time options by their serial rounded to the whole second, with one option
+per second. A changed subset encodes a day group when every date option of that
+calendar day is selected, otherwise exact second groups for the selected options.
+Identical groups are deduplicated in option order; non-date options remain values
+and blanks remain `includeBlank`. If any selected date is ungroupable (negative,
+at least 2958466, day 0, or rounding into year 10000), the entire selection falls
+back to plain values without groups, preserving every source serial of merged
+options. Selecting all options after a change clears it.
+When no date option is selected, or an ungroupable date forces this fallback, the
+menu emits a plain `oneOf` without groups: a date cell sharing a serial with a
+selected non-date option stays visible (R1 limitation).
+No date tree is provided.
 
 Unrepresentable XLSX criteria retain manual hides under the
 [adapter filter loss policy](../workbook-xlsx/README.md#xlsx-filter-loss-policy).
