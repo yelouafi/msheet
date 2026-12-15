@@ -26,3 +26,21 @@ it("restores literal slices independently and repeatedly without token collision
   expect(protectedFormat.restore(suffix, true)).toBe("suffix %");
   expect(protectedFormat.restore(prefix, true)).toBe("\u0000prefix 0");
 });
+
+
+it("reuses parsed marked patterns without retaining values or separators", () => {
+  const pattern = '\"\u0000\"#,##0.00\" units\"';
+  expect(formatNumericForDisplay({kind: "number", value: 1234.5}, pattern,
+    {decimalSeparator: ".", thousandsSeparator: ","})).toBe("\u00001,234.50 units");
+  expect(formatNumericForDisplay({kind: "number", value: -9876.25}, pattern,
+    {decimalSeparator: ",", thousandsSeparator: "."})).toBe("-\u00009.876,25 units");
+  expect(formatNumericForDisplay({kind: "number", value: 0}, pattern,
+    {decimalSeparator: "|", thousandsSeparator: "_"})).toBe("\u00000|00 units");
+  // Eviction must leave both the restored literals and automatic fallback intact.
+  const outputs = Array.from({length: 130}, (_, index) => formatNumericForDisplay(
+    {kind: "number", value: 5}, `0"${index}"`, {locale: "en-US"}));
+  expect(outputs).toHaveLength(130); expect(outputs[0]).toBe("50"); expect(outputs[129]).toBe("5129");
+  expect(formatNumericForDisplay({kind: "number", value: 1234.5}, pattern,
+    {decimalSeparator: ".", thousandsSeparator: ","})).toBe("\u00001,234.50 units");
+  expect(formatNumericForDisplay({kind: "number", value: 12.5}, "unsupported", {decimalSeparator: ","})).toBe("12,5");
+});

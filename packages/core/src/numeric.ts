@@ -306,6 +306,20 @@ function parseSimpleNumberFormat(pattern: string): DisplayNumberFormat | null {
   );
 }
 
+// Display may format the original and marked numeric patterns for every cell.
+// Cache only completed parses: literal restoration mutates the recursive parse.
+const displayNumberFormatCache = new Map<string, DisplayNumberFormat | null>();
+function getDisplayNumberFormat(pattern: string): DisplayNumberFormat | null {
+  const cached = displayNumberFormatCache.get(pattern);
+  if (cached !== undefined) return cached;
+  const format = parseSimpleNumberFormat(pattern);
+  if (pattern.length <= 4096) {
+    if (displayNumberFormatCache.size >= 128) displayNumberFormatCache.delete(displayNumberFormatCache.keys().next().value!);
+    displayNumberFormatCache.set(pattern, format);
+  }
+  return format;
+}
+
 /** Scaling of a parsed numeric pattern, excluding scientific notation. */
 export function readNumberFormatScale(pattern: string): number | undefined {
   const format = parseSimpleNumberFormat(pattern);
@@ -788,7 +802,7 @@ export function formatNumericForDisplay(
   settings: NumericSeparatorSettings = {},
 ): string {
   const backend = getBackend(value);
-  const format = pattern?.trim() ? parseSimpleNumberFormat(pattern) : null;
+  const format = pattern?.trim() ? getDisplayNumberFormat(pattern) : null;
   const { decimalSeparator, thousandsSeparator } = resolveNumericSeparators(settings);
   if (!format) {
     const canonical = numericToCanonicalString(value);

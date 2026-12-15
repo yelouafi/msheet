@@ -7,6 +7,7 @@ export interface DisplayFormatCondition {
 
 export type DisplayFormatPart =
   | { kind: "literal"; text: string; raw?: string }
+  | { kind: "fill"; char: string }
   | { kind: "general"; raw: string }
   | { kind: "text"; raw: "@" }
   | { kind: "number"; raw: string }
@@ -56,7 +57,7 @@ export function tokenizeDisplayFormat(pattern: string): DisplayFormatToken[] {
       if (index < pattern.length) index++;
     } else if (ch === "\\" || ch === "_" || ch === "*") {
       kind = ch === "\\" ? "escape" : ch === "_" ? "spacing" : "fill";
-      if (index < pattern.length) index++;
+      if (index < pattern.length) index += ch === "*" ? String.fromCodePoint(pattern.codePointAt(index)!).length : 1;
     } else if (ch === "[") {
       const end = pattern.indexOf("]", index);
       if (end !== -1) {kind = "bracket"; index = end + 1;}
@@ -178,7 +179,13 @@ function parseSectionParts(body: string): DisplayFormatPart[] {
         pushLiteralPart(parts, token.raw[1] ?? "\\", true);
         break;
       case "spacing": pushLiteralPart(parts, " "); break;
-      case "fill": break;
+      case "fill": {
+        if (token.raw.length === 1) break;
+        const previous = parts.findIndex(part => part.kind === "fill");
+        if (previous !== -1) parts.splice(previous, 1);
+        parts.push({kind: "fill", char: token.raw.slice(1)});
+        break;
+      }
       case "bracket": {
         if (/^\[(hh?|mm?|ss?)\]$/i.test(token.raw)) {
           parts.push({kind: "duration", raw: token.raw.toLowerCase() as Extract<DisplayFormatPart, {kind: "duration"}>["raw"]});

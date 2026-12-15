@@ -65,3 +65,24 @@ Untagged literal names stay English, independent of workbook locale. `mmmmm`
 displays the first letter of the chosen month name (`J` for 45292, or `j` with
 `[$-fr-FR]mmmmm`). Out-of-range literal date display remains a known gap;
 Excel shows `####`.
+
+## Repeat fill in number formats
+
+`*x` repeats one full Unicode code point to fill the available text width. The
+last fill in a section wins; earlier fills and their characters disappear.
+`FormattedCellDisplay.text` remains fill-free, including ordinary `_x` spacing.
+Its optional `fill: {char, index}` identifies the repeat character and its UTF-16
+insertion offset. Canvas and print lay out the surrounding text at opposite
+edges, including single-line wrapped text and centre-across runs. Multiline or
+over-wide content keeps its ordinary layout without fill. Numeric patterns and
+scaling remain unchanged; numeric fill metadata is accepted only when a marked
+second pass reproduces the unmarked text exactly. `TEXT()` and other string
+consumers (clipboard, CSV, previews and auto-fit) drop the fill and its character.
+
+Numeric marker templates are built from the compiled section and cached per
+resolved decimal/grouping separator pair. A leading fill before `General` on a
+signed negative value sits after the sign. General sections with preceding
+literal output keep their existing text and computed fill index; those Excel
+combinations remain unprobed. Non-BMP fill characters are consumed as full code
+points: `0*😀` on 5 produces text `"5"` (the former broken `"5\uDE00"` is not
+preserved).

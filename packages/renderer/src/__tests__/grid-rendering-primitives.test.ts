@@ -126,7 +126,7 @@ describe("grid rendering primitives", () => {
           isSelected: false,
         }],
       },
-      resolveDisplayText: () => "provider",
+      resolveDisplay: () => ({text: "provider"}),
       resolveTextAlign: () => "left",
       resolveTextClipRect: ({ rect }) => ({ left: rect.left, width: rect.width }),
       resolveTextColorOverride: () => null,

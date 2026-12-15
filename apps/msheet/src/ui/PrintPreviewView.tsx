@@ -1011,7 +1011,13 @@ function PrintText({text}: {text: SpreadsheetPrintPreviewTextViewModel}) {
         }}
         data-testid="print-cell-text"
       >
-        <span
+        {text.fillLayout ? <>
+          <span style={{flexShrink: 0, whiteSpace: "pre"}}>{text.fillLayout.before}</span>
+          <span style={{flex: 1, minWidth: 0, overflow: "hidden", whiteSpace: "pre"}}>
+            {text.fill?.char.repeat(text.fillLayout.repeatCount + 1)}
+          </span>
+          <span style={{flexShrink: 0, whiteSpace: "pre"}}>{text.fillLayout.after}</span>
+        </> : <span
           style={{
             flexShrink: text.wrapStyle === "wrap" ? 1 : 0,
             overflowWrap: text.wrapStyle === "wrap" ? "break-word" : "normal",
@@ -1020,7 +1026,7 @@ function PrintText({text}: {text: SpreadsheetPrintPreviewTextViewModel}) {
           }}
         >
           {text.text}
-        </span>
+        </span>}
       </div>
     </div>
   );

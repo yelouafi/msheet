@@ -1,3 +1,4 @@
+import {getRepeatFillLayout} from "./repeat-fill-layout";
 import {getCellTextLineLayout, getHiddenGridBoundaries} from "./cell-text-line-layout";
 import {
   getBoundsSideLayoutRect,
@@ -19,6 +20,7 @@ import {
 } from "./sheet-canvas-text";
 import {
   getConditionalFormatIconViewModel,
+  getConditionalFormatIconSlotWidth,
   type ConditionalFormatIconPrimitive,
 } from "./conditional-format-icon";
 
@@ -95,7 +97,7 @@ export function drawCellDataBar(
 }
 
 export function getCanvasCellIconSlotWidth(cell: CanvasCell): number {
-  return cell.iconSet ? Math.min(20, Math.max(14, cell.rect.height - 2)) : 0;
+  return cell.iconSet ? getConditionalFormatIconSlotWidth(cell.rect.height) : 0;
 }
 
 export function drawCellIconSet(
@@ -287,11 +289,15 @@ export function getCanvasCellPaintedTextLayout(
   const rect = cell.textLayoutRect ?? cell.rect;
   const iconSlotWidth = getCanvasCellIconSlotWidth(cell);
   const maxTextWidth = Math.max(0, rect.width - SHEET_CELL_PADDING_X * 2 - indentWidth - iconSlotWidth);
-  const clipLeft = iconSlotWidth > 0
+  const fillLayout = getRepeatFillLayout(cell.displayValue, cell.fill,
+    rect.left + SHEET_CELL_PADDING_X + iconSlotWidth + (cell.indentLevel ?? 0) * SHEET_CELL_INDENT_WIDTH,
+    rect.left + rect.width - SHEET_CELL_PADDING_X,
+    text => getTextWidth(ctx, caches.textWidths, cell.font, text));
+  const clipLeft = fillLayout ? rect.left : iconSlotWidth > 0
     ? Math.max(cell.textClipRect.left, cell.rect.left + iconSlotWidth) : cell.textClipRect.left;
-  const clipRight = cell.textClipRect.left + cell.textClipRect.width;
+  const clipRight = fillLayout ? rect.left + rect.width : cell.textClipRect.left + cell.textClipRect.width;
   const clip = { left: clipLeft, top: cell.rect.top, width: Math.max(0, clipRight - clipLeft), height: cell.rect.height };
-  const displayLines = getDisplayLines(ctx, caches.textLayout, cell.font, cell.displayValue, maxTextWidth, cell.wrapStyle);
+  const displayLines = fillLayout ? [cell.displayValue] : getDisplayLines(ctx, caches.textLayout, cell.font, cell.displayValue, maxTextWidth, cell.wrapStyle);
   const { top: topInset } = getCanvasCellVerticalInsets(cell.rect.height, displayLines.length * cell.lineHeight, cell.verticalAlign);
   const { ascent, descent } = getFontVerticalMetrics(ctx, caches.fontMetrics, cell.font, cell.fontSize);
   const textHeight = Math.max(1, ascent + descent);
@@ -304,8 +310,10 @@ export function getCanvasCellPaintedTextLayout(
       paddingX: SHEET_CELL_PADDING_X, indent: indentWidth, iconSlot: iconSlotWidth,
       clipLeft, clipRight, isNumeric: cell.isNumeric, canOverflowLeft: cell.textClipRect.left < cell.rect.left, lineWidth: width,
     });
-    return { text, width, textAlign, anchorX, unclippedLeft, baselineY,
-      top: Math.max(clip.top, baselineY - ascent), bottom: Math.min(clip.top + clip.height, baselineY + descent), left, right };
+    return { text, width: fillLayout ? fillLayout.right - fillLayout.beforeLeft : width,
+      textAlign, anchorX, unclippedLeft: fillLayout?.beforeLeft ?? unclippedLeft, baselineY, fillLayout,
+      top: Math.max(clip.top, baselineY - ascent), bottom: Math.min(clip.top + clip.height, baselineY + descent),
+      left: fillLayout?.beforeLeft ?? left, right: fillLayout?.right ?? right };
   });
   return { clip, lines, ascent, descent };
 }
@@ -328,7 +336,7 @@ export function getCanvasOverflowHiddenGridBoundaries(
 ): CanvasHiddenGridBoundaries {
   const rowSpans = new Map<number, CanvasPaintedTextSpan[]>();
   for (const cell of cells) {
-    if (cell.displayValue === "" || cell.bounds.topLeft.row !== cell.bounds.bottomRight.row
+    if (cell.displayValue === "" && !cell.fill || cell.bounds.topLeft.row !== cell.bounds.bottomRight.row
       || cell.bounds.topLeft.col !== cell.bounds.bottomRight.col) continue;
     const spans: CanvasPaintedTextSpan[] = [];
     if (cell.centerAcrossRun) spans.push({left: cell.centerAcrossRun.left, right: cell.centerAcrossRun.left + cell.centerAcrossRun.width});
@@ -362,7 +370,7 @@ export function drawCellText(
   scrollLeft: number,
   scrollTop: number,
 ) {
-  if (cell.displayValue === "") return;
+  if (cell.displayValue === "" && cell.fill?.index !== 0) return;
 
   ctx.save();
   const { clip, lines, ascent, descent } = getCanvasCellPaintedTextLayout(ctx, {
@@ -377,8 +385,16 @@ export function drawCellText(
   for (const line of lines) {
     const baselineY = line.baselineY - scrollTop;
     const { width: lineWidth, textAlign } = line;
-    ctx.textAlign = textAlign;
-    ctx.fillText(line.text, line.anchorX - scrollLeft, baselineY);
+    if (line.fillLayout) {
+      ctx.textAlign = "left";
+      for (const [text, x] of [[line.fillLayout.before, line.fillLayout.beforeLeft],
+        [line.fillLayout.repeat, line.fillLayout.fillLeft], [line.fillLayout.after, line.fillLayout.afterLeft]] as const) {
+        if (text) ctx.fillText(text, x - scrollLeft, baselineY);
+      }
+    } else {
+      ctx.textAlign = textAlign;
+      ctx.fillText(line.text, line.anchorX - scrollLeft, baselineY);
+    }
 
     if (lineWidth <= 0) continue;
     const lineLeft = line.unclippedLeft - scrollLeft;

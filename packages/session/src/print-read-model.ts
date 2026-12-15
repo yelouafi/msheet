@@ -1,3 +1,4 @@
+import type {FormattedCellDisplay} from "./cell-display";
 import type {Immutable} from "@msheet/core/owned-data";
 import type { ChartPointRenderData, ChartPointPresentation } from "@msheet/charts";
 import type { RectBounds } from "@msheet/core/bounds";
@@ -18,6 +19,7 @@ export interface SpreadsheetPrintCellReadModel {
   row: number;
   col: number;
   text: string;
+  fill?: FormattedCellDisplay["fill"];
   hasContent: boolean;
   hidden?: boolean;
   isNumeric?: boolean;

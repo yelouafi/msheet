@@ -40,6 +40,7 @@ export interface CanvasCellModelSource {
   iconSet?: CanvasCell["iconSet"];
   hasNote?: boolean;
   displayText: string;
+  fill?: CanvasCell["fill"];
   isNumeric?: boolean;
   explicitBackgroundColor: string | null;
   font: string;
@@ -91,6 +92,7 @@ export interface CreateCanvasCellModelSourceInput {
   checkbox?: CanvasCheckboxReadModel;
   cell: CanvasCellPaintData | undefined;
   displayText: string;
+  fill?: CanvasCell["fill"];
   isActive: boolean;
   isEditing: boolean;
   isSelected: boolean;
@@ -150,7 +152,7 @@ export interface CreateCanvasCellSourceProviderInput<
   reader: CanvasCellSourceReader<TReadModel, TReadContext>;
   renderKey?: unknown;
   scale?: number;
-  resolveDisplayText: (model: TReadModel) => string;
+  resolveDisplay: (model: TReadModel) => {text: string; fill?: CanvasCell["fill"]};
   resolveTextAlign: (model: TReadModel) => CanvasCell["textAlign"];
   resolveTextClipRect: (
     input: CanvasCellSourceProviderTextClipInput<TReadModel, TReadContext>,
@@ -163,6 +165,7 @@ export function createCanvasCellModelSource({
   checkbox,
   cell,
   displayText,
+  fill,
   isActive,
   isEditing,
   isSelected,
@@ -183,6 +186,7 @@ export function createCanvasCellModelSource({
     dataBar: cell?.format?.dataBar,
     iconSet: cell?.format?.iconSet,
     displayText,
+    ...(fill ? {fill} : {}),
     isNumeric: isNumericValue(cell?.value),
     explicitBackgroundColor: presentationColor(cell?.format?.bgColor) ?? null,
     font: getCanvasCellFont(cell, false, scale),
@@ -215,7 +219,7 @@ export function createCanvasCellSourceProvider<
   reader,
   renderKey,
   scale = 1,
-  resolveDisplayText,
+  resolveDisplay,
   resolveTextAlign,
   resolveTextClipRect,
   resolveTextColorOverride,
@@ -227,11 +231,12 @@ export function createCanvasCellSourceProvider<
   return {
     ...(cacheScope ? { cacheScope } : {}),
     createSource: (model, rect, window) => {
-      const displayText = resolveDisplayText(model);
+      const {text: displayText, fill} = resolveDisplay(model);
       return createCanvasCellModelSource({
         bounds: model.bounds,
         cell: model.cell,
         displayText,
+        fill,
         isActive: model.isActive,
         isEditing: model.isEditing,
         isSelected: model.isSelected,
@@ -314,6 +319,7 @@ export function createCanvasCellModel(
     ?? (hiddenByTable ? null : structuredStyle?.backgroundColor)
     ?? null;
 
+  const hideText = hiddenByTable || source.isEditing || source.dataBar?.showValue === false || source.iconSet?.showValue === false;
   return {
     backgroundColor,
     backgroundPaintLayer: explicitBackgroundColor
@@ -324,12 +330,8 @@ export function createCanvasCellModel(
     ...(source.checkbox && !source.isEditing && !hiddenByTable ? { checkbox: source.checkbox } : {}),
     ...(source.dataBar && !hiddenByTable ? { dataBar: source.dataBar } : {}),
     ...(source.iconSet && !hiddenByTable ? { iconSet: source.iconSet } : {}),
-    displayValue: hiddenByTable
-      || source.isEditing
-      || source.dataBar?.showValue === false
-      || source.iconSet?.showValue === false
-      ? ""
-      : source.displayText,
+    displayValue: hideText ? "" : source.displayText,
+    ...(!hideText && source.fill ? {fill: source.fill} : {}),
     isNumeric: source.isNumeric,
     font: hiddenByTable
       ? source.hiddenFont

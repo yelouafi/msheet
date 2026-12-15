@@ -576,12 +576,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 4,106,246 -> 4,142,723 B (+36,477);
 // - before-grid gzip: 844,238 -> 852,786 B (+8,548);
 // - total gzip: 1,112,217 -> 1,122,379 B (+10,162).
+// Owner decision, 2026-12-15: ship Excel `*x` repeat fill in number formats (ACCTFILL: accounting formats, leaders,
+// grid + print). Raise the five exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,654,114 -> 1,656,118 B (+2,004);
+// - largest JS gzip: 448,145 -> 448,863 B (+718);
+// - total raw JS: 4,142,723 -> 4,148,666 B (+5,943);
+// - before-grid gzip: 852,786 -> 854,593 B (+1,807);
+// - total gzip: 1,122,379 -> 1,124,259 B (+1,880).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_654_114,
-  largestJavaScriptGzipBytes: 448_145,
-  totalJavaScriptBytes: 4_142_723,
-  beforeGridUsableJavaScriptGzipBytes: 852_786,
-  totalJavaScriptGzipBytes: 1_122_379,
+  largestJavaScriptBytes: 1_656_118,
+  largestJavaScriptGzipBytes: 448_863,
+  totalJavaScriptBytes: 4_148_666,
+  beforeGridUsableJavaScriptGzipBytes: 854_593,
+  totalJavaScriptGzipBytes: 1_124_259,
   largestCssBytes: 60_083,
 });
 

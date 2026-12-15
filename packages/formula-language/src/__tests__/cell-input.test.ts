@@ -157,3 +157,10 @@ it.each(['en-US', 'fr-FR'])('keeps non-finite percent inputs as text and accepts
   expect(cell.source).toEqual({kind: 'number', fractionDigits: 1, isPercent: true});
   expect(cell.format).toEqual({displayFormat: '0.00%'});
 });
+
+it.each([
+  ["@", true], ["General;@", true], ["0;0;0;@", false], ["h:mm;@", false], ["[h]:mm;@", false],
+] as const)("fill does not change text input classification for %s", (pattern, expected) => {
+  expect(isTextInputDisplayFormat(pattern)).toBe(expected);
+  expect(isTextInputDisplayFormat(pattern + "*.")).toBe(expected);
+});

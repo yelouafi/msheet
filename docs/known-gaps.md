@@ -305,8 +305,15 @@ one million all-formula cells remain M3-deferred.
 - A worksheet XML part over 1,000,000 XML tokens (roughly 150k formula cells with cached values) is rejected on import.
 - Number-format source and literal whitespace survive native/XLSX persistence
   and display interpretation. The quarterly-report escaped trailing space no
-  longer renders as a backslash. Width-dependent accounting spacing and general
-  Excel number-format display parity remain outside this bounded correction.
+  longer renders as a backslash. Width-dependent `*x` accounting/leader fill is
+  supported in canvas and print, including single-line wrap and centre-across
+  runs. Multiline content ignores fill (unprobed). A merged fill split by a column
+  page break shows its slice on each page; non-fill merged text appears only on
+  the anchor page. Print fill uses scaled canvas padding and indent, while
+  non-fill print text uses fixed 1 mm padding and ignores indent. Excel's `####`
+  for numbers wider than the cell is still missing, including fill cells. Increase/Decrease
+  Decimal preserving fill is a separate follow-up; general Excel number-format
+  display parity remains incomplete.
 - Exported XLSX pivot cache field names for numeric source headers stay canonical
   (`1e20`). Excel likely writes `1E+20`; that Excel output is unprobed.
 

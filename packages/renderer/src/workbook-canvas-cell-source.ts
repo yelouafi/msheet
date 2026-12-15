@@ -68,8 +68,8 @@ export function createWorkbookCanvasCellSource(snapshot: WorkbookSessionSnapshot
         plainCenter: plainCenter(model.cell?.format)};
     },
   });
-  const displayText = (model: WorkbookCellReadModel) => model.isEditing || model.hidden || model.checkbox && model.checkbox.state !== "invalid" ? ""
-    : showFormulas && /^[=+]/.test(model.cell?.input.trimStart() ?? "") ? model.cell!.input : model.display.text;
+  const display = (model: WorkbookCellReadModel) => model.isEditing || model.hidden || model.checkbox && model.checkbox.state !== "invalid" ? {text: ""}
+    : showFormulas && /^[=+]/.test(model.cell?.input.trimStart() ?? "") ? {text: model.cell!.input} : model.display;
   const scope = canvasContentScope(snapshot, sheetId, scale, showFormulas);
   const provider = createCanvasCellSourceProvider({layout, scale, cacheScope: scope, renderKey: scope,
     reader: {
@@ -104,7 +104,7 @@ export function createWorkbookCanvasCellSource(snapshot: WorkbookSessionSnapshot
         return expanded;
       },
     },
-    resolveDisplayText: displayText,
+    resolveDisplay: display,
     resolveTextAlign: model => model.textAlign,
     resolveTextColorOverride: model => model.textColor || ((model.cell?.hyperlink || model.cell?.formulaHyperlinkTarget!==undefined) ? DEFAULT_HYPERLINK_TEXT_COLOR : null),
     resolveTextClipRect: ({model, rect, resolveCellReadModel, window}) => {
