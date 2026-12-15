@@ -3,6 +3,7 @@
 // before the grid is usable.
 export {WorkbookChartEditorPanel} from "./WorkbookChartEditorPanel";
 export {WorkbookColorThemeDialog} from "./WorkbookColorThemeDialog";
+export {WorkbookFileChangedDialog} from "./WorkbookFileChangedDialog";
 export {WorkbookConditionalFormatPanel} from "./WorkbookConditionalFormatPanel";
 export {WorkbookCreatePivotDialog} from "./WorkbookCreatePivotDialog";
 export {WorkbookFillSeriesDialog} from "./WorkbookFillSeriesDialog";

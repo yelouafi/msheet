@@ -204,22 +204,36 @@ renderer owns scroll/pane geometry; the app owns storage and lifecycle timing.
 
 ## Workbook files
 
-Workbooks live in this browser's library; disk files are imports and downloads.
+Workbooks live in this browser's library; disk files are imports and downloads,
+except a .msheet file linked through File System Access (Chromium).
 
-- Save flushes the browser copy. It never writes a disk file; Save as downloads
-  one and leaves the library workbook unchanged.
+- Save flushes the browser copy. For a linked .msheet file it then also writes
+  the stored current version to that file (autosave never does); elsewhere it
+  writes no disk file. Save as downloads one and leaves the library workbook
+  unchanged.
+- Open… uses the browser's file picker where File System Access exists and
+  links a .msheet file it opens (XLSX and CSV are never linked: those saves are
+  lossy). A picker that fails other than by being cancelled is not used again
+  until the page reloads. Dropped files, Save as and the reopen choice "Open
+  saved copy" do not link yet.
+- A linked file is written only from the stored version: a stale tab or a
+  failed browser save refuses, and the file keeps what it held. A file changed
+  on disk since msheet last read or wrote it (size or last-modified time) is
+  overwritten only after the user confirms. A failed write leaves the original
+  file intact and the edit committed in the browser. Real Chromium behaviour
+  (permission prompts, the swap-file commit) is exercised only by a fake in
+  tests.
 - Opening a disk file creates a browser copy. Opening the same file again is
   detected by file name (case-insensitive); size and last-modified time only
   choose the wording of the question.
-- Make a copy drops the source-file information.
+- Make a copy drops the source-file information and the file link.
 - A CSV or TSV picked through Open… goes to the import preview and adds a sheet
   to the current workbook.
 - The same workbook open in two tabs only shows a warning (Web Locks; no warning
   where they are unavailable). The versioned save remains the guard: a stale
   tab's save fails rather than overwrites.
 - F12 is not bound to Save as (browsers keep it for developer tools).
-- Saving back to the opened disk file (File System Access) and version history
-  are deferred pending an owner decision.
+- Version history is not implemented yet.
 
 ## Loading and calculation limits (M1 S4)
 

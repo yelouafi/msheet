@@ -1,5 +1,6 @@
 import {expect} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {LIBRARY_DATABASE_VERSION} from "../../src/browser-persistence/workbook-library";
 async function wait(view: Bun.WebView, expression: string, expected: string) {
   const deadline = Date.now() + 6000;
   let actual = "";
@@ -69,14 +70,14 @@ export async function exerciseWorkbookLibrary(view: Bun.WebView, origin: string)
 export async function exerciseWorkbookFileReopen(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin);
   await view.evaluate(`window.__reopenFile = (async () => {
-    const db = await new Promise(resolve => {const request = indexedDB.open('msheet-workbook-library', 1); request.onsuccess = () => resolve(request.result);});
+    const db = await new Promise(resolve => {const request = indexedDB.open('msheet-workbook-library', ${LIBRARY_DATABASE_VERSION}); request.onsuccess = () => resolve(request.result);});
     try {
       const bytes = await new Promise(resolve => {const tx = db.transaction('documents'); const request = tx.objectStore('documents').getAll(); tx.oncomplete = () => resolve(request.result[0]);});
       return new File([bytes], 'Plan.msheet', {lastModified: 1234});
     } finally {db.close();}
   })()`);
   const count = () => view.evaluate(`(async () => {
-    const db = await new Promise(resolve => {const request = indexedDB.open('msheet-workbook-library', 1); request.onsuccess = () => resolve(request.result);});
+    const db = await new Promise(resolve => {const request = indexedDB.open('msheet-workbook-library', ${LIBRARY_DATABASE_VERSION}); request.onsuccess = () => resolve(request.result);});
     try {return await new Promise(resolve => {const tx = db.transaction('metadata'); const request = tx.objectStore('metadata').count(); tx.oncomplete = () => resolve(request.result);});}
     finally {db.close();}
   })()`);

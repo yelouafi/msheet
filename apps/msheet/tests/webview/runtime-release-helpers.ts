@@ -3,6 +3,7 @@ import {resolve} from "node:path";
 import {createWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 import {readActiveLibraryBytes, readActiveLibraryDocument, writeActiveLibraryDocument} from "./workbook-library-storage";
+import {LIBRARY_DATABASE_VERSION} from "../../src/browser-persistence/workbook-library";
 
 export const dist = resolve(import.meta.dir, "../../dist");
 export const artifacts = resolve(import.meta.dir, "../../../../.tmp");
@@ -90,7 +91,7 @@ export async function seedBytes() {
 
 export async function readSavedBytes(view: Bun.WebView, workbookId?: string): Promise<Uint8Array | null> {
   const expression = workbookId === undefined ? readActiveLibraryBytes : `new Promise((resolve, reject) => {
-    const open = indexedDB.open('msheet-workbook-library', 1);
+    const open = indexedDB.open('msheet-workbook-library', ${LIBRARY_DATABASE_VERSION});
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result, tx = db.transaction('documents', 'readonly');

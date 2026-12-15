@@ -5,6 +5,7 @@ import {UNSUPPORTED_FILE_TYPE, workbookOpenRefusalReason} from "../workbook-open
 import {useMountedRef} from "./use-mounted-ref";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
+import type {WorkbookFileHandle} from "../browser-persistence/workbook-file-access";
 
 /**
  * A host command owned by the app: menus, the command finder and shortcuts call `run` from the user's click or key
@@ -24,8 +25,11 @@ export interface WorkbookHostCommandHandle {
 export const isDelimitedTextFile = (file: Pick<File, "name" | "type">) =>
   /\.(csv|tsv)$/i.test(file.name) || file.type === "text/csv" || file.type === "text/tab-separated-values";
 
-/** Passed to the open handler with a file chosen from several dropped files: how many were dropped. */
-export interface WorkbookOpenFileOptions {readonly droppedFiles?: number}
+/**
+ * Passed to the open handler: with a file chosen from several dropped files, how many were dropped; with a file from
+ * the browser's file picker, its handle (the workbook can then be saved back to it).
+ */
+export interface WorkbookOpenFileOptions {readonly droppedFiles?: number; readonly handle?: WorkbookFileHandle}
 
 /** Open… as a host command, plus the entry point for files dropped on the window. */
 export interface WorkbookOpenFileHandle extends WorkbookHostCommandHandle {
@@ -38,11 +42,13 @@ export interface WorkbookOpenFileHandle extends WorkbookHostCommandHandle {
 }
 
 /**
- * Open a native or XLSX workbook. `run` clicks the hidden file input synchronously. Failures post a dismissible error.
+ * Open a native or XLSX workbook. `run` clicks the hidden file input synchronously, or, with `pickOpen`, starts the
+ * browser's file picker synchronously (a cancelled picker does nothing). Failures post a dismissible error.
  * With `importDelimitedText`, the picker also accepts CSV/TSV files and hands them to it (Import CSV/TSV's preview).
  */
-export function useWorkbookOpenFile({openFile, importDelimitedText, disabled = false, displayLanguage, returnFocusToGrid, onDroppedPreview}: {
+export function useWorkbookOpenFile({openFile, pickOpen, importDelimitedText, disabled = false, displayLanguage, returnFocusToGrid, onDroppedPreview}: {
   openFile: (file: File, options?: WorkbookOpenFileOptions) => Promise<void>;
+  pickOpen?: () => Promise<{file: File; handle: WorkbookFileHandle} | null>;
   /** Shows the import preview for a CSV/TSV file; resolves whether the preview opened (a read or parse error posts its own notice). */
   importDelimitedText?: (file: File) => Promise<boolean>; disabled?: boolean;
   displayLanguage?: DisplayLanguageSetting; returnFocusToGrid?: () => void;
@@ -73,7 +79,13 @@ export function useWorkbookOpenFile({openFile, importDelimitedText, disabled = f
       displayLanguage={displayLanguage} onDismiss={() => {setFailure(undefined); returnFocusToGrid?.();}} />} : null;
   const enabled = !busy && !disabled;
   const openable = (name: string) => /\.(msheet|xlsx)$/i.test(name) || !!importDelimitedText && /\.(csv|tsv)$/i.test(name);
-  return {enabled, busy, notice, run: () => {if (enabled) input.current?.click();}, openDropped: (files, unsupported) => {
+  const pick = (picker: NonNullable<typeof pickOpen>) => {
+    let picking: ReturnType<typeof picker>;
+    try {picking = picker();} catch (error) {picking = Promise.reject(error);}
+    void picking.then(picked => {if (picked && mounted.current) accept(picked.file, {handle: picked.handle});},
+      error => {if (mounted.current) setFailure({name: t("file.pickedFileName"), error, id: ++failures.current});});
+  };
+  return {enabled, busy, notice, run: () => {if (!enabled) return; if (pickOpen) pick(pickOpen); else input.current?.click();}, openDropped: (files, unsupported) => {
     if (!enabled || pending.current || !files.length) return null;
     const file = files.find(file => !unsupported?.has(file) && openable(file.name));
     if (!file) {setFailure({name: files[0].name, error: UNSUPPORTED_FILE_TYPE, id: ++failures.current}); return null;}

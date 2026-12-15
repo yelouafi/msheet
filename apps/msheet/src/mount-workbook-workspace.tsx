@@ -22,6 +22,7 @@ import {createNativeWorkbookExporter} from "./workers/native-export-worker";
 import {createWorkbookPreparationScheduler} from "./browser-persistence/preparation-scheduler";
 import {createWorkbookSave, requestBrowserPersistentStorage} from "./workbook-save";
 import {createWorkbookTabPresence, type WorkbookTabLocks} from "./browser-persistence/workbook-tab-presence";
+import {createBrowserWorkbookFileAccess, type WorkbookFileAccess} from "./browser-persistence/workbook-file-access";
 
 export interface MountWorkbookWorkspaceOptions {
   /**
@@ -34,10 +35,16 @@ export interface MountWorkbookWorkspaceOptions {
    * tab has open warns about it. Without them the warning is off.
    */
   readonly tabLocks?: WorkbookTabLocks;
+  /**
+   * File System Access (`showOpenFilePicker` and file handles, Chromium): Open… then links a .msheet file and Save
+   * writes it back. Defaults to the browser's where it has one; null turns it off.
+   */
+  readonly fileAccess?: WorkbookFileAccess | null;
 }
 
 /** Own the browser library and replace complete runtime sessions when opening a workbook. */
-export async function mountWorkbookWorkspace(root: Root, {requestPersistentStorage = requestBrowserPersistentStorage, tabLocks = globalThis.navigator?.locks}: MountWorkbookWorkspaceOptions = {}): Promise<() => void> {
+export async function mountWorkbookWorkspace(root: Root, {requestPersistentStorage = requestBrowserPersistentStorage, tabLocks = globalThis.navigator?.locks,
+  fileAccess = createBrowserWorkbookFileAccess()}: MountWorkbookWorkspaceOptions = {}): Promise<() => void> {
   // Before the first wait: file drags are cancelled on every screen this mount shows (main.tsx also keeps one for the page).
   const releaseDragGuard = installFileDragGuard();
   const report = (error: unknown) => console.error(error);
@@ -65,7 +72,7 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
     createPivotExecutor: () => createPivotComputationWorkerExecutor(),
     createPreparationScheduler: createWorkbookPreparationScheduler,
     scheduleDocumentPreparation: createWorkbookPreparationScheduler(),
-    runtime: {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, onError: report,
+    runtime: {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, onError: report, fileAccess: fileAccess ?? undefined,
   }).catch(error => {exporter?.dispose(); report(error); return null;});
   if (!host) return storageUnavailable(true);
   if (import.meta.env.DEV) performance.mark("msheet:persistence-open-end");
@@ -81,8 +88,15 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
   presence.hold(host.entry.id);
   let controller = new WorkbookInteractionController(session, report);
   const formats = createWorkbookFileFormats({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
-  const {save: saveNow, requestPersistence} = createWorkbookSave(host, requestPersistentStorage);
-  const save = async () => await saveNow() && !disposed;
+  const {save: saveNow, requestPersistence, startFilePermission} = createWorkbookSave(host, requestPersistentStorage);
+  const save: typeof saveNow = async confirmChanged => {const result = await saveNow(confirmChanged); return disposed ? false : result;};
+  // A picker that failed other than by being cancelled is not used again this page load: Open… goes back to the file
+  // input (the failure itself is reported like any open failure).
+  let pickerFailed = false;
+  const pickOpenFile = fileAccess?.pickOpen && (async () => {
+    try {return await fileAccess.pickOpen!();}
+    catch (error) {pickerFailed = true; render(); throw error;}
+  });
   /** A workbook's name, else its file name without the extension, else "Untitled spreadsheet". */
   const label = (name: string | null | undefined, fileName: string | null | undefined) =>
     workbookLibraryLabel({name: name ?? null, fileName: fileName ?? null}, getUiStrings(displayLanguage).t("workbook.untitled"));
@@ -123,8 +137,9 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
       fileNotice = {fileName: file.name, operation: "switch", diagnostics: [], ...(options?.droppedFiles ? {droppedFiles: options.droppedFiles} : {})}; render();
       return;
     }
-    const replacement = choice === "replace" ? await host.importReplacing(file, match.id, match.version) : undefined;
-    const diagnostics = choice === "replace" ? replacement?.diagnostics ?? null : await host.import(file);
+    const handle = options?.handle;
+    const replacement = choice === "replace" ? await host.importReplacing(file, match.id, match.version, {handle}) : undefined;
+    const diagnostics = choice === "replace" ? replacement?.diagnostics ?? null : await host.import(file, {handle});
     if (disposed) return;
     if (diagnostics === null) {fileNotice = {fileName: file.name, operation: "cancel", diagnostics: []}; render(); return;}
     fileNotice = {fileName: file.name, operation: "open", diagnostics, ...(replacement?.removalError != null ? {replacementRemovalFailed: true} : {}),
@@ -153,7 +168,8 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
         displayLanguage={displayLanguage} onDisplayLanguageChange={language => {displayLanguage = language; savePersistedDisplayLanguage(language); render();}}
         onSaveDefaultWorkbookSettings={savePersistedDefaultWorkbookSettings}
         key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={host.busy && !host.opening ? "saving" : host.state}
-        onRetrySave={() => host.retry()} onSave={save} onSaveCopy={fileName => download("msheet", undefined, fileName)}
+        onRetrySave={() => host.retry()} onSave={save} onSaveGesture={startFilePermission} fileLink={host.fileLink}
+        pickOpenFile={pickerFailed ? undefined : pickOpenFile} onSaveCopy={fileName => download("msheet", undefined, fileName)}
         onDownloadXlsx={fileName => download("xlsx", undefined, fileName)} onMakeCopy={makeCopy}
         workbookFileName={host.entry.source?.name ?? host.entry.fileName} fileNotice={fileNotice}
         otherTabWarning={otherTabWarning && {id: otherTabWarning.id, onDismiss: () => {otherTabWarning = undefined; render();}}}

@@ -4,6 +4,7 @@
  * workspace holds it in a reducer and changes it only through these actions.
  */
 import type {WorkbookReopenChoice, WorkbookReopenPrompt} from "./WorkbookReopenDialog";
+import type {WorkbookFileChangedChoice} from "../browser-persistence/workbook-library-host";
 import type {DelimitedTextDelimiter, WorkbookConditionalFormatCapture, WorkbookConfirmedMergeCommand} from "./spreadsheet-ui-session";
 
 /**
@@ -13,6 +14,7 @@ import type {DelimitedTextDelimiter, WorkbookConditionalFormatCapture, WorkbookC
  */
 export type SurfaceModal =
   | {id: "reopenFile"; args: {prompt: WorkbookReopenPrompt; resolve(choice: WorkbookReopenChoice): void}}
+  | {id: "fileChanged"; args: {fileName: string; resolve(choice: WorkbookFileChangedChoice): void}}
   | {id: "cellShift"; args: {mode: "insert" | "delete"}}
   | {id: "sheetDialog"; args: {kind: "moveCopy" | "delete" | "tabColor" | "unhide"; sheetId: string; name: string}}
   | {id: "mergeConfirmation"; args: {command: WorkbookConfirmedMergeCommand; origin: "toolbar" | "finder"}}
@@ -123,7 +125,7 @@ export const surfaceOpens = {
   goToButton: (): SurfaceAction => ({type: "openModal", modal: {id: "goTo"}, closeCard: true}),
 };
 
-const shortcutBlockingModals: ReadonlySet<SurfaceModalId> = new Set(["reopenFile", "protection", "note", "hyperlink", "settings", "colorTheme"]);
+const shortcutBlockingModals: ReadonlySet<SurfaceModalId> = new Set(["reopenFile", "fileChanged", "protection", "note", "hyperlink", "settings", "colorTheme"]);
 /** The workspace's Find/Go To/link/table shortcuts stand down while one of these surfaces is open. */
 export function blocksWorkspaceShortcuts(state: SurfaceState): boolean {
   return state.fullscreen?.kind === "print" || (state.modal !== undefined && shortcutBlockingModals.has(state.modal.id));

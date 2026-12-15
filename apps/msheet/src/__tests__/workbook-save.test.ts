@@ -75,3 +75,39 @@ it("asks the browser's Storage API when present and does nothing without it", as
   vi.stubGlobal("navigator", {storage: {}});
   expect(await createWorkbookSave(fakeHost("saved")).save()).toBe(true);
 });
+
+/** A host with a linked file: what the permission requests and file saves saw. */
+function linkedHost({upToDate = false, editing = null as unknown, pending = 0} = {}) {
+  const host = {...fakeHost("saved", {pending}), requests: 0, fileLink: {name: "Plan.msheet", upToDate},
+    session: {snapshot: () => ({pendingCommandCount: pending, editing})},
+    requestFilePermission: async () => {host.requests++; return true;},
+    saveToFile: async (confirm: () => Promise<"overwrite" | "saveAs" | "cancel">) => ({status: await confirm() === "overwrite" ? "saved" as const : "cancelled" as const})};
+  return host;
+}
+
+it("starts the linked file's permission request unless the file already holds everything", () => {
+  const stale = linkedHost();
+  createWorkbookSave(stale, () => undefined).startFilePermission();
+  expect(stale.requests).toBe(1);
+  const current = linkedHost({upToDate: true});
+  createWorkbookSave(current, () => undefined).startFilePermission();
+  expect(current.requests).toBe(0);
+  // Something Save commits first makes the file stale after all.
+  createWorkbookSave(current, () => undefined).startFilePermission(true);
+  expect(current.requests).toBe(1);
+  const editing = linkedHost({upToDate: true, editing: {}});
+  createWorkbookSave(editing, () => undefined).startFilePermission();
+  expect(editing.requests).toBe(1);
+  const running = linkedHost({upToDate: true, pending: 1});
+  createWorkbookSave(running, () => undefined).startFilePermission();
+  expect(running.requests).toBe(1);
+  const unlinked = fakeHost("saved");
+  expect(() => createWorkbookSave(unlinked, () => undefined).startFilePermission(true)).not.toThrow();
+});
+
+it("saves a linked workbook to its file and reports the file's outcome by name", async () => {
+  const host = linkedHost();
+  expect(await createWorkbookSave(host, () => undefined).save(async () => "overwrite")).toEqual({status: "saved", fileName: "Plan.msheet"});
+  expect(await createWorkbookSave(host, () => undefined).save()).toEqual({status: "cancelled", fileName: "Plan.msheet"});
+  expect(host.calls).toEqual([]);
+});

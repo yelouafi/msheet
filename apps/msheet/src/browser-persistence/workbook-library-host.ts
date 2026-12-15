@@ -3,7 +3,8 @@ import {createWorkbookPreparationScheduler} from "./preparation-scheduler";
 import {createWorkbookSession, loadPreparedWorkbookSession} from "@msheet/session/runtime";
 import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 import {createWorkbookSessionPersistence, type openPersistedWorkbookSession, type WorkbookPersistenceState} from "./workbook-session-persistence";
-import {createLibraryPersistenceBackend, WorkbookLibraryConflict, type StoredWorkbook, type WorkbookLibraryEntry, type WorkbookLibraryRepository} from "./workbook-library";
+import {createLibraryPersistenceBackend, WorkbookLibraryConflict, type StoredWorkbook, type WorkbookFileLink, type WorkbookLibraryEntry, type WorkbookLibraryRepository} from "./workbook-library";
+import {fileFingerprint, isLinkableWorkbookFile, type WorkbookFileAccess, type WorkbookFileHandle} from "./workbook-file-access";
 import {readWorkbookFileBytes, WorkbookFileOpenError, WorkbookOpenCancelledError} from "../workbook-file-open";
 import {workbookFileFormat} from "../workbook-file-formats";
 import {createWorkbookPosition, readWorkbookPosition, removeWorkbookPosition, type WorkbookPositionBinding, type WorkbookPositionStorage} from "./workbook-position";
@@ -12,7 +13,18 @@ export class WorkbookLibrarySaveError extends Error {
   constructor() {super("Save failed. Retry saving or download a copy before switching workbooks.");}
 }
 type Persistence = Awaited<ReturnType<typeof openPersistedWorkbookSession>>;
-type Options = Omit<Parameters<typeof openPersistedWorkbookSession>[0], "backend" | "onState"> & {positionStorage?: WorkbookPositionStorage; yieldControl?: () => Promise<void>; newWorkbookSettings?: () => WorkbookRegionalSettings};
+type Options = Omit<Parameters<typeof openPersistedWorkbookSession>[0], "backend" | "onState"> & {positionStorage?: WorkbookPositionStorage; yieldControl?: () => Promise<void>; newWorkbookSettings?: () => WorkbookRegionalSettings;
+  /** File System Access where the browser has it: Save then also writes a workbook's linked .msheet file. */
+  fileAccess?: WorkbookFileAccess};
+/** Why Save could not write the linked file. "browserSave": the browser copy is not saved; "conflict": another tab saved a newer version. */
+export type WorkbookFileSaveFailure = "permission" | "notFound" | "browserSave" | "conflict" | "unlinked" | "other";
+export type WorkbookFileSaveResult = {status: "saved" | "upToDate" | "cancelled" | "saveAs"} | {status: "failed"; reason: WorkbookFileSaveFailure};
+/** The answer to "the file changed on disk since msheet last read or wrote it". */
+export type WorkbookFileChangedChoice = "overwrite" | "saveAs" | "cancel";
+const fileErrorReason = (error: unknown): WorkbookFileSaveFailure => {
+  const name = (error as {name?: unknown} | null)?.name;
+  return name === "NotFoundError" ? "notFound" : name === "NotAllowedError" || name === "SecurityError" ? "permission" : "other";
+};
 export type WorkbookOpenStage = "reading" | "preparing" | "calculating" | "saving";
 export interface WorkbookOpenProgress {readonly fileName: string; readonly phase: string; readonly stage: WorkbookOpenStage}
 /**
@@ -30,7 +42,7 @@ export const WORKBOOK_OPEN_PHASE_STAGES: Readonly<Record<string, WorkbookOpenSta
 export class WorkbookOpenCleanupError extends Error {
   constructor(readonly entryId: string, readonly cause: unknown) {super("Opening was cancelled, but its partly saved copy could not be removed. Remove the new entry from the workbook list.");}
 }
-interface OpenWorkbook {entry: WorkbookLibraryEntry; persistence: Persistence; state: WorkbookPersistenceState; position: WorkbookPositionBinding}
+interface OpenWorkbook {entry: WorkbookLibraryEntry; persistence: Persistence; state: WorkbookPersistenceState; position: WorkbookPositionBinding; link: WorkbookFileLink | null}
 
 /** App-owned library lifecycle. Spreadsheet renames go through session commands. */
 export async function openWorkbookLibraryHost(repository: WorkbookLibraryRepository, options: Options) {
@@ -44,6 +56,11 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
   let progress: WorkbookOpenProgress | null = null;
   let opening: {cancel(): void; readonly cancellable: boolean; result: Promise<unknown>} | undefined;
   const cancelOpening = async () => {const active = opening; if (active) {active.cancel(); await active.result;}};
+  const fileAccess = options.fileAccess;
+  // A permission request started in the user's Save gesture, for the workbook that was current then.
+  let permissionRequest: {opened: OpenWorkbook; granted: Promise<boolean>} | undefined;
+  // Saves to the file run one after another: each waits for the previous one, then makes its own full pass.
+  let fileSaves: Promise<unknown> = Promise.resolve();
 
   const publish = () => {if (!disposed) listeners.forEach(listener => listener());};
   const serialize = async (document: RuntimeWorkbookDocument) => (await adapter.export(document)).bytes;
@@ -57,7 +74,13 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     try {return repository.create(await serialize(session.snapshot().workbook.document()));} finally {session.dispose();}
   };
   const prepare = async (record: StoredWorkbook, open: typeof persistence.open = persistence.open): Promise<OpenWorkbook> => {
-    const opened = {entry: record.entry, state: "saved" as WorkbookPersistenceState} as OpenWorkbook;
+    const opened = {entry: record.entry, state: "saved" as WorkbookPersistenceState, link: null} as OpenWorkbook;
+    // Loaded with the record, so Save's permission request can start synchronously in the user's gesture. A link that
+    // cannot be read leaves the workbook unlinked (the header then says it is saved only in this browser).
+    if (fileAccess) {
+      try {opened.link = await repository.link(record.entry.id);}
+      catch (error) {options.onError(error);}
+    }
     const saved = readWorkbookPosition(record.entry.id, options.positionStorage);
     opened.persistence = await open(
       createLibraryPersistenceBackend(repository, record, entry => {opened.entry = entry; if (current === opened) publish();}),
@@ -132,7 +155,69 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     removeWorkbookPosition(entry.id, options.positionStorage);
     try {localStorage.removeItem(`msheet-split-pane-preferences:${entry.id}`);} catch { /* Preferences are best effort. */ }
   };
-  const importFile = async (file: File, old?: Pick<WorkbookLibraryEntry, "id" | "version">) => {
+  const fileUpToDate = (opened: OpenWorkbook) => !!opened.link && opened.link.version === opened.entry.version && opened.state === "saved";
+  const failed = (reason: WorkbookFileSaveFailure): WorkbookFileSaveResult => ({status: "failed", reason});
+  /**
+   * Writes the stored current version to the linked file: permission, browser save, version check, then the file.
+   * The bytes always come from storage, never from this tab's session: a stale tab (another tab saved since) or an
+   * unsaved browser copy refuses, so the file can only ever hold a version the library holds too.
+   */
+  const writeLinkedFile = async (opened: OpenWorkbook, link: WorkbookFileLink, access: WorkbookFileAccess,
+    confirmChanged: () => Promise<WorkbookFileChangedChoice>, requested: Promise<boolean> | undefined): Promise<WorkbookFileSaveResult> => {
+    const snapshot = opened.persistence.session.snapshot();
+    // Nothing to write: no permission needed. The stored link confirms it (another tab may have written the file since).
+    if (!requested && fileUpToDate(opened) && !snapshot.editing && !snapshot.pendingCommandCount) {
+      try {if ((await repository.link(opened.entry.id))?.version === opened.entry.version) return {status: "upToDate"};}
+      catch (error) {options.onError(error);}
+    }
+    try {if (!await (requested ?? access.permission(link.handle, false))) return failed("permission");}
+    catch (error) {return failed(fileErrorReason(error) === "notFound" ? "notFound" : "permission");}
+    if (disposed || current !== opened) return failed("other");
+    try {await ensureSaved();} catch {return failed("browserSave");}
+    if (disposed || current !== opened) return failed("other");
+    let stored: StoredWorkbook;
+    try {stored = await repository.get(opened.entry.id);}
+    catch (error) {return failed(error instanceof WorkbookLibraryConflict ? "conflict" : "other");}
+    if (opened.state !== "saved") return failed("browserSave");
+    if (stored.entry.version !== opened.entry.version) return failed("conflict");
+    // Another tab may have written the file (or unlinked it) since this tab loaded the link.
+    let fresh: WorkbookFileLink | null;
+    try {fresh = await repository.link(opened.entry.id);} catch (error) {options.onError(error); return failed("other");}
+    opened.link = fresh; if (current === opened) publish();
+    if (!fresh) return failed("unlinked");
+    if (fresh.version === stored.entry.version) return {status: "upToDate"};
+    let onDisk: File;
+    try {onDisk = await access.read(fresh.handle);} catch (error) {return failed(fileErrorReason(error));}
+    const known = fresh.fingerprint;
+    if (!known || known.size !== onDisk.size || known.lastModified !== onDisk.lastModified) {
+      const choice = await confirmChanged();
+      if (choice === "cancel") return {status: "cancelled"};
+      if (choice === "saveAs") return {status: "saveAs"};
+      // The question may have waited a long time: another tab may have saved a newer version (and written it to the
+      // file) or unlinked the file meanwhile. Check again before overwriting anything.
+      let latest: StoredWorkbook, relinked: WorkbookFileLink | null;
+      try {latest = await repository.get(opened.entry.id); relinked = await repository.link(opened.entry.id);}
+      catch (error) {return failed(error instanceof WorkbookLibraryConflict ? "conflict" : "other");}
+      if (!relinked) {opened.link = null; if (current === opened) publish(); return failed("unlinked");}
+      if (latest.entry.version !== opened.entry.version || relinked.version !== fresh.version) return failed("conflict");
+    }
+    try {await access.write(fresh.handle, stored.document);} catch (error) {return failed(fileErrorReason(error));}
+    // The fingerprint is recorded only when the file read back can be what was written: anything else may be another
+    // application's replacement, which the next Save must then ask about (unknown fingerprint).
+    let fingerprint = null;
+    try {
+      const readBack = await access.read(fresh.handle);
+      if (readBack.size === stored.document.byteLength) fingerprint = fileFingerprint(readBack);
+    } catch (error) {options.onError(error);}
+    const written: WorkbookFileLink = {...fresh, version: stored.entry.version, fingerprint};
+    // Only an existing link is updated: one removed meanwhile (in another tab) stays removed. The file holds the new
+    // version even if recording that fails (the entry was deleted in another tab, say).
+    let stillLinked = true;
+    try {stillLinked = await repository.updateLink(opened.entry.id, written);} catch (error) {options.onError(error);}
+    opened.link = stillLinked ? written : null; if (current === opened) publish();
+    return {status: "saved"};
+  };
+  const importFile = async (file: File, old?: Pick<WorkbookLibraryEntry, "id" | "version">, handle?: WorkbookFileHandle) => {
     while (opening) await cancelOpening();
     const request = ++importRequest, session = current.persistence.session, before = session.snapshot();
     let staged: StoredWorkbook | undefined, abortRead: (() => void) | undefined;
@@ -169,7 +254,9 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
           ? await persistence.prepareNativeImport(bytes, checkpoints) : await persistence.prepareXlsxImport(bytes, {importSettings: options.newWorkbookSettings?.()}, checkpoints);
         reportProgress("saving");
         await checkpoints.yieldControl();
-        const record = staged = await repository.create(imported.bytes, imported.name, file.name, file);
+        // Only a native file opened with a handle is linked; its fingerprint is the file as read.
+        const link = handle && fileAccess && isLinkableWorkbookFile(file.name) ? {handle, name: file.name, fingerprint: fileFingerprint(file)} : undefined;
+        const record = staged = await repository.create(imported.bytes, imported.name, file.name, file, link);
         validate();
         const next = await prepare(record, async (backend, onState, navigation) => imported.open(backend, onState, navigation));
         await adoptPrepared(next, validate);
@@ -209,6 +296,42 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     get position() {return current.position;},
     get entry() {return current.entry;},
     get state() {return current.state;},
+    /** The current workbook's linked disk file; `upToDate` when the file holds the saved current version. */
+    get fileLink(): {name: string; upToDate: boolean} | null {
+      return fileAccess && current.link ? {name: current.link.name, upToDate: fileUpToDate(current)} : null;
+    },
+    /**
+     * Starts the read-write permission request for the linked file. Call it synchronously in the user's Save gesture
+     * (before anything waits): the next `saveToFile` uses its answer.
+     */
+    requestFilePermission(): Promise<boolean> {
+      const opened = current, link = opened.link;
+      if (!link || !fileAccess) return Promise.resolve(false);
+      let granted: Promise<boolean>;
+      try {granted = fileAccess.permission(link.handle, true).catch(() => false);} catch {granted = Promise.resolve(false);}
+      permissionRequest = {opened, granted};
+      return granted;
+    },
+    /**
+     * Save to the linked file (autosave never writes it). `confirmChanged` asks what to do when the file changed on
+     * disk since msheet last read or wrote it. A failure leaves the file intact and the browser copy as it is.
+     */
+    saveToFile(confirmChanged: () => Promise<WorkbookFileChangedChoice>): Promise<WorkbookFileSaveResult> {
+      if (disposed || busy) return Promise.reject(new Error("The workbook library is busy."));
+      const opened = current, link = opened.link, access = fileAccess;
+      if (!link || !access) return Promise.resolve(failed("other"));
+      // This Save's own permission request (from its gesture), taken now: a later Save's request is its own.
+      const requested = permissionRequest?.opened === opened ? permissionRequest.granted : undefined;
+      permissionRequest = undefined;
+      const running = fileSaves.then(() => writeLinkedFile(opened, opened.link ?? link, access, confirmChanged, requested));
+      fileSaves = running.catch(() => {});
+      return running;
+    },
+    async unlinkFile() {
+      const opened = current;
+      await repository.setLink(opened.entry.id, null);
+      opened.link = null; if (current === opened) publish();
+    },
     get busy() {return busy;},
     get progress() {return progress;},
     /** True from the moment a file open starts until it ends, including the lock acquisition before the first progress. */
@@ -222,8 +345,10 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
       await adopt(await blank()); pristineBlankId = current.entry.id;
     });},
     async open(id: string) {if (opening) await cancelOpening(); return operate(async () => {if (id !== current.entry.id) await adopt(await repository.get(id));});},
-    async import(file: File) {return (await importFile(file))?.diagnostics ?? null;},
-    importReplacing: (file: File, oldId: string, expectedVersion: number) => importFile(file, {id: oldId, version: expectedVersion}),
+    /** With `handle` (Open… through the file picker), a native file stays linked to the new entry. */
+    async import(file: File, {handle}: {handle?: WorkbookFileHandle} = {}) {return (await importFile(file, undefined, handle))?.diagnostics ?? null;},
+    importReplacing: (file: File, oldId: string, expectedVersion: number, {handle}: {handle?: WorkbookFileHandle} = {}) =>
+      importFile(file, {id: oldId, version: expectedVersion}, handle),
     async rename(id: string, name: string) {
       name = name.trim(); if (!name) throw new Error("A workbook name is required.");
       return operate(async () => {
@@ -288,7 +413,10 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
         // another tab saved a different version of the workbook since.
         const local = () => serialize(current.persistence.session.snapshot().workbook.document());
         if (current.persistence.state === "error") return local();
-        const stored = await repository.get(id);
+        // Another tab deleted the workbook: this tab's session is the only copy left.
+        let stored: StoredWorkbook;
+        try {stored = await repository.get(id);}
+        catch (error) {if (error instanceof WorkbookLibraryConflict) return local(); throw error;}
         return stored.entry.version === current.entry.version ? stored.document : local();
       }
       return (await repository.get(id)).document;

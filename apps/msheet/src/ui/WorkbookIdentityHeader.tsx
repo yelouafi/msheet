@@ -2,9 +2,23 @@ import {useMountedRef} from "./use-mounted-ref";
 import {useEffect, useRef, useState, useSyncExternalStore, type MutableRefObject} from "react";
 import type {WorkbookSession} from "./spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "./display-language";
-import {getUiStrings} from "./ui-messages";
+import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import {Button} from "./kit/Button";
 import type {WorkbookPersistenceState} from "../browser-persistence/workbook-session-persistence";
+
+/** A workbook's linked disk file: its name, and whether it holds the version saved in this browser. */
+export interface WorkbookFileLinkState {readonly name: string; readonly upToDate: boolean}
+
+/** The header's save state text (and its tooltip): the browser copy's state, and the linked file's when there is one. */
+export function workbookSaveStateText(state: Exclude<WorkbookPersistenceState, "idle">, fileLink: WorkbookFileLinkState | null | undefined,
+  t: (key: UiMessageKey, values?: Record<string, string>) => string): {text: string; detail: string} {
+  const detail = fileLink ? t("workbook.linkedFileDetail", {fileName: fileLink.name})
+    : t("workbook.savedInBrowserDetail", {path: `${t("menu.file")} > ${t("file.saveAs")}…`});
+  if (state === "error") return {text: t("workbook.saveError"), detail};
+  if (state === "saving") return {text: t("workbook.saving"), detail};
+  if (!fileLink) return {text: t("workbook.savedInBrowser"), detail};
+  return {text: t(fileLink.upToDate ? "workbook.savedToFile" : "workbook.savedNotInFile", {fileName: fileLink.name}), detail};
+}
 
 /**
  * Workbook name and autosave state. The session owns the name and qualifier rewrite; this component owns the input
@@ -14,10 +28,12 @@ import type {WorkbookPersistenceState} from "../browser-persistence/workbook-ses
  * While the name is being edited, `nameDraft` holds a commit of the draft (the Enter path) for Save: it resolves
  * whether the name is committed (or unchanged); a rejected name keeps the field open with its error.
  */
-export function WorkbookIdentityHeader({session, workbookName, displayLanguage, onError, persistenceState, onRetrySave, nameDraft}: {
+export function WorkbookIdentityHeader({session, workbookName, displayLanguage, onError, persistenceState, onRetrySave, nameDraft, fileLink}: {
   session: WorkbookSession; workbookName?: string; displayLanguage?: DisplayLanguageSetting;
   onError: (error: unknown) => void; persistenceState?: WorkbookPersistenceState; onRetrySave?: () => void;
   nameDraft?: MutableRefObject<(() => Promise<boolean>) | null>;
+  /** The linked disk file (Save writes it); the state then says whether the file holds the saved version. */
+  fileLink?: WorkbookFileLinkState | null;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
   const {t} = getUiStrings(displayLanguage);
@@ -49,6 +65,7 @@ export function WorkbookIdentityHeader({session, workbookName, displayLanguage, 
     return running;
   };
   if (nameDraft) nameDraft.current = editing ? () => commit(true) : null;
+  const saveState = persistenceState && persistenceState !== "idle" ? workbookSaveStateText(persistenceState, fileLink, t) : null;
   // One row that never wraps: the name truncates, the save state keeps its width and lines up with the toolbar's right edge.
   return <header className="flex min-h-9 shrink-0 flex-col justify-center border-b border-border bg-surface px-2 py-1">
     <div className="flex min-w-0 items-center gap-2">
@@ -66,10 +83,10 @@ export function WorkbookIdentityHeader({session, workbookName, displayLanguage, 
       onClick={() => {cancelled.current = false; setDraft(name); setError(undefined); setEditing(true);}}>{name}</button>}
     {/* `data-save-state` is the stable hook tests wait on; the text is for people. Focusable so keyboard users reach
         the explanation in its title. */}
-    {persistenceState && persistenceState !== "idle" ? <span role="status" tabIndex={0} data-testid="workbook-save-state" data-save-state={persistenceState}
-      title={t("workbook.savedInBrowserDetail", {path: `${t("menu.file")} > ${t("file.saveAs")}…`})}
-      className={`ml-auto shrink-0 whitespace-nowrap rounded text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${persistenceState === "error" ? "font-medium text-danger" : "text-fg-muted"}`}>
-      {t(persistenceState === "saving" ? "workbook.saving" : persistenceState === "saved" ? "workbook.savedInBrowser" : "workbook.saveError")}
+    {saveState ? <span role="status" tabIndex={0} data-testid="workbook-save-state" data-save-state={persistenceState}
+      data-file-state={fileLink ? fileLink.upToDate ? "saved" : "behind" : undefined} title={saveState.detail}
+      className={`ml-auto max-w-[50%] shrink-0 truncate whitespace-nowrap rounded text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${persistenceState === "error" ? "font-medium text-danger" : "text-fg-muted"}`}>
+      {saveState.text}
     </span> : null}
     {onRetrySave ? <Button size="sm" className={persistenceState && persistenceState !== "idle" ? undefined : "ml-auto"} data-testid="workbook-header-retry-save"
       disabled={persistenceState === "saving"} onClick={onRetrySave}>{t("workbook.retrySave")}</Button> : null}

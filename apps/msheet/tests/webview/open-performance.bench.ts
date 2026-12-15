@@ -5,6 +5,7 @@ import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {RuntimeWorkbookXlsxAdapter} from "@msheet/workbook-xlsx/runtime";
 import {buildOpenFixture, OPEN_BENCHMARK_CASES, type OpenProfile} from "../../../../packages/workbook-runtime/benchmarks/open-fixture";
 import {runOpenBenchmarkCases} from "../perf-tools/open-benchmark-runner";
+import {LIBRARY_DATABASE_VERSION} from "../../src/browser-persistence/workbook-library";
 
 // Deliberately .bench.ts: neither Vitest nor test:webview/verify:change runs it.
 // The orchestrator runs on an idle host; fixture construction is never timed.
@@ -43,7 +44,7 @@ async function seedReopen(view: Bun.WebView, name: string) {
   await view.evaluate(`(async () => {
     const payload = new Uint8Array(await (await fetch('/fixtures/${name}.msheet')).arrayBuffer());
     await new Promise((resolve, reject) => {
-      const request = indexedDB.open('msheet-workbook-library', 1);
+      const request = indexedDB.open('msheet-workbook-library', ${LIBRARY_DATABASE_VERSION});
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const db = request.result, tx = db.transaction(['metadata', 'documents', 'preferences'], 'readwrite');

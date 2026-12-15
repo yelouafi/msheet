@@ -3,7 +3,9 @@ import type {WorkbookSaveAsFormat} from "./WorkbookSaveAsDialog";
 import {workbookLibraryProblem} from "./workbook-library-problem";
 import {recentWorkbookItems} from "./workbook-library-rows";
 import {WorkbookLibraryConflict} from "../browser-persistence/workbook-library";
-import {WorkbookLibrarySaveError} from "../browser-persistence/workbook-library-host";
+import {WorkbookLibrarySaveError, type WorkbookFileChangedChoice, type WorkbookFileSaveFailure} from "../browser-persistence/workbook-library-host";
+import type {WorkbookFileHandle} from "../browser-persistence/workbook-file-access";
+import type {WorkbookSaveResult} from "../workbook-save";
 import {workbookOpenRefusalReason} from "../workbook-open-error";
 import type {AppMenuItemSource} from "./AppMenuBarContent";
 import {getWorkbookProtectionReadModel} from "./spreadsheet-ui-session";
@@ -14,7 +16,7 @@ import {nextSaveFailureShown} from "./message-area";
 import {getWorkbookSheetFeedbackText} from "./WorkbookSheetFeedback";
 import {Button} from "./kit/Button";
 import {InspectorRailView} from "./InspectorRailView";
-import {WorkbookIdentityHeader} from "./WorkbookIdentityHeader";
+import {WorkbookIdentityHeader, type WorkbookFileLinkState} from "./WorkbookIdentityHeader";
 import type {WorkbookLibraryControls} from "./WorkbookLibraryDialog";
 import {ToolbarAdaptiveGroup} from "./WorkbookToolbar";
 import {ToolButton, Separator} from "./toolbar-primitives";
@@ -81,7 +83,7 @@ const namedRangePanel = createLazySurface(failures => (failures === 0 || import.
   : import(/* @vite-ignore */ retryChunkUrl("__msheet_lazy_chunk__src/ui/WorkbookNamedRangePanel.tsx__", import.meta.url)) as Promise<typeof import("./WorkbookNamedRangePanel")>)
   .then(module => module.WorkbookNamedRangePanel));
 const preloadLazySurfaces = () => Promise.all([preloadWorkspaceSurfaces(), dataValidationPanel.preload(), namedRangePanel.preload()]);
-const {WorkbookColorThemeDialog, WorkbookCreatePivotDialog, WorkbookFillSeriesDialog, WorkbookLibraryDialog, WorkbookReopenDialog, WorkbookSaveAsDialog, WorkbookNoteDialog, WorkbookPasteSpecialDialog,
+const {WorkbookColorThemeDialog, WorkbookCreatePivotDialog, WorkbookFileChangedDialog, WorkbookFillSeriesDialog, WorkbookLibraryDialog, WorkbookReopenDialog, WorkbookSaveAsDialog, WorkbookNoteDialog, WorkbookPasteSpecialDialog,
   WorkbookPrintPreview, WorkbookProtectionDialog, WorkbookRemoveDuplicatesDialog, WorkbookSettingsDialog, WorkbookTextToColumnsDialog,
   WorkbookChartEditorPanel, WorkbookConditionalFormatPanel, WorkbookPivotTablePanel, WorkbookSlicerEditorPanel, WorkbookTableDesignPanel} = workspaceSurfaces;
 /** Whether the panel kind's surface has loaded; panels not in the lazy chunk count as loaded. */
@@ -121,7 +123,7 @@ const textEntryFocused = () => {
 const toKeyInput = (event: KeyboardEvent): KeyInput => ({key: event.key, code: event.code, ctrl: event.ctrlKey, meta: event.metaKey,
   shift: event.shiftKey, alt: event.altKey, composing: event.isComposing});
 /** Replacement app composition. The host owns runtime lifetime, dimensions and persistence. */
-export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSave, onSaveCopy, onOpenFile, onDownloadXlsx, onMakeCopy, workbookFileName, fileNotice, otherTabWarning, unopenableNotice, onDisplayLanguageChange, onSaveDefaultWorkbookSettings, onNewWorkbook, workbookName, workbookId, library, position}: {
+export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSave, onSaveGesture, fileLink, pickOpenFile, onSaveCopy, onOpenFile, onDownloadXlsx, onMakeCopy, workbookFileName, fileNotice, otherTabWarning, unopenableNotice, onDisplayLanguageChange, onSaveDefaultWorkbookSettings, onNewWorkbook, workbookName, workbookId, library, position}: {
   position?: WorkbookPositionBinding;
   onNewWorkbook?: () => void | Promise<void>;
   workbookId?: string;
@@ -134,9 +136,19 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   onRetrySave?: () => void;
   /**
    * Save (mod+S, File > Save): saves the workbook in this browser now, retrying a failed save, and resolves whether
-   * everything is saved afterwards. The workspace commits an active cell edit first.
+   * everything is saved afterwards. The workspace commits an active cell edit first. With a linked file it also writes
+   * the file and resolves that outcome; `confirmFileChanged` asks the user when the file changed on disk.
    */
-  onSave?: () => Promise<boolean>;
+  onSave?: (confirmFileChanged: () => Promise<WorkbookFileChangedChoice>) => Promise<WorkbookSaveResult>;
+  /**
+   * Called synchronously in the user's Save gesture, before anything waits (a file permission request needs the
+   * gesture); `pendingDraft` when Save will first commit a draft (the workbook name) the session does not know about.
+   */
+  onSaveGesture?: (pendingDraft: boolean) => void;
+  /** The linked disk file Save writes, for the header. */
+  fileLink?: WorkbookFileLinkState | null;
+  /** Open… through the browser's file picker (a linked file); without it Open… uses the file input. */
+  pickOpenFile?: () => Promise<{file: File; handle: WorkbookFileHandle} | null>;
   /** Open… and a file dropped on the window; `options.droppedFiles` says how many were dropped when there were several. */
   onOpenFile?: (file: File, choose: ChooseWorkbookReopen, options?: WorkbookOpenFileOptions) => Promise<void>;
   /** Downloads the workbook as .msheet, named `fileName` (without the extension) when given, else after the workbook. */
@@ -189,7 +201,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   }
   // "All changes are saved in this browser.": each confirmed Save posts it anew (restarting its timeout). It answers
   // that Save only: it goes as soon as another command commits or runs, or the save state leaves "saved".
-  const [saveConfirmation, setSaveConfirmation] = useState<{id: number; revision: number; sawSaved: boolean}>();
+  const [saveConfirmation, setSaveConfirmation] = useState<{id: number; revision: number; sawSaved: boolean; fileName?: string}>();
+  // "Could not save to “Plan.msheet” (…)": stays until dismissed or the next Save writes the file.
+  const [fileSaveFailure, setFileSaveFailure] = useState<{id: number; fileName: string; reason: WorkbookFileSaveFailure}>();
   // The save failure appears on "error" and stays through a retry until the host confirms "saved" (message-area.ts).
   const [saveFailureShown, setSaveFailureShown] = useState(() => nextSaveFailureShown(false, persistenceState));
   if (nextSaveFailureShown(saveFailureShown, persistenceState) !== saveFailureShown) setSaveFailureShown(!saveFailureShown);
@@ -360,8 +374,10 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const nameDraft = useRef<(() => Promise<boolean>) | null>(null);
   const save = async () => {
     if (!onSave) return;
-    const live = () => mounted.current && workspaceSession.current === session;
     const commitName = nameDraft.current;
+    // First, before anything waits: the linked file's permission request needs this gesture.
+    onSaveGesture?.(!!commitName);
+    const live = () => mounted.current && workspaceSession.current === session;
     if (commitName && (!await commitName() || !live())) return;
     if (session.snapshot().editing) {
       const result = await controller.dispatch({kind: "commitEdit"});
@@ -371,10 +387,18 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       // The editor (in-cell or formula bar) is done: the next keystroke goes to the grid and starts a new edit.
       focusGrid();
     }
-    const saved = await onSave();
+    const saved = await onSave(confirmFileChanged);
     if (!live()) return;
     const after = session.snapshot();
-    setSaveConfirmation(saved ? {id: ++noticeIds.current, revision: after.workbook.revision, sawSaved: false} : undefined);
+    if (typeof saved === "boolean") {
+      setSaveConfirmation(saved ? {id: ++noticeIds.current, revision: after.workbook.revision, sawSaved: false} : undefined);
+      return;
+    }
+    setSaveConfirmation(saved.status === "saved" || saved.status === "upToDate"
+      ? {id: ++noticeIds.current, revision: after.workbook.revision, sawSaved: false, fileName: saved.fileName} : undefined);
+    if (saved.status === "failed") setFileSaveFailure({id: ++noticeIds.current, fileName: saved.fileName, reason: saved.reason});
+    else if (saved.status !== "cancelled") setFileSaveFailure(undefined);
+    if (saved.status === "saveAs") openModal({id: "saveAs"});
   };
   const runSave = () => {void save().catch(onError);};
   // mod+S never reaches the browser ("Save page"), whatever has focus. With a modal, panel, full-screen view or the
@@ -395,11 +419,23 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     return () => window.removeEventListener("keydown", handle, true);
   }, []);
   const liveSurface = useRef(surface); liveSurface.current = surface;
+  // A pending "changed on disk" question is answered "cancel" if the workspace goes away first (a session change).
+  const fileChangedAnswers = useRef(new Set<(choice: WorkbookFileChangedChoice) => void>());
+  useEffect(() => () => {for (const resolve of fileChangedAnswers.current) resolve("cancel"); fileChangedAnswers.current.clear();}, []);
+  function confirmFileChanged(): Promise<WorkbookFileChangedChoice> {
+    if (liveSurface.current.modal || !mounted.current || !fileLink) return Promise.resolve("cancel");
+    const fileName = fileLink.name;
+    return new Promise(resolve => {
+      const answer = (choice: WorkbookFileChangedChoice) => {fileChangedAnswers.current.delete(answer); resolve(choice);};
+      fileChangedAnswers.current.add(answer);
+      dispatchSurface({type: "openModal", modal: {id: "fileChanged", args: {fileName, resolve: answer}}});
+    });
+  }
   const chooseReopen: ChooseWorkbookReopen = prompt => {
     if (liveSurface.current.modal || !mounted.current) return Promise.resolve("cancel");
     return new Promise(resolve => dispatchSurface({type: "openModal", modal: {id: "reopenFile", args: {prompt, resolve}}}));
   };
-  const openFile = useWorkbookOpenFile({openFile: (file, options) => onOpenFile?.(file, chooseReopen, options) ?? noFileOperation(),
+  const openFile = useWorkbookOpenFile({openFile: (file, options) => onOpenFile?.(file, chooseReopen, options) ?? noFileOperation(), pickOpen: pickOpenFile,
     importDelimitedText: delimitedText.importFile, disabled: editing, displayLanguage, returnFocusToGrid: focusGrid,
     onDroppedPreview: (count, name) => {if (mounted.current) setDropInfo({kind: "ready", name, count, id: ++noticeIds.current});}});
   // Files dropped on the window open like Open… (the same handler), unless an edit, a focused text field (its draft
@@ -653,6 +689,17 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       ? <Button size="sm" disabled={persistenceState === "saving"} onClick={onRetrySave}>{t("workbook.retrySave")}</Button> : undefined}>
       {t("feedback.saveFailed")}
     </MessageBanner>});
+  if (fileSaveFailure) messageItems.push({id: `file-save-failure:${fileSaveFailure.id}`, tier: "warning", render: () =>
+    <WorkbookMessageBanner tone="warning" testId="workbook-file-save-failure" name={fileSaveFailure.fileName} displayLanguage={displayLanguage}
+      message={fileName => fileSaveFailure.reason === "browserSave" || fileSaveFailure.reason === "conflict"
+        ? t("feedback.fileSaveFailedUnsaved", {fileName})
+        // The second sentence follows the browser copy's actual state: a failed browser save is never called saved.
+        : t(persistenceState === "error" ? "feedback.fileSaveFailedBrowserError" : "feedback.fileSaveFailed",
+          {fileName, reason: t(`fileSave.reason.${fileSaveFailure.reason}`)})}
+      onDismiss={() => setFileSaveFailure(undefined)} actions={<>
+        <Button size="sm" onClick={runSave}>{t("fileSave.retry")}</Button>
+        <Button size="sm" disabled={!saveAs.enabled} onClick={saveAs.run}>{t("fileSave.saveAs")}</Button>
+      </>} />});
   if (replacementFailure !== undefined) messageItems.push({id: `replacement-error:${replacementFailure}`, tier: "error", render: () =>
     <MessageBanner tone="danger" testId="workbook-replacement-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setReplacementFailure(undefined)}>{t("fileReopen.removeFailed")}</MessageBanner>});
   if (copyFailure) messageItems.push({id: `make-copy-error:${copyFailure.id}`, tier: "error", render: () =>
@@ -672,7 +719,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       onDismiss={() => setOpenCancelled(undefined)}>{t("fileOpen.cancelled")}</MessageBanner>});
   if (saveConfirmation) messageItems.push({id: `save-confirmation:${saveConfirmation.id}`, tier: "confirmation", render: () =>
     <MessageBanner tone="info" role="status" testId="workbook-save-confirmation" dismissLabel={t("feedback.dismiss")}
-      onDismiss={() => setSaveConfirmation(undefined)}>{t("feedback.savedInBrowser")}</MessageBanner>});
+      onDismiss={() => setSaveConfirmation(undefined)}>{saveConfirmation.fileName === undefined ? t("feedback.savedInBrowser")
+        : t("feedback.savedToFile", {fileName: saveConfirmation.fileName})}</MessageBanner>});
   if (fileInfo) messageItems.push({id: `file-info:${fileInfo.id}`, tier: "info", render: () =>
     <MessageBanner tone="info" role="status" testId={fileInfo.notice.operation === "open" ? "workbook-file-opened"
       : fileInfo.notice.operation === "copy" ? "workbook-copy-made" : "workbook-file-downloaded"}
@@ -711,7 +759,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     }}>
     <WorkbookIdentityHeader session={session} workbookName={workbookName} displayLanguage={displayLanguage} onError={onError}
       onRetrySave={saveFailureShown && visibleNotice !== "save-failure" ? onRetrySave : undefined} nameDraft={nameDraft}
-      persistenceState={persistenceState} />
+      persistenceState={persistenceState} fileLink={fileLink} />
     <WorkbookCommandFinder onEditColorTheme={() => openModal({id: "colorTheme"})} showMenuBar session={session} controller={controller} open={surface.finder} onClose={() => dispatchSurface({type: "closeFinder"})}
       hostCommands={hostCommands} menuSources={menuSources} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToSheet={focusSheet} />
     <WorkbookFormattingToolbar session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid}
@@ -815,6 +863,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {modal?.id === "reopenFile" ? <LazySurfaceBoundary kind="modal" title={t("fileReopen.title")} onClose={() => {closeModal("reopenFile"); modal.args.resolve("cancel");}} onReturnFocus={focusGrid}>
       <WorkbookReopenDialog.Component prompt={modal.args.prompt} displayLanguage={displayLanguage} returnFocusToGrid={focusGrid}
         onChoose={choice => {closeModal("reopenFile"); modal.args.resolve(choice);}} /></LazySurfaceBoundary> : null}
+    {modal?.id === "fileChanged" ? <LazySurfaceBoundary kind="modal" title={t("fileChanged.title")} onClose={() => {closeModal("fileChanged"); modal.args.resolve("cancel");}} onReturnFocus={focusGrid}>
+      <WorkbookFileChangedDialog.Component fileName={modal.args.fileName} displayLanguage={displayLanguage} returnFocusToGrid={focusGrid}
+        onChoose={choice => {closeModal("fileChanged"); modal.args.resolve(choice);}} /></LazySurfaceBoundary> : null}
     {modal?.id === "saveAs" ? <LazySurfaceBoundary kind="modal" title={t("saveAs.title")} onClose={() => closeModal("saveAs")} onReturnFocus={focusGrid}>
       <WorkbookSaveAsDialog.Component defaultName={snapshot.workbook.settings.workbookName ?? workbookName ?? t("workbook.untitled")}
         defaultFormat={/\.xlsx$/i.test(workbookFileName ?? "") ? "xlsx" : "msheet"} formats={saveAsFormats} blocked={downloading} onDownload={downloadAs}

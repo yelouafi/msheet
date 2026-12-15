@@ -218,8 +218,8 @@ it("keeps a copy edited in another repository while the chooser is open and rend
 it("replaces missing old document bytes using the chooser metadata", async () => {
   const {props, repository, file} = await libraryWorkspace();
   await props().onOpenFile!(file(), async () => "cancel"); const old = (await activeStoredWorkbook()).entry;
-  const {LIBRARY_DATABASE_NAME} = await import("../browser-persistence/workbook-library");
-  const db = await new Promise<IDBDatabase>(resolve => {const request = indexedDB.open(LIBRARY_DATABASE_NAME, 1); request.onsuccess = () => resolve(request.result);});
+  const {LIBRARY_DATABASE_NAME, LIBRARY_DATABASE_VERSION} = await import("../browser-persistence/workbook-library");
+  const db = await new Promise<IDBDatabase>(resolve => {const request = indexedDB.open(LIBRARY_DATABASE_NAME, LIBRARY_DATABASE_VERSION); request.onsuccess = () => resolve(request.result);});
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction("documents", "readwrite"); tx.objectStore("documents").delete(old.id);
