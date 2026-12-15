@@ -671,6 +671,7 @@ export type UiMessageKey =
   | "workbook.linkedFileDetail"
   | "feedback.savedToFile"
   | "feedback.fileSaveFailed"
+  | "feedback.fileSaveConflict"
   | "feedback.fileSaveFailedUnsaved"
   | "fileSave.reason.permission"
   | "fileSave.reason.notFound"

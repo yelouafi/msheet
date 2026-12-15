@@ -261,3 +261,10 @@ it("opens a version of a linked workbook as a copy that is not linked; the origi
   expect(host.fileLink).toBeNull();
   expect(await repository.linkedIds()).toEqual([original]);
 });
+
+it("tells whether a workbook has saved versions, counting an unreadable history as having some", async () => {
+  const {repository, host} = await edited(), id = host.entry.id, blank = (await repository.create(new Uint8Array())).entry.id;
+  expect([await host.hasVersions(id), await host.hasVersions(blank)]).toEqual([true, false]);
+  vi.spyOn(repository, "listVersions").mockRejectedValue(new Error("Storage read failed."));
+  expect(await host.hasVersions(blank)).toBe(true);
+});

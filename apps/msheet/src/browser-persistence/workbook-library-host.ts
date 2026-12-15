@@ -257,6 +257,10 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
       }
       catch (error) {options.onError(error);}
     }
+    // A stale tab (another tab saved or deleted the workbook since) conflicts whatever the permission answer; the
+    // request itself started in the gesture. Other read failures are left to the checks below.
+    try {if ((await repository.get(opened.entry.id)).entry.version > opened.entry.version) return failed("conflict");}
+    catch (error) {if (error instanceof WorkbookLibraryConflict) return failed("conflict");}
     try {if (!await (requested ?? access.permission(link.handle, false))) return failed("permission");}
     catch (error) {return failed(fileErrorReason(error) === "notFound" ? "notFound" : "permission");}
     if (disposed || current !== opened) return failed("other");
@@ -566,6 +570,8 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
         await adoptCopy(await repository.versionBytes(current.entry.id, key), name);
       });
     },
+    /** Whether workbook `id` has version-history snapshots; true when they cannot be read (they may exist). */
+    hasVersions: (id: string) => repository.listVersions(id).then(versions => versions.length > 0, () => true),
     /** Deletes one version-history snapshot of the current workbook. */
     deleteVersion: (key: WorkbookVersionKey) => repository.deleteVersion(current.entry.id, key),
     async remove(id: string) {

@@ -372,6 +372,17 @@ it("does not restore a link another tab removed while the write was in progress"
   expect(host.fileLink).toBeNull();
 });
 
+it("reports a stale tab's Save as a conflict even when the file permission is refused; the file is unchanged", async () => {
+  const {fake, handle, host: first, repository} = await openLinked();
+  const second = await fixture(repository, fake);
+  await paste(first, "From the first tab");
+  expect(await save(fake, first)).toEqual({status: "saved"});
+  const written = fake.bytes(handle);
+  fake.resetPermission(handle); fake.answerPermissions("denied");
+  expect(await save(fake, second)).toEqual({status: "failed", reason: "conflict"});
+  expect(fake.bytes(handle)).toEqual(written);
+});
+
 it("downloads this tab's content when another tab deleted the workbook", async () => {
   const {fake, host, repository} = await openLinked();
   await paste(host, "Only this tab has it");

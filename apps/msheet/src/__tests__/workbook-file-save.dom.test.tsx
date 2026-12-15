@@ -202,7 +202,7 @@ it("links a .msheet file opened through the picker; a failed picker falls back t
   expect(click).toHaveBeenCalledTimes(1);
 });
 
-it("says the changes are not saved in this browser when the browser copy failed or another tab saved first", async () => {
+it("says the changes are not saved in this browser when the browser copy failed, and that another tab changed the workbook when it saved first", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const unsaved = "Couldn’t save to “Plan.msheet”. Your changes could not be saved in this browser; use Save as…";
   const fake = new FakeFileSystemAccess(), {handle, original} = await seedLinked(fake);
@@ -217,6 +217,8 @@ it("says the changes are not saved in this browser when the browser copy failed 
   expect(screen.getByTestId("workbook-message-area").dataset.tier).toBe("saveFailure");
   fireEvent.click(screen.getByTestId("workbook-message-area-queued"));
   expect(screen.getByTestId("workbook-file-save-failure").querySelector('[data-testid="workbook-message-text"]')!.textContent).toBe(unsaved);
+  expect(within(screen.getByTestId("workbook-file-save-failure")).getAllByRole("button").map(button => button.textContent || button.getAttribute("aria-label")))
+    .toEqual(["Retry", "Save as…", "Dismiss", "+1 more"]);
   expect(fake.bytes(handle)).toEqual(original);
   write.mockRestore();
   await act(async () => {dispose?.();}); dispose = undefined; element?.remove();
@@ -233,7 +235,11 @@ it("says the changes are not saved in this browser when the browser copy failed 
   await repository.setLink(id, {...(await repository.link(id))!, version: entry.version,
     fingerprint: {size: newer.byteLength, lastModified: other.lastModified(seeded.handle)}});
   pressSave(other, stale);
-  await waitFor(() => expect(stale.getByTestId("workbook-file-save-failure").querySelector('[data-testid="workbook-message-text"]')!.textContent).toBe(unsaved));
+  await waitFor(() => expect(stale.getByTestId("workbook-file-save-failure").querySelector('[data-testid="workbook-message-text"]')!.textContent)
+    .toBe("Couldn’t save to “Plan.msheet”: this workbook was changed or deleted in another tab. Use Save as… to keep your version."));
+  // Retry could never succeed from this tab: only Save as is offered.
+  expect(within(stale.getByTestId("workbook-file-save-failure")).getAllByRole("button").map(button => button.textContent || button.getAttribute("aria-label")))
+    .toEqual(["Save as…", "Dismiss"]);
   expect(await a1(other.bytes(seeded.handle))).toBe("Other tab");
 });
 
@@ -269,8 +275,7 @@ it("rescues this tab's content through the warning's Save as when another tab de
   try {await other.create(); await other.remove(id);} finally {other.dispose(); await other.flush();}
   pressSave(fake, screen);
   const warning = await screen.findByTestId("workbook-file-save-failure");
-  expect(warning.querySelector('[data-testid="workbook-message-text"]')!.textContent)
-    .toBe("Couldn’t save to “Plan.msheet”. Your changes could not be saved in this browser; use Save as…");
+  expect(warning.querySelector('[data-testid="workbook-message-text"]')!.textContent).toBe("Couldn’t save to “Plan.msheet”: this workbook was changed or deleted in another tab. Use Save as… to keep your version.");
   fireEvent.click(within(warning).getByRole("button", {name: "Save as…"}));
   const dialog = await within(document.body).findByTestId("workbook-save-as-dialog");
   expect(within(dialog).getByTestId("workbook-save-as-extension").textContent).toBe(".msheet");

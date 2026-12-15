@@ -52,6 +52,9 @@ it("words the list in French", async () => {
   expect(headers(view)).toEqual(["Date", "Type", "Taille", "Actions"]);
   expect(rows(view).map(cells)).toEqual([["9 mars 2026, 09:05:07Actuel", "Enregistrement automatique", "2,0 ko"], ["5 janv. 2026, 14:30:45", "Avant restauration", "12,3 ko"]]);
   expect(within(rows(view)[0]).getByRole("button", {name: "Restaurer"}).title).toBe("C’est la version ouverte.");
+  fireEvent.click(within(rows(view)[1]).getByRole("button", {name: "Restaurer"}));
+  expect(text(within(confirmation(view)).getByText(/^Restaurer la version/))).toBe("Restaurer la version du 5 janv. 2026, 14:30:45 ? Le contenu actuel reste "
+    + "dans l’historique des versions, vous pourrez y revenir. Ctrl+Z n’annulera pas cette restauration.");
   expect(within(rows(view)[1]).getAllByRole("button").map(button => button.getAttribute("aria-label") ?? button.textContent))
     .toEqual(["Restaurer", "Ouvrir une copie", "Supprimer la version du 5 janv. 2026, 14:30:45"]);
 });
@@ -70,7 +73,7 @@ it("restores only after the confirmation, which keeps the row shown and highligh
   const trigger = within(rows(view)[1]).getByRole("button", {name: "Restore"});
   fireEvent.click(trigger);
   expect(text(within(confirmation(view)).getByText(/^Restore the version/)))
-    .toBe("Restore the version from Mar 9, 2026, 9:05:07 AM? Your current content is kept as a new version first, so you can go back to it. Ctrl+Z won’t undo this.");
+    .toBe("Restore the version from Mar 9, 2026, 9:05:07 AM? Your current content stays in Version history, so you can go back to it. Ctrl+Z won’t undo this.");
   expect(rows(view).map(row => row.dataset.confirming ?? "")).toEqual(["", "true"]);
   expect(cells(rows(view)[1])).toEqual(["Mar 9, 2026, 9:05:07 AM", "Autosave", "0.0 kB"]);
   expect(document.activeElement).toBe(within(confirmation(view)).getByRole("button", {name: "Cancel"}));
@@ -122,7 +125,7 @@ it.each([
   {name: "a version that could not be kept", failure: new WorkbookRestoreError("keep", new Error("quota")),
     message: "The current content could not be kept as a version (browser storage may be full), so nothing was restored."},
   {name: "a sheet named like the workbook", failure: new WorkbookRestoreError("nameConflict", new Error("conflict"), "Data"),
-    message: "The version has a sheet named “Data”, which is also the workbook name. Rename the workbook, then restore."},
+    message: "The version has a sheet named “Data”, which is also the workbook name. Rename the workbook, then try again."},
 ])("shows $name as an error in the dialog and keeps the list", async ({failure, message}) => {
   const {history} = controls([record(7, "manual", MAR_10, 1), record(5, "auto", MAR_9, 1)], {restore: async (_key: WorkbookVersionKey) => {throw failure;}});
   const view = render(<WorkbookVersionHistoryDialog history={history} displayLanguage="en" onClose={() => {}} />);

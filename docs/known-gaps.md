@@ -266,7 +266,6 @@ except a .msheet file linked through File System Access (Chromium).
   where they are unavailable). The versioned save remains the guard: a stale
   tab's save fails rather than overwrites.
 - F12 is not bound to Save as (browsers keep it for developer tools).
-- Version history is not implemented yet.
 
 ## Loading and calculation limits (M1 S4)
 

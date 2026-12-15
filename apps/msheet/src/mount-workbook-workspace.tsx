@@ -142,8 +142,8 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
       .sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
     if (disposed) return;
     const match = matches[0];
-    // Replacing the saved copy also deletes its version history: the choice says so when there is one, or may be one.
-    const hasVersions = match ? await repository.listVersions(match.id).then(versions => versions.length > 0, () => true) : false;
+    // Replacing the saved copy also deletes its version history: the choice says so when there is (or may be) one.
+    const hasVersions = match ? await host.hasVersions(match.id) : false;
     const choice = match ? await choose({entry: match, fileName: file.name, hasVersions,
       exact: match.source?.name === file.name && match.source.size === file.size && match.source.lastModified === file.lastModified}) : "both";
     if (disposed || choice === "cancel") return;

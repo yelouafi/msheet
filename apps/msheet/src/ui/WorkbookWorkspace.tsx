@@ -728,7 +728,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     <WorkbookMessageBanner tone="warning" testId="workbook-file-save-failure" name={fileSaveFailure.fileName} displayLanguage={displayLanguage}
       message={fileName => {
         const reason = fileSaveFailure.reason;
-        if (reason === "browserSave" || reason === "conflict") return t("feedback.fileSaveFailedUnsaved", {fileName});
+        if (reason === "browserSave") return t("feedback.fileSaveFailedUnsaved", {fileName});
+        if (reason === "conflict") return t("feedback.fileSaveConflict", {fileName});
         // Another tab linked the workbook to another file (named here); Retry saves to it.
         if (reason === "relinked") return t("feedback.fileRelinked", {fileName});
         // The second sentence follows the browser copy's actual state: a failed browser save is never called saved.
@@ -736,7 +737,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
           {fileName, reason: t(`fileSave.reason.${reason}`)});
       }}
       onDismiss={() => setFileSaveFailure(undefined)} actions={<>
-        <Button size="sm" variant="primary" onClick={runSave}>{t("fileSave.retry")}</Button>
+        {/* Another tab saved or deleted the workbook: retrying from this tab can never succeed. */}
+        {fileSaveFailure.reason === "conflict" ? null : <Button size="sm" variant="primary" onClick={runSave}>{t("fileSave.retry")}</Button>}
         <Button size="sm" disabled={!saveAs.enabled} onClick={saveAs.run}>{t("fileSave.saveAs")}</Button>
         {/* A moved or deleted file: keep working in this browser without it. */}
         {fileSaveFailure.reason === "notFound" && onUnlinkFile ? <Button size="sm" onClick={() => {
