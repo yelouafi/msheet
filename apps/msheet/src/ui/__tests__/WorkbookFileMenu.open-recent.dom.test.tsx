@@ -235,7 +235,8 @@ it("disables the workbooks while a cell is being edited", async () => {
   } finally {await host.dispose();}
 });
 
-it("disables the workbooks while a calculation is running, until it settles", async () => {
+/** Mounts with a pivot whose refresh waits for `release`: a command stays pending (pendingCommandCount 1) until then. */
+async function mountWithPendingRefresh(props: Props) {
   const releases: (() => void)[] = [];
   let hold = false;
   const executor: PivotComputationExecutor = {execute(input, options) {
@@ -243,29 +244,49 @@ it("disables the workbooks while a calculation is running, until it settles", as
     const gate = hold ? new Promise<void>(resolve => releases.push(resolve)) : Promise.resolve();
     return {result: Promise.all([execution.result, gate]).then(([output]) => output), get allocatedCells() {return execution.allocatedCells;}, cancel() {execution.cancel();}};
   }};
-  const {controls, opened} = library(ten, "d"), host = await mount({library: controls}, executor);
+  const host = await mount(props, executor), {session} = host;
+  await act(async () => {
+    await session.execute({kind: "sheet.create", name: "Report"});
+    await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "3"}]});
+    await session.execute({kind: "pivot.create", name: "Report", sheetId: "sheet-2", anchor: {row: 0, col: 0},
+      definition: {rowFieldIds: [], columnFieldIds: [], filters: [], measures: [{id: "sum", sourceFieldId: "amount", caption: "Sum", summarizeBy: "sum"}]},
+      source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, fieldIds: ["amount"], refreshPolicy: "manual"}});
+  });
+  hold = true;
+  let refresh: Promise<unknown> | undefined;
+  act(() => {refresh = session.execute({kind: "pivot.refresh", pivotIds: ["pivot-1"]});});
+  await waitFor(() => expect(releases).toHaveLength(1));
+  expect(session.snapshot().pendingCommandCount).toBe(1);
+  return {...host, release: async () => {releases[0]!(); await act(async () => {await refresh;});}};
+}
+
+it("disables the workbooks while a calculation is running, until it settles", async () => {
+  const {controls, opened} = library(ten, "d"), host = await mountWithPendingRefresh({library: controls});
   try {
-    const {session} = host;
-    await act(async () => {
-      await session.execute({kind: "sheet.create", name: "Report"});
-      await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "3"}]});
-      await session.execute({kind: "pivot.create", name: "Report", sheetId: "sheet-2", anchor: {row: 0, col: 0},
-        definition: {rowFieldIds: [], columnFieldIds: [], filters: [], measures: [{id: "sum", sourceFieldId: "amount", caption: "Sum", summarizeBy: "sum"}]},
-        source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, fieldIds: ["amount"], refreshPolicy: "manual"}});
-    });
-    hold = true;
-    let refresh: Promise<unknown> | undefined;
-    act(() => {refresh = session.execute({kind: "pivot.refresh", pivotIds: ["pivot-1"]});});
-    await waitFor(() => expect(releases).toHaveLength(1));
-    expect(session.snapshot().pendingCommandCount).toBe(1);
     await expectAllDisabled(host.view.container, opened);
     fireEvent.click(fileTrigger(host.view.container));
-    releases[0]!();
-    await act(async () => {await refresh;});
+    await host.release();
     const menu = openRecent(host.view.container);
     await loadedRows(menu);
     fireEvent.click(within(menu).getByRole("menuitem", {name: "Budget Mar 5, 2:30 PM"}));
     expect(opened).toEqual(["a"]);
+  } finally {await host.dispose();}
+});
+
+it("disables Make a copy, like New workbook, while a calculation is running, until it settles", async () => {
+  const onMakeCopy = vi.fn(async () => {}), host = await mountWithPendingRefresh({onMakeCopy});
+  try {
+    const item = (id: string) => host.view.container.querySelector<HTMLButtonElement>(`[data-command-id="${id}"]`)!;
+    openFile(host.view.container);
+    expect([item("file-new-workbook").disabled, item("file-make-copy").disabled]).toEqual([true, true]);
+    fireEvent.click(item("file-make-copy"));
+    expect(onMakeCopy).not.toHaveBeenCalled();
+    fireEvent.click(fileTrigger(host.view.container));
+    await host.release();
+    openFile(host.view.container);
+    expect([item("file-new-workbook").disabled, item("file-make-copy").disabled]).toEqual([false, false]);
+    fireEvent.click(item("file-make-copy"));
+    expect(onMakeCopy).toHaveBeenCalledOnce();
   } finally {await host.dispose();}
 });
 

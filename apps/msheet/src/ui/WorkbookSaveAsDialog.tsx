@@ -12,8 +12,12 @@ export type WorkbookSaveAsFormat = "xlsx" | "msheet" | "csv" | "tsv";
 /** The formats in the order the dialog lists them. */
 export const WORKBOOK_SAVE_AS_FORMATS: readonly WorkbookSaveAsFormat[] = ["xlsx", "msheet", "csv", "tsv"];
 
-/** A typed file name as the downloaded file's name: trimmed, with characters file systems reject replaced by "_". */
-export const workbookSaveAsFileName = (name: string) => name.trim().replace(/[\\/:*?"<>|]/g, "_");
+/**
+ * A typed file name as the downloaded file's name without its extension: trimmed, without the format's extension when
+ * typed (in any case), and with characters file systems reject replaced by "_".
+ */
+export const workbookSaveAsFileName = (name: string, format: WorkbookSaveAsFormat) =>
+  name.trim().replace(new RegExp(`\\.${format}$`, "i"), "").replace(/[\\/:*?"<>|]/g, "_");
 
 /**
  * File > Save as: downloads the workbook (or the current sheet, for CSV/TSV) under a typed name. It never renames or
@@ -29,7 +33,7 @@ export function WorkbookSaveAsDialog({defaultName, defaultFormat, formats = WORK
   const {t} = getUiStrings(displayLanguage), dialog = useRef<ModalDialogHandle>(null), nameInput = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(defaultName), [format, setFormat] = useState(formats.includes(defaultFormat) ? defaultFormat : formats[0]!);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), pending = useRef(false);
-  const fileName = workbookSaveAsFileName(name);
+  const fileName = workbookSaveAsFileName(name, format);
   const download = async () => {
     if (pending.current || blocked || !fileName) return;
     pending.current = true; setBusy(true); setError(null);

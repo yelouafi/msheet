@@ -670,7 +670,7 @@ export const EN_UI_MESSAGES = {
     "feedback.openedBrowserCopy": "You are editing a copy saved in this browser. The original file “{{name}}” is not changed.",
     "feedback.downloaded": "Downloaded {{fileName}}",
     "feedback.madeCopy": "Now editing “{{name}}”, a copy saved in this browser.",
-    "feedback.openInAnotherTab": "This workbook is open in another tab. Edits in either tab can overwrite each other. Close one tab to be safe.",
+    "feedback.openInAnotherTab": "This workbook is open in another tab. Changes saved in one tab can make saving fail in the other. Close one tab to be safe.",
     "feedback.compatibilityDetails": "Compatibility details ({{count}})",
     "feedback.dismiss": "Dismiss notification",
     "messageArea.more": "+{{count}} more",

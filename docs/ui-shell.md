@@ -75,9 +75,9 @@ shown; every notice can be dismissed.
 | Surface | Use for | Apply semantics |
 | --- | --- | --- |
 | Inspector panel (right rail, one at a time) | Editing durable objects or rule sets while looking at the grid: conditional formatting, data validation, named ranges, charts, PivotTables, slicers, table design | Live, or Draft + Save (below) |
-| Modal dialog | One-shot parameterized operations with a single commit: insert/delete cells, paste special, text to columns, remove duplicates, fill series, create table, create PivotTable, protection, settings, confirmations | Draft, then OK/Cancel; nothing changes before OK |
+| Modal dialog | One-shot parameterized operations with a single commit: insert/delete cells, paste special, text to columns, remove duplicates, fill series, create table, create PivotTable, protection, settings, confirmations; also the workbook library and Save as | Draft, then OK/Cancel; nothing changes before OK |
 | Floating, non-blocking card | Tasks done while still working the grid: Find/Replace, Go To | Acts immediately |
-| Full-screen view | Print preview, workbook library | Own lifecycle |
+| Full-screen view | Print preview | Own lifecycle |
 | Popover/menu | Pickers and short choices anchored to a control or cell: color, borders, filters, context menu | Selecting an item applies it |
 
 Rules:
@@ -223,9 +223,18 @@ grid placement).
 only with tokens.
 - Button (primary, secondary, danger, ghost), IconButton with tooltip, Tooltip.
 - Field (label, hint, error wired with `aria-describedby`), TextInput,
-  NumberInput, Select, Checkbox, RadioGroup, SegmentedControl, InlineError.
+  NumberInput, Select, Checkbox, RadioGroup (an option may carry a one-line
+  `description`, read with it), SegmentedControl, InlineError.
 - ListBox (selectable list with keyboard and listbox semantics), EmptyState,
-  Section header.
+  Section header, Badge (a short status or kind label).
+- DataTable (head, rows, cells; numeric cells right-aligned) whose header cells
+  may sort: a sortable header is a button showing the direction and setting
+  `aria-sort`.
+- ChoiceList/Choice: the alternative actions of a decision dialog, each with
+  its consequence (and an optional warning) wired to it; Cancel stays in the
+  footer.
+- DropOverlay: the full-window "drop to open" target while files are dragged
+  over the page; it never takes focus or pointer events.
 - Spinner (indeterminate activity, still under reduced motion) and Scrim (the
   dimming layer over a locked workspace, e.g. while a file opens).
 - Lazy surfaces (`kit/lazy-surface.tsx`): `createLazySurface(load)` wraps a
@@ -268,6 +277,15 @@ only with tokens.
   delayed change closes the submenu holding focus, focus moves to the hovered
   item, or to that submenu's trigger when the item cannot take focus. Removing
   the open submenu's trigger resets the level. No geometric safe triangle.
+- MenuItem `description`: a secondary line under the label (truncated, part of
+  the accessible name). DynamicMenuSubmenu loads its items each time it opens
+  and renders loading, ready (or empty) and failed states as disabled status
+  rows; a stale load never replaces a newer one, and only the current load
+  reports a failure. ArrowRight while loading focuses the submenu, then its
+  first item once the items arrive. In the app menu schema a submenu with a
+  `source` gets its items from the host's source of that name (items, enabled
+  state, empty and failed labels); opening the menu that holds it starts the
+  first load.
 
 **Behavior hooks** (`apps/msheet/src/ui/kit/` or next to it): DOM, focus and
 draft mechanics only.

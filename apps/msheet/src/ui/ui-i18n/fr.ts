@@ -670,7 +670,7 @@ export const FR_UI_MESSAGES = {
     "feedback.openedBrowserCopy": "Vous modifiez une copie enregistrée dans ce navigateur. Le fichier d’origine « {{name}} » n’est pas modifié.",
     "feedback.downloaded": "Fichier téléchargé : {{fileName}}",
     "feedback.madeCopy": "Vous modifiez maintenant « {{name}} », une copie enregistrée dans ce navigateur.",
-    "feedback.openInAnotherTab": "Ce classeur est ouvert dans un autre onglet. Les modifications de l'un peuvent écraser celles de l'autre. Fermez un onglet par précaution.",
+    "feedback.openInAnotherTab": "Ce classeur est ouvert dans un autre onglet. Les modifications enregistrées dans un onglet peuvent empêcher l'enregistrement dans l'autre. Fermez un onglet par précaution.",
     "feedback.compatibilityDetails": "Détails de compatibilité ({{count}})",
     "feedback.dismiss": "Fermer la notification",
     "messageArea.more": "+{{count}} de plus",

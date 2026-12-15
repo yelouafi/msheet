@@ -169,6 +169,22 @@ it.each([
   } finally {await host.dispose();}
 });
 
+it("does not repeat the chosen format's extension when the typed name already ends with it, in any case", async () => {
+  const host = await mount(), downloads = recordDownloads();
+  try {
+    for (const [format, typed] of [["Excel workbook (.xlsx)", "Budget.XLSX"], ["msheet workbook (.msheet)", "Budget.msheet"], ["CSV, current sheet (.csv)", " Prices.Csv "]] as const) {
+      const dialog = await openSaveAs(host.view.container);
+      fireEvent.click(dialog.getByRole("radio", {name: format}));
+      fireEvent.change(dialog.getByRole("textbox", {name: "File name"}), {target: {value: typed}});
+      fireEvent.click(dialog.getByRole("button", {name: "Download"}));
+      await waitFor(() => expect(dialogCount()).toBe(0));
+    }
+    expect(host.onDownloadXlsx.mock.calls).toEqual([["Budget"]]);
+    expect(host.onSaveCopy.mock.calls).toEqual([["Budget"]]);
+    expect(downloads.map(({name}) => name)).toEqual(["Prices.csv"]);
+  } finally {await host.dispose();}
+});
+
 it.each([
   ["CSV, current sheet (.csv)", "csv", "text/csv;charset=utf-8", "Name,Value\nTea,3"],
   ["TSV, current sheet (.tsv)", "tsv", "text/tab-separated-values;charset=utf-8", "Name\tValue\nTea\t3"],

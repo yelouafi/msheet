@@ -202,6 +202,25 @@ a new session (including normal load calculation and fresh history); position
 restoration adds no content operation. Session owns validated navigation memory;
 renderer owns scroll/pane geometry; the app owns storage and lifecycle timing.
 
+## Workbook files
+
+Workbooks live in this browser's library; disk files are imports and downloads.
+
+- Save flushes the browser copy. It never writes a disk file; Save as downloads
+  one and leaves the library workbook unchanged.
+- Opening a disk file creates a browser copy. Opening the same file again is
+  detected by file name (case-insensitive); size and last-modified time only
+  choose the wording of the question.
+- Make a copy drops the source-file information.
+- A CSV or TSV picked through Open… goes to the import preview and adds a sheet
+  to the current workbook.
+- The same workbook open in two tabs only shows a warning (Web Locks; no warning
+  where they are unavailable). The versioned save remains the guard: a stale
+  tab's save fails rather than overwrites.
+- F12 is not bound to Save as (browsers keep it for developer tools).
+- Saving back to the opened disk file (File System Access) and version history
+  are deferred pending an owner decision.
+
 ## Loading and calculation limits (M1 S4)
 
 Each cell formula has its own calculation limits. Exceeding them shows `#CALC!`

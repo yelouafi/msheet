@@ -110,7 +110,7 @@ const fileInfoNotice = (notice: WorkbookFileNotice | undefined, id: number) => n
 /** "Opened “name”. N other dropped files…" after a dropped file switched to its saved copy (no open row says it). */
 const switchDropNotice = (notice: WorkbookFileNotice | undefined, id: number) => notice?.operation === "switch" && (notice.droppedFiles ?? 0) > 1
   ? {kind: "opened" as "opened" | "ready", name: notice.fileName, count: notice.droppedFiles ?? 0, id} : undefined;
-/** Whether the host can switch away from this workbook now (New workbook, File > Open recent): no edit or command is running. */
+/** Whether the host can switch away from this workbook now (New workbook, Make a copy, File > Open recent): no edit or command is running. */
 const canSwitchWorkbook = (snapshot: ReturnType<WorkbookSession["snapshot"]>) => !snapshot.editing && snapshot.pendingCommandCount === 0;
 /** Whether keyboard focus is in a field that takes typed text (its value may be an uncommitted draft). */
 const textEntryFocused = () => {
@@ -445,7 +445,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   };
   // Make a copy: one at a time; a failure is an error row worded as in the workbook library.
   const [copying, setCopying] = useState(false), [copyFailure, setCopyFailure] = useState<{text: string; id: number}>();
-  const makeCopy = {enabled: !editing && !copying, run: () => {
+  const makeCopy = {enabled: canSwitchWorkbook(snapshot) && !copying, run: () => {
     if (!onMakeCopy || copying) return;
     setCopying(true); setCopyFailure(undefined);
     void (async () => {

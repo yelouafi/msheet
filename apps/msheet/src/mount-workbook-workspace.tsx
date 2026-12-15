@@ -2,6 +2,7 @@ import type {ChooseWorkbookReopen} from "./ui/WorkbookReopenDialog";
 import type {WorkbookOpenFileOptions} from "./ui/workbook-file-commands";
 import {workbookNoticeReason} from "./workbook-open-error";
 import {getUiStrings} from "./ui/ui-messages";
+import {workbookFileStem, workbookLibraryLabel} from "./ui/workbook-library-label";
 import {loadPersistedDisplayLanguage, loadPersistedUiSettings, savePersistedDefaultWorkbookSettings, savePersistedDisplayLanguage} from "./store/display-language-persistence";
 import {createWorkbookFileFormats, type WorkbookFileFormat} from "./workbook-file-formats";
 import type {WorkbookFileNotice} from "./ui/WorkbookFileWarnings";
@@ -82,15 +83,16 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
   const formats = createWorkbookFileFormats({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
   const {save: saveNow, requestPersistence} = createWorkbookSave(host, requestPersistentStorage);
   const save = async () => await saveNow() && !disposed;
-  const name = () => session.snapshot().workbook.settings.workbookName
-    ?? host.entry.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? getUiStrings(displayLanguage).t("workbook.untitled");
+  /** A workbook's name, else its file name without the extension, else "Untitled spreadsheet". */
+  const label = (name: string | null | undefined, fileName: string | null | undefined) =>
+    workbookLibraryLabel({name: name ?? null, fileName: fileName ?? null}, getUiStrings(displayLanguage).t("workbook.untitled"));
+  const name = () => label(session.snapshot().workbook.settings.workbookName, host.entry.fileName);
   /** Downloads a library workbook; `name` (without the extension) replaces the name derived from the workbook. */
   const download = async (format: WorkbookFileFormat, id = host.entry.id, name?: string) => {
     if (format === "msheet") {
       const bytes = await host.bytes(id);
       const entry = id === host.entry.id ? host.entry : (await host.list()).find(entry => entry.id === id);
-      const fileName = name ?? (id === host.entry.id ? session.snapshot().workbook.settings.workbookName : entry?.name)
-        ?? entry?.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? getUiStrings(displayLanguage).t("workbook.untitled");
+      const fileName = name ?? label(id === host.entry.id ? session.snapshot().workbook.settings.workbookName : entry?.name, entry?.fileName);
       const adapter = await formats(format);
       downloadBytes(bytes, `${fileName}.msheet`, adapter.format.mimeType);
       if (disposed || host.entry.id !== id) return;
@@ -99,8 +101,7 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
     }
     const document = await host.document(id);
     const entry = id === host.entry.id ? host.entry : (await host.list()).find(entry => entry.id === id);
-    const fileName = name ?? document.settings.workbookName ?? entry?.fileName?.replace(/\.(msheet|xlsx)$/i, "")
-      ?? getUiStrings(displayLanguage).t("workbook.untitled");
+    const fileName = name ?? label(document.settings.workbookName, entry?.fileName);
     const adapter = await formats(format), {bytes, diagnostics} = await adapter.export(document);
     downloadBytes(bytes, `${fileName}.${format}`, adapter.format.mimeType);
     if (disposed || host.entry.id !== id) return;
@@ -157,7 +158,7 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
         workbookFileName={host.entry.source?.name ?? host.entry.fileName} fileNotice={fileNotice}
         otherTabWarning={otherTabWarning && {id: otherTabWarning.id, onDismiss: () => {otherTabWarning = undefined; render();}}}
         unopenableNotice={host.unopenable ? {
-          name: host.unopenable.entry.name ?? host.unopenable.entry.fileName?.replace(/\.(msheet|xlsx)$/i, ""),
+          name: host.unopenable.entry.name ?? (host.unopenable.entry.fileName === null ? undefined : workbookFileStem(host.unopenable.entry.fileName)),
           reason: workbookNoticeReason(host.unopenable.error, getUiStrings(displayLanguage).t), onDismiss: () => host.dismissUnopenable(), onDownload: host.unopenableBytes() ? () => {
           const stored = host.unopenable;
           if (stored) void download("msheet", stored.entry.id).catch(report);
