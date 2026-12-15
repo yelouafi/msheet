@@ -1,12 +1,15 @@
 /**
  * The one message area under the formula bar (docs/ui-shell.md, "Shell layout"): which notice is visible.
- * Priority: save failure > errors > validation feedback > file warnings > information. Within a tier the most
- * recently posted notice wins. Only information notices time out; every other notice stays until its source clears
- * it (a confirmed successful save, a dismissal, the session's next command).
+ * Priority: command confirmation > save failure > errors > validation feedback > file warnings > information. Within a
+ * tier the most recently posted notice wins. A command confirmation (the direct answer to an explicit command, such as
+ * Save) is shown at once and stays on top for its lifetime, even over a notice the user cycled to. Confirmations and
+ * information notices time out; every other notice stays until its source clears it (a confirmed successful save, a
+ * dismissal, the session's next command).
  */
-export type MessageAreaTier = "saveFailure" | "error" | "validation" | "warning" | "info";
+export type MessageAreaTier = "confirmation" | "saveFailure" | "error" | "validation" | "warning" | "info";
 
-const TIER_RANK: Readonly<Record<MessageAreaTier, number>> = {saveFailure: 0, error: 1, validation: 2, warning: 3, info: 4};
+const TIER_RANK: Readonly<Record<MessageAreaTier, number>> = {confirmation: 0, saveFailure: 1, error: 2, validation: 3, warning: 4, info: 5};
+const expires = (tier: MessageAreaTier) => tier === "info" || tier === "confirmation";
 export const INFO_NOTICE_TIMEOUT_MS = 5_000;
 
 export interface MessageAreaEntry {
@@ -34,11 +37,11 @@ export function nextSaveFailureShown(shown: boolean, next: string | undefined): 
   return next === "error" ? true : next === "saved" ? false : shown;
 }
 
-/** Live notices in display order (priority, then most recent first); expired information notices are dropped. */
+/** Live notices in display order (priority, then most recent first); expired timed notices are dropped. */
 export function orderMessageAreaEntries<T extends MessageAreaEntry>(entries: readonly T[], now: number): {ordered: T[]; nextExpiry: number | null} {
   let nextExpiry: number | null = null;
   const ordered = entries.filter(entry => {
-    if (entry.tier !== "info") return true;
+    if (!expires(entry.tier)) return true;
     const expiry = entry.postedAt + INFO_NOTICE_TIMEOUT_MS;
     if (expiry <= now) return false;
     nextExpiry = nextExpiry === null ? expiry : Math.min(nextExpiry, expiry);
@@ -48,11 +51,13 @@ export function orderMessageAreaEntries<T extends MessageAreaEntry>(entries: rea
 }
 
 /**
- * The visible notice: the one the user cycled to (`currentId`) while it is live, else the highest-priority one.
+ * The visible notice: a live command confirmation, else the one the user cycled to (`currentId`) while it is live,
+ * else the highest-priority one.
  */
 export function selectMessageAreaEntry<T extends MessageAreaEntry>(entries: readonly T[], now: number, currentId?: string | null): MessageAreaSelection<T> {
   const {ordered, nextExpiry} = orderMessageAreaEntries(entries, now);
-  const visible = ordered.find(entry => entry.id === currentId) ?? ordered[0] ?? null;
+  const first = ordered[0];
+  const visible = (first?.tier === "confirmation" ? first : ordered.find(entry => entry.id === currentId) ?? first) ?? null;
   return {visible, queued: visible ? ordered.length - 1 : 0, nextExpiry};
 }
 

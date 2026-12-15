@@ -47,7 +47,7 @@ test("replacement PivotTable panel edits fields and persists its report", async 
     await view.click('[data-testid="workbook-pivot-presentation"] [data-panel-section-toggle]');
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-pivot-style"]')`, "true");
     await view.evaluate(`(() => {const select = document.querySelector('[data-testid="workbook-pivot-style"]'); select.value = 'mediumGreen'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-editor-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`(() => {const panel = document.querySelector('[data-testid="workbook-pivot-panel"] fieldset'); panel.scrollTop = panel.scrollHeight;})()`);
     await waitForExpression(view, `(() => {const panel = document.querySelector('[data-testid="workbook-pivot-panel"] fieldset'); const item = document.querySelector('[data-testid="workbook-pivot-area-values"] > div:last-child'); return item.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom;})()`, "true");
@@ -68,13 +68,13 @@ test("replacement PivotTable panel edits fields and persists its report", async 
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-pivot-measure-custom-format-sales"]')`, "true");
     await setText('[data-testid="workbook-pivot-measure-custom-format-sales"]', "0.00");
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-measure-format-sales"]')?.getAttribute('aria-label')?.includes('Custom')`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-pivot-calculation-sales"] select')`, "true");
     await view.evaluate(`(() => {const select = document.querySelector('[data-testid="workbook-pivot-calculation-sales"] select'); select.value = 'differenceFrom'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
     await waitForExpression(view, `document.querySelectorAll('[data-testid="workbook-pivot-calculation-sales"] select').length === 3`, "true");
     await view.evaluate(`(() => {const select = document.querySelectorAll('[data-testid="workbook-pivot-calculation-sales"] select')[2]; select.value = 'item-0'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
     await waitForExpression(view, `document.querySelectorAll('[data-testid="workbook-pivot-calculation-sales"] select')[2]?.value === 'item-0'`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-pivot-measure-sales"]').scrollIntoView({block: 'center'})`);
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-measure-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
@@ -94,7 +94,7 @@ test("replacement PivotTable panel edits fields and persists its report", async 
     await view.evaluate(`document.querySelector('[data-testid="pivot-table-filter-menu"] input[aria-label="Jan"]').click()`);
     await view.evaluate(`document.querySelector('[data-testid="pivot-table-filter-apply"]').click()`);
     await waitForExpression(view, `!document.querySelector('[data-testid="pivot-table-filter-menu"]') && document.querySelector('[data-testid^="pivot-table-filter-anchor-"]')?.dataset.filterActive === 'true'`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-filter-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
     await waitForExpression(view, `document.querySelector('[data-testid^="pivot-table-filter-anchor-"]')?.dataset.filterActive === 'true'`, "true");
@@ -115,7 +115,7 @@ test("replacement PivotTable panel edits fields and persists its report", async 
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Feb'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
     await view.evaluate(`document.querySelector('[data-testid="pivot-table-label-filter-apply"]').click()`);
     await waitForExpression(view, `!document.querySelector('[data-testid="pivot-table-label-filter-dialog"]') && !document.querySelector('[data-testid="pivot-table-grid-field-menu"]')`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-axis-filter-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
@@ -144,7 +144,7 @@ test("creates a PivotTable from the toolbar and restores it after reload", async
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', 'Month\\tSales\\nJan\\t10\\nFeb\\t20');
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));})()`);
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await clickWorkbookButton(view, "Create PivotTable");
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-pivot-insert-source"]')?.value.includes('A1:B3')`, "true");
     // The source picks from the grid: the dialog collapses to the source field's strip until Escape cancels the pick.
@@ -161,7 +161,7 @@ test("creates a PivotTable from the toolbar and restores it after reload", async
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-create-dialog-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.click('[role="dialog"] button[type="submit"]');
     await waitForExpression(view, `!document.querySelector('[role="dialog"]') && document.querySelector('[data-testid="workbook-pivot-area-values"]')?.textContent.includes('Sum of Sales')`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-created-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
     await waitForExpression(view, `Array.from(document.querySelectorAll('button')).some(button => button.textContent === 'Pivot 1')`, "true");
@@ -199,7 +199,7 @@ test("groups dates through the panel and preserves grouping after reload", async
     for (const key of ['yearsMonths', 'years', 'none', 'yearsMonths']) {
       await view.evaluate(`(() => {const select = document.querySelector('${selector}'); select.value = '${key}'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
       await waitForExpression(view, `document.querySelector('${selector}')?.value === '${key}'`, "true");
-      await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+      await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     }
     await view.evaluate(`document.querySelector('${selector}').scrollIntoView({block: 'center'})`);
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-date-grouping-browser.png', import.meta.url), await view.screenshot({format: "png"}));
@@ -238,7 +238,7 @@ test("groups numeric intervals through the panel and restores them after reload"
       ['0', '30', '20'].forEach((value, index) => {Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inputs[index], value); inputs[index].dispatchEvent(new Event('input', {bubbles: true}));});})()`);
     await view.evaluate(`document.querySelector('${selector} form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `!!document.querySelector('[data-pivot-editors~="workbook-pivot-axis-presentation-age:numeric-group"]')`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.evaluate(`document.querySelector('${selector}').scrollIntoView({block: 'center'})`);
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-numeric-grouping-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
@@ -280,11 +280,11 @@ test("creates and renames a manual group and restores it after reload", async ()
       document.querySelectorAll('${selector} input[type="checkbox"]').forEach(input => input.click());})()`);
     await view.evaluate(`document.querySelectorAll('${selector} form')[1].dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `!!document.querySelector('[data-pivot-editors~="workbook-pivot-axis-presentation-month:manual-group"]')`, "true");
-    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-pivot-panel"] fieldset').disabled && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-pivot-panel"] fieldset').disabled && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.evaluate(`(() => {const input = document.querySelectorAll('${selector} input:not([type="checkbox"])')[1];
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'First quarter'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
     await view.evaluate(`document.querySelector('${selector} form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}))`);
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.evaluate(`document.querySelector('${selector}').scrollIntoView({block: 'center'})`);
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-manual-grouping-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
@@ -324,7 +324,7 @@ test("moves a report through the panel and persists its destination", async () =
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'F2'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
     await view.evaluate(`document.querySelector('${selector} form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'F2'`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-move-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="active-cell-label"]')`, "true");
@@ -365,7 +365,7 @@ test("duplicates a report through the panel and persists both reports", async ()
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'F2'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
     await view.evaluate(`document.querySelector('${selector} form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'F2'`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-duplicate-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="active-cell-label"]')`, "true");
@@ -418,7 +418,7 @@ test("changes a report source and preserves it after reload", async () => {
       && !document.querySelector('[role="alert"]')`, "true");
     await view.evaluate(`document.querySelector('${selector} input[type="checkbox"]').click()`);
     await waitForExpression(view, `document.querySelector('${selector} input[type="checkbox"]')?.checked === true`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.evaluate(`document.querySelector('${selector}').scrollIntoView({block: 'center'})`);
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-source-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");

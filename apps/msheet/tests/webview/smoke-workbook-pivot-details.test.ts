@@ -50,7 +50,7 @@ test("Show details creates retained source rows with undo, redo and saved reload
     await history(false); await waitForExpression(view, `document.querySelector('[data-testid="workbook-formula-bar"] input')?.value`, "B4");
     await history(true); await waitForExpression(view, formula, "Region");
     await goTo("B3"); await waitForExpression(view, formula, "20");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-details-extract.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
     await waitForExpression(view, `Array.from(document.querySelectorAll('[role="tab"]')).some(tab => tab.textContent === 'Details 1')`, "true");

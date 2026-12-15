@@ -424,6 +424,8 @@ export const ClockIcon = /* @__PURE__ */ toolbarIcon(IconClock);
 export const CropIcon = /* @__PURE__ */ toolbarIcon(IconCrop);
 export const CurrencyDollarIcon = /* @__PURE__ */ toolbarIcon(IconCurrencyDollar);
 export const DeviceFloppyIcon = /* @__PURE__ */ toolbarIcon(IconDeviceFloppy);
+/** File > Save a copy: a file leaving the browser, distinct from Save's floppy. */
+export const FileDownloadIcon = /* @__PURE__ */ toolbarIcon(IconFileDownload);
 export const DownloadIcon = /* @__PURE__ */ toolbarIcon(IconDownload);
 export const EyeIcon = /* @__PURE__ */ toolbarIcon(IconEye);
 export const FilePlusIcon = /* @__PURE__ */ toolbarIcon(IconFilePlus);

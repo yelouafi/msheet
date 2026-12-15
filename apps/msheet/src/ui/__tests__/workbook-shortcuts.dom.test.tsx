@@ -25,7 +25,7 @@ async function mount(setup?: (session: WorkbookSession) => unknown) {
   await session.pasteText("Name\tValue\nA\t10\nB\t20");
   session.goTo("A1:B3");
   await setup?.(session);
-  const host = {onNewWorkbook: vi.fn(), onSaveCopy: vi.fn(async () => {}), onDownloadXlsx: vi.fn(async () => {}), onOpenFile: vi.fn(async () => {})};
+  const host = {onNewWorkbook: vi.fn(), onSave: vi.fn(async () => true), onSaveCopy: vi.fn(async () => {}), onDownloadXlsx: vi.fn(async () => {}), onOpenFile: vi.fn(async () => {})};
   const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" onError={() => {}} {...host}
     library={emptyLibrary} onDisplayLanguageChange={() => {}} viewport={{width: 1200, height: 600, scrollLeft: 0, scrollTop: 0}} />);
   const grid = within(view.container).getByTestId("workbook-grid");
@@ -53,7 +53,7 @@ function menuShortcutLabels(container: HTMLElement) {
 it("binds each chord once per context across both tables, and only to catalog or host commands", async () => {
   expect(ALL_WORKBOOK_SHORTCUTS.map(binding => binding.commandId)).toEqual([
     "undo", "redo", "cut", "copy", "paste", "format-bold", "format-italic", "format-underline", "fill-down", "fill-right", "clear-content",
-    "create-filter", "command-finder", "file-new-workbook", "file-open-workbook", "file-save-copy", "print", "formula-suggestion-sum",
+    "create-filter", "command-finder", "file-new-workbook", "file-open-workbook", "file-save", "file-save-copy", "print", "formula-suggestion-sum",
     "find", "replace", "go-to", "insert-hyperlink", "create-table", "insert-cells", "delete-cells",
   ]);
   const clashes: string[] = [];
@@ -69,7 +69,7 @@ it("binds each chord once per context across both tables, and only to catalog or
   const chords = selectionAndCommands.flatMap(binding => binding.chords);
   const probes: KeyInput[] = chords.flatMap(chord => chords.filter(other => !!(other.primary || other.ctrl) === !!(chord.primary || chord.ctrl) && !!other.alt === !!chord.alt && !!other.shift === !!chord.shift)
     .map(other => ({key: chord.key, code: other.code ?? chord.code, ctrl: chord.primary || chord.ctrl, alt: chord.alt, shift: chord.shift})));
-  expect(probes).toHaveLength(491);
+  expect(probes).toHaveLength(534);
   const ambiguous = probes.filter(probe => {
     const matching = (kind: "key" | "code") => selectionAndCommands.filter(binding => binding.chords.some(chord => matchKeyChord(chord, probe) === kind)).length;
     return matching("key") > 1 || matching("key") === 0 && matching("code") > 1;
@@ -77,13 +77,13 @@ it("binds each chord once per context across both tables, and only to catalog or
   expect(ambiguous).toEqual([]);
   expect(findShortcut(ALL_WORKBOOK_SHORTCUTS, {key: "/", code: "Equal", alt: true})?.commandId).toBe("command-finder");
   expect(findShortcut(ALL_WORKBOOK_SHORTCUTS, {key: "=", code: "Slash", alt: true})?.commandId).toBe("formula-suggestion-sum");
-  expect(new Set(selectionAndCommands.flatMap(binding => binding.chords.flatMap(getKeyChordIdentities))).size).toBe(35);
+  expect(new Set(selectionAndCommands.flatMap(binding => binding.chords.flatMap(getKeyChordIdentities))).size).toBe(36);
 
   const host = await mount();
   try {
     const catalog = new Set(getWorkbookCommandCatalogReadModel(host.session.snapshot()).items.map(item => item.id));
     const hostOnly = ALL_WORKBOOK_SHORTCUTS.map(binding => binding.commandId).filter(id => !catalog.has(id));
-    expect(hostOnly).toEqual(["command-finder", "file-new-workbook", "file-open-workbook", "file-save-copy", "print",
+    expect(hostOnly).toEqual(["command-finder", "file-new-workbook", "file-open-workbook", "file-save", "file-save-copy", "print",
       "find", "replace", "go-to", "insert-hyperlink", "create-table", "insert-cells", "delete-cells"]);
     for (const id of hostOnly) {
       fireEvent.click(within(host.view.container).getByTestId("workbook-command-finder-open"));
@@ -107,7 +107,7 @@ it("shows each bound command's table chord in the menu bar, with ⌘ symbols on 
     expect(labels).toEqual([
       ["undo", "Ctrl+Z"], ["redo", "Ctrl+Y"], ["cut", "Ctrl+X"], ["copy", "Ctrl+C"], ["paste", "Ctrl+V"],
       ["format-bold", "Ctrl+B"], ["format-italic", "Ctrl+I"], ["format-underline", "Ctrl+U"], ["fill-down", "Ctrl+D"], ["fill-right", "Ctrl+R"],
-      ["clear-content", "Delete"], ["create-filter", "Ctrl+Shift+L"], ["file-new-workbook", "Ctrl+N"], ["file-open-workbook", "Ctrl+O"], ["file-save-copy", "Ctrl+Shift+S"],
+      ["clear-content", "Delete"], ["create-filter", "Ctrl+Shift+L"], ["file-new-workbook", "Ctrl+N"], ["file-open-workbook", "Ctrl+O"], ["file-save", "Ctrl+S"], ["file-save-copy", "Ctrl+Shift+S"],
       ["print", "Ctrl+P"], ["formula-suggestion-sum", "Alt+="], ["find", "Ctrl+F"], ["replace", "Ctrl+H"], ["go-to", "Ctrl+G"],
       ["insert-hyperlink", "Ctrl+K"], ["create-table", "Ctrl+T"], ["insert-cells", "Ctrl+Shift+="], ["delete-cells", "Ctrl+-"],
     ]);
@@ -117,8 +117,8 @@ it("shows each bound command's table chord in the menu bar, with ⌘ symbols on 
   try {
     const labels = menuShortcutLabels(host.view.container);
     expect(labels).toEqual(expected("mac"));
-    expect(labels.filter(([id]) => ["redo", "file-save-copy", "formula-suggestion-sum", "clear-content", "insert-cells", "delete-cells"].includes(id)))
-      .toEqual([["redo", "⌘Y"], ["clear-content", "Delete"], ["file-save-copy", "⇧⌘S"], ["formula-suggestion-sum", "⌥="], ["insert-cells", "⇧⌘="], ["delete-cells", "⌘-"]]);
+    expect(labels.filter(([id]) => ["redo", "file-save", "file-save-copy", "formula-suggestion-sum", "clear-content", "insert-cells", "delete-cells"].includes(id)))
+      .toEqual([["redo", "⌘Y"], ["clear-content", "Delete"], ["file-save", "⌘S"], ["file-save-copy", "⇧⌘S"], ["formula-suggestion-sum", "⌥="], ["insert-cells", "⇧⌘="], ["delete-cells", "⌘-"]]);
     expect(labels.filter(([, label]) => label?.includes("Ctrl"))).toEqual([]);
   } finally {await host.dispose();}
 });
@@ -178,7 +178,9 @@ const cases: Case[] = [
 ];
 it("covers every host chord in the table", () => {
   expect(cases).toHaveLength(31);
-  expect(WORKSPACE_SHORTCUTS.flatMap(binding => binding.chords).length).toBe(16);
+  // Save (the one window-listener binding) has its own guards: WorkbookWorkspace.save.dom.test.tsx.
+  expect(WORKSPACE_SHORTCUTS.filter(binding => binding.listener !== "window").flatMap(binding => binding.chords).length).toBe(16);
+  expect(WORKSPACE_SHORTCUTS.filter(binding => binding.listener === "window").map(binding => [binding.commandId, binding.chords])).toEqual([["file-save", [{key: "s", primary: true}]]]);
 });
 it.each(cases)("runs %s from the grid; not from a text field, during composition or under a blocking dialog", async (_name, key, change) => {
   const host = await mount(session => {if (key.code === "Equal") session.goTo("B4");});

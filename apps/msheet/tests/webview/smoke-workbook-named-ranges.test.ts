@@ -44,7 +44,7 @@ test("named-range panel creates and renames names with history and reload", asyn
       await waitForExpression(view, `document.querySelector('[data-testid="workbook-formula-bar"] input')?.value`, "A1:B1");
       await goTo("B1"); await waitForExpression(view, formula, redo ? "=Price*2" : "=Amount*2");
     }
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await goTo("B1"); await waitForExpression(view, formula, "=Price*2");
@@ -66,6 +66,6 @@ test("named-range panel creates and renames names with history and reload", asyn
     await idle();
     await waitForExpression(view, `document.querySelector('[data-testid="named-range-name"]')?.value`, "Price");
     await click('[data-testid="named-range-cancel"]');
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
   } catch (error) {await captureFailure(view, "workbook-named-ranges-failure"); throw error;}
 }, 30000);

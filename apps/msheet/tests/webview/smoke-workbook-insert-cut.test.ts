@@ -35,7 +35,7 @@ test("cut insertion menus shift down and right with references, undo and saved r
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await paste("3\t=A1*2"); await waitForExpression(view, formula, "3");
     await goTo("E5"); await paste("lane"); await waitForExpression(view, formula, "lane");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await goTo("A1:B1"); await cut(); await goTo("E5"); await openMenu();
     expect(await view.evaluate(`document.querySelector('[data-testid="workbook-context-insertCut.down"]')?.disabled`)).toBe(false);
     await captureFailure(view, "workbook-insert-cut-menu");
@@ -47,7 +47,7 @@ test("cut insertion menus shift down and right with references, undo and saved r
     await waitForExpression(view, `Array.from(document.querySelectorAll('button')).some(button => button.textContent === 'Retry save')`, "true");
     await captureFailure(view, "workbook-insert-cut-save-error");
     await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Retry save').click()`);
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await goTo("F5"); await waitForExpression(view, formula, "=E5*2");
     await history(false); await goTo("B1"); await waitForExpression(view, formula, "=A1*2");
     await history(true); await goTo("F5"); await waitForExpression(view, formula, "=E5*2");
@@ -57,7 +57,7 @@ test("cut insertion menus shift down and right with references, undo and saved r
     await waitForExpression(view, `document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
     await goTo("G5"); await waitForExpression(view, formula, "=F5*2");
     await goTo("E5"); await waitForExpression(view, formula, "lane");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     expect(await view.evaluate(`document.querySelector('[role="alert"]') === null`)).toBe(true);
     await captureFailure(view, "workbook-insert-cut-result");
     await view.navigate(origin + "/");

@@ -43,7 +43,7 @@ test("replacement row and column commands move formulas, undo and persist", asyn
     await goTo("C2"); await waitForExpression(view, formula, "=B2*2");
     await goTo("A1"); await selectCommand("row", "delete");
     await goTo("C1"); await waitForExpression(view, formula, "=B1*2");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     expect(await view.evaluate(`document.querySelector('[role="alert"]') === null`)).toBe(true);
     await captureFailure(view, "workbook-structure");
     await view.navigate(origin + "/");
@@ -78,7 +78,7 @@ test("replacement hidden axes persist, skip during navigation and can be shown a
     await waitForExpression(view, `document.querySelector(${JSON.stringify(nameBox)})?.value`, "A3");
     await goTo("B1"); await operation("column", "hide");
     await waitForExpression(view, `document.querySelector(${JSON.stringify(nameBox)})?.value`, "C1");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await goTo("A1"); await navigate("ArrowDown", "A3"); await navigate("ArrowRight", "C3");
@@ -117,7 +117,7 @@ test("replacement outline controls collapse, persist and expand row and column g
     await waitForExpression(view, `document.querySelector(${JSON.stringify(nameBox)})?.value`, "A3");
     await goTo("B1"); await operation("column", "group"); await toggle("column", "Expand columns B–B");
     await waitForExpression(view, `document.querySelector(${JSON.stringify(nameBox)})?.value`, "C1");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await waitForExpression(view, `document.querySelector('[data-testid^="workbook-outline-row-"]')?.textContent`, "Expand rows 2–2");

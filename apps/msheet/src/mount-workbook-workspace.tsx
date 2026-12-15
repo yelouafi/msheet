@@ -16,9 +16,18 @@ import {openWorkbookLibraryHost} from "./browser-persistence/workbook-library-ho
 import {createPivotComputationWorkerExecutor} from "./workers/pivot-computation-worker-executor";
 import {createNativeWorkbookExporter} from "./workers/native-export-worker";
 import {createWorkbookPreparationScheduler} from "./browser-persistence/preparation-scheduler";
+import {createWorkbookSave, requestBrowserPersistentStorage} from "./workbook-save";
+
+export interface MountWorkbookWorkspaceOptions {
+  /**
+   * Asks the browser to keep this origin's storage (`navigator.storage.persist()`): best effort, at most once per page
+   * load, on an explicit Save or after a file opens. A missing API, a refusal and a rejection are all silent.
+   */
+  readonly requestPersistentStorage?: () => Promise<boolean> | undefined;
+}
 
 /** Own the browser library and replace complete runtime sessions when opening a workbook. */
-export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
+export async function mountWorkbookWorkspace(root: Root, {requestPersistentStorage = requestBrowserPersistentStorage}: MountWorkbookWorkspaceOptions = {}): Promise<() => void> {
   const report = (error: unknown) => console.error(error);
   let displayLanguage = loadPersistedDisplayLanguage();
   const storageUnavailable = (catalog = false) => {
@@ -51,6 +60,8 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
   let session = host.session;
   let controller = new WorkbookInteractionController(session, report);
   const formats = createWorkbookFileFormats({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
+  const {save: saveNow, requestPersistence} = createWorkbookSave(host, requestPersistentStorage);
+  const save = async () => await saveNow() && !disposed;
   const name = () => session.snapshot().workbook.settings.workbookName
     ?? host.entry.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? getUiStrings(displayLanguage).t("workbook.untitled");
   const download = async (format: WorkbookFileFormat, id = host.entry.id) => {
@@ -79,6 +90,7 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
     if (disposed) return;
     if (diagnostics === null) {fileNotice = {fileName: file.name, operation: "cancel", diagnostics: []}; render(); return;}
     fileNotice = {fileName: file.name, operation: "open", diagnostics}; render();
+    requestPersistence();
   };
   const render = () => {
     if (disposed) return;
@@ -94,7 +106,7 @@ export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
         displayLanguage={displayLanguage} onDisplayLanguageChange={language => {displayLanguage = language; savePersistedDisplayLanguage(language); render();}}
         onSaveDefaultWorkbookSettings={savePersistedDefaultWorkbookSettings}
         key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={host.busy && !host.opening ? "saving" : host.state}
-        onRetrySave={() => host.retry()} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice}
+        onRetrySave={() => host.retry()} onSave={save} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice}
         unopenableNotice={host.unopenable ? {
           name: host.unopenable.entry.name ?? host.unopenable.entry.fileName?.replace(/\.(msheet|xlsx)$/i, ""),
           reason: workbookNoticeReason(host.unopenable.error, getUiStrings(displayLanguage).t), onDismiss: () => host.dismissUnopenable(), onDownload: host.unopenableBytes() ? () => {

@@ -16,7 +16,7 @@ export async function nativeWorkbookBrowser(view: Bun.WebView, origin: string) {
     } while (Date.now() < deadline);
     expect(actual).toEqual(expected);
   };
-  const saved = () => wait(`document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+  const saved = () => wait(`document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`, "saved");
   const formula = 'textarea[aria-label="Formula bar"]';
   const value = (value: string) => wait(`document.querySelector('${formula}')?.value`, value);
   const goTo = async (reference: string) => {

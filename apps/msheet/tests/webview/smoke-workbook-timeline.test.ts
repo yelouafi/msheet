@@ -37,7 +37,7 @@ test("replacement timeline creation, range selection and interval persist", asyn
     await waitForExpression(view, `document.querySelectorAll('${root} button[aria-pressed="true"]').length === 2`, "true");
     await view.evaluate(`(() => {const select = document.querySelector('${root} select'); select.value = 'day'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-timeline-bucket-day:2024-01-03"]')`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-timeline-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
     await waitForExpression(view, `document.querySelector('${root} select')?.value === 'day' && document.querySelectorAll('${root} button[aria-pressed="true"]').length === 2`, "true");

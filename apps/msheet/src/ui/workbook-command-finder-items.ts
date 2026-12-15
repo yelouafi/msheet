@@ -53,6 +53,7 @@ const searchKeywords: Record<string, string> = {
   "formula-suggestion-max": "formula function max total calculation",
   "file-new-workbook": "new blank document",
   "file-open-workbook": "open load file",
+  "file-save": "store browser autosave",
   "file-save-copy": "download save native msheet",
   "file-download-xlsx": "download export excel xlsx",
   "file-import-delimited": "open csv tsv",

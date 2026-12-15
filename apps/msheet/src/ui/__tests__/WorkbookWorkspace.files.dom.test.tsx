@@ -102,7 +102,9 @@ describe("current workspace files and hyperlinks", () => {
     expect(within(container).getByTestId("workbook-message-layer").contains(within(container).getByTestId("workbook-message-area"))).toBe(true);
     fireEvent.click(within(warnings).getByRole("button", {name: "Dismiss notification"}));
     expect(within(container).queryByTestId("workbook-file-warnings")).toBeNull();
-    expect(within(container).queryByTestId("workbook-message-area")).toBeNull();
+    // The clean Save a copy's information row waited behind the warnings.
+    expect(within(container).getByTestId("workbook-message-area").dataset.tier).toBe("info");
+    expect(within(container).getByTestId("workbook-file-downloaded").textContent).toBe("Downloaded Legacy results.msheet");
     expect(cell(0, 0)?.input).toBe("after");
   });
 
@@ -110,7 +112,7 @@ describe("current workspace files and hyperlinks", () => {
     const user = userEvent.setup();
     const {container} = await mount();
     expect(within(container).getByTestId("workbook-name").textContent).toBe("Untitled spreadsheet");
-    expect(within(container).getByText("Saved locally")).toBeTruthy();
+    expect(within(container).getByText("Saved in this browser")).toBeTruthy();
     const before = snapshot(), previousSession = props.session;
     await user.click(within(container).getByTestId("workbook-name"));
     const input = within(container).getByTestId("workbook-name-input");
@@ -125,14 +127,14 @@ describe("current workspace files and hyperlinks", () => {
     await waitFor(async () => {
       const raw = (await activeStoredWorkbook()).document;
       expect((await native.import(raw)).document).toEqual(renamed);
-      expect(within(container).getByText("Saved locally")).toBeTruthy();
+      expect(within(container).getByText("Saved in this browser")).toBeTruthy();
     });
     await act(async () => {dispose!();});
     dispose = undefined; element.remove();
     const reopened = await mount();
     expect(props.session).not.toBe(previousSession);
     expect(within(reopened.container).getByTestId("workbook-name").textContent).toBe("Q3 Planning");
-    expect(within(reopened.container).getByText("Saved locally")).toBeTruthy();
+    expect(within(reopened.container).getByText("Saved in this browser")).toBeTruthy();
     expect(snapshot().workbook.document()).toEqual(renamed);
     expect(snapshot().history.undoDepth).toBe(0);
     await waitFor(async () => expect((await activeStoredWorkbook()).entry.name).toBe("Q3 Planning"));
@@ -148,7 +150,7 @@ describe("current workspace files and hyperlinks", () => {
     const saved = snapshot().workbook.document(), previous = props.session;
     await waitFor(async () => {
       expect((await native.import((await activeStoredWorkbook()).document)).document).toEqual(saved);
-      expect(within(container).getByText("Saved locally")).toBeTruthy();
+      expect(within(container).getByText("Saved in this browser")).toBeTruthy();
     });
     await act(async () => {dispose!();});
     dispose = undefined; element.remove();
@@ -177,7 +179,7 @@ describe("current workspace files and hyperlinks", () => {
     expect(cell(3, 0)?.value).toEqual({kind: "number", value: 3});
     await waitFor(async () => {
       expect((await native.import((await activeStoredWorkbook()).document)).document).toEqual(saved);
-      expect(within(container).getByText("Saved locally")).toBeTruthy();
+      expect(within(container).getByText("Saved in this browser")).toBeTruthy();
     });
     await act(async () => {dispose!();});
     dispose = undefined; element.remove();

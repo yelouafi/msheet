@@ -233,8 +233,8 @@ it.each([
 });
 
 it.each([
-  ["en", "Saved locally", "Dismiss", "broken.msheet could not be opened: the file is damaged or is not an msheet workbook. Try the original or a backup copy."],
-  ["fr", "Enregistré localement", "Ignorer", "broken.msheet n’a pas pu être ouvert : le fichier est endommagé ou n’est pas un classeur msheet. Essayez l’original ou une copie de sauvegarde."],
+  ["en", "Saved in this browser", "Dismiss", "broken.msheet could not be opened: the file is damaged or is not an msheet workbook. Try the original or a backup copy."],
+  ["fr", "Enregistré dans ce navigateur", "Ignorer", "broken.msheet n’a pas pu être ouvert : le fichier est endommagé ou n’est pas un classeur msheet. Essayez l’original ou une copie de sauvegarde."],
 ] as const)("shows a file refusal over the startup notice in the one message area, then the startup notice again, in %s", async (language, status, dismiss, refusal) => {
   await seedLibrary(BROKEN);
   localStorage.setItem("msheet-ui-settings", JSON.stringify({displayLanguage: language}));

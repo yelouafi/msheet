@@ -41,3 +41,23 @@ it("shows a localized untitled name and discards an untouched file-name draft", 
   expect(view.getByTestId("workbook-name").textContent).toBe("Imported");
   expect(session.snapshot().workbook.settings.workbookName).toBeNull(); view.unmount(); session.dispose();
 });
+it.each([
+  ["en", [["saving", "Saving…"], ["saved", "Saved in this browser"], ["error", "Save failed"]],
+    "This workbook is stored in this browser on this device. Use File > Save a copy to keep a file on disk."],
+  ["fr", [["saving", "Enregistrement…"], ["saved", "Enregistré dans ce navigateur"], ["error", "Échec de l’enregistrement"]],
+    "Ce classeur est stocké dans ce navigateur, sur cet appareil. Utilisez Fichier > Enregistrer une copie pour conserver un fichier sur le disque."],
+] as const)("exposes the save state as data-save-state with browser-storage wording and title in %s", (language, states, title) => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  const header = (persistenceState?: "idle" | "saving" | "saved" | "error") =>
+    <WorkbookIdentityHeader session={session} displayLanguage={language} onError={() => {}} persistenceState={persistenceState} />;
+  const view = render(header("idle"));
+  expect(view.queryByTestId("workbook-save-state")).toBeNull();
+  const shown = states.map(([state]) => {
+    view.rerender(header(state));
+    const element = view.getByTestId("workbook-save-state");
+    // Keyboard users reach the title: the live status is focusable.
+    return [element.dataset.saveState, element.textContent, element.title === title, element.tabIndex, element.getAttribute("role")];
+  });
+  expect(shown).toEqual(states.map(([state, text]) => [state, text, true, 0, "status"]));
+  view.unmount(); session.dispose();
+});

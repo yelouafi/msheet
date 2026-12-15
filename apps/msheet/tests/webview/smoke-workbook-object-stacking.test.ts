@@ -27,7 +27,7 @@ test("charts and slicers share authored stacking order and deterministic ties", 
       const input = document.querySelector('[data-testid="workbook-open-file"]'), files = new DataTransfer();
       files.items.add(new File([bytes], 'Pivot.msheet')); input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));
     })()`);
-      await waitForExpression(view, `document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId !== ${JSON.stringify(previousWorkbook)} && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+      await waitForExpression(view, `document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId !== ${JSON.stringify(previousWorkbook)} && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
       const topId = slicerZIndex >= 1 ? "workbook-slicer-object-2" : "workbook-chart-object-1";
       await waitForExpression(view, `(() => {const element = document.querySelector('[data-testid="${topId}"]'); if (!element) return false;
         const rect = element.getBoundingClientRect(); return document.elementFromPoint(rect.left + 25, rect.top + 20)?.closest('[data-testid="${topId}"]') === element;})()`, "true");

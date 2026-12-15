@@ -17,7 +17,7 @@ const dist = resolve(import.meta.dir, "../../dist");
 const grid = '[data-testid="workbook-grid"]';
 const nameBox = '[data-testid="active-cell-label"]';
 const formula = 'textarea[aria-label="Formula bar"]';
-const saved = `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`;
+const saved = `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`;
 let server: ReturnType<typeof Bun.serve>, origin: string;
 
 beforeAll(async () => {

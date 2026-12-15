@@ -38,7 +38,7 @@ async function wait(view: Bun.WebView, expression: string) {
   }
   throw Error(`Timed out: ${expression}; page: ${await view.evaluate("document.body.innerText")}`);
 }
-const ready = `!!document.querySelector('[data-testid="workbook-grid"]') && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`;
+const ready = `!!document.querySelector('[data-testid="workbook-grid"]') && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`;
 async function seedReopen(view: Bun.WebView, name: string) {
   await view.evaluate(`(async () => {
     const payload = new Uint8Array(await (await fetch('/fixtures/${name}.msheet')).arrayBuffer());

@@ -83,13 +83,13 @@ test("Pivot-backed table conversion retains the report through toolbar history, 
     await goTo("F1");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-pivot-panel"]')`, "true");
     await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-pivot-panel"] button')).find(button => button.textContent === 'Refresh').click()`);
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     const refreshed = await savedDocument();
     expect(refreshed).toMatchObject({tables: 0, sourceKind: "region", sourceValue: 99, reportValue: 99});
     await Bun.write(new URL('../../../../.tmp/workbook-table-pivot-conversion-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-open-file"]')`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     // Navigation restores native browser APIs, so reinstall the download observation.
     await view.evaluate(`(() => {const create = URL.createObjectURL;
       URL.createObjectURL = blob => {window.__conversionDownload = blob; return create(blob);};

@@ -25,6 +25,7 @@ import {WorkbookBorderStylePopover} from "./WorkbookBorderStyleControls";
 import {WorkbookTextStylePopover} from "./WorkbookFontColorControls";
 import {WorkbookOutlinePopover} from "./WorkbookOutlineControls";
 import {useWorkbookOpenFile, useWorkbookSaveCopy} from "./workbook-file-commands";
+import {useMountedRef} from "./use-mounted-ref";
 import {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsDisabledReason, getWorkbookObjectDuplicationReadModel, getWorkbookObjectDuplicationDisabledReason} from "./spreadsheet-ui-session";
 import {WorkbookHyperlinkDialog} from "./WorkbookHyperlinkDialog";
 import {getWorkbookToolbarFilterReadModel, getWorkbookHyperlinkReadModel, getWorkbookToolbarBordersReadModel, getWorkbookToolbarFormattingReadModel, getWorkbookToolbarTableReadModel, getWorkbookOutlineReadModel} from "./spreadsheet-ui-session";
@@ -89,10 +90,14 @@ type CommandPopover = {kind: "borderStyle"} | {kind: "textStyle"} | {kind: "outl
 const noFileOperation = async () => {};
 const DOCUMENT_SHORTCUTS = WORKSPACE_SHORTCUTS.filter(binding => binding.listener === "document");
 const CAPTURE_SHORTCUTS = WORKSPACE_SHORTCUTS.filter(binding => binding.listener === "workspace");
+const WINDOW_SHORTCUTS = WORKSPACE_SHORTCUTS.filter(binding => binding.listener === "window");
+/** The information row a file notice adds: a clean open of a disk file (now a browser copy) or a clean download. */
+const fileInfoNotice = (notice: WorkbookFileNotice | undefined, id: number) => notice && !notice.diagnostics.length
+  && (notice.operation === "open" || notice.operation === "save") ? {notice, id} : undefined;
 const toKeyInput = (event: KeyboardEvent): KeyInput => ({key: event.key, code: event.code, ctrl: event.ctrlKey, meta: event.metaKey,
   shift: event.shiftKey, alt: event.altKey, composing: event.isComposing});
 /** Replacement app composition. The host owns runtime lifetime, dimensions and persistence. */
-export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSaveCopy, onOpenFile, onDownloadXlsx, fileNotice, unopenableNotice, onDisplayLanguageChange, onSaveDefaultWorkbookSettings, onNewWorkbook, workbookName, workbookId, library, position}: {
+export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSave, onSaveCopy, onOpenFile, onDownloadXlsx, fileNotice, unopenableNotice, onDisplayLanguageChange, onSaveDefaultWorkbookSettings, onNewWorkbook, workbookName, workbookId, library, position}: {
   position?: WorkbookPositionBinding;
   onNewWorkbook?: () => void | Promise<void>;
   workbookId?: string;
@@ -103,6 +108,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   onSaveDefaultWorkbookSettings?: (settings: WorkbookRegionalSettings) => void;
   persistenceState?: WorkbookPersistenceState;
   onRetrySave?: () => void;
+  /**
+   * Save (mod+S, File > Save): saves the workbook in this browser now, retrying a failed save, and resolves whether
+   * everything is saved afterwards. The workspace commits an active cell edit first.
+   */
+  onSave?: () => Promise<boolean>;
   onOpenFile?: (file: File) => Promise<void>;
   onSaveCopy?: () => Promise<void>;
   onDownloadXlsx?: () => Promise<void>;
@@ -122,11 +132,18 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const [seenFileNotice, setSeenFileNotice] = useState(fileNotice);
   const [fileWarnings, setFileWarnings] = useState(() => hasWorkbookFileWarnings(fileNotice) ? {notice: fileNotice, id: 0} : undefined);
   const [openCancelled, setOpenCancelled] = useState<number>();
+  // A clean open ("you are editing a browser copy") or download ("Downloaded …"); with diagnostics the warning row says it.
+  const [fileInfo, setFileInfo] = useState(() => fileInfoNotice(fileNotice, 0));
   if (fileNotice !== seenFileNotice) {
     setSeenFileNotice(fileNotice);
     if (fileNotice?.operation === "cancel") setOpenCancelled(++noticeIds.current);
     if (hasWorkbookFileWarnings(fileNotice)) setFileWarnings({notice: fileNotice, id: ++noticeIds.current});
+    const info = fileInfoNotice(fileNotice, noticeIds.current + 1);
+    if (info) {noticeIds.current++; setFileInfo(info);}
   }
+  // "All changes are saved in this browser.": each confirmed Save posts it anew (restarting its timeout). It answers
+  // that Save only: it goes as soon as another command commits or runs, or the save state leaves "saved".
+  const [saveConfirmation, setSaveConfirmation] = useState<{id: number; revision: number; sawSaved: boolean}>();
   // The save failure appears on "error" and stays through a retry until the host confirms "saved" (message-area.ts).
   const [saveFailureShown, setSaveFailureShown] = useState(() => nextSaveFailureShown(false, persistenceState));
   if (nextSaveFailureShown(saveFailureShown, persistenceState) !== saveFailureShown) setSaveFailureShown(!saveFailureShown);
@@ -141,6 +158,12 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     setMessage(getUiStrings(displayLanguage).t("feedback.operationFailed"));
     try {onHostError(error);} catch { /* Host reporting must not create another unhandled rejection. */ }
   }, [displayLanguage, onHostError, setMessage]);
+  const confirmedSnapshot = session.snapshot();
+  if (saveConfirmation) {
+    if (confirmedSnapshot.workbook.revision !== saveConfirmation.revision || confirmedSnapshot.pendingCommandCount > 0
+      || persistenceState === "error" || saveConfirmation.sawSaved && persistenceState !== "saved") setSaveConfirmation(undefined);
+    else if (!saveConfirmation.sawSaved && persistenceState === "saved") setSaveConfirmation({...saveConfirmation, sawSaved: true});
+  }
   const [surface, dispatchSurface] = useReducer(surfaceReducer, initialSurfaceState);
   // A session change clears every surface before anything renders against the new session.
   const [surfaceSession, setSurfaceSession] = useState(session);
@@ -281,6 +304,47 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     }, focusGrid).then(result => {if (result) outcome(result);}).catch(onError);
   };
   const editing = !!snapshot.editing;
+  const mounted = useMountedRef();
+  // Save commits an active cell edit first (keeping the selection); a rejected commit stays in edit mode with its
+  // usual feedback and saves nothing. The confirmation appears only when the host reports everything saved.
+  // A workbook-name draft commits first (its Enter path); a rejected name keeps its field and error.
+  const nameDraft = useRef<(() => Promise<boolean>) | null>(null);
+  const save = async () => {
+    if (!onSave) return;
+    const live = () => mounted.current && workspaceSession.current === session;
+    const commitName = nameDraft.current;
+    if (commitName && (!await commitName() || !live())) return;
+    if (session.snapshot().editing) {
+      const result = await controller.dispatch({kind: "commitEdit"});
+      if (!live()) return;
+      outcome(result);
+      if (result?.status === "rejected" || session.snapshot().editing) return;
+      // The editor (in-cell or formula bar) is done: the next keystroke goes to the grid and starts a new edit.
+      focusGrid();
+    }
+    const saved = await onSave();
+    if (!live()) return;
+    const after = session.snapshot();
+    setSaveConfirmation(saved ? {id: ++noticeIds.current, revision: after.workbook.revision, sawSaved: false} : undefined);
+  };
+  const runSave = () => {void save().catch(onError);};
+  // mod+S never reaches the browser ("Save page"), whatever has focus. With a modal, panel, full-screen view or the
+  // finder open, or while the workspace is locked, it does nothing else.
+  const saveShortcut = useRef(runSave);
+  saveShortcut.current = () => {
+    if (surface.modal || surface.panel || surface.fullscreen || surface.finder || root.current?.closest("[inert]")
+      || document.querySelector(BLOCKING_DIALOG_SELECTOR)) return;
+    runSave();
+  };
+  useEffect(() => {
+    const handle = (event: KeyboardEvent) => {
+      if (findShortcut(WINDOW_SHORTCUTS, toKeyInput(event))?.commandId !== "file-save") return;
+      event.preventDefault();
+      saveShortcut.current();
+    };
+    window.addEventListener("keydown", handle, true);
+    return () => window.removeEventListener("keydown", handle, true);
+  }, []);
   const openFile = useWorkbookOpenFile({openFile: onOpenFile ?? noFileOperation, disabled: editing, displayLanguage, returnFocusToGrid: focusGrid});
   const saveCopy = useWorkbookSaveCopy({saveCopy: onSaveCopy ?? noFileOperation, disabled: editing, displayLanguage});
   const downloadXlsx = useWorkbookSaveCopy({saveCopy: onDownloadXlsx ?? noFileOperation, disabled: editing, displayLanguage, noticeKey: "download-xlsx"});
@@ -353,6 +417,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     if (onNewWorkbook) add("file-new-workbook", "file", "file.newWorkbook", newWorkbook.enabled, newWorkbook.run);
     if (library) add("file-workbooks", "file", "library.title", editable, () => openModal({id: "library"}));
     if (onOpenFile) add("file-open-workbook", "file", "file.openWorkbook", openFile.enabled, openFile.run);
+    if (onSave) add("file-save", "file", "file.save", true, runSave);
     if (onSaveCopy) add("file-save-copy", "file", "file.saveCopy", saveCopy.enabled, saveCopy.run);
     if (onDownloadXlsx) add("file-download-xlsx", "file", "file.downloadXlsx", downloadXlsx.enabled, downloadXlsx.run);
     for (const command of delimitedText.commands) add(command.id, "file", command.id === "file-import-delimited" ? "toolbar.importDelimitedText"
@@ -449,6 +514,14 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   if (openCancelled !== undefined) messageItems.push({id: `open-cancelled:${openCancelled}`, tier: "info", render: () =>
     <MessageBanner tone="info" role="status" testId="workbook-open-cancelled" dismissLabel={t("feedback.dismiss")}
       onDismiss={() => setOpenCancelled(undefined)}>{t("fileOpen.cancelled")}</MessageBanner>});
+  if (saveConfirmation) messageItems.push({id: `save-confirmation:${saveConfirmation.id}`, tier: "confirmation", render: () =>
+    <MessageBanner tone="info" role="status" testId="workbook-save-confirmation" dismissLabel={t("feedback.dismiss")}
+      onDismiss={() => setSaveConfirmation(undefined)}>{t("feedback.savedInBrowser")}</MessageBanner>});
+  if (fileInfo) messageItems.push({id: `file-info:${fileInfo.id}`, tier: "info", render: () =>
+    <MessageBanner tone="info" role="status" testId={fileInfo.notice.operation === "open" ? "workbook-file-opened" : "workbook-file-downloaded"}
+      dismissLabel={t("feedback.dismiss")} onDismiss={() => setFileInfo(undefined)}>
+      {t(fileInfo.notice.operation === "open" ? "feedback.openedBrowserCopy" : "feedback.downloaded", {name: fileInfo.notice.fileName, fileName: fileInfo.notice.fileName})}
+    </MessageBanner>});
   if (fileWarnings) messageItems.push({id: `file-warnings:${fileWarnings.id}`, tier: "warning", render: () =>
     <WorkbookFileWarnings notice={fileWarnings.notice} displayLanguage={displayLanguage} onDismiss={() => setFileWarnings(undefined)} />});
   if (unopenableNotice) messageItems.push({id: `unopenable:${unopenableNotice.name ?? ""}:${unopenableNotice.reason}`, tier: "warning", render: () =>
@@ -471,7 +544,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       if (shortcutRuns.current[binding.commandId]?.()) {event.preventDefault(); event.stopPropagation();}
     }}>
     <WorkbookIdentityHeader session={session} workbookName={workbookName} displayLanguage={displayLanguage} onError={onError}
-      onRetrySave={saveFailureShown && visibleNotice !== "save-failure" ? onRetrySave : undefined}
+      onRetrySave={saveFailureShown && visibleNotice !== "save-failure" ? onRetrySave : undefined} nameDraft={nameDraft}
       persistenceState={persistenceState} />
     <WorkbookCommandFinder onEditColorTheme={() => openModal({id: "colorTheme"})} showMenuBar session={session} controller={controller} open={surface.finder} onClose={() => dispatchSurface({type: "closeFinder"})}
       hostCommands={hostCommands} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToSheet={focusSheet} />

@@ -39,7 +39,7 @@ test("compiled app pastes external quoted text with formulas and exact saved his
     const data = new DataTransfer(); data.setData('text/plain', ${JSON.stringify(text)});
     grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));})()`);
   const settled = async (input: string) => wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(input)}
-    && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+    && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   const savedDocument = async () => {
     const bytes = await readSavedBytes(view);
     expect(bytes).not.toBeNull();
@@ -93,7 +93,7 @@ test("compiled XLSX import preserves calculated-column overrides and totals thro
     const input = document.querySelector('[data-testid="workbook-open-file"]'); input.files = files.files;
     input.dispatchEvent(new Event('change', {bubbles: true}));})()`);
   const settled = () => wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Product'
-    && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+    && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   await settled();
   const raw = await readRecord(view, "workbook-runtime-v2-autosave"); expect(raw).not.toBeNull();
   const saved = (await new RuntimeMsheetFormatAdapter(options).import((await readSavedBytes(view))!)).document;
@@ -123,7 +123,7 @@ test("compiled XLSX download shares matching retained Pivot caches without refre
   await view.evaluate(`(() => {const files = new DataTransfer(); files.items.add(new File([new Uint8Array(${JSON.stringify([...bytes])})], 'Pivots.msheet'));
     const input = document.querySelector('[data-testid="workbook-open-file"]'); input.files = files.files;
     input.dispatchEvent(new Event('change', {bubbles: true}));})()`);
-  await wait(view, `!!document.querySelector('[data-testid="workbook-pivot-item-menu-sum"]') && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `!!document.querySelector('[data-testid="workbook-pivot-item-menu-sum"]') && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   await view.evaluate(`(() => {
     const blobs = new Map(), create = URL.createObjectURL, click = HTMLAnchorElement.prototype.click;
     URL.createObjectURL = blob => {const url = create(blob); blobs.set(url, blob); return url;};
@@ -450,7 +450,7 @@ test("compiled default app imports and exports CSV/TSV and cancels a file read o
   await exportText("tsv", 4);
   expect(await view.evaluate(`window.__textDownloads[3].name`)).toBe("Fresh.tsv");
   expect(await view.evaluate(`window.__textDownloads[3].blob.text()`)).toBe("Name\tValue\nNew\t7");
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   await view.navigate(origin);
   await wait(view, `Array.from(document.querySelectorAll('[role="tab"]')).some(tab => tab.textContent === 'Fresh')`);
   expect(await view.evaluate(`Array.from(document.querySelectorAll('[role="tab"]')).map(tab => tab.textContent)`)).toEqual(["Sheet1", "Fresh"]);
@@ -519,14 +519,14 @@ test("compiled replacement starts without a development query, imports, calculat
   const select = `[data-testid="workbook-pivot-measure-sum"] select`;
   await openPivotValueSettings(view, "sum");
   await view.evaluate(`(() => {const select = document.querySelector('${select}'); select.value = 'average'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
-  await wait(view, `document.querySelector('${select}')?.value === 'average' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('${select}')?.value === 'average' && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   expect(await view.evaluate(`window.__releaseWorkers.pivots`)).toBeGreaterThan(0);
   expect(await view.evaluate(`window.__releaseWorkers.saves`)).toBeGreaterThan(0);
   expect(await view.evaluate(`window.__releaseWorkers`)).toMatchObject({savers: 1, saveTerminations: 0});
   await view.navigate(origin);
   await openPivotValueSettings(view, "sum");
   await wait(view, `document.querySelector('${select}')?.value === 'average'`);
-  expect(await view.evaluate(`document.querySelector('[role="status"]')?.textContent`)).toBe("Saved locally");
+  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-save-state"]')?.textContent`)).toBe("Saved in this browser");
   const savedBeforeFailure = await readRecord(view, "workbook-runtime-v2-autosave");
   await view.evaluate(`(() => {
     const put = IDBObjectStore.prototype.put; window.__failSave = true;
@@ -536,7 +536,7 @@ test("compiled replacement starts without a development query, imports, calculat
   await wait(view, `!!document.querySelector('[role="alert"]') && Array.from(document.querySelectorAll('button')).some(button => button.textContent === 'Retry save')`);
   expect(await readRecord(view, "workbook-runtime-v2-autosave")).toBe(savedBeforeFailure);
   await view.evaluate(`(() => {window.__failSave = false; Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Retry save').click();})()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !document.querySelector('[role="alert"]')`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && !document.querySelector('[role="alert"]')`);
   const savedAfterRetry = await readRecord(view, "workbook-runtime-v2-autosave");
   expect(JSON.parse(savedAfterRetry!).document.workbook.pivotTables["pivot-1"].definition.measures[0].summarizeBy).toBe("sum");
   await view.evaluate(`(() => {
@@ -567,7 +567,7 @@ test("compiled replacement starts without a development query, imports, calculat
     const input = document.querySelector('[data-testid="workbook-open-file"]'); input.files = files.files;
     input.dispatchEvent(new Event('change', {bubbles: true}));
   })()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !document.querySelector('[role="alert"]')`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && !document.querySelector('[role="alert"]')`);
   // Wait for the replacement save, not the previous workbook's already-saved label.
   const deadline = Date.now() + 15_000;
   let xlsxSave: string | null = null;
@@ -612,7 +612,7 @@ test("compiled startup ignores obsolete autosaves and reopens current native sav
   await writeRecord(view, "workbook-runtime-v2-autosave", current);
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-pivot-item-menu-sum"]')`);
-  expect(await view.evaluate(`document.querySelector('[role="status"]')?.textContent`)).toBe("Saved locally");
+  expect(await view.evaluate(`document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`)).toBe("saved");
   expect(await readRecord(view, "workbook-runtime-v2-autosave")).toBe(current);
   expect(await readRecord(view, "autosave")).toBe(obsolete);
 }, 60_000);
@@ -639,7 +639,7 @@ test("compiled startup preserves an unreadable save while a new blank workbook a
     const data = new DataTransfer(); data.setData('text/plain', '7');
     grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));})()`);
   await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '7'
-    && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+    && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   const saved = (await adapter.import((await readSavedBytes(view))!)).document;
   expect(saved.sheets["sheet-1"].cells).toHaveLength(1);
   expect(saved.sheets["sheet-1"].cells[0]).toMatchObject({row: 0, col: 0, data: {content: {input: "7"}}});
@@ -774,7 +774,7 @@ test("compiled workbook header persists renames, follows undo and names download
   await wait(view, `document.querySelector('[data-testid="workbook-name"]')?.textContent === 'Untitled spreadsheet'`);
   expect(await view.evaluate(`(${readActiveLibraryRecord}).then(record => record.entry.name)`)).toBeNull();
   await rename("Annual Budget");
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   const saved = await readSavedBytes(view); expect(saved).not.toBeNull();
   const adapter = new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
   expect((await adapter.import(saved!)).document.settings.workbookName).toBe("Annual Budget");
@@ -876,7 +876,7 @@ test("compiled sheet context commands target inactive tabs and show accessible m
   await view.press("Escape");
   await wait(view, `document.activeElement?.getAttribute('data-sheet-id') === 'sheet-1' && !document.querySelector('[role="dialog"]')`);
   expect(await view.evaluate(`document.querySelectorAll('[role="tab"]').length`)).toBe(2);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   const bytes = await readSavedBytes(view); expect(bytes).not.toBeNull();
   const adapter = new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
   const restored = loadWorkbookRuntime((await adapter.import(bytes!)).document, {}, () => {});

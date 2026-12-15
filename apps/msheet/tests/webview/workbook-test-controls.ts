@@ -195,7 +195,7 @@ export async function addPivotField(view: Bun.WebView, name: string, area: "filt
   await waitForExpression(view, `document.querySelector('[data-pivot-drop-area="${area}"]').dataset.pivotDropActive === 'true'`, "true");
   await view.evaluate(`(() => {${at} area.dispatchEvent(new PointerEvent('pointerup', {...options, buttons: 0}));})()`);
   await waitForExpression(view, `document.querySelectorAll('[data-pivot-drop-area="${area}"] [data-pivot-drop-item]').length === ${Number(before) + 1}`, "true");
-  await waitForExpression(view, `['Saved locally', 'Enregistré localement'].includes(document.querySelector('[role="status"]')?.textContent)`, "true");
+  await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
 }
 
 /** Checks or unchecks a PivotTable field (named as in the field list) and waits for the save. */
@@ -205,7 +205,7 @@ export async function togglePivotField(view: Bun.WebView, name: string) {
   const checked = await view.evaluate(`${box}.checked`);
   await view.evaluate(`${box}.click()`);
   await waitForExpression(view, `${box}.checked === ${!checked}`, "true");
-  await waitForExpression(view, `['Saved locally', 'Enregistré localement'].includes(document.querySelector('[role="status"]')?.textContent)`, "true");
+  await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
 }
 
 /** Runs a PivotTable area item's options-menu entry, the item named as shown in its area. */

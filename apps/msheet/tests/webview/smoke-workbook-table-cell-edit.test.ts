@@ -19,7 +19,7 @@ test("replacement ordinary editing infers table formulas and grows rows through 
   };
   const edit = async (cell: string, input: string) => {
     await goTo(cell); await fill(formulaBar, input); await enter(formulaBar);
-    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-formula-bar"] button[aria-label="Accept edit"]') && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-formula-bar"] button[aria-label="Accept edit"]') && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
   };
   const expectInput = async (cell: string, input: string) => {
     await goTo(cell); await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, input);
@@ -43,7 +43,7 @@ test("replacement ordinary editing infers table formulas and grows rows through 
     await expectInput("A4", ""); await expectInput("B4", "");
     await view.click('button[aria-label="Redo"]');
     await expectInput("A4", "4"); await expectInput("B4", "=A4*2");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`, "saved");
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await edit("A5", "5"); await expectInput("B5", "=A5*2");

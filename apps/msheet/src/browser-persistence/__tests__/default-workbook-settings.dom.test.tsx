@@ -88,7 +88,8 @@ it("publishes and renders the regional-settings hint from a mounted XLSX import 
       {severity: "warning", code: "regional-settings-hint", message: "The file appears to have been calculated with different decimal/thousands separators. Check the workbook's regional settings."},
     ]});
     const view = render(<WorkbookFileWarnings displayLanguage={workspace().displayLanguage} notice={fileNotice} />);
-    expect(view.getByRole("note").textContent).toContain("Opened Regional.xlsx (2 compatibility warnings)");
+    expect(view.container.querySelector("p")?.textContent).toBe("You are editing a copy saved in this browser. The original file “Regional.xlsx” is not changed.");
+    expect(view.container.querySelector("summary")?.textContent).toBe("2 compatibility warnings");
     expect(view.getAllByRole("listitem").map(item => item.textContent)).toEqual([
       "Regional: 2 formula(s) compute differently than the results saved in the file (for example A1, B1). msheet shows its own results.",
       "The file appears to have been calculated with different decimal/thousands separators. Check the workbook's regional settings.",

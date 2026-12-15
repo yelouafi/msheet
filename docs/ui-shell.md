@@ -32,10 +32,10 @@ pushes or resizes the grid, takes pointer events only on its own box and never
 takes focus when it appears. It may cover the top rows or the cell editor while
 shown; every notice can be dismissed.
 
-- Save state ("Saved locally", save failures) lives in the identity header, not
+- Save state ("Saved in this browser", save failures) lives in the identity header, not
   on its own row. The header offers Retry save only while the save failure
   banner (which carries Retry) waits behind another notice.
-- Banners share one message area. Priority: save failure > errors > validation
+- Banners share one message area. Priority: command confirmation (Save; shown at once, on top, until it times out) > save failure > errors > validation
   feedback > file warnings > information. A save failure stays visible until a
   retry succeeds (`/CLAUDE.md`). The area collapses when empty; no feature adds
   its own row.

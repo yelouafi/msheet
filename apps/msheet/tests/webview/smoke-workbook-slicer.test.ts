@@ -36,7 +36,7 @@ test("replacement slicer filters and persists its selection", async () => {
     await waitForExpression(view, `document.querySelectorAll('${root} button[aria-pressed]').length === 2`, "true");
     await view.click(root + ' button[aria-pressed]');
     await waitForExpression(view, `document.querySelectorAll('${root} button[aria-pressed="true"]').length === 1`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-slicer-editor"]')`, "true");
     await view.click('[data-testid="workbook-slicer-connection-pivot-2"]');
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-slicer-connection-pivot-2"]')?.checked`, "true");
@@ -55,7 +55,7 @@ test("replacement slicer filters and persists its selection", async () => {
     })()`);
     await waitForExpression(view, `parseFloat(document.querySelector('${root}').style.left) === window.__slicerBefore.left + 80`, "true");
     await view.evaluate(`document.querySelector('${root}').dispatchEvent(new PointerEvent('pointerup', {bubbles: true, pointerId: 9, clientX: 530, clientY: 120}))`);
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.evaluate(`(() => {
       const object = document.querySelector('${root}'); object.setPointerCapture = () => {};
       object.querySelector('[data-testid="workbook-slicer-resize-object-1-se"]').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, button: 0, pointerId: 10, clientX: 700, clientY: 300}));
@@ -64,7 +64,7 @@ test("replacement slicer filters and persists its selection", async () => {
     })()`);
     await waitForExpression(view, `document.querySelector('${root}').style.width === '290px'`, "true");
     await view.evaluate(`document.querySelector('${root}').dispatchEvent(new PointerEvent('pointerup', {bubbles: true, pointerId: 10, clientX: 760, clientY: 330}))`);
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-slicer-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
     await waitForExpression(view, `document.querySelectorAll('${root} button[aria-pressed="true"]').length === 1`, "true");

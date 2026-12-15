@@ -21,7 +21,7 @@ test("replacement grid renders imported charts, selects/deletes and restores wit
       files.items.add(new File([bytes], 'Charts.msheet')); input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));
     })()`);
     await waitForExpression(view, `document.querySelector('[data-testid="chart-bar-object-1-0-2"]')?.getAttribute('data-value') === '35'`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-chart-object-1"]')`, "true");
     await view.click('[data-testid="workbook-chart-object-1"]');
@@ -51,7 +51,7 @@ test("replacement toolbar inserts a focused chart and persists it", async () => 
     })()`);
     await view.evaluate(`document.querySelector('[data-testid="chart-editor-title-input"]').blur()`);
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-chart-object-1"]')?.textContent.includes('Edited revenue')`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.evaluate(`(() => {
       const object = document.querySelector('[data-testid="workbook-chart-object-1"]');
       window.__chartBeforeDrag = {left: parseFloat(object.style.left), top: parseFloat(object.style.top)};
@@ -63,7 +63,7 @@ test("replacement toolbar inserts a focused chart and persists it", async () => 
     })()`);
     await waitForExpression(view, `parseFloat(document.querySelector('[data-testid="workbook-chart-object-1"]').style.left) === window.__chartBeforeDrag.left + 80`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-chart-object-1"]').dispatchEvent(new PointerEvent('pointerup', {bubbles: true, pointerId: 9, clientX: 480, clientY: 340}))`);
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.evaluate(`(() => {
       const object = document.querySelector('[data-testid="workbook-chart-object-1"]'); object.setPointerCapture = () => {};
       object.querySelector('[data-testid="workbook-chart-resize-object-1-se"]').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, button: 0, pointerId: 10, clientX: 700, clientY: 600}));
@@ -72,7 +72,7 @@ test("replacement toolbar inserts a focused chart and persists it", async () => 
     })()`);
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-chart-object-1"]').style.width === '580px'`, "true");
     await view.evaluate(`document.querySelector('[data-testid="workbook-chart-object-1"]').dispatchEvent(new PointerEvent('pointerup', {bubbles: true, pointerId: 10, clientX: 760, clientY: 630}))`);
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-chart-insert-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
     await waitForExpression(view, `document.querySelector('[data-testid="chart-bar-object-1-0-1"]')?.getAttribute('data-value') === '20' && document.querySelector('[data-testid="workbook-chart-object-1"]')?.style.width === '580px'`, "true");

@@ -20,13 +20,13 @@ test("replacement conditional-format panel creates and manages persisted rules",
     await waitForExpression(view, `!!document.querySelector(${JSON.stringify(panel + ' input[aria-label="Threshold"]')})`, "true");
     await view.evaluate(`(() => {const root = document.querySelector(${JSON.stringify(panel)}); const input = root.querySelector('input[aria-label="Threshold"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '5'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
     await click("Add rule");
-    await waitForExpression(view, `document.querySelectorAll(${JSON.stringify(panel + ' button[aria-label^="Edit rule"]')}).length === 1 && document.querySelector('[role=status]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelectorAll(${JSON.stringify(panel + ' button[aria-label^="Edit rule"]')}).length === 1 && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.click(panel + ' button[aria-label^="Duplicate rule"]');
     await waitForExpression(view, `document.querySelectorAll(${JSON.stringify(panel + ' button[aria-label^="Edit rule"]')}).length === 2 && !document.querySelector(${JSON.stringify(panel + ' fieldset')}).disabled`, "true");
     await view.click(panel + ' button[aria-label^="Delete rule"]');
     await waitForExpression(view, `document.querySelectorAll(${JSON.stringify(panel + ' button[aria-label^="Edit rule"]')}).length === 1`, "true");
     await click("Undo", false);
-    await waitForExpression(view, `document.querySelectorAll(${JSON.stringify(panel + ' button[aria-label^="Edit rule"]')}).length === 2 && document.querySelector('[role=status]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelectorAll(${JSON.stringify(panel + ' button[aria-label^="Edit rule"]')}).length === 2 && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-conditional-format-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");

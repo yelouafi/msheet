@@ -3,18 +3,20 @@ import {WORKBOOK_GRID_SHORTCUTS, getShortcutLabel, type KeyboardPlatform, type S
 /**
  * App host commands' shortcuts, keyed by host or catalog command id (docs/ui-shell.md, "Ownership"). `listener` keeps
  * each binding with the guards it has always had: `document` (file, finder and AutoSum: also live outside the
- * workspace root's focus, idle while editing or a blocking dialog is open) or `workspace` (the workspace's capture
- * handler: idle while a shortcut-blocking surface is open).
+ * workspace root's focus, idle while editing or a blocking dialog is open), `workspace` (the workspace's capture
+ * handler: idle while a shortcut-blocking surface is open) or `window` (Save: a capture-phase window listener cancels
+ * the browser's own action in every focus context, editing and dialogs included).
  */
 export interface WorkspaceShortcutBinding extends ShortcutBinding {
   readonly context: "workspace";
-  readonly listener: "document" | "workspace";
+  readonly listener: "document" | "workspace" | "window";
 }
 
 export const WORKSPACE_SHORTCUTS: readonly WorkspaceShortcutBinding[] = [
   {commandId: "command-finder", context: "workspace", listener: "document", chords: [{key: "/", code: "Slash", alt: true}, {key: "p", primary: true, shift: true}]},
   {commandId: "file-new-workbook", context: "workspace", listener: "document", chords: [{key: "n", primary: true}]},
   {commandId: "file-open-workbook", context: "workspace", listener: "document", chords: [{key: "o", primary: true}]},
+  {commandId: "file-save", context: "workspace", listener: "window", chords: [{key: "s", primary: true}]},
   {commandId: "file-save-copy", context: "workspace", listener: "document", chords: [{key: "s", primary: true, shift: true}]},
   {commandId: "print", context: "workspace", listener: "document", chords: [{key: "p", primary: true}]},
   {commandId: "formula-suggestion-sum", context: "workspace", listener: "document", chords: [{key: "=", code: "Equal", alt: true}]},

@@ -66,6 +66,7 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
       separator(),
       surface("file-import-delimited"),
       separator(),
+      command("file-save"),
       command("file-save-copy"),
       submenu("download", "menu.download", [
         command("file-download-xlsx"),

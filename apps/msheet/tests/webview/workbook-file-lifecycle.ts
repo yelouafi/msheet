@@ -22,7 +22,7 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
     const data = new DataTransfer(); data.setData('text/plain', ${JSON.stringify(text)});
     grid.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));})()`);};
   const inputAt = async (cell: string, value: string) => {await goTo(cell); await wait(`document.querySelector('textarea[aria-label="Formula bar"]')?.value`, value);};
-  const saved = () => wait(`document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+  const saved = () => wait(`document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`, "saved");
   const saveCopy = async (count: number) => {
     await key("s", true); await wait(`String(window.__lifecycleDownloads.length)`, String(count));
   };
