@@ -1,5 +1,5 @@
 import {expect, test} from "bun:test";
-import {openPivotValueSettings} from "./workbook-test-controls";
+import {currentWorkbookId, openPivotValueSettings, settleOpenedWorkbook} from "./workbook-test-controls";
 import {origin, ROOT_DIR, waitForExpression} from "./harness";
 import {resolve} from "node:path";
 
@@ -124,7 +124,10 @@ test("the replacement app uses a fresh worker pool after opening another workboo
   await edit();
   expect(JSON.parse(String(await view.evaluate(`JSON.stringify(window.__workerLifecycle)`))))
     .toMatchObject({created: 1, terminated: 0, replies: 1});
+  const opened = await currentWorkbookId(view);
   await view.evaluate(`window.__openWorkerWorkbook()`);
+  // Worker.msheet is already saved in this browser: open the file again as its own workbook.
+  await settleOpenedWorkbook(view, opened, {reopen: "Keep both"});
   await waitForExpression(view, `window.__workerLifecycle.terminated === 1`, "true");
   // The reopened workbook remounts the panel; its value field settings open from the chip again.
   await openPivotValueSettings(view, "sum");

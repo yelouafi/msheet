@@ -2,16 +2,14 @@ import {expect} from "bun:test";
 import {readdir} from "node:fs/promises";
 import {resolve} from "node:path";
 import {nativeWorkbookBrowser} from "./native-browser";
+import {openDiskWorkbook, type WorkbookReopenChoice} from "./workbook-test-controls";
 
 /** Real file inputs and UI commands. Document reads only observe saved output. */
 export async function importedInsertionBrowser(view: Bun.WebView, origin: string) {
   const ui = await nativeWorkbookBrowser(view, origin);
-  const open = async (path: string) => {
-    const previous = await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId`);
-    const {root} = await view.cdp("DOM.getDocument");
-    const {nodeId} = await view.cdp("DOM.querySelector", {nodeId: root.nodeId, selector: '[data-testid="workbook-open-file"]'});
-    await view.cdp("DOM.setFileInputFiles", {nodeId, files: [path]});
-    await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId !== ${JSON.stringify(previous)}`);
+  /** `reopen` answers File > Open when a file of that name is already saved in this browser. */
+  const open = async (path: string, reopen?: WorkbookReopenChoice) => {
+    await openDiskWorkbook(view, path, {reopen});
     await ui.saved();
   };
   const replace = async (selector: string, text: string) => {

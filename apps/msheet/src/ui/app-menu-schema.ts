@@ -61,18 +61,16 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
     category: "file",
     items: [
       command("file-new-workbook"),
-      surface("file-workbooks"),
       surface("file-open-workbook"),
-      separator(),
-      surface("file-import-delimited"),
+      surface("file-workbooks"),
       separator(),
       command("file-save"),
-      command("file-save-copy"),
-      submenu("download", "menu.download", [
-        command("file-download-xlsx"),
-        command("file-export-csv"),
-        command("file-export-tsv"),
-      ]),
+      // Save as… downloads under a chosen name and format (it replaced Save a copy and the Download submenu, which stay
+      // in the command finder); Make a copy duplicates the workbook in this browser.
+      surface("file-save-as"),
+      command("file-make-copy"),
+      separator(),
+      surface("file-import-delimited"),
       separator(),
       submenu("page-setup", "menu.pageSetup", [
         submenu("print-area", "print.area", [
@@ -93,7 +91,6 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
           command("clear-headers-footers"),
         ]),
       ]),
-      separator(),
       surface("print"),
       separator(),
       surface("settings"),

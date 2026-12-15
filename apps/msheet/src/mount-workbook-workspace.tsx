@@ -65,11 +65,12 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
   const save = async () => await saveNow() && !disposed;
   const name = () => session.snapshot().workbook.settings.workbookName
     ?? host.entry.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? getUiStrings(displayLanguage).t("workbook.untitled");
-  const download = async (format: WorkbookFileFormat, id = host.entry.id) => {
+  /** Downloads a library workbook; `name` (without the extension) replaces the name derived from the workbook. */
+  const download = async (format: WorkbookFileFormat, id = host.entry.id, name?: string) => {
     if (format === "msheet") {
       const bytes = await host.bytes(id);
       const entry = id === host.entry.id ? host.entry : (await host.list()).find(entry => entry.id === id);
-      const fileName = (id === host.entry.id ? session.snapshot().workbook.settings.workbookName : entry?.name)
+      const fileName = name ?? (id === host.entry.id ? session.snapshot().workbook.settings.workbookName : entry?.name)
         ?? entry?.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? getUiStrings(displayLanguage).t("workbook.untitled");
       const adapter = await formats(format);
       downloadBytes(bytes, `${fileName}.msheet`, adapter.format.mimeType);
@@ -79,7 +80,7 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
     }
     const document = await host.document(id);
     const entry = id === host.entry.id ? host.entry : (await host.list()).find(entry => entry.id === id);
-    const fileName = document.settings.workbookName ?? entry?.fileName?.replace(/\.(msheet|xlsx)$/i, "")
+    const fileName = name ?? document.settings.workbookName ?? entry?.fileName?.replace(/\.(msheet|xlsx)$/i, "")
       ?? getUiStrings(displayLanguage).t("workbook.untitled");
     const adapter = await formats(format), {bytes, diagnostics} = await adapter.export(document);
     downloadBytes(bytes, `${fileName}.${format}`, adapter.format.mimeType);
@@ -104,6 +105,13 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
     fileNotice = {fileName: file.name, operation: "open", diagnostics, ...(replacement?.removalError != null ? {replacementRemovalFailed: true} : {})}; render();
     requestPersistence();
   };
+  // Make a copy: the copy of the current workbook becomes current; its notice names it.
+  const makeCopy = async () => {
+    const copyName = getUiStrings(displayLanguage).t("library.copyName", {name: name()});
+    await host.duplicate(host.entry.id, copyName);
+    if (disposed) return;
+    fileNotice = {fileName: copyName, operation: "copy", diagnostics: []}; render();
+  };
   const render = () => {
     if (disposed) return;
     if (session !== host.session) {
@@ -118,7 +126,9 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
         displayLanguage={displayLanguage} onDisplayLanguageChange={language => {displayLanguage = language; savePersistedDisplayLanguage(language); render();}}
         onSaveDefaultWorkbookSettings={savePersistedDefaultWorkbookSettings}
         key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={host.busy && !host.opening ? "saving" : host.state}
-        onRetrySave={() => host.retry()} onSave={save} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice}
+        onRetrySave={() => host.retry()} onSave={save} onSaveCopy={fileName => download("msheet", undefined, fileName)}
+        onDownloadXlsx={fileName => download("xlsx", undefined, fileName)} onMakeCopy={makeCopy}
+        workbookFileName={host.entry.source?.name ?? host.entry.fileName} fileNotice={fileNotice}
         unopenableNotice={host.unopenable ? {
           name: host.unopenable.entry.name ?? host.unopenable.entry.fileName?.replace(/\.(msheet|xlsx)$/i, ""),
           reason: workbookNoticeReason(host.unopenable.error, getUiStrings(displayLanguage).t), onDismiss: () => host.dismissUnopenable(), onDownload: host.unopenableBytes() ? () => {

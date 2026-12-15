@@ -4,7 +4,7 @@ import {resolve} from 'node:path';
 import {mkdir,rm} from 'node:fs/promises';
 import {nativeWorkbookBrowser} from './native-browser';
 import {startCompiledWorkbookServer} from './compiled-workbook-server';
-import {clickWorkbookButton, runMenuCommand, togglePivotField} from './workbook-test-controls';
+import {clickWorkbookButton, runMenuCommand, settleOpenedWorkbook, togglePivotField, type WorkbookReopenChoice} from './workbook-test-controls';
 
 // Opt-in assessment, not a capacity or release gate. Only normal production assets.
 const root = resolve(import.meta.dir, '../../../..');
@@ -37,11 +37,12 @@ function scenario(name: string, file: string, sheetName: string, exercise: (ctx:
       ui=await nativeWorkbookBrowser(view,server.origin);
       await Bun.write(resolve(output,'browser-configuration.json'),JSON.stringify({bun:Bun.version,baselineRevision:'e8279768924e085d1a85e5e83f290d2f6c328460',browser:await view.cdp('Browser.getVersion'),viewport:{width,height:900}},null,2));
       await view.cdp('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir});
-      const fileInput=async(path:string,id='workbook-open-file')=>{
+      // `reopen` answers File > Open when a file of that name is already saved in this browser.
+      const fileInput=async(path:string,id='workbook-open-file',reopen?:WorkbookReopenChoice)=>{
         const previous=await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId`);
         const {root}=await view.cdp('DOM.getDocument');const {nodeId}=await view.cdp('DOM.querySelector',{nodeId:root.nodeId,selector:`[data-testid="${id}"]`});
         await view.cdp('DOM.setFileInputFiles',{nodeId,files:[resolve(inputs,path)]});
-        if(id==='workbook-open-file')await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId!==${JSON.stringify(previous)}&&!!document.querySelector('[data-testid="workbook-grid"]')`);
+        if(id==='workbook-open-file')await settleOpenedWorkbook(view,String(previous),{reopen});
       };
       const document=async()=>JSON.parse(JSON.stringify(await ui.document()));
       const sheet=async(name:string)=>{
@@ -363,7 +364,8 @@ scenario('13-lifecycle','operations.xlsx','Orders',async({act,ui,view,edit,check
   await act('Open actual native download',async()=>{await fileInput(native);await ui.saved();await sheet('Orders');});await check('Orders','H2',40.8);
   await act('Edit native reopened workbook',()=>edit('C2','5'));await check('Orders','H2',51);
   await act('Download XLSX workbook',()=>command('file-download-xlsx','XLSX'));const xlsx=await download('operations.xlsx');
-  await act('Open actual XLSX download',async()=>{await fileInput(xlsx);await ui.saved();await sheet('Orders');});await check('Orders','H2',51);
+  // operations.xlsx shares its name with the source file opened first: keep both (the original is reopened below).
+  await act('Open actual XLSX download',async()=>{await fileInput(xlsx,'workbook-open-file','Keep both');await ui.saved();await sheet('Orders');});await check('Orders','H2',51);
   await act('Edit XLSX reopened workbook',()=>edit('C2','6'));await check('Orders','H2',61.2);
   await act('Download active invoice sheet as CSV',()=>command('file-export-csv','CSV'));const csv=await download('Orders.csv');
   await act('Reimport exported CSV with deliberate Text IDs',async()=>{await fileInput(csv,'delimited-text-file-input');await ui.wait(`!!document.querySelector('[data-testid="delimited-import-dialog"]')`);await select('[data-testid="delimited-import-column-0"]','text');await view.click('[data-testid="delimited-import-apply"]');await ui.saved();});
@@ -381,7 +383,8 @@ scenario('16-google-sheets','','',async({act,ui,fileInput,check,edit,command,she
   await act('Add summary formula to imported Sheets data',()=>edit('H2','=COUNTIF(B2:B31,"Female")'));await check('Class Data','H2',15);
   await act('Download edited Sheets-origin workbook as XLSX',()=>command('file-download-xlsx','XLSX'));
   const path=resolve(downloadDir,'class-data.xlsx'),deadline=Date.now()+10000;while(!await Bun.file(path).exists()&&Date.now()<deadline)await Bun.sleep(50);
-  await act('Reopen downloaded Sheets-origin XLSX',async()=>{await fileInput(path);await sheet('Class Data');});await check('Class Data','A2','Alexandra updated');await check('Class Data','H2',15);
+  // The download shares its name with the corpus file opened first.
+  await act('Reopen downloaded Sheets-origin XLSX',async()=>{await fileInput(path,'workbook-open-file','Keep both');await sheet('Class Data');});await check('Class Data','A2','Alexandra updated');await check('Class Data','H2',15);
   await act('Continue editing after XLSX reopen',()=>edit('B2','Male'));await check('Class Data','H2',14);
 });
 

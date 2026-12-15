@@ -20,9 +20,16 @@ export interface WorkbookHostCommandHandle {
   readonly notice: MessageAreaItem | null;
 }
 
-/** Open a native or XLSX workbook. `run` clicks the hidden file input synchronously. Failures post a dismissible error. */
-export function useWorkbookOpenFile({openFile, disabled = false, displayLanguage, returnFocusToGrid}: {
-  openFile: (file: File) => Promise<void>; disabled?: boolean; displayLanguage?: DisplayLanguageSetting;
+/** A CSV or TSV file, by extension or type: Open hands it to the delimited-text import. */
+export const isDelimitedTextFile = (file: Pick<File, "name" | "type">) =>
+  /\.(csv|tsv)$/i.test(file.name) || file.type === "text/csv" || file.type === "text/tab-separated-values";
+
+/**
+ * Open a native or XLSX workbook. `run` clicks the hidden file input synchronously. Failures post a dismissible error.
+ * With `importDelimitedText`, the picker also accepts CSV/TSV files and hands them to it (Import CSV/TSV's preview).
+ */
+export function useWorkbookOpenFile({openFile, importDelimitedText, disabled = false, displayLanguage, returnFocusToGrid}: {
+  openFile: (file: File) => Promise<void>; importDelimitedText?: (file: File) => void; disabled?: boolean; displayLanguage?: DisplayLanguageSetting;
   returnFocusToGrid?: () => void;
 }): WorkbookHostCommandHandle {
   const {t} = getUiStrings(displayLanguage), [busy, setBusy] = useState(false), [failure, setFailure] = useState<{name: string; error: unknown; id: number}>();
@@ -39,8 +46,12 @@ export function useWorkbookOpenFile({openFile, disabled = false, displayLanguage
       displayLanguage={displayLanguage} onDismiss={() => {setFailure(undefined); returnFocusToGrid?.();}} />} : null;
   const enabled = !busy && !disabled;
   return {enabled, busy, notice, run: () => {if (enabled) input.current?.click();}, view:
-    <input ref={input} type="file" accept=".msheet,.xlsx" hidden data-testid="workbook-open-file"
-      onChange={event => {const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void open(file);}} />};
+    <input ref={input} type="file" accept={importDelimitedText ? ".msheet,.xlsx,.csv,.tsv,text/csv,text/tab-separated-values" : ".msheet,.xlsx"}
+      hidden data-testid="workbook-open-file" onChange={event => {
+        const file = event.currentTarget.files?.[0]; event.currentTarget.value = "";
+        if (!file) return;
+        if (importDelimitedText && isDelimitedTextFile(file)) importDelimitedText(file); else void open(file);
+      }} />};
 }
 
 /** Save a copy or download: one save at a time; a failure posts an error until dismissed or the next attempt. */

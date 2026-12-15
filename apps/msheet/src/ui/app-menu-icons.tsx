@@ -99,6 +99,7 @@ import {
   UndoIcon,
   VerticalAlignIcon,
   WrapStyleIcon,
+  LibraryIcon,
 } from "./icons";
 
 const APP_MENU_ICONS: Readonly<Record<string, ReactNode>> = {
@@ -130,10 +131,12 @@ const APP_MENU_ICONS: Readonly<Record<string, ReactNode>> = {
   "submenu:data:data-cleanup": <SparklesIcon />,
 
   "file-new-workbook": <FilePlusIcon />,
-  "file-workbooks": <FolderOpenIcon />,
+  "file-workbooks": <LibraryIcon />,
   "file-open-workbook": <FolderOpenIcon />,
   "file-import-delimited": <DelimitedTextImportIcon />,
   "file-save": <DeviceFloppyIcon />,
+  "file-save-as": <FileDownloadIcon />,
+  "file-make-copy": <CopyIcon />,
   "file-save-copy": <FileDownloadIcon />,
   "file-download-xlsx": <FileTypeXlsIcon />,
   "file-export-csv": <FileTypeCsvIcon />,

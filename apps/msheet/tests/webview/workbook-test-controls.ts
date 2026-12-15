@@ -118,6 +118,89 @@ export async function runMenuCommand(view: Bun.WebView, commandId: string) {
   await waitForMenu(view, `(() => {const item = document.querySelector('${item}'); return !!item && !item.disabled && item.getBoundingClientRect().width > 0;})()`, item);
   await view.click(item);
 }
+/** How a test answers File > Open's reopen dialog for a file already saved in this browser (English labels). */
+export type WorkbookReopenChoice = "Keep both" | "Replace saved copy" | "Open saved copy";
+
+/**
+ * Opens a disk file through File > Open's input like a user picking it. With `reopen`, asserts the reopen dialog
+ * appears (the file is already saved in this browser) and answers it; without, asserts it does not. Waits for the
+ * workspace to switch, then dismisses the "You are editing a copy saved in this browser" notice, which covers the top
+ * grid rows for its lifetime (docs/ui-shell.md, message area), so the test can interact with the grid.
+ */
+export async function openDiskWorkbook(view: Bun.WebView, path: string, options: {reopen?: WorkbookReopenChoice} = {}) {
+  const previous = await currentWorkbookId(view);
+  const {root} = await view.cdp("DOM.getDocument");
+  const {nodeId} = await view.cdp("DOM.querySelector", {nodeId: root.nodeId, selector: '[data-testid="workbook-open-file"]'});
+  await view.cdp("DOM.setFileInputFiles", {nodeId, files: [path]});
+  await settleOpenedWorkbook(view, previous, options);
+}
+
+export async function currentWorkbookId(view: Bun.WebView) {
+  return String(await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId`));
+}
+
+/**
+ * The second half of {@link openDiskWorkbook} for tests that hand File > Open a file built in the page: answers (or
+ * asserts the absence of) the reopen dialog, waits until the workspace left `previous`, then dismisses the open notice.
+ */
+export async function settleOpenedWorkbook(view: Bun.WebView, previous: string, options: {reopen?: WorkbookReopenChoice} = {}) {
+  const dialog = `document.querySelector('[data-testid="workbook-reopen-dialog"]')`;
+  if (options.reopen) {
+    await waitForExpression(view, `!!${dialog}`, "true", 10_000);
+    const button = `Array.from(${dialog}.querySelectorAll('button')).find(button => button.textContent === ${JSON.stringify(options.reopen)})`;
+    await waitForExpression(view, `!!${button}`, "true");
+    await view.evaluate(`${button}.scrollIntoView({block: "center"})`);
+    const {x, y} = await view.evaluate(`(() => {const rect = ${button}.getBoundingClientRect(); return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};})()`) as {x: number; y: number};
+    await view.click(x, y);
+    await waitForExpression(view, `!${dialog}`, "true");
+  }
+  const workspace = `document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId`;
+  await waitForExpression(view, `${workspace} !== ${JSON.stringify(previous)} && !!document.querySelector('[data-testid="workbook-grid"]')`, "true", 15_000);
+  await waitForExpression(view, `!!${dialog}`, "false");
+  if (options.reopen === "Open saved copy") return;
+  // The copy notice is its own row, or the first line of the compatibility warnings row of a file opened with
+  // warnings; either row is dismissed whole (tests that read the warnings open files without this helper).
+  const row = `(document.querySelector('[data-testid="workbook-file-opened"]') ?? document.querySelector('[data-testid="workbook-file-copy-notice"]')?.closest('[data-testid="workbook-file-warnings"]'))`;
+  await waitForExpression(view, `!!${row}`, "true", 10_000);
+  const testId = String(await view.evaluate(`${row}.dataset.testid`));
+  await view.click(`[data-testid="${testId}"] :is(button[aria-label="Dismiss notification"], button[aria-label="Fermer la notification"])`);
+  await waitForExpression(view, `!${row}`, "true");
+}
+
+/**
+ * Runs a command from the command finder with real clicks (toolbar button, then the option for its id's words): for
+ * commands the finder reaches but the menu bar does not (Save a copy, Download as XLSX, Export CSV/TSV).
+ */
+export async function runFinderCommand(view: Bun.WebView, commandId: string) {
+  await view.click('[data-testid="workbook-command-finder-open"]');
+  await waitForMenu(view, `document.activeElement?.getAttribute('data-testid') === 'command-finder-input'`, "command finder");
+  await view.type(commandId.replaceAll("-", " "));
+  const option = `[data-testid="command-finder-layer"] [role="option"][data-command-id="${commandId}"]`;
+  await waitForMenu(view, `(() => {const option = document.querySelector('${option}'); return !!option && !option.disabled;})()`, option);
+  await view.click(option);
+  await waitForMenu(view, `!document.querySelector('[data-testid="command-finder-layer"]')`, "closed command finder");
+}
+
+/**
+ * File > Save as… by its shortcut (Shift+mod+S), then Enter: downloads with the dialog's defaults (the workbook's name;
+ * its source format, else .msheet). Waits until the dialog has closed.
+ */
+export async function saveAsWithDefaults(view: Bun.WebView) {
+  await view.press("s", {modifiers: ["Meta", "Shift"]});
+  await waitForExpression(view, `document.activeElement?.getAttribute('data-testid') === 'workbook-save-as-name' && !document.querySelector('[data-testid="lazy-surface-frame"]')`, "true", 15_000);
+  await view.press("Enter");
+  await waitForExpression(view, `!document.querySelector('[data-testid="workbook-save-as-dialog"]')`, "true", 15_000);
+}
+
+/** File > Save as… with real clicks: picks `format` when given, keeps the default name, then Download; waits until it closed. */
+export async function runSaveAs(view: Bun.WebView, format?: "xlsx" | "msheet" | "csv" | "tsv") {
+  await runMenuCommand(view, "file-save-as");
+  await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-save-as-download"]') && !document.querySelector('[data-testid="lazy-surface-frame"]')`, "true", 15_000);
+  if (format) await view.click(`[data-testid="workbook-save-as-dialog"] input[type="radio"][value="${format}"]`);
+  await view.click('[data-testid="workbook-save-as-download"]');
+  await waitForExpression(view, `!document.querySelector('[data-testid="workbook-save-as-dialog"]')`, "true", 15_000);
+}
+
 /** A menu bar command's availability and checked state ("true"/"false", or null for a plain item); the menu is closed again. */
 export async function readMenuCommand(view: Bun.WebView, commandId: string) {
   const definition = APP_MENU_DEFINITIONS.find(entry => menuPath(entry.items, commandId));

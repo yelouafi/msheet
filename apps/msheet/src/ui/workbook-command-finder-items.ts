@@ -54,6 +54,8 @@ const searchKeywords: Record<string, string> = {
   "file-new-workbook": "new blank document",
   "file-open-workbook": "open load file",
   "file-save": "store browser autosave",
+  "file-save-as": "download save copy export excel xlsx msheet csv tsv file name",
+  "file-make-copy": "duplicate copy browser library",
   "file-save-copy": "download save native msheet",
   "file-download-xlsx": "download export excel xlsx",
   "file-import-delimited": "open csv tsv",

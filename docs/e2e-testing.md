@@ -127,9 +127,11 @@ use a disposable browser profile with IndexedDB available.
    `00123`, `00789`, `00456`, `00100`, with formulas aligned to their rows.
 6. Reopen that menu, turn off Auto Apply, deselect South and West, then Apply.
    Only North rows remain visible; L2 must display `57.5`.
-7. Ctrl+Shift+S downloads `sales.msheet`. Open that downloaded file through
-   File > Open workbook. Formulas, values, bold and the North filter must remain.
-8. File > Download > XLSX, then open the downloaded `sales.xlsx`. Verify the
+7. Ctrl+Shift+S opens File > Save as…; choose the msheet format and Download
+   `sales.msheet`. Open that downloaded file through File > Open…. Formulas,
+   values, bold and the North filter must remain.
+8. File > Save as…, choose the XLSX format and Download, then open the
+   downloaded `sales.xlsx`. Verify the
    same values, formulas, formatting and filter. Import `contacts.csv` into a
    new sheet using File > Import CSV/TSV to exercise the import controls below.
 9. Reload the browser and verify the active saved workbook and its sheets.

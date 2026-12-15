@@ -42,7 +42,7 @@ it.each([
   const replace = view.getByRole("button", {name: "Replace saved copy"});
   expect(replace.className).toContain("border-border-strong"); expect(replace.className).not.toContain("danger");
   expect(view.getByRole("dialog").textContent).toContain(exact ? "“Plan.msheet” is already saved in this browser (last saved "
-    : "A different file named “Plan.msheet” is already saved in this browser (last saved ");
+    : "A workbook from a different file with the same name, “Plan.msheet”, is already saved in this browser (last saved ");
   expect(view.getByRole("dialog").textContent).not.toContain(" as “");
   expect(view.getByRole("dialog").textContent).not.toContain("will be lost");
   await userEvent.setup().keyboard("{Enter}");
@@ -83,7 +83,7 @@ it.each([["Budget", " this browser as “Budget” (last saved "], [null, " this
   "names the saved entry %s for a name-only match only when it differs", (name, text) => {
   const view = render(<WorkbookReopenDialog prompt={{fileName: "plan.MSHEET", exact: false, entry: entry({name})}}
     onChoose={() => {}} returnFocusToGrid={() => {}} displayLanguage="en" />);
-  expect(view.getByRole("dialog").textContent).toContain(`A different file named “plan.MSHEET” is already saved in${text}`);
+  expect(view.getByRole("dialog").textContent).toContain(`A workbook from a different file with the same name, “plan.MSHEET”, is already saved in${text}`);
 });
 
 it.each(["Escape", "Cancel"])("%s cancels and returns focus to the grid", async method => {

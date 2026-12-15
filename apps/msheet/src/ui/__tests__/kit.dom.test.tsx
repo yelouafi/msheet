@@ -215,6 +215,16 @@ describe("RadioGroup", () => {
     expect(ids.map(id => document.getElementById(id)!.textContent)).toEqual(["Pick one", "Choose a direction"]);
     expect(view.getByRole("alert").textContent).toBe("Choose a direction");
   });
+
+  it("describes an option by its own description line only", () => {
+    const view = render(<RadioGroup legend="Format" value="xlsx" onChange={() => {}}
+      options={[{value: "xlsx", label: "Excel workbook (.xlsx)", description: "Opens in Excel."}, {value: "csv", label: "CSV"}]} />);
+    const radios = view.getAllByRole("radio") as HTMLInputElement[];
+    expect(radios).toHaveLength(2);
+    expect(view.getByRole("radio", {name: "Excel workbook (.xlsx)"})).toBe(radios[0]);
+    expect(document.getElementById(radios[0]!.getAttribute("aria-describedby")!)!.textContent).toBe("Opens in Excel.");
+    expect(radios[1]!.hasAttribute("aria-describedby")).toBe(false);
+  });
 });
 
 describe("InlineError", () => {

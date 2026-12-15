@@ -1,5 +1,6 @@
 import {WorkbookMessageBanner} from "./WorkbookMessageBanner";
-import {workbookOpenErrorMessage, workbookOpenRefusalReason} from "../workbook-open-error";
+import {workbookOpenRefusalReason} from "../workbook-open-error";
+import {workbookLibraryProblem} from "./workbook-library-problem";
 import {useEffect, useRef, useState} from "react";
 import type {WorkbookLibraryEntry} from "../browser-persistence/workbook-library";
 import {WorkbookLibraryConflict} from "../browser-persistence/workbook-library";
@@ -37,8 +38,7 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
   const [discard, setDiscard] = useState(false);
   const mounted = useMountedRef(), dialog = useRef<ModalDialogHandle>(null), first = useRef<HTMLButtonElement>(null);
   const label = (entry: WorkbookLibraryEntry) => workbookLibraryLabel(entry, t("workbook.untitled"));
-  const problem = (failure: unknown) => failure instanceof WorkbookLibraryConflict ? t("library.conflict")
-    : failure instanceof WorkbookLibrarySaveError ? t("library.saveFailed") : workbookOpenErrorMessage(failure, t, "feedback.operationFailed");
+  const problem = (failure: unknown) => workbookLibraryProblem(failure, t);
   const submission = useSessionSubmit({toError: problem}), {busy, error, setError} = submission;
   const refresh = async () => {const next = await library.list(); if (mounted.current) setEntries(next);};
   useEffect(() => {

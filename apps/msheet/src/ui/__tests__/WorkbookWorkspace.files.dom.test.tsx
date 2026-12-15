@@ -2,7 +2,7 @@
 import {formulaCell, formulaResultFixture, legacyResultCells} from "../../../../../packages/workbook-xlsx/src/__tests__/fixtures/formula-result-ooxml";
 import {gzipNativeTestFile} from "../../../../../packages/msheet-format/src/__tests__/helpers/native-test-file";
 import {installIndexedDb} from "../../browser-persistence/__tests__/indexeddb-test-storage";
-import {appMenuItem} from "./workbook-toolbar-test-helpers";
+import {appMenuItem, runAppMenuCommand, runFinderCommand} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, fireEvent, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -243,6 +243,8 @@ describe("current workspace files and hyperlinks", () => {
     await waitFor(() => expect(within(container).getByRole("dialog", {name: "Import CSV/TSV"})).toBeTruthy());
     const preview = within(container).getByTestId("delimited-import-dialog");
     expect(preview.closest("[hidden]")).toBeNull();
+    // Import says where the file goes, as when Open… leads here.
+    expect(within(preview).getByTestId("delimited-import-destination").textContent).toBe("“sales” will be added as a new sheet in this workbook.");
     expect(snapshot().workbook.sheets).toHaveLength(1);
     await user.click(within(preview).getByRole("button", {name: "Import"}));
 
@@ -300,7 +302,6 @@ describe("current workspace files and hyperlinks", () => {
     });
 
     try {
-      const user = userEvent.setup();
       const { container } = await mount();
 
       await act(async () => {
@@ -309,8 +310,9 @@ describe("current workspace files and hyperlinks", () => {
         await setCellInput(1, 0, "hello, \"world\"");
       });
 
-      await user.click(appMenuItem(container, "file-export-csv"));
-      await user.click(appMenuItem(container, "file-export-tsv"));
+      // Export CSV/TSV are command finder entries (File > Save as… offers them in the menu bar).
+      await runFinderCommand(container, "file-export-csv");
+      await runFinderCommand(container, "file-export-tsv");
 
       expect(clickedDownloads).toEqual([
         { download: "Sheet1.csv", href: "blob:test-0" },
@@ -397,8 +399,7 @@ describe("current workspace files and hyperlinks", () => {
         await setCellInput(0, 0, "Native value");
         await setCellInput(0, 1, "=1+2");
       });
-      await user.click(within(container).getByRole("menuitem", { name: "File" }));
-      await user.click(within(container).getByRole("menuitem", { name: /^Save a copy/ }));
+      await runFinderCommand(container, "file-save-copy");
 
       await waitFor(() => expect(clickedDownloads).toEqual([
         { download: "Untitled spreadsheet.msheet", href: "blob:native-0" },
@@ -414,9 +415,7 @@ describe("current workspace files and hyperlinks", () => {
       expect(within(container).getByTestId("workbook-name").textContent).toBe("Untitled spreadsheet");
 
       act(() => setDisplayLanguage("fr"));
-      const saveCopy = appMenuItem(container, "file-save-copy");
-      expect(saveCopy.textContent).toMatch(/^Enregistrer une copie/);
-      await user.click(saveCopy);
+      expect(await runFinderCommand(container, "file-save-copy")).toMatch(/^Enregistrer une copie/);
       await waitFor(() => expect(clickedDownloads[1]?.download).toBe("Feuille de calcul sans titre.msheet"));
       fireEvent.change(within(container).getByTestId("workbook-open-file"), {
         target: {
@@ -514,8 +513,7 @@ describe("current workspace files and hyperlinks", () => {
         await execute({kind: "outline.create", sheetId: id, axis: "column", start: 2, end: 3, collapsed: false});
       });
 
-      const downloadMenu = openAppSubmenu(container, "File", "Download");
-      await user.click(within(downloadMenu).getByRole("menuitem", { name: "Download as XLSX" }));
+      expect(await runFinderCommand(container, "file-download-xlsx")).toMatch(/^Download as XLSX/);
       await waitFor(() => expect(clickedDownloads).toEqual([
         { download: "Untitled spreadsheet.xlsx", href: "blob:xlsx-0" },
       ]));
@@ -611,6 +609,155 @@ describe("current workspace files and hyperlinks", () => {
     expect(props.session).toBe(identity);
     expect(cell(0, 0)?.input)
       .toBe("Keep XLSX state");
+  });
+
+  /** Records anchor downloads (name and blob) instead of letting jsdom navigate. */
+  const recordDownloads = () => {
+    const blobs = new Map<string, Blob>(), downloads: {name: string; blob: Blob}[] = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation(blob => {const url = `blob:${blobs.size}`; blobs.set(url, blob as Blob); return url;});
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function(this: HTMLAnchorElement) {downloads.push({name: this.download, blob: blobs.get(this.href)!});});
+    return downloads;
+  };
+  const saveAs = async (container: HTMLElement, format: string, name: string) => {
+    runAppMenuCommand(container, "file-save-as");
+    const dialog = within(await within(document.body).findByRole("dialog", {name: "Save a copy to your computer"}));
+    fireEvent.click(dialog.getByRole("radio", {name: format}));
+    fireEvent.change(dialog.getByRole("textbox", {name: "File name"}), {target: {value: name}});
+    fireEvent.click(dialog.getByRole("button", {name: "Download"}));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+  };
+
+  it("Save as downloads under the typed name and format without renaming or moving the browser workbook", async () => {
+    const downloads = recordDownloads(), {container} = await mount(), repository = new IndexedDbWorkbookLibrary(indexedDB);
+    await act(async () => {
+      await setCellInput(0, 0, "Kept");
+      await execute({kind: "workbook.setSettings", settings: {workbookName: "Budget"}});
+      await execute({kind: "cells.format", sheetId: sheetId(), writes: [{row: 0, col: 0, format: {wrapStyle: "clip"}}]});
+    });
+    await waitFor(async () => expect((await activeStoredWorkbook()).entry.name).toBe("Budget"));
+    const entries = await repository.list(), history = snapshot().history, workbook = snapshot().workbook, id = props.workbookId;
+    expect(entries).toHaveLength(1);
+    await saveAs(container, "Excel workbook (.xlsx)", "Quarter report");
+    await waitFor(() => expect(downloads.map(download => download.name)).toEqual(["Quarter report.xlsx"]));
+    expect(downloads[0]!.blob.type).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    expect((await xlsx.import(new Uint8Array(await downloads[0]!.blob.arrayBuffer()))).document.sheets["sheet-1"]!.cells
+      .find(cell => cell.row === 0 && cell.col === 0)?.data.content).toMatchObject({input: "Kept"});
+    const warnings = await within(container).findByTestId("workbook-file-warnings");
+    expect(warnings.textContent).toContain("Downloaded Quarter report.xlsx (2 compatibility warnings)");
+    fireEvent.click(within(warnings).getByRole("button", {name: "Dismiss notification"}));
+    await saveAs(container, "msheet workbook (.msheet)", "Budget: final");
+    await waitFor(() => expect(downloads.map(download => download.name)).toEqual(["Quarter report.xlsx", "Budget_ final.msheet"]));
+    expect(downloads[1]!.blob.type).toBe("application/vnd.msheet");
+    expect(within(container).getByTestId("workbook-file-downloaded").textContent).toBe("Downloaded Budget_ final.msheet");
+    // The library entry, the workbook's name and its history are as before.
+    expect(await repository.list()).toEqual(entries);
+    expect([props.workbookId, snapshot().workbook, snapshot().history]).toEqual([id, workbook, history]);
+    expect(within(container).getByTestId("workbook-name").textContent).toBe("Budget");
+  });
+
+  it("Open… hands a CSV file to the import preview, which adds a sheet to this workbook after confirmation only", async () => {
+    const {container} = await mount(), repository = new IndexedDbWorkbookLibrary(indexedDB);
+    const input = within(container).getByTestId("workbook-open-file") as HTMLInputElement;
+    expect(input.accept).toBe(".msheet,.xlsx,.csv,.tsv,text/csv,text/tab-separated-values");
+    const entries = await repository.list(), session = props.session, workbook = snapshot().workbook;
+    expect(entries).toHaveLength(1);
+    const pick = (name: string, text: string, type: string) => fireEvent.change(input, {target: {files: [new File([text], name, {type})]}});
+    pick("sales.csv", "Item,Qty\nTea,3", "text/csv");
+    let dialog = await within(container).findByRole("dialog", {name: "Import CSV/TSV"});
+    expect(within(dialog).getByTestId("delimited-import-destination").textContent).toBe("“sales” will be added as a new sheet in this workbook.");
+    fireEvent.click(within(dialog).getByRole("button", {name: "Cancel"}));
+    await waitFor(() => expect(within(container).queryByRole("dialog")).toBeNull());
+    expect(snapshot().workbook).toBe(workbook);
+    // A .tsv picked through Open with a generic type is recognised by its extension.
+    pick("stock.tsv", "Item\tQty\nTea\t3", "");
+    dialog = await within(container).findByRole("dialog", {name: "Import CSV/TSV"});
+    expect(within(dialog).getByTestId("delimited-import-destination").textContent).toBe("“stock” will be added as a new sheet in this workbook.");
+    fireEvent.click(within(dialog).getByRole("button", {name: "Import"}));
+    await waitFor(() => expect(snapshot().workbook.sheets.map(sheet => sheet.name)).toEqual(["Sheet1", "stock"]));
+    expect(snapshot().workbook.sheet(snapshot().activeSheetId).name).toBe("stock");
+    expect(cell(1, 1)?.input).toBe("3");
+    expect(props.session).toBe(session);
+    await waitFor(async () => expect((await repository.list()).map(entry => entry.id)).toEqual(entries.map(entry => entry.id)));
+    expect(await repository.active()).toBe(entries[0]!.id);
+  });
+
+  it("Make a copy saves the current workbook as “<name> (copy)” in this browser and switches to it", async () => {
+    const {container} = await mount(), repository = new IndexedDbWorkbookLibrary(indexedDB);
+    await act(async () => {
+      await setCellInput(0, 0, "Original");
+      await execute({kind: "workbook.setSettings", settings: {workbookName: "Budget"}});
+    });
+    const original = props.workbookId!;
+    runAppMenuCommand(container, "file-make-copy");
+    await waitFor(() => expect(props.workbookId).not.toBe(original));
+    const entries = await repository.list();
+    expect(entries.map(entry => [entry.id === original, entry.name]).sort()).toEqual([[false, "Budget (copy)"], [true, "Budget"]]);
+    expect(await repository.active()).toBe(props.workbookId);
+    expect(cell(0, 0)?.input).toBe("Original");
+    await waitFor(() => expect(within(container).getByTestId("workbook-copy-made").textContent)
+      .toContain("Now editing “Budget (copy)”, a copy saved in this browser."));
+    expect(within(container).getByTestId("workbook-name").textContent).toBe("Budget (copy)");
+  });
+
+  it("Make a copy from the command finder switches to the new copy and returns focus to the grid", async () => {
+    const {container} = await mount(), repository = new IndexedDbWorkbookLibrary(indexedDB);
+    await act(async () => {await execute({kind: "workbook.setSettings", settings: {workbookName: "Plan"}});});
+    const original = props.workbookId!;
+    expect(await runFinderCommand(container, "file-make-copy")).toMatch(/^Make a copy/);
+    await waitFor(() => expect(props.workbookId).not.toBe(original));
+    expect(await repository.active()).toBe(props.workbookId);
+    expect((await repository.get(props.workbookId!)).entry.name).toBe("Plan (copy)");
+    expect(await repository.list()).toHaveLength(2);
+    await waitFor(() => expect(document.activeElement).toBe(within(container).getByTestId("workbook-grid")));
+  });
+
+  it("Make a copy that cannot switch to the copy reports it, removes the copy and keeps the original current", async () => {
+    const {container} = await mount(), repository = new IndexedDbWorkbookLibrary(indexedDB);
+    const original = props.workbookId, session = props.session, entries = await repository.list();
+    expect(entries).toHaveLength(1);
+    vi.spyOn(IndexedDbWorkbookLibrary.prototype, "setActive").mockRejectedValueOnce(new Error("Activation failed"));
+    runAppMenuCommand(container, "file-make-copy");
+    expect((await within(container).findByTestId("workbook-make-copy-error")).textContent).toContain("The operation failed. Please try again.");
+    expect([props.workbookId, props.session]).toEqual([original, session]);
+    expect(await repository.active()).toBe(original);
+    expect(await repository.list()).toEqual(entries);
+  });
+
+  it("Save as defaults to XLSX for a workbook opened from an XLSX file, also after reopening it from the library", async () => {
+    const {container} = await mount();
+    const bytes = (await xlsx.export(snapshot().workbook.document())).bytes;
+    fireEvent.change(within(container).getByTestId("workbook-open-file"), {target: {files: [new File([Uint8Array.from(bytes).buffer], "Forecast.xlsx")]}});
+    await waitFor(() => expect(within(container).getByTestId("workbook-name").textContent).toBe("Forecast"));
+    const imported = props.workbookId!;
+    const defaults = async () => {
+      runAppMenuCommand(container, "file-save-as");
+      const dialog = within(await within(document.body).findByRole("dialog", {name: "Save a copy to your computer"}));
+      const checked = (dialog.getAllByRole("radio") as HTMLInputElement[]).filter(radio => radio.checked).map(radio => radio.value);
+      const result = [checked, dialog.getByTestId("workbook-save-as-extension").textContent];
+      fireEvent.click(dialog.getByRole("button", {name: "Cancel"}));
+      await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+      return result;
+    };
+    expect(await defaults()).toEqual([["xlsx"], ".xlsx"]);
+    await act(async () => {await props.onNewWorkbook!();});
+    await waitFor(() => expect(props.workbookId).not.toBe(imported));
+    expect(await defaults()).toEqual([["msheet"], ".msheet"]);
+    await act(async () => {await props.library!.open(imported);});
+    await waitFor(() => expect(props.workbookId).toBe(imported));
+    expect(await defaults()).toEqual([["xlsx"], ".xlsx"]);
+  });
+
+  it("Make a copy reports a library conflict as an error row and stays on the current workbook", async () => {
+    const {container} = await mount(), repository = new IndexedDbWorkbookLibrary(indexedDB);
+    const original = props.workbookId, session = props.session;
+    const {WorkbookLibraryConflict} = await import("../../browser-persistence/workbook-library");
+    vi.spyOn(IndexedDbWorkbookLibrary.prototype, "get").mockRejectedValueOnce(new WorkbookLibraryConflict());
+    runAppMenuCommand(container, "file-make-copy");
+    expect((await within(container).findByTestId("workbook-make-copy-error")).textContent)
+      .toContain("This workbook changed or was deleted in another tab. Download your copy before reopening it.");
+    expect([props.workbookId, props.session]).toEqual([original, session]);
+    expect(await repository.list()).toHaveLength(1);
   });
 
   it("authors, edits, localizes, and safely activates hyperlinks from shared UI entry points", async () => {

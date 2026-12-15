@@ -10,7 +10,7 @@ import {RuntimeWorkbookXlsxAdapter} from "@msheet/workbook-xlsx/runtime";
 import {parseXlsxWorkbook, serializeXlsxWorkbook} from "@msheet/workbook-xlsx";
 import {readXlsx} from "@msheet/xlsx";
 import {exerciseWorkbookFileLifecycle} from "./workbook-file-lifecycle";
-import {openPivotValueSettings, readMenuCommand, runMenuCommand} from "./workbook-test-controls";
+import {openPivotValueSettings, readMenuCommand, runFinderCommand, runMenuCommand, runSaveAs} from "./workbook-test-controls";
 import {pageShortcutLabel, pageShortcutTitle} from "./workbook-shortcut-labels";
 import {exerciseShowFormulas, exerciseWorksheetHeadings, exerciseFormulaBarVisibility} from "./workbook-view-behavior";
 import {localizationScenarios} from "./workbook-localization-behavior";
@@ -132,7 +132,7 @@ test("compiled XLSX download shares matching retained Pivot caches without refre
       return click.call(this);
     };
   })()`);
-  await runMenuCommand(view, "file-download-xlsx");
+  await runFinderCommand(view, "file-download-xlsx");
   await wait(view, `!!window.__downloadBytes`);
   const output = new Uint8Array(JSON.parse(String(await view.evaluate(`JSON.stringify(window.__downloadBytes)`))));
   const exported = (await readXlsx(output)).workbook;
@@ -416,7 +416,7 @@ test("compiled default app imports and exports CSV/TSV and cancels a file read o
     input.files = data.files; input.dispatchEvent(new Event('change', {bubbles: true}));
   })()`);
   const exportText = async (kind: "csv" | "tsv", count: number) => {
-    await runMenuCommand(view, `file-export-${kind}`);
+    await runFinderCommand(view, `file-export-${kind}`);
     await wait(view, `window.__textDownloads.length === ${count}`);
   };
   await importText("Sales.csv", '10,=A1*2\n"hello, ""world""","line 1\nline 2"');
@@ -547,13 +547,13 @@ test("compiled replacement starts without a development query, imports, calculat
       return click.call(this);
     };
   })()`);
-  await runMenuCommand(view, "file-save-copy");
+  await runSaveAs(view, "msheet");
   await wait(view, `!!window.__downloadBytes`);
   const downloaded = new Uint8Array(JSON.parse(String(await view.evaluate(`JSON.stringify(window.__downloadBytes)`))));
   const adapter = new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
   expect((await adapter.import(downloaded)).document).toEqual((await adapter.import((await readSavedBytes(view))!)).document);
   await view.evaluate(`window.__downloadBytes = null`);
-  await runMenuCommand(view, "file-download-xlsx");
+  await runFinderCommand(view, "file-download-xlsx");
   await wait(view, `!!window.__downloadBytes`);
   const xlsx = new Uint8Array(JSON.parse(String(await view.evaluate(`JSON.stringify(window.__downloadBytes)`))));
   const importedXlsx = await new RuntimeWorkbookXlsxAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}).import(xlsx);
@@ -782,7 +782,9 @@ test("compiled workbook header persists renames, follows undo and names download
   await wait(view, `document.querySelector('[data-testid="workbook-name"]')?.textContent === 'Annual Budget'`);
   await view.evaluate(`HTMLAnchorElement.prototype.click = function() {if (this.download) window.__identityDownload = this.download;}`);
   await view.evaluate(`Array.from(document.querySelectorAll('[role="menubar"] > div > button')).find(button => button.textContent === 'File').click()`);
-  await view.click('[data-command-id="file-save-copy"]');
+  await view.click('[data-command-id="file-save-as"]');
+  await wait(view, `!!document.querySelector('[data-testid="workbook-save-as-download"]')`);
+  await view.click('[data-testid="workbook-save-as-download"]');
   await wait(view, `!!window.__identityDownload`);
   expect(await view.evaluate(`window.__identityDownload`)).toBe("Annual Budget.msheet");
   expect(await view.evaluate(`document.documentElement.scrollWidth <= innerWidth`)).toBe(true);

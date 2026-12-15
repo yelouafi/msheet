@@ -19,3 +19,4 @@ export {WorkbookTableDesignPanel} from "./WorkbookTableDesignPanel";
 export {WorkbookTextToColumnsDialog} from "./WorkbookTextToColumnsDialog";
 
 export {WorkbookReopenDialog} from "./WorkbookReopenDialog";
+export {WorkbookSaveAsDialog} from "./WorkbookSaveAsDialog";

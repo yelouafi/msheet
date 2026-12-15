@@ -11,7 +11,10 @@ export async function exercisePortableNativeWorkbook(view: Bun.WebView, origin: 
   await view.evaluate(`(() => {window.__portableDownloads = []; const urls = new Map(), create = URL.createObjectURL, click = HTMLAnchorElement.prototype.click;
     URL.createObjectURL = blob => {const url = create(blob); urls.set(url, blob); return url;};
     HTMLAnchorElement.prototype.click = function() {if (this.download && urls.has(this.href)) {window.__portableDownloads.push({blob: urls.get(this.href), name: this.download}); return;} return click.call(this);};})()`);
-  const save = async (count: number, fileName: string) => {await shortcut("s", true); await ui.wait(`window.__portableDownloads.length`, String(count));
+  // Shift+mod+S opens Save as…; its defaults (the workbook's name, .msheet) are downloaded.
+  const save = async (count: number, fileName: string) => {await shortcut("s", true);
+    await ui.wait(`!!document.querySelector('[data-testid="workbook-save-as-download"]') && !document.querySelector('[data-testid="lazy-surface-frame"]')`, "true", 15_000);
+    await view.click('[data-testid="workbook-save-as-download"]'); await ui.wait(`window.__portableDownloads.length`, String(count));
     expect(await view.evaluate(`window.__portableDownloads[${count - 1}].name`)).toBe(fileName);};
   const open = async (index: number, fileName: string) => {await view.evaluate(`(() => {const input = document.querySelector('[data-testid="workbook-open-file"]'), files = new DataTransfer();
     files.items.add(new File([window.__portableDownloads[${index}].blob], ${JSON.stringify(fileName)})); input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));})()`);};

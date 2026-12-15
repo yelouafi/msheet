@@ -24,7 +24,10 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   const inputAt = async (cell: string, value: string) => {await goTo(cell); await wait(`document.querySelector('textarea[aria-label="Formula bar"]')?.value`, value);};
   const saved = () => wait(`document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`, "saved");
   const saveCopy = async (count: number) => {
-    await key("s", true); await wait(`String(window.__lifecycleDownloads.length)`, String(count));
+    // Shift+mod+S opens Save as…; its defaults (the workbook's name and source format) are downloaded.
+    await key("s", true);
+    await wait(`!!document.querySelector('[data-testid="workbook-save-as-download"]') && !document.querySelector('[data-testid="lazy-surface-frame"]')`);
+    await view.click('[data-testid="workbook-save-as-download"]'); await wait(`String(window.__lifecycleDownloads.length)`, String(count));
   };
   const downloadedDocument = async (index: number) => {
     const bytes = await view.evaluate(`window.__lifecycleDownloads[${index}].blob.arrayBuffer().then(buffer => Array.from(new Uint8Array(buffer)))`) as number[];

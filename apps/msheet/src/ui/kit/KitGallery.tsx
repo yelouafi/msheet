@@ -45,7 +45,7 @@ function StateRow({state}: {state: KitGalleryState}) {
     <Field label="Select" error={error}><Select disabled={disabled} defaultValue="b"><option value="a">Alpha</option><option value="b">Beta</option></Select></Field>
     <Checkbox label="Checkbox" disabled={disabled} defaultChecked />
     <RadioGroup legend="Radio group" value={radio} onChange={setRadio} disabled={disabled} error={error}
-      options={[{value: "left", label: "Left"}, {value: "right", label: "Right"}]} />
+      options={[{value: "left", label: "Left", description: "An option with a one-line description"}, {value: "right", label: "Right"}]} />
     {error ? <InlineError>Inline error</InlineError> : null}
   </Row>;
 }

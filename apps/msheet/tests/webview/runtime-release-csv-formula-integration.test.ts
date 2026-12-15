@@ -8,6 +8,7 @@ import { nativeWorkbookBrowser } from "./native-browser";
 import { startCompiledWorkbookServer } from "./compiled-workbook-server";
 import { selectDelimitedColumnText } from "./workbook-delimited-import-behavior";
 import { captureFailure } from "./harness";
+import { openDiskWorkbook, runFinderCommand, saveAsWithDefaults } from "./workbook-test-controls";
 test('combined CSV literal/formula separation and LET hyperlink edits, copy/fill, file reopen and reload', async () => {
   const server = await startCompiledWorkbookServer(), directory = await mkdtemp(join(tmpdir(), 'msheet-phase-close-')), visits: string[] = [];
   const destination = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request) { const path = new URL(request.url).pathname; if (path !== '/favicon.ico')
@@ -116,9 +117,7 @@ test('combined CSV literal/formula separation and LET hyperlink edits, copy/fill
         const previous = await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);
         await view.press('n', { modifiers: ['Meta'] });
         await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId!==${JSON.stringify(previous)}`);
-        const empty = await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);
-        await file(path);
-        await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId!==${JSON.stringify(empty)} && !!document.querySelector('[data-testid="workbook-grid"]')`);
+        await openDiskWorkbook(view, path);
         await ui.saved();
         const { id } = await read();
         await view.click(`[role="tab"][data-sheet-id="${id}"]`);
@@ -128,15 +127,11 @@ test('combined CSV literal/formula separation and LET hyperlink edits, copy/fill
         for (const index of [2, 3])
           expect((await read()).cells[index]).toMatchObject({ value: 'Same', source: { kind: 'formula' }, formulaHyperlinkTarget: `${base}/updated` });
       };
-      await view.press('s', { modifiers: ['Meta', 'Shift'] });
+      await saveAsWithDefaults(view);
       await open(await download('Untitled spreadsheet.msheet'));
       await click(2, 4);
       await visited(['/one', '/one', '/three']);
-      await view.click('[aria-controls="app-menu-file"]');
-      await ui.wait(`!!document.querySelector('[data-testid="app-menu-submenu-file-download"]')`);
-      await view.click('[data-testid="app-menu-submenu-file-download"]');
-      await ui.wait(`!!document.querySelector('[data-command-id="file-download-xlsx"]')`);
-      await view.click('[data-command-id="file-download-xlsx"]');
+      await runFinderCommand(view, "file-download-xlsx");
       await open(await download('Untitled spreadsheet.xlsx'));
       await click(0, 3);
       await visited(['/one', '/one', '/three', '/updated']);

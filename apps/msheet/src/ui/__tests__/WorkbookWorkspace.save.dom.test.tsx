@@ -26,15 +26,15 @@ const a1 = () => session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.
 const confirmations = () => document.querySelectorAll('[data-testid="workbook-save-confirmation"]');
 const ctrlS = {key: "s", ctrlKey: true}, cmdS = {key: "s", metaKey: true};
 
-it("lists Save with its mod+S chord directly above Save a copy in the File menu and in the command finder", async () => {
+it("lists Save with its mod+S chord directly above Save as in the File menu and in the command finder", async () => {
   const onSave = vi.fn(async () => true), view = render(element({onSave}));
   const save = appMenuItem(view.container, "file-save");
   const fileItems = Array.from(save.closest('[role="menu"]')!.querySelectorAll("[data-command-id]")).map(item => item.getAttribute("data-command-id"));
-  expect(fileItems.indexOf("file-save-copy") - fileItems.indexOf("file-save")).toBe(1);
+  expect(fileItems.indexOf("file-save-as") - fileItems.indexOf("file-save")).toBe(1);
   expect([save.textContent, save.querySelector("kbd")?.textContent]).toEqual(["SaveCtrl+S", "Ctrl+S"]);
-  // Save has the floppy; Save a copy a file-download icon.
+  // Save has the floppy; Save as a file-download icon.
   const icons = (id: string) => Array.from(document.querySelector(`[data-command-id="${id}"]`)!.querySelectorAll("svg")).map(svg => svg.getAttribute("class"));
-  expect([icons("file-save"), icons("file-save-copy")]).toEqual([["tabler-icon tabler-icon-device-floppy pointer-events-none shrink-0"], ["tabler-icon tabler-icon-file-download pointer-events-none shrink-0"]]);
+  expect([icons("file-save"), icons("file-save-as")]).toEqual([["tabler-icon tabler-icon-device-floppy pointer-events-none shrink-0"], ["tabler-icon tabler-icon-file-download pointer-events-none shrink-0"]]);
   fireEvent.click(save); await settle();
   expect(onSave).toHaveBeenCalledOnce();
   expect(Array.from(confirmations()).map(item => item.textContent)).toEqual(["All changes are saved in this browser."]);
@@ -122,15 +122,16 @@ it("cancels mod+S in the workbook-name field and saves; with a modal or panel op
   expect(confirmations()).toHaveLength(0);
 });
 
-it("cancels mod+S without a host Save and leaves Shift+mod+S to Save a copy", async () => {
+it("cancels mod+S without a host Save and leaves Shift+mod+S to Save as", async () => {
   const onSaveCopy = vi.fn(async () => {}), view = render(element({onSaveCopy}));
   expect(view.container.querySelector('[data-command-id="file-save"]')).toBeNull();
   const grid = view.getByTestId("workbook-grid");
   act(() => grid.focus());
   expect(fireEvent.keyDown(grid, ctrlS)).toBe(false); await settle();
   expect(confirmations()).toHaveLength(0);
-  expect(fireEvent.keyDown(grid, {key: "S", ctrlKey: true, shiftKey: true})).toBe(false); await settle();
-  expect(onSaveCopy).toHaveBeenCalledOnce();
+  expect(fireEvent.keyDown(grid, {key: "S", ctrlKey: true, shiftKey: true})).toBe(false);
+  expect(await view.findByRole("dialog", {name: "Save a copy to your computer"})).toBeTruthy();
+  expect(onSaveCopy).not.toHaveBeenCalled();
 });
 
 it("commits a changed workbook-name draft before saving; a rejected name keeps the field open with its error", async () => {

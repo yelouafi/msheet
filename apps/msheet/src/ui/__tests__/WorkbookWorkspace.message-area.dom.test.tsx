@@ -7,7 +7,7 @@ import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runti
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
-import {runAppMenuCommand} from "./workbook-toolbar-test-helpers";
+import {runAppMenuCommand, runFinderCommand} from "./workbook-toolbar-test-helpers";
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Message area tests must not load the legacy store.");});
 
 // docs/ui-shell.md "Shell layout": one message area under the formula bar, priority save failure > errors > validation >
@@ -132,7 +132,8 @@ describe("workspace message area", () => {
     const view = render(element(props));
     if (kind === "delimited-text-import-error") fireEvent.change(view.getByTestId("delimited-text-file-input"),
       {target: {files: [{name: "bad.csv", size: 13, type: "text/csv", text: async () => "\"unterminated"}]}});
-    if (kind === "save-copy") runAppMenuCommand(view.container, "file-save-copy");
+    // Save a copy stays a command finder entry (File > Save as… replaced it in the menu).
+    if (kind === "save-copy") await runFinderCommand(view.container, "file-save-copy");
     if (kind === "workbook-operation-error") runAppMenuCommand(view.container, "file-new-workbook");
     if (kind === "workbook-validation-feedback") await act(async () => {await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "B"}]});});
     await waitFor(() => expect(view.queryByTestId("workbook-message-area")).not.toBeNull());

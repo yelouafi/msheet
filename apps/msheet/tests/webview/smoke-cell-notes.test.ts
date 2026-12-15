@@ -1,9 +1,9 @@
 import {expect,test} from "bun:test";
 import {mkdir,readdir,rm} from "node:fs/promises";
-import {resolve} from "node:path";
+import {basename,resolve} from "node:path";
 import {startCompiledWorkbookServer} from "./compiled-workbook-server";
 import {nativeWorkbookBrowser} from "./native-browser";
-import {waitForLazySurfaces} from "./workbook-test-controls";
+import {openDiskWorkbook,waitForLazySurfaces,type WorkbookReopenChoice} from "./workbook-test-controls";
 
 // Imported fixture created by local Excel16.114 on2026-10-20, including a blank-cell note.
 test("compiled notes: imported/plain text, keyboard CRUD/history, narrow layout, native/XLSX reopen",async()=>{
@@ -19,12 +19,7 @@ test("compiled notes: imported/plain text, keyboard CRUD/history, narrow layout,
       await view.cdp("Input.dispatchKeyEvent",{type:"keyUp",key:"a",code:"KeyA",modifiers:4,windowsVirtualKeyCode:65});
     };
     const type=async(selector:string,text:string)=>{await view.click(selector);await all();if(text)await view.type(text);else await view.press("Backspace");};
-    const open=async(path:string)=>{
-      const before=await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);
-      const {root}=await view.cdp("DOM.getDocument"),{nodeId}=await view.cdp("DOM.querySelector",{nodeId:root.nodeId,selector:'[data-testid="workbook-open-file"]'});
-      await view.cdp("DOM.setFileInputFiles",{nodeId,files:[path]});
-      await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId !== ${JSON.stringify(before)}`);await ui.saved();
-    };
+    const open=async(path:string,reopen?:WorkbookReopenChoice)=>{await openDiskWorkbook(view,path,{reopen});await ui.saved();};
     const button=async(text:string)=>{await waitForLazySurfaces(view);
       const point=await view.evaluate(`(()=>{const e=Array.from(document.querySelectorAll('[data-testid="note-dialog"] button')).find(e=>e.textContent.trim()===${JSON.stringify(text)});if(!e)throw Error('Missing '+${JSON.stringify(text)});const r=e.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()`) as {x:number;y:number};await view.click(point.x,point.y);
     };
@@ -57,7 +52,8 @@ test("compiled notes: imported/plain text, keyboard CRUD/history, narrow layout,
     const editCell=async(cell:string,text:string)=>{await ui.goTo(cell);await type(ui.formula,text);await view.press("Enter");await ui.saved();};
     const note=async(row:number,col:number)=>{const doc=await ui.document();return doc.sheets[doc.sheetOrder[0]].cells.find(c=>c.row===row&&c.col===col)?.data.note;};
     const saveNote=async(text:string)=>{await type('[data-testid="note-input"]',text);await button("Save note");await closed();};
-    await open(process.env.MSHEET_NOTE_INPUT?resolve(process.env.MSHEET_NOTE_INPUT):resolve(import.meta.dir,"../fixtures/excel-notes.xlsx"));
+    const source=process.env.MSHEET_NOTE_INPUT?resolve(process.env.MSHEET_NOTE_INPUT):resolve(import.meta.dir,"../fixtures/excel-notes.xlsx");
+    await open(source);
     await ui.goTo("A1");await context("note.view");
     expect(await view.evaluate(`document.querySelector('[data-testid="note-text"]').textContent`)).toBe("First line\n<b>Plain text</b> https://example.com");
     expect(await view.evaluate(`document.querySelectorAll('[data-testid="note-dialog"] a,[data-testid="note-dialog"] b').length`)).toBe(0);
@@ -88,7 +84,8 @@ test("compiled notes: imported/plain text, keyboard CRUD/history, narrow layout,
       expect((await readdir(downloads)).filter(f=>f.endsWith("."+extension))).toHaveLength(1);
     }
     for(const extension of["msheet","xlsx"]){
-      const file=(await readdir(downloads)).find(f=>f.endsWith("."+extension))!;await open(resolve(downloads,file));
+      const file=(await readdir(downloads)).find(f=>f.endsWith("."+extension))!;// A download named like the opened source file is reopened as a separate workbook.
+      await open(resolve(downloads,file),file===basename(source)?"Keep both":undefined);
       expect(await note(1,1)).toEqual({author:"msheet",text:"Formula note\nSecond line"});expect((await note(5,5))?.text).toBe("Blank edited");expect(await note(6,6)).toEqual({author:"msheet",text:""});
       await ui.goTo("B2");await ui.value("=2+3");await finder("note.edit","edit note");await saveNote("Continued after "+extension);expect((await note(1,1))?.text).toBe("Continued after "+extension);await ui.value("=2+3");
     }

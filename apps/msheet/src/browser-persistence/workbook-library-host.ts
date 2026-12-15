@@ -237,6 +237,9 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
       return operate(async () => {
         // Stage the renamed document before adding the new library entry.
         const source = await repository.get(id);
+        // Another tab saved the current workbook since this tab opened it: copying the stored version would silently
+        // copy that tab's edits instead of what this tab shows.
+        if (id === current.entry.id && source.entry.version !== current.entry.version) throw new WorkbookLibraryConflict();
         const load = await adapter.prepareImport(source.document);
         const loaded = loadPreparedWorkbookSession(load.prepared, options.runtime ?? {}, options.onError);
         if (loaded.status !== "loaded") throw Object.assign(new Error(loaded.message), {code: loaded.code});
@@ -247,7 +250,15 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
           if (result.status !== "committed" && result.status !== "unchanged") throw new Error("Duplication was cancelled.");
           clone = await repository.create(await serialize(loaded.session.snapshot().workbook.document()), name);
         } finally {loaded.session.dispose();}
-        await adopt(clone);
+        try {await adopt(clone);}
+        catch (error) {
+          // A failed copy must not leave its entry behind. Retry the removal once; report each failure, never swallow.
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {await repository.remove(clone.entry.id, clone.entry.version); break;}
+            catch (failure) {options.onError(failure);}
+          }
+          throw error;
+        }
       });
     },
     async remove(id: string) {
@@ -273,8 +284,12 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     async bytes(id: string) {
       if (id === current.entry.id) {
         await current.persistence.flush();
-        // Save a Copy still rescues committed edits when autosave failed.
-        if (current.persistence.state === "error") return serialize(current.persistence.session.snapshot().workbook.document());
+        // Save a Copy still rescues committed edits when autosave failed, and downloads what this tab shows when
+        // another tab saved a different version of the workbook since.
+        const local = () => serialize(current.persistence.session.snapshot().workbook.document());
+        if (current.persistence.state === "error") return local();
+        const stored = await repository.get(id);
+        return stored.entry.version === current.entry.version ? stored.document : local();
       }
       return (await repository.get(id)).document;
     },

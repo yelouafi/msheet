@@ -7,8 +7,9 @@ afterEach(() => {vi.useRealTimers(); vi.unstubAllGlobals();});
 it("registers every barrel export under its own name", async () => {
   const barrel = await import("../workspace-lazy-surfaces");
   const names = Object.keys(barrel).sort();
-  expect(names).toHaveLength(17);
+  expect(names).toHaveLength(18);
   expect(names).toContain("WorkbookReopenDialog");
+  expect(names).toContain("WorkbookSaveAsDialog");
   expect(Object.keys(workspaceSurfaces).sort()).toEqual(names);
   for (const name of names) expect(workspaceSurfaces[name as keyof typeof workspaceSurfaces].name).toBe(name);
 });

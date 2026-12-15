@@ -5,6 +5,7 @@ import {createWorkbookRuntime} from '@msheet/workbook-runtime';
 import {RuntimeMsheetFormatAdapter} from '@msheet/msheet-format/runtime';
 import {startCompiledWorkbookServer} from './compiled-workbook-server';
 import {nativeWorkbookBrowser} from './native-browser';
+import {openDiskWorkbook, type WorkbookReopenChoice} from './workbook-test-controls';
 
 for (const width of [1440, 900]) test(`compiled number-format whitespace: preview/grid/print and file reopen at ${width}px`, async () => {
   const output = resolve(import.meta.dir, `../../../../.tmp/ux/number-format-display/${width}`);
@@ -29,14 +30,8 @@ for (const width of [1440, 900]) test(`compiled number-format whitespace: previe
         window.__numberFormatPaint.push({text: String(args[0]), color: String(this.fillStyle)});
         return fillText.apply(this, args);
       };})()`);
-    const open = async (path: string) => {
-      const previous = await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);
-      const {root} = await view.cdp('DOM.getDocument');
-      const {nodeId} = await view.cdp('DOM.querySelector', {nodeId: root.nodeId, selector: '[data-testid="workbook-open-file"]'});
-      await view.cdp('DOM.setFileInputFiles', {nodeId, files: [path]});
-      await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId !== ${JSON.stringify(previous)}`);
-      await ui.saved();
-    };
+    // The downloaded native file shares its name with the workbook opened from disk: reopening it keeps both.
+    const open = async (path: string, reopen?: WorkbookReopenChoice) => {await openDiskWorkbook(view, path, {reopen}); await ui.saved();};
     const command = async (id: string, query: string) => {
       await view.click('[data-testid="workbook-command-toolbar"] button[aria-label^="Search commands"]');
       await view.click('[data-testid="command-finder-input"]');
@@ -86,7 +81,7 @@ for (const width of [1440, 900]) test(`compiled number-format whitespace: previe
       do {files = (await readdir(downloads)).filter(name => name.endsWith('.' + extension)); if (files.length) break; await Bun.sleep(50);} while (Date.now() < deadline);
       expect(files).toHaveLength(1);
       await view.evaluate(`window.__numberFormatPaint = []`);
-      await open(resolve(downloads, files[0])); await paint(); await print();
+      await open(resolve(downloads, files[0]), extension === 'msheet' ? 'Keep both' : undefined); await paint(); await print();
       const reopened = await ui.document(), reopenedId = reopened.sheetOrder[0];
       expect(reopened.sheets[reopenedId].cells.map(cell => cell.data.format?.displayFormat)).toEqual([pattern, pattern, pattern]);
       expect(reopened.sheets[reopenedId].cells.map(cell => cell.data.content)).toEqual(formatted.sheets[sheetId].cells.map(cell => cell.data.content));

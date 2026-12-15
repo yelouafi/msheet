@@ -103,3 +103,25 @@ it.each([
   fireEvent.click(view.getByRole("button", {name: displayLanguage === "fr" ? "Ignorer" : "Dismiss"}));
   expect(view.queryByRole("alert")).toBeNull();
 });
+
+function OpenWithImport({openFile, importDelimitedText}: {openFile: (file: File) => Promise<void>; importDelimitedText?: (file: File) => void}) {
+  const command = useWorkbookOpenFile({openFile, importDelimitedText, displayLanguage: "en"});
+  return <>{command.view}</>;
+}
+it("hands CSV/TSV files picked through Open to the delimited-text import and opens workbooks itself", async () => {
+  const opened: string[] = [], imported: string[] = [];
+  const view = render(<OpenWithImport openFile={async file => {opened.push(file.name);}} importDelimitedText={file => {imported.push(file.name);}} />);
+  const input = view.getByTestId("workbook-open-file") as HTMLInputElement;
+  expect(input.accept).toBe(".msheet,.xlsx,.csv,.tsv,text/csv,text/tab-separated-values");
+  for (const file of [new File(["a"], "a.CSV"), new File(["b"], "b.tsv"), new File(["c"], "c", {type: "text/csv"}),
+    new File(["d"], "d", {type: "text/tab-separated-values"}), new File(["e"], "e.xlsx"), new File(["f"], "f.msheet")]) {
+    fireEvent.change(input, {target: {files: [file]}});
+    await act(async () => {});
+  }
+  expect(imported).toEqual(["a.CSV", "b.tsv", "c", "d"]);
+  expect(opened).toEqual(["e.xlsx", "f.msheet"]);
+  cleanup();
+  // Without an import handler, Open offers workbooks only.
+  const plain = render(<OpenWithImport openFile={async file => {opened.push(file.name);}} />);
+  expect((plain.getByTestId("workbook-open-file") as HTMLInputElement).accept).toBe(".msheet,.xlsx");
+});

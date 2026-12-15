@@ -440,3 +440,51 @@ it("retains the old entry, active pointer and position when replacement activati
   expect(before.metadata).toHaveLength(1); expect(before.documents).toHaveLength(1); expect(before.preferences).toHaveLength(1);
   expect(host.busy).toBe(false); expect(host.progress).toBeNull();
 });
+
+it("never downloads or copies another tab's version of the current workbook", async () => {
+  const {host: first, repository} = await fixture(), id = first.entry.id;
+  await paste(first, "Alpha"); await first.flush();
+  const {host: second} = await fixture(repository);
+  await paste(second, "Beta"); await second.flush(); expect(second.state).toBe("saved");
+  expect(literalInput(await saved(repository, id))).toBe("Beta");
+  // The first tab is idle (nothing to save) but shows Alpha: its native download is what it shows.
+  expect(first.state).toBe("saved");
+  expect(literalInput((await adapter.import(await first.bytes(id))).document)).toBe("Alpha");
+  const entries = await repository.list();
+  await expect(first.duplicate(id, "Alpha (copy)")).rejects.toBeInstanceOf(WorkbookLibraryConflict);
+  expect(await repository.list()).toEqual(entries); expect(first.entry.id).toBe(id); expect(await repository.active()).toBe(id);
+  expect(first.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("Alpha");
+  // The tab that saved last still downloads and copies the stored version.
+  expect(literalInput((await adapter.import(await second.bytes(id))).document)).toBe("Beta");
+  await second.duplicate(id, "Beta (copy)");
+  expect(literalInput(await saved(repository, second.entry.id))).toBe("Beta");
+});
+
+it("removes the copy and keeps the original current when Make a copy cannot switch to it", async () => {
+  const {host, repository, errors} = await fixture(), original = host.entry, session = host.session;
+  await paste(host, "Kept"); await host.flush();
+  const entries = await repository.list();
+  vi.spyOn(repository, "setActive").mockRejectedValueOnce(Error("Activation failed"));
+  await expect(host.duplicate(original.id, "Kept (copy)")).rejects.toThrow("Activation failed");
+  expect(host.entry.id).toBe(original.id); expect(host.session).toBe(session); expect(await repository.active()).toBe(original.id);
+  expect(await repository.list()).toEqual(entries); expect(errors).not.toHaveBeenCalled();
+});
+
+it("reports a copy it could not remove after a failed switch, and retries the removal once", async () => {
+  const {host, repository, errors} = await fixture(), original = host.entry;
+  vi.spyOn(repository, "setActive").mockRejectedValueOnce(Error("Activation failed"));
+  const remove = vi.spyOn(repository, "remove").mockRejectedValueOnce(Error("Remove failed 1")).mockRejectedValueOnce(Error("Remove failed 2"));
+  await expect(host.duplicate(original.id, "Copy")).rejects.toThrow("Activation failed");
+  expect(remove).toHaveBeenCalledTimes(2);
+  expect(errors.mock.calls.map(([error]) => (error as Error).message)).toEqual(["Remove failed 1", "Remove failed 2"]);
+  expect(host.entry.id).toBe(original.id); expect(await repository.active()).toBe(original.id);
+  remove.mockRestore();
+  // A transient failure is retried once and leaves no copy behind.
+  errors.mockClear(); const entries = (await repository.list()).filter(entry => entry.id === original.id);
+  for (const entry of (await repository.list()).filter(entry => entry.id !== original.id)) await repository.remove(entry.id, entry.version);
+  vi.spyOn(repository, "setActive").mockRejectedValueOnce(Error("Activation failed"));
+  vi.spyOn(repository, "remove").mockRejectedValueOnce(Error("Remove failed once"));
+  await expect(host.duplicate(original.id, "Copy")).rejects.toThrow("Activation failed");
+  expect(await repository.list()).toEqual(entries);
+  expect(errors.mock.calls.map(([error]) => (error as Error).message)).toEqual(["Remove failed once"]);
+});

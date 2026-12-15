@@ -1,4 +1,6 @@
 import type {ChooseWorkbookReopen} from "./WorkbookReopenDialog";
+import type {WorkbookSaveAsFormat} from "./WorkbookSaveAsDialog";
+import {workbookLibraryProblem} from "./workbook-library-problem";
 import {getWorkbookProtectionReadModel} from "./spreadsheet-ui-session";
 import {getWorkbookNoteReadModel} from "./spreadsheet-ui-session";
 import {MessageBanner, WorkbookMessageBanner} from "./WorkbookMessageBanner";
@@ -72,7 +74,7 @@ const namedRangePanel = createLazySurface(failures => (failures === 0 || import.
   : import(/* @vite-ignore */ retryChunkUrl("__msheet_lazy_chunk__src/ui/WorkbookNamedRangePanel.tsx__", import.meta.url)) as Promise<typeof import("./WorkbookNamedRangePanel")>)
   .then(module => module.WorkbookNamedRangePanel));
 const preloadLazySurfaces = () => Promise.all([preloadWorkspaceSurfaces(), dataValidationPanel.preload(), namedRangePanel.preload()]);
-const {WorkbookColorThemeDialog, WorkbookCreatePivotDialog, WorkbookFillSeriesDialog, WorkbookLibraryDialog, WorkbookReopenDialog, WorkbookNoteDialog, WorkbookPasteSpecialDialog,
+const {WorkbookColorThemeDialog, WorkbookCreatePivotDialog, WorkbookFillSeriesDialog, WorkbookLibraryDialog, WorkbookReopenDialog, WorkbookSaveAsDialog, WorkbookNoteDialog, WorkbookPasteSpecialDialog,
   WorkbookPrintPreview, WorkbookProtectionDialog, WorkbookRemoveDuplicatesDialog, WorkbookSettingsDialog, WorkbookTextToColumnsDialog,
   WorkbookChartEditorPanel, WorkbookConditionalFormatPanel, WorkbookPivotTablePanel, WorkbookSlicerEditorPanel, WorkbookTableDesignPanel} = workspaceSurfaces;
 /** Whether the panel kind's surface has loaded; panels not in the lazy chunk count as loaded. */
@@ -92,13 +94,16 @@ const noFileOperation = async () => {};
 const DOCUMENT_SHORTCUTS = WORKSPACE_SHORTCUTS.filter(binding => binding.listener === "document");
 const CAPTURE_SHORTCUTS = WORKSPACE_SHORTCUTS.filter(binding => binding.listener === "workspace");
 const WINDOW_SHORTCUTS = WORKSPACE_SHORTCUTS.filter(binding => binding.listener === "window");
-/** The information row a file notice adds: a clean open of a disk file (now a browser copy) or a clean download. */
+/**
+ * The information row a file notice adds: a clean open of a disk file (now a browser copy), a clean download, or the
+ * copy Make a copy switched to.
+ */
 const fileInfoNotice = (notice: WorkbookFileNotice | undefined, id: number) => notice && !notice.diagnostics.length
-  && (notice.operation === "open" || notice.operation === "save") ? {notice, id} : undefined;
+  && (notice.operation === "open" || notice.operation === "save" || notice.operation === "copy") ? {notice, id} : undefined;
 const toKeyInput = (event: KeyboardEvent): KeyInput => ({key: event.key, code: event.code, ctrl: event.ctrlKey, meta: event.metaKey,
   shift: event.shiftKey, alt: event.altKey, composing: event.isComposing});
 /** Replacement app composition. The host owns runtime lifetime, dimensions and persistence. */
-export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSave, onSaveCopy, onOpenFile, onDownloadXlsx, fileNotice, unopenableNotice, onDisplayLanguageChange, onSaveDefaultWorkbookSettings, onNewWorkbook, workbookName, workbookId, library, position}: {
+export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSave, onSaveCopy, onOpenFile, onDownloadXlsx, onMakeCopy, workbookFileName, fileNotice, unopenableNotice, onDisplayLanguageChange, onSaveDefaultWorkbookSettings, onNewWorkbook, workbookName, workbookId, library, position}: {
   position?: WorkbookPositionBinding;
   onNewWorkbook?: () => void | Promise<void>;
   workbookId?: string;
@@ -115,8 +120,17 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
    */
   onSave?: () => Promise<boolean>;
   onOpenFile?: (file: File, choose: ChooseWorkbookReopen) => Promise<void>;
-  onSaveCopy?: () => Promise<void>;
-  onDownloadXlsx?: () => Promise<void>;
+  /** Downloads the workbook as .msheet, named `fileName` (without the extension) when given, else after the workbook. */
+  onSaveCopy?: (fileName?: string) => Promise<void>;
+  /** Downloads the workbook as .xlsx, named like `onSaveCopy`. */
+  onDownloadXlsx?: (fileName?: string) => Promise<void>;
+  /**
+   * Make a copy: duplicates the current workbook in the browser library and switches to the copy (the host then posts a
+   * "copy" file notice). A rejection is shown as an error row.
+   */
+  onMakeCopy?: () => Promise<void>;
+  /** The current workbook's original file name (a library entry's source or file name); Save as defaults to its format. */
+  workbookFileName?: string | null;
   fileNotice?: WorkbookFileNotice;
   /** Shown when startup could not open the stored workbook and began a new one. */
   unopenableNotice?: {name?: string; reason: string; onDownload?: () => void; onDismiss: () => void};
@@ -263,6 +277,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   }, [viewport !== undefined]);
   const gridViewport = viewport ?? {...size, scrollLeft: 0, scrollTop: 0};
   const focusGrid = useCallback(() => root.current?.querySelector<HTMLElement>('[data-testid="workbook-grid"]')?.focus(), []);
+  // Make a copy switches to the copy (a new workspace, posted with its notice): keyboard focus continues on its grid.
+  useEffect(() => {if (fileNotice?.operation === "copy") focusGrid();}, [fileNotice, focusGrid]);
   // Rarely used surfaces load once the browser is idle after the grid is usable (workspace-surfaces.ts).
   useEffect(() => scheduleWorkspaceSurfacePreload(preloadLazySurfaces), []);
   const collapseInspector = () => {dispatchSurface({type: "setPanelCollapsed", collapsed: true}); focusGrid();};
@@ -353,9 +369,50 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     if (liveSurface.current.modal || !mounted.current) return Promise.resolve("cancel");
     return new Promise(resolve => dispatchSurface({type: "openModal", modal: {id: "reopenFile", args: {prompt, resolve}}}));
   };
-  const openFile = useWorkbookOpenFile({openFile: file => onOpenFile?.(file, chooseReopen) ?? noFileOperation(), disabled: editing, displayLanguage, returnFocusToGrid: focusGrid});
-  const saveCopy = useWorkbookSaveCopy({saveCopy: onSaveCopy ?? noFileOperation, disabled: editing, displayLanguage});
-  const downloadXlsx = useWorkbookSaveCopy({saveCopy: onDownloadXlsx ?? noFileOperation, disabled: editing, displayLanguage, noticeKey: "download-xlsx"});
+  const openFile = useWorkbookOpenFile({openFile: file => onOpenFile?.(file, chooseReopen) ?? noFileOperation(), importDelimitedText: delimitedText.importFile,
+    disabled: editing, displayLanguage, returnFocusToGrid: focusGrid});
+  // One download at a time across the finder's downloads and the Save as dialog.
+  const downloadActive = useRef(false), [downloading, setDownloading] = useState(false);
+  const exclusiveDownload = async <T,>(task: () => Promise<T>): Promise<{done: T} | null> => {
+    if (downloadActive.current) return null;
+    downloadActive.current = true; setDownloading(true);
+    try {return {done: await task()};}
+    finally {downloadActive.current = false; if (mounted.current) setDownloading(false);}
+  };
+  const saveCopy = useWorkbookSaveCopy({saveCopy: async () => {await exclusiveDownload(onSaveCopy ?? noFileOperation);},
+    disabled: editing || downloading, displayLanguage});
+  const downloadXlsx = useWorkbookSaveCopy({saveCopy: async () => {await exclusiveDownload(onDownloadXlsx ?? noFileOperation);},
+    disabled: editing || downloading, displayLanguage, noticeKey: "download-xlsx"});
+  // Save as… downloads under a typed name and format; the library entry, the workbook name and the history are unchanged.
+  const saveAs = {enabled: !editing, run: () => openModal({id: "saveAs"})};
+  const saveAsFormats = (["xlsx", "msheet", "csv", "tsv"] as const).filter(format => format === "xlsx" ? !!onDownloadXlsx : format === "msheet" ? !!onSaveCopy : true);
+  // Every format's failure reads alike in the dialog (the finder's direct CSV/TSV export keeps its own wording).
+  const downloadAs = async (format: WorkbookSaveAsFormat, fileName: string): Promise<string | null> => {
+    try {
+      const outcome = await exclusiveDownload(async () => {
+        if (format === "csv" || format === "tsv") {
+          if (delimitedText.exportAs(format, fileName) !== null) return t("file.saveCopyFailed");
+          if (mounted.current) setFileInfo({notice: {fileName: `${fileName}.${format}`, operation: "save", diagnostics: []}, id: ++noticeIds.current});
+          return null;
+        }
+        const download = format === "xlsx" ? onDownloadXlsx : onSaveCopy;
+        if (!download) throw Error("No download for this format.");
+        await download(fileName); return null;
+      });
+      return outcome ? outcome.done : t("file.saveCopyFailed");
+    } catch {return t("file.saveCopyFailed");}
+  };
+  // Make a copy: one at a time; a failure is an error row worded as in the workbook library.
+  const [copying, setCopying] = useState(false), [copyFailure, setCopyFailure] = useState<{text: string; id: number}>();
+  const makeCopy = {enabled: !editing && !copying, run: () => {
+    if (!onMakeCopy || copying) return;
+    setCopying(true); setCopyFailure(undefined);
+    void (async () => {
+      try {await onMakeCopy();}
+      catch (failure) {if (mounted.current) setCopyFailure({text: workbookLibraryProblem(failure, t), id: ++noticeIds.current});}
+      finally {if (mounted.current) setCopying(false);}
+    })();
+  }};
   const chart = useWorkbookChartInsertion({session, snapshot, onOutcome: outcome, onError});
   const newWorkbook = {enabled: !editing && snapshot.pendingCommandCount === 0, run: () => {
     if (onNewWorkbook) void (async () => {try {await onNewWorkbook(); if (mounted.current) focusGrid();} catch (error) {onError(error); setMessage(t("file.newWorkbookFailed"));}})();
@@ -378,7 +435,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     "formula-suggestion-sum": () => workspaceSession.current.startFormulaSuggestion("sum"),
     ...onNewWorkbook ? {"file-new-workbook": runIfEnabled(newWorkbook)} : {},
     ...onOpenFile ? {"file-open-workbook": runIfEnabled(openFile)} : {},
-    ...onSaveCopy ? {"file-save-copy": runIfEnabled(saveCopy)} : {},
+    ...onSaveCopy || onDownloadXlsx ? {"file-save-as": runIfEnabled(saveAs)} : {},
     print: runIfEnabled({enabled: !editing, run: openPrint}),
     find: () => {dispatchSurface(surfaceOpens.findShortcut("find")); return true;},
     replace: () => {dispatchSurface(surfaceOpens.findShortcut("replace")); return true;},
@@ -426,10 +483,15 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     if (library) add("file-workbooks", "file", "library.title", editable, () => openModal({id: "library"}));
     if (onOpenFile) add("file-open-workbook", "file", "file.openWorkbook", openFile.enabled, openFile.run);
     if (onSave) add("file-save", "file", "file.save", true, runSave);
+    if (onSaveCopy || onDownloadXlsx) add("file-save-as", "file", "file.saveAs", saveAs.enabled, saveAs.run);
+    if (onMakeCopy) add("file-make-copy", "file", "file.makeCopy", makeCopy.enabled, makeCopy.run);
     if (onSaveCopy) add("file-save-copy", "file", "file.saveCopy", saveCopy.enabled, saveCopy.run);
     if (onDownloadXlsx) add("file-download-xlsx", "file", "file.downloadXlsx", downloadXlsx.enabled, downloadXlsx.run);
-    for (const command of delimitedText.commands) add(command.id, "file", command.id === "file-import-delimited" ? "toolbar.importDelimitedText"
-      : command.id === "file-export-csv" ? "toolbar.exportCsv" : "toolbar.exportTsv", command.enabled, command.run);
+    for (const command of delimitedText.commands) {
+      const isExport = command.id !== "file-import-delimited", enabled = command.enabled && !(isExport && downloading);
+      add(command.id, "file", command.id === "file-import-delimited" ? "toolbar.importDelimitedText"
+        : command.id === "file-export-csv" ? "toolbar.exportCsv" : "toolbar.exportTsv", enabled, () => {if (!isExport || !downloadActive.current) command.run();});
+    }
     add("print", "file", "print.command", editable, openPrint);
     if (onDisplayLanguageChange) add("settings", "file", "toolbar.settings", true, () => openModal({id: "settings"}));
     // Menu and finder entries open these surfaces as the former toolbar buttons did (Find/Replace close Go To, and Go To
@@ -516,6 +578,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     </MessageBanner>});
   if (replacementFailure !== undefined) messageItems.push({id: `replacement-error:${replacementFailure}`, tier: "error", render: () =>
     <MessageBanner tone="danger" testId="workbook-replacement-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setReplacementFailure(undefined)}>{t("fileReopen.removeFailed")}</MessageBanner>});
+  if (copyFailure) messageItems.push({id: `make-copy-error:${copyFailure.id}`, tier: "error", render: () =>
+    <MessageBanner tone="danger" testId="workbook-make-copy-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setCopyFailure(undefined)}>{copyFailure.text}</MessageBanner>});
   if (message) messageItems.push({id: `operation-error:${message.id}`, tier: "error", render: () =>
     <MessageBanner tone="danger" testId="workbook-operation-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setMessage(undefined)}>{message.text}</MessageBanner>});
   for (const notice of [onOpenFile ? openFile.notice : null, saveCopy.notice, downloadXlsx.notice, delimitedText.notice]) if (notice) messageItems.push(notice);
@@ -528,9 +592,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     <MessageBanner tone="info" role="status" testId="workbook-save-confirmation" dismissLabel={t("feedback.dismiss")}
       onDismiss={() => setSaveConfirmation(undefined)}>{t("feedback.savedInBrowser")}</MessageBanner>});
   if (fileInfo) messageItems.push({id: `file-info:${fileInfo.id}`, tier: "info", render: () =>
-    <MessageBanner tone="info" role="status" testId={fileInfo.notice.operation === "open" ? "workbook-file-opened" : "workbook-file-downloaded"}
+    <MessageBanner tone="info" role="status" testId={fileInfo.notice.operation === "open" ? "workbook-file-opened"
+      : fileInfo.notice.operation === "copy" ? "workbook-copy-made" : "workbook-file-downloaded"}
       dismissLabel={t("feedback.dismiss")} onDismiss={() => setFileInfo(undefined)}>
-      {t(fileInfo.notice.operation === "open" ? "feedback.openedBrowserCopy" : "feedback.downloaded", {name: fileInfo.notice.fileName, fileName: fileInfo.notice.fileName})}
+      {t(fileInfo.notice.operation === "open" ? "feedback.openedBrowserCopy" : fileInfo.notice.operation === "copy" ? "feedback.madeCopy" : "feedback.downloaded",
+        {name: fileInfo.notice.fileName, fileName: fileInfo.notice.fileName})}
     </MessageBanner>});
   if (fileWarnings) messageItems.push({id: `file-warnings:${fileWarnings.id}`, tier: "warning", render: () =>
     <WorkbookFileWarnings notice={fileWarnings.notice} displayLanguage={displayLanguage} onDismiss={() => setFileWarnings(undefined)} />});
@@ -658,6 +724,10 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {modal?.id === "reopenFile" ? <LazySurfaceBoundary kind="modal" title={t("fileReopen.title")} onClose={() => {closeModal("reopenFile"); modal.args.resolve("cancel");}} onReturnFocus={focusGrid}>
       <WorkbookReopenDialog.Component prompt={modal.args.prompt} displayLanguage={displayLanguage} returnFocusToGrid={focusGrid}
         onChoose={choice => {closeModal("reopenFile"); modal.args.resolve(choice);}} /></LazySurfaceBoundary> : null}
+    {modal?.id === "saveAs" ? <LazySurfaceBoundary kind="modal" title={t("saveAs.title")} onClose={() => closeModal("saveAs")} onReturnFocus={focusGrid}>
+      <WorkbookSaveAsDialog.Component defaultName={snapshot.workbook.settings.workbookName ?? workbookName ?? t("workbook.untitled")}
+        defaultFormat={/\.xlsx$/i.test(workbookFileName ?? "") ? "xlsx" : "msheet"} formats={saveAsFormats} blocked={downloading} onDownload={downloadAs}
+        onClose={() => closeModal("saveAs")} returnFocusToGrid={focusGrid} displayLanguage={displayLanguage} /></LazySurfaceBoundary> : null}
     {modal?.id === "cellShift" ? <WorkbookCellShiftDialog key={modal.args.mode} session={session} mode={modal.args.mode} displayLanguage={displayLanguage}
       onClose={() => closeModal("cellShift")} returnFocusToGrid={focusGrid} onOutcome={outcome} onError={onError} /> : null}
     {modal?.id === "createTable" ? <WorkbookCreateTableDialog session={session} displayLanguage={displayLanguage} onError={onError} returnFocusToGrid={focusGrid} onClose={() => closeModal("createTable")} /> : null}

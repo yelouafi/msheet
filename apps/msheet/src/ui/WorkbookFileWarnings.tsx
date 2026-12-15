@@ -6,8 +6,11 @@ import {ChevronRightIcon} from "./icons";
 export interface WorkbookFileNotice {
   readonly fileName: string;
   readonly replacementRemovalFailed?: boolean;
-  /** "cancel": the user cancelled opening the file; the workbook is unchanged. */
-  readonly operation: "open" | "save" | "cancel";
+  /**
+   * "cancel": the user cancelled opening the file; the workbook is unchanged. "copy": Make a copy switched to the new
+   * browser copy named `fileName`.
+   */
+  readonly operation: "open" | "save" | "cancel" | "copy";
   readonly diagnostics: readonly WorkbookFileDiagnostic[];
 }
 /** Whether a file notice has loss diagnostics to show (a clean open or save shows nothing). */

@@ -43,9 +43,9 @@ it("shows a localized untitled name and discards an untouched file-name draft", 
 });
 it.each([
   ["en", [["saving", "Saving…"], ["saved", "Saved in this browser"], ["error", "Save failed"]],
-    "This workbook is stored in this browser on this device. Use File > Save a copy to keep a file on disk."],
+    "This workbook is stored in this browser on this device. Use File > Save as… to keep a file on disk."],
   ["fr", [["saving", "Enregistrement…"], ["saved", "Enregistré dans ce navigateur"], ["error", "Échec de l’enregistrement"]],
-    "Ce classeur est stocké dans ce navigateur, sur cet appareil. Utilisez Fichier > Enregistrer une copie pour conserver un fichier sur le disque."],
+    "Ce classeur est stocké dans ce navigateur, sur cet appareil. Utilisez Fichier > Enregistrer sous… pour conserver un fichier sur le disque."],
 ] as const)("exposes the save state as data-save-state with browser-storage wording and title in %s", (language, states, title) => {
   const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
   const header = (persistenceState?: "idle" | "saving" | "saved" | "error") =>

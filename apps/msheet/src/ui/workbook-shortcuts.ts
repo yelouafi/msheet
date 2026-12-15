@@ -17,7 +17,7 @@ export const WORKSPACE_SHORTCUTS: readonly WorkspaceShortcutBinding[] = [
   {commandId: "file-new-workbook", context: "workspace", listener: "document", chords: [{key: "n", primary: true}]},
   {commandId: "file-open-workbook", context: "workspace", listener: "document", chords: [{key: "o", primary: true}]},
   {commandId: "file-save", context: "workspace", listener: "window", chords: [{key: "s", primary: true}]},
-  {commandId: "file-save-copy", context: "workspace", listener: "document", chords: [{key: "s", primary: true, shift: true}]},
+  {commandId: "file-save-as", context: "workspace", listener: "document", chords: [{key: "s", primary: true, shift: true}]},
   {commandId: "print", context: "workspace", listener: "document", chords: [{key: "p", primary: true}]},
   {commandId: "formula-suggestion-sum", context: "workspace", listener: "document", chords: [{key: "=", code: "Equal", alt: true}]},
   {commandId: "find", context: "workspace", listener: "workspace", chords: [{key: "f", primary: true}]},

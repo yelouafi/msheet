@@ -5,6 +5,7 @@ import {join} from "node:path";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {nativeWorkbookBrowser} from "./native-browser";
+import {runFinderCommand, saveAsWithDefaults} from "./workbook-test-controls";
 
 /** Author through native browser input; observe persisted formulas/results. */
 export async function exerciseLet(view:Bun.WebView,origin:string) {
@@ -67,16 +68,12 @@ export async function exerciseLet(view:Bun.WebView,origin:string) {
       expect(await cell(0,7)).toMatchObject({value:{kind:"number",value:4}});
       expect(await cell(1,7)).toMatchObject({value:{kind:"number",value:6}});
     };
-    await view.press("s",{modifiers:["Meta","Shift"]});const native=await download("Untitled spreadsheet.msheet");
+    await saveAsWithDefaults(view);const native=await download("Untitled spreadsheet.msheet");
     const previous=await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);
     await view.press("n",{modifiers:["Meta"]});
     await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId !== ${JSON.stringify(previous)}`);
     await open(native);expect((await ui.document()).sheets).toEqual(expected);
-    await view.click('[aria-controls="app-menu-file"]');
-    await ui.wait(`!!document.querySelector('[data-testid="app-menu-submenu-file-download"]')`);
-    await view.click('[data-testid="app-menu-submenu-file-download"]');
-    await ui.wait(`!!document.querySelector('[data-command-id="file-download-xlsx"]')`);
-    await view.click('[data-command-id="file-download-xlsx"]');
+    await runFinderCommand(view, "file-download-xlsx");
     const xlsx=await download("Untitled spreadsheet.xlsx");
     const nativeId=await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);
     await view.press("n",{modifiers:["Meta"]});

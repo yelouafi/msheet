@@ -53,7 +53,7 @@ function menuShortcutLabels(container: HTMLElement) {
 it("binds each chord once per context across both tables, and only to catalog or host commands", async () => {
   expect(ALL_WORKBOOK_SHORTCUTS.map(binding => binding.commandId)).toEqual([
     "undo", "redo", "cut", "copy", "paste", "format-bold", "format-italic", "format-underline", "fill-down", "fill-right", "clear-content",
-    "create-filter", "command-finder", "file-new-workbook", "file-open-workbook", "file-save", "file-save-copy", "print", "formula-suggestion-sum",
+    "create-filter", "command-finder", "file-new-workbook", "file-open-workbook", "file-save", "file-save-as", "print", "formula-suggestion-sum",
     "find", "replace", "go-to", "insert-hyperlink", "create-table", "insert-cells", "delete-cells",
   ]);
   const clashes: string[] = [];
@@ -83,7 +83,7 @@ it("binds each chord once per context across both tables, and only to catalog or
   try {
     const catalog = new Set(getWorkbookCommandCatalogReadModel(host.session.snapshot()).items.map(item => item.id));
     const hostOnly = ALL_WORKBOOK_SHORTCUTS.map(binding => binding.commandId).filter(id => !catalog.has(id));
-    expect(hostOnly).toEqual(["command-finder", "file-new-workbook", "file-open-workbook", "file-save", "file-save-copy", "print",
+    expect(hostOnly).toEqual(["command-finder", "file-new-workbook", "file-open-workbook", "file-save", "file-save-as", "print",
       "find", "replace", "go-to", "insert-hyperlink", "create-table", "insert-cells", "delete-cells"]);
     for (const id of hostOnly) {
       fireEvent.click(within(host.view.container).getByTestId("workbook-command-finder-open"));
@@ -107,7 +107,7 @@ it("shows each bound command's table chord in the menu bar, with ⌘ symbols on 
     expect(labels).toEqual([
       ["undo", "Ctrl+Z"], ["redo", "Ctrl+Y"], ["cut", "Ctrl+X"], ["copy", "Ctrl+C"], ["paste", "Ctrl+V"],
       ["format-bold", "Ctrl+B"], ["format-italic", "Ctrl+I"], ["format-underline", "Ctrl+U"], ["fill-down", "Ctrl+D"], ["fill-right", "Ctrl+R"],
-      ["clear-content", "Delete"], ["create-filter", "Ctrl+Shift+L"], ["file-new-workbook", "Ctrl+N"], ["file-open-workbook", "Ctrl+O"], ["file-save", "Ctrl+S"], ["file-save-copy", "Ctrl+Shift+S"],
+      ["clear-content", "Delete"], ["create-filter", "Ctrl+Shift+L"], ["file-new-workbook", "Ctrl+N"], ["file-open-workbook", "Ctrl+O"], ["file-save", "Ctrl+S"], ["file-save-as", "Ctrl+Shift+S"],
       ["print", "Ctrl+P"], ["formula-suggestion-sum", "Alt+="], ["find", "Ctrl+F"], ["replace", "Ctrl+H"], ["go-to", "Ctrl+G"],
       ["insert-hyperlink", "Ctrl+K"], ["create-table", "Ctrl+T"], ["insert-cells", "Ctrl+Shift+="], ["delete-cells", "Ctrl+-"],
     ]);
@@ -117,8 +117,8 @@ it("shows each bound command's table chord in the menu bar, with ⌘ symbols on 
   try {
     const labels = menuShortcutLabels(host.view.container);
     expect(labels).toEqual(expected("mac"));
-    expect(labels.filter(([id]) => ["redo", "file-save", "file-save-copy", "formula-suggestion-sum", "clear-content", "insert-cells", "delete-cells"].includes(id)))
-      .toEqual([["redo", "⌘Y"], ["clear-content", "Delete"], ["file-save", "⌘S"], ["file-save-copy", "⇧⌘S"], ["formula-suggestion-sum", "⌥="], ["insert-cells", "⇧⌘="], ["delete-cells", "⌘-"]]);
+    expect(labels.filter(([id]) => ["redo", "file-save", "file-save-as", "formula-suggestion-sum", "clear-content", "insert-cells", "delete-cells"].includes(id)))
+      .toEqual([["redo", "⌘Y"], ["clear-content", "Delete"], ["file-save", "⌘S"], ["file-save-as", "⇧⌘S"], ["formula-suggestion-sum", "⌥="], ["insert-cells", "⇧⌘="], ["delete-cells", "⌘-"]]);
     expect(labels.filter(([, label]) => label?.includes("Ctrl"))).toEqual([]);
   } finally {await host.dispose();}
 });
@@ -161,7 +161,8 @@ const cases: Case[] = [
   ...ctrlAndCmd("Ctrl+Shift+P", {key: "P", shiftKey: true}, {dialogs: ["Command finder"]}),
   ...ctrlAndCmd("Ctrl+N", {key: "n"}, {newWorkbook: 1}),
   ...ctrlAndCmd("Ctrl+O", {key: "o"}, {picks: ["keydown"]}),
-  ...ctrlAndCmd("Ctrl+Shift+S", {key: "S", shiftKey: true}, {saveCopy: 1}),
+  // Save as… opens its dialog; nothing downloads until Download.
+  ...ctrlAndCmd("Ctrl+Shift+S", {key: "S", shiftKey: true}, {dialogs: ["Save a copy to your computer"]}),
   ...ctrlAndCmd("Ctrl+P", {key: "p"}, {print: true, dialogs: ["Print preview"]}),
   ["Alt+=", {key: "=", code: "Equal", altKey: true}, {editing: "=SUM(B2:B3)"}],
   ["Option+= on Mac (≠)", {key: "≠", code: "Equal", altKey: true}, {editing: "=SUM(B2:B3)"}],

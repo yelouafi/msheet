@@ -10,13 +10,15 @@ afterEach(() => {cleanup(); vi.restoreAllMocks(); localStorage.clear();});
 
 /** Every menu-bar command that needs more input before anything happens (a dialog, a file picker, a card, a view, a panel that creates nothing until edited). */
 const SURFACE_COMMANDS = [
-  "file-workbooks", "file-open-workbook", "file-import-delimited", "print", "settings",
+  "file-workbooks", "file-open-workbook", "file-save-as", "file-import-delimited", "print", "settings",
   "paste-special", "delete-cells", "find", "replace", "go-to", "fill-series",
   "insert-cells", "insert-hyperlink", "create-table", "insert-pivot-table", "pivot-field-list",
   "workbook-color-themes", "conditional-formatting",
   "protect-sheet", "unprotect-sheet", "cell-locking",
   "table-options", "named-range-manager", "data-validation", "text-to-columns", "remove-duplicates",
 ];
+const emptyLibrary = {activeId: "active", list: async () => [], open: async () => {}, rename: async () => {}, duplicate: async () => {},
+  remove: async () => {}, download: async () => {}, reloadSaved: async () => {}, saveAsNew: async () => {}};
 /** Words that keep their capitals inside a sentence-case label. */
 const PROPER = new Set(["PivotTable", "CSV/TSV", "CSV", "TSV", "XLSX", "Excel"]);
 
@@ -26,7 +28,8 @@ async function mount(displayLanguage: "en" | "fr") {
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), controller = new WorkbookInteractionController(session, () => {});
   await session.pasteText("10\n20");
   const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage={displayLanguage} onError={() => {}}
-    onNewWorkbook={() => {}} onOpenFile={async () => {}} onDisplayLanguageChange={() => {}}
+    onNewWorkbook={() => {}} onOpenFile={async () => {}} onDisplayLanguageChange={() => {}} onSave={async () => true}
+    onSaveCopy={async () => {}} onDownloadXlsx={async () => {}} onMakeCopy={async () => {}} library={emptyLibrary}
     viewport={{width: 800, height: 400, scrollLeft: 0, scrollTop: 0}} />);
   return {session, view, dispose() {view.unmount(); controller.dispose(); session.dispose();}};
 }
@@ -71,13 +74,13 @@ it.each(["en", "fr"] as const)("ends a %s menu label with an ellipsis exactly wh
   const host = await mount(language);
   try {
     const labels = readMenuLabels(host.view);
-    expect(labels.size).toBe(149);
+    expect(labels.size).toBe(151);
     const surfaces = [...labels].filter(([key]) => SURFACE_COMMANDS.includes(key.split(":")[1]!));
     expect(surfaces.map(([key]) => key).sort()).toEqual([
       "data:data-validation", "data:named-range-manager", "data:remove-duplicates",
       "data:table-options", "data:text-to-columns", "data:create-table",
       "edit:delete-cells", "edit:fill-series", "edit:find", "edit:go-to", "edit:paste-special", "edit:replace",
-      "file:file-import-delimited", "file:file-open-workbook", "file:print", "file:settings",
+      "file:file-import-delimited", "file:file-open-workbook", "file:file-save-as", "file:file-workbooks", "file:print", "file:settings",
       "format:cell-locking", "format:conditional-formatting", "format:protect-sheet",
       "format:workbook-color-themes",
       "insert:create-table", "insert:insert-cells", "insert:insert-hyperlink", "insert:insert-pivot-table", "insert:pivot-field-list",
@@ -93,7 +96,7 @@ it("writes English menu labels in sentence case", async () => {
   const host = await mount("en");
   try {
     const labels = readMenuLabels(host.view);
-    expect(labels.size).toBe(149);
+    expect(labels.size).toBe(151);
     const titleCased = [...labels].filter(([, label]) => label.split(/\s+/).slice(1)
       .some(word => /^[A-Z][a-z]/.test(word) && !PROPER.has(word.replace(/[…,:]$/, ""))));
     expect(titleCased).toEqual([]);
@@ -118,7 +121,7 @@ it.each(["en", "fr"] as const)("labels %s command finder entries with the menu b
       return host.view.container.ownerDocument.querySelector(`[role=option][data-command-id="${id}"] .font-medium`)?.textContent;
     };
     const present = SURFACE_COMMANDS.filter(id => id !== "unprotect-sheet" && id !== "file-workbooks");
-    expect(present).toHaveLength(24);
+    expect(present).toHaveLength(25);
     for (const id of present) expect([id, label(id)?.endsWith("…")]).toEqual([id, true]);
     for (const id of ["insert-chart", "clear-content", "file-new-workbook", "border-style-options", "outline-rows", "trim-whitespace"])
       expect([id, label(id)?.endsWith("…")]).toEqual([id, false]);

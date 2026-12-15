@@ -67,7 +67,7 @@ export function WorkbookIdentityHeader({session, workbookName, displayLanguage, 
     {/* `data-save-state` is the stable hook tests wait on; the text is for people. Focusable so keyboard users reach
         the explanation in its title. */}
     {persistenceState && persistenceState !== "idle" ? <span role="status" tabIndex={0} data-testid="workbook-save-state" data-save-state={persistenceState}
-      title={t("workbook.savedInBrowserDetail", {path: `${t("menu.file")} > ${t("file.saveCopy")}`})}
+      title={t("workbook.savedInBrowserDetail", {path: `${t("menu.file")} > ${t("file.saveAs")}…`})}
       className={`ml-auto shrink-0 whitespace-nowrap rounded text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${persistenceState === "error" ? "font-medium text-danger" : "text-fg-muted"}`}>
       {t(persistenceState === "saving" ? "workbook.saving" : persistenceState === "saved" ? "workbook.savedInBrowser" : "workbook.saveError")}
     </span> : null}

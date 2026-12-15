@@ -1,6 +1,7 @@
 import {test} from "bun:test";
 import {resolve} from "node:path";
 import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir, ROOT_DIR} from "./harness";
+import {settleOpenedWorkbook} from "./workbook-test-controls";
 test("charts and slicers share authored stacking order and deterministic ties", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
@@ -27,6 +28,8 @@ test("charts and slicers share authored stacking order and deterministic ties", 
       const input = document.querySelector('[data-testid="workbook-open-file"]'), files = new DataTransfer();
       files.items.add(new File([bytes], 'Pivot.msheet')); input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));
     })()`);
+      // Each pass opens another Pivot.msheet; after the first, the browser already holds one of that name.
+      await settleOpenedWorkbook(view, String(previousWorkbook), {reopen: slicerZIndex === 2 ? undefined : "Keep both"});
       await waitForExpression(view, `document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId !== ${JSON.stringify(previousWorkbook)} && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
       const topId = slicerZIndex >= 1 ? "workbook-slicer-object-2" : "workbook-chart-object-1";
       await waitForExpression(view, `(() => {const element = document.querySelector('[data-testid="${topId}"]'); if (!element) return false;

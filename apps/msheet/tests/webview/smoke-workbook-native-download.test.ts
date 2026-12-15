@@ -1,5 +1,5 @@
 import {test} from "bun:test";
-import {failNextLibraryOperation, runMenuCommand} from "./workbook-test-controls";
+import {failNextLibraryOperation, runFinderCommand, runSaveAs} from "./workbook-test-controls";
 import {resolve} from "node:path";
 import {origin, waitForExpression, captureFailure, ROOT_DIR} from "./harness";
 test("replacement Save a copy produces a readable native workbook download", async () => {
@@ -16,7 +16,7 @@ test("replacement Save a copy produces a readable native workbook download", asy
       HTMLAnchorElement.prototype.click = function() {window.__downloadName = this.download;};
     })()`);
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '42'`, "true");
-    await runMenuCommand(view, "file-save-copy");
+    await runSaveAs(view, "msheet");
     await waitForExpression(view, `window.__downloadName === 'Untitled spreadsheet.msheet' && !!window.__downloadBlob`, "true");
     await view.evaluate(`(async () => {
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
@@ -91,7 +91,7 @@ test("replacement Save a copy produces a readable native workbook download", asy
       URL.createObjectURL = blob => {window.__xlsxBlob = blob; return create(blob);};
       HTMLAnchorElement.prototype.click = function() {window.__xlsxName = this.download;};
     })()`);
-    await runMenuCommand(view, "file-download-xlsx");
+    await runFinderCommand(view, "file-download-xlsx");
     await waitForExpression(view, `window.__xlsxName === 'Current.xlsx' && !!window.__xlsxBlob && document.querySelector('[data-testid="workbook-file-warnings"]')?.textContent.includes('Downloaded Current.xlsx')`, "true");
     await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();

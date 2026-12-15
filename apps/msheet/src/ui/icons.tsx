@@ -55,6 +55,7 @@ import {
   IconFilter,
   IconFilterOff,
   IconFolderOpen,
+  IconBooks,
   IconFreezeRowColumn,
   IconFunction,
   IconGripVertical,
@@ -434,6 +435,7 @@ export const FileTextIcon = /* @__PURE__ */ toolbarIcon(IconFileText);
 export const FileTypeCsvIcon = /* @__PURE__ */ toolbarIcon(IconFileTypeCsv);
 export const FileTypeXlsIcon = /* @__PURE__ */ toolbarIcon(IconFileTypeXls);
 export const FolderOpenIcon = /* @__PURE__ */ toolbarIcon(IconFolderOpen);
+export const LibraryIcon = /* @__PURE__ */ toolbarIcon(IconBooks);
 export const HeadingIcon = /* @__PURE__ */ toolbarIcon(IconHeading);
 export const LayoutBoardIcon = /* @__PURE__ */ toolbarIcon(IconLayoutBoard);
 export const LayoutGridIcon = /* @__PURE__ */ toolbarIcon(IconLayoutGrid);
