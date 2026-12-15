@@ -35,7 +35,7 @@ import {WorkbookBorderStylePopover} from "./WorkbookBorderStyleControls";
 import {WorkbookTextStylePopover} from "./WorkbookFontColorControls";
 import {WorkbookOutlinePopover} from "./WorkbookOutlineControls";
 import {useWorkbookOpenFile, useWorkbookSaveCopy, type WorkbookOpenFileOptions} from "./workbook-file-commands";
-import {useWorkbookFileDrop} from "./use-workbook-file-drop";
+import {useWorkbookFileDrop, type DroppedFileHandle} from "./use-workbook-file-drop";
 import {DropOverlay} from "./kit/DropOverlay";
 import {useMountedRef} from "./use-mounted-ref";
 import {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsDisabledReason, getWorkbookObjectDuplicationReadModel, getWorkbookObjectDuplicationDisabledReason} from "./spreadsheet-ui-session";
@@ -123,7 +123,7 @@ const textEntryFocused = () => {
 const toKeyInput = (event: KeyboardEvent): KeyInput => ({key: event.key, code: event.code, ctrl: event.ctrlKey, meta: event.metaKey,
   shift: event.shiftKey, alt: event.altKey, composing: event.isComposing});
 /** Replacement app composition. The host owns runtime lifetime, dimensions and persistence. */
-export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSave, onSaveGesture, fileLink, pickOpenFile, onSaveCopy, onOpenFile, onDownloadXlsx, onMakeCopy, workbookFileName, fileNotice, otherTabWarning, unopenableNotice, onDisplayLanguageChange, onSaveDefaultWorkbookSettings, onNewWorkbook, workbookName, workbookId, library, position}: {
+export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSave, onSaveGesture, fileLink, pickOpenFile, droppedFileHandle, saveToNewFile, onUnlinkFile, onSaveCopy, onOpenFile, onDownloadXlsx, onMakeCopy, workbookFileName, fileNotice, otherTabWarning, unopenableNotice, onDisplayLanguageChange, onSaveDefaultWorkbookSettings, onNewWorkbook, workbookName, workbookId, library, position}: {
   position?: WorkbookPositionBinding;
   onNewWorkbook?: () => void | Promise<void>;
   workbookId?: string;
@@ -149,6 +149,17 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   fileLink?: WorkbookFileLinkState | null;
   /** Open… through the browser's file picker (a linked file); without it Open… uses the file input. */
   pickOpenFile?: () => Promise<{file: File; handle: WorkbookFileHandle} | null>;
+  /** Reads a dropped file's handle during the drop, so a dropped .msheet is linked like one opened by Open…. */
+  droppedFileHandle?: DroppedFileHandle;
+  /**
+   * Save as… .msheet through the browser's save picker, which it starts before it waits (so call it in the user's
+   * gesture): resolves null when the picker is cancelled, else the file written and whether the workbook is now linked
+   * to it (it is not when its changes are not saved in this browser: the file is then a copy). Without it, Save as
+   * downloads.
+   */
+  saveToNewFile?: (suggestedName: string) => Promise<{fileName: string; linked: boolean} | null>;
+  /** Removes the link to the disk file (offered when the file was moved or deleted). */
+  onUnlinkFile?: () => Promise<void>;
   /** Open… and a file dropped on the window; `options.droppedFiles` says how many were dropped when there were several. */
   onOpenFile?: (file: File, choose: ChooseWorkbookReopen, options?: WorkbookOpenFileOptions) => Promise<void>;
   /** Downloads the workbook as .msheet, named `fileName` (without the extension) when given, else after the workbook. */
@@ -189,10 +200,13 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   // "Opened the first of N dropped files." for a CSV/TSV import preview or a switch to a saved copy; a workbook open
   // says it in its own notice row.
   const [dropInfo, setDropInfo] = useState(() => switchDropNotice(fileNotice, 0));
+  // "Couldn’t link “Plan.msheet” to this workbook…": an "Open saved copy" whose relink failed; stays until dismissed.
+  const [relinkFailure, setRelinkFailure] = useState(() => fileNotice?.relinkFailed ? {id: 0, fileName: fileNotice.fileName, target: fileNotice.relinkFailed.target} : undefined);
   if (fileNotice !== seenFileNotice) {
     setSeenFileNotice(fileNotice);
     if (fileNotice?.replacementRemovalFailed) setReplacementFailure(++noticeIds.current);
     if (fileNotice?.operation === "cancel") setOpenCancelled(++noticeIds.current);
+    if (fileNotice?.relinkFailed) setRelinkFailure({id: ++noticeIds.current, fileName: fileNotice.fileName, target: fileNotice.relinkFailed.target});
     if (hasWorkbookFileWarnings(fileNotice)) setFileWarnings({notice: fileNotice, id: ++noticeIds.current});
     const info = fileInfoNotice(fileNotice, noticeIds.current + 1);
     if (info) {noticeIds.current++; setFileInfo(info);}
@@ -204,6 +218,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const [saveConfirmation, setSaveConfirmation] = useState<{id: number; revision: number; sawSaved: boolean; fileName?: string}>();
   // "Could not save to “Plan.msheet” (…)": stays until dismissed or the next Save writes the file.
   const [fileSaveFailure, setFileSaveFailure] = useState<{id: number; fileName: string; reason: WorkbookFileSaveFailure}>();
+  // "Saved a copy to “Rescue.msheet”…": Save as… wrote a file it could not link (the changes are not saved in this browser).
+  const [savedCopy, setSavedCopy] = useState<{id: number; fileName: string}>();
   // The save failure appears on "error" and stays through a retry until the host confirms "saved" (message-area.ts).
   const [saveFailureShown, setSaveFailureShown] = useState(() => nextSaveFailureShown(false, persistenceState));
   if (nextSaveFailureShown(saveFailureShown, persistenceState) !== saveFailureShown) setSaveFailureShown(!saveFailureShown);
@@ -446,7 +462,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       && !liveSurface.current.modal && !liveSurface.current.fullscreen && !liveSurface.current.finder
       && !root.current?.closest("[inert]") && !document.querySelector(BLOCKING_DIALOG_SELECTOR),
     // Focus moves only once the drop is taken; the open flow's dialog then takes it from the grid.
-    onDrop: (files, unsupported) => {openFile.openDropped(files, unsupported); focusGrid();},
+    onDrop: (files, unsupported, handles) => {openFile.openDropped(files, unsupported, handles); focusGrid();},
+    fileHandle: droppedFileHandle,
   });
   // One download at a time across the finder's downloads and the Save as dialog.
   const downloadActive = useRef(false), [downloading, setDownloading] = useState(false);
@@ -464,9 +481,21 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const saveAs = {enabled: !editing, run: () => openModal({id: "saveAs"})};
   const saveAsFormats = (["xlsx", "msheet", "csv", "tsv"] as const).filter(format => format === "xlsx" ? !!onDownloadXlsx : format === "msheet" ? !!onSaveCopy : true);
   // Every format's failure reads alike in the dialog (the finder's direct CSV/TSV export keeps its own wording).
-  const downloadAs = async (format: WorkbookSaveAsFormat, fileName: string): Promise<string | null> => {
+  const downloadAs = async (format: WorkbookSaveAsFormat, fileName: string): Promise<string | null | false> => {
     try {
-      const outcome = await exclusiveDownload(async () => {
+      const outcome = await exclusiveDownload(async (): Promise<string | null | false> => {
+        if (format === "msheet" && saveToNewFile) {
+          // The picker starts here, before the first wait: it needs the user's click.
+          const saved = await saveToNewFile(`${fileName}.msheet`);
+          if (!saved) return false;
+          if (!mounted.current) return null;
+          const after = session.snapshot();
+          if (saved.linked) {
+            setSaveConfirmation({id: ++noticeIds.current, revision: after.workbook.revision, sawSaved: false, fileName: saved.fileName});
+            setFileSaveFailure(undefined);
+          } else setSavedCopy({id: ++noticeIds.current, fileName: saved.fileName});
+          return null;
+        }
         if (format === "csv" || format === "tsv") {
           if (delimitedText.exportAs(format, fileName) !== null) return t("file.saveCopyFailed");
           if (mounted.current) setFileInfo({notice: {fileName: `${fileName}.${format}`, operation: "save", diagnostics: []}, id: ++noticeIds.current});
@@ -579,11 +608,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   };
   {
     const add = (id: string, category: "file" | "edit" | "format" | "insert" | "data" | "view" | "tools", label: UiMessageKey,
-      enabled: boolean, handler: () => void | Promise<void>, disabledReason?: UiMessageKey) => {
+      enabled: boolean, handler: () => void | Promise<void>, disabledReason?: UiMessageKey, hint?: string) => {
       const checked = checkedHostCommands[id];
       const radioGroup = ["view-normal", "view-page-layout", "view-page-break-preview"].includes(id) ? "worksheet-view-mode" : undefined;
       hostCommands.push({id, checked, radioGroup, categoryLabel: t(category === "tools" ? "commandFinder.category.tools" : `menu.${category}`), label: t(label), enabled, run: handler,
-        keywords: getWorkbookCommandFinderKeywords(id), ...(!enabled && disabledReason ? {disabledReason: t(disabledReason)} : {})});
+        keywords: getWorkbookCommandFinderKeywords(id), ...(!enabled && disabledReason ? {disabledReason: t(disabledReason)} : {}), ...(hint ? {hint} : {})});
     };
     const editable = !snapshot.editing;
     // A session-supplied disabled reason, as the message its command shows.
@@ -595,7 +624,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     if (onNewWorkbook) add("file-new-workbook", "file", "file.newWorkbook", newWorkbook.enabled, newWorkbook.run);
     if (library) add("file-workbooks", "file", "library.title", editable, () => openModal({id: "library"}));
     if (onOpenFile) add("file-open-workbook", "file", "file.openWorkbook", openFile.enabled, openFile.run);
-    if (onSave) add("file-save", "file", "file.save", true, runSave);
+    if (onSave) add("file-save", "file", "file.save", true, runSave, undefined, fileLink ? t("file.saveHint", {fileName: fileLink.name}) : undefined);
     if (onSaveCopy || onDownloadXlsx) add("file-save-as", "file", "file.saveAs", saveAs.enabled, saveAs.run);
     if (onMakeCopy) add("file-make-copy", "file", "file.makeCopy", makeCopy.enabled, makeCopy.run);
     if (onSaveCopy) add("file-save-copy", "file", "file.saveCopy", saveCopy.enabled, saveCopy.run);
@@ -691,15 +720,31 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     </MessageBanner>});
   if (fileSaveFailure) messageItems.push({id: `file-save-failure:${fileSaveFailure.id}`, tier: "warning", render: () =>
     <WorkbookMessageBanner tone="warning" testId="workbook-file-save-failure" name={fileSaveFailure.fileName} displayLanguage={displayLanguage}
-      message={fileName => fileSaveFailure.reason === "browserSave" || fileSaveFailure.reason === "conflict"
-        ? t("feedback.fileSaveFailedUnsaved", {fileName})
+      message={fileName => {
+        const reason = fileSaveFailure.reason;
+        if (reason === "browserSave" || reason === "conflict") return t("feedback.fileSaveFailedUnsaved", {fileName});
+        // Another tab linked the workbook to another file (named here); Retry saves to it.
+        if (reason === "relinked") return t("feedback.fileRelinked", {fileName});
         // The second sentence follows the browser copy's actual state: a failed browser save is never called saved.
-        : t(persistenceState === "error" ? "feedback.fileSaveFailedBrowserError" : "feedback.fileSaveFailed",
-          {fileName, reason: t(`fileSave.reason.${fileSaveFailure.reason}`)})}
+        return t(persistenceState === "error" ? "feedback.fileSaveFailedBrowserError" : "feedback.fileSaveFailed",
+          {fileName, reason: t(`fileSave.reason.${reason}`)});
+      }}
       onDismiss={() => setFileSaveFailure(undefined)} actions={<>
-        <Button size="sm" onClick={runSave}>{t("fileSave.retry")}</Button>
+        <Button size="sm" variant="primary" onClick={runSave}>{t("fileSave.retry")}</Button>
         <Button size="sm" disabled={!saveAs.enabled} onClick={saveAs.run}>{t("fileSave.saveAs")}</Button>
+        {/* A moved or deleted file: keep working in this browser without it. */}
+        {fileSaveFailure.reason === "notFound" && onUnlinkFile ? <Button size="sm" onClick={() => {
+          void onUnlinkFile().then(() => {if (mounted.current) setFileSaveFailure(undefined);}, onError);
+        }}>{t("fileSave.unlink")}</Button> : null}
       </>} />});
+  if (relinkFailure) messageItems.push({id: `relink-failure:${relinkFailure.id}`, tier: "warning", render: () =>
+    <WorkbookMessageBanner tone="warning" testId="workbook-relink-failure" name={relinkFailure.fileName} displayLanguage={displayLanguage}
+      message={fileName => relinkFailure.target === null ? t("feedback.relinkFailedUnlinked", {fileName})
+        : t("feedback.relinkFailed", {fileName, target: relinkFailure.target})} onDismiss={() => setRelinkFailure(undefined)} />});
+  // The answer to Save as: shown at once, also over a save failure (the copy may be the user's only rescue).
+  if (savedCopy) messageItems.push({id: `saved-copy:${savedCopy.id}`, tier: "confirmation", render: () =>
+    <WorkbookMessageBanner tone="info" role="status" testId="workbook-file-saved-copy" name={savedCopy.fileName} displayLanguage={displayLanguage}
+      message={fileName => t("feedback.savedCopyToFile", {fileName})} onDismiss={() => setSavedCopy(undefined)} />});
   if (replacementFailure !== undefined) messageItems.push({id: `replacement-error:${replacementFailure}`, tier: "error", render: () =>
     <MessageBanner tone="danger" testId="workbook-replacement-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setReplacementFailure(undefined)}>{t("fileReopen.removeFailed")}</MessageBanner>});
   if (copyFailure) messageItems.push({id: `make-copy-error:${copyFailure.id}`, tier: "error", render: () =>
@@ -869,7 +914,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {modal?.id === "saveAs" ? <LazySurfaceBoundary kind="modal" title={t("saveAs.title")} onClose={() => closeModal("saveAs")} onReturnFocus={focusGrid}>
       <WorkbookSaveAsDialog.Component defaultName={snapshot.workbook.settings.workbookName ?? workbookName ?? t("workbook.untitled")}
         defaultFormat={/\.xlsx$/i.test(workbookFileName ?? "") ? "xlsx" : "msheet"} formats={saveAsFormats} blocked={downloading} onDownload={downloadAs}
-        onClose={() => closeModal("saveAs")} returnFocusToGrid={focusGrid} displayLanguage={displayLanguage} /></LazySurfaceBoundary> : null}
+        saveToFile={!!saveToNewFile} onClose={() => closeModal("saveAs")} returnFocusToGrid={focusGrid} displayLanguage={displayLanguage} /></LazySurfaceBoundary> : null}
     {modal?.id === "cellShift" ? <WorkbookCellShiftDialog key={modal.args.mode} session={session} mode={modal.args.mode} displayLanguage={displayLanguage}
       onClose={() => closeModal("cellShift")} returnFocusToGrid={focusGrid} onOutcome={outcome} onError={onError} /> : null}
     {modal?.id === "createTable" ? <WorkbookCreateTableDialog session={session} displayLanguage={displayLanguage} onError={onError} returnFocusToGrid={focusGrid} onClose={() => closeModal("createTable")} /> : null}

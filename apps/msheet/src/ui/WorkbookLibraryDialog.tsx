@@ -33,6 +33,8 @@ export interface WorkbookLibraryControls {
   download(id: string): Promise<void>;
   reloadSaved(): Promise<void>;
   saveAsNew(): Promise<void>;
+  /** IDs of the workbooks linked to a disk file (Save writes it): their source reads "Linked file". */
+  linkedIds?(): Promise<readonly string[]>;
 }
 
 type Translate = ReturnType<typeof getUiStrings>["t"];
@@ -70,6 +72,7 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
 }) {
   const {t, language} = getUiStrings(displayLanguage);
   const [entries, setEntries] = useState<WorkbookLibraryEntry[]>([]), [loading, setLoading] = useState(true);
+  const [linked, setLinked] = useState<ReadonlySet<string>>(new Set());
   const [openRefusal, setOpenRefusal] = useState<{name: string; failure: unknown}>();
   const [renameId, setRenameId] = useState<string>(), [draft, setDraft] = useState("");
   const [deleteId, setDeleteId] = useState<string>();
@@ -79,10 +82,18 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
   const label = (entry: WorkbookLibraryEntry) => workbookLibraryLabel(entry, t("workbook.untitled"));
   const problem = (failure: unknown) => workbookLibraryProblem(failure, t);
   const submission = useSessionSubmit({toError: problem}), {busy, error, setError} = submission;
-  const refresh = async () => {const next = await library.list(); if (mounted.current) setEntries(next);};
+  // The badges are secondary: a failed read leaves the sources as they are.
+  const loadLinked = () => library.linkedIds?.().then(ids => new Set(ids), () => null) ?? Promise.resolve(null);
+  const refresh = async () => {
+    const [next, ids] = await Promise.all([library.list(), loadLinked()]);
+    if (mounted.current) {setEntries(next); if (ids) setLinked(ids);}
+  };
   useEffect(() => {
     let cancelled = false;
-    const load = () => {void library.list().then(next => {if (!cancelled) {setEntries(next); setLoading(false);}}).catch(failure => {if (!cancelled) {setError(problem(failure)); setLoading(false);}});};
+    const load = () => {
+      void loadLinked().then(ids => {if (!cancelled && ids) setLinked(ids);});
+      void library.list().then(next => {if (!cancelled) {setEntries(next); setLoading(false);}}).catch(failure => {if (!cancelled) {setError(problem(failure)); setLoading(false);}});
+    };
     load(); window.addEventListener("focus", load);
     return () => {cancelled = true; window.removeEventListener("focus", load);};
   }, [library.activeId]);
@@ -189,7 +200,8 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
                 {fileName && workbookFileStem(fileName) !== name
                   ? <p data-testid="library-entry-file" className="truncate text-caption text-fg-muted" title={fileName}>{fileName}</p> : null}
                 </DataTableCell>
-                <DataTableCell className="whitespace-nowrap"><Badge title={fileName ?? undefined}>{t(sourceLabels[workbookSourceKind(fileName)])}</Badge></DataTableCell>
+                <DataTableCell className="whitespace-nowrap"><Badge title={fileName ?? undefined}>
+                  {t(linked.has(entry.id) ? "library.sourceLinked" : sourceLabels[workbookSourceKind(fileName)])}</Badge></DataTableCell>
                 <DataTableCell className="whitespace-nowrap">{formatTime(entry.updatedAt)}</DataTableCell>
                 <DataTableCell numeric className="whitespace-nowrap">{entry.size === null ? "—" : formatStoredSize(entry.size, language)}</DataTableCell>
                 <DataTableCell className="whitespace-nowrap"><div className="flex items-center justify-end gap-1">

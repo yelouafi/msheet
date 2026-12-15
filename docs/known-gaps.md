@@ -209,13 +209,25 @@ except a .msheet file linked through File System Access (Chromium).
 
 - Save flushes the browser copy. For a linked .msheet file it then also writes
   the stored current version to that file (autosave never does); elsewhere it
-  writes no disk file. Save as downloads one and leaves the library workbook
-  unchanged.
-- Open… uses the browser's file picker where File System Access exists and
-  links a .msheet file it opens (XLSX and CSV are never linked: those saves are
-  lossy). A picker that fails other than by being cancelled is not used again
-  until the page reloads. Dropped files, Save as and the reopen choice "Open
-  saved copy" do not link yet.
+  writes no disk file. Save as downloads XLSX, CSV and TSV and leaves the
+  library workbook unchanged.
+- Where File System Access exists, a .msheet file is linked when Open… picks it,
+  when it is dropped with a file handle, and when Save as saves to it through
+  the save picker (XLSX and CSV are never linked: those saves are lossy). Save
+  as links only when the browser copy is saved and current; otherwise (a failed
+  browser save, another tab's newer version) it writes a copy of this tab's
+  content and links nothing. A picker that fails other than by being cancelled
+  is not used again until the page reloads (Open… then uses the file input,
+  Save as downloads).
+- Reopening a file and choosing "Open saved copy" relinks the saved copy to
+  that file; unless the file's bytes are the stored version, the first Save
+  asks before overwriting it. The stored copy is msheet's own encoding of the
+  opened file, so a file msheet did not write is usually asked about too. A moved or deleted linked file can be
+  unlinked from the Save failure notice. Two entries linked to the same file
+  are not detected.
+- Each link has an identity. A tab writes, updates or unlinks only the link it
+  loaded: when another tab linked the workbook to another file, Save writes
+  nothing, names the new file and saves to it on the next Save.
 - A linked file is written only from the stored version: a stale tab or a
   failed browser save refuses, and the file keeps what it held. A file changed
   on disk since msheet last read or wrote it (size or last-modified time) is

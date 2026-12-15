@@ -36,9 +36,10 @@ export interface WorkbookOpenFileHandle extends WorkbookHostCommandHandle {
   /**
    * Dropped files: opens the first one Open… accepts by extension exactly as if it had been picked (`unsupported` marks
    * entries that are not files, such as folders). With none, the open-refusal banner names the first. Returns the file
-   * opened, or null when nothing opens (also while the command is unavailable).
+   * opened, or null when nothing opens (also while the command is unavailable). With its handle in `handles` (read
+   * during the drop), a dropped .msheet opens linked, as from the file picker.
    */
-  openDropped(files: readonly File[], unsupported?: ReadonlySet<File>): File | null;
+  openDropped(files: readonly File[], unsupported?: ReadonlySet<File>, handles?: ReadonlyMap<File, Promise<WorkbookFileHandle | null>>): File | null;
 }
 
 /**
@@ -57,17 +58,21 @@ export function useWorkbookOpenFile({openFile, pickOpen, importDelimitedText, di
 }): WorkbookOpenFileHandle {
   const {t} = getUiStrings(displayLanguage), [busy, setBusy] = useState(false), [failure, setFailure] = useState<{name: string; error: unknown; id: number}>();
   const input = useRef<HTMLInputElement>(null), pending = useRef(false), mounted = useMountedRef(), failures = useRef(0);
-  const open = async (file: File, options?: WorkbookOpenFileOptions) => {
+  const open = async (file: File, options?: WorkbookOpenFileOptions, handle?: Promise<WorkbookFileHandle | null>) => {
     if (pending.current) return;
     pending.current = true; setBusy(true); setFailure(undefined);
-    try {await openFile(file, options);}
+    try {
+      // A dropped file's handle: without one (none, or it could not be read) the file opens unlinked.
+      const resolved = handle && await handle.catch(() => null);
+      await openFile(file, resolved ? {...options, handle: resolved} : options);
+    }
     catch (error) {if (mounted.current) setFailure({name: file.name, error, id: ++failures.current});}
     finally {pending.current = false; if (mounted.current) setBusy(false);}
   };
   // A picked or dropped file: CSV/TSV goes to the import preview, everything else to the workbook open. Reaching the
   // preview clears an earlier refusal, as starting a workbook open does.
-  const accept = (file: File, options?: WorkbookOpenFileOptions) => {
-    if (!importDelimitedText || !isDelimitedTextFile(file)) {void open(file, options); return;}
+  const accept = (file: File, options?: WorkbookOpenFileOptions, handle?: Promise<WorkbookFileHandle | null>) => {
+    if (!importDelimitedText || !isDelimitedTextFile(file)) {void open(file, options, handle); return;}
     void importDelimitedText(file).then(previewed => {
       if (!previewed || !mounted.current) return;
       setFailure(undefined);
@@ -85,11 +90,11 @@ export function useWorkbookOpenFile({openFile, pickOpen, importDelimitedText, di
     void picking.then(picked => {if (picked && mounted.current) accept(picked.file, {handle: picked.handle});},
       error => {if (mounted.current) setFailure({name: t("file.pickedFileName"), error, id: ++failures.current});});
   };
-  return {enabled, busy, notice, run: () => {if (!enabled) return; if (pickOpen) pick(pickOpen); else input.current?.click();}, openDropped: (files, unsupported) => {
+  return {enabled, busy, notice, run: () => {if (!enabled) return; if (pickOpen) pick(pickOpen); else input.current?.click();}, openDropped: (files, unsupported, handles) => {
     if (!enabled || pending.current || !files.length) return null;
     const file = files.find(file => !unsupported?.has(file) && openable(file.name));
     if (!file) {setFailure({name: files[0].name, error: UNSUPPORTED_FILE_TYPE, id: ++failures.current}); return null;}
-    accept(file, files.length > 1 ? {droppedFiles: files.length} : undefined);
+    accept(file, files.length > 1 ? {droppedFiles: files.length} : undefined, handles?.get(file));
     return file;
   }, view:
     <input ref={input} type="file" accept={importDelimitedText ? ".msheet,.xlsx,.csv,.tsv,text/csv,text/tab-separated-values" : ".msheet,.xlsx"}

@@ -24,7 +24,7 @@ export function WorkbookFileChangedDialog({fileName, onChoose, returnFocusToGrid
     <ChoiceList className="mt-4">
       <Choice action={<Button ref={safe} variant="primary" onClick={() => choose("saveAs")}>{t("fileChanged.saveAs")}</Button>}
         description={t("fileChanged.saveAsHint")} />
-      <Choice action={<Button variant="danger-subtle" onClick={() => choose("overwrite")}>{t("fileChanged.overwrite")}</Button>}
+      <Choice action={<Button variant="danger-subtle" onClick={() => choose("overwrite")}>{t("fileChanged.overwrite", {fileName})}</Button>}
         description={t("fileChanged.overwriteHint")} />
     </ChoiceList>
   </ModalDialog>;

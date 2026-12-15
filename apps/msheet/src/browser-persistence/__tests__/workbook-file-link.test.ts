@@ -266,7 +266,7 @@ it("upgrades a version 1 library, keeping its entries, and stores links only for
   expect(await repository.active()).toBe("kept");
   expect(LIBRARY_DATABASE_VERSION).toBe(2);
   expect(await repository.link("kept")).toBeNull();
-  const link = {handle: {name: "Kept.msheet", token: "t"}, name: "Kept.msheet", version: null, fingerprint: null};
+  const link = {linkId: "link-1", handle: {name: "Kept.msheet", token: "t"}, name: "Kept.msheet", version: null, fingerprint: null};
   await repository.setLink("kept", link);
   expect(await repository.link("kept")).toEqual(link);
   expect(await repository.linkedIds()).toEqual(["kept"]);
@@ -275,9 +275,10 @@ it("upgrades a version 1 library, keeping its entries, and stores links only for
 });
 
 it.each([
-  {name: "no handle", value: {name: "Plan.msheet", version: 1, fingerprint: null}},
-  {name: "a bad version", value: {handle: {name: "Plan.msheet"}, name: "Plan.msheet", version: 0, fingerprint: null}},
-  {name: "a bad fingerprint", value: {handle: {name: "Plan.msheet"}, name: "Plan.msheet", version: 1, fingerprint: {size: -1, lastModified: 1}}},
+  {name: "no handle", value: {linkId: "l", name: "Plan.msheet", version: 1, fingerprint: null}},
+  {name: "a bad version", value: {linkId: "l", handle: {name: "Plan.msheet"}, name: "Plan.msheet", version: 0, fingerprint: null}},
+  {name: "a bad fingerprint", value: {linkId: "l", handle: {name: "Plan.msheet"}, name: "Plan.msheet", version: 1, fingerprint: {size: -1, lastModified: 1}}},
+  {name: "no link identity", value: {handle: {name: "Plan.msheet"}, name: "Plan.msheet", version: 1, fingerprint: null}},
 ])("reads a stored link with $name as no link", async ({value}) => {
   const factory = new IDBFactory(), repository = new IndexedDbWorkbookLibrary(factory);
   const {entry} = await repository.create(new Uint8Array([1]));

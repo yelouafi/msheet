@@ -32,13 +32,13 @@ export function MessageBanner({tone = "warning", role = "alert", testId, title, 
 }
 
 /** Compact app feedback naming a file or workbook; the full name remains available in a tooltip. */
-export function WorkbookMessageBanner({name, message, actions, onDismiss, displayLanguage, testId, tone}: {
+export function WorkbookMessageBanner({name, message, actions, onDismiss, displayLanguage, testId, tone, role}: {
   name?: string; message: (name: string) => string; actions?: ReactNode;
-  onDismiss(): void; displayLanguage?: DisplayLanguageSetting; testId?: string; tone?: MessageBannerTone;
+  onDismiss(): void; displayLanguage?: DisplayLanguageSetting; testId?: string; tone?: MessageBannerTone; role?: "alert" | "status";
 }) {
   const {t} = getUiStrings(displayLanguage);
   const shortName = name && name.length > 40 ? `${name.slice(0, 40)}…` : name ?? "";
-  return <MessageBanner tone={tone} testId={testId} title={name} actions={actions} onDismiss={onDismiss} dismissLabel={t("recovery.dismiss")}>
+  return <MessageBanner tone={tone} role={role} testId={testId} title={name} actions={actions} onDismiss={onDismiss} dismissLabel={t("recovery.dismiss")}>
     {message(shortName)}
   </MessageBanner>;
 }

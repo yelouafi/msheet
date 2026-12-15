@@ -51,7 +51,11 @@ export function createWorkbookSave(host: WorkbookSaveHost, requestPersistentStor
     requestPersistence();
     if (host.state === "error") host.retry();
     const link = host.fileLink;
-    if (link && host.saveToFile) return {...await host.saveToFile(confirmChanged), fileName: link.name};
+    if (link && host.saveToFile) {
+      const result = await host.saveToFile(confirmChanged);
+      // Relinked in another tab: the result names the file Save now targets.
+      return {...result, fileName: result.status === "failed" && result.linkedTo !== undefined ? result.linkedTo : link.name};
+    }
     await host.flush();
     return host.state === "saved" && host.session.snapshot().pendingCommandCount === 0;
   };

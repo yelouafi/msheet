@@ -11,8 +11,13 @@ export interface WorkbookFileFingerprint {readonly size: number; readonly lastMo
 export interface WorkbookFileAccess {
   /** The open picker; null when the user cancels it. Must be called from the user's click or key press. */
   pickOpen?(): Promise<{file: File; handle: WorkbookFileHandle} | null>;
-  /** The save picker; null when the user cancels it. */
+  /** The save picker (for a .msheet file); null when the user cancels it. Must be called from the user's click or key press. */
   pickSave?(suggestedName: string): Promise<WorkbookFileHandle | null>;
+  /**
+   * A dropped item's file handle, or null without one (a folder, no browser support). Call it synchronously in the
+   * `drop` handler: the item is unreadable once the event ends.
+   */
+  droppedHandle?(item: DataTransferItem): Promise<WorkbookFileHandle | null> | null;
   /** Read-write permission: queried, or requested (`request`, which needs the user's gesture and may prompt). */
   permission(handle: WorkbookFileHandle, request: boolean): Promise<boolean>;
   read(handle: WorkbookFileHandle): Promise<File>;
@@ -35,6 +40,7 @@ interface BrowserFileHandle extends WorkbookFileHandle {
 }
 interface BrowserPickers {
   showOpenFilePicker?(options: unknown): Promise<BrowserFileHandle[]>;
+  showSaveFilePicker?(options: unknown): Promise<BrowserFileHandle>;
 }
 
 const READ_WRITE: PermissionMode = {mode: "readwrite"};
@@ -43,6 +49,7 @@ const OPEN_TYPES = [{description: "Workbooks", accept: {
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
   "text/csv": [".csv"], "text/tab-separated-values": [".tsv"],
 }}];
+const SAVE_TYPES = [{description: "msheet workbook", accept: {"application/octet-stream": [".msheet"]}}];
 const cancelled = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
 
 /**
@@ -60,6 +67,18 @@ export function createBrowserWorkbookFileAccess(scope: BrowserPickers & {FileSys
       catch (error) {if (cancelled(error)) return null; throw error;}
       const handle = handles[0];
       return handle ? {file: await handle.getFile(), handle} : null;
+    },
+    ...typeof pickers.showSaveFilePicker === "function" ? {
+      // The picker starts before the first wait, inside the caller's gesture.
+      async pickSave(suggestedName: string) {
+        try {return await pickers.showSaveFilePicker!({suggestedName, types: SAVE_TYPES});}
+        catch (error) {if (cancelled(error)) return null; throw error;}
+      },
+    } : {},
+    droppedHandle(item) {
+      const read = (item as DataTransferItem & {getAsFileSystemHandle?(): Promise<{kind: string} | null>}).getAsFileSystemHandle;
+      if (typeof read !== "function") return null;
+      return read.call(item).then(handle => handle?.kind === "file" ? handle as unknown as BrowserFileHandle : null, () => null);
     },
     // Not async: both calls start inside the caller's synchronous gesture handler (awaiting the query first would lose
     // the gesture). The query answers when permission is already granted; otherwise the request's answer counts. A

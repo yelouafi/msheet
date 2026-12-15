@@ -22,7 +22,7 @@ import {createNativeWorkbookExporter} from "./workers/native-export-worker";
 import {createWorkbookPreparationScheduler} from "./browser-persistence/preparation-scheduler";
 import {createWorkbookSave, requestBrowserPersistentStorage} from "./workbook-save";
 import {createWorkbookTabPresence, type WorkbookTabLocks} from "./browser-persistence/workbook-tab-presence";
-import {createBrowserWorkbookFileAccess, type WorkbookFileAccess} from "./browser-persistence/workbook-file-access";
+import {createBrowserWorkbookFileAccess, type WorkbookFileAccess, type WorkbookFileHandle} from "./browser-persistence/workbook-file-access";
 
 export interface MountWorkbookWorkspaceOptions {
   /**
@@ -36,8 +36,8 @@ export interface MountWorkbookWorkspaceOptions {
    */
   readonly tabLocks?: WorkbookTabLocks;
   /**
-   * File System Access (`showOpenFilePicker` and file handles, Chromium): Open… then links a .msheet file and Save
-   * writes it back. Defaults to the browser's where it has one; null turns it off.
+   * File System Access (`showOpenFilePicker` and file handles, Chromium): Open…, a drop and Save as… then link a .msheet
+   * file and Save writes it back. Defaults to the browser's where it has one; null turns it off.
    */
   readonly fileAccess?: WorkbookFileAccess | null;
 }
@@ -97,6 +97,19 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
     try {return await fileAccess.pickOpen!();}
     catch (error) {pickerFailed = true; render(); throw error;}
   });
+  // Save as… .msheet through the save picker, started synchronously in the user's click. A picker that failed other
+  // than by being cancelled is not used again this page load: Save as… downloads instead.
+  let savePickerFailed = false;
+  const saveToNewFile = fileAccess?.pickSave && ((suggestedName: string) => {
+    let picking: Promise<WorkbookFileHandle | null>;
+    try {picking = fileAccess.pickSave!(suggestedName);} catch (error) {picking = Promise.reject(error);}
+    return picking.then(async handle => {
+      if (!handle) return null;
+      const {linked} = await host.saveToNewFile(handle);
+      return {fileName: handle.name, linked};
+    }, error => {savePickerFailed = true; render(); throw error;});
+  });
+  const droppedFileHandle = fileAccess?.droppedHandle && ((item: DataTransferItem) => fileAccess.droppedHandle!(item));
   /** A workbook's name, else its file name without the extension, else "Untitled spreadsheet". */
   const label = (name: string | null | undefined, fileName: string | null | undefined) =>
     workbookLibraryLabel({name: name ?? null, fileName: fileName ?? null}, getUiStrings(displayLanguage).t("workbook.untitled"));
@@ -134,7 +147,15 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
     if (choice === "open") {
       if (match.id !== host.entry.id) await host.open(match.id);
       if (disposed) return;
-      fileNotice = {fileName: file.name, operation: "switch", diagnostics: [], ...(options?.droppedFiles ? {droppedFiles: options.droppedFiles} : {})}; render();
+      // Opened with a handle: the saved copy is now linked to that file (Save asks first unless it is the same file).
+      // A failure is reported to the user with the file Save still writes.
+      let relinkFailed: {target: string | null} | undefined;
+      if (options?.handle && host.entry.id === match.id) {
+        try {await host.relinkFile(options.handle);} catch (error) {report(error); relinkFailed = {target: host.fileLink?.name ?? null};}
+        if (disposed) return;
+      }
+      fileNotice = {fileName: file.name, operation: "switch", diagnostics: [], ...(options?.droppedFiles ? {droppedFiles: options.droppedFiles} : {}),
+        ...(relinkFailed ? {relinkFailed} : {})}; render();
       return;
     }
     const handle = options?.handle;
@@ -164,12 +185,14 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
     root.render(<StrictMode><WorkbookWorkspaceFrame busy={host.busy} progress={host.progress} onCancel={host.canCancelOpen ? host.cancelOpen : undefined} displayLanguage={displayLanguage}>
       <WorkbookWorkspace position={host.position} workbookName={name()} workbookId={host.entry.id} onNewWorkbook={() => host.create()}
         library={{activeId: host.entry.id, list: host.list, open: id => host.open(id), rename: host.rename,
-          duplicate: host.duplicate, remove: host.remove, download: id => download("msheet", id), reloadSaved: host.reloadSaved, saveAsNew: host.saveAsNew}}
+          duplicate: host.duplicate, remove: host.remove, download: id => download("msheet", id), reloadSaved: host.reloadSaved, saveAsNew: host.saveAsNew,
+          linkedIds: host.linkedIds}}
         displayLanguage={displayLanguage} onDisplayLanguageChange={language => {displayLanguage = language; savePersistedDisplayLanguage(language); render();}}
         onSaveDefaultWorkbookSettings={savePersistedDefaultWorkbookSettings}
         key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={host.busy && !host.opening ? "saving" : host.state}
         onRetrySave={() => host.retry()} onSave={save} onSaveGesture={startFilePermission} fileLink={host.fileLink}
-        pickOpenFile={pickerFailed ? undefined : pickOpenFile} onSaveCopy={fileName => download("msheet", undefined, fileName)}
+        pickOpenFile={pickerFailed ? undefined : pickOpenFile} droppedFileHandle={droppedFileHandle}
+        saveToNewFile={savePickerFailed ? undefined : saveToNewFile} onUnlinkFile={host.fileLink ? async () => {await host.unlinkFile();} : undefined} onSaveCopy={fileName => download("msheet", undefined, fileName)}
         onDownloadXlsx={fileName => download("xlsx", undefined, fileName)} onMakeCopy={makeCopy}
         workbookFileName={host.entry.source?.name ?? host.entry.fileName} fileNotice={fileNotice}
         otherTabWarning={otherTabWarning && {id: otherTabWarning.id, onDismiss: () => {otherTabWarning = undefined; render();}}}

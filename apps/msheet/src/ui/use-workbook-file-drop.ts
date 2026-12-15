@@ -1,17 +1,29 @@
 import {useEffect, useRef, useState} from "react";
 import {carriesFiles} from "../file-drag-guard";
+import type {WorkbookFileHandle} from "../browser-persistence/workbook-file-access";
 
-/** The dropped files in order; folders (and other non-file entries the browser reports as files) are marked unsupported. */
-function droppedFiles(transfer: DataTransfer): {files: File[]; unsupported: Set<File>} {
-  const files: File[] = [], unsupported = new Set<File>();
+/** Reads a dropped item's file handle; called synchronously in the drop event (the item is unreadable afterwards). */
+export type DroppedFileHandle = (item: DataTransferItem) => Promise<WorkbookFileHandle | null> | null;
+/** Each dropped file's handle, being read (see `DroppedFileHandle`). */
+export type DroppedFileHandles = ReadonlyMap<File, Promise<WorkbookFileHandle | null>>;
+
+/**
+ * The dropped files in order; folders (and other non-file entries the browser reports as files) are marked unsupported.
+ * With `fileHandle`, each file's handle is requested here, inside the drop event.
+ */
+function droppedFiles(transfer: DataTransfer, fileHandle?: DroppedFileHandle): {files: File[]; unsupported: Set<File>; handles: Map<File, Promise<WorkbookFileHandle | null>>} {
+  const files: File[] = [], unsupported = new Set<File>(), handles = new Map<File, Promise<WorkbookFileHandle | null>>();
   const items = transfer.items ? Array.from(transfer.items).filter(item => item.kind === "file") : [];
   if (items.length) for (const item of items) {
+    let handle: Promise<WorkbookFileHandle | null> | null = null;
+    try {handle = fileHandle?.(item) ?? null;} catch { /* No handle: the file still opens, unlinked. */ }
     const file = item.getAsFile();
     if (!file) continue;
     files.push(file);
+    if (handle) handles.set(file, handle);
     if (typeof item.webkitGetAsEntry === "function" && item.webkitGetAsEntry()?.isDirectory) unsupported.add(file);
   } else files.push(...Array.from(transfer.files ?? []));
-  return {files, unsupported};
+  return {files, unsupported, handles};
 }
 
 /**
@@ -23,11 +35,13 @@ function droppedFiles(transfer: DataTransfer): {files: File[]; unsupported: Set<
  * false (an edit starts, a modal opens, the host locks). Crossing child elements does not hide it: the hook counts
  * entries and exits.
  */
-export function useWorkbookFileDrop({canOpen, onDrop}: {
-  canOpen: () => boolean; onDrop: (files: File[], unsupported: ReadonlySet<File>) => void;
+export function useWorkbookFileDrop({canOpen, onDrop, fileHandle}: {
+  canOpen: () => boolean; onDrop: (files: File[], unsupported: ReadonlySet<File>, handles: DroppedFileHandles) => void;
+  /** Reads each dropped file's handle (File System Access), so a dropped .msheet can be linked like one opened by Open…. */
+  fileHandle?: DroppedFileHandle;
 }): {shown: boolean} {
   const [shown, setShown] = useState(false);
-  const latest = useRef({canOpen, onDrop}); latest.current = {canOpen, onDrop};
+  const latest = useRef({canOpen, onDrop, fileHandle}); latest.current = {canOpen, onDrop, fileHandle};
   const hide = useRef(() => {});
   // Each render may have made opening unavailable mid-drag: hide at once rather than on the next drag event.
   useEffect(() => {if (!latest.current.canOpen()) hide.current();});
@@ -51,8 +65,8 @@ export function useWorkbookFileDrop({canOpen, onDrop}: {
       const allowed = !dismissed && latest.current.canOpen();
       reset();
       if (allowed && event.dataTransfer) {
-        const {files, unsupported} = droppedFiles(event.dataTransfer);
-        latest.current.onDrop(files, unsupported);
+        const {files, unsupported, handles} = droppedFiles(event.dataTransfer, latest.current.fileHandle);
+        latest.current.onDrop(files, unsupported, handles);
       }
     };
     const end = () => reset();

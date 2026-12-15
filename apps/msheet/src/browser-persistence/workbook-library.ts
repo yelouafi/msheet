@@ -20,6 +20,12 @@ export interface StoredWorkbook {entry: WorkbookLibraryEntry; document: Uint8Arr
  * write asks before overwriting).
  */
 export interface WorkbookFileLink {
+  /**
+   * The link's identity: new whenever the workbook is linked or re-pointed to a file (open, relink, Save as), kept by
+   * version and fingerprint updates. A tab acts only on the link it loaded, so it never writes a file another tab
+   * linked meanwhile.
+   */
+  readonly linkId: string;
   readonly handle: WorkbookFileHandle;
   readonly name: string;
   readonly version: number | null;
@@ -32,7 +38,7 @@ export interface WorkbookLibraryRepository {
   list(): Promise<WorkbookLibraryEntry[]>;
   get(id: string): Promise<StoredWorkbook>;
   /** With `link`, the new entry is linked to that file in the same transaction; the link's version is the entry's. */
-  create(document: Uint8Array, name?: string | null, fileName?: string | null, source?: File, link?: Omit<WorkbookFileLink, "version">): Promise<StoredWorkbook>;
+  create(document: Uint8Array, name?: string | null, fileName?: string | null, source?: File, link?: Omit<WorkbookFileLink, "version" | "linkId">): Promise<StoredWorkbook>;
   save(id: string, version: number, document: Uint8Array, name?: string): Promise<WorkbookLibraryEntry>;
   remove(id: string, version: number): Promise<void>;
   active(): Promise<string | null>;
@@ -42,10 +48,14 @@ export interface WorkbookLibraryRepository {
   /** Links the entry (null unlinks); rejects with a conflict when the entry is gone. */
   setLink(id: string, link: WorkbookFileLink | null): Promise<void>;
   /**
-   * Replaces the entry's link only if it still has one, in one transaction; resolves whether it did. A link removed
-   * meanwhile (in another tab) stays removed.
+   * Replaces the entry's link only if it is still the link `link.linkId` names, in one transaction; resolves whether it
+   * did. A link removed or re-pointed meanwhile (in another tab) stays as it is.
    */
   updateLink(id: string, link: WorkbookFileLink): Promise<boolean>;
+  /** Links the entry only if its stored version is still `link.version`, in one transaction; resolves whether it did. */
+  linkIfCurrent(id: string, link: WorkbookFileLink): Promise<boolean>;
+  /** Removes the entry's link only if it is still the link `linkId` names; resolves whether it did. */
+  unlink(id: string, linkId: string): Promise<boolean>;
   /** IDs of the entries that have a file link. */
   linkedIds(): Promise<string[]>;
 }
@@ -54,6 +64,9 @@ export const LIBRARY_DATABASE_NAME = "msheet-workbook-library";
 /** Version 2 adds the `fileLinks` store. */
 export const LIBRARY_DATABASE_VERSION = 2;
 const LIBRARY_STORES = ["metadata", "documents", "preferences", "fileLinks"] as const;
+/** A new link identity (`WorkbookFileLink.linkId`). */
+export const newFileLinkId = () => crypto.randomUUID();
+const storedLink = (link: WorkbookFileLink) => ({linkId: link.linkId, handle: link.handle, name: link.name, version: link.version, fingerprint: link.fingerprint});
 const sorted = (entries: WorkbookLibraryEntry[]) => entries.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
 const validSize = (size: unknown): size is number => Number.isSafeInteger(size) && (size as number) >= 0;
 const validSource = (source: Partial<Record<keyof WorkbookLibrarySource, unknown>>): source is WorkbookLibrarySource =>
@@ -88,7 +101,8 @@ function checkedWorkbook(value: unknown): StoredWorkbook {
 /** Links come from storage: a malformed one reads as no link rather than making the workbook unopenable. */
 function checkedLink(value: unknown): WorkbookFileLink | null {
   const link = value as Partial<Record<keyof WorkbookFileLink, unknown>> | undefined;
-  if (!link || typeof link !== "object" || typeof link.name !== "string" || !link.handle || typeof link.handle !== "object") return null;
+  if (!link || typeof link !== "object" || typeof link.name !== "string" || !link.handle || typeof link.handle !== "object"
+    || typeof link.linkId !== "string" || !link.linkId) return null;
   if (!(link.version === null || Number.isSafeInteger(link.version) && (link.version as number) >= 1)) return null;
   const fingerprint = link.fingerprint as WorkbookFileFingerprint | null | undefined;
   if (fingerprint !== null && (typeof fingerprint !== "object" || !fingerprint || fileFingerprint(fingerprint) === null)) return null;
@@ -148,13 +162,13 @@ export class IndexedDbWorkbookLibrary implements WorkbookLibraryRepository {
       } catch (error) {fail(error);}};
     });
   }
-  async create(document: Uint8Array, name?: string | null, fileName?: string | null, source?: File, link?: Omit<WorkbookFileLink, "version">) {
+  async create(document: Uint8Array, name?: string | null, fileName?: string | null, source?: File, link?: Omit<WorkbookFileLink, "version" | "linkId">) {
     if (!(document instanceof Uint8Array)) throw new Error("Workbook document must be a Uint8Array.");
     const record = newWorkbook(document, name, fileName, source);
     return this.transaction<StoredWorkbook>(["metadata", "documents", "fileLinks"], "readwrite", (tx, result) => {
       tx.objectStore("metadata").add(record.entry, record.entry.id);
       tx.objectStore("documents").add(record.document, record.entry.id);
-      if (link) tx.objectStore("fileLinks").add({handle: link.handle, name: link.name, version: record.entry.version, fingerprint: link.fingerprint}, record.entry.id);
+      if (link) tx.objectStore("fileLinks").add(storedLink({...link, linkId: newFileLinkId(), version: record.entry.version}), record.entry.id);
       result(record);
     });
   }
@@ -207,7 +221,7 @@ export class IndexedDbWorkbookLibrary implements WorkbookLibraryRepository {
       request.onsuccess = () => {
         if (!request.result) {fail(new WorkbookLibraryConflict()); return;}
         const links = tx.objectStore("fileLinks");
-        if (link) links.put({handle: link.handle, name: link.name, version: link.version, fingerprint: link.fingerprint}, id); else links.delete(id);
+        if (link) links.put(storedLink(link), id); else links.delete(id);
         result();
       };
     });
@@ -217,9 +231,30 @@ export class IndexedDbWorkbookLibrary implements WorkbookLibraryRepository {
     return this.transaction<boolean>(["fileLinks"], "readwrite", (tx, result) => {
       const links = tx.objectStore("fileLinks"), request = links.get(id);
       request.onsuccess = () => {
-        const linked = request.result !== undefined;
-        if (linked) links.put({handle: link.handle, name: link.name, version: link.version, fingerprint: link.fingerprint}, id);
-        result(linked);
+        const same = checkedLink(request.result)?.linkId === link.linkId;
+        if (same) links.put(storedLink(link), id);
+        result(same);
+      };
+    });
+  }
+  async linkIfCurrent(id: string, link: WorkbookFileLink) {
+    if (!checkedLink(link)) throw new Error("Invalid workbook file link.");
+    return this.transaction<boolean>(["metadata", "fileLinks"], "readwrite", (tx, result) => {
+      const request = tx.objectStore("metadata").get(id);
+      request.onsuccess = () => {
+        const current = request.result !== undefined && request.result.version === link.version;
+        if (current) tx.objectStore("fileLinks").put(storedLink(link), id);
+        result(current);
+      };
+    });
+  }
+  async unlink(id: string, linkId: string) {
+    return this.transaction<boolean>(["fileLinks"], "readwrite", (tx, result) => {
+      const links = tx.objectStore("fileLinks"), request = links.get(id);
+      request.onsuccess = () => {
+        const same = checkedLink(request.result)?.linkId === linkId;
+        if (same) links.delete(id);
+        result(same);
       };
     });
   }

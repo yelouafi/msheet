@@ -14,6 +14,11 @@ export interface WorkbookFileNotice {
   readonly diagnostics: readonly WorkbookFileDiagnostic[];
   /** An open or switch for the first of several dropped files: how many were dropped. */
   readonly droppedFiles?: number;
+  /**
+   * A switch could not link its saved copy to the reopened file: `target` names the file Save still writes (null: the
+   * workbook is not linked to any).
+   */
+  readonly relinkFailed?: {readonly target: string | null};
 }
 /**
  * What a drop of several files says about the one it used: "Opened “name”." (a workbook open or a switch to its saved

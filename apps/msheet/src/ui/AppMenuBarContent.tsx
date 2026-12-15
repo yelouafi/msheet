@@ -21,6 +21,8 @@ export interface AppMenuCommand {
   label: string;
   enabled: boolean;
   disabledReason?: string;
+  /** A tooltip naming what the command acts on (File > Save: the linked file). */
+  hint?: string;
   checked?: boolean;
   radioGroup?: string;
   shortcut?: string;
@@ -238,7 +240,7 @@ function AppMenuList({
           : undefined}
         data-command-id={command.id}
         disabled={!command.enabled}
-        title={command.disabledReason}
+        title={command.disabledReason ?? command.hint}
         icon={<AppMenuIconSlot
           checked={role !== "menuitem" && command.checked}
           disabled={!command.enabled}

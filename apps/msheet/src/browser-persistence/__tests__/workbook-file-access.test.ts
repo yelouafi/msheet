@@ -77,3 +77,33 @@ it("fingerprints files and links only native workbooks", () => {
   expect(fileFingerprint({size: 3, lastModified: Number.NaN})).toBeNull();
   expect([isLinkableWorkbookFile("Plan.MSHEET"), isLinkableWorkbookFile("Plan.xlsx"), isLinkableWorkbookFile("Plan.msheet.csv")]).toEqual([true, false, false]);
 });
+
+it("starts the save picker synchronously with the suggested name and .msheet type; cancelled is null, other errors reject", async () => {
+  const handle = browserHandle(), calls: unknown[] = [];
+  const access = createBrowserWorkbookFileAccess({...scope(async () => []), showSaveFilePicker: (async (options: unknown) => {calls.push(options); return handle;}) as never})!;
+  const picking = access.pickSave!("Plan.msheet");
+  // Called before the caller's gesture handler returns.
+  expect(calls).toEqual([{suggestedName: "Plan.msheet", types: [{description: "msheet workbook", accept: {"application/octet-stream": [".msheet"]}}]}]);
+  expect(await picking).toBe(handle);
+  const cancelled = createBrowserWorkbookFileAccess({...scope(async () => []),
+    showSaveFilePicker: (async () => {throw new DOMException("The user aborted a request.", "AbortError");}) as never})!;
+  expect(await cancelled.pickSave!("Plan.msheet")).toBeNull();
+  const blocked = createBrowserWorkbookFileAccess({...scope(async () => []),
+    showSaveFilePicker: (async () => {throw new DOMException("Blocked", "SecurityError");}) as never})!;
+  await expect(blocked.pickSave!("Plan.msheet")).rejects.toMatchObject({name: "SecurityError"});
+  // A browser without the save picker downloads instead.
+  expect(createBrowserWorkbookFileAccess(scope(async () => []))!.pickSave).toBeUndefined();
+});
+
+it("reads a dropped item's file handle synchronously; folders, missing support and failures give none", async () => {
+  const access = createBrowserWorkbookFileAccess(scope(async () => []))!;
+  const handle = {...browserHandle(), kind: "file"}, log: string[] = [];
+  const item = (result: () => Promise<unknown>) => ({kind: "file", getAsFileSystemHandle: () => {log.push("getAsFileSystemHandle"); return result();}}) as unknown as DataTransferItem;
+  const reading = access.droppedHandle!(item(async () => handle));
+  expect(log).toEqual(["getAsFileSystemHandle"]);
+  expect(await reading).toBe(handle);
+  expect(await access.droppedHandle!(item(async () => ({kind: "directory", name: "Folder"})))).toBeNull();
+  expect(await access.droppedHandle!(item(async () => null))).toBeNull();
+  expect(await access.droppedHandle!(item(async () => {throw new DOMException("Gone", "InvalidStateError");}))).toBeNull();
+  expect(access.droppedHandle!({kind: "file"} as DataTransferItem)).toBeNull();
+});

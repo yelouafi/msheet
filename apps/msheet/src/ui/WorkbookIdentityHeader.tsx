@@ -4,20 +4,27 @@ import type {WorkbookSession} from "./spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "./display-language";
 import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import {Button} from "./kit/Button";
+import {getWorkbookShortcutLabel} from "./workbook-shortcuts";
 import type {WorkbookPersistenceState} from "../browser-persistence/workbook-session-persistence";
 
 /** A workbook's linked disk file: its name, and whether it holds the version saved in this browser. */
 export interface WorkbookFileLinkState {readonly name: string; readonly upToDate: boolean}
 
-/** The header's save state text (and its tooltip): the browser copy's state, and the linked file's when there is one. */
+/**
+ * The header's save state text (and its tooltip): the browser copy's state, and the linked file's when there is one.
+ * `saveShortcut` is the Save shortcut's label, which the tooltip names while the file is behind.
+ */
 export function workbookSaveStateText(state: Exclude<WorkbookPersistenceState, "idle">, fileLink: WorkbookFileLinkState | null | undefined,
-  t: (key: UiMessageKey, values?: Record<string, string>) => string): {text: string; detail: string} {
+  t: (key: UiMessageKey, values?: Record<string, string>) => string, saveShortcut = "Ctrl+S"): {text: string; detail: string} {
   const detail = fileLink ? t("workbook.linkedFileDetail", {fileName: fileLink.name})
     : t("workbook.savedInBrowserDetail", {path: `${t("menu.file")} > ${t("file.saveAs")}…`});
   if (state === "error") return {text: t("workbook.saveError"), detail};
   if (state === "saving") return {text: t("workbook.saving"), detail};
   if (!fileLink) return {text: t("workbook.savedInBrowser"), detail};
-  return {text: t(fileLink.upToDate ? "workbook.savedToFile" : "workbook.savedNotInFile", {fileName: fileLink.name}), detail};
+  if (fileLink.upToDate) return {text: t("workbook.savedToFile", {fileName: fileLink.name}), detail};
+  // Short enough to stay readable in the header; the tooltip says where the changes are and how to write the file.
+  return {text: t("workbook.savedNotInFile", {fileName: fileLink.name}),
+    detail: t("workbook.notInFileDetail", {fileName: fileLink.name, shortcut: saveShortcut})};
 }
 
 /**
@@ -65,7 +72,7 @@ export function WorkbookIdentityHeader({session, workbookName, displayLanguage, 
     return running;
   };
   if (nameDraft) nameDraft.current = editing ? () => commit(true) : null;
-  const saveState = persistenceState && persistenceState !== "idle" ? workbookSaveStateText(persistenceState, fileLink, t) : null;
+  const saveState = persistenceState && persistenceState !== "idle" ? workbookSaveStateText(persistenceState, fileLink, t, getWorkbookShortcutLabel("file-save")) : null;
   // One row that never wraps: the name truncates, the save state keeps its width and lines up with the toolbar's right edge.
   return <header className="flex min-h-9 shrink-0 flex-col justify-center border-b border-border bg-surface px-2 py-1">
     <div className="flex min-w-0 items-center gap-2">

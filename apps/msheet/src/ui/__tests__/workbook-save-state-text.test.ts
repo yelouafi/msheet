@@ -14,9 +14,11 @@ it("says the browser copy failed or is saving, linked or not", () => {
 
 it("names the linked file when it holds the saved version, and says when it does not yet", () => {
   expect(workbookSaveStateText("saved", linked, en).text).toBe("Saved to Plan.msheet");
-  expect(workbookSaveStateText("saved", behind, en).text).toBe("Saved in this browser · not yet in Plan.msheet");
+  expect(workbookSaveStateText("saved", behind, en, "⌘S")).toEqual({text: "Not saved to Plan.msheet yet",
+    detail: "Saved in this browser. Press ⌘S to save to Plan.msheet."});
   expect(workbookSaveStateText("saved", linked, fr).text).toBe("Enregistré dans Plan.msheet");
-  expect(workbookSaveStateText("saved", behind, fr).text).toBe("Enregistré dans ce navigateur · pas encore dans Plan.msheet");
+  expect(workbookSaveStateText("saved", behind, fr, "Ctrl+S")).toEqual({text: "Pas encore enregistré dans Plan.msheet",
+    detail: "Enregistré dans ce navigateur. Appuyez sur Ctrl+S pour enregistrer dans Plan.msheet."});
   expect(workbookSaveStateText("saved", linked, en).detail).toBe(
     "This workbook is stored in this browser and linked to Plan.msheet on disk. Save writes the file; autosave only updates this browser.");
 });
