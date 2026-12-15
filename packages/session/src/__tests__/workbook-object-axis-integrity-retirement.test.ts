@@ -45,7 +45,6 @@ function shiftedRange(
   };
 }
 
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 async function selectWholeAxis(f: ObjectStructuralIntegrityFixture,sheetId:string,axis:Axis,index:number) {await f.session.selectHeader(sheetId,{kind:axis,index});}
 const splice=(f:ObjectStructuralIntegrityFixture,axis:Axis,operation:"insertBefore"|"delete")=>f.session.execute({kind:"session.spliceSelection",axis,operation});

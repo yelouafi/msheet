@@ -5,8 +5,8 @@ import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
 type Base = {kind: "range.shiftCells"; sheetId: string; operation: "delete"; axis: "row"; range: {start: {row: number; col: number}; end: {row: number; col: number}}};
 const hostile = ["null", "unknown key", "diagonal axis", "top-level keys", "revoked outer proxy", "sheet getter", "range getter", "nested range getter", "axis getter"] as const;
 async function verify(label: typeof hostile[number] | "__proto__" | "constructor" | "toString", inherited = false) {
-  let saved: string | null = null;
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})}, onError = vi.fn();
+  let saved: Uint8Array | null = null;
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})}, onError = vi.fn();
   const owner = await openPersistedWorkbookSession({backend, runtime: {rows: 8, cols: 8}, onError, onState: () => {}}), session = owner.session;
   const getter = vi.fn(() => {throw Error("hostile getter");});
   try {

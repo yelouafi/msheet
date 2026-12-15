@@ -1,6 +1,7 @@
 import {test} from "bun:test";
 import {resolve} from "node:path";
 import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir, ROOT_DIR} from "./harness";
+import {openPanelSection} from "./workbook-test-controls";
 test("replacement slicer filters and persists its selection", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
@@ -27,7 +28,7 @@ test("replacement slicer filters and persists its selection", async () => {
     })()`);
 
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-insert-slicer"]')`, "true");
-    await view.evaluate(`document.querySelector('[data-testid="workbook-insert-slicer"]').open = true`);
+    await openPanelSection(view, '[data-testid="workbook-insert-slicer"]');
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-insert-slicer-month"]')`, "true");
     await view.click('[data-testid="workbook-insert-slicer-month"]');
     const root = '[data-testid="workbook-slicer-object-1"]';
@@ -43,7 +44,7 @@ test("replacement slicer filters and persists its selection", async () => {
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-slicer-connection-pivot-1"]')?.checked === false`, "true");
     await view.evaluate(`(() => {const input = document.querySelector('[data-testid="workbook-slicer-name"]');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Monthly filter'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
-    await view.evaluate(`document.querySelector('[data-testid="workbook-slicer-name"]').closest('form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}))`);
+    await view.evaluate(`document.querySelector('[data-testid="workbook-slicer-name"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `document.querySelector('${root}')?.getAttribute('aria-label') === 'Monthly filter'`, "true");
     await view.evaluate(`(() => {
       const object = document.querySelector('${root}'); window.__slicerBefore = {left: parseFloat(object.style.left), top: parseFloat(object.style.top)};

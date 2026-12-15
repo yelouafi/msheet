@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import {ErrorType} from "@msheet/core/errors";
 import type { DataValidationCondition, DataValidationRule } from "@msheet/core/types";
 import { checkDataValidation, selectDataValidationRule, type ValidationQueries } from "../features/data-validation-check";
 import { createCalculationBudget, resolveCalculationLimits, CalculationLimitError } from "../model/calculation-limits";
@@ -78,4 +79,15 @@ it("accepts parsed localized boolean literals while excluding formula and quoted
   expect(check({kind: "boolean"}, candidate("FAUX", false)).valid).toBe(true);
   expect(check({kind: "boolean"}, candidate("=VRAI", true, "formula")).valid).toBe(false);
   expect(check({kind: "boolean"}, candidate("'VRAI", "VRAI")).valid).toBe(false);
+});
+
+it.each([
+  {input: "0.5", value: {kind: "number" as const, value: 0.5}, valid: true},
+  {input: "TRUE", value: true, valid: false},
+  {input: "0.5", value: "0.5", valid: false},
+  {input: "#DIV/0!", value: {kind: "error" as const, type: ErrorType.DIV0}, valid: false},
+])("numeric validation judges source-less typed $input ($valid) without parsing raw input", ({input, value, valid}) => {
+  const content: CellContent = {kind: "literal", input, value};
+  expect(check({kind: "number", mode: "decimal", operator: "between", operand: {kind: "literal", value: 0}, operand2: {kind: "literal", value: 1}},
+    {input, content, value}).valid).toBe(valid);
 });

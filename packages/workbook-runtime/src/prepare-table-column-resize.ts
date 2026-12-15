@@ -1,3 +1,5 @@
+import {clearManualRowsInBody} from "./features/filter-snapshot-rows";
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import { prepareChartTableColumnRemoval } from "./features/chart-table-columns";
 import { invalidateTableColumnRefsInFormula, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -18,12 +20,13 @@ import { prepareFormulaRewrite } from "./features/sheet-references";
 import {planCalculatedState} from "./prepare-calculated-state";
 
 export function *planTableColumnResizeCommand(state: Immutable<WorkbookState>, command: Immutable<Extract<WorkbookCommand, {kind: "table.resizeColumns"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
   const reject = (message: string): Preparation<WorkbookState> => ({status: "rejected", code: "invalidTableResize", message});
   const document = state.document;
   if (typeof command.tableId !== "string" || !Object.hasOwn(document.tables, command.tableId)) return reject("The table does not exist.");
   if (command.totalsContentPolicy !== "reject" && command.totalsContentPolicy !== "replace") return reject("Expected an explicit totals content policy.");
-  const table = document.tables[command.tableId], sheet = document.sheets[table.sheetId], bounds = normalizeBounds(table.range);
+  const table = document.tables[command.tableId], bounds = normalizeBounds(table.range);
+  let sheet = document.sheets[table.sheetId];
   if (!sheet) return reject("The table worksheet does not exist.");
   if (!Number.isSafeInteger(command.columns) || command.columns < 1 || bounds.topLeft.col + command.columns > sheet.gridCols) return reject("Invalid table width.");
   try {
@@ -35,7 +38,9 @@ export function *planTableColumnResizeCommand(state: Immutable<WorkbookState>, c
       const cell = table.hasHeaders ? readStoredCell<AuthoredCell>(sheet.cells, bounds.topLeft.row, bounds.bottomRight.col + index + 1) : undefined;
       return {id: `column-${nextId + index}`, name: cell?.present ? cell.value.content.kind === "formula" ? cell.value.content.formula : cell.value.content.input : undefined};
     });
-    const plan = prepareTableColumnResize(table, command.columns, additions, {rows: sheet.gridRows, cols: sheet.gridCols}, budget);
+    const droppedBodies: {top: number; bottom: number}[] = [];
+    const plan = prepareTableColumnResize(table, command.columns, additions, {rows: sheet.gridRows, cols: sheet.gridCols}, budget, droppedBodies);
+    for (const body of droppedBodies) sheet = clearManualRowsInBody(sheet, body, budget);
     if (plan.table === table) return {status: "unchanged"};
     validateTableResizePlacement(table, plan.table, command.totalsContentPolicy, {sheet, tables: Object.values(document.tables),
       calculated: state.calculation.cells[sheet.id] ?? null, generated: state.calculation.generated[sheet.id]}, budget);
@@ -69,7 +74,7 @@ export function *planTableColumnResizeCommand(state: Immutable<WorkbookState>, c
           || (owner.sheetId === sheet.id && owner.cell !== undefined && isCoordInBounds(bounds, owner.cell))})});
     // Reconcile participant edits against original and final authored cells.
     const changes: Record<string, readonly CellChange<AuthoredCell>[]> = {...rewritten.changes};
-    const editor = new CellEditor<AuthoredCell>(sheet.cells), seen = new Set<string>();
+    const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>()), seen = new Set<string>();
     for (const change of [...contents.changes, ...released.changes, ...(changes[sheet.id] ?? [])]) {
       const key = `${change.row}:${change.col}`;
       if (seen.has(key)) continue;
@@ -82,7 +87,7 @@ export function *planTableColumnResizeCommand(state: Immutable<WorkbookState>, c
     const final = editor.finish(); changes[sheet.id] = final.changes;
     return (yield* planCalculatedState(ownData({...state, identities: {...state.identities, nextTableColumn: nextId + count},
       document: {...document, sheets: {...rewritten.sheets, [sheet.id]: {...rewritten.sheets[sheet.id], cells: final.cells}},
-        tables: rewritten.tables, namedRanges: rewritten.names, sheetObjects}}), changes, registry, limits, now, budget, true));
+        tables: rewritten.tables, namedRanges: rewritten.names, sheetObjects}}), changes, registry, limits, budget, true));
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof TypeError) return reject(error.message);

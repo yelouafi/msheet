@@ -1,7 +1,6 @@
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 import {createWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "../index";
-vi.mock("@msheet/workbook", () => {throw Error("The public native adapter must not load the old engine.");});
 it("losslessly bridges UTF-8 bytes and the current workbook document", async () => {
   const runtime = createWorkbookRuntime({}, error => {throw error;});
   try {

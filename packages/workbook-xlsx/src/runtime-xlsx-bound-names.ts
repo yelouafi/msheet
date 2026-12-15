@@ -1,5 +1,5 @@
 import {getStructuredReferenceOccurrences} from "@msheet/formula-language";
-import type {WorkbookSnapshot} from "@msheet/workbook-runtime";
+import type {WorkbookSnapshot, WorkbookSerializationReadModel} from "@msheet/workbook-runtime";
 
 type Name = ReturnType<WorkbookSnapshot["document"]>["namedRanges"][string];
 
@@ -7,7 +7,7 @@ type Name = ReturnType<WorkbookSnapshot["document"]>["namedRanges"][string];
  * Prove that program shape across every worksheet before accepting the name's
  * displayed template. Sampling existing formula cells would miss future callers.
  * Other histories retain their compatibility diagnostic until represented. */
-export function hasUniformBoundNameFormula(snapshot: WorkbookSnapshot, key: string, name: Name): boolean {
+export function hasUniformBoundNameFormula(snapshot: WorkbookSerializationReadModel, key: string, name: Name): boolean {
   if (!name.formulaBindings?.length || name.refersTo === undefined) return false;
   const sheets = snapshot.sheets, anchor = name.baseCell ?? name.start;
   if (name.formulaBindings.length !== sheets.length) return false;

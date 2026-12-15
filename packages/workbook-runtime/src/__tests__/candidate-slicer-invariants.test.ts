@@ -21,8 +21,8 @@ it("rejects a candidate whose slicer selection has no matching Pivot filter", as
   const malformed = ownData({...base, document: {...base.document, sheetObjects: {...base.document.sheetObjects,
     [object.id]: {...object, slicer: {...object.slicer, selectedMemberKeys: []}}}}});
   const limits = resolveCalculationLimits();
-  const result = prepareWorkbookCandidate(base, malformed, createFormulaEnvironment([]), limits, new Date(0), createCalculationBudget(limits));
+  const result = prepareWorkbookCandidate(base, malformed, createFormulaEnvironment([]), limits, createCalculationBudget(limits));
   expect(result).toMatchObject({status: "rejected", code: "invalidSlicerState"});
   expect(runtime.read().state).toBe(base);
-  expect(prepareWorkbookCandidate(base, base, createFormulaEnvironment([]), limits, new Date(0), createCalculationBudget(limits)).status).toBe("prepared");
+  expect(prepareWorkbookCandidate(base, base, createFormulaEnvironment([]), limits, createCalculationBudget(limits)).status).toBe("prepared");
 });

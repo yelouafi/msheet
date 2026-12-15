@@ -1,3 +1,5 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
+import {canonicalizeRuleFormulaBindings, canCollapseRuleFormulaBindings} from "./canonical-rule-formula-bindings";
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {projectValidationFormulaLabels} from "./project-validation-formula-labels";
@@ -5,12 +7,11 @@ import type { SelectionRange } from "@msheet/core/types";
 import { normalizeBounds } from "@msheet/core/bounds";
 import type { AuthoredDataValidationRule } from "../model/workbook";
 import type { RuleFormulaBindingSlot } from "../model/rule-formula-binding";
-import type { AxisSplice } from "../internal/axis-splice";
+import { referenceAxisSplice, type AxisSplice } from "../internal/axis-splice";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { unionRuleRanges } from "../internal/row-range-permutation";
-import { projectStructuralRange } from "../internal/structural-range";
+import { projectStructuralRange, projectWorksheetRuleAnchor } from "../internal/structural-range";
 import type { CalculationBudget } from "../model/calculation-limits";
-import { prepareStructuralValidationSources } from "./structural-validation-sources";
 import { collectRuleFormulas } from "./document-rule-formula-slots";
 import { extendStructuralFormulaBindings, prepareStructuralFormulaBindings } from "./structural-formula-bindings";
 
@@ -19,15 +20,15 @@ import { extendStructuralFormulaBindings, prepareStructuralFormulaBindings } fro
 export function prepareStructuralValidationRules(current: readonly Immutable<AuthoredDataValidationRule>[] | undefined,
   host: {readonly id: string; readonly name: string}, target: {readonly id: string; readonly name: string},
   axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget, generatedRegions?: readonly GeneratedReferenceRegion[], registry?: FormulaFunctionRegistryReadView) {
-  const sources = prepareStructuralValidationSources(current, target.id, axis, splice, budget);
-  if (!sources) return sources;
+  if (!current) return current;
+  splice = referenceAxisSplice(splice, axis);
   const result: Immutable<AuthoredDataValidationRule>[] = [];
-  for (const rule of sources) {
+  for (const rule of current) {
     budget.charge("maxCellReads", 1);
     const formulas = collectRuleFormulas({family: "validation", value: rule.condition}, budget);
     const slots: Immutable<RuleFormulaBindingSlot>[] = [];
-    const condition = rule.condition;
-    const anchor = (condition.kind === "number" || condition.kind === "customFormula" ? condition.formulaAnchor : undefined)
+    const condition = rule.condition, basis = validationFormulaBasis(condition);
+    const anchor = basis.anchor
       ?? normalizeBounds(rule.ranges[0]).topLeft;
     for (const formula of formulas) {
       budget.charge("maxDependencyEdges", rule.formulaBindings?.length ?? 0);
@@ -36,7 +37,7 @@ export function prepareStructuralValidationRules(current: readonly Immutable<Aut
       const bindings = previous ? extendStructuralFormulaBindings(previous.bindings, target, axis, splice, budget, generatedRegions)
         : prepareStructuralFormulaBindings({formula, anchor, host, target}, rule.ranges, axis, splice, budget, generatedRegions);
       budget.charge("maxMaterializedCells", 1);
-      slots.push({formula, bindings});
+      slots.push({formula, bindings: canonicalizeRuleFormulaBindings(bindings, host, axis, budget, registry)});
     }
     const coverage: SelectionRange[] = [];
     if (slots.length) {
@@ -46,7 +47,7 @@ export function prepareStructuralValidationRules(current: readonly Immutable<Aut
       }
     } else for (const range of rule.ranges) {
       budget.charge("maxCellReads", 1);
-      const moved = host.id === target.id ? projectStructuralRange(range, axis, splice) : range;
+      const moved = host.id === target.id ? projectStructuralRange(range, axis, splice, "worksheet") : range;
       if (!moved) continue;
       budget.charge("maxMaterializedCells", 1);
       coverage.push({start: {...moved.start}, end: {...moved.end}});
@@ -54,14 +55,17 @@ export function prepareStructuralValidationRules(current: readonly Immutable<Aut
     const ranges = unionRuleRanges(coverage, budget);
     if (!ranges.length) continue;
     budget.charge("maxMaterializedCells", 1);
-    if (slots.length && (condition.kind === "number" || condition.kind === "customFormula")) {
-      const mapped = host.id === target.id ? splice.mapIndex(anchor[axis]) : anchor[axis];
-      const projected = mapped === null ? undefined : {...anchor, [axis]: mapped};
+    if (slots.length && basis.anchored) {
+      const projected = host.id === target.id ? projectWorksheetRuleAnchor(anchor, rule.ranges, axis, splice) : anchor;
       budget.charge("maxCellReads", ranges.length);
       const covered = projected && ranges.some(range => projected.row >= range.start.row && projected.row <= range.end.row
         && projected.col >= range.start.col && projected.col <= range.end.col);
       const formulaAnchor = covered ? projected : ranges[0].start;
-      result.push(ownData({...rule, ranges, ...projectValidationFormulaLabels(condition, slots, formulaAnchor, budget, registry)}));
+      const projectedLabels = projectValidationFormulaLabels(condition, slots, formulaAnchor, budget, registry);
+      const {formulaBindings: bindings, ...labels} = projectedLabels;
+      const {formulaBindings: _previous, ...fields} = rule;
+      result.push(ownData({...fields, ranges, ...labels,
+        ...(canCollapseRuleFormulaBindings(bindings, host, formulaAnchor, budget) ? {} : {formulaBindings: bindings})}));
     } else result.push(ownData({...rule, ranges, ...(slots.length ? {formulaBindings: slots} : {})}));
   }
   return ownData(result);

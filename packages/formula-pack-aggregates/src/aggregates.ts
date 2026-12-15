@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { CellValue } from "@msheet/core/types";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
@@ -10,16 +11,20 @@ import {
 } from "@msheet/formula/function-runner";
 import { getCountArg, sumNumbers } from "@msheet/formula/function-groups/shared";
 import {
+  parseFormulaValueText,
   coerceScalarToNumeric,
   coerceScalarToText,
   coerceToNumeric,
   coerceToText,
 } from "@msheet/formula/coercion";
-import { isNumericValue, parseNumericInputWithSeparators, type NumericValue } from "@msheet/core/numeric";
-import { parseTemporalInput } from "@msheet/core/temporal";
+import { isNumericValue, type NumericValue } from "@msheet/core/numeric";
 import { resolveBooleanLiteral } from "@msheet/formula/localization";
 import {
   createReferenceValue,
+  createDeferredReferenceValue,
+  blankTailStart,
+  readReferencePrefix,
+  uniformRows,
   isArrayValue,
   isMultiAreaReferenceValue,
   materializeFormulaResult,
@@ -49,13 +54,33 @@ interface RangeRef {
 
 interface RangeData {
   ref: RangeRef;
+  /** Rows up to the host's extent; every row past them is blank. */
   values: CellValue[][];
 }
 
+function cellAt(range: RangeData, row: number, col: number): CellValue {
+  return range.values[row]?.[col] ?? null;
+}
+
+/** Rows to visit across aligned ranges: past all their extents every cell is blank. */
+function alignedRows(...ranges: RangeData[]): number {
+  return Math.max(...ranges.map(range => range.values.length));
+}
+
+/** Blank cells past the visited rows count only when every criterion matches blank. */
+function blankTailCount(ref: RangeRef, rows: number, specs: CriteriaSpec[], ctx: AggregateEvalContext): number {
+  const tail = (ref.height - rows) * ref.width;
+  return tail > 0 && specs.every(spec => matchesCriteria(null, spec, ctx)) ? tail : 0;
+}
+
 type AggregateTraversalOptions = {
+  /** The host's blank rows past a reference's extent (A:A): "skip" for visitors that
+   * ignore blank referenced cells, or a counter. Absent, every cell is visited. */
+  blankTail?: "skip" | ((cells: number) => void);
   ignoreErrors?: boolean;
   ignoreFilteredRows?: boolean;
   ignoreHiddenRows?: boolean;
+  ignoreHiddenRowsInFilterMode?: boolean;
   ignoreNestedAggregates?: boolean;
 };
 
@@ -160,22 +185,20 @@ function resolveReferenceValue(
   evaluate?: AggregateEvaluate,
 ): FormulaReferenceValue | FormulaMultiAreaReferenceValue | SpreadsheetError | null {
   if (arg.type === "range") {
+    if (!isCellCoordinate(arg.start.row, arg.start.col) || !isCellCoordinate(arg.end.row, arg.end.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = arg.start.sheet ?? ctx.currentSheet;
     const startRow = Math.min(arg.start.row, arg.end.row);
     const endRow = Math.max(arg.start.row, arg.end.row);
     const startCol = Math.min(arg.start.col, arg.end.col);
     const endCol = Math.max(arg.start.col, arg.end.col);
-    return createReferenceValue({
-      sheet,
-      startRow,
-      startCol,
-      height: (endRow - startRow) + 1,
-      width: (endCol - startCol) + 1,
-      values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol),
-    });
+    // Deferred: range loaders read only to the host's extent; others read on first access.
+    return createDeferredReferenceValue({sheet, startRow, startCol, height: (endRow - startRow) + 1, width: (endCol - startCol) + 1},
+      target => ctx.getRangeValues(target.sheet, target.startRow, target.startCol,
+        target.startRow + target.height - 1, target.startCol + target.width - 1));
   }
 
   if (arg.type === "cellRef") {
+    if (!isCellCoordinate(arg.ref.row, arg.ref.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = arg.ref.sheet ?? ctx.currentSheet;
     return createReferenceValue({
       sheet,
@@ -194,6 +217,19 @@ function resolveReferenceValue(
   return isReferenceValue(value) || isMultiAreaReferenceValue(value) ? value : null;
 }
 
+function evaluateAggregateArgument(
+  arg: ASTNode,
+  ctx: AggregateEvalContext,
+  evaluate: AggregateEvaluate,
+): FormulaResult {
+  // Bare references carry range semantics, while every computed argument must
+  // be evaluated only once before classifying its result.
+  if (arg.type === "range" || arg.type === "cellRef") {
+    return resolveReferenceValue(arg, ctx) ?? new SpreadsheetError(ErrorType.VALUE);
+  }
+  return evaluate(arg, ctx);
+}
+
 function visitArgumentValues(
   args: ASTNode[],
   ctx: AggregateEvalContext,
@@ -210,27 +246,34 @@ function visitArgumentValues(
       continue;
     }
 
-    const reference = resolveReferenceValue(arg, ctx, evaluate);
-    if (isError(reference)) {
+    const resolved = evaluateAggregateArgument(arg, ctx, evaluate);
+    if (isError(resolved)) {
       if (options.ignoreErrors) continue;
-      const error = visit(arg, reference, { fromReference: false });
+      const error = visit(arg, resolved, { fromReference: false });
       if (error) return error;
       continue;
     }
 
-    if (reference) {
-      const areas = isMultiAreaReferenceValue(reference)
-        ? reference.areas
-        : [reference];
+    if (isReferenceValue(resolved) || isMultiAreaReferenceValue(resolved)) {
+      const areas = isMultiAreaReferenceValue(resolved)
+        ? resolved.areas
+        : [resolved];
       for (const referenceArea of areas) {
-      for (let rowIndex = 0; rowIndex < referenceArea.height; rowIndex += 1) {
+      const areaOptions = options.ignoreHiddenRowsInFilterMode
+        ? {...options, ignoreHiddenRows: options.ignoreHiddenRows || !!ctx.isSheetFilterMode?.(referenceArea.sheet)}
+        : options;
+      // Rows past the host's extent are blank: skip or count them without reading.
+      const values = options.blankTail ? readReferencePrefix(referenceArea, ctx.getRangeExtent?.bind(ctx)) : referenceArea.values;
+      const rows = options.blankTail ? Math.min(referenceArea.height, values.length, blankTailStart(values)) : referenceArea.height;
+      if (typeof options.blankTail === "function" && rows < referenceArea.height) options.blankTail((referenceArea.height - rows) * referenceArea.width);
+      for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
         for (let colIndex = 0; colIndex < referenceArea.width; colIndex += 1) {
           if (
             shouldSkipReferencedCell(
               referenceArea.sheet,
               referenceArea.startRow + rowIndex,
               ctx,
-              options,
+              areaOptions,
             )
           ) {
             continue;
@@ -246,7 +289,7 @@ function visitArgumentValues(
           ) {
             continue;
           }
-          const value = referenceArea.values[rowIndex]?.[colIndex] ?? null;
+          const value = values[rowIndex]?.[colIndex] ?? null;
           if (options.ignoreErrors && isError(value)) continue;
           const error = visit(arg, value, {
             fromReference: true,
@@ -261,7 +304,7 @@ function visitArgumentValues(
       continue;
     }
 
-    const value = evaluate(arg, ctx);
+    const value = resolved;
     if (isArrayValue(value)) {
       // Expand computed arrays elementwise, mirroring reference traversal.
       for (let rowIndex = 0; rowIndex < value.height; rowIndex += 1) {
@@ -310,7 +353,7 @@ function collectNumbersForAggregate(
         if (options.ignoreErrors) return;
         return value;
       }
-      const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
+      const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx);
       if (isError(numeric)) return numeric;
       numbers.push(numeric);
     } else {
@@ -323,17 +366,17 @@ function collectNumbersForAggregate(
         // AVERAGE: ignore direct booleans and text-numeral arguments.
         if (typeof value === "boolean" || typeof value === "string") return;
         if (isArrayValue(value)) return; // arrays handled by visitArgumentValues
-        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
+        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx);
         if (isError(numeric)) return;
         numbers.push(numeric);
       } else {
         // SUM / MIN / MAX / PRODUCT: coerce direct booleans and text numerals.
-        const numeric = coerceToNumeric(value, ctx.numeric);
+        const numeric = coerceToNumeric(value, ctx);
         if (isError(numeric)) return numeric;
         numbers.push(numeric);
       }
     }
-  }, options);
+  }, {...options, blankTail: "skip"});
   if (error) return error;
   return numbers;
 }
@@ -372,15 +415,11 @@ function loadRangeDataFromRef(
   ref: RangeRef,
   ctx: AggregateEvalContext,
 ): RangeData {
+  const endRow = ref.startRow + ref.height - 1, endCol = ref.startCol + ref.width - 1;
+  const bottom = ctx.getRangeExtent?.(ref.sheet, ref.startRow, ref.startCol, endRow, endCol) ?? endRow;
   return {
     ref,
-    values: ctx.getRangeValues(
-      ref.sheet,
-      ref.startRow,
-      ref.startCol,
-      ref.startRow + ref.height - 1,
-      ref.startCol + ref.width - 1,
-    ),
+    values: bottom < ref.startRow ? [] : ctx.getRangeValues(ref.sheet, ref.startRow, ref.startCol, bottom, ref.startCol + ref.width - 1),
   };
 }
 
@@ -413,23 +452,12 @@ function getComparableNumber(
   if (isNumericValue(value)) return ctx.numeric.toApproxNumber(value);
   if (typeof value !== "string" || value.trim() === "") return null;
 
-  const numeric = parseNumericInputWithSeparators(value, {
-    locale: ctx.locale,
-    decimalSeparator: ctx.decimalSeparator,
-    thousandsSeparator: ctx.thousandsSeparator,
-  });
-  if (numeric) return numeric.value;
-
-  const temporal = parseTemporalInput(
-    value,
-    ctx.locale,
-    ctx.dateOrderPreference ?? "browser",
-  );
-  return temporal?.serialNumber ?? null;
+  const numeric = parseFormulaValueText(value, ctx);
+  return numeric ? ctx.numeric.toApproxNumber(numeric) : null;
 }
 
 function getComparableText(value: CellValue, ctx: AggregateEvalContext): string {
-  return coerceScalarToText(value, ctx.numeric);
+  return coerceScalarToText(value, ctx);
 }
 
 function parseCriteriaString(
@@ -450,33 +478,8 @@ function parseCriteriaString(
     };
   }
 
-  const numeric = parseNumericInputWithSeparators(rawOperand, {
-    locale: ctx.locale,
-    decimalSeparator: ctx.decimalSeparator,
-    thousandsSeparator: ctx.thousandsSeparator,
-  });
-  if (numeric) {
-    return {
-      operator,
-      kind: "number",
-      value: numeric.value,
-      rawOperand,
-    };
-  }
-
-  const temporal = parseTemporalInput(
-    rawOperand,
-    ctx.locale,
-    ctx.dateOrderPreference ?? "browser",
-  );
-  if (temporal) {
-    return {
-      operator,
-      kind: "number",
-      value: temporal.serialNumber,
-      rawOperand,
-    };
-  }
+  const numeric = parseFormulaValueText(rawOperand, ctx, "criterion");
+  if (numeric) return {operator, kind: "number", value: ctx.numeric.toApproxNumber(numeric), rawOperand};
 
   return {
     operator,
@@ -526,7 +529,7 @@ function buildCriteriaSpec(
       operator: "=",
       kind: "number",
       value: criteria,
-      rawOperand: String(criteria),
+      rawOperand: coerceScalarToText(criteria, ctx),
     };
   }
 
@@ -536,11 +539,11 @@ function buildCriteriaSpec(
       operator: "=",
       kind: "number",
       value,
-      rawOperand: ctx.numeric.toCanonicalString(criteria),
+      rawOperand: coerceScalarToText(criteria, ctx),
     };
   }
 
-  return parseCriteriaString(coerceToText(criteria, ctx.numeric), ctx);
+  return parseCriteriaString(coerceToText(criteria, ctx), ctx);
 }
 
 function evaluateCriteriaArg(
@@ -648,13 +651,14 @@ function matchesCriteria(
   spec: CriteriaSpec,
   ctx: AggregateEvalContext,
 ): boolean {
+  // Excel 16.114.1, probed 2026-11-02: a blank cell matches only "" / "=" and a
+  // "<>" with an operand ("<>x", "<>0"); never "*", 0, "<5" or "<z".
+  if (value === null) return spec.operator === "=" ? spec.rawOperand === "" : spec.operator === "<>" && spec.rawOperand !== "";
   switch (spec.kind) {
     case "number": {
-      // Excel: blank (null) cells in criteria ranges are treated as 0 for
-      // numeric comparisons (documented for AVERAGEIFS, COUNTIFS, etc.).
-      if (value === null) {
-        return compareNumbers(spec.operator, 0, spec.value);
-      }
+      // Numeric equality retains locale parsing for L2. All other numeric
+      // criteria exclude text, except <> which counts every text cell.
+      if (typeof value === "string" && spec.operator !== "=") return spec.operator === "<>";
       const comparableNumber = getComparableNumber(value, ctx);
       if (comparableNumber !== null) {
         return compareNumbers(spec.operator, comparableNumber, spec.value);
@@ -666,21 +670,8 @@ function matchesCriteria(
     }
 
     case "boolean": {
-      if (typeof value === "boolean") {
-        return compareText(
-          spec.operator,
-          value ? "TRUE" : "FALSE",
-          spec.value ? "TRUE" : "FALSE",
-        );
-      }
-      if (spec.operator === "=" || spec.operator === "<>") {
-        return compareText(
-          spec.operator,
-          getComparableText(value, ctx),
-          spec.value ? "TRUE" : "FALSE",
-        );
-      }
-      return false;
+      if (typeof value !== "boolean") return spec.operator === "<>";
+      return compareText(spec.operator, value ? "TRUE" : "FALSE", spec.value ? "TRUE" : "FALSE");
     }
 
     case "error": {
@@ -696,7 +687,8 @@ function matchesCriteria(
     case "string": {
       const comparableText = getComparableText(value, ctx);
       if (spec.wildcard) {
-        const matched = spec.wildcard.test(comparableText);
+        // Excel 16.114.1: wildcards match text only; "<>*" matches numbers too.
+        const matched = typeof value === "string" && spec.wildcard.test(comparableText);
         return spec.operator === "=" ? matched : !matched;
       }
       return compareText(spec.operator, comparableText, spec.value);
@@ -710,9 +702,9 @@ function addMatchedValue(
   ctx: AggregateEvalContext,
 ): ReturnType<AggregateEvalContext["numeric"]["fromNumber"]> | SpreadsheetError {
   if (isError(value)) return value;
-  if (value === null || value === "") return total;
+  if (value === null || typeof value === "string") return total;
 
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  const numeric = coerceScalarToNumeric(value, ctx);
   if (isError(numeric)) {
     if (typeof value === "string") return total;
     return numeric;
@@ -732,7 +724,7 @@ function countAggregate(
     count += meta.fromReference
       ? countReferencedValue(value)
       : countArgumentValue(value, ctx);
-  }, options);
+  }, {...options, blankTail: "skip"});
   if (error) return error;
   return ctx.numeric.fromNumber(count);
 }
@@ -746,7 +738,7 @@ function countAAggregate(
   let count = 0;
   const error = visitArgumentValues(args, ctx, evaluate, (_arg, value) => {
     if (value !== null) count += 1;
-  }, options);
+  }, {...options, blankTail: "skip"});
   if (error) return error;
   return ctx.numeric.fromNumber(count);
 }
@@ -1059,7 +1051,7 @@ function getAggregateExtraArg(
 ): number | SpreadsheetError {
   const value = evaluate(arg, ctx);
   if (functionNum === 16 || functionNum === 18) {
-    const numeric = coerceToNumeric(value, ctx.numeric);
+    const numeric = coerceToNumeric(value, ctx);
     if (isError(numeric)) return numeric;
     return ctx.numeric.toApproxNumber(numeric);
   }
@@ -1094,6 +1086,7 @@ function subtotalAggregate(
   return applyAggregateByCode(subtotalFunction.normalizedFunctionNum, args.slice(1), null, ctx, evaluate, {
     ignoreFilteredRows: true,
     ignoreHiddenRows: subtotalFunction.ignoreHiddenRows,
+    ignoreHiddenRowsInFilterMode: true,
     ignoreNestedAggregates: true,
   });
 }
@@ -1144,7 +1137,7 @@ function countIfAggregate(
   const criteria = evaluate(args[1], ctx);
   const spec = buildCriteriaSpec(criteria, ctx);
 
-  let count = 0;
+  let count = blankTailCount(range.ref, range.values.length, [spec], ctx);
   for (const row of range.values) {
     for (const value of row) {
       if (matchesCriteria(value, spec, ctx)) count += 1;
@@ -1172,10 +1165,11 @@ function sumIfAggregate(
   const spec = buildCriteriaSpec(criteria, ctx);
 
   let total = ctx.numeric.fromNumber(0);
-  for (let row = 0; row < criteriaRange.ref.height; row++) {
+  const rows = alignedRows(criteriaRange, resultRange);
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < criteriaRange.ref.width; col++) {
-      if (!matchesCriteria(criteriaRange.values[row][col], spec, ctx)) continue;
-      const nextTotal = addMatchedValue(total, resultRange.values[row][col], ctx);
+      if (!matchesCriteria(cellAt(criteriaRange, row, col), spec, ctx)) continue;
+      const nextTotal = addMatchedValue(total, cellAt(resultRange, row, col), ctx);
       if (isError(nextTotal)) return nextTotal;
       total = nextTotal;
     }
@@ -1204,14 +1198,15 @@ function averageIfAggregate(
   let total = ctx.numeric.fromNumber(0);
   let count = 0;
 
-  for (let row = 0; row < criteriaRange.ref.height; row++) {
+  const rows = alignedRows(criteriaRange, resultRange);
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < criteriaRange.ref.width; col++) {
-      if (!matchesCriteria(criteriaRange.values[row][col], spec, ctx)) continue;
-      const candidate = resultRange.values[row][col];
+      if (!matchesCriteria(cellAt(criteriaRange, row, col), spec, ctx)) continue;
+      const candidate = cellAt(resultRange, row, col);
       if (isError(candidate)) return candidate;
-      if (candidate === null || candidate === "") continue;
+      if (candidate === null || typeof candidate === "string") continue;
 
-      const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
+      const numeric = coerceScalarToNumeric(candidate, ctx);
       if (isError(numeric)) {
         if (typeof candidate === "string") continue;
         return numeric;
@@ -1249,11 +1244,12 @@ function countIfsAggregate(
     });
   }
 
-  let count = 0;
-  for (let row = 0; row < range.ref.height; row++) {
+  const rows = alignedRows(range, ...criteriaPairs.map(pair => pair.range));
+  let count = blankTailCount(range.ref, rows, criteriaPairs.map(pair => pair.spec), ctx);
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < range.ref.width; col++) {
       const matchesAll = criteriaPairs.every((pair) =>
-        matchesCriteria(pair.range.values[row][col], pair.spec, ctx)
+        matchesCriteria(cellAt(pair.range, row, col), pair.spec, ctx)
       );
       if (matchesAll) count += 1;
     }
@@ -1286,13 +1282,14 @@ function sumIfsAggregate(
   }
 
   let total = ctx.numeric.fromNumber(0);
-  for (let row = 0; row < sumRange.ref.height; row++) {
+  const rows = alignedRows(sumRange, ...criteriaPairs.map(pair => pair.range));
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < sumRange.ref.width; col++) {
       const matchesAll = criteriaPairs.every((pair) =>
-        matchesCriteria(pair.range.values[row][col], pair.spec, ctx)
+        matchesCriteria(cellAt(pair.range, row, col), pair.spec, ctx)
       );
       if (!matchesAll) continue;
-      const nextTotal = addMatchedValue(total, sumRange.values[row][col], ctx);
+      const nextTotal = addMatchedValue(total, cellAt(sumRange, row, col), ctx);
       if (isError(nextTotal)) return nextTotal;
       total = nextTotal;
     }
@@ -1326,18 +1323,19 @@ function averageIfsAggregate(
 
   let total = ctx.numeric.fromNumber(0);
   let count = 0;
-  for (let row = 0; row < averageRange.ref.height; row++) {
+  const rows = alignedRows(averageRange, ...criteriaPairs.map(pair => pair.range));
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < averageRange.ref.width; col++) {
       const matchesAll = criteriaPairs.every((pair) =>
-        matchesCriteria(pair.range.values[row][col], pair.spec, ctx)
+        matchesCriteria(cellAt(pair.range, row, col), pair.spec, ctx)
       );
       if (!matchesAll) continue;
 
-      const candidate = averageRange.values[row][col];
+      const candidate = cellAt(averageRange, row, col);
       if (isError(candidate)) return candidate;
-      if (candidate === null || candidate === "") continue;
+      if (candidate === null || typeof candidate === "string") continue;
 
-      const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
+      const numeric = coerceScalarToNumeric(candidate, ctx);
       if (isError(numeric)) {
         if (typeof candidate === "string") continue;
         return numeric;
@@ -1378,19 +1376,19 @@ function averageAAggregate(
         count += 1;
         return;
       }
-      const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
+      const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx);
       if (isError(numeric)) return numeric;
       total = ctx.numeric.add(total, numeric);
       count += 1;
     } else {
       // direct scalar: coerce booleans and text-numerals normally
       if (isError(value)) return value;
-      const numeric = coerceToNumeric(value, ctx.numeric);
+      const numeric = coerceToNumeric(value, ctx);
       if (isError(numeric)) return numeric;
       total = ctx.numeric.add(total, numeric);
       count += 1;
     }
-  });
+  }, {blankTail: "skip"});
   if (error) return error;
   if (count === 0) return new SpreadsheetError(ErrorType.DIV0);
   return ctx.numeric.div(total, ctx.numeric.fromNumber(count));
@@ -1416,18 +1414,18 @@ function maxAAggregate(
       } else if (typeof value === "string") {
         numVal = 0;
       } else {
-        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
+        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx);
         if (isError(numeric)) return numeric;
         numVal = ctx.numeric.toApproxNumber(numeric);
       }
     } else {
       if (isError(value)) return value;
-      const numeric = coerceToNumeric(value, ctx.numeric);
+      const numeric = coerceToNumeric(value, ctx);
       if (isError(numeric)) return numeric;
       numVal = ctx.numeric.toApproxNumber(numeric);
     }
     if (max === null || numVal > max) max = numVal;
-  });
+  }, {blankTail: "skip"});
   if (error) return error;
   return ctx.numeric.fromNumber(max ?? 0);
 }
@@ -1452,18 +1450,18 @@ function minAAggregate(
       } else if (typeof value === "string") {
         numVal = 0;
       } else {
-        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx.numeric);
+        const numeric = coerceScalarToNumeric(materializeFormulaResult(value), ctx);
         if (isError(numeric)) return numeric;
         numVal = ctx.numeric.toApproxNumber(numeric);
       }
     } else {
       if (isError(value)) return value;
-      const numeric = coerceToNumeric(value, ctx.numeric);
+      const numeric = coerceToNumeric(value, ctx);
       if (isError(numeric)) return numeric;
       numVal = ctx.numeric.toApproxNumber(numeric);
     }
     if (min === null || numVal < min) min = numVal;
-  });
+  }, {blankTail: "skip"});
   if (error) return error;
   return ctx.numeric.fromNumber(min ?? 0);
 }
@@ -1496,16 +1494,17 @@ function maxIfsAggregate(
   }
 
   let max: number | null = null;
-  for (let row = 0; row < maxRange.ref.height; row++) {
+  const rows = alignedRows(maxRange, ...criteriaPairs.map(pair => pair.range));
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < maxRange.ref.width; col++) {
       const matchesAll = criteriaPairs.every((pair) =>
-        matchesCriteria(pair.range.values[row][col], pair.spec, ctx)
+        matchesCriteria(cellAt(pair.range, row, col), pair.spec, ctx)
       );
       if (!matchesAll) continue;
-      const candidate = maxRange.values[row][col];
+      const candidate = cellAt(maxRange, row, col);
       if (candidate === null || candidate === "" || typeof candidate === "string" || typeof candidate === "boolean") continue;
       if (isError(candidate)) continue;
-      const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
+      const numeric = coerceScalarToNumeric(candidate, ctx);
       if (isError(numeric)) continue;
       const numVal = ctx.numeric.toApproxNumber(numeric);
       if (max === null || numVal > max) max = numVal;
@@ -1543,16 +1542,17 @@ function minIfsAggregate(
   }
 
   let min: number | null = null;
-  for (let row = 0; row < minRange.ref.height; row++) {
+  const rows = alignedRows(minRange, ...criteriaPairs.map(pair => pair.range));
+  for (let row = 0; row < rows; row++) {
     for (let col = 0; col < minRange.ref.width; col++) {
       const matchesAll = criteriaPairs.every((pair) =>
-        matchesCriteria(pair.range.values[row][col], pair.spec, ctx)
+        matchesCriteria(cellAt(pair.range, row, col), pair.spec, ctx)
       );
       if (!matchesAll) continue;
-      const candidate = minRange.values[row][col];
+      const candidate = cellAt(minRange, row, col);
       if (candidate === null || candidate === "" || typeof candidate === "string" || typeof candidate === "boolean") continue;
       if (isError(candidate)) continue;
-      const numeric = coerceScalarToNumeric(candidate, ctx.numeric);
+      const numeric = coerceScalarToNumeric(candidate, ctx);
       if (isError(numeric)) continue;
       const numVal = ctx.numeric.toApproxNumber(numeric);
       if (min === null || numVal < min) min = numVal;
@@ -1717,67 +1717,58 @@ function sumProductAggregate(
 ): CellValue {
   if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE);
 
-  // Resolve each argument to a 2D array of numbers
-  type NumArray = { rows: number; cols: number; data: number[][] };
+  // Each argument as numbers. Rows from `start` on all equal `tail`: a whole column's blank
+  // rows, or a uniform-tail array's last row, converted once.
+  type NumArray = { rows: number; cols: number; data: number[][]; start: number; tail: number[] };
+
+  function toNumber(cell: CellValue): number | SpreadsheetError {
+    if (cell === null || cell === "" || typeof cell === "string" || typeof cell === "boolean") return 0;
+    if (isError(cell)) return cell;
+    const n = coerceScalarToNumeric(cell, ctx);
+    return isError(n) ? n : ctx.numeric.toApproxNumber(n);
+  }
 
   function resolveToNumArray(arg: ASTNode): NumArray | SpreadsheetError {
-    const reference = resolveReferenceValue(arg, ctx, evaluate);
-    if (isError(reference)) return reference;
-
-    if (reference) {
-      if (isMultiAreaReferenceValue(reference)) {
-        return new SpreadsheetError(ErrorType.VALUE);
-      }
-      const data: number[][] = [];
-      for (let r = 0; r < reference.height; r++) {
-        const row: number[] = [];
-        for (let c = 0; c < reference.width; c++) {
-          const cell = reference.values[r]?.[c] ?? null;
-          if (cell === null || cell === "" || typeof cell === "string" || typeof cell === "boolean") {
-            row.push(0);
-          } else if (isError(cell)) {
-            return cell;
-          } else {
-            const n = coerceScalarToNumeric(cell, ctx.numeric);
-            if (isError(n)) return n;
-            row.push(ctx.numeric.toApproxNumber(n));
-          }
-        }
-        data.push(row);
-      }
-      return { rows: reference.height, cols: reference.width, data };
-    }
-
-    // Non-reference scalar
-    const value = evaluate(arg, ctx);
+    const value = evaluateAggregateArgument(arg, ctx, evaluate);
     if (isError(value)) return value;
-    if (isArrayValue(value)) {
-      const data: number[][] = [];
-      for (let r = 0; r < value.height; r++) {
-        const row: number[] = [];
+    if (isMultiAreaReferenceValue(value)) return new SpreadsheetError(ErrorType.VALUE);
+
+    if (isReferenceValue(value) || isArrayValue(value)) {
+      // Distinct rows: a uniform array's own, a reference's up to the host's extent, else all.
+      const uniform = uniformRows(value);
+      const values: readonly (readonly CellValue[])[] = uniform ? uniform.rows
+        : isReferenceValue(value) ? readReferencePrefix(value, ctx.getRangeExtent?.bind(ctx)) : value.values;
+      const start = uniform ? uniform.start
+        : Math.min(value.height, values.length, isReferenceValue(value) ? blankTailStart(values) : values.length);
+      const tail = uniform ? uniform.rows[start] : undefined;
+      // Row-major like a full scan: the first error of the prefix, then of the tail row.
+      const convert = (row: readonly CellValue[] | undefined) => {
+        const numbers: number[] = [];
         for (let c = 0; c < value.width; c++) {
-          const cell = value.values[r]?.[c] ?? null;
-          if (cell === null || cell === "" || typeof cell === "string" || typeof cell === "boolean") {
-            row.push(0);
-          } else if (isError(cell)) {
-            return cell;
-          } else {
-            const n = coerceScalarToNumeric(cell, ctx.numeric);
-            if (isError(n)) return n;
-            row.push(ctx.numeric.toApproxNumber(n));
-          }
+          const n = toNumber(row?.[c] ?? null);
+          if (isError(n)) return n;
+          numbers.push(n);
         }
+        return numbers;
+      };
+      const data: number[][] = [];
+      for (let r = 0; r < start; r++) {
+        const row = convert(values[r]);
+        if (isError(row)) return row;
         data.push(row);
       }
-      return { rows: value.height, cols: value.width, data };
+      const tailNumbers = start < value.height ? convert(tail) : [];
+      if (isError(tailNumbers)) return tailNumbers;
+      return { rows: value.height, cols: value.width, data, start, tail: tailNumbers };
     }
+
     // scalar treated as 1x1
     if (value === null || value === "" || typeof value === "string" || typeof value === "boolean") {
-      return { rows: 1, cols: 1, data: [[0]] };
+      return { rows: 1, cols: 1, data: [[0]], start: 1, tail: [] };
     }
-    const n = coerceToNumeric(value, ctx.numeric);
+    const n = coerceToNumeric(value, ctx);
     if (isError(n)) return n;
-    return { rows: 1, cols: 1, data: [[ctx.numeric.toApproxNumber(n)]] };
+    return { rows: 1, cols: 1, data: [[ctx.numeric.toApproxNumber(n)]], start: 1, tail: [] };
   }
 
   const arrays: NumArray[] = [];
@@ -1795,15 +1786,27 @@ function sumProductAggregate(
     }
   }
 
+  const tailStart = Math.max(...arrays.map(arr => arr.start));
   let sum = 0;
-  for (let r = 0; r < rows; r++) {
+  for (let r = 0; r < tailStart; r++) {
     for (let c = 0; c < cols; c++) {
       let product = 1;
       for (const arr of arrays) {
-        product *= arr.data[r][c];
+        product *= r < arr.start ? arr.data[r][c] : arr.tail[c];
       }
       sum += product;
     }
+  }
+  // Every later row has the same products: add them one by one, as a full scan would
+  // (floating-point addition is not associative), unless they are all 0. Integer partial sums
+  // that stay below 2^53 are exact in any order, so those are multiplied.
+  const tailProducts = Array.from({ length: cols }, (_, c) => arrays.reduce((product, arr) => product * arr.tail[c], 1));
+  const tailRows = rows - tailStart;
+  if (tailProducts.some(product => product !== 0)) {
+    const magnitude = Math.abs(sum) + tailRows * tailProducts.reduce((total, product) => total + Math.abs(product), 0);
+    if (Number.isInteger(sum) && tailProducts.every(Number.isInteger) && magnitude <= Number.MAX_SAFE_INTEGER)
+      sum += tailRows * tailProducts.reduce((total, product) => total + product, 0);
+    else for (let r = tailStart; r < rows; r++) for (let c = 0; c < cols; c++) sum += tailProducts[c];
   }
 
   return ctx.numeric.fromNumber(sum);
@@ -1916,7 +1919,7 @@ export const AGGREGATE_FUNCTIONS: FormulaFunctionDefinition[] = [
       let count = 0;
       const error = visitArgumentValues(args, ctx, evaluate, (_arg, value) => {
         if (value === null || value === "") count += 1;
-      });
+      }, {blankTail: cells => {count += cells;}});
       if (error) return error;
       return ctx.numeric.fromNumber(count);
     },

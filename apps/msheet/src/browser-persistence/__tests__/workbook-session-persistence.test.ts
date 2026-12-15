@@ -1,10 +1,11 @@
+import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {expect, it, vi} from "vitest";
 import {openPersistedWorkbookSession, type WorkbookPersistenceState} from "../workbook-session-persistence";
 import type {BrowserPersistenceBackend} from "../backend";
 import type {PivotComputationOutput} from "@msheet/pivot";
 
 it("coalesces delayed host exports, retries failures and finishes captured saves after disposal", async () => {
-  const backend = {load: async () => null, save: vi.fn(async (_raw: string) => {})};
+  const backend = {load: async () => null, save: vi.fn(async (_raw: Uint8Array) => {})};
   const jobs: {resolve(bytes: Uint8Array): void; reject(error: unknown): void}[] = [];
   const exportDocument = vi.fn(() => new Promise<Uint8Array>((resolve, reject) => jobs.push({resolve, reject})));
   const onError = vi.fn(), states: WorkbookPersistenceState[] = [];
@@ -19,12 +20,12 @@ it("coalesces delayed host exports, retries failures and finishes captured saves
   expect(states.at(-1)).toBe("error"); expect(onError).toHaveBeenCalledOnce();
   owner.retry(); expect(jobs).toHaveLength(3);
   owner.dispose(); jobs[2].resolve(new TextEncoder().encode("latest"));
-  await owner.flush(); expect(backend.save).toHaveBeenCalledExactlyOnceWith("latest");
+  await owner.flush(); expect(backend.save).toHaveBeenCalledExactlyOnceWith(new TextEncoder().encode("latest"), undefined);
   expect(exportDocument.mock.calls).toHaveLength(3);
 });
 
 function fixture(save?: BrowserPersistenceBackend["save"]) {
-  let raw: string | null = null;
+  let raw: Uint8Array | null = null;
   const backend = {load: vi.fn(async () => raw), save: vi.fn(save ?? (async value => {raw = value;}))};
   const onError = vi.fn(), states: WorkbookPersistenceState[] = [];
   const open = () => openPersistedWorkbookSession({backend, runtime: {}, onError, onState: state => states.push(state)});
@@ -84,7 +85,7 @@ it("reloads native committed content and ignores selection and edit drafts", asy
 });
 it("serializes overlapping writes and saves the latest revision last", async () => {
   let release!: () => void;
-  const saved: string[] = [];
+  const saved: Uint8Array[] = [];
   const f = fixture(async raw => {saved.push(raw); if (saved.length === 1) await new Promise<void>(resolve => {release = resolve;});});
   const persistence = await f.open();
   await persistence.session.pasteText("1");
@@ -108,7 +109,7 @@ it("reports save failure without rejecting edits and recovers on the next commit
 it("fails startup on unreadable or invalid records without writing anything", async () => {
   const f = fixture(); f.backend.load.mockRejectedValueOnce(new Error("read failed"));
   await expect(f.open()).rejects.toThrow("read failed");
-  f.backend.load.mockResolvedValueOnce("{broken");
+  f.backend.load.mockResolvedValueOnce(new TextEncoder().encode("{broken"));
   await expect(f.open()).rejects.toThrow();
   expect(f.backend.save).not.toHaveBeenCalled();
 });
@@ -149,7 +150,7 @@ it("keeps draining saves when host notification callbacks throw", async () => {
 
 it("atomically replaces the session and saves the new document after old in-flight writes", async () => {
   let release!: () => void;
-  const saved: string[] = [];
+  const saved: Uint8Array[] = [];
   const f = fixture(async raw => {saved.push(raw); if (saved.length === 1) await new Promise<void>(resolve => {release = resolve;});});
   const persistence = await f.open(); await persistence.session.pasteText("old");
   await vi.waitFor(() => expect(saved).toHaveLength(1));
@@ -188,7 +189,7 @@ it("keeps an opened workbook live when its initial save fails and retries that v
 });
 it("saves only the latest replacement behind an old storage write", async () => {
   let release!: () => void;
-  const writes: string[] = [];
+  const writes: Uint8Array[] = [];
   const f = fixture(async raw => {writes.push(raw); if (writes.length === 1) await new Promise<void>(resolve => {release = resolve;});});
   const persistence = await f.open(); await persistence.session.pasteText("old"); await vi.waitFor(() => expect(writes).toHaveLength(1));
   const source = await fixture().open(); await source.session.pasteText("first");
@@ -230,9 +231,9 @@ it("keeps saving visible while a submitted command outlives the previous revisio
 
 
 it("creates a blank workbook with fresh history behind an old in-flight save", async () => {
-  let release!: () => void, saved: string | null = null;
-  const writes: string[] = [];
-  const backend = {load: async () => saved, save: async (raw: string) => {
+  let release!: () => void, saved: Uint8Array | null = null;
+  const writes: Uint8Array[] = [];
+  const backend = {load: async () => saved, save: async (raw: Uint8Array) => {
     writes.push(raw); if (writes.length === 1) await new Promise<void>(resolve => {release = resolve;}); saved = raw;
   }};
   const options = {backend, runtime: {rows: 20, cols: 10}, onError: vi.fn(), onState: vi.fn()};
@@ -264,4 +265,55 @@ it("keeps the current workbook when creating its replacement host fails", async 
   expect(owner.session).toBe(previous); expect(previous.snapshot()).toBe(before);
   expect(() => owner.replaceDocument(undefined as never)).toThrow("Expected a workbook document");
   expect(owner.session).toBe(previous); owner.dispose(); await owner.flush();
+});
+
+it("keeps an edit committed after export exceeds the document cap and saves it on retry", async () => {
+  let limited = true;
+  const saved: Uint8Array[] = [], errors: unknown[] = [], states: WorkbookPersistenceState[] = [];
+  const owner = await openPersistedWorkbookSession({backend: {load: async () => null, save: async bytes => {saved.push(bytes);}},
+    runtime: {}, onError: error => errors.push(error), onState: state => states.push(state),
+    exportDocument: async document => (await new RuntimeMsheetFormatAdapter(limited ? {maxDocumentBytes: 1} : {}).export(document)).bytes});
+  try {
+    expect((await owner.session.pasteText("42")).status).toBe("committed");
+    const committed = owner.session.snapshot();
+    await owner.flush();
+    expect(owner.state).toBe("error");
+    expect(states.at(-1)).toBe("error");
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({code: "too-large"});
+    expect(saved).toHaveLength(0);
+    expect(owner.session.snapshot()).toBe(committed);
+    expect(committed.workbook.cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "number", value: 42});
+    expect(committed.history.undoDepth).toBe(1);
+    limited = false; owner.retry(); await owner.flush();
+    expect(owner.state).toBe("saved");
+    expect(states.at(-1)).toBe("saved");
+    expect(saved).toHaveLength(1);
+    expect((await new RuntimeMsheetFormatAdapter({}).import(saved[0])).document).toEqual(committed.workbook.document());
+    expect(owner.session.snapshot()).toBe(committed);
+    expect(errors).toHaveLength(1);
+  } finally {owner.dispose(); await owner.flush();}
+});
+it("keeps palette Apply committed after autosave failure and retries the exact native palette without extra history", async () => {
+  const {OFFICE_COLOR_THEME} = await import("@msheet/core/colors");
+  const {createWorkbookColorThemeEditor} = await import("@msheet/session/runtime");
+  let failing = true;
+  const saved: Uint8Array[] = [], errors: string[] = [], states: WorkbookPersistenceState[] = [];
+  const persistence = await openPersistedWorkbookSession({runtime: {},
+    backend: {load: async () => null, save: async bytes => {if (failing) throw Error("quota"); saved.push(bytes);}},
+    onError: error => errors.push(String(error)), onState: state => states.push(state)});
+  const editor = createWorkbookColorThemeEditor(persistence.session);
+  const palette = {colors: {...OFFICE_COLOR_THEME.colors, dk1: "#cc0000", accent1: "#123456"}};
+  expect((await editor.apply(palette)).status).toBe("committed");
+  const committed = persistence.session.snapshot(); await persistence.flush();
+  expect(states.at(-1)).toBe("error"); expect(errors).toEqual(["Error: quota"]); expect(saved).toHaveLength(0);
+  expect(persistence.session.snapshot()).toBe(committed);
+  expect(committed.workbook.colorTheme).toEqual(palette); expect(committed.history).toEqual({undoDepth: 1, redoDepth: 0});
+  failing = false; persistence.retry(); await persistence.flush();
+  expect(states.at(-1)).toBe("saved"); expect(saved).toHaveLength(1);
+  expect(persistence.session.snapshot()).toBe(committed);
+  const document = (await new RuntimeMsheetFormatAdapter({}).import(saved[0])).document;
+  expect(document.colorTheme).toEqual(palette); expect(document.defaultTextColor).toEqual({kind: "theme", slot: "dk1"});
+  expect(document.sheets["sheet-1"].cells).toHaveLength(0);
+  editor.dispose(); persistence.dispose();
 });

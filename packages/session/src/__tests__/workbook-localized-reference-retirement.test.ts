@@ -1,5 +1,4 @@
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {FORMULA_FUNCTION_PACK as aggregates} from "@msheet/formula-pack-aggregates";
 import {FORMULA_FUNCTION_PACK as logical} from "@msheet/formula-pack-logical";

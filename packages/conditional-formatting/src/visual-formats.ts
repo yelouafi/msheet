@@ -1,5 +1,5 @@
 import { reserveConditionalStatistics } from "./statistics-reservation";
-import { getConditionalFormatEvaluationCache } from "./evaluation-cache";
+import { getConditionalFormatEvaluationCache, recordStatisticsCharges, replayStatisticsCharges } from "./evaluation-cache";
 import { readConditionalFormatCell } from "./cell-reader";
 import { cellKey } from "@msheet/core/cell-address";
 import { normalizeBounds } from "@msheet/core/bounds";
@@ -174,9 +174,11 @@ function getColorScaleStats(
 ): ConditionalFormatColorScaleStats | null {
   if (rule.condition.type !== "colorScale") return null;
   if (getConditionalFormatEvaluationCache(options)?.colorScaleStats.has(rule)) {
+    replayStatisticsCharges(rule, options);
     return getConditionalFormatEvaluationCache(options)?.colorScaleStats.get(rule) ?? null;
   }
 
+  const recorded = recordStatisticsCharges(options);
   reserveConditionalStatistics(rule, options);
   const visited = new Set<string>();
   const values: number[] = [];
@@ -248,6 +250,7 @@ function getColorScaleStats(
   }
 
   getConditionalFormatEvaluationCache(options)?.colorScaleStats.set(rule, stats);
+  recorded(rule);
   return stats;
 }
 
@@ -300,9 +303,11 @@ function getDataBarStats(
 ): ConditionalFormatDataBarStats | null {
   if (rule.condition.type !== "dataBar") return null;
   if (getConditionalFormatEvaluationCache(options)?.dataBarStats.has(rule)) {
+    replayStatisticsCharges(rule, options);
     return getConditionalFormatEvaluationCache(options)?.dataBarStats.get(rule) ?? null;
   }
 
+  const recorded = recordStatisticsCharges(options);
   reserveConditionalStatistics(rule, options);
   const visited = new Set<string>();
   const values: number[] = [];
@@ -363,6 +368,7 @@ function getDataBarStats(
   }
 
   getConditionalFormatEvaluationCache(options)?.dataBarStats.set(rule, stats);
+  recorded(rule);
   return stats;
 }
 
@@ -438,9 +444,11 @@ function getIconSetStats(
 ): ConditionalFormatIconSetStats | null {
   if (rule.condition.type !== "iconSet") return null;
   if (getConditionalFormatEvaluationCache(options)?.iconSetStats.has(rule)) {
+    replayStatisticsCharges(rule, options);
     return getConditionalFormatEvaluationCache(options)?.iconSetStats.get(rule) ?? null;
   }
 
+  const recorded = recordStatisticsCharges(options);
   reserveConditionalStatistics(rule, options);
   const visited = new Set<string>();
   const values: number[] = [];
@@ -472,6 +480,7 @@ function getIconSetStats(
   }
 
   getConditionalFormatEvaluationCache(options)?.iconSetStats.set(rule, stats);
+  recorded(rule);
   return stats;
 }
 

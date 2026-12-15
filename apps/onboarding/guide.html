@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How msheet evaluates formulas: a guide</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body class="guide-page">
+<header class="gtop"><span>msheet onboarding: written guide</span><a href="index.html">Prefer to watch it move? Open the explorable</a></header>
+<div class="gwrap">
+<article class="guide">
+
+<h1>How msheet evaluates formulas</h1>
+<p class="lede">You type 5 into A1 and press Enter. Before the grid repaints, the runtime has to work out which formulas just became wrong, recompute them in a sensible order, and remember what it learned. This guide walks through how <code>packages/workbook-runtime</code> does that, one problem at a time, and then goes a level down into the code you would be changing.</p>
+
+<p>Each chapter has the same rhythm. First the problem and the obvious solution, then why the obvious solution stops working when a workbook has a million formulas, then what msheet actually does, with real names, shapes and a few lines of real code. Each ends with a note on changing that part safely, a couple of questions, and a link to the matching scene in the <a href="index.html">explorable</a>. Paths are relative to <code>packages/workbook-runtime/src/</code> unless they start with <code>packages/</code>; line numbers are for the branch this page was written against and will drift.</p>
+
+<p>We will use one small workbook throughout, and the explorable uses the same one. A1 holds 1 and A2 holds 2. B1 is <code>=A1+A2</code>, C1 is <code>=B1*2</code>, C2 is <code>=SUM(A1:B1)</code>, and a chain hangs off C1: D1 is <code>=C1+1</code>, D2 is <code>=D1+1</code>, D3 is <code>=D2+1</code>, D4 is <code>=D3*2</code>.</p>
+
+<figure data-fig="plain"><figcaption>The running example. Every figure on this page is drawn from a small teaching model (<code>sim.js</code>), not from the real engine.</figcaption></figure>
+
+<aside class="note">Throughout, "teaching model" means the JavaScript in <code>apps/onboarding/sim.js</code>. It reproduces the shape of the algorithm for numbers, references, <code>+ - * /</code> and <code>SUM</code>. It has no spills, names or tables.</aside>
+<p>One more promise. This is a simplification of a system that also handles spills, circular references, names, tables, pivots and per-formula resource limits. Where that matters we say so inline, and the last chapter lists what we left out.</p>
+
+<ol class="toc">
+<li><a href="#c1">The job: a version in, a version out</a></li>
+<li><a href="#c2">Formulas become programs</a></li>
+<li><a href="#c3">Who needs to know?</a></li>
+<li><a href="#c4">In what order?</a></li>
+<li><a href="#c5">Evaluate, and listen</a></li>
+<li><a href="#c6">Reconcile and publish</a></li>
+<li><a href="#c7">Three ways in</a></li>
+<li><a href="#c8">Where cells live</a></li>
+<li><a href="#c9">The price of unpacking</a></li>
+<li><a href="#c10">Finding dependents fast</a></li>
+<li><a href="#c11">What we glossed over, and where to read next</a></li>
+</ol>
+
+<!-- ============================ 1 ============================ -->
+<h2 id="c1">1. The job: a version in, a version out</h2>
+
+<p>Start with what you can see. You press Enter in A1, and a moment later the cells that depend on A1 show new numbers. If something goes wrong in the middle (a formula blows a resource limit, the command is cancelled, you hit undo a second later), nobody should ever see a grid where B1 is new and C1 is old.</p>
+
+<p>The simplest way to get that is to mutate the workbook in place and hope. It is also the simplest way to get half-applied edits, torn reads and an undo stack that has to remember how to reverse every possible mutation. msheet does the opposite. The runtime holds an immutable <em>version</em>, a pair of a revision number and a state. A command never touches it. The command is <em>prepared</em> on the side into a candidate state, and if preparation succeeds, one pointer is swapped from the old version to the new one.</p>
+
+<aside class="note"><code>internal/version-store.ts</code>: <code>VersionStore</code>, <code>Version&lt;State&gt;</code>. The class doc calls it the "sole publication authority, used by the command coordinator only. Features must never receive this store."</aside>
+<p>The state that a version carries is split into what you typed (the <code>document</code>, which holds the authored cells) and what the engine derived from it, <code>state.calculation</code>. That second part is what this whole guide is about. Its type is <code>WorkbookCalculation</code>, in <code>model/workbook.ts:128</code>, and its fields are the cast of characters for the rest of this guide:</p>
+
+<pre><code>// model/workbook.ts:128 (abridged, comments added)
+interface WorkbookCalculation {
+  programs:           Record&lt;SheetId, CellStore&lt;StoredFormulaProgram&gt;&gt;;   // each formula, compiled
+  cells:              Record&lt;SheetId, CellStore&lt;CalculatedCell&gt;&gt;;          // calculated values (spill children too)
+  dependencies:       Record&lt;SheetId, CellStore&lt;CalculationDependencies&gt;&gt;; // the reads each formula made
+  readIndex:          ReadIndex;                                           // "who reads this rectangle?"
+  volatileFormulas:   Record&lt;SheetId, CellStore&lt;true&gt;&gt;;
+  spillAnchors:       Record&lt;SheetId, CellStore&lt;{height; width}&gt;&gt;;
+  formulaEvaluations: Record&lt;SheetId, CellStore&lt;FormulaEvaluationInput&gt;&gt;;  // {time, randomSeed} per formula
+  // ...plus tableDefinitions, filteredRows, pivots, generated
+}</code></pre>
+
+<p>Everything in that list is derived. If you deleted all of it, loading the authored cells would rebuild it. That is exactly what opening a file does, and it is why "calculation" is a stage you can run from several entry points (chapter 7).</p>
+
+<p>So what does it take to get from one version to the next? Four questions, and the rest of the guide is one chapter per question, give or take.</p>
+
+<p>Which formulas could be affected by this edit? In what order must they be recomputed? What did each of them read while it ran? And once they have run, how do we fold the answers back into the new version without rebuilding everything we already had? The function that answers all four is <code>planCalculation</code> (<code>features/calculation.ts:67</code>). A thin wrapper, <code>planCalculatedState</code> (<code>prepare-calculated-state.ts</code>), calls it and assembles the candidate <code>WorkbookState</code>. Its doc comment states the contract: "Derive and assemble a candidate version without publishing or modifying its authored input."</p>
+
+<h3>Under the hood: who calls whom</h3>
+
+<p>A command arrives through the coordinator (<code>internal/command-coordinator.ts</code>). It runs a <em>preparation</em>: a function from the current version to a <code>Preparation</code>, which is one of <code>prepared</code> (with a candidate state), <code>unchanged</code>, or a rejection. For a cell write, that preparation ends in <code>planCalculatedState(..., incremental = true)</code> (<code>prepare-authored-cell-changes.ts:100</code>). Notice the <code>plan</code> prefix. These are generator functions. They <code>yield</code> at checkpoints (the calculation yields every 128 units of work, <code>features/calculation.ts:252</code>) so a host scheduler can interleave them with the UI, or abandon them. <code>prepareCalculatedState</code> is the same generator driven to completion inline.</p>
+
+<p>When preparation finishes, <code>#complete</code> in the coordinator does the one thing that matters:</p>
+
+<pre><code>// internal/command-coordinator.ts:214-215
+if (this.#store.read() !== base) return Object.freeze({status: "rejected", code: "stale",
+  message: "Background preparation does not apply to the current workbook version."});
+// ...
+// :220-221
+const publication = result.restoration ? this.#store.publishRestoration(result.restoration, result.state)
+  : this.#store.publish(this.#store.prepare(base, result.state, result.effects, identity));</code></pre>
+
+<p>If someone else published while we were preparing, the base is no longer current and the work is discarded as stale (background preparations get a chance to <code>reprepare</code> against the newer version). <code>VersionStore.prepare</code> refuses a base that is not current (<code>version-store.ts:56</code>: "Preparation requires the current workbook version."), and <code>publish</code> answers <code>{ok: false, reason: "stale"}</code> if the world moved (<code>:74</code>). There is no intermediate state to roll back, because nothing was ever installed.</p>
+
+<p>Undo works the same way, but cheaper. A committed command carries an opaque history handle; <code>restore(history, direction)</code> reinstalls the saved before or after state. The README is explicit that restoration "publishes a fresh revision without recalculating the saved values". The old version's data was immutable, so it is still intact.</p>
+
+<h3>Changing this safely</h3>
+
+<p>The rule that keeps all of this honest is immutability. State handed to the store is passed through <code>ownData</code> (re-exported from <code>@msheet/core/owned-data</code> in <code>internal/owned-data.ts</code>), which takes an owned, deeply immutable copy and shares only subtrees that are already owned. If you write code in a preparation that mutates a state object in place, you are mutating a published version, and every retained snapshot and every undo entry changes under its owner. Always build a new object and return it. The other rule is the one in the doc comment: calculation code must not publish. It returns a candidate and the coordinator decides.</p>
+
+<p>The tests that pin this down are <code>__tests__/version-store.test.ts</code> (ownership, "publishes authored and derived state together while retained reads stay stable"), <code>command-coordinator.test.ts</code> and <code>background-command-coordinator.test.ts</code> (staleness, cancellation, re-preparation), and <code>history-boundary-parity.test.ts</code> for undo and redo.</p>
+
+<details class="check"><summary>Check yourself</summary>
+<p class="q">A formula exceeds a resource limit halfway through a recalculation. What does another reader of the workbook see in the meantime?</p>
+<p>The previous version, unchanged. Preparation works on a candidate that nothing else can see, and a failed or rejected preparation never reaches <code>publish</code>.</p>
+<p class="q">Why is undo able to skip recalculation?</p>
+<p>The before and after states are both complete immutable versions, including their derived calculation. Restoring one is a pointer operation.</p>
+</details>
+<a class="see" href="index.html#s5">See it move: publish</a>
+
+<!-- ============================ 2 ============================ -->
+<h2 id="c2">2. Formulas become programs</h2>
+
+<p>The text <code>=A1+A2</code> is not something you can run. You have to read it, find the two cell references, notice the plus, and build something an evaluator can walk. The obvious design is to do that once when the formula is entered, keep the result (an abstract syntax tree), and walk the tree whenever the formula needs a value. msheet does this, and calls the result a <em>program</em>.</p>
+
+<p>A program is a small record. For <code>=A1+A2</code> it holds the AST, plus a list of every cell or range the AST mentions, plus a flag saying whether the tree can be handed to the evaluator as-is. Its type is <code>FormulaProgram</code> (<code>model/formula-program.ts</code>):</p>
+
+<pre><code>{ kind: "compiled", ast, references, names, structuredReferences, canEvaluateOwnedAst }
+{ kind: "invalid",  message }          // a parse error; the formula evaluates to #NAME?
+// FormulaReference = { sheet: string | null, top, bottom, left, right }   zero-based</code></pre>
+
+<p>Those <code>references</code> are the <em>static</em> references: what the text mentions, de-duplicated, found by <code>collectFormulaDependencies</code> (<code>features/formula-order.ts</code>). Keep that word "static" in mind. Chapter 3 explains why they are not what invalidation uses. They exist so that ordering (chapter 4) can look at a formula without evaluating it.</p>
+
+<aside class="note"><code>canEvaluateOwnedAst</code> is false as soon as the tree contains a range, a function call, an array constant, a union, a name or a structured reference. Those programs need a detached copy of the AST before evaluation, because extensions and reference resolvers may receive mutable nodes.</aside>
+
+<p>That is fine for a thousand formulas. Now imagine a column of a million formulas, <code>=A1+A2</code>, <code>=A2+A3</code>, <code>=A3+A4</code> and so on. Each one parses to the same tree shape, a binary operation with two cell references, differing only in four row numbers. Stored naively, that is a million copies of a dozen small objects. Memory, allocation and garbage collection all scale with the number of objects, not with the amount of information.</p>
+
+<h3>One shape, many sets of numbers</h3>
+
+<p>So msheet separates a program's <em>shape</em> from its <em>parameters</em>. The shape (which fields exist, which are constants like the operator <code>"+"</code>, which are variable) is a <em>template</em>, shared by every formula that has it. The parameters (the row and column numbers, the literal spellings) go into flat arrays called <em>channels</em>, one slot range per formula. The machinery is <code>PackedGraphCodec</code> in <code>internal/packed-graph.ts</code>, and the vocabulary is small:</p>
+
+<pre><code>// internal/packed-graph.ts:5 (reformatted, comments added)
+type Field = readonly [0]                       // absent / undefined
+           | readonly [1, null | boolean | string]   // a constant, stored in the template
+           | readonly [2, number]                // index into the number channel
+           | readonly [3, number]                // index into the text channel
+           | readonly [4, number];               // an object or array node</code></pre>
+
+<div class="fig-tpl" aria-label="Three formulas sharing one template">
+<div>B1 <code>=A1+A2</code> &nbsp; template <b>T0</b> &nbsp; numbers [0, 0, 1, 0, 0,0,0,0, 1,1,0,0]</div>
+<div>B2 <code>=A2+A3</code> &nbsp; template <b>T0</b> &nbsp; numbers [1, 0, 2, 0, 1,1,0,0, 2,2,0,0]</div>
+<div>D1 <code>=A1+A1</code> &nbsp; template <b>T1</b> &nbsp; numbers [0, 0, 0, 0, 0,0,0,0] <span style="color:var(--muted)">(one reference, not two)</span></div>
+</div>
+<p class="cite">Channel order simplified: the real AST nodes also carry source spans and anchor flags.</p>
+
+<p>Notice what the third line shows. Equal-looking formulas do not always share a template. <code>=A1+A1</code> has a different <em>shape</em>, because its de-duplicated <code>references</code> list has one entry instead of two. A packed program is only correct if the template captures everything structural, and the code is careful about that. A comment in <code>internal/scalar-program-template.ts:10</code> says it plainly: "Equal values never imply equal bindings."</p>
+
+<p>Parsing is the expensive step, and for a million structurally identical formulas it is also wasteful. <code>FormulaProgramCompiler</code> (<code>internal/formula-program-compiler.ts:111</code>) keeps a 128-entry cache keyed by the formula's <em>token layout</em>: token types, source positions and widths, whether each reference is absolute, and which references are equal to each other. If a layout has been seen, the compiler skips the parser and just writes this formula's literal spellings and reference coordinates into fresh channels bound to the cached template. The cache only admits layouts made of numbers, strings, cell references, operators and parentheses. A function call like <code>SUM(...)</code> always takes the ordinary parser.</p>
+
+<h3>Running a program without unpacking it</h3>
+
+<p>Packing storage would be pointless if you had to rebuild the tree to evaluate it. For the common simple shapes you do not. <code>scalarProgramTemplate</code> (<code>internal/scalar-program-template.ts:24</code>) looks at a template once and, if every node is a number, string, boolean, error, cell reference, unary <code>+</code> or <code>-</code>, postfix <code>%</code> or binary operation (and <code>canEvaluateOwnedAst</code> is the constant <code>true</code>), builds a tiny instruction tree that refers to channel <em>indexes</em> rather than values. The result is cached per template in a <code>WeakMap</code>. Then <code>evaluateScalarInstructions</code> (<code>packages/formula/src/evaluator.ts:292</code>) runs it, reading its numbers straight out of the channel:</p>
+
+<pre><code>// packages/formula/src/evaluator.ts:301-304
+case "cellRef": {
+  const row = parameters.numbers[parameters.numberStart + node.row], col = parameters.numbers[parameters.numberStart + node.col];
+  return isCellCoordinate(row, col) ? ctx.getCellValue(node.sheet ?? ctx.currentSheet, row, col) : new SpreadsheetError(ErrorType.REF);
+}</code></pre>
+
+<p>No tree was rebuilt. The comment on that function says it keeps "the same operation semantics, node charges, exception boundaries and left-first reads as evaluate()", so the fast path and the general path must agree exactly, including how much resource budget each node costs. Anything outside the supported set (any range, any function call) returns <code>undefined</code> from this path and the caller falls back: expand the program once into an object AST (a per-calculation LRU of at most 128 programs, <code>createProgramMaterializer</code>) and call the ordinary <code>evaluate</code>. In our example, B1 and C1 and the D chain are scalar programs; C2, with its <code>SUM</code>, is not.</p>
+
+<h3>Under the hood: what a stored program is</h3>
+
+<p>Calculated state never exposes a <code>FormulaProgram</code> object. It stores a <code>StoredFormulaProgram</code>, defined in <code>internal/stored-program-root.ts:4</code> as nothing more than <code>{kind: "compiled" | "invalid"}</code>. That object is a <em>capability token</em>. The real data lives in a module-private <code>WeakMap</code> keyed by the token, and the "packet" it maps to is either a loose <code>capture</code> (a freshly compiled program not yet in a block) or a <code>block</code> reference (the sealed 64-row block and the slot inside it). <code>StoredProgramCodec</code> (<code>internal/stored-formula-program.ts:43</code>) turns captures into blocks when a block is sealed, and <code>transferStoredProgramPacket</code> may do so only once: "Only the first seal transfers draft channels into their immutable block."</p>
+
+<p>The control flow at compile time is in <code>planCompiledSheet</code> (<code>features/calculation.ts:1166</code>). For each changed cell it takes the new content; if it is not a formula it deletes any old program; otherwise it calls <code>compiler.compile(getFormulaExpression(content.formula))</code> and stores the captured result, either through an <code>InitialProgramBuilder</code> (when the sheet had no programs at all, which is the open path) or a <code>CellEditor&lt;StoredFormulaProgram&gt;</code> with <code>codec.capturePrepared</code>. A callback reports every change back to the dirty-selection logic, which is how chapter 3 begins.</p>
+
+<h3>Changing this safely</h3>
+
+<p>Three things to respect. First, never rebind a published handle to a newer block. A program token held by an old version must not gain a link to blocks built later, or old versions retain new memory and history stops being a clean snapshot; the tests are named for exactly this ("does not link a held old program to a later unpublished block"). Second, if you change <code>collectFormulaDependencies</code> (order of references, what counts as a dependency), the layout cache's <code>templateBinding</code> maps <code>program.references[i]</code> to source tokens, so it must be updated in step; otherwise cached bindings write coordinates into the wrong channel. Third, the scalar path is an optimization over <code>evaluate()</code>. Add a new node type to the evaluator freely, since an unsupported template just falls back; but if you teach the scalar path a new node, you owe a test that proves it matches the general path, including charges.</p>
+
+<p>The tests live in <code>__tests__/stored-formula-program.test.ts</code> (shared templates across separated islands, ordering references read "without an AST"), <code>executable-formula-templates.test.ts</code>, <code>copied-formula-islands.test.ts</code>, <code>initial-program-builder.test.ts</code>, <code>packed-graph-capture.test.ts</code> (the 128-template pool) and <code>calculation-owned-ast.test.ts</code>.</p>
+
+<details class="check"><summary>Check yourself</summary>
+<p class="q">B1 is <code>=A1+A2</code> and B2 is <code>=A2+A3</code>. Do they share a template? What about <code>=A1+A2</code> and <code>=A1+A1</code>?</p>
+<p>The first pair shares one: same operator, same shape, two distinct references each, only the numbers differ. The second pair does not: the second formula's references list has one entry, which changes the shape.</p>
+<p class="q">Why can <code>C2 =SUM(A1:B1)</code> not use the scalar template path?</p>
+<p>It contains a range and a function call, so <code>canEvaluateOwnedAst</code> is false and the template contains nodes <code>scalarProgramTemplate</code> does not support. It is evaluated by expanding it and calling the general evaluator.</p>
+</details>
+<a class="see" href="index.html#s6">See it move: normal vs packed</a>
+
+<!-- ============================ 3 ============================ -->
+<h2 id="c3">3. Who needs to know?</h2>
+
+<p>You changed A1. Which formulas are now wrong?</p>
+
+<p>The first answer that comes to mind is: all of them. Recalculate everything on every edit. It is correct, and for a spreadsheet of a few hundred cells it is fine. At a million formulas, changing one input and waiting for a million evaluations is not.</p>
+
+<p>The second answer is to ask each formula whether it mentions A1. That needs one pass over every formula per edit. It is cheaper than evaluating all of them but still linear in the size of the workbook. Worse, it is not even correct. A formula that mentions A1 in a branch it does not take does not depend on A1 this time; a formula that reaches A1 through a name, an indirect lookup or a spill does not mention it at all.</p>
+
+<p>The third answer is the classic dependency graph: for every cell, keep a list of the cells that read it. Editing A1 means following edges. This is how most engines work, and it breaks in a spreadsheet-specific way. A formula like <code>=SUM(A1:XFD1048576)</code> reads seventeen billion cells. Storing one edge per cell is not an option.</p>
+
+<h3>Remember rectangles, not cells</h3>
+
+<p>msheet's answer has two halves. The first is to record <em>what each formula actually read last time</em>, as rectangles. A single cell is a 1x1 rectangle; the whole of A1:B1 is one rectangle. A giant SUM is still one rectangle. The second half is a structure that answers "which formulas read a rectangle that contains this cell?" without looking at the others. It is called the <em>reverse index</em>, and chapter 10 opens it up. For now imagine a magenta rectangle laid over the grid for every recorded read, labelled with the formula that made it:</p>
+
+<figure data-fig="rects"><figcaption>The reverse index of the example, drawn as areas. Several formulas can read the same cell, so their rectangles are nested.</figcaption></figure>
+
+<p>Now edit A1. Ask the index for every rectangle containing A1. It answers B1 (which read A1 alone) and C2 (which read A1:B1). Those two formulas are dirty. But B1 is dirty, so whoever read B1 is dirty too: ask again with B1's rectangle, and you find C1 and, again, C2. C1 is dirty, so ask about C1: D1. And so on down the chain. A closed loop of questions, each one a lookup, never a scan.</p>
+
+<figure data-fig="dirty"><figcaption>After editing A1 (outlined): every formula reachable through the read edges is dirty. The highlighter yellow is the legend for "dirty" across the whole project.</figcaption></figure>
+
+<h3>Under the hood: the selection object</h3>
+
+<p>All of this is <code>createDirtyFormulaSelection</code> (<code>features/dirty-formulas.ts:9</code>). It closes over the previous version's <code>readIndex</code> and returns <code>{dirty, include, invalidate}</code>. <code>dirty</code> is a <code>Set&lt;LocationKey&gt;</code> (a packed numeric key; chapter 8 explains what that is). <code>include(location)</code> adds a formula and queues its rectangle, <em>which for a formula that was a spill anchor last time is the whole spill rectangle</em>, found by reading the previous calculated cell. <code>invalidate(range, authored)</code> asks the index about a rectangle, and the drain loop repeats until no new owner appears. The core is five lines:</p>
+
+<pre><code>// features/dirty-formulas.ts:27-31
+function query(range: CalculationRangeRead, inputs: boolean) {
+  const sheet = range.sheet.toUpperCase();
+  const root = Object.hasOwn(input.readIndex, sheet) ? input.readIndex[sheet] : null;
+  for (const entry of intersectingReads(root, range)) if (inputs || entry.kind !== "inputs") include(entry.owner);
+}</code></pre>
+
+<p>Two details are worth reading twice. The index is a record keyed by the <em>upper-cased sheet name</em> of the thing being read, not by sheet id, so that a formula reading a sheet that does not exist yet can still be found when the sheet is created. And the <code>inputs</code> flag decides whether reads of the <em>text</em> a cell holds (the evaluator's <code>getCellInput</code> hook) count. An ordinary value change does not wake those readers; an authored edit does.</p>
+
+<p>Where is <code>include</code> called from? In <code>planCalculation</code>, the compile loop (<code>features/calculation.ts:186-207</code>) passes a callback to <code>planCompiledSheet</code>. For every changed cell it runs <code>selected.include(...)</code> if the new content is a formula <em>or the cell previously had a program</em> (removing a formula is also lifecycle work), and then always <code>selected.invalidate(thatCell, true)</code>, "every authored edit invalidates readers, including input-only changes." After that come the exceptional sweeps: if Pivot data changed, every formula whose recorded <code>functions</code> include <code>getpivotdata</code> is included; if table definitions changed, every formula with recorded <code>tables</code>; if row visibility changed, every formula with recorded <code>visibility</code>. Those sweeps walk all of <code>previousDependencies</code>, charging the edge budget as they go, so they are linear in formula count. They are the exception, and they are where you would look if "an unrelated edit feels slow".</p>
+
+<p>The selection is purely structural. Nothing here asks whether A1's new value is different from its old one. If you type the same 5 again, the same formulas are selected. The check that saves you from useless work happens afterwards, when equal results are noticed (chapter 9) and equal traces are reused (chapter 6).</p>
+
+<h3>Actual reads, not static references</h3>
+
+<p>The reason msheet records reads instead of trusting <code>references</code> is the third reason above: dynamic constructs. Take <code>=IF(A1, B1, C1)</code>. The text mentions three cells; a run reads A1 and one of the other two. If the formula is invalidated by the cells it <em>read</em>, then editing the branch it did not take does nothing, correctly, and editing the condition makes it re-run and pick up the other branch's read. The test <code>read-index-editor.test.ts</code> has a case called "tracks the selected IF branch through later edits, undo and native reload", which is the behaviour this design buys. There is also a safety property: a formula that is missing a read would never be recalculated when that input changes. So the rule for anyone adding a new kind of evaluation is that every input it consumes must go through the recorder (chapter 5).</p>
+
+<h3>Changing this safely</h3>
+
+<p>The invariant is: the read index must contain a rectangle for everything that can change a formula's result. Reads of values, reads of authored input text, and occupancy of a region (for spills that could be blocked or released) are three separate kinds, and a cell inside a spill also records its anchor. If you add a dependency kind that is not in <code>CalculationDependencies</code> (<code>model/calculation-dependencies.ts:3</code>: <code>visibility</code>, <code>tables</code>, <code>functions</code>, <code>occupancy</code>, <code>values</code>, <code>inputs</code>, <code>names</code>), you need a matching sweep or index kind, or nothing will wake those formulas. Never "optimize" selection with a value-equality cutoff here; the later stages rely on the dirty set being a superset.</p>
+
+<p>Tests: <code>calculation-dependencies.test.ts</code> (a range is one region, inputs recorded separately, nested formula reads attributed to their own formula), <code>literal-dirty-projection.test.ts</code>, <code>read-index.test.ts</code>, and <code>calculation.test.ts</code> for end-to-end behaviour.</p>
+
+<details class="check"><summary>Check yourself</summary>
+<p class="q">You edit D2 in the example. Which formulas are selected?</p>
+<p>D2 itself (its formula changed) and D3, which read D2; then D4, which read D3. Nothing else reads D-cells above D2, so D1 is left alone.</p>
+<p class="q">Why store rectangles instead of per-cell edges?</p>
+<p>One range read would otherwise produce an edge per cell it covers. A rectangle costs the same however large it is.</p>
+</details>
+<a class="see" href="index.html#s2">See it move: who needs to know</a>
+
+<!-- ============================ 4 ============================ -->
+<h2 id="c4">4. In what order?</h2>
+
+<p>Now we know the dirty set: B1, C1, C2 and the D chain. Seven formulas. Which first?</p>
+
+<p>If you evaluate C1 before B1, C1 reads B1's old value and computes garbage. A naive fix is to loop: evaluate everything, and repeat until nothing changes. That works for small acyclic graphs and wastes work in proportion to the length of the longest chain, a D-chain of a hundred thousand formulas would take a hundred thousand passes.</p>
+
+<p>The classical answer is a topological order: put each formula after the ones it depends on. A depth-first walk gives it to you: visit a formula, first visit everything it needs, and only then append it to the output. That is <em>post-order</em>.</p>
+
+<figure data-fig="order"><figcaption>One valid order for the example: B1, C1, D1, C2, D2, D3, D4. Row-major seeds the walk, and dependencies finish first.</figcaption></figure>
+
+<p>The graph the walk uses is not the read index. It uses the <em>static references</em> from chapter 2, and only the dirty formulas are nodes. A dirty formula that reads a clean formula's cell does not wait for anything; the clean value is already right. This keeps the walk proportional to the size of the dirty set, not the workbook.</p>
+
+<h3>Under the hood: the walk</h3>
+
+<p><code>planFormulaOrder</code> (<code>features/formula-order.ts:64</code>) takes the dirty locations that still have a program, sorted by sheet id, row and column; a map of spill aliases (a cell covered by a spill points at its anchor); a <code>references</code> callback that returns either an array of <code>FormulaReference</code> or a <code>FormulaReferenceCursor</code> (<code>{length, at(i)}</code>); and an edge-charging callback. It yields <code>{order}</code>. There is no recursion. Each dirty formula gets a small integer id (its index in <code>locations</code>), <code>direct</code> maps the packed location key to that id, and a <code>Uint8Array</code> holds the three traversal states: 0 unseen, 1 on the stack, 2 finished. A frame on the explicit stack is <code>{id, dependencies: number[], next}</code>. The loop body is short enough to read:</p>
+
+<pre><code>// features/formula-order.ts:180-188
+const frame = stack[stack.length - 1];
+if (frame.next &lt; frame.dependencies.length) {
+  const dependency = frame.dependencies[frame.next++];
+  // A syntactic cycle may be behind an unevaluated branch. Leave cycle
+  // detection to evaluation, and do not traverse the active path again.
+  if (states[dependency] === 0) yield* push(dependency);
+} else {
+  stack.pop(); states[frame.id] = 2; order.push(locations[frame.id]);
+}</code></pre>
+
+<p>Single-cell references are one map lookup. A range reference is resolved lazily against two sorted arrays built on first use, one by (row, column) and one by (column, row), and the code binary-searches the interval on whichever axis gives the shorter candidate list. It never enumerates empty cells, which is why <code>=SUM(A:A)</code> in a sparse sheet costs nothing here. Duplicate, self and already-completed edges are charged to the edge budget exactly once per formula (<code>numeric-formula-order.test.ts</code> has a case that says so, including "ID zero"). The whole function yields every 128 steps and clears its structures in a <code>finally</code>.</p>
+
+<h3>Cycles, in brief</h3>
+
+<p>Notice the comment in that excerpt. The walk does not detect cycles. If <code>A2 =C2</code> in our example, then B1 needs A2, A2 needs C2, C2 needs B1: a loop. Seeing an active node, the walk just does not descend again. Why not report it? Because a static loop may sit behind a branch that never runs. Cycle detection belongs to evaluation, which knows what really ran. There (chapter 5) it finds strongly connected components of the reads that happened, flags every member, and shows <code>#CYCLE!</code>. The settle loop around it (<code>for (let pass = 0; ; pass++)</code>, <code>features/calculation.ts:352</code>) repeats the pass when spill and cycle membership disagree between passes; from pass 2 (<code>FREEZE_CYCLES_FROM_PASS</code>) formulas whose membership keeps flipping are frozen; and a command that met a circular or blocked spill gets one scoped restart. A workbook without cycles or spills settles in its first pass, which is all the explorable shows.</p>
+
+<h3>The order is a hint, not the truth</h3>
+
+<p>One subtle thing changes how you should read this code. Evaluation is itself demand-driven: when a formula reads a cell that holds a dirty program, <code>read</code> calls <code>calculate</code> on that cell first and memoizes the result (<code>features/calculation.ts:438-441</code>). So the order is not what makes an acyclic workbook correct; the recursion would get there anyway. What the order buys is a shallow stack. Each nested <code>calculate</code> increments a depth counter, and <code>if (++depth &gt; input.limits.maxDynamicDepth) exceed("maxDynamicDepth", "command")</code> (<code>features/calculation.ts:887</code>) refuses the whole command past 128 levels (<code>model/calculation-limits.ts</code>). Without the post-order, a chain of a few hundred cells evaluated top-down would hit that limit; with it, each read finds its input already done and the depth stays at one or two.</p>
+
+<h3>Changing this safely</h3>
+
+<p>The walk's invariants are local: <code>locations</code> must only contain formulas that have a program; an alias must point at an anchor that is itself in <code>direct</code> (a stale alias must never become an authored target, a comment says so); and ids are local to one plan, never persisted. If you change how references are produced, remember there are two producers, the generic array and the packed cursor, and a test (<code>numeric-formula-order.test.ts</code>, "uses the same alias, deduplication and range discovery order for an indexable reference cursor") requires that they agree on order and edge charges. Also keep the yields: <code>calculation-plan.test.ts</code> relies on a paused calculation being resumable and abandonable.</p>
+
+<p>Other tests: <code>formula-order.test.ts</code> (whole ranges indexed without enumerating coordinates; spill aliases), <code>formula-order-plan.test.ts</code>, <code>spill-cycle-order.test.ts</code>.</p>
+
+<details class="check"><summary>Check yourself</summary>
+<p class="q">C2 is <code>=SUM(A1:B1)</code>. Must C2 come after B1 in the order? After A1?</p>
+<p>After B1, yes: B1 is a dirty formula inside the range. A1 is a literal, not a node in the walk, so it imposes no constraint.</p>
+<p class="q">Why does ordering not report cycles?</p>
+<p>A syntactic cycle might never run. Whether a cycle actually exists is only known from the reads evaluation really makes.</p>
+</details>
+<a class="see" href="index.html#s3">See it move: order</a>
+
+<!-- ============================ 5 ============================ -->
+<h2 id="c5">5. Evaluate, and listen</h2>
+
+<p>We have an order. Evaluating B1 means: read A1, read A2, add. Easy. The interesting part is that while B1 runs, something is listening. Every time the evaluator asks for a cell, the engine writes down which cell it asked for. When B1 is done, there is a result (3, or 7 after your edit) and a little list: <em>A1, A2</em>.</p>
+
+<figure data-fig="reads"><figcaption>Reads recorded for each formula during one evaluation. C2 recorded one range, A1:B1, not two cells.</figcaption></figure>
+
+<p>This is the trace: the thing the reverse index of chapter 3 is made from. It is why msheet can say "B1 depends on A1 and A2" without ever looking at B1's text. It is also why the answer is right for dynamic formulas: only reads that happened are recorded.</p>
+
+<p>The precision rules are simple, and they matter. A read of one cell records a 1x1 rectangle. A range read records <em>one</em> rectangle, however big, and then walks the cells without recording each. A read of a cell that sits inside someone else's spill also records the spill's anchor, because the cell's value depends on the anchor. A formula that produces a spill records an <code>occupancy</code> rectangle, so that a later edit that blocks or releases that area re-runs it. Alongside the rectangles it notes the functions it called (with a volatile flag), defined names, table names and row-visibility reads.</p>
+
+<h3>Under the hood: calculate and read</h3>
+
+<p>The two functions are inner functions of <code>planCalculation</code>, so they share its state. <code>calculate(location)</code> (<code>features/calculation.ts:858</code>) begins with three early exits: if the formula is not in this pass's dirty set it just returns the current value; if its state is <code>"done"</code> it returns the value it computed; if its state is <code>"evaluating"</code> then somebody asked for it while it was already running, which is a cycle. Otherwise it marks the formula <code>"evaluating"</code>, creates a fresh <code>CalculationReads</code> for it in <code>observed</code>, pushes the location onto <code>activePath</code>, evaluates inside <code>isolateFormula(scopedBudget, ...)</code>, projects the result, pops, and marks it done. The collector for any read is simply <code>observed.get(activePath[activePath.length - 1])</code>, which is how a read made by a nested formula lands on the right owner.</p>
+
+<p>The evaluation itself has three arms. If the program is in a sealed block and scalar-eligible it runs straight from the channels (<code>evaluateStoredScalarAt</code> on the open path, <code>evaluateStoredScalarProgram</code> for live commands). Otherwise it is materialized through the 128-entry LRU and evaluated with <code>evaluate(ast, context)</code>, with a detached copy of the AST if <code>canEvaluateOwnedAst</code> is false. An <code>invalid</code> program becomes a <code>#NAME?</code> error carrying the parse message. The <code>context</code> comes from <code>makeContext</code>, and its <code>getCellValue</code> is <code>read</code>:</p>
+
+<p><code>read(sheet, row, col, record = true)</code> (<code>:429</code>) first records the read (<code>collector()?.rangeFields("values", ...)</code>) and charges one cell read against the budget, <em>before</em> doing anything that could fail or recurse. Then it resolves the sheet by upper-cased name (an unknown sheet or an out-of-range coordinate gives <code>#REF!</code>), and if the target has a program it calls <code>calculate</code> on it. That is the recursion we mentioned in chapter 4: reading a dirty formula's cell evaluates it on the spot. If the target sits inside a spill it also records and evaluates the anchor. Otherwise it returns the stored value. <code>getRangeValues</code> records the one rectangle and then calls <code>read(..., false)</code> for each cell, with an "active range" cursor so that a spill landing on an already-read cell can be detected as staleness.</p>
+
+<p>Cycle detection piggybacks on this. A re-entry flags the path from the repeated formula onward as cycle members (<code>flagCycle</code>); finished formulas that are the root of a strongly connected component close it (<code>closeComponent</code>, Tarjan's algorithm, so membership does not depend on the order in which you happened to walk). Members read each other as blank, and afterwards every member shows <code>#CYCLE!</code>. Resource limits are scoped per formula: a limit exceeded inside one formula turns that cell into <code>#CALC!</code> and records it in a ledger, while a limit that spans formulas (such as the depth bound) rejects the whole command.</p>
+
+<p>What is the recorder, concretely? <code>CalculationReads</code> (<code>features/calculation-reads.ts</code>) holds three <code>NumericDependencyRanges</code> (values, inputs, occupancy) plus small de-duplicated lists for visibility, tables, functions and names. <code>NumericDependencyRanges</code> (<code>internal/numeric-dependency-ranges.ts</code>) is built to be nearly free in the common case: the first rectangle lives in fields on the object; later ones go in a <code>Float64Array</code> that starts at 16 numbers and doubles, five numbers per rectangle (a sheet-dictionary selector and four coordinates); duplicates are found by linear scan for the first eight and by a <code>Set</code> of serialized keys after that. Observation order is preserved, which later comparisons depend on.</p>
+
+<h3>Changing this safely</h3>
+
+<p>The sentence to remember: record first, then compute. Because the read is recorded at the top of <code>read</code>, a read that returns an error, hits a cycle or triggers a recursion still registers; the test "records unresolved names and preserves reads proving a spill cycle" is the guard. If you add a new evaluator hook that looks at workbook data, add the recorder call in the same breath, or formulas using it will never be invalidated. Keep reads attributed through <code>activePath</code>; do not cache a collector across formulas. And remember that the three arms of evaluation must remain observably identical, including charges, or "same workbook, different path" becomes a bug report.</p>
+
+<p>Tests: <code>calculation-dependencies.test.ts</code>, <code>calculation-read-reuse.test.ts</code> ("deduplicates repeated reads before and after promotion while keeping observation order"), <code>calculation-limit-origin.test.ts</code> (formula vs command limits), <code>calculation-plan.test.ts</code> (pausing and abandoning), <code>spill-restart-scope.test.ts</code> and <code>spill-cycle-order.test.ts</code> for the settle loop.</p>
+
+<details class="check"><summary>Check yourself</summary>
+<p class="q">C2 is <code>=SUM(A1:B1)</code>. How many reads does its trace hold, and why is B1 still evaluated first?</p>
+<p>One: the rectangle A1:B1. B1 is evaluated first because the range read calls <code>read</code> on each cell, and B1 has a dirty program, so <code>calculate(B1)</code> runs before the range is summed (the order from chapter 4 normally already put it first).</p>
+<p class="q">Why does <code>read</code> record before it evaluates?</p>
+<p>So that a read which errors, cycles or recurses is still part of the trace and can wake the formula later.</p>
+</details>
+<a class="see" href="index.html#s4">See it move: evaluate</a>
+
+<!-- ============================ 6 ============================ -->
+<h2 id="c6">6. Reconcile and publish</h2>
+
+<p>The values are computed. If we stopped here the next edit would have nothing to match against, because the new version's trace and reverse index still describe the old reads. So we fold the new traces in.</p>
+
+<p>The naive way is to throw away the reverse index and rebuild it from every trace. That is linear in the whole workbook for a one-cell edit, and it destroys the sharing that makes old versions cheap to keep. The better way notices that for most formulas the new trace is identical to the old one. When A1 changed from 1 to 5, B1 still read A1 and A2; nothing about <em>what</em> it read changed, only the values it saw. An equal trace costs nothing: keep the old object, touch no index entries.</p>
+
+<p>For the formulas whose reads did change (say you rewrote C1 as <code>=A2+B1</code>), the index needs a surgical update: remove entries for reads that disappeared, insert entries for reads that are new, leave the rest. Then the new version is assembled and published.</p>
+
+<h3>Under the hood: the metadata pass</h3>
+
+<p>When the settle loop decides it is stable, <code>planCalculation</code> leaves the pass loop and does its finishing work in a fixed order (<code>features/calculation.ts:1084-1118</code>). It seals the calculated-result stores (<code>planFinishedCalculatedCells</code>), chooses an index builder, creates editors for evaluation stamps, dependencies, volatile flags and spill anchors, runs <code>planPrepareCalculationMetadata</code>, finishes each editor and returns one frozen record: <code>{formulaEvaluations, cells, programs, dependencies, readIndex, volatileFormulas, spillAnchors, requiredGrid}</code>. The builder choice is the open/edit split in one expression: if the previous read index and previous dependencies are all <code>null</code> it is an <code>InitialReadIndexBuilder</code> (collect everything, sort once), otherwise a <code>ReadIndexEditor</code>.</p>
+
+<p>Inside <code>planPrepareCalculationMetadata</code> (<code>:1214</code>), for each dirty owner: if it no longer has a program, its evaluation stamp, trace, index entries and volatile flag are all deleted; if it does, it asks <code>reuseNumericDependencyTrace</code> whether the new observation equals the previous trace. That function compares the collector's numbers against the sealed segment arrays, and then metadata, and answers with the <em>same token</em> if everything matches:</p>
+
+<pre><code>// internal/dependency-trace.ts:124-128 (abridged)
+export function reuseNumericDependencyTrace(reads, owner, previous?) {
+  const old = previous &amp;&amp; traces.get(previous);
+  if (!old || !sameOwner(old, owner) || !matchesNumericRanges(reads, old)) return undefined;
+  const metadata = reads.finishMetadata(old.metadata);
+  if (metadata === old.metadata || (/* every metadata list equal */)) return previous;</code></pre>
+
+<p>Changed owners are batched into a <code>pending</code> list and flushed (<code>captureNumericDependencyBatch</code>) when 256 owners or 256 fresh reads have accumulated: <code>if (pending.length === 256 || freshReads >= 256) yield* flush()</code> (<code>:1267</code>). The batch writes reads into shared <em>trace segments</em>: arrays of up to 256 reads, with four <code>Float64</code> coordinates, two <code>Float64</code> owner coordinates, small sheet dictionaries, a read-kind selector and an alias id per read. A <code>TraceToken</code> is the owner's handle: its coordinates, one span or several spans into segments, and its metadata. For each returned token, <code>previous === token</code> means nothing to do; otherwise the dependency editor stores it, and the index is told: <code>readIndex.addTrace(token)</code> when bulk building, or <code>readIndex.updateTrace(previous, token)</code>.</p>
+
+<p><code>ReadIndexEditor.updateTrace</code> (<code>internal/read-index.ts</code>) is small. It returns at once if the tokens are equal or share the same spans (a metadata-only change). Otherwise it turns each trace into a map keyed by <code>[kind, sheet, top, left, bottom, right]</code>, removes keys that are only in the old one, inserts keys that are only in the new one, and for a key present in both whose locator points at a <em>different segment</em> it <em>replaces</em> the locator so the index follows the new segment. That last case needs a comment, and has one:</p>
+
+<pre><code>// internal/read-index.ts:192-194
+// Equal comparator keys can still name a newly sealed trace segment.
+// Replacement must refresh every ancestor, including its first locator.</code></pre>
+
+<p>After the editors finish, <code>planCalculatedState</code> wraps the pieces into the candidate state (<code>prepare-calculated-state.ts</code>, after growing the sheet grid if a spill needed room), returns <code>{status: "prepared", state}</code>, and the coordinator publishes it as in chapter 1. Subscribers are notified after the swap; a subscriber that throws cannot undo a committed version.</p>
+
+<h3>Changing this safely</h3>
+
+<p>Identity is semantics here. "Same trace, same token" and "unchanged block, same block" are what let a million-formula workbook keep many versions cheaply, and several tests assert exact roots (for example, "retains exact roots" in <code>calculation-scalar-consumption.test.ts</code>). If you write a change that rebuilds an equal trace or block, you will not get wrong answers, but you will break structural sharing and some of those assertions. The correctness invariant is different: every dirty owner must end the pass with either a deleted entry or a trace whose index entries exactly match it. A formula that keeps a stale index entry will be woken by reads it no longer makes; one that is missing an entry will never be woken. Segments must contain no back-links to owners, versions or other segments, or old versions keep new memory alive.</p>
+
+<p>Tests: <code>dependency-trace.test.ts</code> and <code>dependency-trace-lifetime.test.ts</code>, <code>numeric-dependency-construction.test.ts</code> ("retargets unchanged edges onto the new trace segment when another edge changes"), <code>read-index-editor.test.ts</code>, <code>initial-read-index.test.ts</code> and the two <code>initial-read-index-*.test.ts</code> lifetime files, <code>initial-dependency-projection.test.ts</code>.</p>
+
+<details class="check"><summary>Check yourself</summary>
+<p class="q">After editing A1 from 1 to 5, how many reverse-index entries change?</p>
+<p>None. Every dirty formula read the same rectangles as before, so every trace is reused. Only values changed.</p>
+<p class="q">You rewrite C1 as <code>=A2+B1</code>. What happens to the index?</p>
+<p>C1's trace now has an extra rectangle (A2). One entry is inserted; the B1 entry stays. The D-chain's traces are equal and are kept.</p>
+</details>
+<a class="see" href="index.html#s4b">See it move: reconcile</a>
+
+<!-- ============================ 7 ============================ -->
+<h2 id="c7">7. Three ways in</h2>
+
+<p>So far we pretended the only thing that ever happens is a cell edit. There are three situations, and they differ in what the engine already knows.</p>
+
+<p>When you <em>edit</em>, the previous version supplies everything: programs, traces, the reverse index, calculated values. Only the changed cells need compiling, and the index finds the dirty set. When you <em>open a file</em>, there is nothing: no programs, no traces, no index, and often no trustworthy saved results. Everything is compiled and everything is dirty, and the index is built from scratch. When you ask for <em>recalculate all</em>, the engine has all the previous structure, but every formula must be recomputed, so asking the index who is dirty would be silly: the answer is "everybody".</p>
+
+<h3>Under the hood: the same function, three call shapes</h3>
+
+<p>All three call <code>planCalculation</code>; they differ in the arguments. The flag that matters is <code>full</code>, computed in <code>prepare-calculated-state.ts:54</code> as <code>full: !incremental || namesChanged</code>. A cell edit passes <code>incremental = options.incremental ?? true</code> (<code>prepare-authored-cell-changes.ts:100</code>). The command <code>workbook.recalculate</code> with mode <code>"all"</code> passes <code>incremental = false</code> and no changes, and mode <code>"volatile"</code> is incremental with no changes (<code>prepare-command.ts:771</code>). Many other commands call <code>planCalculatedState</code> without the argument, so they get the default <code>false</code> and behave like recalculate-all; <code>workbook.setSettings</code> and name changes are examples.</p>
+
+<p>Open is its own entry, <code>planDocumentFormulaCalculation</code> (<code>prepare-document-formula-calculation.ts:23</code>). It scans every authored cell once (charging read and materialization budgets, yielding every 128 cells), seeds a literal-value store (a <code>PackedCellCodec</code> store of <code>CalculatedCell</code>), builds a <code>CellStore&lt;true&gt;</code> of formula coordinates with a <code>UniformCellCodec</code>, derives spill claims from saved results (<code>planSavedSpillClaims</code>, which drops invalid or overlapping claims), and then calls <code>planCalculatedState</code> on a state with empty <code>programs</code>, <code>dependencies</code>, <code>readIndex</code> and <code>spillAnchors</code>. The formula coordinates travel as a <code>DocumentFormulaFeed</code>, an opaque token that <code>planCalculation</code> redeems with <code>documentFormulaSources</code>, which verifies that it matches the sealed stores it was built for and throws otherwise. It is released in a <code>finally</code>. Document loading (<code>reconstruct-document-results.ts</code>) then settles pivots and filters and compares the recomputed results with the saved ones, in "strict" mode refusing the load if they differ, or in "recompute" mode just reporting; native replay (<code>inputsOnly</code>) has no saved results to compare.</p>
+
+<p>Inside <code>planCalculation</code> each flag changes a different line. <code>input.full</code> triggers the bulk selection loop:</p>
+
+<pre><code>// features/calculation.ts:251-256
+if (input.full) for (const [sheetId, store] of Object.entries(programs)) for (const [row, col] of storedCellCoordinatesInRange(store, 0, 0, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)) {
+  if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
+  // Every current formula is selected; retain earlier removed owners without
+  // traversing their old spill footprints or reverse dependencies again.
+  selected.dirty.add(locations.key({ sheetId, row, col }));
+}</code></pre>
+
+<p>That is the "bulk selection": no <code>include</code>, so no previous-cell read and no index query per formula. The next flag is in the ordering call. Whether a formula's references are read through the packed cursor or the generic array is one line:</p>
+
+<pre><code>// features/calculation.ts:990
+const direct = documentCoordinates || input.full ? readStoredDirectReferencesAt(programs[location.sheetId] ?? null, location.row, location.col) : undefined;</code></pre>
+
+<p>If <code>direct</code> is <code>undefined</code> the code falls through to <code>readStoredProgramReferences</code> plus structured-reference and name expansion. <code>readStoredDirectReferencesAt</code> (<code>internal/stored-formula-program.ts:186</code>) itself returns <code>undefined</code> when the template has any <code>names</code> or <code>structuredReferences</code>, or when the slot has no program payload. So an incremental edit never uses the cursor, an open or full recalculation does when it can, and a workbook full of table formulas never does. It is a fast path with a precise precondition, not a mode. Two more places key off <code>documentCoordinates</code> being set (open): scalar programs are evaluated by borrowing block and slot (<code>evaluateStoredScalarAt</code>, no handle objects), and the first projection is an <code>InitialCalculatedProjection</code>, chosen whenever the previous version has no programs at all (<code>initialFormulaProjection</code>, <code>:173</code>).</p>
+
+<p>Full does not restart. The "second run" for contested spills is skipped when <code>input.full</code>, because a full calculation already starts "as a load does, without the old spills".</p>
+
+<h3>Changing this safely</h3>
+
+<p>Treat every fast path as an optimization with an exact precondition and an exactly equivalent fallback. The cursor and the generic reference reader must produce the same edges in the same order with the same charges (there is a test for it); bulk selection must produce the same dirty set that exhaustive <code>include</code> would, apart from cleanup of removed owners. When you add a command that calls <code>planCalculatedState</code>, decide consciously whether it is incremental: forgetting the argument silently makes it a full recalculation, which is correct but possibly slow. The load path has a second invariant: <code>reconstructDocumentResults</code> in strict mode relies on recomputation being deterministic given the saved evaluation stamps (<code>formulaEvaluations</code>, time and random seed), which is why they are persisted.</p>
+
+<p>Tests: <code>document-program-consumption.test.ts</code> (open path borrows blocks synchronously), <code>authored-recalculation.test.ts</code>, <code>document-formula-replay.test.ts</code>, <code>calculation-parity.test.ts</code>, <code>numeric-formula-order.test.ts</code>, <code>calculation-scalar-consumption.test.ts</code> (full and local calculation), <code>document-load-budget.test.ts</code> and <code>document-load-cooperation.test.ts</code>.</p>
+
+<details class="check"><summary>Check yourself</summary>
+<p class="q">An incremental edit and a full recalculation both order dirty formulas. Which one can use the packed reference cursor?</p>
+<p>Only the full recalculation (and open): the cursor is used when <code>documentCoordinates || input.full</code>. An edit uses the generic reference arrays.</p>
+<p class="q">Why does open need no reverse-index queries to find its dirty set?</p>
+<p>Everything is dirty, and the index is empty anyway, so there is nothing to find. Each compiled formula is still passed through <code>include</code>, the empty-index queries find nothing, and the full scan adds every program key.</p>
+</details>
+<a class="see" href="index.html#s6">See it move: three commands</a>
+
+<!-- ============================ 8 ============================ -->
+<h2 id="c8">8. Where cells live</h2>
+
+<p>We have been saying "the formula at B1" and "the value at A1" as if a cell were obviously addressable. How would you actually store a million of them?</p>
+
+<p>The first thing anyone writes is a map from a string like <code>"Sheet1!0,1"</code> to a cell object. It is convenient and it is expensive: building and hashing a string for every lookup, a string kept alive for every cell, an object per cell, and a garbage collector that has to trace all of it. Keys of that form (<code>sheetCellKey</code> in <code>packages/core/src/cell-address.ts</code>) still exist at the document and adapter boundary. Inside calculation they were replaced step by step, and <code>docs/performance.md</code> tells that story.</p>
+
+<h3>An address is one number</h3>
+
+<p>The first step is to make the key a number. A worksheet holds at most 1,048,576 rows (2<sup>20</sup>) and 16,384 columns (2<sup>14</sup>), so a position fits in 34 bits. A workbook can hold up to 2<sup>19</sup> sheets, which adds 19 more. The sum is 53 bits, which is exactly the size of an integer a JavaScript number can hold without losing precision. The two constructors, in <code>packages/core/src/cell-address.ts</code>, are plain arithmetic:</p>
+
+<figure data-fig="ribbon"><figcaption>The 53 bits of a workbook key: sheet ordinal, row, column. The picture is for understanding; the code never shifts.</figcaption></figure>
+
+<pre><code>// packages/core/src/cell-address.ts:19-22
+export function packCellKey(row: number, col: number): CellKey {
+  if (!isCellCoordinate(row, col)) throw new RangeError("Cell coordinates exceed worksheet limits.");
+  return (row * MAX_COLS + col) as CellKey;
+}
+// :28-31
+export function packWorkbookCellKey(sheetOrdinal: number, row: number, col: number): WorkbookCellKey {
+  if (!Number.isInteger(sheetOrdinal) || sheetOrdinal &lt; 0 || sheetOrdinal &gt;= MAX_SHEET_COUNT) throw new RangeError("Invalid worksheet ordinal.");
+  return (sheetOrdinal * CELL_KEY_SPACE + packCellKey(row, col)) as WorkbookCellKey;
+}</code></pre>
+
+<p>Why multiply instead of shifting? JavaScript's bitwise operators convert their operands to 32-bit integers. A shift on a 53-bit value would silently throw away the top bits. <code>row * 16384 + col</code> is the same arithmetic as <code>(row &lt;&lt; 14) | col</code> but exact for the whole range, and decoding uses <code>Math.floor(key / MAX_COLS)</code> and <code>key % MAX_COLS</code>. The largest possible key, <code>(2**19 - 1) * 2**34 + (2**34 - 1)</code>, is <code>Number.MAX_SAFE_INTEGER</code>. The same comment appears in the radix tree: "Arithmetic, not bitwise operators: workbook coordinates can exceed 32 bits." (<code>internal/numeric-tree.ts:14</code>).</p>
+
+<p>The sheet ordinal is not stored anywhere. <code>LocationCodec</code> (<code>internal/location-codec.ts:9</code>) is built for one calculation from the worksheet catalog (<code>Object.keys(input.sheets)</code> in <code>planCalculation</code>); a sheet's ordinal is its position in that frozen list. Keys therefore mean something only within that calculation and never reach documents, history or published state. One trap: <code>LocationCodec.compare</code> orders by the sheet <em>id string</em>, then row, then column, not by numeric key. Numeric key order is not scheduling order.</p>
+
+<h3>Blocks of 64</h3>
+
+<p>Now the storage itself. Even with number keys, one object per cell is too many objects. So cells are stored in <em>blocks</em>: 64 consecutive rows of one column. A <code>CellStore&lt;Value&gt;</code> is either <code>null</code> (nothing there) or a frozen token, <code>CellStoreRoot</code> (<code>internal/cell-store-root.ts</code>), which is only a key into private <code>WeakMap</code>s holding the real directory and the codec. The directory is a persistent 16-way radix tree keyed by column whose values are radix trees keyed by <em>band</em>, <code>Math.floor(row / 64)</code>, whose values are blocks. Only the path to a changed block is copied when you edit, so a new version shares nearly everything with the old one. The tree is sparse: columns and bands with nothing in them have no node.</p>
+
+<pre><code>// internal/cell-store-root.ts:5-11 (comments added)
+export interface CellBlock&lt;Value&gt; {
+  readonly low: number;     // occupancy of offsets 0..31
+  readonly high: number;    // occupancy of offsets 32..63
+  readonly values?: readonly Value[];  // reference storage...
+  readonly single?: Value;             // ...or one lone value
+}                                      // (a packed payload lives in a private WeakMap instead)
+export type CellDirectory&lt;Value&gt; = NumericTree&lt;NumericTree&lt;CellBlock&lt;Value&gt;&gt;&gt;;</code></pre>
+
+<p>Within a block, which of the 64 offsets (<code>row % 64</code>) hold a cell is recorded in two 32-bit masks. To find the <em>slot</em>, the position of that cell among the occupied ones, you count the set bits below it:</p>
+
+<figure data-fig="masks"><figcaption>One block's two masks. The pink cell is offset 40: it is in the high word, bit 8, and has 12 lit bits in the low word plus one lit bit below it in the high word, so its slot is 13.</figcaption></figure>
+
+<pre><code>// internal/cell-store-block.ts:17-20
+function blockSlot(block: Pick&lt;CellBlock&lt;unknown&gt;, "low" | "high"&gt;, offset: number): number {
+  const bit = offset % 32, preceding = bit === 0 ? 0 : 0xffffffff &gt;&gt;&gt; (32 - bit);
+  return (offset &lt; 32 ? 0 : population(block.low)) + population((offset &lt; 32 ? block.low : block.high) &amp; preceding);
+}</code></pre>
+
+<p>Counting bits is what makes the storage compact: the payload holds only the occupied slots, no gaps. And what is in the payload? Here the packing from chapter 2 returns. <code>PackedCellCodec.pack</code> (<code>internal/packed-cell-codec.ts:21</code>) has a one-line rule: <code>values.length &lt; 8 ? this.#references(values) : this.#payload(this.#graphs.pack(values))</code>. A block with fewer than eight occupied slots keeps plain owned references, because packing a handful of cells costs more than it saves. A block with eight or more is turned into a <code>PackedGraph</code>: a shared template table (one template if every slot has the same shape, else one per slot), a <code>numbers</code> channel (a <code>Float64Array</code> if there are more than eight numbers, else a plain array), a <code>texts</code> channel, and a <code>starts</code> <code>Uint32Array</code> of (number, text, object) offsets per slot, present only when slots have different channel sizes.</p>
+
+<p>The templates are where the chapter 2 vocabulary pays off again. A calculated scalar is the record <code>{value: ...}</code>. For a number, the template is <code>{value: {kind: "number", value: [2, 0]}}</code> and the value goes in the number channel. Every number in the block shares that one template. A string has its own template with a text-channel slot. A blank, a boolean, and every distinct error are <em>constants</em> baked into the template (<code>kind</code>, <code>type</code> and similar keys are "fixed" strings), so a block holding <code>#DIV/0!</code> and <code>#N/A</code> has two more templates. That is intentional. It means the template table stays tiny and the channels hold only what actually varies.</p>
+
+<h3>Under the hood: editors, drafts and sealing</h3>
+
+<p>You never write into a block. You open a <code>CellEditor</code> over a store and call <code>set</code>, <code>delete</code> or <code>revert</code> (<code>internal/cell-store.ts</code>), which record pending changes keyed by packed cell key. Finishing the editor (<code>planFinishCells</code>) groups changes by column and band, makes a <code>CellBlockDraft</code> (<code>{low, high, slots, base, payload}</code>) for each touched block, replays the base block's cells into it, applies the changes (<code>writeBlockOffset</code>, <code>deleteBlockOffset</code>, which flip bits with <code>(draft.low | (1 &lt;&lt; offset)) &gt;&gt;&gt; 0</code>; the <code>&gt;&gt;&gt; 0</code> keeps the 32-bit mask unsigned), and seals it with <code>sealCellBlock</code>. If the sealed block equals its base, the <em>base is returned</em>, and an unchanged block means unchanged identity. A draft with no bits set seals to <code>null</code>, deleting the block. Stores differ in their codec: authored and calculated cells use <code>PackedCellCodec</code>; programs use <code>StoredProgramCodec</code>; dependencies use <code>DependencyCellCodec</code> whose "payload" is just an array of trace tokens; <code>volatileFormulas</code> use <code>UniformCellCodec</code>, which shares one reference when every slot is identical; and the spill-anchor editor is created without a codec in <code>planCalculation</code>.</p>
+
+<p>The native file format reuses the same geometry: <code>AuthoredCellPages</code> (<code>authored-cell-pages.ts</code>) is a list of <code>[col, band, low, high, templates, numbers, texts, starts]</code> tuples, so opening a native file can adopt pages almost directly.</p>
+
+<h3>Changing this safely</h3>
+
+<p>The number 64 and the mask arithmetic are spread across more files than you might expect: <code>cell-store.ts</code>, <code>numeric-dependency-projection.ts</code>, <code>InitialProgramBuilder</code>, the authored page format and the calculated-projection code all compute <code>Math.floor(row / 64)</code> and <code>row % 64</code>. Treat the block geometry as part of the file format. Never use a 32-bit bit operator on a key (you will lose the sheet ordinal and the top of the row, silently), and never let a key escape its <code>LocationCodec</code>. Because the codec decides what "equal" means for a block, a new store type needs an <code>equals</code> that agrees with how you want no-op edits detected, or you will either fail to preserve identity or conflate distinct values.</p>
+
+<p>Tests: <code>location-codec.test.ts</code>, <code>packages/core/src/__tests__/packed-cell-address.test.ts</code>, <code>compact-cell-store.test.ts</code> and <code>packed-cell-store.test.ts</code> (block boundaries, undefined payloads, identity), <code>cell-store.test.ts</code>, <code>cell-store-builder.test.ts</code>, <code>numeric-tree-plan.test.ts</code> and its batch and iteration siblings, <code>uniform-cell-codec.test.ts</code>, <code>authored-cell-pages.test.ts</code>.</p>
+
+<details class="check"><summary>Check yourself</summary>
+<p class="q">Row 70 (1-based) in column B. Which band, which offset, and is it in the low or high mask?</p>
+<p>Zero-based row 69: band <code>floor(69 / 64) = 1</code>, offset <code>69 % 64 = 5</code>, in the low mask at bit 5.</p>
+<p class="q">A block has seven occupied cells. How is it stored?</p>
+<p>As plain owned references (a <code>values</code> array), not as channels, because it has fewer than eight.</p>
+</details>
+<a class="see" href="index.html#s7">See it move: the key</a> <a class="see" href="index.html#s8">See it move: storage</a>
+
+<!-- ============================ 9 ============================ -->
+<h2 id="c9">9. The price of unpacking</h2>
+
+<p>Packing saves memory, but sooner or later some code wants an object: a formula's AST, a calculated cell as <code>{value: {kind: "number", value: 7}}</code>. Turning a packed slot back into that object is called <em>expansion</em>, and it is where the savings leak away. Allocate the object, read the channels, build nested objects, freeze them. Do that a few million times and you have recreated the very memory pressure the packing was meant to avoid.</p>
+
+<p>The first defence is to be able to answer common questions without expanding at all. The second is to make unavoidable expansion happen at most once for as long as anybody still holds the result.</p>
+
+<h3>Questions that do not need an object</h3>
+
+<p>Suppose you want to know whether a stored calculated cell is a plain number, and if so what number. You do not need <code>{value: {kind: "number", ...}}</code>. You need the template's answer to "does the root have exactly the field <code>value</code>?", a lookup of <code>value.kind</code> (a constant in the template), and one read from the number channel. <code>PackedGraphCodec.field(pack, slot, path)</code> does exactly that and returns a scalar, or a marker (<code>objectField</code>) if the path lands on an object node; <code>hasOnlyFields</code> proves a shape from the template alone. <code>calculatedScalarFields</code> (<code>internal/calculated-scalar-fields.ts:12</code>) builds on them to prove "this record is exactly a scalar result" and return its fields as a tiny tuple, <code>["number", 7]</code> or <code>["error", type, message]</code> or <code>["scalar", value]</code>, never allocating the record.</p>
+
+<p>Where is that used? In <code>project</code> (<code>features/calculation.ts:467</code>), when a formula yields a scalar. The new result is turned into fields (<code>storeFormulaScalarFields</code>); the <em>previous</em> stored cell is read as fields too; and if they are equal, <code>CellEditor.revert(row, col)</code> discards the pending change:</p>
+
+<pre><code>// internal/cell-store.ts:335-340
+/** Discard only this coordinate's unpublished change, restoring the exact
+ * immutable base. This cannot replace a store or publish workbook state. */
+revert(row: number, col: number): void {
+  this.#check(row, col);
+  this.#changes.delete(packCellKey(row, col));
+}</code></pre>
+
+<p>That is the payoff for the whole chapter. Recalculate a column of unchanged numbers and no old record is ever expanded, no new record is ever stored, the block never gets a draft, and the new version's block <em>is</em> the old block. The equality uses <code>Object.is</code> on the fields, so <code>NaN</code>-like and signed-zero oddities are never conflated, and the proof is conservative: spill metadata, extra fields, explicit <code>undefined</code> fields or arrays make <code>calculatedScalarFields</code> return <code>undefined</code>, and the code takes the complete comparison path. The fast path proves its precondition or it does not apply.</p>
+
+<h3>Expanding once</h3>
+
+<p>When expansion is unavoidable, <code>PackedGraphCodec.read(pack, slot, remember = true)</code> (<code>internal/packed-graph.ts:263</code>) does the work in <code>#read</code>. It walks the template from the root, building each node from constants, number channel entries and text channel entries, and returns an owned immutable object. If <code>remember</code> is true it records, per node, a <code>WeakRef</code> in a cache keyed by the pack itself (<code>cachedNodes</code>, a <code>WeakMap</code>), so the next read of the same slot returns the <em>same</em> objects, as long as somebody still holds them. If nobody does, the garbage collector may take them and the next read builds fresh ones. Identity matters because callers (the codec's equality and the interning pool, among others) can compare held objects by reference. <code>readUnobserved</code> is <code>read</code> with <code>remember = false</code>: fresh objects and no trace in any cache. <code>selectFields(pack, slot, keys)</code> expands only chosen top-level keys of a record. That is how the generic ordering path reads just <code>references</code>, <code>names</code> and <code>structuredReferences</code> out of a program without building the AST.</p>
+
+<p>There is a mildly wicked trick under the hood. Frozen objects cannot grow new properties, yet the cache wants to attach a <code>WeakRef</code> and an id to objects it has already handed out. <code>ObservedIdentity</code> (<code>internal/packed-graph.ts:59</code>) uses a constructor that returns an existing object, so that its private fields (<code>#weak</code>, <code>#id</code>) are installed on that object, and <code>#weak in value</code> tests for them. Private fields are the one thing you can add to a sealed object without it noticing.</p>
+
+<p>Other bounded caches you will meet: the program materializer (128 entries), the read cache in <code>InitialCalculatedProjection</code> (128), the compiler's layout cache (128), the codec's template pool (128, with the four most recent templates tried first when capturing), and the weakly held semantic interning pool (also bounded at 128).</p>
+
+<h3>Changing this safely</h3>
+
+<p>Two rules. First, treat a decoded object as immutable and as possibly shared: the codec may hand the same objects to two callers, and nothing you hold can be changed without the owning store noticing. Second, if you add a field to <code>CalculatedCell</code> (formatting, say), the "exact scalar" proof will start failing for records that carry it, silently taking the slower path. That is safe and the test will still pass, but you have just turned off a major optimization for those cells; decide whether to teach <code>calculatedScalarFields</code> about the new field. The converse is the real danger: loosening the proof so that it accepts something it should not would let a changed spill or error message be discarded as "equal".</p>
+
+<p>Tests: <code>packed-graph-capture.test.ts</code> (capture matches a cold full capture; the 129th template evicts the oldest; weak interning stays bounded), <code>calculation-scalar-consumption.test.ts</code> ("recalculates unchanged packed scalars without expanding old result records and retains exact roots"), <code>formula-scalar-fields.test.ts</code>, <code>packed-cell-fields.test.ts</code>, <code>initial-calculated-projection.test.ts</code>.</p>
+
+<details class="check"><summary>Check yourself</summary>
+<p class="q">You recalculate a workbook and every formula yields the same number as before. What does <code>project</code> do for each?</p>
+<p>Reads the previous cell as fields, compares with the new result's fields, finds them equal, and calls <code>revert</code> on that coordinate: no write, no expansion, and the finished store keeps the original blocks.</p>
+<p class="q">What is the difference between <code>read</code> and <code>readUnobserved</code>?</p>
+<p><code>read</code> remembers the nodes it builds in a per-pack weak cache so repeated reads can return the same objects; <code>readUnobserved</code> builds fresh objects and remembers nothing.</p>
+</details>
+<a class="see" href="index.html#s9">See it move: unpacking</a>
+
+<!-- ============================ 10 ============================ -->
+<h2 id="c10">10. Finding dependents fast</h2>
+
+<p>Back to chapter 3's question, now that we know what the index is made of: given a cell, find every recorded rectangle that contains it.</p>
+
+<p>With a thousand recorded reads you would scan a list. With a million reads, a scan on every edit (and several scans per edit, because the closure re-queries) is far too slow. A sorted array helps if every read is a point. But reads are rectangles, and a rectangle contains a point when its top is above and its bottom is below, which sorting by one coordinate cannot tell you.</p>
+
+<p>The structure that handles it is an <em>interval tree</em>, and msheet uses a B+ tree flavour of it. Entries are sorted so that each page covers a contiguous run. Each page remembers the bounding box of everything beneath it. A query descends into only the pages whose bounds overlap the question, and skips the rest. Because most rectangles are small and far from the query, a query touches a few pages out of thousands.</p>
+
+<figure data-fig="tree"><figcaption>A tiny read index. The query for row 30 descends only into pages whose row bounds contain 30 and ignores the rest. Real pages hold 128 to 256 entries, not three.</figcaption></figure>
+
+<h3>Under the hood: pages, locators and the comparator</h3>
+
+<p>The index is a record from upper-cased target sheet name to a <code>ReadIndexTree</code>, which is <code>null</code> or a frozen page token (<code>internal/read-index.ts</code>). A page's real data is in a private <code>WeakMap</code>. A leaf holds three typed arrays and a few segment pointers: <code>segments</code> (the trace segments its entries live in), <code>selectors</code> and <code>slots</code> (<code>Uint32Array</code>s; entry <em>i</em> is slot <code>slots[i]</code> of segment <code>segments[selectors[i]]</code>), and <code>prefixBottom</code>, a <code>Float64Array</code> holding the running maximum of <code>bottom</code> across the leaf, plus the leaf's own bounds. A branch holds its child pages, the first locator of its first child, and combined bounds. The unit of storage is the <code>ReadLocator</code>, <code>{segment, slot}</code>: a pointer into a sealed trace segment, not a copy of the rectangle. That is why the index and the traces share memory. The ordering is <code>compareLocators</code> (<code>internal/dependency-trace.ts</code>): top, then left, then bottom, then right, then owner sheet, owner row, owner column, and finally read kind. It is a strict total order on <code>(rectangle, owner, kind)</code>, so two different formulas reading the same rectangle are distinct entries, and so are a formula's value read and input read of the same cell.</p>
+
+<p>A query is a stack-driven walk in comparator order. It pops a page, skips it if its bounds do not overlap the range, descends if it is a branch, and for a leaf does a binary search over <code>prefixBottom</code> to skip the leading entries whose running-maximum bottom is above the query (they cannot reach it), then scans forward, stopping as soon as an entry's <code>top</code> row is past the range's bottom row. For each surviving entry it yields an owned <code>TraceEntry</code>, <code>{sheet, top, left, bottom, right, owner, kind}</code>. The README is candid about the weak spot: overlapping ranges "can still visit many pages". Interval trees degrade when everything overlaps everything.</p>
+
+<p>Building and maintaining the tree is where the sizes come in. For a bulk build (<code>InitialReadIndexBuilder</code>, used when there is nothing yet), locators are collected per sheet, sorted with a bottom-up merge sort that yields every 128 steps, de-duplicated by the comparator (equal keys: the later locator wins), and chopped into balanced leaves by <code>partitions(length, 256)</code> and then balanced branch levels by <code>partitions(level.length, 64)</code>. <code>partitions</code> (<code>:79</code>) divides evenly (<code>count = ceil(length / maximum)</code>, sizes <code>floor(length / count)</code> with the remainder spread) so there is never a skinny tail page. A million reads gives 3,907 leaves, 62 branch pages and a root: three levels. For live edits (<code>ReadIndexEditor</code>) every touched page is first copied into a mutable draft, paths are shared within a batch, and the usual B+ tree rules apply: a leaf that grows past 256 entries splits at 128, a branch past 64 children splits at 32, and a page that falls below 128 entries (leaf) or 32 children (branch) after a removal is merged with a sibling or has entries redistributed; a root with one child collapses. Nothing is published until <code>planFinish</code> seals the drafts bottom-up.</p>
+
+<h3>Changing this safely</h3>
+
+<p>The comparator is the contract. Routing a query or an edit through a branch uses the <em>first locator</em> of each child, so anything that changes a page's first locator must refresh its ancestors; the comment quoted in chapter 6 exists because a "replace" with an equal key but a new segment once needs exactly that. If you change the comparator, bulk build, editor and query all have to agree, and the dedupe step in the bulk build will start merging entries that you meant to keep apart if the new order stops distinguishing owners or kinds. Do not rely on query traversal order for anything semantic: results come back in comparator order only as a side effect, and the code that consumes them (<code>include</code> in dirty selection) is order-independent. Pages are immutable once sealed, and old roots, traces and history must stay valid.</p>
+
+<p>Tests: <code>read-index.test.ts</code>, <code>read-index-editor.test.ts</code> (editor against brute-force queries; splits, rebalances and collapses; pruning), <code>initial-read-index.test.ts</code> (bulk build against an independent rectangle oracle), <code>initial-read-index-lifetime.test.ts</code> and <code>initial-read-index-runtime.test.ts</code>, plus the shared helpers in <code>read-index-assertions.ts</code>.</p>
+
+<details class="check"><summary>Check yourself</summary>
+<p class="q">Two formulas read exactly the same cell. Does the index hold one entry or two?</p>
+<p>Two. The comparator ends with owner and kind, so equal rectangles with different owners are different entries.</p>
+<p class="q">Why does a leaf keep a running maximum of <code>bottom</code>?</p>
+<p>Entries are sorted by top, so bottoms are not sorted. The running maximum lets a query binary-search past the leading entries that cannot reach it.</p>
+</details>
+<a class="see" href="index.html#s10">See it move: the read index</a>
+
+<!-- ============================ 11 ============================ -->
+<h2 id="c11">11. What we glossed over, and where to read next</h2>
+
+<p>The workbook we used had no spills, no circular references, no defined names, no tables and no pivots. The real system has all of them, and they are where most of the code in <code>planCalculation</code> lives. A spill, an array result that overflows into neighbouring cells, makes a formula own a rectangle. It must be placed (after checks against merges, tables, generated regions, authored cells and rival spills), recorded as an <code>occupancy</code> read so that blocking or releasing it re-runs the formula, and registered as an anchor in <code>spillAnchors</code> so that readers of its children depend on the anchor. When two spills want the same cell, a winner is chosen by <code>claimWinner</code> (<code>features/spill-claims.ts</code>) from what the previous version held, never from evaluation order. Circular references interact with spills, since whether a formula is in a cycle can depend on the geometry of a spill that its own result changes, which is the reason for the multi-pass settle loop and its freeze and restart rules, and why that long comment block in <code>planCalculation</code> is required reading before you touch it. The tests with <code>spill-</code> and <code>cycle</code> in their names are the specification.</p>
+
+<p>Names and structured table references are expanded during ordering (<code>expandNameDependencies</code>, <code>structuredDependencies</code>), which is exactly why the packed reference cursor refuses programs that have them. Every formula runs inside its own resource-budget scope (cell reads, materialized cells, expression steps, dependency edges, dynamic depth, array size); exceeding a formula-scoped limit makes that one cell <code>#CALC!</code>, while a command-level limit rejects the command, as the README spells out. Pivots and filtered rows feed into the same planning through <code>runPivotCalculationPlan</code>, with their own refresh ordering.</p>
+
+<p>Some things in this guide are less certain than the rest, and it would be wrong to pass them off as settled. The packed program template's exact channel indices are not reproduced here: real AST nodes carry spans and anchor flags that our figures leave out, and the structure shown is faithful but the numbers are not. The no-payload branch of <code>readStoredDirectReferencesAt</code> exists, but I could not find a situation in which a sealed program slot lacks a payload, so I cannot say what it guards against. The "generic" counts in the explorable come from reading the code and <span style="font-family:var(--mono);font-size:.85em">docs/performance.md</span>, not from re-running old commits. The settle loop is summarized, not explained. And I deliberately quote no timings, because they depend on machine and fixture; <span style="font-family:var(--mono);font-size:.85em">docs/performance.md</span> owns them, together with the history of what was tried and rejected.</p>
+
+<p>If you are going to change this code, a reading order that works: start with <code>packages/workbook-runtime/README.md</code> for the contracts, then <code>prepare-calculated-state.ts</code> and read <code>planCalculation</code> in <code>features/calculation.ts</code> top to bottom once without trying to understand the cycle machinery. Then <code>features/dirty-formulas.ts</code> and <code>features/formula-order.ts</code>, which are short. Then <code>features/calculation-reads.ts</code> and <code>internal/dependency-trace.ts</code> for traces, <code>internal/read-index.ts</code> for the index, and last the storage stack: <code>internal/cell-store*.ts</code>, <code>internal/packed-graph.ts</code> and the codecs. <code>docs/performance.md</code> and <code>docs/HISTORY.md</code> explain why it looks the way it does, and <code>docs/WORKFLOW.md</code> says how risky a change in this area is judged to be. When you are done, the <a href="index.html">explorable</a> is the quickest way to check your intuition against a moving picture, and both pages need updating if the design changes.</p>
+
+<p><a class="see" href="index.html#s11">See the map of the code</a></p>
+
+</article>
+</div>
+<script src="sim.js"></script>
+<script src="common.js"></script>
+<script src="guide.js"></script>
+</body>
+</html>

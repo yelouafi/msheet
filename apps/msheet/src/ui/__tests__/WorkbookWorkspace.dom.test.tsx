@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {appMenuItem, runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Replacement workspace must not load the legacy store.");});
@@ -29,11 +29,13 @@ it("edits a chart in the workspace and restores cross-sheet picking under Strict
   fireEvent.click(view.getByTestId("chart-editor-source-pick"));
   await act(async () => {session.select("sheet-2", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 1, col: 1}}]});});
   expect(view.getByTestId("chart-editor-panel")).toBeTruthy();
-  await waitFor(() => expect((view.getByTestId("chart-editor-source-range-input") as HTMLInputElement).value).toBe("A1:B2"));
+  // A pick on another sheet than the chart's carries the sheet prefix.
+  await waitFor(() => expect((view.getByTestId("chart-editor-source-range-input") as HTMLInputElement).value).toBe("Other!A1:B2"));
   fireEvent.click(view.getByTestId("chart-editor-source-pick"));
   await waitFor(() => expect(session.snapshot()).toMatchObject({activeSheetId: "sheet-1", selectedSheetObjectId: "object-1",
     selection: {activeCell: {row: 1, col: 1}}}));
-  expect(session.snapshot().workbook.object("object-1")).toMatchObject({chart: {source: {sheetId: "sheet-2"}}});
+  // The pick ends (restoring the selection) before the picked range's command settles.
+  await waitFor(() => expect(session.snapshot().workbook.object("object-1")).toMatchObject({chart: {source: {sheetId: "sheet-2"}}}));
   expect(session.snapshot().workbook.chartData("object-1")!.series[0].points[0].y.numericValue).toBe(99);
   fireEvent.click(within(view.getByTestId("chart-editor-panel")).getByRole("button", {name: "Close inspector"}));
   await waitFor(() => expect(view.queryByTestId("chart-editor-panel")).toBeNull());
@@ -48,10 +50,10 @@ it("runs fill controls, series submission and undo without a legacy store", asyn
   session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 3, col: 0}}]});
   const onError = vi.fn(), view = render(<WorkbookWorkspace session={session} controller={controller}
     viewport={{width: 600, height: 300, scrollLeft: 0, scrollTop: 0}} displayLanguage="en" onError={onError} />);
-  fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Fill down"}));
+  runAppMenuCommand(view.container, "fill-down");
   await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 3, col: 0})?.value).toEqual({kind: "number", value: 1}));
   expect(document.activeElement).toBe(view.getByTestId("workbook-grid"));
-  fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Fill series…"}));
+  await act(async () => {}); runAppMenuCommand(view.container, "fill-series");
   expect(view.getByRole("dialog")).toBeDefined();
   fireEvent.change(view.getByTestId("fill-series-step"), {target: {value: "2"}});
   fireEvent.submit(view.getByRole("dialog"));
@@ -86,18 +88,60 @@ it("measures the actual grid host and disconnects observation on unmount", async
   view.unmount(); expect(disconnect).toHaveBeenCalledTimes(1); resize();
   controller.dispose(); session.dispose(); vi.unstubAllGlobals();
 });
-it("offers localized save recovery only after a persistence failure", () => {
+// docs/ui-shell.md "Shell layout": the identity header carries the save state; there is no separate status row.
+it.each([
+  ["saving", "Saving…"],
+  ["saved", "Saved locally"],
+  ["error", "Save failed"],
+] as const)("shows the %s save state in the identity header", (persistenceState, text) => {
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   const session = createWorkbookSession({rows: 20, cols: 20}, () => {}), controller = new WorkbookInteractionController(session, () => {});
+  const view = render(<WorkbookWorkspace session={session} controller={controller} persistenceState={persistenceState}
+    onError={() => {}} displayLanguage="en" viewport={{width: 600, height: 300, scrollLeft: 0, scrollTop: 0}} />);
+  const feedback = view.getByText(text);
+  expect(view.getAllByText(text)).toHaveLength(1);
+  expect(feedback.getAttribute("role")).toBe("status");
+  expect(feedback.closest("header")).not.toBeNull();
+  // The first status on the page is the save state (webview tests wait on it).
+  expect(document.querySelector('[role="status"]')).toBe(feedback);
+  expect(view.queryAllByTestId("workbook-message-area")).toHaveLength(persistenceState === "error" ? 1 : 0);
+  view.unmount(); controller.dispose(); session.dispose();
+});
+it("keeps a save failure in the message area under the formula bar until a retry succeeds, with the edit committed", async () => {
+  const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  const session = createWorkbookSession({rows: 20, cols: 20}, () => {}), controller = new WorkbookInteractionController(session, () => {});
+  await session.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: {ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}],
+    allowBlank: true, invalidBehavior: "warn", condition: {kind: "list", source: {kind: "literal", values: ["A"]}}}});
   const onRetrySave = vi.fn();
   const props = {session, controller, onRetrySave, onError: () => {}, viewport: {width: 600, height: 300, scrollLeft: 0, scrollTop: 0}};
-  const view = render(<WorkbookWorkspace {...props} persistenceState="error" displayLanguage="en" />);
-  expect(view.getByRole("alert").textContent).toContain("Changes could not be saved locally");
+  const view = render(<WorkbookWorkspace {...props} persistenceState="saving" displayLanguage="en" />);
+  await act(async () => {await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "kept"}]});});
+  view.rerender(<WorkbookWorkspace {...props} persistenceState="error" displayLanguage="en" />);
+  const area = view.getByTestId("workbook-message-area");
+  expect(area.dataset.tier).toBe("saveFailure");
+  expect(within(within(area).getByRole("alert")).getByTestId("workbook-message-text").textContent).toBe("Changes could not be saved locally");
+  expect(view.getByTestId("workbook-message-layer").contains(area)).toBe(true);
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("kept");
+  // A lower-priority notice arriving later queues behind the failure.
+  await act(async () => {await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "B"}]});});
+  expect(session.snapshot().validationFeedback).not.toBeNull();
+  expect(view.getByTestId("workbook-message-area").dataset.tier).toBe("saveFailure");
+  expect(view.queryByTestId("workbook-validation-feedback")).toBeNull();
+  expect(view.getByTestId("workbook-message-area-queued").textContent).toBe("+1 more");
   fireEvent.click(view.getByRole("button", {name: "Retry save"})); expect(onRetrySave).toHaveBeenCalledOnce();
+  // A retry in progress has not succeeded yet: the failure stays (its Retry disabled) until the host confirms "saved".
   view.rerender(<WorkbookWorkspace {...props} persistenceState="saving" displayLanguage="en" />);
-  expect(view.queryByRole("button", {name: "Retry save"})).toBeNull();
-  expect(view.getByText("Saving…").getAttribute("role")).toBe("status");
+  expect((view.getByRole("button", {name: "Retry save"}) as HTMLButtonElement).disabled).toBe(true);
+  expect(view.getByTestId("workbook-message-area").dataset.tier).toBe("saveFailure");
+  expect(view.queryByTestId("workbook-validation-feedback")).toBeNull();
+  view.rerender(<WorkbookWorkspace {...props} persistenceState="saved" displayLanguage="en" />);
+  expect(view.queryByTestId("workbook-save-failure")).toBeNull();
+  expect(view.getByTestId("workbook-message-area").dataset.tier).toBe("validation");
+  expect(view.getByTestId("workbook-validation-feedback").textContent).toBe("This value is not in the allowed list: A");
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("kept");
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})?.input).toBe("B");
   view.rerender(<WorkbookWorkspace {...props} persistenceState="error" displayLanguage="fr" />);
   expect(view.getByRole("button", {name: "Réessayer l’enregistrement"})).toBeDefined();
   view.unmount(); controller.dispose(); session.dispose();
@@ -136,7 +180,7 @@ it("creates range filter headers through the toolbar and removes them with undo 
   const session = createWorkbookSession({rows: 20, cols: 20}, () => {}), controller = new WorkbookInteractionController(session, () => {});
   await session.pasteText("Name\tAmount\nA\t1\nB\t2");
   const view = render(<WorkbookWorkspace session={session} controller={controller} onError={() => {}} displayLanguage="en" viewport={{width: 600, height: 300, scrollLeft: 0, scrollTop: 0}} />);
-  fireEvent.click(view.getByRole("button", {name: "Create filter"}));
+  runAppMenuCommand(view.container, "create-filter");
   await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").filters.default).toBeDefined());
   expect(view.container.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length).toBe(2);
   fireEvent.click(view.getByTestId("workbook-table-filter-0"));
@@ -149,7 +193,7 @@ it("creates range filter headers through the toolbar and removes them with undo 
   await act(async () => {await session.undo();});
   expect(session.snapshot().workbook.sheet("sheet-1").filteredRows).toEqual({});
 
-  fireEvent.click(view.getByRole("button", {name: "Clear filter"}));
+  runAppMenuCommand(view.container, "clear-filter");
   await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").filters.default).toBeUndefined());
   await act(async () => {await session.undo();});
   expect(session.snapshot().workbook.sheet("sheet-1").filters.default).toBeDefined();
@@ -165,17 +209,18 @@ it("opens Find and Replace, replaces cells and returns grid focus without the le
   fireEvent.keyDown(view.getByTestId("workbook-grid"), {key: "h", ctrlKey: true});
   fireEvent.change(view.getByTestId("find-query-input"), {target: {value: "old"}});
   fireEvent.change(view.getByTestId("find-replacement-input"), {target: {value: "new"}});
-  fireEvent.click(view.getByRole("button", {name: "Replace All"}));
+  fireEvent.click(view.getByRole("button", {name: "Replace all"}));
   await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("new"));
   fireEvent.keyDown(document, {key: "Escape"});
   expect(view.queryByRole("dialog")).toBeNull();
-  expect(document.activeElement).toBe(view.getByTestId("workbook-grid"));
+  // The Find card, Go to and Go to special return focus on the frame after closing.
+  await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workbook-grid")));
   fireEvent.keyDown(view.getByTestId("workbook-grid"), {key: "f", metaKey: true});
   expect(view.getByTestId("find-query-input")).toBeTruthy();
   await act(async () => {view.unmount(); controller.dispose(); session.dispose();});
 });
 
-it("navigates with Go To and Go To Special without loading the legacy store", async () => {
+it("navigates with Go to and Go to special without loading the legacy store", async () => {
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   const session = createWorkbookSession({rows: 20, cols: 20}, () => {}), controller = new WorkbookInteractionController(session, () => {});
@@ -186,13 +231,13 @@ it("navigates with Go To and Go To Special without loading the legacy store", as
   fireEvent.click(view.getByRole("button", {name: "OK"}));
   expect(session.snapshot().selection.activeCell).toEqual({row: 3, col: 2});
   expect(view.queryByRole("dialog")).toBeNull();
-  expect(document.activeElement).toBe(view.getByTestId("workbook-grid"));
-  fireEvent.click(toolbarTools(view.container).getByRole("button", {name: "Go To"}));
+  await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workbook-grid")));
+  await act(async () => {}); runAppMenuCommand(view.container, "go-to");
   fireEvent.click(view.getByRole("button", {name: "Special..."}));
-  fireEvent.click(within(view.getByRole("dialog", {name: "Go To Special"})).getByRole("button", {name: "OK"}));
+  fireEvent.click(within(view.getByRole("dialog", {name: "Go to special"})).getByRole("button", {name: "OK"}));
   expect(session.snapshot().selection.activeCell).toEqual({row: 0, col: 0});
   expect(view.queryByRole("dialog")).toBeNull();
-  expect(document.activeElement).toBe(view.getByTestId("workbook-grid"));
+  await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workbook-grid")));
   await act(async () => {view.unmount(); controller.dispose(); session.dispose();});
 });
 
@@ -201,29 +246,30 @@ it("opens workbook settings and restores grid focus after applying", async () =>
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   const session = createWorkbookSession({rows: 20, cols: 20}, () => {}), controller = new WorkbookInteractionController(session, () => {}), language = vi.fn();
   const view = render(<WorkbookWorkspace session={session} controller={controller} onError={() => {}} displayLanguage="en" onDisplayLanguageChange={language} viewport={{width: 600, height: 300, scrollLeft: 0, scrollTop: 0}} />);
-  fireEvent.click(view.getByRole("button", {name: "Settings"}));
+  runAppMenuCommand(view.container, "settings");
   fireEvent.click(within(view.getByRole("dialog")).getByRole("button", {name: "Apply"}));
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   expect(language).toHaveBeenCalledWith("en");
-  expect(document.activeElement).toBe(view.getByTestId("workbook-grid"));
+  // The kit ModalDialog returns focus on the frame after it closes.
+  await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workbook-grid")));
   await act(async () => {session.beginEdit("draft");});
   const before = session.snapshot().workbook.document();
-  fireEvent.click(view.getByRole("button", {name: "Settings"}));
+  runAppMenuCommand(view.container, "settings");
   fireEvent.click(within(view.getByRole("dialog")).getByRole("button", {name: "Apply"}));
   await waitFor(() => expect(document.activeElement).toBe(view.getByRole("textbox", {name: "Cell editor"})));
   fireEvent.keyDown(document.activeElement!, {key: "Escape"});
   expect(session.snapshot().editing).toBeNull(); expect(session.snapshot().workbook.document()).toEqual(before);
   await act(async () => {view.unmount(); controller.dispose(); session.dispose();});
 });
-it("inserts a selected chart from the toolbar with focus and duplicate-click protection", async () => {
+it("inserts a selected chart from the Insert menu with focus and duplicate-click protection", async () => {
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), controller = new WorkbookInteractionController(session, () => {});
   await session.pasteText("Month\tSales\nJan\t10\nFeb\t20");
   const onError = vi.fn(), view = render(<WorkbookWorkspace session={session} controller={controller}
     viewport={{width: 1000, height: 600, scrollLeft: 0, scrollTop: 0}} displayLanguage="en" onError={onError} />);
-  const button = view.getByRole("button", {name: "Insert chart"});
-  fireEvent.click(button); fireEvent.click(button);
+  const insert = () => fireEvent.click(appMenuItem(view.container, "insert-chart"));
+  insert(); insert();
   await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workbook-chart-object-1")));
   expect(session.snapshot().workbook.objects("sheet-1")).toHaveLength(1);
   expect(session.snapshot().selectedSheetObjectId).toBe("object-1");
@@ -259,7 +305,7 @@ it("opens the replacement command finder with Alt+/ and dispatches formatting an
   fireEvent.click(view.getByTestId("workbook-command-finder-open"));
   const nextSearch = within(view.getByRole("dialog", {name: "Command finder"})).getByRole("combobox");
   fireEvent.change(nextSearch, {target: {value: "cell reference name"}}); fireEvent.keyDown(nextSearch, {key: "Enter"});
-  expect(await view.findByRole("dialog", {name: "Go To"})).toBeTruthy();
+  expect(await view.findByRole("dialog", {name: "Go to"})).toBeTruthy();
   fireEvent.keyDown(document.activeElement!, {key: "Escape"});
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   fireEvent.keyDown(grid, {key: "p", ctrlKey: true, shiftKey: true});
@@ -300,7 +346,7 @@ it("keeps formula completion and reference-insert caret positions when React rep
   view.unmount(); controller.dispose(); session.dispose();
 });
 
-it("returns to the active editor after page-view commands from menus, the finder and toolbar", async () => {
+it("returns to the active editor after page-view commands from menus and the finder", async () => {
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   const session = createWorkbookSession({rows: 30, cols: 12}, () => {}), controller = new WorkbookInteractionController(session, () => {});
@@ -324,11 +370,13 @@ it("returns to the active editor after page-view commands from menus, the finder
   await waitFor(preserved);
   fireEvent.click(view.getByTestId("workbook-command-finder-open"));
   const input = view.getByRole("combobox", {name: "Command finder"});
-  fireEvent.change(input, {target: {value: "Page Break Preview"}}); fireEvent.keyDown(input, {key: "Enter"});
+  fireEvent.change(input, {target: {value: "Page break preview"}}); fireEvent.keyDown(input, {key: "Enter"});
   await waitFor(preserved);
-  const controls = view.getByTestId("workbook-view-controls");
-  const normal = within(controls).getByRole("radio", {name: "Normal", hidden: true});
-  normal.focus(); fireEvent.click(normal); await waitFor(preserved);
+  // Normal from the View menu also keeps the draft; Escape then reaches the editor.
+  viewMenu.focus(); fireEvent.click(viewMenu);
+  fireEvent.click(view.getByTestId("app-menu-submenu-view-view-mode"), {detail: 1});
+  fireEvent.click(document.querySelector('[data-command-id="view-normal"]')!);
+  await waitFor(preserved);
   fireEvent.keyDown(editor, {key: "Escape"});
   await waitFor(() => expect(document.activeElement).toBe(grid));
   viewMenu.focus(); fireEvent.click(viewMenu);

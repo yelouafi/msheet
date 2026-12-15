@@ -481,3 +481,14 @@ describe("OOXML archive transport", () => {
     expect(() => resolveOoxmlLimits({ maxPartBytes: Number.NaN })).toThrow(RangeError);
   });
 });
+
+it("yields between archive parts without changing decoded bytes and propagates cancellation", async () => {
+  const pkg = createOoxmlPackage([["a.xml", new Uint8Array([1, 2])], ["b.xml", new Uint8Array([3])]]);
+  const bytes = await writeOoxmlArchive(pkg), checkpoints: string[][] = [];
+  const read = await readOoxmlArchive(bytes, undefined, async () => {checkpoints.push(["part"]);});
+  expect([...read.parts]).toEqual([["a.xml", new Uint8Array([1, 2])], ["b.xml", new Uint8Array([3])]]);
+  expect(checkpoints).toEqual([["part"], ["part"]]);
+  const cancelled = new Error("Cancelled");
+  await expect(readOoxmlArchive(bytes, undefined, async () => {throw cancelled;})).rejects.toBe(cancelled);
+  expect((await readOoxmlArchive(bytes)).parts.size).toBe(2);
+});

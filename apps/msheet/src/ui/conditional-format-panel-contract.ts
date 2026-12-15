@@ -1,5 +1,5 @@
 import type {
-  CellFormat, ConditionalFormatCondition, ConditionalFormatPivotScope, SelectionRange,
+  ConcreteCellFormat as CellFormat, ConditionalFormatCondition, ConditionalFormatPivotScope, SelectionRange,
   ConditionalFormatPanelReadModel, ConditionalFormatRuleCommand,
   SpreadsheetCustomColorCommand,
 } from "./spreadsheet-ui-session";

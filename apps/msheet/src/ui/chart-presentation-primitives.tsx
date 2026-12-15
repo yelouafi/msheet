@@ -1,3 +1,4 @@
+import {CHART_RENDER_COLORS} from "./spreadsheet-ui-session";
 import type {WorkbookChartOverlayViewModel} from "./spreadsheet-ui-renderer";
 import type { CSSProperties, ReactNode } from "react";
 import type {
@@ -156,7 +157,7 @@ export function ChartComboHorizontalValueAxisLabels({
     : "chart-value";
   return (
     <div
-      className="relative h-[18px] shrink-0 text-[9px] text-gray-500"
+      className="relative h-[18px] shrink-0 text-[9px] text-fg-muted"
       data-axis-position={position}
       data-testid={`${testIdPrefix}-axis-${objectId}`}
     >
@@ -200,7 +201,7 @@ export function ChartComboNumericXAxisLabels({
     : "chart-primary-x-value";
   return (
     <div
-      className="relative h-[18px] shrink-0 text-[9px] text-gray-500"
+      className="relative h-[18px] shrink-0 text-[9px] text-fg-muted"
       data-axis-position={position}
       data-testid={`${testIdPrefix}-axis-${objectId}`}
     >
@@ -240,7 +241,7 @@ export function ChartScatterXAxisLabels({
       {chart.xAxis.ticks.map((tick, tickIndex) => (
         <span
           key={`${tick.value}:${tickIndex}`}
-          className="absolute top-0.5 whitespace-nowrap text-[9px] leading-none text-gray-500"
+          className="absolute top-0.5 whitespace-nowrap text-[9px] leading-none text-fg-muted"
           data-testid={`chart-category-label-${objectId}-${tickIndex}`}
           style={{
             left: toPercent(tick.xRatio),
@@ -270,7 +271,7 @@ export function ChartAxisCrossingSvgLine({
       data-testid={`${testIdPrefix}-crossing-${objectId}`}
       data-axis-scale={axis.scale}
       data-crossing-value={axis.crossingValue}
-      stroke="#9ca3af"
+      stroke={CHART_RENDER_COLORS.axisBaseline}
       strokeWidth="0.014"
       vectorEffect="non-scaling-stroke"
       x1={orientation === "horizontal" ? 0 : axis.crossingXRatio}
@@ -332,7 +333,7 @@ export function ChartValueAxisGridlines({
                 : "bottom-0 top-0 border-l",
               tick.isBaseline
                 ? "border-gray-400"
-                : "border-dashed border-gray-200",
+                : "border-dashed border-border",
             ].join(" ")}
             data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
             data-value={tick.value}
@@ -362,7 +363,7 @@ export function ChartValueAxisLabels({
         {chart.valueAxis.ticks.map((tick, tickIndex) => (
           <span
             key={`${tick.value}:${tickIndex}`}
-            className="absolute top-0.5 whitespace-nowrap text-[9px] leading-none text-gray-500"
+            className="absolute top-0.5 whitespace-nowrap text-[9px] leading-none text-fg-muted"
             data-testid={`chart-value-label-${objectId}-${tickIndex}`}
             style={{
               left: toPercent(tick.xRatio),
@@ -388,7 +389,7 @@ export function ChartValueAxisLabels({
       {chart.valueAxis.ticks.map((tick, tickIndex) => (
         <span
           key={`${tick.value}:${tickIndex}`}
-          className="absolute right-1 -translate-y-1/2 whitespace-nowrap text-[9px] leading-none text-gray-500"
+          className="absolute right-1 -translate-y-1/2 whitespace-nowrap text-[9px] leading-none text-fg-muted"
           data-testid={`chart-value-label-${objectId}-${tickIndex}`}
           style={{ top: toPercent(tick.yRatio) }}
         >
@@ -438,7 +439,7 @@ export function ChartComboValueAxisLabels({
         <span
           key={`${tick.value}:${tickIndex}`}
           className={[
-            "absolute -translate-y-1/2 whitespace-nowrap text-[9px] leading-none text-gray-500",
+            "absolute -translate-y-1/2 whitespace-nowrap text-[9px] leading-none text-fg-muted",
             side === "left" ? "right-1" : "left-1",
           ].join(" ")}
           data-testid={`${testIdPrefix}-label-${objectId}-${tickIndex}`}
@@ -596,10 +597,10 @@ export function ChartDataLabel({
       className={[
         "pointer-events-none absolute z-20 flex max-w-[180px] items-center gap-1 text-[9px] leading-tight",
         callout
-          ? "rounded border border-gray-200 bg-white/95 px-1 py-0.5 text-gray-700 shadow-sm"
+          ? "rounded border border-border bg-surface/95 px-1 py-0.5 text-fg-secondary shadow-sm"
           : inside
             ? "text-white drop-shadow-sm"
-            : "text-gray-700",
+            : "text-fg-secondary",
       ].join(" ")}
       data-label-text={text}
       data-position={chart.dataLabelOptions.position}
@@ -610,7 +611,7 @@ export function ChartDataLabel({
     >
       {showLegendKey ? (
         <span
-          className="h-2 w-2 shrink-0 rounded-[2px] border border-white/80"
+          className="h-2 w-2 shrink-0 rounded-xs border border-surface/80"
           data-testid={`${testId}-legend-key`}
           style={{ backgroundColor: color }}
         />
@@ -789,9 +790,9 @@ function ChartLegend({
   return (
     <div
       className={[
-        "pointer-events-none z-30 flex overflow-hidden text-[10px] text-gray-700",
+        "pointer-events-none z-30 flex overflow-hidden text-[10px] text-fg-secondary",
         chart.legend.overlay
-          ? "rounded border border-gray-200 bg-white/90 p-1 shadow-sm"
+          ? "rounded border border-border bg-surface/90 p-1 shadow-sm"
           : "",
         placementClassName,
       ].join(" ")}
@@ -810,7 +811,7 @@ function ChartLegend({
           title={item.name}
         >
           <span
-            className="h-2 w-2 shrink-0 rounded-[2px]"
+            className="h-2 w-2 shrink-0 rounded-xs"
             style={{ backgroundColor: item.color }}
           />
           <span className="truncate">{item.name}</span>

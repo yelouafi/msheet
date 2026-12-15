@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { AreaReference } from "../model/area-reference";
 import { readDocumentRecord as record } from "../model/document-record";
 import { ownData, type Immutable } from "../internal/owned-data";
@@ -21,7 +22,7 @@ export function decodeDocumentAreaReference(input: unknown, budget: CalculationB
   }
   const point = (input: unknown) => {
     const value = record(input, ["row", "col"]);
-    if (![value.row, value.col].every(n => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER))
+    if (!isCellCoordinate(value.row as number, value.col as number))
       throw new TypeError("Invalid area reference coordinate.");
     return {row: value.row as number, col: value.col as number};
   };

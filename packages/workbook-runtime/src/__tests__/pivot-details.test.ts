@@ -27,6 +27,29 @@ function position(snapshot: WorkbookSnapshot, predicate: (cell: StoredDomain<Piv
   return {row: report.anchor.row + cell.offset.row, col: report.anchor.col + cell.offset.col};
 }
 const total = (snapshot: WorkbookSnapshot) => position(snapshot, cell => cell.role === "grandTotal");
+it("generated Pivot values, range copies and detail literals have localized numeric editor text", async () => {
+  const {runtime, commit} = await fixture();
+  try {
+    await commit({kind: "cells.write", sheetId, writes: [1, 2, 3, 4].map(row => ({row, col: 2, input: "0.125"}))});
+    await commit({kind: "pivot.refresh", pivotIds: ["pivot-1"]});
+    await commit({kind: "workbook.setSettings", settings: {locale: "fr-FR", decimalSeparator: ","}});
+    const snapshot = runtime.snapshot(), cell = total(snapshot);
+    expect(snapshot.cell(sheetId, cell)?.value).toEqual({kind: "number", value: 0.5});
+    expect(snapshot.cellEditorInput(sheetId, cell)).toBe("0,5");
+    await commit({kind: "range.paste", source: snapshot.captureRange(sheetId, {start: cell, end: cell}), targetSheetId: sheetId, targetStart: {row: 20, col: 0}});
+    const copied = runtime.snapshot();
+    expect(copied.document().sheets[sheetId].cells.filter(c => c.row === 20)).toEqual([
+      {row: 20, col: 0, data: {content: {kind: "literal", input: "0.5", value: {kind: "number", value: 0.5}}}},
+    ]);
+    expect(copied.cellEditorInput(sheetId, {row: 20, col: 0})).toBe("0,5");
+    await commit({kind: "pivot.showDetails", sheetId, cell, sheetName: "Details"});
+    const details = runtime.snapshot();
+    expect(details.document().sheets["sheet-2"].cells).toHaveLength(15);
+    expect([1, 2, 3, 4].map(row => details.cellEditorInput("sheet-2", {row, col: 2}))).toEqual(["0,125", "0,125", "0,125", "0,125"]);
+    expect(details.document().sheets["sheet-2"].cells.filter(c => c.col === 2 && c.row > 0).map(c => c.data.content)).toEqual(
+      Array(4).fill({kind: "literal", input: "0.125", value: {kind: "number", value: 0.125}}));
+  } finally {runtime.dispose();}
+});
 it("reads exact detail and grand-total lineage through the public snapshot", async () => {
   const {runtime} = await fixture(), snapshot = runtime.snapshot();
   const detail = position(snapshot, cell => cell.role === "value" && cell.coordinates?.row[0]?.value === "North"
@@ -134,4 +157,25 @@ it("bounds detail reads and checks eligibility without preparing the source reco
   const capped = createCalculationBudget({...DEFAULT_CALCULATION_LIMITS, maxMaterializedCells: 1});
   expect(() => readPivotDetails(state, sheetId, total(before), capped, numberBackend, false)).toThrow(CalculationLimitError);
   expect(runtime.snapshot()).toBe(before);
+});
+it("date-formatted Pivot range copies edit as regional dates; details remain General literals", async () => {
+  const {runtime, commit} = await fixture();
+  try {
+    await commit({kind: "cells.write", sheetId, writes: [1, 2, 3, 4].map(row => ({row, col: 2, input: "45293"}))});
+    await commit({kind: "cells.format", sheetId, writes: [1, 2, 3, 4].map(row => ({row, col: 2, format: {displayFormat: "m/d/yyyy"}}))});
+    await commit({kind: "pivot.setDefinitions", updates: [{pivotId: "pivot-1", definition: {...runtime.snapshot().pivotEditor("pivot-1")!.report.definition,
+      measures: [{id: "sum", sourceFieldId: "sales", caption: "Date", summarizeBy: "min", displayFormat: "m/d/yyyy"}]}}]});
+    await commit({kind: "pivot.refresh", pivotIds: ["pivot-1"]});
+    const snapshot = runtime.snapshot(), cell = total(snapshot);
+    expect(snapshot.cell(sheetId, cell)?.value).toEqual({kind: "number", value: 45293});
+    await commit({kind: "range.paste", source: snapshot.captureRange(sheetId, {start: cell, end: cell}), targetSheetId: sheetId, targetStart: {row: 20, col: 0}});
+    expect(runtime.snapshot().cellEditorInput(sheetId, {row: 20, col: 0})).toBe("1/2/2024");
+    expect(runtime.snapshot().cell(sheetId, {row: 20, col: 0})?.source).toBeUndefined();
+    expect(runtime.snapshot().cell(sheetId, {row: 20, col: 0})?.format?.displayFormat).toBe("m/d/yyyy");
+    await commit({kind: "pivot.showDetails", sheetId, cell, sheetName: "Dates"});
+    const details = runtime.snapshot();
+    expect(details.document().sheets["sheet-2"].cells).toHaveLength(15);
+    expect([1, 2, 3, 4].map(row => details.cellEditorInput("sheet-2", {row, col: 2}))).toEqual(["45293", "45293", "45293", "45293"]);
+    expect([1, 2, 3, 4].map(row => details.authoredFormat("sheet-2", {row, col: 2})?.displayFormat)).toEqual([undefined, undefined, undefined, undefined]);
+  } finally {runtime.dispose();}
 });

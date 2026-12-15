@@ -1,7 +1,6 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 type MoveScope = "same-sheet" | "cross-sheet";
 
 const MOVE_SCOPES = ["same-sheet", "cross-sheet"] as const;
@@ -31,7 +30,7 @@ async function createMovedReferenceDocument(scope: MoveScope) {
       start: SOURCE_RANGE.start, end: SOURCE_RANGE.end})).toMatchObject({status: "committed"});
     expect(await runtime.execute({kind: "dataValidation.create", sheetId: sourceSheetId, definition: {
       allowBlank: true, invalidBehavior: "reject", ranges: [{start: {row: 2, col: 7}, end: {row: 2, col: 7}}],
-      condition: {kind: "list", source: {kind: "range", sheetId: sourceSheetId, range: {start: {row: 1, col: 0}, end: {row: 3, col: 0}}}},
+      condition: {kind: "list", source: {kind: "reference", formula: "=Inputs!$A$2:$A$4"}, formulaAnchor: {row: 2, col: 7}},
     }})).toMatchObject({status: "committed"});
     const validationRules = runtime.snapshot().document().sheets[sourceSheetId].dataValidationRules!;
     expect(validationRules).toHaveLength(1);
@@ -127,14 +126,7 @@ describe("native contiguous range-move reference compatibility", () => {
           }],
           condition: {
             kind: "list",
-            source: {
-              kind: "range",
-              sheetId: fixture.targetSheetId,
-              range: {
-                start: { row: 5, col: 3 },
-                end: { row: 7, col: 3 },
-              },
-            },
+            source: {kind: "reference", formula: fixture.targetSheetId === fixture.sourceSheetId ? "=$D$6:$D$8" : "=Report!$D$6:$D$8"}, formulaAnchor: {row: 2, col: 7},
           },
         });
       expect(fixture.document.sheetObjects?.[fixture.chartId]).toMatchObject({

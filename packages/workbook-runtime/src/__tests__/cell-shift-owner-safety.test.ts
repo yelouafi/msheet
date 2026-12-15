@@ -32,12 +32,12 @@ it("preserves local insertion policy and requires original editable coverage for
   expect(check(source, new CellShift("delete", "row", 10, 0, 1, 1, 1), budget())).toMatchObject({code: "worksheetProtected"});
 });
 
-it("authorizes a billion-cell open lane with metadata-bounded work", () => {
-  const base = createEmptyWorkbook({rows: 1_000_000_000, cols: 10}).document.sheets["sheet-1"];
+it("authorizes a million-row open lane with metadata-bounded work", () => {
+  const base = createEmptyWorkbook({rows: 1_000_000, cols: 10}).document.sheets["sheet-1"];
   const source = ownData({...base, protection: {permissions: {...defaults, deleteRows: true}, editableRanges: [
-    {name: "Open", access: {kind: "open" as const}, ranges: [range(0, 1, 999_999_999, 1)]},
+    {name: "Open", access: {kind: "open" as const}, ranges: [range(0, 1, 999_999, 1)]},
   ]}});
-  expect(check(source, new CellShift("delete", "row", 1_000_000_000, 0, 1_000_000_000, 1, 1),
+  expect(check(source, new CellShift("delete", "row", 1_000_000, 0, 1_000_000, 1, 1),
     budget({maxCellReads: 5, maxMaterializedCells: 10, maxDependencyEdges: 100}))).toBeUndefined();
 });
 

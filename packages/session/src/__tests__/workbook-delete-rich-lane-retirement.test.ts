@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {getWorkbookCellShiftReadModel} from "../runtime";
 import {createRichDeleteFixture, expectRichDeleteSuccess} from "./helpers/workbook-delete-rich-lane";

@@ -1,9 +1,8 @@
 import {
-  useCallback,
-  useEffect,
   useId,
   useRef,
   useState,
+  type RefObject,
 } from "react";
 import type {
   WorkbookGoToErrorCode,
@@ -15,6 +14,10 @@ import type {WorkbookGoToCommand} from "./spreadsheet-ui-session";
 import type {DisplayLanguageSetting} from "./display-language";
 interface GoToDialogModel {actions: {dispatchCommand: (command: WorkbookGoToCommand) => WorkbookGoToCommandResult}; viewModel: {readonly namedRangeNames: readonly string[]; readonly recentTargets: readonly string[]}}
 import { getUiStrings, type UiMessageKey } from "./ui-messages";
+import { ModalDialog, type ModalDialogHandle } from "./kit/ModalDialog";
+import { Button } from "./kit/Button";
+import { Field } from "./kit/Field";
+import { TextInput } from "./kit/inputs";
 
 export interface GoToDialogProps {
   displayLanguage?: DisplayLanguageSetting;
@@ -111,25 +114,28 @@ function specialSelectionHasOptions(kind: WorkbookGoToSpecialKind): boolean {
 
 interface GoToSpecialDialogProps {
   displayLanguage?: DisplayLanguageSetting;
+  dialogRef: RefObject<ModalDialogHandle | null>;
   selectedKind: WorkbookGoToSpecialKind;
   constantValueTypes: WorkbookSpecialCellValueType[];
   formulaValueTypes: WorkbookSpecialCellValueType[];
   onSelectKind: (kind: WorkbookGoToSpecialKind) => void;
   onToggleConstantValueType: (valueType: WorkbookSpecialCellValueType) => void;
   onToggleFormulaValueType: (valueType: WorkbookSpecialCellValueType) => void;
-  onCancel: () => void;
+  /** Closes Go To Special only (Cancel, Escape, a failed special selection), returning focus to its opener. */
+  onClose: () => void;
   onSubmit: () => void;
 }
 
 function GoToSpecialDialog({
   displayLanguage,
+  dialogRef,
   selectedKind,
   constantValueTypes,
   formulaValueTypes,
   onSelectKind,
   onToggleConstantValueType,
   onToggleFormulaValueType,
-  onCancel,
+  onClose,
   onSubmit,
 }: GoToSpecialDialogProps) {
   const { t } = getUiStrings(displayLanguage);
@@ -138,28 +144,26 @@ function GoToSpecialDialog({
   const submitDisabled = hasOptions && optionValueTypes.length === 0;
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/20 p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onCancel();
+    <ModalDialog
+      ref={dialogRef}
+      size="lg"
+      label={t("goTo.specialDialogLabel")}
+      title={t("goTo.specialTitle")}
+      onClose={onClose}
+      onSubmit={() => {
+        if (!submitDisabled) onSubmit();
       }}
+      footer={<>
+        <Button onClick={() => dialogRef.current?.close()}>
+          {t("goTo.cancel")}
+        </Button>
+        <Button type="submit" variant="primary" disabled={submitDisabled}>
+          {t("goTo.ok")}
+        </Button>
+      </>}
     >
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("goTo.specialDialogLabel")}
-        className="w-full max-w-[420px] rounded-xl border border-gray-200 bg-white shadow-[0_18px_48px_rgba(15,23,42,0.22)]"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!submitDisabled) onSubmit();
-        }}
-      >
-        <div className="border-b border-gray-200 px-4 py-3">
-          <h2 className="text-[17px] font-semibold text-gray-900">{t("goTo.specialTitle")}</h2>
-        </div>
-
-        <div className="px-4 py-4">
-          <div className="mb-2 text-[14px] font-semibold text-gray-900">
+        <div className="mt-4">
+          <div className="mb-2 text-heading font-semibold text-fg">
             {t("goTo.specialSelect")}
           </div>
           <div className="grid grid-cols-2 gap-x-6 gap-y-1">
@@ -169,15 +173,15 @@ function GoToSpecialDialog({
                 <label
                   key={selection.kind}
                   htmlFor={id}
-                  className={`flex h-7 items-center gap-2.5 text-[13px] ${
-                    selection.enabled ? "text-gray-900" : "text-gray-400"
+                  className={`flex h-7 items-center gap-2.5 text-body ${
+                    selection.enabled ? "text-fg" : "text-fg-muted"
                   }`}
                 >
                   <input
                     id={id}
                     type="radio"
                     name="go-to-special-kind"
-                    className="h-3.5 w-3.5 accent-green-700"
+                    className="size-3.5 accent-accent"
                     checked={selectedKind === selection.kind}
                     disabled={!selection.enabled}
                     onChange={() => {
@@ -190,9 +194,9 @@ function GoToSpecialDialog({
             })}
           </div>
 
-          <div className="my-4 border-t border-gray-200" />
+          <div className="my-4 border-t border-border" />
 
-          <div className="mb-2 text-[14px] font-semibold text-gray-900">
+          <div className="mb-2 text-heading font-semibold text-fg">
             {t("goTo.specialOptions")}
           </div>
           {hasOptions ? (
@@ -203,12 +207,12 @@ function GoToSpecialDialog({
                   <label
                     key={valueType}
                     htmlFor={checkboxId}
-                    className="flex h-7 items-center gap-2.5 text-[13px] text-gray-900"
+                    className="flex h-7 items-center gap-2.5 text-body text-fg"
                   >
                     <input
                       id={checkboxId}
                       type="checkbox"
-                      className="h-3.5 w-3.5 accent-green-700"
+                      className="size-3.5 accent-accent"
                       checked={optionValueTypes.includes(valueType)}
                       onChange={() => {
                         if (selectedKind === "formulas") {
@@ -224,28 +228,10 @@ function GoToSpecialDialog({
               })}
             </div>
           ) : (
-            <p className="text-[13px] text-gray-700">{t("goTo.noSpecialOptions")}</p>
+            <p className="text-body text-fg-secondary">{t("goTo.noSpecialOptions")}</p>
           )}
         </div>
-
-        <div className="flex justify-end gap-3 px-4 pb-4">
-          <button
-            type="button"
-            className="rounded-lg bg-gray-100 px-5 py-1.5 text-[13px] text-gray-800 hover:bg-gray-200"
-            onClick={onCancel}
-          >
-            {t("goTo.cancel")}
-          </button>
-          <button
-            type="submit"
-            className="rounded-lg bg-green-700 px-7 py-1.5 text-[13px] font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-gray-300"
-            disabled={submitDisabled}
-          >
-            {t("goTo.ok")}
-          </button>
-        </div>
-      </form>
-    </div>
+    </ModalDialog>
   );
 }
 
@@ -260,7 +246,7 @@ function renderTargetButtons(
         <button
           key={target}
           type="button"
-          className="max-w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-[12px] text-gray-700 hover:bg-blue-50 hover:text-blue-700"
+          className="max-w-full rounded-control border border-border bg-surface px-2 py-1 text-control text-fg-secondary hover:bg-accent-subtle hover:text-accent-hover"
           onClick={() => {
             setDraft(target);
             submitTarget(target);
@@ -287,8 +273,7 @@ export function GoToDialogContent({ onClose, model, returnFocusToGrid, displayLa
     namedRangeNames,
     recentTargets,
   } = viewModel;
-  const dialogId = useId();
-  const inputId = useId();
+  const dialog = useRef<ModalDialogHandle>(null), specialDialog = useRef<ModalDialogHandle>(null);
   const errorId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(recentTargets[0] ?? "");
@@ -303,30 +288,8 @@ export function GoToDialogContent({ onClose, model, returnFocusToGrid, displayLa
     () => [...SPECIAL_VALUE_TYPES],
   );
 
-  const closeDialog = useCallback(() => {
-    onClose();
-    returnFocusToGrid();
-  }, [onClose, returnFocusToGrid]);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-    inputRef.current?.select();
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (specialDialogOpen) {
-        setSpecialDialogOpen(false);
-        return;
-      }
-      closeDialog();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [closeDialog, specialDialogOpen]);
+  /** Cancel, Escape and a successful Go To close through ModalDialog, which returns focus to the grid afterwards. */
+  const closeDialog = () => dialog.current?.close();
 
   const handleResult = (
     result: WorkbookGoToCommandResult,
@@ -359,42 +322,28 @@ export function GoToDialogContent({ onClose, model, returnFocusToGrid, displayLa
       specialKind: selectedSpecialKind,
       options,
     });
-    if (!result.ok) setSpecialDialogOpen(false);
+    if (!result.ok) specialDialog.current?.close();
     handleResult(result, "special");
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) closeDialog();
-      }}
-    >
-      <form
-        id={dialogId}
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("goTo.dialogLabel")}
-        className="w-full max-w-[420px] rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
-        onSubmit={(event) => {
-          event.preventDefault();
-          submitTarget(draft);
-        }}
+    <>
+      <ModalDialog
+        ref={dialog}
+        size="lg"
+        label={t("goTo.dialogLabel")}
+        title={t("goTo.title")}
+        initialFocusRef={inputRef}
+        onInitialFocus={() => inputRef.current?.select()}
+        onClose={onClose}
+        onReturnFocus={returnFocusToGrid}
+        onSubmit={() => submitTarget(draft)}
       >
-        <h2 className="text-[18px] font-semibold text-gray-900">{t("goTo.title")}</h2>
-
         <div className="mt-4 space-y-3">
-          <label className="block" htmlFor={inputId}>
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">
-              {t("goTo.referenceLabel")}
-            </span>
-            <input
-              id={inputId}
+          <Field label={t("goTo.referenceLabel")}>
+            <TextInput
               ref={inputRef}
-              type="text"
-              className={`h-[38px] w-full rounded-lg border px-3 text-[14px] text-gray-800 outline-none focus:ring-2 focus:ring-blue-500/30 ${
-                errorCode && errorSource === "input" ? "border-red-400" : "border-gray-300"
-              }`}
+              className="w-full"
               value={draft}
               placeholder={t("goTo.placeholder")}
               aria-invalid={errorCode && errorSource === "input" ? "true" : undefined}
@@ -405,17 +354,17 @@ export function GoToDialogContent({ onClose, model, returnFocusToGrid, displayLa
                 setErrorSource(null);
               }}
             />
-          </label>
+          </Field>
 
           {errorCode ? (
-            <p id={errorId} className="text-[12px] text-red-600">
+            <p id={errorId} className="text-control text-danger">
               {t(errorCodeToMessageKey(errorCode))}
             </p>
           ) : null}
 
           {recentTargets.length > 0 ? (
             <div>
-              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+              <div className="mb-1 text-caption font-semibold uppercase tracking-wider text-fg-muted">
                 {t("goTo.recent")}
               </div>
               {renderTargetButtons(recentTargets, submitTarget, setDraft)}
@@ -424,7 +373,7 @@ export function GoToDialogContent({ onClose, model, returnFocusToGrid, displayLa
 
           {namedRangeNames.length > 0 ? (
             <div>
-              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+              <div className="mb-1 text-caption font-semibold uppercase tracking-wider text-fg-muted">
                 {t("goTo.namedRanges")}
               </div>
               {renderTargetButtons(namedRangeNames, submitTarget, setDraft)}
@@ -433,33 +382,23 @@ export function GoToDialogContent({ onClose, model, returnFocusToGrid, displayLa
         </div>
 
         <div className="mt-5 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-            onClick={() => setSpecialDialogOpen(true)}
-          >
+          <Button onClick={() => setSpecialDialogOpen(true)}>
             {t("goTo.specialButton")}
-          </button>
+          </Button>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-              onClick={closeDialog}
-            >
+            <Button onClick={closeDialog}>
               {t("goTo.cancel")}
-            </button>
-            <button
-              type="submit"
-              className="rounded-lg bg-green-700 px-5 py-2 text-[13px] font-medium text-white hover:bg-green-800"
-            >
+            </Button>
+            <Button type="submit" variant="primary">
               {t("goTo.ok")}
-            </button>
+            </Button>
           </div>
         </div>
-      </form>
+      </ModalDialog>
 
       {specialDialogOpen ? (
         <GoToSpecialDialog displayLanguage={displayLanguage}
+          dialogRef={specialDialog}
           selectedKind={selectedSpecialKind}
           constantValueTypes={constantValueTypes}
           formulaValueTypes={formulaValueTypes}
@@ -470,10 +409,10 @@ export function GoToDialogContent({ onClose, model, returnFocusToGrid, displayLa
           onToggleFormulaValueType={(valueType) => {
             setFormulaValueTypes((current) => toggleSpecialValueType(current, valueType));
           }}
-          onCancel={() => setSpecialDialogOpen(false)}
+          onClose={() => setSpecialDialogOpen(false)}
           onSubmit={submitSpecialTarget}
         />
       ) : null}
-    </div>
+    </>
   );
 }

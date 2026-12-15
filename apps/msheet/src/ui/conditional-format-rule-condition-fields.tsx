@@ -1,9 +1,6 @@
 import { ConditionalDropdown } from "./conditional-format-dropdown";
 import { ConditionalFormatNumberConditionFields } from "./conditional-format-number-condition-fields";
-import {
-  ConditionalFormatReferenceInput,
-  type ConditionalFormatReferenceInputBridge,
-} from "./conditional-format-reference-input";
+import { ConditionalFormatReferenceInput } from "./conditional-format-reference-input";
 import { ConditionalFormatRankedConditionFields } from "./conditional-format-ranked-condition-fields";
 import type {
   ConditionalFormatRuleFormActions,
@@ -14,7 +11,7 @@ import type {
   ConditionalFormatRuleFormValues,
 } from "./conditional-format-rule-form-contract";
 import { ConditionalFormatSingleReferenceConditionField } from "./conditional-format-single-reference-condition-field";
-import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
+import {useUiStrings} from "./kit/ui-language";
 import type { ConditionalFormatPivotScopeReadModel } from "./spreadsheet-ui-session";
 
 interface ConditionalFormatRuleConditionFieldsProps {
@@ -36,7 +33,7 @@ export function ConditionalFormatRuleConditionFields({
   validation,
   values,
 }: ConditionalFormatRuleConditionFieldsProps) {
-  const { t } = useConditionalFormatUiStrings();
+  const { t } = useUiStrings();
   const {
     dateValue,
     formulaValue,
@@ -69,14 +66,7 @@ export function ConditionalFormatRuleConditionFields({
     ruleFamilyOptions,
     ruleOptionChoices,
   } = ruleOptions;
-  const {
-    clearReferenceTarget,
-    focusReferenceTarget,
-    getReferenceInputClass,
-    handleReferenceInputActivity,
-    handleReferenceInputChange,
-    registerReferenceInput,
-  } = referenceEditing;
+  const { clearReferenceTarget } = referenceEditing;
   const {
     selectRuleFamily,
     selectRuleOperator,
@@ -90,24 +80,18 @@ export function ConditionalFormatRuleConditionFields({
     setThreshold,
     setThreshold2,
   } = actions;
-  const referenceInputBridge: ConditionalFormatReferenceInputBridge = {
-    focusReferenceTarget,
-    getReferenceInputClass,
-    handleReferenceInputActivity,
-    handleReferenceInputChange,
-    registerReferenceInput,
-  };
+  const referenceInputBridge = referenceEditing;
 
   return (
-    <div className="space-y-3 rounded-md border border-slate-200 bg-slate-50/70 px-3 py-3 shadow-[inset_3px_0_0_rgba(100,116,139,0.28)]">
+    <div className="space-y-3 rounded-md border border-border bg-surface-muted/70 px-3 py-3 border-l-3 border-l-fg-muted/30">
       {pivotScopeOption ? (
         <label className="block">
-          <span className="mb-1 block text-[13px] font-medium text-gray-700">
+          <span className="mb-1 block text-body font-medium text-fg-secondary">
             {t("conditionalFormat.applyScope")}
           </span>
           <select
             data-testid="conditional-format-apply-scope"
-            className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-800"
+            className="h-[32px] w-full rounded-md border border-border-strong bg-surface px-2 text-body text-fg"
             value={values.pivotScope ? "pivotTableValues" : "selection"}
             onFocus={clearReferenceTarget}
             onChange={(event) => {
@@ -131,8 +115,7 @@ export function ConditionalFormatRuleConditionFields({
       ) : null}
       <ConditionalFormatReferenceInput
         ariaLabel={t("conditionalFormat.applyToRange")}
-        baseClassName="h-[32px] w-full rounded-md border px-2 text-[13px] text-gray-800"
-        bridge={referenceInputBridge}
+        editing={referenceInputBridge}
         errorId="conditional-format-range-error"
         errorMessage={t("conditionalFormat.invalidRange")}
         invalid={rangeInvalid}
@@ -143,12 +126,12 @@ export function ConditionalFormatRuleConditionFields({
         onValueChange={setRangeText}
       />
       <div className="block">
-        <span className="mb-1 block text-[13px] font-medium text-gray-700">
+        <span className="mb-1 block text-body font-medium text-fg-secondary">
           {t("conditionalFormat.rule")}
         </span>
         <div
           data-testid="conditional-format-rule-chooser"
-          className="space-y-2 rounded-md border border-gray-200 bg-white p-2"
+          className="space-y-2 rounded-md border border-border bg-surface p-2"
         >
           <ConditionalDropdown
             value={activeRuleFamilyId}

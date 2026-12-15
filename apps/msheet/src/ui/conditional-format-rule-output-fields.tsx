@@ -79,16 +79,7 @@ export function ConditionalFormatRuleOutputFields({
     locale,
     thousandsSeparator,
   } = formatSettings;
-  const {
-    clearReferenceTarget,
-    focusReferenceTarget,
-    getReferenceInputClass,
-    handleReferenceInputActivity,
-    handleReferenceInputChange,
-    registerReferenceInput,
-    pickingReferenceTarget,
-    toggleReferencePicking,
-  } = referenceEditing;
+  const { clearReferenceTarget } = referenceEditing;
   const {
     onRememberCustomColor,
     selectColorScaleStopType,
@@ -121,7 +112,7 @@ export function ConditionalFormatRuleOutputFields({
   } = actions;
 
   return (
-    <div className="space-y-3 rounded-md border border-blue-100 bg-blue-50/45 px-3 py-3 shadow-[inset_3px_0_0_rgba(59,130,246,0.28)]">
+    <div className="space-y-3 rounded-md border border-accent/20 bg-accent-subtle/45 px-3 py-3 border-l-3 border-l-accent/30">
       {needsColorScale ? (
         <ConditionalFormatColorScaleFields
           colorScaleStops={colorScaleStops}
@@ -138,11 +129,7 @@ export function ConditionalFormatRuleOutputFields({
           minStopType={minStopType}
           minStopValue={minStopValue}
           clearReferenceTarget={clearReferenceTarget}
-          focusReferenceTarget={focusReferenceTarget}
-          getReferenceInputClass={getReferenceInputClass}
-          handleReferenceInputActivity={handleReferenceInputActivity}
-          handleReferenceInputChange={handleReferenceInputChange}
-          registerReferenceInput={registerReferenceInput}
+          referenceEditing={referenceEditing}
           selectColorScaleStopType={selectColorScaleStopType}
           setColorScaleStops={setColorScaleStops}
           setMaxColor={setMaxColor}
@@ -165,11 +152,7 @@ export function ConditionalFormatRuleOutputFields({
           minStopType={minStopType}
           minStopValue={minStopValue}
           clearReferenceTarget={clearReferenceTarget}
-          focusReferenceTarget={focusReferenceTarget}
-          getReferenceInputClass={getReferenceInputClass}
-          handleReferenceInputActivity={handleReferenceInputActivity}
-          handleReferenceInputChange={handleReferenceInputChange}
-          registerReferenceInput={registerReferenceInput}
+          referenceEditing={referenceEditing}
           selectColorScaleStopType={selectColorScaleStopType}
           setDataBarAxisColor={setDataBarAxisColor}
           setDataBarColor={setDataBarColor}
@@ -190,19 +173,13 @@ export function ConditionalFormatRuleOutputFields({
           highType={maxStopType}
           highValue={maxStopValue}
           clearReferenceTarget={clearReferenceTarget}
-          focusReferenceTarget={focusReferenceTarget}
-          getReferenceInputClass={getReferenceInputClass}
-          handleReferenceInputActivity={handleReferenceInputActivity}
-          handleReferenceInputChange={handleReferenceInputChange}
-          registerReferenceInput={registerReferenceInput}
+          referenceEditing={referenceEditing}
           selectColorScaleStopType={selectColorScaleStopType}
           setIconSet={setIconSet}
           setIconSetReverse={setIconSetReverse}
           setIconSetShowValue={setIconSetShowValue}
           setLowValue={setMinStopValue}
           setHighValue={setMaxStopValue}
-          pickingReferenceTarget={pickingReferenceTarget}
-          toggleReferencePicking={toggleReferencePicking}
         />
       ) : (
         <ConditionalFormatRegularStyleFields

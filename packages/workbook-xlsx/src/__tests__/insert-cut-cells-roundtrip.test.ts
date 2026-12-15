@@ -1,10 +1,9 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it} from "vitest";
 import {createPivotRangeSource} from "@msheet/pivot";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {parseXlsxWorkbook} from "../index";
 import {serializeRuntimeXlsxWorkbook, parseRuntimeXlsxWorkbook} from "../runtime";
 import type {XlsxBridgeDocument} from "../xlsx-bridge-document";
-vi.mock("@msheet/workbook", () => {throw Error("XLSX cut insertion must use current runtime commands.");});
 
 type InsertShift = "down" | "right";
 
@@ -58,8 +57,7 @@ async function createInsertCutDocument(shift: InsertShift) {
     await commit(runtime, {kind: "conditionalFormat.create", sheetId: inputSheetId, definition: {ranges: [SOURCE_RANGE],
       condition: {type: "formula", formula: "=A2<>Report!E5"}, format: {bold: true, textColor: "#123456"}}});
     await commit(runtime, {kind: "dataValidation.create", sheetId: inputSheetId, definition: {
-      ranges: [SOURCE_RANGE], allowBlank: true, invalidBehavior: "warn", condition: {kind: "list", source: {
-        kind: "range", sheetId: inputSheetId, range: {start: {row: 1, col: 0}, end: {row: 2, col: 0}}}}}});
+      ranges: [SOURCE_RANGE], allowBlank: true, invalidBehavior: "warn", condition: {kind: "list", source: {kind: "reference", formula: "=$A$2:$A$3"}, formulaAnchor: {row: 0, col: 0}}}});
     const document = JSON.parse(JSON.stringify(runtime.snapshot().document()));
     document.pivotSources[pivotSourceId] = createPivotRangeSource({id: pivotSourceId, sheetId: inputSheetId, range: SOURCE_RANGE});
     const loaded = loadWorkbookRuntime(document, {}, error => {throw error;});
@@ -179,19 +177,20 @@ describe("XLSX insert-cut-cells compatibility", () => {
             }),
           ]),
         );
-        expect(report.sheet.conditionalFormats).toContainEqual(expect.objectContaining({
-          ranges: [{start: TARGET_RANGE.start, end: TARGET_RANGE.start}],
-          condition: { type: "formula", formula: `=E6<>Report!${shiftedReference}` },
-        }));
+        // Export groups equal relative formulas while keeping the moved
+        // source's distinct final-row references in a separate run.
+        expect(report.sheet.conditionalFormats).toHaveLength(2);
+        expect(report.sheet.conditionalFormats!.map(rule => [rule.ranges, rule.condition])).toEqual([
+          [[{start: {row: 4, col: 4}, end: {row: 5, col: 5}}],
+            {type: "formula", formula: `=E6<>Report!${shiftedReference}`}],
+          [[{start: {row: 6, col: 4}, end: {row: 6, col: 5}}],
+            {type: "formula", formula: shift === "down" ? "=Inputs!A4<>Report!E10" : "=Inputs!A4<>Report!G7"}],
+        ]);
         expect(report.sheet.dataValidationRules).toContainEqual(expect.objectContaining({
           ranges: [TARGET_RANGE],
           condition: {
             kind: "list",
-            source: {
-              kind: "range",
-              sheetId: report.id,
-              range: { start: { row: 5, col: 4 }, end: { row: 6, col: 4 } },
-            },
+            source: {kind: "reference", formula: "=$E$6:$E$7"}, formulaAnchor: {row: 4, col: 4},
           },
         }));
 
@@ -235,7 +234,7 @@ describe("XLSX insert-cut-cells compatibility", () => {
         });
         expect(chartObject?.kind === "chart" ? chartObject.chart?.categorySource : null)
           .toBeUndefined();
-        const current = await parseRuntimeXlsxWorkbook(serialized.bytes, {}, {time: 1000, randomSeed: 42});
+        const current = await parseRuntimeXlsxWorkbook(serialized.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
         expect(current.warnings).toEqual([]);
         const loaded = loadWorkbookRuntime(current.document, {}, error => {throw error;});
         expect(loaded.status).toBe("loaded");
@@ -245,7 +244,7 @@ describe("XLSX insert-cut-cells compatibility", () => {
           expect(snapshot.cell(audit.id, {row: 0, col: 0})?.value).toBe("Eastlane-4-4");
           expect(snapshot.cell(report.id, {row: 6, col: 5})?.value).toMatchObject({kind: "error", type: "#VALUE!"});
           expect(snapshot.document()).toEqual(current.document);
-          expect(report.sheet.conditionalFormats).toHaveLength(6);
+          expect(report.sheet.conditionalFormats).toHaveLength(2);
           for (let row = TARGET_RANGE.start.row; row <= TARGET_RANGE.end.row; row++) for (let col = TARGET_RANGE.start.col; col <= TARGET_RANGE.end.col; col++) {
             const expected = before.format("sheet-2", {row, col}).format, actual = snapshot.format(report.id, {row, col}).format;
             expect({bold: actual?.bold, textColor: actual?.textColor}).toEqual({bold: expected?.bold, textColor: expected?.textColor});

@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession, createWorkbookPivotInsertion, getWorkbookChartInsertionReadModel, createWorkbookChartEditor} from "../runtime";
 it("authors a stable chart consumer from the full original automatic Pivot result", async () => {

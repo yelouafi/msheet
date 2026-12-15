@@ -59,7 +59,8 @@ it("moves names with their Pivot and removes them on deletion with exact history
   const removed = await runtime.execute({kind: "pivot.delete", pivotIds: ["pivot-1"]});
   expect(removed.status).toBe("committed");
   expect(runtime.read().state.document.namedRanges).toEqual({});
-  expect(value(runtime)).toMatchObject({kind: "error", type: "#VALUE!"});
+  // Excel 16.114, 2026-10-20: ROWS(MissingName) propagates #NAME?.
+  expect(value(runtime)).toMatchObject({kind: "error", type: "#NAME?"});
   if (removed.status !== "committed") throw new Error("Expected commit");
   await runtime.restore(removed.commit.history, "undo"); expect(runtime.read().state).toBe(before);
 });

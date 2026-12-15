@@ -1,6 +1,7 @@
 import type { ChartAxisGroup, ChartType } from "@msheet/core/types";
 import type { StoredValue } from "./value";
 import type { Immutable } from "../internal/owned-data";
+import type { ChartRangeReference } from "./chart";
 
 export interface WorkbookChartCellReference {readonly sheetId: string; readonly row: number; readonly col: number}
 export interface WorkbookChartSample {
@@ -14,6 +15,10 @@ export interface WorkbookChartCategory {
   readonly text: string;
   readonly semanticKey?: string;
   readonly cell: WorkbookChartCellReference | null;
+  /** Index of the chart's `categoryStyles` entry that styles this category. */
+  readonly presentationIndex?: number;
+  /** On Pie and Doughnut charts keyed by line: the line a new style for this category persists. */
+  readonly sourceLine?: Immutable<ChartRangeReference>;
 }
 export interface WorkbookChartSeries {
   readonly name: string;

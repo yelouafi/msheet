@@ -2,10 +2,14 @@ import {expect} from "bun:test";
 import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {clickButtonOrMenuCommand, runMenuCommand, waitForLazySurfaces} from "./workbook-test-controls";
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 const tabs = '[data-testid="workbook-sheet-tabs"] [role="tab"]';
 const order = `Array.from(document.querySelectorAll('${tabs}')).map(tab => tab.textContent.trim()).join('|')`;
 async function button(view: Bun.WebView, label: string, root = "body") {
+  // A lazily loaded surface the previous step opened may still be loading.
+  await waitForLazySurfaces(view);
+  if (await clickButtonOrMenuCommand(view, label, root)) return;
   await view.evaluate(`(() => {const button = Array.from(document.querySelector(${JSON.stringify(root)}).querySelectorAll('button')).find(button => button.textContent.trim() === ${JSON.stringify(label)} || button.getAttribute('aria-label') === ${JSON.stringify(label)});
     if (!button || button.disabled) throw Error('Missing enabled button ' + ${JSON.stringify(label)}); button.click();})()`);
 }
@@ -137,11 +141,14 @@ export async function exerciseWorkbookChrome(view: Bun.WebView, origin: string) 
   await ui.wait(`!!document.querySelector('button[aria-label="Expand inspector"]')`); await button(view, "Expand inspector");
   await ui.wait(`document.querySelector('input[aria-label="Threshold"]')?.value`, "42");
   expect(await ui.document()).toEqual(draftDocument); await button(view, "Close inspector");
+  // The rule draft is Draft + Save: closing waits on it (nothing is dispatched) until it is reverted.
+  await ui.wait(`!!document.querySelector('[data-testid="panel-draft-blocked"]')`); await button(view, "Revert");
+  await ui.wait(`!document.querySelector('button[aria-label="Collapse inspector"]')`); expect(await ui.document()).toEqual(draftDocument);
   await ui.goTo("A1:B2"); await button(view, "Insert chart");
   await ui.wait(`document.querySelector('[data-inspector-tab="setup"]')?.getAttribute('aria-selected')`, "true");
   await view.click('[data-inspector-tab="customize"]'); await ui.wait(`document.querySelector('[data-inspector-tab="customize"]')?.getAttribute('aria-selected')`, "true");
   expect(await view.evaluate(`document.querySelector('[data-testid="chart-editor-title-toggle"]')?.getBoundingClientRect().height > 0`)).toBe(true);
-  await add(view, ui, 1); await ui.wait(`document.querySelector('[data-testid="workbook-sheet-feedback"]')?.textContent.includes('Worksheet added')`);
+  await add(view, ui, 1); await ui.wait(`document.querySelector('[data-testid="workbook-sheet-feedback"]')?.textContent.includes('Sheet added')`);
   await add(view, ui, 24);
   await ui.wait(`document.querySelector('button[aria-label="Scroll sheet tabs left"]')?.disabled === false`);
   await button(view, "Scroll sheet tabs left"); await ui.wait(`document.querySelector('button[aria-label="Scroll sheet tabs right"]')?.disabled === false`);
@@ -152,11 +159,11 @@ export async function exerciseFindReplace(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin); await ui.paste("old\told\tkeep"); const before = await ui.document();
   await view.evaluate(`(() => {const grid = document.querySelector('${ui.grid}'); grid.focus(); grid.dispatchEvent(new KeyboardEvent('keydown', {key: 'f', ctrlKey: true, bubbles: true, cancelable: true}));})()`);
   await ui.wait(`!!document.querySelector('[role="dialog"][aria-label="Find"]')`);
-  await input(view, '[data-testid="find-query-input"]', "old"); await button(view, "Find All", '[role="dialog"]');
+  await input(view, '[data-testid="find-query-input"]', "old"); await button(view, "Find all", '[role="dialog"]');
   await ui.wait(`JSON.stringify(Array.from(document.querySelectorAll('[data-testid="find-results"] button')).map(button => button.textContent.trim()))`, '["Sheet1!A1old","Sheet1!B1old"]');
   await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="find-results"] button')).find(button => button.textContent.includes('B1')).click()`);
   await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, "B1");
-  await button(view, "Replace", '[role="dialog"]'); await input(view, '[data-testid="find-replacement-input"]', "new"); await button(view, "Replace All", '[role="dialog"]');
+  await button(view, "Replace", '[role="dialog"]'); await input(view, '[data-testid="find-replacement-input"]', "new"); await button(view, "Replace all", '[role="dialog"]');
   await ui.wait(`document.body.textContent.includes('2 replacement(s) made')`);
   const after = await ui.document(); expect(after.sheets[after.sheetOrder[0]!]!.cells.map(cell => cell.data.content?.input)).toEqual(["new", "new", "keep"]);
   await ui.key("Escape"); await ui.wait(`!document.querySelector('[role="dialog"]')`); await ui.wait(`document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
@@ -171,7 +178,7 @@ async function group(view: Bun.WebView, ui: Browser, reference: string, axis: "r
 }
 export async function exerciseWorksheetOutlines(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin); await ui.paste("Keep\n1\n2\n3\n4"); const before = await ui.document();
-  await group(view, ui, "A2:Z4", "row");
+  await group(view, ui, "2:4", "row");
   const rowControl = '[data-testid^="workbook-outline-control-row-"]';
   await ui.wait(`document.querySelector('${rowControl}')?.getAttribute('aria-label')`, "Collapse rows 2–4");
   const grouped = await ui.document(); expect(grouped.sheets[grouped.sheetOrder[0]!]!.rowGroups).toMatchObject([{start: 1, end: 3, collapsed: false}]);
@@ -180,7 +187,7 @@ export async function exerciseWorksheetOutlines(view: Bun.WebView, origin: strin
   await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, "A5:Z5");
   const collapsed = await ui.document(); expect(collapsed.sheets[collapsed.sheetOrder[0]!]!.rowGroups).toMatchObject([{collapsed: true}]);
   await restore(view, ui, grouped, collapsed);
-  await group(view, ui, "B1:E100", "column"); await group(view, ui, "C1:D100", "column");
+  await group(view, ui, "B:E", "column"); await group(view, ui, "C:D", "column");
   await ui.wait(`document.querySelectorAll('[data-testid^="workbook-outline-control-column-"]').length`, "2");
   expect(await view.evaluate(`(() => {const controls = Array.from(document.querySelectorAll('[data-testid^="workbook-outline-control-column-"]')),
     levels = Array.from(document.querySelectorAll('[data-testid^="workbook-outline-level-column-"]'));
@@ -194,9 +201,9 @@ export async function exerciseWorksheetOutlines(view: Bun.WebView, origin: strin
 }
 export async function exerciseFrozenOutlines(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin); await ui.paste("Frozen\tData\n1\t2\n3\t4"); await ui.goTo("C4");
-  await view.evaluate(`(() => {const select = document.querySelector('select[aria-label="Freeze panes"]'); select.value = 'freeze-panes'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await runMenuCommand(view, "view-freeze-panes");
   await ui.saved(); const before = await ui.document(); expect(before.sheets[before.sheetOrder[0]!]).toMatchObject({frozenRows: 3, frozenColumns: 2});
-  await group(view, ui, "A1:Z3", "row"); await group(view, ui, "A1:B100", "column");
+  await group(view, ui, "1:3", "row"); await group(view, ui, "A:B", "column");
   const rows = '[data-testid^="workbook-outline-control-row-"]', columns = '[data-testid^="workbook-outline-control-column-"]';
   await view.click(rows); await ui.wait(`document.querySelector('${rows}')?.getAttribute('aria-expanded')`, "false");
   await view.click(columns); await ui.wait(`document.querySelector('${columns}')?.getAttribute('aria-expanded')`, "false");

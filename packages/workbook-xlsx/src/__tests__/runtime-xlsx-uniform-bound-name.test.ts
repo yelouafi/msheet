@@ -18,7 +18,7 @@ it.each(["workbook", "worksheet"] as const)("preserves uniform converted-table %
     const exported = await serializeRuntimeXlsxWorkbook(document, options);
     expect(exported.warnings).toEqual([]);
     expect(runtime.snapshot()).toBe(before); expect(before.document()).toEqual(document);
-    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, options, {time: 1000, randomSeed: 42});
+    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, options, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     const loaded = loadWorkbookRuntime(imported.document, options, () => {});
     if (loaded.status !== "loaded") throw Error(loaded.message);
     const reopened = loaded.runtime;

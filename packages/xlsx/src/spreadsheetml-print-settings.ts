@@ -1,3 +1,5 @@
+import {readXstringAttribute, readXstringText} from "./spreadsheetml-xstring";
+import {tokenizeXml} from "./spreadsheetml-xml";
 import { colToLetter, labelToCoord } from "./spreadsheet-primitives";
 import type {
   XlsxCoreDefinedNameRecord,
@@ -12,7 +14,6 @@ import type {
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
 import {
-  tokenizeXml,
   type XmlElementNode,
   type XmlStartElementToken,
   type XmlWriteAttribute,
@@ -94,9 +95,7 @@ function isParent(frame: ElementFrame | undefined, localName: string): boolean {
 }
 
 function attribute(token: XmlStartElementToken, localName: string): string | undefined {
-  return token.attributes.find((candidate) => (
-    candidate.name.localName === localName && candidate.name.namespaceUri === null
-  ))?.value;
+  return readXstringAttribute(token, localName);
 }
 
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
@@ -218,9 +217,8 @@ function parsePaperSize(
 function parseHeaderFooterField(value: string): WorksheetHeaderFooterField | null {
   const fieldKind = HEADER_FOOTER_FIELDS[value];
   if (fieldKind) return { kind: fieldKind } as WorksheetHeaderFooterField;
-  const escaped = value.replace(/&&/g, "\u0000");
-  if (escaped.includes("&")) return null;
-  return { kind: "text", text: escaped.replace(/\u0000/g, "&") };
+  if (value.replace(/&&/g, "").includes("&")) return null;
+  return { kind: "text", text: value.replace(/&&/g, "&") };
 }
 
 function parseHeaderFooterSections(
@@ -234,23 +232,24 @@ function parseHeaderFooterSections(
     center: "",
     right: "",
   };
-  const encoded = value.replace(/&&/g, "\u0000");
-  const markers = [...encoded.matchAll(/&([LCR])/g)];
+  // Consume literal ampersand pairs before recognizing section markers. No
+  // character is reserved as a sentinel: decoded Xstrings can contain any unit.
+  const markers = [...value.matchAll(/&&|&([LCR])/g)].filter(match => match[1]);
   if (markers.length === 0) {
-    raw.center = encoded;
+    raw.center = value;
   } else {
-    if ((markers[0]?.index ?? 0) > 0) raw.center = encoded.slice(0, markers[0]!.index);
+    if ((markers[0]?.index ?? 0) > 0) raw.center = value.slice(0, markers[0]!.index);
     markers.forEach((marker, index) => {
       const key = marker[1] === "L" ? "left" : marker[1] === "R" ? "right" : "center";
       const start = (marker.index ?? 0) + marker[0].length;
-      const end = markers[index + 1]?.index ?? encoded.length;
-      raw[key] = encoded.slice(start, end);
+      const end = markers[index + 1]?.index ?? value.length;
+      raw[key] = value.slice(start, end);
     });
   }
   const result: Partial<Record<"left" | "center" | "right", WorksheetHeaderFooterField>> = {};
   for (const key of ["left", "center", "right"] as const) {
     if (!raw[key]) continue;
-    const field = parseHeaderFooterField(raw[key].replace(/\u0000/g, "&&"));
+    const field = parseHeaderFooterField(raw[key]);
     if (!field) {
       warnings.add(
         "print-settings",
@@ -315,6 +314,8 @@ export function parseSpreadsheetMlPrintSettings(
     if (token.type === "end-element") {
       const ended = stack.pop();
       if (isParent(ended, "oddHeader") || isParent(ended, "oddFooter")) {
+        if (captureHeaderFooter === "oddHeader") oddHeader = readXstringText(ended, oddHeader);
+        if (captureHeaderFooter === "oddFooter") oddFooter = readXstringText(ended, oddFooter);
         captureHeaderFooter = null;
       }
       continue;
@@ -585,9 +586,24 @@ function qualifiedReference(
   return value.slice(separator + 1).trim();
 }
 
+const PRINT_ROW_REFERENCE = /^\$?([1-9]\d*):\$?([1-9]\d*)$/;
+const PRINT_COLUMN_REFERENCE = /^\$?([A-Z]{1,3}):\$?([A-Z]{1,3})$/i;
+
 function parsePrintAreaReference(value: string, sheetName: string): SelectionRange | null {
   const rangeText = qualifiedReference(value, sheetName);
   if (!rangeText) return null;
+  const rowMatch = rangeText.match(PRINT_ROW_REFERENCE);
+  if (rowMatch) {
+    const start = Math.min(Number(rowMatch[1]), Number(rowMatch[2])) - 1;
+    const end = Math.max(Number(rowMatch[1]), Number(rowMatch[2])) - 1;
+    return end < MAX_XLSX_ROWS ? {start: {row: start, col: 0}, end: {row: end, col: MAX_XLSX_COLUMNS - 1}} : null;
+  }
+  const columnMatch = rangeText.match(PRINT_COLUMN_REFERENCE);
+  if (columnMatch) {
+    const first = labelToCoord(`${columnMatch[1]}1`)?.col, last = labelToCoord(`${columnMatch[2]}1`)?.col;
+    if (first === undefined || last === undefined || Math.max(first, last) >= MAX_XLSX_COLUMNS) return null;
+    return {start: {row: 0, col: Math.min(first, last)}, end: {row: MAX_XLSX_ROWS - 1, col: Math.max(first, last)}};
+  }
   const [startText, endText = startText, extra] = rangeText.split(":");
   if (extra !== undefined || !startText || !endText) return null;
   if (!/^\$?[A-Z]{1,3}\$?[1-9]\d*$/i.test(startText) || !/^\$?[A-Z]{1,3}\$?[1-9]\d*$/i.test(endText)) {
@@ -610,7 +626,7 @@ function parsePrintTitleReference(
 ): { axis: "row" | "column"; range: WorksheetPrintTitleRange } | null {
   const rangeText = qualifiedReference(value, sheetName);
   if (!rangeText) return null;
-  const rowMatch = rangeText.match(/^\$?([1-9]\d*):\$?([1-9]\d*)$/);
+  const rowMatch = rangeText.match(PRINT_ROW_REFERENCE);
   if (rowMatch) {
     const start = Number(rowMatch[1]) - 1;
     const end = Number(rowMatch[2]) - 1;
@@ -618,7 +634,7 @@ function parsePrintTitleReference(
       ? { axis: "row", range: { start, end } }
       : null;
   }
-  const columnMatch = rangeText.match(/^\$?([A-Z]{1,3}):\$?([A-Z]{1,3})$/i);
+  const columnMatch = rangeText.match(PRINT_COLUMN_REFERENCE);
   if (!columnMatch) return null;
   const start = labelToCoord(`${columnMatch[1]}1`)?.col;
   const end = labelToCoord(`${columnMatch[2]}1`)?.col;
@@ -978,6 +994,10 @@ function quoteSheetName(name: string): string {
 }
 
 function absoluteArea(range: SelectionRange): string {
+  if (range.start.col === 0 && range.end.col === MAX_XLSX_COLUMNS - 1)
+    return `$${range.start.row + 1}:$${range.end.row + 1}`;
+  if (range.start.row === 0 && range.end.row === MAX_XLSX_ROWS - 1)
+    return `$${colToLetter(range.start.col)}:$${colToLetter(range.end.col)}`;
   const start = `$${colToLetter(range.start.col)}$${range.start.row + 1}`;
   const end = `$${colToLetter(range.end.col)}$${range.end.row + 1}`;
   return start === end ? start : `${start}:${end}`;

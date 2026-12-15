@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw new Error("Public interaction entry must not load the legacy workbook");});
 vi.mock("@msheet/session", () => {throw new Error("Public interaction entry must use the current session entry");});
 import {createWorkbookSession} from "@msheet/session/runtime";
 import * as interaction from "../index";

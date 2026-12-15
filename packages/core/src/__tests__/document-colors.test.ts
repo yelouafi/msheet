@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import {OFFICE_COLOR_THEME, normalizeColorSpec, colorSpecsEqual, resolveColor, resolvedColorHex, type ColorSpec, type ResolvedColor} from "../colors";
+import {normalizeCellFormat, normalizeConcreteCellFormat} from "../cell-format";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   MAX_DOCUMENT_CUSTOM_COLORS,
   normalizeDocumentColor,
@@ -51,4 +53,18 @@ describe("document colors", () => {
     ]);
     expect(rememberDocumentCustomColor(["#112233"], "not-a-color")).toEqual(["#112233"]);
   });
+});
+
+it("the core color boundary keeps authored references, opaque resolved values and concrete CF colors distinct", () => {
+  expectTypeOf<ResolvedColor>().not.toExtend<ColorSpec>();
+  const raw = normalizeCellFormat({textColor: normalizeColorSpec({kind: "theme", slot: "dk1", tint: 0.5})});
+  expect(raw).toEqual({textColor: {kind: "theme", slot: "dk1", tint: 0.5}});
+  const palette = {colors: {...OFFICE_COLOR_THEME.colors, dk1: "#404040"}};
+  expect(resolvedColorHex(resolveColor(raw!.textColor!, palette))).toBe("#9f9f9f");
+  expect(colorSpecsEqual(raw!.textColor!, {kind: "theme", slot: "dk1", tint: 0.5})).toBe(true);
+  expect(colorSpecsEqual(raw!.textColor!, "#9f9f9f")).toBe(false);
+  expect(normalizeColorSpec({kind: "theme", slot: "dk1", tint: -0})).toEqual({kind: "theme", slot: "dk1"});
+  expect(normalizeConcreteCellFormat({textColor: "#ABC"})).toEqual({textColor: "#aabbcc"});
+  expect(() => normalizeConcreteCellFormat({textColor: "red"})).toThrow("Invalid RGB color.");
+  expect(raw).toEqual({textColor: {kind: "theme", slot: "dk1", tint: 0.5}});
 });

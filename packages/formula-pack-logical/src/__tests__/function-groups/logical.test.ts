@@ -114,7 +114,8 @@ describe("conformity audit: batch 3 information (logical)", () => {
         ["returns the quotient when no error occurs", { formula: '=IFERROR(A2/B2,"Error in calculation")', grid: ifErrorGrid, expected: 6 }],
         ["returns the fallback text on divide-by-zero", { formula: '=IFERROR(A3/B3,"Error in calculation")', grid: ifErrorGrid, expected: "Error in calculation" }],
         ["returns zero when blank divided by 23 does not error", { formula: '=IFERROR(A4/B4,"Error in calculation")', grid: ifErrorGrid, expected: 0 }],
-        ["treats a blank fallback cell as an empty string", { formula: "=IFERROR(1/0,A1)", cells: {}, expected: "" }],
+        // Excel 16.114.1 loc20: blank in formulas; the runtime projects it as cell zero.
+        ["preserves a blank fallback cell (loc20)", { formula: "=IFERROR(1/0,A1)", cells: {}, expected: null }],
       ]);
     });
 
@@ -123,7 +124,8 @@ describe("conformity audit: batch 3 information (logical)", () => {
         ["returns the value when no #N/A occurs", { formula: '=IFNA(1+1,"missing")', expected: 2 }],
         ["returns the fallback when value is #N/A", { formula: '=IFNA(NA(),"missing")', expected: "missing" }],
         ["propagates non-#N/A errors instead of replacing them", { formula: '=IFNA(1/0,"missing")', expected: err(ErrorType.DIV0) }],
-        ["treats a blank fallback cell as an empty string", { formula: "=IFNA(NA(),A1)", cells: {}, expected: "" }],
+        // IFNA follows the loc20 IFERROR ruling; it was not probed separately.
+        ["preserves a blank fallback cell (loc20 IFERROR ruling)", { formula: "=IFNA(NA(),A1)", cells: {}, expected: null }],
       ]);
     });
 
@@ -162,7 +164,7 @@ describe("conformity audit: batch 3 information (logical)", () => {
         ["falls back to the TRUE default in the grade example", { formula: '=IFS(A2>89,"A",A2>79,"B",A2>69,"C",A2>59,"D",TRUE,"F")', cells: { "1,0": 58 }, expected: "F" }],
         ["returns the weekday label from the multi-branch lookup example", { formula: '=IFS(F2=1,D2,F2=2,D3,F2=3,D4,F2=4,D5,F2=5,D6,F2=6,D7,F2=7,D8)', cells: weekdayNameCells, expected: "Tuesday" }],
         ["skips an omitted result for a false branch", { formula: '=IFS(FALSE,,TRUE,"ok")', expected: "ok" }],
-        ["returns #VALUE! when a logical_test is not TRUE or FALSE", { formula: '=IFS(0,"zero",TRUE,"fallback")', expected: err(ErrorType.VALUE) }],
+        ["coerces a zero logical_test to FALSE", { formula: '=IFS(0,"zero",TRUE,"fallback")', expected: "fallback" }],
       ]);
     });
 

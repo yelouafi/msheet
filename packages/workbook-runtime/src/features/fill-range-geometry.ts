@@ -1,3 +1,4 @@
+import {isGridSize} from "@msheet/core/cell-address";
 import type {CellCoord, CellRange} from "@msheet/core/types";
 import {isCoordInBounds, normalizeBounds, type RectBounds} from "@msheet/core/bounds";
 import {ownData, type Immutable} from "../internal/owned-data";
@@ -22,7 +23,7 @@ export function prepareFillRangeGeometry(range: Immutable<CellRange>, direction:
   if (!["down", "up", "left", "right"].includes(direction)) throw new TypeError("Invalid fill direction.");
   if (!range?.start || !range.end || range.sheet !== undefined
     || ![range.start.row, range.start.col, range.end.row, range.end.col].every(value => Number.isSafeInteger(value) && value >= 0)
-    || ![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0 && value < Number.MAX_SAFE_INTEGER))
+    || !isGridSize(grid.rows, grid.cols))
     throw new TypeError("Invalid fill geometry.");
   const bounds = normalizeBounds(range);
   if (bounds.bottomRight.row >= grid.rows || bounds.bottomRight.col >= grid.cols)

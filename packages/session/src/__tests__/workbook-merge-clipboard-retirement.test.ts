@@ -1,5 +1,4 @@
 import {expect,it,vi} from "vitest";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import {createWorkbookSession,getWorkbookToolbarMergeReadModel} from "../runtime";
 it("publishes merge descriptors and dismisses the submitted copy outline after merge and split",async()=>{
@@ -15,6 +14,7 @@ it("publishes merge descriptors and dismisses the submitted copy outline after m
   const unchanged=s.snapshot().workbook;
   expect(await s.execute({...getWorkbookToolbarMergeReadModel(s.snapshot()).primary.command!,mode:"diagonal"} as never)).toMatchObject({status:"rejected"});
   expect(s.snapshot().workbook).toBe(unchanged);
+  expect(getWorkbookToolbarMergeReadModel(s.snapshot()).options).toHaveLength(3);
   s.beginEdit();expect(getWorkbookToolbarMergeReadModel(s.snapshot()).options.every(o=>!o.enabled)).toBe(true);
  }finally{s.dispose();}
 });

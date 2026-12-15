@@ -1,3 +1,5 @@
+import { isGridSize } from "@msheet/core/cell-address";
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import {isCoordInBounds, normalizeBounds} from "@msheet/core/bounds";
 import {renameTableColumnsRefsInFormula, type FormulaFunctionRegistryReadView} from "@msheet/formula-language";
@@ -23,24 +25,27 @@ type PreparedCells = {
 
 /** Single-sheet host entry point; settlement is shared with workbook-wide moves. */
 export function* planAuthoredCellChanges(state: Immutable<WorkbookState>, sheetId: string, prepared: PreparedCells,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
-  return yield* planAuthoredWorkbookChanges(state, {[sheetId]: prepared}, registry, limits, now, budget);
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget, options: {readonly placement?: boolean; readonly visibilityChanged?: boolean} = {}): PivotCalculationPlan<Preparation<WorkbookState>> {
+  return yield* planAuthoredWorkbookChanges(state, {[sheetId]: prepared}, registry, limits, budget, options);
 }
 
 /** Install every final authored store before normalizing headers, rewriting
  * structured references and calculating. All work remains provisional. */
 export function* planAuthoredWorkbookChanges(state: Immutable<WorkbookState>, prepared: Readonly<Record<string, PreparedCells>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date,
-  budget: CalculationBudget, options: {readonly incremental?: boolean} = {}): PivotCalculationPlan<Preparation<WorkbookState>> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget, options: {readonly incremental?: boolean; readonly placement?: boolean; readonly visibilityChanged?: boolean} = {}): PivotCalculationPlan<Preparation<WorkbookState>> {
   const document = state.document, sheets = {...document.sheets};
   const changes: Record<string, readonly CellChange<AuthoredCell>[]> = {};
   let tables = document.tables;
   let normalizedHeaders = false;
+  // A placement writes its sources into the target: those writes, not the automatic rewrites around them.
+  const placed: Record<string, readonly CellChange<AuthoredCell>[]> = {};
+  if (options.placement) for (const [id, input] of Object.entries(prepared)) placed[id] = input.tableOverrideChanges ?? input.changes;
   const renamed: ReturnType<typeof prepareTableHeaders>["renamed"] = [];
   try {
     for (const sheetId of Object.keys(prepared)) {
       const sheet = document.sheets[sheetId], input = prepared[sheetId];
       if (!sheet) throw new TypeError("Missing authored-cell change worksheet.");
+      if (!isGridSize(Math.max(sheet.gridRows, input.requiredRows), Math.max(sheet.gridCols, input.requiredCols))) throw new TypeError("Invalid authored-cell grid extent.");
       sheets[sheetId] = {...sheet, cells: input.cells,
         gridRows: Math.max(sheet.gridRows, input.requiredRows), gridCols: Math.max(sheet.gridCols, input.requiredCols)};
     }
@@ -58,7 +63,7 @@ export function* planAuthoredWorkbookChanges(state: Immutable<WorkbookState>, pr
       normalizedHeaders = true;
       // Reconcile normalization against the original store. No transient header
       // formulas or overwritten input values enter the formula plan.
-      const normalized = new CellEditor<AuthoredCell>(sheet.cells);
+      const normalized = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
       for (const change of [...input.changes, ...headers.changes]) {
         const final = readStoredCell<AuthoredCell>(headers.cells, change.row, change.col);
         const original = readStoredCell<AuthoredCell>(sheet.cells, change.row, change.col);
@@ -89,9 +94,9 @@ export function* planAuthoredWorkbookChanges(state: Immutable<WorkbookState>, pr
       for (const [sheetId, rewrittenChanges] of Object.entries(rewritten.changes))
         changes[sheetId] = [...(changes[sheetId] ?? []), ...rewrittenChanges];
       return yield* planCalculatedState(ownData({...state, document: {...document, sheets: rewritten.sheets,
-        tables: rewritten.tables, namedRanges: rewritten.names}}), changes, registry, limits, now, budget);
+        tables: rewritten.tables, namedRanges: rewritten.names}}), changes, registry, limits, budget, false, {placed, visibilityChanged: options.visibilityChanged});
     }
-    return yield* planCalculatedState({...state, document: {...document, sheets, namedRanges, tables}}, changes, registry, limits, now, budget, options.incremental ?? true);
+    return yield* planCalculatedState({...state, document: {...document, sheets, namedRanges, tables}}, changes, registry, limits, budget, options.incremental ?? true, {placed, visibilityChanged: options.visibilityChanged});
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     throw error;

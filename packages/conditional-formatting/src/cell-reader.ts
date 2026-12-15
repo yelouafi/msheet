@@ -12,7 +12,8 @@ const readScopes = new WeakMap<ConditionalFormatEvaluationOptions, ReadFailure>(
 export function withConditionalFormatReadScope<T>(options: ConditionalFormatEvaluationOptions,
   evaluate: (scoped: ConditionalFormatEvaluationOptions) => T): T {
   if ((!options.getCellData && !options.resolveTableReference && !options.reserveFormulaRange && !options.reserveStatistics
-    && !options.resources && !options.createRandomSource && !options.resolveFormula && !options.resolveNameFormula) || readScopes.has(options)) return evaluate(options);
+    && !options.resources && !options.createRandomSource && !options.resolveFormula && !options.resolveNameFormula
+    && !options.isSheetFilterMode) || readScopes.has(options)) return evaluate(options);
   const scoped = {...options}, failure: ReadFailure = {failed: false};
   readScopes.set(scoped, failure);
   try {

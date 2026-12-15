@@ -1,5 +1,4 @@
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Hyperlink contracts must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Hyperlink contracts must use the current session");});
 import {createWorkbookSession, getWorkbookHyperlinkReadModel as model, getWorkbookHyperlinkDestination as destination,
   type HyperlinkAuthoringDraft, type WorkbookSession} from "../runtime";

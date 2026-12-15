@@ -48,7 +48,7 @@ it("exports cached formulas, dynamic arrays and errors from a validated snapshot
   const document = runtime.snapshot().document(), before = JSON.stringify(document);
   const adapter = new RuntimeWorkbookXlsxAdapter(options), exported = await adapter.export(document);
   const decoded = await readXlsx(exported.bytes), cells = decoded.workbook.sheets[0].cells;
-  expect(cells.find(cell => cell.row === 1 && cell.col === 0)).toMatchObject({value: {kind: "number", value: 12}, formula: {kind: "ordinary", expression: "SUM(A1,2)"}});
+  expect(cells.find(cell => cell.row === 1 && cell.col === 0)).toMatchObject({value: {kind: "number", value: 12}, formula: {kind: "dynamic-array", expression: "SUM(A1,2)", reference: "A2"}});
   expect(cells.find(cell => cell.row === 2 && cell.col === 0)?.value).toMatchObject({kind: "error", value: "#DIV/0!"});
   expect(cells.find(cell => cell.row === 0 && cell.col === 3)?.formula).toMatchObject({kind: "dynamic-array"});
   expect(cells.find(cell => cell.row === 1 && cell.col === 4)?.value).toEqual({kind: "number", value: 4});
@@ -81,6 +81,8 @@ it("preserves disjoint hyperlink membership through an XLSX defined name", async
     hyperlink: {kind: "range", sheetId: "sheet-1", areas: [{start: {row: 1, col: 1}, end: {row: 1, col: 1}}, {start: {row: 3, col: 1}, end: {row: 3, col: 1}}]}}]})).status).toBe("committed");
   const exported = await readXlsx((await serializeRuntimeXlsxWorkbook(runtime.snapshot().document(), options)).bytes);
   const name = exported.workbook.definedNames?.find(name => name.name.startsWith("_msheet_link_"))!;
+  expect(exported.workbook.definedNames).toHaveLength(1);
+  expect(exported.workbook.sheets[0].hyperlinks).toHaveLength(1);
   expect(name.expression).toBe("Sheet1!$B$2,Sheet1!$B$4");
   expect(exported.workbook.sheets[0].hyperlinks?.[0].location).toBe(name.name);
 });

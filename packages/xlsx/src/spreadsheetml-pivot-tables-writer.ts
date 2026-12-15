@@ -1,5 +1,6 @@
+import {BUILT_IN_NUMBER_FORMAT_IDS} from "./spreadsheetml-styles";
+import {writeXstringXml as writeXml} from "./spreadsheetml-xstring";
 import {
-  writeXml,
   type XmlElementNode,
   type XmlWriteAttribute,
   type XmlWriteNode,
@@ -76,34 +77,55 @@ function writeCacheValue(value: XlsxCoreCellValue | undefined): XmlElementNode {
   return element("e", [plainAttribute("v", value.value)]);
 }
 
+// Both cache writers use this order: derived fields have no record column.
+function databaseFieldOrdinals(cache: XlsxCorePivotCacheRecord) {
+  let ordinal = 0;
+  return cache.fields.map(field => field.databaseField === false ? undefined : ordinal++);
+}
+
+function sharedItemTypeAttributes(
+  values: readonly (XlsxCoreCellValue | undefined)[],
+): XmlWriteAttribute[] {
+  // Office treats booleans and errors as strings for these flags, and blanks
+  // as semi-mixed but not mixed. Emit false for true-default attributes.
+  // MS-OI29500 §2.1.797 (sharedItems), notes e and g–j.
+  const kinds = new Set<string>();
+  let containsBlank = false;
+  let integersOnly = true;
+  for (const value of values) {
+    if (!value) containsBlank = true;
+    else if (value.kind === "number") {
+      kinds.add("number");
+      integersOnly &&= Number.isInteger(value.value);
+    } else kinds.add(value.kind === "date" ? "date" : "string");
+  }
+  const containsString = kinds.has("string"), containsNumber = kinds.has("number");
+  const attributes: XmlWriteAttribute[] = [];
+  if (!containsString) {
+    attributes.push(plainAttribute("containsString", "0"));
+    if (!containsBlank) attributes.push(plainAttribute("containsSemiMixedTypes", "0"));
+    if (!containsNumber) attributes.push(plainAttribute("containsNonDate", "0"));
+  }
+  if (kinds.has("date")) attributes.push(plainAttribute("containsDate", "1"));
+  if (containsBlank) attributes.push(plainAttribute("containsBlank", "1"));
+  if (kinds.size > 1) attributes.push(plainAttribute("containsMixedTypes", "1"));
+  if (containsNumber) {
+    attributes.push(plainAttribute("containsNumber", "1"));
+    if (integersOnly) attributes.push(plainAttribute("containsInteger", "1"));
+  }
+  return attributes;
+}
+
 function writeSharedItems(
   localName: "sharedItems" | "groupItems",
   items: XlsxCorePivotCacheRecord["fields"][number]["sharedItems"],
+  recordValues: readonly (XlsxCoreCellValue | undefined)[] = [],
 ): XmlElementNode {
-  const kinds = new Set(items.map((item) => item.value?.kind ?? "blank"));
-  const nonBlankKinds = new Set([...kinds].filter((kind) => kind !== "blank"));
   return element(
     localName,
     [
       plainAttribute("count", String(items.length)),
-      ...(localName === "sharedItems" && kinds.has("blank")
-        ? [plainAttribute("containsBlank", "1")]
-        : []),
-      ...(localName === "sharedItems" && [...nonBlankKinds].some((kind) => kind !== "date")
-        ? [plainAttribute("containsNonDate", "1")]
-        : []),
-      ...(localName === "sharedItems" && kinds.has("string")
-        ? [plainAttribute("containsString", "1")]
-        : []),
-      ...(localName === "sharedItems" && kinds.has("number")
-        ? [plainAttribute("containsNumber", "1")]
-        : []),
-      ...(localName === "sharedItems" && kinds.has("date")
-        ? [plainAttribute("containsDate", "1")]
-        : []),
-      ...(localName === "sharedItems" && nonBlankKinds.size > 1
-        ? [plainAttribute("containsMixedTypes", "1")]
-        : []),
+      ...(localName === "sharedItems" ? sharedItemTypeAttributes([...items.map(item => item.value), ...recordValues]) : []),
     ],
     items.map((item) => writeCacheValue(item.value)),
   );
@@ -126,7 +148,8 @@ export function writeSpreadsheetMlPivotCacheDefinition(
           plainAttribute("sheet", sheetName),
         ]);
       })();
-  const cacheFields = cache.fields.map((field) => {
+  const ordinals = databaseFieldOrdinals(cache);
+  const cacheFields = cache.fields.map((field, fieldIndex) => {
     const grouping = field.grouping;
     const range = grouping?.range;
     const fieldGroup = grouping
@@ -177,11 +200,11 @@ export function writeSpreadsheetMlPivotCacheDefinition(
       plainAttribute("numFmtId", "0"),
       ...(field.databaseField === false ? [plainAttribute("databaseField", "0")] : []),
     ], [
-      ...(field.databaseField === false ? [] : [writeSharedItems("sharedItems", field.sharedItems)]),
+      ...(field.databaseField === false ? [] : [writeSharedItems("sharedItems", field.sharedItems, (cache.records ?? []).map(record => record[ordinals[fieldIndex]!]))]),
       ...(fieldGroup ? [fieldGroup] : []),
     ]);
   });
-  return writeXml(element("pivotCacheDefinition", [
+  const root = element("pivotCacheDefinition", [
     relationshipAttribute("id", recordsRelationshipId),
     plainAttribute("saveData", "1"),
     plainAttribute("refreshOnLoad", cache.refreshOnLoad ? "1" : "0"),
@@ -192,13 +215,20 @@ export function writeSpreadsheetMlPivotCacheDefinition(
   ], [
     element("cacheSource", [plainAttribute("type", "worksheet")], [worksheetSource]),
     element("cacheFields", [plainAttribute("count", String(cacheFields.length))], cacheFields),
-  ]));
+  ]);
+  return writeXml({
+    ...root,
+    namespaces: [
+      {prefix: "r", namespaceUri: DOCUMENT_RELATIONSHIPS_NAMESPACE},
+    ],
+  });
 }
 
 export function writeSpreadsheetMlPivotCacheRecords(
   cache: XlsxCorePivotCacheRecord,
 ): Uint8Array {
-  const recordFields = cache.fields.filter((field) => field.databaseField !== false);
+  const ordinals = databaseFieldOrdinals(cache);
+  const recordFields = cache.fields.filter((_, index) => ordinals[index] !== undefined);
   const sharedIndexes = recordFields.map((field) => new Map(
     field.sharedItems.map((item, index) => [coreValueKey(item.value), index]),
   ));
@@ -234,24 +264,6 @@ const VALUE_CALCULATIONS: Readonly<Record<NonNullable<XlsxCorePivotDataFieldReco
   percentOfRowTotal: "percentOfRow",
   percentOfColumnTotal: "percentOfCol",
 };
-
-const BUILT_IN_NUMBER_FORMAT_IDS = new Map<string, number>([
-  ["General", 0],
-  ["0", 1],
-  ["0.00", 2],
-  ["#,##0", 3],
-  ["#,##0.00", 4],
-  ["0%", 9],
-  ["0.00%", 10],
-  ["0.00E+00", 11],
-  ["# ?/?", 12],
-  ["# ??/??", 13],
-  ["mm-dd-yy", 14],
-  ["h:mm", 20],
-  ["h:mm:ss", 21],
-  ["m/d/yy h:mm", 22],
-  ["@", 49],
-]);
 
 function itemFilterForField(
   filters: readonly XlsxCorePivotFilterRecord[],
@@ -481,7 +493,9 @@ export function writeSpreadsheetMlPivotTableDefinition(
             plainAttribute("x", String(itemIndex)),
             ...(isItemHidden(filter, itemIndex) ? [plainAttribute("h", "1")] : []),
           ])),
-          element("item", [plainAttribute("t", "default")]),
+          ...(subtotalFields.has(fieldIndex)
+            ? [element("item", [plainAttribute("t", "default")])]
+            : []),
         ]
       : [];
     return element("pivotField", [
@@ -530,13 +544,13 @@ export function writeSpreadsheetMlPivotTableDefinition(
     plainAttribute("fld", String(field.fieldIndex)),
     plainAttribute("subtotal", AGGREGATIONS[field.aggregation]),
     plainAttribute("showDataAs", VALUE_CALCULATIONS[field.valueCalculation ?? "normal"]),
-    ...(field.displayFormat && BUILT_IN_NUMBER_FORMAT_IDS.has(field.displayFormat)
-      ? [plainAttribute("numFmtId", String(BUILT_IN_NUMBER_FORMAT_IDS.get(field.displayFormat)))]
+    ...(field.numberFormatId !== undefined || (field.displayFormat && BUILT_IN_NUMBER_FORMAT_IDS.has(field.displayFormat))
+      ? [plainAttribute("numFmtId", String(field.numberFormatId ?? BUILT_IN_NUMBER_FORMAT_IDS.get(field.displayFormat!)))]
       : [plainAttribute("numFmtId", "0")]),
   ]));
-  const styleName = pivot.style.styleId === "lightGreen"
+  const styleName = pivot.style.name ?? (pivot.style.styleId === "lightGreen"
     ? "PivotStyleLight16"
-    : pivot.style.styleId === "mediumGreen" ? "PivotStyleMedium4" : undefined;
+    : pivot.style.styleId === "mediumGreen" ? "PivotStyleMedium4" : undefined);
   const headerRowCount = Math.max(1, pivot.columnFieldIndexes.length + 1);
   const rowHeaderColumnCount = pivot.reportLayout === "compact"
     ? 1

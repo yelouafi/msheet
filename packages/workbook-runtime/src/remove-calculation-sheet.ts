@@ -17,7 +17,7 @@ export function removeCalculationSheet(current: Immutable<WorkbookCalculation>, 
   }
   const pivots = {...current.pivots};
   for (const id of removedPivots) delete pivots[id];
-  return ownData({formulaEvaluations: withoutSheet(current.formulaEvaluations), tableDefinitions: current.tableDefinitions, cells: withoutSheet(current.cells), programs: withoutSheet(current.programs),
+  return ownData({visibility: withoutSheet(current.visibility), formulaEvaluations: withoutSheet(current.formulaEvaluations), tableDefinitions: current.tableDefinitions, cells: withoutSheet(current.cells), programs: withoutSheet(current.programs),
     dependencies: withoutSheet(current.dependencies), volatileFormulas: withoutSheet(current.volatileFormulas),
-    spillAnchors: withoutSheet(current.spillAnchors), filteredRows: withoutSheet(current.filteredRows), generated: withoutSheet(current.generated), readIndex, pivots});
+    spillAnchors: withoutSheet(current.spillAnchors), generated: withoutSheet(current.generated), readIndex, pivots});
 }

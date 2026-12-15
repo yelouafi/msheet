@@ -50,3 +50,11 @@ it("preserves formatted blanks but rejects authored formulas and spill footprint
   calculated.set(0, 3, {value: null, spill: {kind: "anchor", width: 1, height: 4}});
   expect(preparePivotPlacement({...input, calculatedCells: calculated.finish().cells})).toMatchObject({blocking: {kind: "spill"}});
 });
+
+it("accepts last-cell output and rejects oversized metadata extents including an empty axis", () => {
+  const input = {...fixture(), source: null, anchor: {row: 1048575, col: 16383},
+    sheet: {gridRows: 1048576, gridCols: 16384, cells: null, merges: {}}, layout: {height: 1, width: 1}};
+  expect(preparePivotPlacement(input)).toMatchObject({status: "prepared", gridRows: 1048576, gridCols: 16384});
+  for (const layout of [{height: 2, width: 1}, {height: 1, width: 2}, {height: 0, width: 2}, {height: 2, width: 0}])
+    expect(preparePivotPlacement({...input, layout})).toMatchObject({status: "rejected", code: "invalidDestination"});
+});

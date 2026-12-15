@@ -1,3 +1,4 @@
+export * from "./axis-formats";
 export * from "./cell-address";
 export * from "./borders";
 export * from "./bounds";
@@ -20,3 +21,4 @@ export * from "./threaded-comments";
 export * from "./types";
 export * from "./worksheet-filters";
 export * from "./worksheet-outline";
+export * from "./pivot-name";

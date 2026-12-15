@@ -2,10 +2,29 @@ import { describe, expect, it } from "vitest";
 import type { CellValue, NamedRange, Worksheet } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { numberBackend } from "@msheet/core/numeric";
-import { resolveNamedRangeFormulaResult } from "../../grid-runtime";
+import { getAddressSheetPrefix, resolveNamedRangeFormulaResult } from "../../grid-runtime";
 import { isReferenceValue } from "../../reference-value";
 
 describe("grid runtime", () => {
+  // Excel 16.114.1 loc17 generated probe, 2026-11-04 (including O'Brien escaping).
+  it.each([
+    ["1E+20", "'1E+20'!"],
+    ["0.0000001", "'0.0000001'!"],
+    ["2.5", "'2.5'!"],
+    ["x", "x!"],
+    ["a b", "'a b'!"],
+    ["O'Brien", "'O''Brien'!"],
+    ["Données", "Données!"],
+    ["a.b", "a.b!"],
+    ["_x", "_x!"],
+    ["a-b", "'a-b'!"],
+    ["A1", "'A1'!"],
+    ["R1C1", "'R1C1'!"],
+    ["2024", "'2024'!"],
+  ])("quotes ADDRESS sheet name %s", (name, expected) => {
+    expect(getAddressSheetPrefix(name)).toBe(expected);
+  });
+
   describe("resolveNamedRangeFormulaResult", () => {
     const namedRange: NamedRange = {
       name: "Revenue",

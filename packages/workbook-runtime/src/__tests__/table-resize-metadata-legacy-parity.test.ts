@@ -41,10 +41,10 @@ it("resizes table metadata and preserves valid filter state", async () => {
       filter: {criteria: {0: {type: "equals", value: "Tea"}}, sort: {kind: "value", col: 1, order: "asc"}},
     });
     expect(runtime.snapshot().tables[tableId].filter?.criteria[2]).toBeUndefined();
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({2: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({});
     await commit({kind: "table.resizeColumns", tableId, columns: 4, totalsContentPolicy: "reject"});
     expect(runtime.snapshot().tables[tableId].columns.map(column => column.name)).toEqual(["Product", "Amount", "Region", "Channel"]);
     expect(runtime.snapshot().tables[tableId].filter?.criteria).toEqual({0: {type: "equals", value: "Tea"}});
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({2: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({});
   } finally {runtime.dispose();}
 });

@@ -50,14 +50,14 @@ it("extends header drags on their original axis through headers and body cells",
   expect(session.snapshot().selectionFocus).toMatchObject({row: 2, axis: "row"});
   await controller.moveHeaderPointer(1, "sheet-1", {kind: "row", index: 5});
   await controller.moveCellPointer(1, "sheet-1", {row: 6, col: 4});
-  expect(session.snapshot().selection.ranges).toEqual([{start: {row: 2, col: 0}, end: {row: 6, col: 9}}]);
+  expect(session.snapshot().selection.ranges).toEqual([{whole: "rows", start: {row: 2, col: 0}, end: {row: 6, col: 9}}]);
   controller.endCellPointer(1);
   expect(controller.getSelectionPointer(1)).toBeNull();
   await controller.moveHeaderPointer(1, "sheet-1", {kind: "row", index: 8});
   expect(session.snapshot().selectionFocus).toMatchObject({row: 6, axis: "row"});
   await controller.beginHeaderPointer(3, "sheet-1", {kind: "column", index: 4});
   await controller.moveHeaderPointer(3, "sheet-1", {kind: "column", index: 1});
-  expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 4}, end: {row: 9, col: 1}}]);
+  expect(session.snapshot().selection.ranges).toEqual([{whole: "columns", start: {row: 0, col: 4}, end: {row: 9, col: 1}}]);
   expect(session.snapshot().history.undoDepth).toBe(0); dispose();
 });
 
@@ -65,16 +65,53 @@ it("drags whole-axis formula references through header and body targets without 
   const {session, controller, dispose} = setup();
   await controller.dispatch({kind: "beginEdit", input: "=SUM("});
   await controller.beginHeaderPointer(4, "sheet-1", {kind: "column", index: 1});
-  expect(session.snapshot().editing?.input).toBe("=SUM(B1:B10");
+  expect(session.snapshot().editing?.input).toBe("=SUM(B:B");
   expect(controller.getSelectionPointer(4)).toEqual({sheetId: "sheet-1", axis: "column"});
   await controller.moveHeaderPointer(4, "sheet-1", {kind: "column", index: 3});
   await controller.moveCellPointer(4, "sheet-1", {row: 6, col: 4});
-  expect(session.snapshot().editing?.input).toBe("=SUM(B1:E10");
+  expect(session.snapshot().editing?.input).toBe("=SUM(B:E");
   controller.endCellPointer(4);
   await controller.moveHeaderPointer(4, "sheet-1", {kind: "column", index: 6});
-  expect(session.snapshot().editing?.input).toBe("=SUM(B1:E10");
+  expect(session.snapshot().editing?.input).toBe("=SUM(B:E");
   expect(controller.getState().keyboardTarget).toBe("editor");
   expect(session.snapshot().history.undoDepth).toBe(0); dispose();
+});
+
+it("picks the corner in formula point mode without starting a drag or committing", async () => {
+  const {session, controller, dispose} = setup();
+  await controller.dispatch({kind: "beginEdit", input: "=SUM("});
+  const before = session.snapshot();
+  await controller.beginHeaderPointer(4, "sheet-1", {kind: "all"});
+  expect(session.snapshot().editing).toMatchObject({input: "=SUM(1:1048576", status: "editing"});
+  expect(controller.getSelectionPointer(4)).toBeNull();
+  expect(controller.getState()).toEqual({keyboardTarget: "editor", formulaReferencePointerId: null, cellSelectionPointerId: null});
+  expect(session.snapshot().workbook).toBe(before.workbook);
+  expect(session.snapshot().history).toBe(before.history);
+  dispose();
+});
+
+it("replaces an existing axis reference with the corner and resets the next Shift header anchor", async () => {
+  const {session, controller, dispose} = setup();
+  await controller.dispatch({kind: "beginEdit", input: "=SUM("});
+  const before = session.snapshot();
+  await controller.beginHeaderPointer(4, "sheet-1", {kind: "column", index: 2});
+  expect(session.snapshot().editing?.input).toBe("=SUM(C:C");
+  await controller.beginHeaderPointer(5, "sheet-1", {kind: "row", index: 4}, true);
+  expect(session.snapshot().editing?.input).toBe("=SUM(5:5");
+  expect(controller.getSelectionPointer(5)).toEqual({sheetId: "sheet-1", axis: "row"});
+  await controller.beginHeaderPointer(6, "sheet-1", {kind: "all"});
+  expect(session.snapshot().editing).toMatchObject({input: "=SUM(1:1048576", status: "editing", reference: {axis: "all"}});
+  expect(controller.getState()).toEqual({keyboardTarget: "editor", formulaReferencePointerId: null, cellSelectionPointerId: null});
+  expect(controller.getSelectionPointer(4)).toBeNull();
+  expect(controller.getSelectionPointer(5)).toBeNull();
+  expect(controller.getSelectionPointer(6)).toBeNull();
+  expect(session.snapshot().workbook).toBe(before.workbook);
+  expect(session.snapshot().history).toBe(before.history);
+  await controller.beginHeaderPointer(7, "sheet-1", {kind: "column", index: 4}, true);
+  expect(session.snapshot().editing).toMatchObject({input: "=SUM(E:E", status: "editing", reference: {axis: "column", anchor: {row: 0, col: 4}}});
+  expect(session.snapshot().workbook).toBe(before.workbook);
+  expect(session.snapshot().history).toBe(before.history);
+  dispose();
 });
 
 it("retains a released header drag across draft commit and invalidates it on newer input", async () => {
@@ -84,7 +121,7 @@ it("retains a released header drag across draft commit and invalidates it on new
   await controller.moveHeaderPointer(1, "sheet-1", {kind: "column", index: 5});
   controller.endCellPointer(1);
   expect((await begin)?.status).toBe("committed");
-  expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 2}, end: {row: 9, col: 5}}]);
+  expect(session.snapshot().selection.ranges).toEqual([{whole: "columns", start: {row: 0, col: 2}, end: {row: 9, col: 5}}]);
   expect(controller.getState().cellSelectionPointerId).toBeNull();
   expect(session.snapshot().history.undoDepth).toBe(1);
   await controller.beginHeaderPointer(2, "sheet-1", {kind: "row", index: 1});
@@ -577,7 +614,15 @@ it("toggles the selected checkbox with Space while preserving history and ignori
     await session.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: {
       ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], condition: {kind: "boolean"}, presentation: {kind: "checkbox"}, allowBlank: true, invalidBehavior: "warn"}});
     const blank = session.snapshot().workbook.document();
-    for (const modifier of [{ctrl: true}, {meta: true}, {alt: true}]) expect(controller.handleGridKey({key: " ", ...modifier})).toBeNull();
+    for (const modifier of [{meta: true}, {alt: true}]) expect(controller.handleGridKey({key: " ", ...modifier})).toBeNull();
+    const column = controller.handleGridKey({key: " ", ctrl: true}); expect(column).not.toBeNull(); await column;
+    expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 9, col: 0}, whole: "columns"}]);
+    expect(session.snapshot().workbook.document()).toEqual(blank);
+    await session.selectCell("sheet-1", {row: 0, col: 0});
+    const row = controller.handleGridKey({key: " ", shift: true}); expect(row).not.toBeNull(); await row;
+    expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 0, col: 9}, whole: "rows"}]);
+    expect(session.snapshot().workbook.document()).toEqual(blank);
+    await session.selectCell("sheet-1", {row: 0, col: 0});
     expect((await controller.handleGridKey({key: " "}))?.status).toBe("committed");
     expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.value).toBe(true);
     const checked = session.snapshot().workbook.document();
@@ -644,7 +689,7 @@ it("drags an added range while preserving earlier ranges and pending edit histor
   await controller.beginHeaderPointer(5, "sheet-1", {kind: "row", index: 6}, false, true);
   await controller.moveHeaderPointer(5, "sheet-1", {kind: "row", index: 7});
   expect(session.snapshot().selection.ranges).toHaveLength(3);
-  expect(session.snapshot().selection.ranges[2]).toEqual({start: {row: 6, col: 0}, end: {row: 7, col: 9}});
+  expect(session.snapshot().selection.ranges[2]).toEqual({whole: "rows", start: {row: 6, col: 0}, end: {row: 7, col: 9}});
   session.select("sheet-1", createSelection({row: 9, col: 9}));
   await controller.moveHeaderPointer(5, "sheet-1", {kind: "row", index: 8});
   expect(session.snapshot().selection.activeCell).toEqual({row: 9, col: 9}); dispose();

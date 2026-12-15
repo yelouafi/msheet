@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {createWorkbookRuntime, type WorkbookCommandOutcome} from "@msheet/workbook-runtime";
+import {encodeRuntimeMsheetFile} from "../src/export-runtime-msheet";
+import {readNativeTestFile} from "../src/__tests__/helpers/native-test-file";
 import {RuntimeMsheetFormatAdapter} from "../src/runtime-msheet-adapter";
 
 // Run with Bun from the repository root. Timings are observations, not CI limits.
@@ -33,16 +35,16 @@ const captureMs = performance.now() - captureStart;
 const adapter = new RuntimeMsheetFormatAdapter({});
 const samples = [];
 for (let sample = 0; sample < 4; sample++) {
-  const jsonStart = performance.now();
-  const baseline = new TextEncoder().encode(JSON.stringify({format: "msheet", version: 2, document}));
-  const jsonMs = performance.now() - jsonStart;
+  const encodeStart = performance.now();
+  const baseline = await encodeRuntimeMsheetFile(document);
+  const encodeMs = performance.now() - encodeStart;
   const start = performance.now(), pending = adapter.export(document);
   const synchronousExportMs = performance.now() - start;
   const exported = await pending, exportMs = performance.now() - start;
-  assert.deepEqual(JSON.parse(new TextDecoder().decode(exported.bytes)), JSON.parse(new TextDecoder().decode(baseline)));
+  assert.deepEqual(JSON.parse(await readNativeTestFile(exported.bytes)), JSON.parse(await readNativeTestFile(baseline)));
   const imported = await adapter.import(exported.bytes);
   assert.deepEqual(imported.document, document);
-  if (sample > 0) samples.push({jsonMs, synchronousExportMs, exportMs, bytes: exported.bytes.length});
+  if (sample > 0) samples.push({encodeMs, synchronousExportMs, exportMs, bytes: exported.bytes.length});
 }
 runtime.dispose();
 console.log(JSON.stringify({rows, captureMs, warmups: 1, samples}, null, 2));

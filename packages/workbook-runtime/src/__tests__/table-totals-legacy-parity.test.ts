@@ -43,7 +43,7 @@ it("adds table total rows with SUBTOTAL formulas outside filters and sorts", asy
       expect(cell(1)?.value).toEqual({kind: "number", value});
     }
     await commit({kind: "filter.set", target: {kind: "table", sheetId, tableId}, criteria: {0: {type: "equals", value: "Open"}}});
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({2: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({2: true});
     expect(cell(1)?.value).toEqual({kind: "number", value: 40});
     await commit({kind: "table.sort", tableId, keys: [{kind: "value", col: 1, order: "desc"}]});
     expect(cell(0)?.input).toBe("Total");

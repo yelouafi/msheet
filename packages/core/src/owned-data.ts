@@ -4,7 +4,16 @@ export type Immutable<T> = T extends object
 
 // Only values sealed here may be shared without copying. Object.freeze alone
 // cannot establish ownership: a frozen caller object may contain mutable data.
-const owned = new WeakSet<object>();
+// The base returns our private copy so the derived field brands that copy,
+// without changing its prototype or retaining it in a global registry.
+class OwnedBase {
+  constructor(copy: object) { return copy; }
+}
+class OwnedBrand extends OwnedBase {
+  #owned = true;
+  static add(copy: object): void { new OwnedBrand(copy); }
+  static has(value: object): boolean { return #owned in value; }
+}
 
 /**
  * Own and seal a data graph without retaining caller references or invoking
@@ -19,7 +28,7 @@ export function ownData<T>(input: T): Immutable<T> {
     if (typeof input === "function" || typeof input === "symbol") throw new TypeError("Owned data contain data only.");
     return input as Immutable<T>;
   }
-  if (owned.has(input)) return input as Immutable<T>;
+  if (OwnedBrand.has(input)) return input as Immutable<T>;
   // Projection/document records usually contain scalars and already owned data.
   // Such a record cannot introduce aliases or cycles requiring a traversal map.
   // Capture descriptors exactly as in visit(); a fresh nested graph falls back
@@ -35,12 +44,12 @@ export function ownData<T>(input: T): Immutable<T> {
         if (!("value" in descriptor)) throw new TypeError("Owned data cannot contain accessors.");
         const value: unknown = descriptor.value;
         if (typeof value === "function" || typeof value === "symbol") throw new TypeError("Owned data contain data only.");
-        if (value !== null && typeof value === "object" && !owned.has(value)) {shallow = false; break;}
-        (copy ??= Object.create(null))[key] = value;
+        if (value !== null && typeof value === "object" && !OwnedBrand.has(value)) {shallow = false; break;}
+        (copy ??= Object.setPrototypeOf({}, null))[key] = value;
       }
       if (shallow) {
-        const captured = copy ?? Object.create(null);
-        Object.freeze(captured); owned.add(captured); return captured as Immutable<T>;
+        const captured = copy ?? Object.setPrototypeOf({}, null);
+        OwnedBrand.add(captured); Object.freeze(captured); return captured as Immutable<T>;
       }
     }
   }
@@ -53,7 +62,7 @@ export function ownData<T>(input: T): Immutable<T> {
       }
       return value;
     }
-    if (owned.has(value)) return value;
+    if (OwnedBrand.has(value)) return value;
     const previous = copies.get(value);
     if (previous === null) throw new TypeError("Owned data must be acyclic.");
     if (previous !== undefined) return previous;
@@ -62,7 +71,7 @@ export function ownData<T>(input: T): Immutable<T> {
     if (prototype !== null && prototype !== Object.prototype && !(array && prototype === Array.prototype)) {
       throw new TypeError("Owned data require plain records and arrays.");
     }
-    const copy: object = array ? [] : Object.create(null);
+    const copy: object = array ? [] : Object.setPrototypeOf({}, null);
     // The copy is private until sealed. A temporary null prototype lets normal
     // assignment create array entries without inherited setters or a descriptor
     // allocation per entry; publication restores the ordinary array prototype.
@@ -81,8 +90,8 @@ export function ownData<T>(input: T): Immutable<T> {
       Object.setPrototypeOf(copy, Array.prototype);
     }
     copies.set(value, copy);
+    OwnedBrand.add(copy);
     Object.freeze(copy);
-    owned.add(copy);
     return copy;
   }
   return visit(input) as Immutable<T>;
@@ -104,9 +113,10 @@ export function createOwnedArrayBuilder<T>() {
     finish(): readonly Immutable<T>[] {
       if (!draft) throw new Error("Owned array builder is closed.");
       const result = draft;
+      OwnedBrand.add(result);
       Object.defineProperty(result, "length", {writable: false});
       Object.preventExtensions(result);
-      owned.add(result); draft = null;
+      draft = null;
       return result;
     },
   };

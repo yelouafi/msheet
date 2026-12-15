@@ -10,7 +10,7 @@ import { checkEditableRangeProtection } from "./editable-range-protection";
 /** Authorize against the source snapshot, before moving cells or editable ranges.
  * Deletion needs both axis permission and editable coverage of the entire band,
  * including default-locked blank cells. Password ranges are not access grants. */
-export function checkStructuralCommandProtection(sheet: Immutable<Pick<AuthoredSheet, "protection" | "cells" | "gridRows" | "gridCols">>,
+export function checkStructuralCommandProtection(sheet: Immutable<Pick<AuthoredSheet, "protection" | "cells" | "gridRows" | "gridCols" | "rowFormats" | "columnFormats">>,
   axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget): CommandRejection | undefined {
   if (axis !== "row" && axis !== "col") throw new TypeError("Invalid worksheet axis.");
   const band: SelectionRange = {start: {row: 0, col: 0}, end: {row: sheet.gridRows - 1, col: sheet.gridCols - 1}};
@@ -19,7 +19,7 @@ export function checkStructuralCommandProtection(sheet: Immutable<Pick<AuthoredS
 }
 
 /** Axis permission and original editable coverage for structural bands. */
-export function checkStructuralRangeProtection(sheet: Immutable<Pick<AuthoredSheet, "protection" | "cells" | "gridRows" | "gridCols">>,
+export function checkStructuralRangeProtection(sheet: Immutable<Pick<AuthoredSheet, "protection" | "cells" | "gridRows" | "gridCols" | "rowFormats" | "columnFormats">>,
   axis: "row" | "col", kind: "insert" | "delete", band: Immutable<SelectionRange>, budget: CalculationBudget): CommandRejection | undefined {
   const protection = sheet.protection;
   if (!protection) return undefined;

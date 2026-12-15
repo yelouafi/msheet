@@ -1,7 +1,33 @@
 import { expect, it } from "vitest";
-import { createWorkbookSession } from "@msheet/session";
+import { createWorkbookSession, getWorkbookPrintReadModel } from "@msheet/session";
 import { createWorkbookGridFrame } from "../workbook-grid-frame";
+import { createSpreadsheetPrintPreviewViewModel } from "../print-preview-view-model";
 const sheetId = "sheet-1", viewport = {width: 600, height: 300, scrollLeft: 0, scrollTop: 0};
+
+it("keeps exact number-format whitespace in grid and print cells through history", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 5, settings: {locale: 'en-US'}}, () => {});
+  try {
+    await session.pasteText('-296.49\n1347.56\n0');
+    await session.formatSelection({displayFormat: '#,##0.00_ ;[Red]\\-#,##0.00\\ '});
+    const display = () => {
+      const snapshot = session.snapshot();
+      const gridCells = createWorkbookGridFrame(snapshot, viewport).frame.cellPanes.flatMap(pane => pane.cells)
+        .filter(cell => cell.bounds.topLeft.col === 0 && cell.bounds.topLeft.row < 3);
+      const grid = gridCells.map(cell => cell.displayValue);
+      const print = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(snapshot), {measureTextWidthPx: (text, font) => text.length * font.sizePt});
+      expect(print.pages).toHaveLength(1);
+      expect(print.pages[0].cells.map(cell => cell.text)).toEqual(grid);
+      expect(gridCells[0].textColor).toBe('#ff0000');
+      return grid;
+    };
+    expect(display()).toEqual(['-296.49 ', '1,347.56 ', '0.00 ']);
+    await session.formatSelection({displayFormat: '0.00'});
+    await session.undo();
+    expect(display()).toEqual(['-296.49 ', '1,347.56 ', '0.00 ']);
+    await session.redo();
+    expect(createWorkbookGridFrame(session.snapshot(), viewport).frame.cellPanes[0].cells[0].displayValue).toBe('-296.49');
+  } finally {session.dispose();}
+});
 it("reuses foreground content across selection and invalidates editing, display, layout and revisions", async () => {
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
   try {

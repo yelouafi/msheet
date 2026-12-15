@@ -1,5 +1,4 @@
 import { expect, it, vi } from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Name-box submissions must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Name-box submissions must use the current session");});
 import { createSelection } from "@msheet/core/selection";
 import { createWorkbookSession } from "../workbook-session";

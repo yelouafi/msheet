@@ -32,7 +32,7 @@ import {
   type CanvasCellSourceProvider,
 } from "./sheet-canvas-cell-model";
 import { getCanvasTableRegions } from "./sheet-canvas-table-regions";
-import type { CanvasCell, CanvasTableRegion } from "./sheet-canvas-types";
+import type { CanvasTableRegion } from "./sheet-canvas-types";
 import {
   TABLE_RESIZE_HANDLE_BORDER,
   TABLE_RESIZE_HANDLE_FILL,
@@ -250,7 +250,7 @@ function buildGridFrameCellPanes<TReadModel extends { bounds: RectBounds }>({
       layout,
       tables: cellModel.tables,
       window: pane.window,
-    }).map(removeCanvasCellSelectionBackground),
+    }),
   }));
 
   if (cacheScope) {
@@ -283,12 +283,6 @@ function getGridFrameCellPaneKey(renderTransaction: GridRenderTransaction): stri
     .join("|");
 }
 
-function removeCanvasCellSelectionBackground(cell: CanvasCell): CanvasCell {
-  if (!cell.selectionBackgroundColor) return cell;
-  const { selectionBackgroundColor: _selectionBackgroundColor, ...documentCell } = cell;
-  return documentCell;
-}
-
 function decorateGridFrameCellPaneSelection(
   cellPanes: readonly GridViewportCellPanePaintModel[],
   selection: SelectionState,
@@ -298,10 +292,7 @@ function decorateGridFrameCellPaneSelection(
     pane,
     cells: cells.map((cell) => {
       if (
-        cell.backgroundColor !== null
-        || cell.selectionBackgroundBlocked
-        || (cell.bounds.topLeft.row === selection.activeCell.row
-          && cell.bounds.topLeft.col === selection.activeCell.col)
+        isCanvasCellBoundsContained({topLeft: selection.activeCell, bottomRight: selection.activeCell}, cell.bounds)
         || !ranges.some((range) => isCanvasCellBoundsContained(cell.bounds, range))
       ) {
         return cell;

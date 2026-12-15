@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
 import { expect, it } from "vitest";
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
 import { WorkbookRuntime } from "../WorkbookRuntime";
@@ -7,10 +8,9 @@ import { CellEditor, storedCells, type CellStore } from "../internal/cell-store"
 import { ownData } from "../internal/owned-data";
 import type { AuthoredCell } from "../model/workbook";
 import { createEmptyWorkbook } from "../model/create-workbook";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { prepareCalculatedState } from "../prepare-calculated-state";
 import { createFormulaEnvironment } from "../formula-environment";
-import { prepareFilterVisibility } from "../features/filter-visibility";
 
 const sheetId = "sheet-1", tableId = "table-1";
 const entries = <T>(cells: CellStore<T>) => [...storedCells(cells)].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -65,14 +65,11 @@ it("matches fresh derivation through repeated column ownership, formula and filt
       const editor = new CellEditor<AuthoredCell>(null);
       for (const [row, col, cell] of storedCells<AuthoredCell>(after.document.sheets[sheetId].cells)) editor.set(row, col, cell);
       const all = editor.finish();
-      const fresh = ownData({...after, calculation: {...createEmptyWorkbook().calculation,
-        filteredRows: after.calculation.filteredRows}});
-      const rebuilt = prepareCalculatedState(fresh, {[sheetId]: all.changes}, registry, limits, new Date(0), createCalculationBudget(limits));
+      const fresh = ownData({...after, calculation: createEmptyWorkbook().calculation});
+      const rebuilt = prepareCalculatedState(fresh, {[sheetId]: all.changes}, registry, limits, createCommandBudget(limits));
       expect(rebuilt.status, context).toBe("prepared"); if (rebuilt.status !== "prepared") return;
       expect(entries(after.calculation.cells[sheetId]), context).toEqual(entries(rebuilt.state.calculation.cells[sheetId]));
       expect(entries(after.calculation.dependencies[sheetId]), context).toEqual(entries(rebuilt.state.calculation.dependencies[sheetId]));
-      expect(prepareFilterVisibility({sheet: after.document.sheets[sheetId], tables: [next], calculated: rebuilt.state.calculation.cells[sheetId], previous: {}}, createCalculationBudget(limits)), context)
-        .toEqual(after.calculation.filteredRows[sheetId]);
       if (result.status === "committed") {
         await runtime.restore(result.commit.history, "undo"); expect(runtime.read().state).toBe(before);
         await runtime.restore(result.commit.history, "redo"); expect(runtime.read().state).toBe(after);
@@ -83,3 +80,28 @@ it("matches fresh derivation through repeated column ownership, formula and filt
     expect(widths, `width coverage for seed ${seed}`).toEqual(new Set([1, 2, 3, 4]));
   }
 }, 15_000);
+
+it("F9 column resize retains snapshot with criteria, then clears it when one criterion is removed", async () => {
+  const runtime = new WorkbookRuntime({}, () => {});
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId, writes: [
+      ...["Amount", "Other", "Label", "Extra"].map((input, col) => ({row: 0, col, input})),
+      ...[["3", "a", "yes"], ["6", "b", "no"], ["9", "c", "yes"]].flatMap((values, i) => values.map((input, col) => ({row: i + 1, col, input}))),
+    ]})).status).toBe("committed");
+    expect((await runtime.execute({kind: "table.create", sheetId, start: {row: 0, col: 0}, end: {row: 3, col: 3}})).status).toBe("committed");
+    expect((await runtime.execute({kind: "filter.set", target: {kind: "table", sheetId, tableId}, criteria: {
+      0: {type: "greaterThan", value: 4}, 2: {type: "equals", value: "yes"},
+    }})).status).toBe("committed");
+    expect(readSheetFilteredRows(runtime.snapshot().document(), sheetId)).toEqual({1: true, 2: true});
+    for (const columns of [3, 2]) {
+      expect((await runtime.execute({kind: "table.resizeColumns", tableId, columns, totalsContentPolicy: "reject"})).status).toBe("committed");
+      const document = runtime.snapshot().document();
+      expect(document.tables[tableId].columns).toHaveLength(columns);
+      expect(document.tables[tableId].filter?.criteria).toEqual(columns === 3 ? {
+        0: {type: "greaterThan", value: 4}, 2: {type: "equals", value: "yes"},
+      } : {0: {type: "greaterThan", value: 4}});
+      expect(document.tables[tableId].filter?.hiddenRows).toEqual(columns === 3 ? {1: true, 2: true} : {});
+      expect(readSheetFilteredRows(document, sheetId)).toEqual(columns === 3 ? {1: true, 2: true} : {});
+    }
+  } finally {runtime.dispose();}
+});

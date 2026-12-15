@@ -1,5 +1,8 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
+import {AxisSplice} from "../internal/axis-splice";
+import {projectStructuralRange} from "../internal/structural-range";
 import type { SelectionRange } from "@msheet/core/types";
-import type { CellShift } from "../internal/cell-shift";
+import { CellShift } from "../internal/cell-shift";
 import type { Immutable } from "../internal/owned-data";
 import { unionRuleRanges } from "../internal/row-range-permutation";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -8,6 +11,8 @@ import { insertedRuleCoverage } from "./structural-formula-bindings";
 /** Exact cell ownership, including interior insertion inheritance. Reference
  * bounding rectangles are unsuitable here: they would admit untouched cells. */
 export function prepareCellShiftRuleRanges(current: readonly Immutable<SelectionRange>[], shift: CellShift, budget: CalculationBudget) {
+  shift = new CellShift(shift.kind, shift.axis, shift.axis === "row" ? MAX_ROWS : MAX_COLS,
+    shift.index, shift.count, shift.orthogonalStart, shift.orthogonalEnd);
   const axis = shift.axis, other = axis === "row" ? "col" : "row";
   const coverage = unionRuleRanges(current, budget), result: SelectionRange[] = [], lane: SelectionRange[] = [];
   for (const range of coverage) {
@@ -24,16 +29,8 @@ export function prepareCellShiftRuleRanges(current: readonly Immutable<Selection
       budget.charge("maxMaterializedCells", 1);
       result.push({start: {...range.start, [other]: last + 1}, end: range.end});
     }
-    // Split at the insertion boundary so the gap belongs only to inherited
-    // coverage. Deletion maps its surviving interval contiguously.
-    const pieces = shift.kind === "insert" && inside.start[axis] < shift.index && inside.end[axis] >= shift.index
-      ? [{start: inside.start, end: {...inside.end, [axis]: shift.index - 1}},
-        {start: {...inside.start, [axis]: shift.index}, end: inside.end}] : [inside];
-    for (const piece of pieces) {
-      budget.charge("maxMaterializedCells", 1);
-      const moved = shift.mapRange(piece);
-      if (moved) result.push(moved);
-    }
+    const moved = projectStructuralRange(inside, axis, new AxisSplice(shift.kind, shift.size, shift.index, shift.count), "worksheet");
+    if (moved) result.push(moved);
   }
   return unionRuleRanges([...result, ...insertedRuleCoverage(lane, axis, shift, budget, true)], budget);
 }

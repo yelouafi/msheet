@@ -30,6 +30,7 @@ it("reads retained manual Pivot results until refresh and preserves old snapshot
     member => typeof member.displayValue === "string" ? member.displayValue : "", createCalculationBudget(limits))!;
   expect(semantic.categories.map(category => category.text)).toEqual(["East", "West"]);
   expect(semantic.series[0].points.map(point => point.value)).toEqual([{kind: "number", value: 3}, {kind: "number", value: 7}]);
+  expect(read(before.state)!.series[0].values).toHaveLength(3);
   expect(read(before.state)!.series[0].values.every(p => p.sheetId === reportId)).toBe(true);
   await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 1, col: 1, input: "30"}]});
   expect(values(runtime.read().state)).toEqual([3, 7, 10]);

@@ -4,6 +4,9 @@ import {getUiStrings, type UiMessageKey} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 
 const labels: Record<string, UiMessageKey> = {
+  "workbook-color-themes": "colorThemes.title",
+  "lock-cells":"protection.lockCells", "unlock-cells":"protection.unlockCells",
+  "delete-note":"note.delete",
   "format-painter": "toolbar.formatPainter",
   "formula-suggestion-sum": "formulaSuggestions.autoSum", "formula-suggestion-average": "formulaSuggestions.average",
   "formula-suggestion-count": "formulaSuggestions.count", "formula-suggestion-min": "formulaSuggestions.min", "formula-suggestion-max": "formulaSuggestions.max",
@@ -25,6 +28,8 @@ const labels: Record<string, UiMessageKey> = {
   "insert-rows-above": "contextMenu.insertRowsAbove", "insert-rows-below": "contextMenu.insertRowsBelow",
   "insert-columns-left": "contextMenu.insertColumnsLeft", "insert-columns-right": "contextMenu.insertColumnsRight",
   "delete-rows": "contextMenu.deleteRows", "delete-columns": "contextMenu.deleteColumns",
+  "hide-rows": "contextMenu.hideRows", "show-rows": "contextMenu.showHiddenRows", "hide-columns": "contextMenu.hideColumns", "show-columns": "contextMenu.showHiddenColumns",
+  "group-rows": "contextMenu.groupRows", "ungroup-rows": "contextMenu.ungroupRows", "group-columns": "contextMenu.groupColumns", "ungroup-columns": "contextMenu.ungroupColumns",
   "insert-cells-shift-down": "cellShift.insertDown", "insert-cells-shift-right": "cellShift.insertRight",
   "delete-cells-shift-up": "cellShift.deleteUp", "delete-cells-shift-left": "cellShift.deleteLeft",
   "clear-content": "toolbar.clearContent", "clear-formatting": "toolbar.clearFormatting", "clear-all": "toolbar.clearAll",
@@ -33,17 +38,15 @@ const labels: Record<string, UiMessageKey> = {
   "merge-horizontal": "toolbar.merge.horizontal", "merge-vertical": "toolbar.merge.vertical",
   "view-freeze-panes": "toolbar.freezePanes", "view-freeze-top-row": "toolbar.freezeTopRow",
   "view-freeze-first-column": "toolbar.freezeFirstColumn", "view-unfreeze": "toolbar.unfreezePanes", "view-gridlines": "toolbar.gridlines",
-  "create-filter": "contextMenu.createFilter", "clear-filter": "contextMenu.clearFilter", "trim-whitespace": "trimWhitespace.title",
+  "create-filter": "contextMenu.createFilter", "clear-filter": "contextMenu.clearFilter", "reapply-filter": "contextMenu.reapplyFilter", "trim-whitespace": "trimWhitespace.title",
   "set-print-area-from-selection": "print.area.set", "clear-print-area": "print.area.clear",
   "add-row-page-break": "print.breaks.insertRow", "add-column-page-break": "print.breaks.insertColumn", "clear-page-breaks": "print.breaks.clear",
   "set-repeat-title-rows": "print.titles.setRows", "set-repeat-title-columns": "print.titles.setColumns",
   "clear-repeat-titles": "print.titles.clear", "clear-headers-footers": "print.headerFooter.clear",
 };
-const shortcuts: Record<string, string> = {"formula-suggestion-sum": "Alt+=",undo: "Ctrl+Z", redo: "Ctrl+Shift+Z", cut: "Ctrl+X", copy: "Ctrl+C", paste: "Ctrl+V",
-  "fill-down": "Ctrl+D", "fill-right": "Ctrl+R",
-  "format-bold": "Ctrl+B", "format-italic": "Ctrl+I", "format-underline": "Ctrl+U"};
 
 const searchKeywords: Record<string, string> = {
+  "reapply-filter": "reapply refresh rerun filter criteria",
   "format-painter": "copy formatting paint styles number format borders conditional formatting",
   "formula-suggestion-sum": "formula function sum total calculation", "formula-suggestion-average": "formula function average total calculation",
   "formula-suggestion-count": "formula function count total calculation", "formula-suggestion-min": "formula function min total calculation",
@@ -74,6 +77,15 @@ const searchKeywords: Record<string, string> = {
   "activate-hyperlink": "open follow activate link hyperlink",
   "remove-hyperlink": "remove delete unlink hyperlink",
   "trim-whitespace": "clean normalize leading trailing extra spaces whitespace",
+  "show-rows": "unhide hidden rows", "show-columns": "unhide hidden columns",
+  "group-rows": "outline rows", "group-columns": "outline columns",
+  "outline-rows": "group outline levels expand collapse rows", "outline-columns": "group outline levels expand collapse columns",
+  "border-style-options": "border line style thickness color",
+  "text-style-options": "font family text color fill background color custom",
+  "table-options": "table rename style banded header total sort convert range",
+  "pivot-field-list": "pivot table fields list",
+  "duplicate-object": "copy chart image slicer object",
+  "cell-locking": "lock unlock cells protection",
   "view-gridlines": "show hide worksheet grid lines",
   "set-print-area-from-selection": "set define selected cells page setup",
   "clear-print-area": "clear remove page setup",
@@ -93,6 +105,21 @@ export function getWorkbookCommandFinderKeywords(id: string): string {
   return [id.replaceAll("-", " "), searchKeywords[id] ?? "", family].join(" ").trim();
 }
 
+/** The host Paste Special entry and the catalog's paste-type variants. */
+const pasteSpecialReasonIds = new Set(["paste-special", ...["values", "formula", "formats", "validation", "column-width"].map(mode => `paste-special-${mode}`)]);
+/** The message for a session-supplied disabled reason, by the command it belongs to; an unknown command throws. */
+export function getWorkbookDisabledReasonKey(id: string, reason: string): UiMessageKey {
+  if (pasteSpecialReasonIds.has(id)) return `pasteSpecial.disabled.${reason as "editing" | "emptyClipboard"}`;
+  if (id === "reapply-filter") return `filter.disabled.${reason as "editing" | "protected" | "noFilter" | "noCriteria"}`;
+  if (id === "create-filter" || id === "clear-filter") return `filter.disabled.${reason as "editing" | "protected" | "calculationLimit" | "multipleRanges" | "noRange"}`;
+  if (id === "text-to-columns") return `textToColumns.error.${reason as "editing" | "invalidSelection" | "multipleColumns" | "sourceTooLarge" | "mergedCells" | "emptySource"}`;
+  if (id === "duplicate-object") return `object.duplicateDisabled.${reason as "noObject" | "editing" | "protected" | "unavailable"}`;
+  if (id === "fill-down" || id === "fill-up" || id === "fill-left" || id === "fill-right" || id === "fill-series")
+    return `fill.disabled.${reason as "editing" | "multipleRanges" | "mergedCells" | "calculationLimit" | "singleCell" | "singleRow" | "singleColumn"}`;
+  if (id === "workbook-color-themes") return `colorThemes.${reason as "editing" | "worksheetProtected" | "pending"}`;
+  throw new Error(`Missing disabled-reason messages for command ${id}`);
+}
+
 /** Presentation only: the session supplies identities, categories and availability. */
 export function getWorkbookCommandFinderItems(items: readonly WorkbookCommandCatalogItem[], displayLanguage?: DisplayLanguageSetting): CommandFinderItem[] {
   const {t} = getUiStrings(displayLanguage);
@@ -100,9 +127,8 @@ export function getWorkbookCommandFinderItems(items: readonly WorkbookCommandCat
     const fontSize = /^format-font-size-(\d+)$/.exec(item.id)?.[1];
     const key = labels[item.id];
     if (!key && !fontSize) throw new Error(`Missing command finder label: ${item.id}`);
-    return {id: item.id, enabled: item.enabled, categoryLabel: t(`menu.${item.category}`),
+    return {id: item.id, enabled: item.enabled, ...(item.disabledReason ? {disabledReason: t(getWorkbookDisabledReasonKey(item.id, item.disabledReason))} : {}), categoryLabel: t(`menu.${item.category}`),
       label: fontSize ?? t(key).replace(/\s+\([^)]*\)$/, ""),
-      keywords: fontSize ? `${t("toolbar.fontSize.label")} ${fontSize}` : getWorkbookCommandFinderKeywords(item.id),
-      ...(shortcuts[item.id] ? {shortcut: shortcuts[item.id]} : {})};
+      keywords: fontSize ? `${t("toolbar.fontSize.label")} ${fontSize}` : getWorkbookCommandFinderKeywords(item.id)};
   });
 }

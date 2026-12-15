@@ -1,3 +1,5 @@
+import {copyAxisMap} from "./copy-axis-map";
+import {MAX_COLS} from "@msheet/core/cell-address";
 import type {CellRange} from "@msheet/core/types";
 import type {Immutable} from "../internal/owned-data";
 import type {CalculationBudget} from "../model/calculation-limits";
@@ -12,8 +14,14 @@ export function preparePasteSpecialColumnWidths(sources: readonly CapturedRangeC
   if (!isPasteSpecialRange(target)) throw new TypeError("Invalid Paste Special destination.");
   const {firstCol, lastCol} = preparePasteSpecialSourceGeometry(sources, budget);
   const requiredCols = target.start.col + lastCol - firstCol + 1;
-  if (!Number.isSafeInteger(requiredCols) || requiredCols >= Number.MAX_SAFE_INTEGER)
+  if (!Number.isInteger(requiredCols) || requiredCols > MAX_COLS)
     throw new TypeError("Column-width paste exceeds valid worksheet dimensions.");
+  const source = sources.length === 1 ? sources[0] : undefined;
+  if (source?.axis === "columns" || source?.axis === "sheet") {
+    if (source.sheet.columnWidths === undefined) throw new TypeError("Paste Special requires captured column widths.");
+    return {columnWidths: copyAxisMap(source.sheet.columnWidths, current, Math.max(gridCols, requiredCols),
+      source.range.start.col, source.range.end.col, target.start.col, "column", "dimension", budget), requiredCols};
+  }
   const widths = new Map<number, number | null>();
   for (const source of sources) {
     if (source.sheet.columnWidths === undefined) throw new TypeError("Paste Special requires captured column widths.");

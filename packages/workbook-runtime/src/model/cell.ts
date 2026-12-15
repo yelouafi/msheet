@@ -8,4 +8,6 @@ export type CellHyperlink = Exclude<CoreCellHyperlink, {kind: "range"}>
   | (AreaReference & {kind: "range"; readonly range?: never; tooltip?: string; display?: string});
 export interface CellData extends Omit<CoreCellData, "hyperlink"> {
   hyperlink?: CellHyperlink;
+  /** Derived by calculation; distinct from a manually authored annotation. */
+  formulaHyperlinkTarget?: string;
 }

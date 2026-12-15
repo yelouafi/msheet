@@ -21,7 +21,7 @@ it("invalidates the original generated-cell formula readers after refresh, movem
     await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 10, col: 0, input: "=SUM(B7:B9)"}, {row: 20, col: 0, input: "=B16"}]}); await commit(runtime, create());
     expect(value(5, 0)).toBe("Region"); expect(value(5, 1)).toBe("Sum of Sales"); expect(value(6, 0)).toBe("North"); expect(value(6, 1)).toEqual({kind: "number", value: 10});
     expect(runtime.snapshot().cell(sheetId, {row: 6, col: 1})?.format?.displayFormat).toBe(currency);
-    expect(value(8, 1)).toEqual({kind: "number", value: 30}); expect(value(10, 0)).toEqual({kind: "number", value: 60}); expect(value(20, 0)).toBeNull();
+    expect(value(8, 1)).toEqual({kind: "number", value: 30}); expect(value(10, 0)).toEqual({kind: "number", value: 60}); expect(value(20, 0)).toEqual({kind: "number", value: 0});
     expect(runtime.snapshot().document().sheets[sheetId].cells.some(cell => cell.row === 6 && cell.col === 1)).toBe(false);
     await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 1, col: 1, input: "15"}]}); expect(value(10, 0)).toEqual({kind: "number", value: 60});
     await commit(runtime, {kind: "pivot.refresh", pivotIds: [pivotId]}); expect(value(8, 1)).toEqual({kind: "number", value: 35}); expect(value(10, 0)).toEqual({kind: "number", value: 70});
@@ -30,7 +30,7 @@ it("invalidates the original generated-cell formula readers after refresh, movem
     expect(runtime.snapshot().cell(sheetId, {row: 5, col: 0})).toBeUndefined(); expect(value(10, 0)).toEqual({kind: "number", value: 0}); expect(value(15, 1)).toEqual({kind: "number", value: 35}); expect(value(20, 0)).toEqual({kind: "number", value: 35}); reload(runtime);
     expect((await runtime.restore(moved.commit.history, "undo")).status).toBe("committed"); expect(runtime.snapshot().document()).toEqual(before.document());
     expect((await runtime.restore(moved.commit.history, "redo")).status).toBe("committed"); expect(runtime.snapshot().document()).toEqual(after.document());
-    await commit(runtime, {kind: "pivot.delete", pivotIds: [pivotId]}); expect(runtime.snapshot().cell(sheetId, {row: 12, col: 0})).toBeUndefined(); expect(value(20, 0)).toBeNull(); reload(runtime);
+    await commit(runtime, {kind: "pivot.delete", pivotIds: [pivotId]}); expect(runtime.snapshot().cell(sheetId, {row: 12, col: 0})).toBeUndefined(); expect(value(20, 0)).toEqual({kind: "number", value: 0}); reload(runtime);
   } finally {runtime.dispose();}
 });
 it("rejects original direct, mixed bulk, clear and formatting writes into generated cells atomically", async () => {

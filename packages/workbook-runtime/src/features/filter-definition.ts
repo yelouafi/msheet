@@ -1,8 +1,29 @@
-import type { CellCoord, WorksheetFilterCriterion, WorksheetFilterLeafCriterion, WorksheetFilterValue } from "@msheet/core/types";
+import type { CellCoord, WorksheetFilterCriterion, WorksheetFilterDateGroup, WorksheetFilterLeafCriterion, WorksheetFilterValue } from "@msheet/core/types";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
+import { readDocumentRecord } from "../model/document-record";
+
+/** Shared by command preparation and strict native document decode. */
+function prepareDateGroups(input: unknown): WorksheetFilterDateGroup[] {
+  if (!Array.isArray(input) || input.length === 0) throw new TypeError("Date groups must be a non-empty list.");
+  const fields = ["year", "month", "day", "hour", "minute", "second"] as const;
+  const ranges = [[1900, 9999], [1, 12], [1, 31], [0, 23], [0, 59], [0, 59]];
+  return Array.from({length: input.length}, (_, index) => {
+    if (!Object.hasOwn(input, index)) throw new TypeError("Date groups must not contain holes.");
+    const item = input[index];
+    const record = readDocumentRecord(item, ["grouping", ...fields]);
+    const depth = fields.indexOf(record.grouping as typeof fields[number]);
+    if (depth < 0) throw new TypeError("Invalid date group grouping.");
+    for (const [index, field] of fields.entries()) {
+      const value = record[field];
+      if (index <= depth ? typeof value !== "number" || !Number.isInteger(value) || value < ranges[index][0] || value > ranges[index][1]
+        : Object.hasOwn(record, field)) throw new TypeError("Invalid date group fields.");
+    }
+    return {...record} as unknown as WorksheetFilterDateGroup;
+  });
+}
 
 const scalar = (value: unknown): value is WorksheetFilterValue => typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value);
 function leaf(input: Immutable<WorksheetFilterLeafCriterion>): WorksheetFilterLeafCriterion {
@@ -45,9 +66,10 @@ export function prepareFilterDefinition(range: {readonly start: CellCoord; reado
       criteria[col] = {type: "compound", operator: item.operator, criteria: [leaf(item.criteria[0]), leaf(item.criteria[1])]};
     } else if (item.type === "oneOf") {
       if (!Array.isArray(item.values) || item.includeBlank !== undefined && typeof item.includeBlank !== "boolean") throw new TypeError("Invalid filter value list.");
-      budget.charge("maxMaterializedCells", item.values.length);
+      budget.charge("maxMaterializedCells", item.values.length + (item.dateGroups?.length ?? 0));
       if (!item.values.every(scalar)) throw new TypeError("Filter values must be text, boolean or finite numbers.");
-      criteria[col] = {type: "oneOf", values: [...item.values], ...(item.includeBlank === undefined ? {} : {includeBlank: item.includeBlank})};
+      criteria[col] = {type: "oneOf", values: [...item.values], ...(item.includeBlank === undefined ? {} : {includeBlank: item.includeBlank}),
+        ...(item.dateGroups === undefined ? {} : {dateGroups: prepareDateGroups(item.dateGroups)})};
     } else criteria[col] = leaf(item);
   }
   return ownData({range: {start: bounds.topLeft, end: bounds.bottomRight}, criteria});

@@ -12,7 +12,7 @@ import {prepareNameGridGrowth} from "./features/name-grid-growth";
 import {planCalculatedState} from "./prepare-calculated-state";
 /** Copy the published report and its source capture; duplication is not a refresh. */
 export function *planPivotDuplicate(candidate: Immutable<WorkbookState>, command: Immutable<Extract<WorkbookCommand, {kind: "pivot.duplicate"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState> & {readonly retainedPivots?: Readonly<Record<string, Immutable<CalculatedPivot>>>}> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState> & {readonly retainedPivots?: Readonly<Record<string, Immutable<CalculatedPivot>>>}> {
   const reject = (code: string, message: string) => ({status: "rejected" as const, code, message});
   const document = candidate.document;
   if (typeof command.pivotId !== "string" || !Object.hasOwn(document.pivotTables, command.pivotId)) return reject("missingPivot", "The PivotTable does not exist.");
@@ -20,7 +20,7 @@ export function *planPivotDuplicate(candidate: Immutable<WorkbookState>, command
   if (!command.anchor || ![command.anchor.row, command.anchor.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER)) return reject("invalidPivotAnchor", "Expected a valid report anchor.");
   const original = document.pivotTables[command.pivotId], retained = candidate.calculation.pivots[command.pivotId];
   if (!retained) return reject("missingPivotResult", "The PivotTable has no retained result to duplicate.");
-  const named = preparePivotName(command.name, Object.values(document.pivotTables).map(pivot => pivot.name)); if (named.status === "rejected") return named;
+  const named = preparePivotName(command.name, command.sheetId, Object.values(document.pivotTables)); if (named.status === "rejected") return named;
   const next = candidate.identities.nextPivot, id = `pivot-${next}`;
   if (!Number.isSafeInteger(next + 1)) return reject("identityLimit", "PivotTable identity space exhausted.");
   if (Object.hasOwn(document.pivotTables, id)) throw new Error("Pivot allocator invariant violated.");
@@ -61,7 +61,7 @@ export function *planPivotDuplicate(candidate: Immutable<WorkbookState>, command
   const namedRanges = prepareNameGridGrowth(document.namedRanges, document.sheets, sheets, budget);
   const prepared = (yield* planCalculatedState(ownData({...candidate, identities: {...candidate.identities, nextPivot: next + 1, nextRule},
     document: {...document, sheets, namedRanges, pivotTables: {...document.pivotTables, [id]: pivot}},
-    calculation: {...candidate.calculation, pivots: {...candidate.calculation.pivots, [id]: result}}}), {}, registry, limits, now, budget, true,
+    calculation: {...candidate.calculation, pivots: {...candidate.calculation.pivots, [id]: result}}}), {}, registry, limits, budget, true,
     {pivotDataChanged: true, includeVolatile: false}));
   return prepared.status === "prepared" ? {...prepared, retainedPivots: {[id]: prepared.state.calculation.pivots[id]}} : prepared;
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {appMenuItem} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -8,7 +8,6 @@ import {WorkbookInteractionController} from "@msheet/interaction";
 import type {CellCoord} from "@msheet/core";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current merge tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current merge tests must not load the legacy store.");});
 describe("current workspace merging", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;
@@ -39,7 +38,7 @@ describe("current workspace merging", () => {
     expect(session.snapshot().selection.ranges[0].end).toEqual({ row: 1, col: 1 });
   });
 
-  it("toggles the merge toolbar button between merge and split modes", async () => {
+  it("toggles Format > Merge between merge and split modes", async () => {
     const user = userEvent.setup();
     const { container } = mount();
 
@@ -47,9 +46,10 @@ describe("current workspace merging", () => {
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
-    const mergeButton = toolbarTools(container).getByRole("button", { name: "Merge cells" });
-    expect((mergeButton as HTMLButtonElement).disabled).toBe(false);
-    expect(mergeButton.getAttribute("aria-pressed")).toBe("false");
+    const mergeButton = appMenuItem(container, "merge-all") as HTMLButtonElement;
+    expect(mergeButton.disabled).toBe(false);
+    expect(mergeButton.textContent).toBe("Merge selected cells");
+    expect(document.querySelector('[data-command-id="split-cells"]')).toBeNull();
 
     await user.click(mergeButton);
 
@@ -57,8 +57,9 @@ describe("current workspace merging", () => {
       expect(getActiveSheet().merges["0,0"]).toBeDefined();
     });
 
-    const splitButton = within(container).getByRole("button", { name: "Split merged cells in selection" });
-    expect(splitButton.getAttribute("aria-pressed")).toBe("true");
+    const splitButton = appMenuItem(container, "split-cells") as HTMLButtonElement;
+    expect(splitButton.textContent).toBe("Split merged cells in selection");
+    expect(document.querySelector('[data-command-id="merge-all"]')).toBeNull();
 
     await user.click(splitButton);
 
@@ -66,10 +67,10 @@ describe("current workspace merging", () => {
       expect(getActiveSheet().merges).toEqual({});
     });
 
-    expect((toolbarTools(container).getByRole("button", { name: "Merge cells" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((appMenuItem(container, "merge-all") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("merges the selection horizontally from the merge options menu", async () => {
+  it("merges the selection horizontally from Format > Merge", async () => {
     const user = userEvent.setup();
     const { container } = mount();
 
@@ -77,9 +78,10 @@ describe("current workspace merging", () => {
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
-    const options = toolbarTools(container).getByLabelText("Merge options");
-    expect((within(options).getByRole("option", {name: "Merge horizontally"}) as HTMLOptionElement).disabled).toBe(false);
-    await user.selectOptions(options, "horizontal");
+    const horizontal = appMenuItem(container, "merge-horizontal") as HTMLButtonElement;
+    expect(horizontal.textContent).toBe("Merge horizontally");
+    expect(horizontal.disabled).toBe(false);
+    await user.click(horizontal);
 
     await waitFor(() => {
       expect(getActiveSheet().merges).toEqual({
@@ -99,7 +101,7 @@ describe("current workspace merging", () => {
     });
   });
 
-  it("merges the selection vertically from the merge options menu", async () => {
+  it("merges the selection vertically from Format > Merge", async () => {
     const user = userEvent.setup();
     const { container } = mount();
 
@@ -107,7 +109,7 @@ describe("current workspace merging", () => {
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
-    await user.selectOptions(toolbarTools(container).getByLabelText("Merge options"), "vertical");
+    await user.click(appMenuItem(container, "merge-vertical"));
 
     await waitFor(() => {
       expect(getActiveSheet().merges).toEqual({

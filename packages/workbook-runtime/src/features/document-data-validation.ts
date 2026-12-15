@@ -1,12 +1,13 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import { collectRuleFormulas, decodeDocumentRuleFormulaSlots } from "./document-rule-formula-slots";
 import type { CellCoord, DataValidationCondition, DataValidationListSource, DataValidationNumericMode, DataValidationOperand, DataValidationRule } from "@msheet/core/types";
-import { isValidDataValidationLiteralOperandValue } from "@msheet/data-validation";
+import { isValidDataValidationReferenceFormula, isValidDataValidationLiteralOperandValue } from "@msheet/data-validation";
 import { ownData } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 import { readDocumentRecord as record } from "../model/document-record";
 
 type Grid = {readonly rows: number; readonly cols: number};
-const unboundedGrid: Grid = {rows: Number.MAX_SAFE_INTEGER, cols: Number.MAX_SAFE_INTEGER};
+const unboundedGrid: Grid = {rows: MAX_ROWS, cols: MAX_COLS};
 
 function list(input: unknown, budget: CalculationBudget): unknown[] {
   if (!Array.isArray(input)) throw new TypeError("Expected a document validation list.");
@@ -51,7 +52,7 @@ function strings(input: unknown, budget: CalculationBudget): string[] {
   });
 }
 function source(input: unknown, budget: CalculationBudget): DataValidationListSource {
-  const value = record(input, ["kind", "values", "sheetId", "range", "broken", "name"]);
+  const value = record(input, ["kind", "values", "formula", "name"]);
   if (value.kind === "literal") {
     record(value, ["kind", "values"]);
     return {kind: "literal", values: strings(value.values, budget)};
@@ -61,22 +62,22 @@ function source(input: unknown, budget: CalculationBudget): DataValidationListSo
     if (typeof value.name !== "string" || !value.name.trim()) throw new TypeError("Invalid validation named source.");
     return {kind: "namedRange", name: value.name};
   }
-  record(value, ["kind", "sheetId", "range", "broken"]);
-  if (value.kind !== "range" || typeof value.sheetId !== "string" || !value.sheetId.length) throw new TypeError("Invalid validation range source.");
-  if (value.broken !== undefined && record(value.broken, ["code"]).code !== "deletedRange") throw new TypeError("Invalid validation broken source.");
-  return {kind: "range", sheetId: value.sheetId, range: range(value.range, unboundedGrid),
-    ...(value.broken === undefined ? {} : {broken: {code: "deletedRange"}})};
+  record(value, ["kind", "formula"]);
+  if (value.kind !== "reference" || typeof value.formula !== "string" || !isValidDataValidationReferenceFormula(value.formula))
+    throw new TypeError("Invalid validation range source.");
+  return {kind: "reference", formula: value.formula};
 }
 function condition(input: unknown, grid: Grid, budget: CalculationBudget): DataValidationCondition {
   const value = record(input, ["kind", "source", "values", "mode", "operator", "operand", "operand2", "formula", "formulaAnchor"]);
   if (value.kind === "boolean") { record(value, ["kind"]); return {kind: "boolean"}; }
   if (value.kind === "list") {
-    record(value, ["kind", "source", "values"]);
+    record(value, ["kind", "source", "values", "formulaAnchor"]);
     const decodedSource = source(value.source, budget);
     const values = value.values === undefined ? undefined : strings(value.values, budget);
     if (values !== undefined && (decodedSource.kind !== "literal" || values.length !== decodedSource.values.length
       || values.some((item, index) => item !== decodedSource.values[index]))) throw new TypeError("Validation list aliases disagree.");
-    return {kind: "list", source: decodedSource, ...(values === undefined ? {} : {values})};
+    return {kind: "list", source: decodedSource,
+      ...(decodedSource.kind === "reference" || value.formulaAnchor !== undefined ? {formulaAnchor: coord(value.formulaAnchor, grid)} : {}), ...(values === undefined ? {} : {values})};
   }
   if (value.kind === "customFormula") {
     record(value, ["kind", "formula", "formulaAnchor"]);
@@ -98,24 +99,24 @@ function message(input: unknown) {
   return {...(typeof value.title === "string" ? {title: value.title} : {}), ...(typeof value.message === "string" ? {message: value.message} : {})};
 }
 
-/** Decode owned rule data without reanchoring formulas, rewriting source ranges,
+/** Decode owned rule data without reanchoring formulas, rewriting source labels,
  * deduplicating list values or resolving references against a partial catalog.
- * The loader must resolve live range/named sources after every owner is decoded. */
-export function decodeDocumentDataValidation(input: unknown, grid: Grid, budget: CalculationBudget, hostId = "") {
+ * Formula binding owners are checked after every worksheet is decoded. */
+export function decodeDocumentDataValidation(input: unknown, grid: Grid, budget: CalculationBudget, hostId = "", allowDeferred = false) {
   if (![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid validation grid.");
   const ids = new Set<string>();
   const rules = list(input, budget).map(item => {
     const value = record(item, ["id", "ranges", "condition", "presentation", "invalidBehavior", "allowBlank", "inputMessage", "errorMessage", "formulaBindings"]);
     if (typeof value.id !== "string" || !value.id.trim() || ids.has(value.id)) throw new TypeError("Invalid validation identity.");
     ids.add(value.id);
-    const ranges = list(value.ranges, budget).map(item => range(item, grid));
+    const ranges = list(value.ranges, budget).map(item => range(item, unboundedGrid));
     if (!ranges.length) throw new TypeError("Validation requires coverage.");
-    const decodedCondition = condition(value.condition, value.formulaBindings === undefined ? grid : unboundedGrid, budget);
+    const decodedCondition = condition(value.condition, unboundedGrid, budget);
     if (value.invalidBehavior !== "allow" && value.invalidBehavior !== "warn" && value.invalidBehavior !== "reject" || typeof value.allowBlank !== "boolean") throw new TypeError("Invalid validation behavior.");
     if (value.presentation !== undefined && record(value.presentation, ["kind"]).kind !== "checkbox") throw new TypeError("Invalid validation presentation.");
     if (value.formulaBindings !== undefined && !hostId) throw new TypeError("Formula bindings require a document sheet owner.");
     const formulaBindings = value.formulaBindings === undefined ? undefined : decodeDocumentRuleFormulaSlots(value.formulaBindings,
-      collectRuleFormulas({family: "validation", value: decodedCondition}, budget), hostId, ranges, grid, budget);
+      collectRuleFormulas({family: "validation", value: decodedCondition}, budget), hostId, ranges, grid, budget, allowDeferred);
     return {id: value.id, ranges, ...(formulaBindings === undefined ? {} : {formulaBindings}), condition: decodedCondition, invalidBehavior: value.invalidBehavior, allowBlank: value.allowBlank,
       ...(value.presentation === undefined ? {} : {presentation: {kind: "checkbox" as const}}),
       ...(value.inputMessage === undefined ? {} : {inputMessage: message(value.inputMessage)}),

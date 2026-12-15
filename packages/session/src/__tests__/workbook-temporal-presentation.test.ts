@@ -5,7 +5,7 @@ import {getWorkbookTableFilterHeadersReadModel} from "../workbook-table-filter";
 import {getWorkbookTableFilterMenuReadModel} from "../workbook-table-filter-menu";
 import {formatCellDisplay} from "../cell-display";
 
-it("keeps temporal source semantics in grid, clipboard and filter labels across locale changes", async () => {
+it("keeps temporal format semantics in grid, clipboard and filter labels across locale changes", async () => {
   const session = createWorkbookSession({rows: 10, cols: 5, settings: {locale: "en-US"}}, () => {});
   const sheetId = "sheet-1", coord = {row: 1, col: 0};
   try {
@@ -29,11 +29,12 @@ it("keeps temporal source semantics in grid, clipboard and filter labels across 
   } finally {session.dispose();}
 });
 
-it("does not reuse scalar display cache entries for temporal sources with identical input and value", () => {
+it("uses effective formats rather than temporal provenance in display cache entries", () => {
   const scalar = {input: "2/1/2024", value: {kind: "number" as const, value: 45323}};
   const temporal = {...scalar, source: {kind: "temporal" as const, temporalKind: "date" as const}};
   expect(formatCellDisplay(scalar, "fr-FR").text).toBe("45323");
-  expect(formatCellDisplay(temporal, "fr-FR").text).toBe("01/02/2024");
+  expect(formatCellDisplay(temporal, "fr-FR")).toBe(formatCellDisplay(scalar, "fr-FR"));
+  expect(formatCellDisplay({...temporal, format: {displayFormat: "m/d/yy"}}, "fr-FR").text).toBe("01/02/2024");
   expect(formatCellDisplay(scalar, "fr-FR").text).toBe("45323");
   expect(formatCellDisplay({...temporal, format: {displayFormat: "0"}}, "fr-FR").text).toBe("45323");
 });

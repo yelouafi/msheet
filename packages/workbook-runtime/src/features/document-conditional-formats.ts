@@ -1,19 +1,20 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import { decodeDocumentPivotRuleFormulas } from "./document-pivot-rule-formulas";
 import { collectRuleFormulas, decodeDocumentRuleFormulaSlots } from "./document-rule-formula-slots";
 import { ownData } from "../internal/owned-data";
-import { decodeDocumentCellFormat } from "../model/authored-cell-format";
+import { decodeConcreteRuleFormat } from "../model/authored-cell-format";
 import type { CalculationBudget } from "../model/calculation-limits";
 import { decodeDocumentConditionalFormatCondition } from "../model/document-conditional-format-condition";
 import { readDocumentRecord as record } from "../model/document-record";
 
 /** Preserve rule ordering and coordinate bases. Pivot ownership and derived
  * coverage must be checked by document composition after Pivot reconstruction. */
-export function decodeDocumentConditionalFormats(input: unknown, grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget, hostId = "", hostName = "") {
+export function decodeDocumentConditionalFormats(input: unknown, grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget, hostId = "", hostName = "", allowDeferred = false) {
   if (![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid conditional-format grid.");
-  const coord = (input: unknown, historical = false) => {
+  const coord = (input: unknown) => {
     const value = record(input, ["row", "col"]);
-    if (typeof value.row !== "number" || !Number.isSafeInteger(value.row) || value.row < 0 || value.row >= (historical ? Number.MAX_SAFE_INTEGER : grid.rows)
-      || typeof value.col !== "number" || !Number.isSafeInteger(value.col) || value.col < 0 || value.col >= (historical ? Number.MAX_SAFE_INTEGER : grid.cols)) throw new TypeError("Invalid conditional-format coordinate.");
+    if (typeof value.row !== "number" || !Number.isSafeInteger(value.row) || value.row < 0 || value.row >= MAX_ROWS
+      || typeof value.col !== "number" || !Number.isSafeInteger(value.col) || value.col < 0 || value.col >= MAX_COLS) throw new TypeError("Invalid conditional-format coordinate.");
     return {row: value.row, col: value.col};
   };
   const list = (input: unknown) => {
@@ -49,15 +50,15 @@ export function decodeDocumentConditionalFormats(input: unknown, grid: {readonly
     const condition = decodeDocumentConditionalFormatCondition(value.condition);
     if (value.formulaBindings !== undefined && (!hostId || scope)) throw new TypeError("Formula bindings require an ordinary document rule owner.");
     const formulaBindings = value.formulaBindings === undefined ? undefined : decodeDocumentRuleFormulaSlots(value.formulaBindings,
-      collectRuleFormulas({family: "conditionalFormat", value: condition}, budget), hostId, ranges, grid, budget);
+      collectRuleFormulas({family: "conditionalFormat", value: condition}, budget), hostId, ranges, grid, budget, allowDeferred);
     if (value.pivotFormulas !== undefined && (!scope || !hostId || !hostName || value.formulaAnchor === undefined || formulaBindings !== undefined))
       throw new TypeError("Pivot formula history requires a scoped document owner.");
     // Full report placement is checked after retained Pivot reconstruction.
     const pivotFormulas = value.pivotFormulas === undefined ? undefined : decodeDocumentPivotRuleFormulas(value.pivotFormulas,
       {scope: scope!, sheetId: hostId, sheetName: hostName}, condition, budget);
     return {id: value.id, ...(pivotFormulas === undefined ? {} : {pivotFormulas}), ...(formulaBindings === undefined ? {} : {formulaBindings}), priority: value.priority, ranges,
-      condition, format: decodeDocumentCellFormat(value.format) ?? {},
-      ...(value.formulaAnchor === undefined ? {} : {formulaAnchor: coord(value.formulaAnchor, formulaBindings !== undefined || scope !== undefined)}),
+      condition, format: decodeConcreteRuleFormat(value.format) ?? {},
+      ...(value.formulaAnchor === undefined ? {} : {formulaAnchor: coord(value.formulaAnchor)}),
       ...(scope ? {scope} : {}), ...(value.stopIfTrue === undefined ? {} : {stopIfTrue: value.stopIfTrue})};
   }));
 }

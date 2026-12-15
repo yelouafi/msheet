@@ -1,3 +1,4 @@
+import {readActiveSplitPreferences} from "./workbook-library-storage";
 import {expect} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
 
@@ -49,14 +50,15 @@ export async function exerciseCombinedSplitPanes(view: Bun.WebView, origin: stri
   await ui.wait(`!document.querySelector('${horizontal}') && !document.querySelector('${vertical}')`);
   await view.evaluate(`document.querySelector('[data-testid="workbook-sheet-tabs"] [role="tab"]').click()`);
   await ui.wait(`!!document.querySelector('${horizontal}') && !!document.querySelector('${vertical}')`);
-  expect(row(await point(true, true))).toBe(row(lowerRight));
+  const restored = await point(true, true); expect(row(restored)).toBe(row(lowerRight));
   await ui.saved(); await view.navigate(origin);
   await ui.wait(`document.querySelector('${vertical}')?.getAttribute('aria-valuenow')`, "65");
   await ui.wait(`!!document.querySelector('${horizontal}')`);
-  await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, "A1");
+  // Reload restores the local working position: the last clicked lower-right cell stays active.
+  await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, restored);
   await view.click('[aria-controls="app-menu-file"]');
   await ui.wait(`!!document.querySelector('[data-command-id="file-new-workbook"]')`);
   await view.click('[data-command-id="file-new-workbook"]');
   await ui.wait(`!document.querySelector('${horizontal}') && !document.querySelector('${vertical}')`);
-  await ui.wait(`localStorage.getItem('msheet-split-pane-preferences')`, "{}");
+  await ui.wait(readActiveSplitPreferences, "{}");
 }

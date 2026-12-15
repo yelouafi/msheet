@@ -1,6 +1,6 @@
 import type { BorderContribution, BorderEdge, BorderLineStyle } from "@msheet/core/types";
 import { createBorderEdgeKey, getOwnerCellForBorderEdge, parseBorderEdgeKey } from "@msheet/core/borders";
-import { normalizeDocumentColor } from "@msheet/core/document-colors";
+import {normalizeColorSpec} from "@msheet/core/colors";
 import { ownData } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 import { readDocumentRecord } from "../model/document-record";
@@ -32,7 +32,7 @@ export function decodeDocumentBorders(input: unknown, grid: {readonly rows: numb
       if (typeof contribution.order !== "number" || !Number.isSafeInteger(contribution.order)
         || contribution.order < 0 || contribution.order >= Number.MAX_SAFE_INTEGER) throw new TypeError("Invalid document border precedence.");
       const style = readDocumentRecord(contribution.style, ["color", "width", "lineStyle"]);
-      const color = typeof style.color === "string" ? normalizeDocumentColor(style.color) : null;
+      const color = normalizeColorSpec(style.color);
       if (!color || typeof style.width !== "number" || !Number.isFinite(style.width) || style.width <= 0 || style.width > Number.MAX_SAFE_INTEGER
         || !["solid", "dotted", "dashed", "double"].includes(style.lineStyle as string)) throw new TypeError("Invalid document border style.");
       const decoded: BorderContribution = {style: {color, width: style.width, lineStyle: style.lineStyle as BorderLineStyle}, order: contribution.order};

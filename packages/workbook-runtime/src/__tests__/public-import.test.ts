@@ -6,7 +6,7 @@ it("imports into an owned public runtime with fresh history and exact subsequent
   const source = createWorkbookRuntime(options, () => {});
   await source.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "=RAND()"}, {row: 1, col: 0, input: "=SUM(1,2)"}]});
   const {results, ...authored} = source.snapshot().document();
-  const input: WorkbookImportDocument = JSON.parse(JSON.stringify({authored, retainedPivots: results.pivots, evaluation: {time: 1000, randomSeed: 42}}));
+  const input: WorkbookImportDocument = JSON.parse(JSON.stringify({authored, retainedPivots: results.pivots, evaluation: {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42}}));
   const reporter = vi.fn(), imported = importWorkbookRuntime(input, options, reporter);
   if (imported.status !== "loaded") throw new Error(imported.message);
   const runtime = imported.runtime, initial = runtime.snapshot();
@@ -25,7 +25,7 @@ it("keeps native load strict and rejects invalid imports without producing runti
   const document = createWorkbookRuntime({}, () => {}).snapshot().document(), {results, ...authored} = document;
   const input = {authored, retainedPivots: {}, evaluation: results.evaluation};
   expect(loadWorkbookRuntime(input, {}, () => {})).toMatchObject({status: "rejected"});
-  for (const invalid of [{...input, evaluation: {time: 0, randomSeed: -1}}, {...input, retainedPivots: {missing: {}}}, {...input, authored: {...authored, sheetOrder: []}}]) {
+  for (const invalid of [{...input, evaluation: {timeZoneOffsetMinutes: 0, time: 0, randomSeed: -1}}, {...input, retainedPivots: {missing: {}}}, {...input, authored: {...authored, sheetOrder: []}}]) {
     const result = importWorkbookRuntime(invalid, {}, () => {});
     expect(result).toMatchObject({status: "rejected", code: "invalidDocument"}); expect(result).not.toHaveProperty("runtime"); expect(Object.isFrozen(result)).toBe(true);
   }

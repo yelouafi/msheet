@@ -1,5 +1,4 @@
-import {expect,it,vi} from "vitest";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
+import {expect,it} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "../workbook-interaction";
 it.each([false,true])("commits grid editing with movement and exact history (table Tab=%s)",async table=>{

@@ -5,7 +5,6 @@ import {
   takeObjectStructuralIntegritySnapshot,
 } from "./helpers/workbook-object-structural-integrity";
 
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 
 function chartSemantics(

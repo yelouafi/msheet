@@ -5,12 +5,12 @@ import { prepareSheetCopy } from "../prepare-sheet-copy";
 import { exportWorkbookDocument } from "../export-workbook-document";
 import { prepareWorkbookDocument } from "../prepare-workbook-document";
 import { createFormulaEnvironment } from "../formula-environment";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { readStoredCell } from "../internal/cell-store";
 import { ownData } from "../internal/owned-data";
 import { prepareWorkbookCandidate } from "../prepare-workbook-candidate";
 import { prepareStructuralCandidate } from "../prepare-structural-candidate";
-const limits = resolveCalculationLimits(), registry = createFormulaEnvironment([]), budget = () => createCalculationBudget(limits);
+const limits = resolveCalculationLimits(), registry = createFormulaEnvironment([]), budget = () => createCommandBudget(limits);
 
 it("assembles a calculated, reloadable sheet copy with tables, names, charts and stale manual Pivot data", async () => {
   const runtime = new WorkbookRuntime({rows: 30, cols: 12}, () => {});
@@ -28,7 +28,7 @@ it("assembles a calculated, reloadable sheet copy with tables, names, charts and
     chart: {source: {kind: "table", tableId: "table-1", columnIds: [field], orientation: "columns"}}}})).status).toBe("committed");
   expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "99"}]})).status).toBe("committed");
   const before = runtime.read().state;
-  const result = prepareSheetCopy(before, "sheet-1", "sheet-1", registry, limits, new Date(0), budget());
+  const result = prepareSheetCopy(before, "sheet-1", "sheet-1", registry, limits, budget());
   expect(result.status).toBe("prepared");
   if (result.status !== "prepared") throw new Error("Expected prepared copy");
   expect(result.state.document.sheetOrder).toEqual(["sheet-2", "sheet-1"]);
@@ -36,7 +36,7 @@ it("assembles a calculated, reloadable sheet copy with tables, names, charts and
   expect(readStoredCell(result.state.calculation.cells["sheet-2"]!, 10, 0)).toMatchObject({value: {value: {kind: "number", value: 108}}});
   const pivot = Object.values(result.state.document.pivotTables).find(value => value.sheetId === "sheet-2")!;
   expect(result.state.calculation.pivots[pivot.id]!.sourceSnapshot.records.map(record => Object.values(record)[0])).toEqual([{kind: "number", value: 3}, {kind: "number", value: 9}]);
-  const settled = prepareWorkbookCandidate(before, ownData(result.state), registry, limits, new Date(0), budget(), result.retainedPivots);
+  const settled = prepareWorkbookCandidate(before, ownData(result.state), registry, limits, budget(), result.retainedPivots);
   expect(settled.status).toBe("prepared");
   if (settled.status !== "prepared") throw new Error("Expected settled copy");
   expect(settled.state.calculation.pivots[pivot.id]!.sourceSnapshot.records.map(record => Object.values(record)[0])).toEqual([{kind: "number", value: 3}, {kind: "number", value: 9}]);
@@ -47,10 +47,10 @@ it("assembles a calculated, reloadable sheet copy with tables, names, charts and
   // Intermediate structural settling uses the copied candidate as its base.
   // The outer batch must still preserve the manual capture after references move.
   const inserted = prepareStructuralCandidate(ownData(result.state), "sheet-2", "row", "insert", 0, 1,
-    registry, limits, new Date(0), budget());
+    registry, limits, budget());
   expect(inserted.status).toBe("prepared");
   if (inserted.status !== "prepared") throw new Error("Expected inserted row");
-  const batch = prepareWorkbookCandidate(before, ownData(inserted.state), registry, limits, new Date(0), budget(), result.retainedPivots);
+  const batch = prepareWorkbookCandidate(before, ownData(inserted.state), registry, limits, budget(), result.retainedPivots);
   expect(batch.status).toBe("prepared");
   if (batch.status !== "prepared") throw new Error("Expected settled batch");
   expect(batch.state.calculation.pivots[pivot.id]!.sourceSnapshot.records.map(record => Object.values(record)[0])).toEqual([{kind: "number", value: 3}, {kind: "number", value: 9}]);
@@ -62,16 +62,16 @@ it("assembles a calculated, reloadable sheet copy with tables, names, charts and
   // A stale hint cannot suppress later work that replaced the copied result.
   const replaced = ownData({...result.state, calculation: {...result.state.calculation, pivots: {...result.state.calculation.pivots,
     [pivot.id]: {...result.state.calculation.pivots[pivot.id]!, resultRevision: 99}}}});
-  const refreshed = prepareWorkbookCandidate(before, replaced, registry, limits, new Date(0), budget(), result.retainedPivots);
+  const refreshed = prepareWorkbookCandidate(before, replaced, registry, limits, budget(), result.retainedPivots);
   expect(refreshed.status).toBe("prepared");
   if (refreshed.status === "prepared") expect(Object.values(refreshed.state.calculation.pivots[pivot.id]!.sourceSnapshot.records[0]!)[0]).toEqual({kind: "number", value: 99});
   const automatic = ownData({...result.state, document: {...result.state.document, pivotSources: {...result.state.document.pivotSources,
     [pivot.sourceId]: {...result.state.document.pivotSources[pivot.sourceId]!, refreshPolicy: "onSourceChange" as const}}}});
-  const auto = prepareWorkbookCandidate(before, automatic, registry, limits, new Date(0), budget(), result.retainedPivots);
+  const auto = prepareWorkbookCandidate(before, automatic, registry, limits, budget(), result.retainedPivots);
   expect(auto.status).toBe("prepared");
   if (auto.status === "prepared") expect(Object.values(auto.state.calculation.pivots[pivot.id]!.sourceSnapshot.records[0]!)[0]).toEqual({kind: "number", value: 99});
   expect(runtime.read().state).toBe(before);
-  expect(() => prepareSheetCopy(before, "sheet-1", "missing", registry, limits, new Date(0), budget())).toThrow("destination");
+  expect(() => prepareSheetCopy(before, "sheet-1", "missing", registry, limits, budget())).toThrow("destination");
   const committed = await runtime.execute({kind: "sheet.duplicate", sheetId: "sheet-1", beforeSheetId: "sheet-1"});
   expect(committed.status).toBe("committed");
   if (committed.status !== "committed") throw new Error("Expected public copy");
@@ -103,10 +103,10 @@ it.each([false, true])("preserves shared-source connections to an external slice
   if (selected) expect((await runtime.execute({kind: "slicer.setSelection", objectId: "object-1", values: [{kind: "number", value: 3}]})).status).toBe("committed");
   expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-2", writes: [{row: 1, col: 0, input: "99"}]})).status).toBe("committed");
   const before = runtime.read().state;
-  const copied = prepareSheetCopy(before, "sheet-1", null, registry, limits, new Date(0), budget());
+  const copied = prepareSheetCopy(before, "sheet-1", null, registry, limits, budget());
   expect(copied.status).toBe("prepared");
   if (copied.status !== "prepared") throw new Error("Expected copy");
-  const settled = prepareWorkbookCandidate(before, copied.state, registry, limits, new Date(0), budget(), copied.retainedPivots);
+  const settled = prepareWorkbookCandidate(before, copied.state, registry, limits, budget(), copied.retainedPivots);
   expect(settled.status).toBe("prepared");
   if (settled.status !== "prepared") throw new Error("Expected settled copy");
   expect(settled.state.document.sheetObjects["object-1"]).toMatchObject({slicer: {pivotTableIds: ["pivot-1", "pivot-2"]}});
@@ -128,7 +128,7 @@ it.each([false, true])("preserves shared-source connections to an external slice
   }
   expect((await runtime.execute({kind: "sheet.protect", sheetId: "sheet-2", definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, editObjects: false}}})).status).toBe("committed");
   const protectedState = runtime.read().state;
-  expect(prepareSheetCopy(protectedState, "sheet-1", null, registry, limits, new Date(0), budget()))
+  expect(prepareSheetCopy(protectedState, "sheet-1", null, registry, limits, budget()))
     .toMatchObject({status: "rejected", code: "worksheetProtected"});
   expect(runtime.read().state).toBe(protectedState);
 });
@@ -151,10 +151,10 @@ it.each([[false, false], [true, false], [false, true], [true, true]])("copies a 
   if (selected) expect((await runtime.execute({kind: "slicer.setSelection", objectId: "object-1", values: [{kind: "number", value: 3}]})).status).toBe("committed");
   expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "99"}]})).status).toBe("committed");
   const before = runtime.read().state;
-  const copy = prepareSheetCopy(before, "sheet-2", null, registry, limits, new Date(0), budget());
+  const copy = prepareSheetCopy(before, "sheet-2", null, registry, limits, budget());
   expect(copy.status).toBe("prepared");
   if (copy.status !== "prepared") throw new Error("Expected copy");
-  const settled = prepareWorkbookCandidate(before, copy.state, registry, limits, new Date(0), budget(), copy.retainedPivots);
+  const settled = prepareWorkbookCandidate(before, copy.state, registry, limits, budget(), copy.retainedPivots);
   expect(settled.status).toBe("prepared");
   if (settled.status !== "prepared") throw new Error("Expected settled copy");
   const report = settled.state.document.pivotTables["pivot-1"]!, retained = settled.state.calculation.pivots["pivot-1"]!;
@@ -178,7 +178,7 @@ it.each([[false, false], [true, false], [false, true], [true, true]])("copies a 
   expect(runtime.read().state).toBe(before);
   if (selected) {
     expect((await runtime.execute({kind: "sheet.protect", sheetId: "sheet-1", definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, pivotTables: false}}})).status).toBe("committed");
-    expect(prepareSheetCopy(runtime.read().state, "sheet-2", null, registry, limits, new Date(0), budget())).toMatchObject({status: "rejected", code: "worksheetProtected"});
+    expect(prepareSheetCopy(runtime.read().state, "sheet-2", null, registry, limits, budget())).toMatchObject({status: "rejected", code: "worksheetProtected"});
   }
 });
 
@@ -204,10 +204,10 @@ it.each([false, true])("copies an external control alongside a report acquiring 
   expect(source.status).toBe("loaded");
   if (source.status !== "loaded") throw new Error("Expected source runtime");
   const before = source.runtime.read().state;
-  const copy = prepareSheetCopy(before, "sheet-1", null, registry, limits, new Date(0), budget());
+  const copy = prepareSheetCopy(before, "sheet-1", null, registry, limits, budget());
   expect(copy.status).toBe("prepared");
   if (copy.status !== "prepared") throw new Error("Expected copy");
-  const settled = prepareWorkbookCandidate(before, copy.state, registry, limits, new Date(0), budget(), copy.retainedPivots);
+  const settled = prepareWorkbookCandidate(before, copy.state, registry, limits, budget(), copy.retainedPivots);
   expect(settled.status).toBe("prepared");
   if (settled.status !== "prepared") throw new Error("Expected settled copy");
   const pivot = Object.values(settled.state.document.pivotTables).find(report => report.sheetId === "sheet-3")!;

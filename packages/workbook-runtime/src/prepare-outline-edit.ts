@@ -9,7 +9,7 @@ import { prepareOutlineGroups } from "./features/outline-groups";
 import {planCalculatedState} from "./prepare-calculated-state";
 
 export function *planOutlineEdit(state: Immutable<WorkbookState>, command: Immutable<Extract<WorkbookCommand, {kind: "outline.create" | "outline.setCollapsed" | "outline.setCollapsedMany" | "outline.remove"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
   const {document} = state;
   if (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId)) return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
   if (command.axis !== "row" && command.axis !== "column") return {status: "rejected", code: "invalidOutline", message: "Expected a row or column outline."};
@@ -38,7 +38,7 @@ export function *planOutlineEdit(state: Immutable<WorkbookState>, command: Immut
     if (command.kind === "outline.create") nextObject++;
     const candidate = ownData({...state, identities: {...state.identities, nextObject}, document: {...document,
       sheets: {...document.sheets, [sheet.id]: {...sheet, [field]: groups}}}});
-    return command.axis === "row" ? (yield* planCalculatedState(candidate, {}, registry, limits, now, budget, true, {visibilityChanged: true, includeVolatile: false}))
+    return command.axis === "row" ? (yield* planCalculatedState(candidate, {}, registry, limits, budget, true, {visibilityChanged: true, includeVolatile: false}))
       : {status: "prepared", state: candidate};
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};

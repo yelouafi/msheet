@@ -4,6 +4,8 @@ import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {openContextItem} from "./workbook-context-menu-behavior";
+import {runMenuCommand} from "./workbook-test-controls";
 
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
@@ -84,12 +86,11 @@ export async function exerciseFilterScrollAlignment(view: Bun.WebView, origin: s
 export async function exerciseFilterToolbarToggle(view: Bun.WebView, origin: string) {
   const ui = await fixture(view, origin, [["Status", "Amount"], ["Open", "10"], ["Closed", "20"], ["Open", "30"]], 0, 0, false);
   await ui.goTo("B3"); const before = await ui.document();
-  const button = (label: string) => `Array.from(document.querySelectorAll('[data-testid="workbook-formatting-toolbar"] button')).find(button => (button.textContent.trim() === '${label}' || button.getAttribute('aria-label') === '${label}'))`;
-  await view.evaluate(`(() => {const button = ${button("Create filter")}; if (!button) throw Error('Missing Create filter'); const toolbar = button.closest('[role="toolbar"]'); if (button.closest('[hidden]')) toolbar.querySelector('button[aria-label="More tools"]').click();})()`);
-  await view.evaluate(`(${button("Create filter")}).click()`); await ui.wait(`!!document.querySelector('${header}') && !!document.querySelector('[data-testid="workbook-table-filter-1"]')`);
+  // Create and clear filter are Data menu commands (no toolbar slot, docs/ui-shell.md "Toolbar").
+  await runMenuCommand(view, "create-filter"); await ui.wait(`!!document.querySelector('${header}') && !!document.querySelector('[data-testid="workbook-table-filter-1"]')`);
   const created = await state(ui); expect(Object.values(created.filters)).toHaveLength(1);
   expect(Object.values(created.filters)[0]?.range).toEqual({start: {row: 0, col: 0}, end: {row: 3, col: 1}});
-  await view.evaluate(`(${button("Clear filter")}).click()`); await ui.wait(`!document.querySelector('${header}')`);
+  await runMenuCommand(view, "clear-filter"); await ui.wait(`!document.querySelector('${header}')`);
   expect((await state(ui)).filters).toEqual({});
   await view.evaluate(`document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label="Undo"]').click()`);
   await ui.wait(`!!document.querySelector('${header}')`); expect(await ui.document()).toEqual(created.document);
@@ -144,8 +145,8 @@ export async function exerciseFilterColors(view: Bun.WebView, origin: string) {
     {kind: "cells.format", sheetId: "sheet-1", writes: [{row: 2, col: 0, format: {bgColor: "#34a853"}}]},
   ]);
   await open(view, ui); await view.click('[data-testid="workbook-table-filter-mode-color"]');
-  // Replacement exposes an explicit no-color choice; no authored text colors are invented.
-  expect(await view.evaluate(`Array.from(document.querySelectorAll('[data-testid^="workbook-table-filter-color-textColor-"]')).map(input => input.closest('label').textContent.trim())`)).toEqual(["No color"]);
+  // Absent text color is offered as Excel's Automatic choice; no authored text colors are invented.
+  expect(await view.evaluate(`Array.from(document.querySelectorAll('[data-testid^="workbook-table-filter-color-textColor-"]')).map(input => input.closest('label').textContent.trim())`)).toEqual(["Automatic"]);
   expect(await view.evaluate(`(() => {const b = document.querySelector('${header}').getBoundingClientRect(), m = document.querySelector('${menu}').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth && m.top >= b.bottom - 2 && m.bottom <= innerHeight;})()`)).toBe(true);
   await view.click('[data-testid="workbook-table-filter-color-bgColor-1"]'); await settled(ui);
   expect((await state(ui)).filteredRows).toEqual({1: true, 3: true});
@@ -186,7 +187,7 @@ export async function exerciseDateFilter(view: Bun.WebView, origin: string) {
   ]);
   await open(view, ui); await view.click('[data-testid="workbook-table-filter-mode-conditions"]');
   const operators = await view.evaluate(`Array.from(document.querySelector('[data-testid="workbook-table-filter-condition-0-operator"]').options).map(option => ({value: option.value, label: option.textContent.trim()}))`);
-  expect(operators).toContainEqual({value: "dateAfter", label: "After"}); expect(operators).toContainEqual({value: "dateEquals", label: "On Date"});
+  expect(operators).toContainEqual({value: "dateAfter", label: "After"}); expect(operators).toContainEqual({value: "dateEquals", label: "On date"});
   expect(operators.map(option => option.value)).toContain("dateBefore"); expect(operators.map(option => option.value)).not.toContain("greaterThan"); expect(operators.map(option => option.value)).not.toContain("beginsWith");
   await setControl(view, "workbook-table-filter-condition-0-operator", "dateAfter");
   await setControl(view, "workbook-table-filter-condition-0-value", "1/2/2024"); await settled(ui);
@@ -199,9 +200,7 @@ async function exerciseContextValueFilter(view: Bun.WebView, origin: string) {
   await ui.goTo("C8");
   await view.evaluate(`(() => {const grid = document.querySelector('${ui.grid}'), rect = grid.getBoundingClientRect();
     grid.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: rect.left + 260, clientY: rect.top + 202}));})()`);
-  await ui.wait(`!!document.querySelector('[data-testid="workbook-context-filterByCellValue"]')`);
-  await view.evaluate(`document.querySelector('[data-testid="workbook-context-filterByCellValue"]').scrollIntoView({block: "nearest"})`);
-  await view.click('[data-testid="workbook-context-filterByCellValue"]');
+  await view.click(await openContextItem(view, "filterByCellValue"));
   const filtered = await state(ui);
   expect(filtered.filters.default).toMatchObject({range: {start: {row: 5, col: 2}, end: {row: 8, col: 2}}, criteria: {2: {type: "equals", value: "Closed"}}});
   expect(filtered.filteredRows).toEqual({6: true, 8: true});

@@ -40,7 +40,7 @@ it("retains configured Scatter presentation identity when an earlier series is h
       [2, 0, "B"], [2, 1, "20"], [2, 2, "200"], [2, 3, "2"], [2, 4, "12"],
     ] as const) await f.write(row, col, input);
     await f.chart(0, 6, {dataOptions: {includeHiddenColumns: false},
-      series: [{name: "First", sourceIndex: 0, xValuesSource: reference(3)}, {name: "Second", sourceIndex: 1, xValuesSource: reference(4)}],
+      series: [{name: "First", sourceLine: reference(1), xValuesSource: reference(3)}, {name: "Second", sourceLine: reference(2), xValuesSource: reference(4)}],
       source: {kind: "range", orientation: "columns", range: {start: {row: 0, col: 0}, end: {row: 2, col: 2}}, sheetId}, type: "scatter"});
     await f.hide();
     const series = f.runtime.snapshot().chartData(objectId)!.series;

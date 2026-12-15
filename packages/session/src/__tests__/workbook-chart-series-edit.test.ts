@@ -38,7 +38,7 @@ it("reorders, adds and removes retained series while keeping their colors, style
   const before = session.snapshot().workbook.document();
   expect((await session.execute({kind: "session.moveChartSeries", ...target(session), seriesIndex: 1, toIndex: 0})).status).toBe("committed");
   expect(session.snapshot().workbook.chartSeriesDefinitions(objectId)?.series).toMatchObject([
-    {sourceIndex: 1, color: "#00ff00", style: {marker: {shape: "diamond"}}}, {sourceIndex: 0, color: "#ff0000", style: {line: {width: 3}}},
+    {sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}}, color: "#00ff00", style: {marker: {shape: "diamond"}}}, {sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}}, color: "#ff0000", style: {line: {width: 3}}},
   ]);
   expect(session.snapshot().workbook.chartData(objectId, "unfiltered")!.series.map(series => series.points.map(point => point.y.numericValue))).toEqual([[5, 8], [10, 20]]);
   expect((await session.execute({kind: "session.addChartSeries", ...target(session), source: {sheetId, range: range(1, 3, 2, 3)}, name: " Extra "})).status).toBe("committed");

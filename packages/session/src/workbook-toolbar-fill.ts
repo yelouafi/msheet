@@ -1,7 +1,10 @@
+import {getCellTemporalKind} from "@msheet/formula";
 import {doBoundsIntersect, normalizeBounds} from "@msheet/core/bounds";
 import {coordToLabel} from "@msheet/core/cell-address";
 import {ownData} from "@msheet/core/owned-data";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
+
+export type WorkbookFillDisabledReason = "editing" | "multipleRanges" | "mergedCells" | "calculationLimit" | "singleCell" | "singleRow" | "singleColumn";
 
 /** Structural availability and series defaults. Workbook execution remains the
  * authority for protection, generated ownership and data validation. */
@@ -19,20 +22,33 @@ export function getWorkbookToolbarFillReadModel(snapshot: WorkbookSessionSnapsho
       if (doBoundsIntersect(bounds, normalizeBounds(merges[key]))) {hasMerge = true; break;}
     }
   }
-  const available = single && !snapshot.editing && !hasMerge && !limitReached;
-  const directions = (["down", "up", "left", "right"] as const).map(direction => ({direction,
-    enabled: available && (direction === "down" || direction === "up"
-      ? bounds.bottomRight.row > bounds.topLeft.row : bounds.bottomRight.col > bounds.topLeft.col),
-    command: {kind: "session.fillSelection" as const, options: {kind: "copy" as const, direction}},
-  }));
-  const defaultDirection = bounds.bottomRight.row > bounds.topLeft.row ? "down" as const : "right" as const;
+  const multipleRows = bounds.bottomRight.row > bounds.topLeft.row, multipleColumns = bounds.bottomRight.col > bounds.topLeft.col;
+  // Why each direction is unavailable, in priority order; a direction is enabled exactly when it has no reason.
+  const reason = (vertical: boolean): WorkbookFillDisabledReason | null => snapshot.editing ? "editing" : !single ? "multipleRanges"
+    : hasMerge ? "mergedCells" : limitReached ? "calculationLimit" : !multipleRows && !multipleColumns ? "singleCell"
+      : vertical ? multipleRows ? null : "singleRow" : multipleColumns ? null : "singleColumn";
+  const directions = (["down", "up", "left", "right"] as const).map(direction => {
+    const disabledReason = reason(direction === "down" || direction === "up");
+    return {direction, enabled: disabledReason === null, disabledReason,
+      command: {kind: "session.fillSelection" as const, options: {kind: "copy" as const, direction}}};
+  });
+  // Excel's Series dialog fills by rows unless the selection is taller than wide (probe, Excel 16.114 Mac, 2026-10-22:
+  // 3x5 and 3x3 by rows, 6x1 by columns). The step stays 1: Excel infers it only under Trend, which this dialog lacks.
+  const defaultDirection = bounds.bottomRight.row - bounds.topLeft.row > bounds.bottomRight.col - bounds.topLeft.col ? "down" as const : "right" as const;
   const enabled = directions.some(direction => direction.enabled);
+  // Series is unavailable only when every direction is, and then all four share one selection-wide reason (editing,
+  // multipleRanges, mergedCells, calculationLimit or singleCell): a row or column alone leaves the other axis enabled.
+  const seriesDisabledReason = enabled ? null : directions[0]!.disabledReason;
+  if (!enabled && directions.some(direction => direction.disabledReason !== seriesDisabledReason))
+    throw new Error("Fill directions disagree on why the selection cannot be filled.");
   const source = enabled ? snapshot.workbook.cell(snapshot.activeSheetId, bounds.topLeft) : undefined;
-  const defaultSeriesType = source?.source?.kind === "temporal" && source.source.temporalKind !== "time" ? "date" as const
+  const temporalKind = getCellTemporalKind(source && {value: source.value,
+    format: snapshot.workbook.format(snapshot.activeSheetId, bounds.topLeft).format});
+  const defaultSeriesType = temporalKind && temporalKind !== "time" ? "date" as const
     : typeof source?.value === "string" && /\d/.test(source.input) ? "text-number" as const : "number" as const;
   const start = coordToLabel(bounds.topLeft), end = coordToLabel(bounds.bottomRight);
   return ownData({enabled, hasSingleSelectionRange: single, hasMerge, limitReached, directions,
-    series: {enabled, range, rangeLabel: start === end ? start : `${start}:${end}`, defaultDirection, defaultSeriesType, step: 1,
+    series: {enabled, disabledReason: seriesDisabledReason, range, rangeLabel: start === end ? start : `${start}:${end}`, defaultDirection, defaultSeriesType, step: 1,
       directionOptions: directions.map(({direction, enabled}) => ({direction, enabled})),
       seriesTypes: ["number", "date", "weekday", "month", "text-number"] as const,
       command: {kind: "session.fillSelection" as const, options: {kind: "series" as const, direction: defaultDirection, seriesType: defaultSeriesType, step: 1}}},

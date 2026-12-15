@@ -11,7 +11,7 @@ import { decodeDocumentFormulaBinding, decodeDocumentFormulaBindings } from "../
 import { copySheetFormulaBindings } from "../features/sheet-copy-bindings";
 import type { StructuralFormulaBinding } from "../model/rule-formula-binding";
 import type { Immutable } from "../internal/owned-data";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { loadWorkbookRuntime } from "../index";
 import { ownData } from "../internal/owned-data";
@@ -19,7 +19,7 @@ import { exportWorkbookDocument } from "../export-workbook-document";
 import { prepareCellShiftSheetBase } from "../prepare-cell-shift-sheet-base";
 import { prepareCalculatedState } from "../prepare-calculated-state";
 import { createFormulaEnvironment } from "../formula-environment";
-const budget = (limits = {}) => createCalculationBudget(resolveCalculationLimits(limits));
+const budget = (limits = {}) => createCommandBudget(resolveCalculationLimits(limits));
 const host = {id: "s", name: "Data"};
 const range = {start: {row: 0, col: 0}, end: {row: 8, col: 8}};
 const basis = {formula: "=SUM(A3:$D$6)", anchor: {row: 0, col: 0}, host, target: host};
@@ -95,16 +95,17 @@ it("replays successive local shifts, whole-axis edits, sheet rename and copy in 
   for (const [index, binding] of reloaded.entries())
     expect(readStructuralFormulaBinding(binding, binding.range.start, budget()))
       .toBe(readStructuralFormulaBinding(final[index], binding.range.start, budget()).replaceAll("Data!", "Copy!"));
+  expect(initial).toHaveLength(7);
   expect(initial.every(binding => binding.transforms.length <= 2)).toBe(true);
 });
 
-it("keeps foreign-host and billion-cell bindings compact with bounded preparation and replay", () => {
-  const shift = new CellShift("delete", "row", 1_000_000_000, 5, 2, 1, 1);
-  const coverage = [{start: {row: 0, col: 0}, end: {row: 999_999_999, col: 9}}];
+it("keeps foreign-host and million-row bindings compact with bounded preparation and replay", () => {
+  const shift = new CellShift("delete", "row", 1_000_000, 5, 2, 1, 1);
+  const coverage = [{start: {row: 0, col: 0}, end: {row: 999_999, col: 9}}];
   const bindings = prepareCellShiftFormulaBindings({...basis, formula: "=Data!$B6", host: {id: "other", name: "Other"}}, coverage, shift,
     budget({maxMaterializedCells: 20, maxCellReads: 20, maxDependencyEdges: 100}));
   expect(bindings).toHaveLength(1);
-  expect(read(bindings, {row: 100_000_000, col: 0})).toBe("=Data!$B100000004");
+  expect(read(bindings, {row: 500_000, col: 0})).toBe("=Data!$B500004");
   const local = prepareCellShiftFormulaBindings(basis, coverage, shift, budget({maxMaterializedCells: 100, maxCellReads: 100, maxDependencyEdges: 100}));
   expect(local.length).toBeLessThanOrEqual(9);
   expect(() => prepareCellShiftFormulaBindings(basis, coverage, shift, budget({maxMaterializedCells: 1}))).toThrow("Calculation limit");
@@ -142,7 +143,7 @@ it("retains validation behavior through public reload and a subsequent whole-axi
   const candidate = ownData({...state, document: {...state.document, sheets: {...state.document.sheets, [sheet.id]: {...local.sheet,
     dataValidationRules: rules,
   }}}});
-  const calculated = prepareCalculatedState(candidate, {[sheet.id]: local.changes}, createFormulaEnvironment([]), resolveCalculationLimits(), new Date(0), budget());
+  const calculated = prepareCalculatedState(candidate, {[sheet.id]: local.changes}, createFormulaEnvironment([]), resolveCalculationLimits(), budget());
   if (calculated.status !== "prepared") throw new Error(JSON.stringify(calculated));
   const loaded = loadWorkbookRuntime(exportWorkbookDocument(ownData(calculated.state), budget()), {}, () => {});
   if (loaded.status !== "loaded") throw new Error(JSON.stringify(loaded));

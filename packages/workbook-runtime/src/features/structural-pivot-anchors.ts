@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { CellCoord } from "@msheet/core/types";
 import type { AuthoredPivot } from "../model/workbook";
 import type { AxisSplice } from "../internal/axis-splice";
@@ -25,7 +26,7 @@ export function prepareStructuralPivotAnchors(pivots: Readonly<Record<string, Im
 /** Shared report-origin policy; generated offsets are not worksheet cells. */
 export function projectStructuralPivotAnchor(anchor: Immutable<CellCoord>, axis: "row" | "col", splice: AxisSplice) {
   if (axis !== "row" && axis !== "col") throw new TypeError("Invalid worksheet axis.");
-  if (![anchor.row, anchor.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))
+  if (!isCellCoordinate(anchor.row, anchor.col))
     throw new TypeError("Invalid Pivot anchor coordinate.");
   const mapped = splice.mapIndex(anchor[axis]);
   return {...anchor, [axis]: mapped ?? Math.min(splice.index, splice.nextSize - 1)};

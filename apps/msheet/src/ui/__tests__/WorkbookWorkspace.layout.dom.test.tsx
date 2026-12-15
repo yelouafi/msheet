@@ -1,19 +1,18 @@
 // @vitest-environment jsdom
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {appMenuItem} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import type {WorkbookCommand} from "@msheet/workbook-runtime";
-import type {CellFormat, CellCoord} from "@msheet/core";
+import type {CellFormat, ConcreteCellFormat, CellCoord} from "@msheet/core";
 import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {getCellBorderStyle} from "@msheet/core/borders";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {CELL_FONT_FAMILY, CELL_EDITOR_BORDER_WIDTH, CELL_PADDING_X, CELL_PADDING_Y, getCellLineHeightForSize} from "../cell-text-layout";
 import {getOverlayCanvasFillRects, canvasOperations, createMockFontFaceSetController, getCanvasDecorationOperations, mockGridLayout, getGridCanvas, findCanvasFillRect, findLastCanvasFillRectIndex, findLastCanvasTextOperation,
   getCurrentCanvasTextOperations, getSelectionCanvasFillRects, getColumnHeaderCanvas, getRowHeaderCanvas, getCornerHeaderCanvas, getCurrentCanvasFillRectOperations} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current layout tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current layout tests must not load the legacy store.");});
 describe("current workspace layout and text rendering", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;
@@ -39,7 +38,7 @@ describe("current workspace layout and text rendering", () => {
   const doubleClickCell = (position: CellCoord) => {setSelection(position, position); session.beginEdit();};
   const commitEdit = () => session.commitEdit();
   const applyBorderPreset = (preset: "all") => execute({kind: "cells.borderPreset", sheetId: "sheet-1", ranges: session.snapshot().selection.ranges, preset, style: {color: "#000000"}});
-  const addGreaterThanConditionalFormatRule = (value: number, format: Partial<CellFormat>) => execute({kind: "conditionalFormat.create", sheetId: "sheet-1",
+  const addGreaterThanConditionalFormatRule = (value: number, format: Partial<ConcreteCellFormat>) => execute({kind: "conditionalFormat.create", sheetId: "sheet-1",
     definition: {ranges: session.snapshot().selection.ranges, condition: {type: "cellValue", operator: "greaterThan", value}, format}});
   const clickCell = (container: HTMLElement, row: number, col: number) => {
     const grid = getGrid(container);
@@ -82,7 +81,7 @@ describe("current workspace layout and text rendering", () => {
     expect(Number(bar.getAttribute("aria-valuenow"))).toBe(Math.round(ratio * 100));
   });
 
-  it("freezes and unfreezes panes from the toolbar", async () => {
+  it("freezes and unfreezes panes from View > Freeze", async () => {
     const user = userEvent.setup();
     const { container } = mount();
     const before = session.snapshot();
@@ -91,7 +90,7 @@ describe("current workspace layout and text rendering", () => {
       setSelection({row: 2, col: 1}, {row: 2, col: 1});
     });
 
-    await user.selectOptions(toolbarTools(container).getByRole("combobox", {name: "Freeze panes"}), "freeze-panes");
+    await user.click(appMenuItem(container, "view-freeze-panes"));
 
     expect(getActiveSheet()).toMatchObject({
       frozenRows: 2,
@@ -99,7 +98,7 @@ describe("current workspace layout and text rendering", () => {
     });
     expect(getOverlayCanvasFillRects(container, "freeze-pane-divider-canvas")).toHaveLength(2);
 
-    await user.selectOptions(toolbarTools(container).getByRole("combobox", {name: "Freeze panes"}), "unfreeze");
+    await user.click(appMenuItem(container, "view-unfreeze"));
 
     expect(getActiveSheet()).toMatchObject({
       frozenRows: 0,
@@ -167,7 +166,7 @@ describe("current workspace layout and text rendering", () => {
     }));
     expect(within(container).getByTestId("grid-vertical-split-bar")).toBeTruthy();
 
-    await user.selectOptions(toolbarTools(container).getByRole("combobox", {name: "Freeze panes"}), "freeze-top-row");
+    await user.click(appMenuItem(container, "view-freeze-top-row"));
 
     await waitFor(() => {
       expect(within(container).queryByTestId("grid-horizontal-split-bar")).toBeNull();
@@ -203,7 +202,7 @@ describe("current workspace layout and text rendering", () => {
     expect(within(container).getByTestId("grid-horizontal-split-bar")).toBeTruthy();
   });
 
-it("clears selected formatting from the toolbar", async () => {
+it("clears selected formatting from Edit > Clear", async () => {
     const user = userEvent.setup();
     const { container } = mount();
     const canvas = getGridCanvas(container);
@@ -220,11 +219,10 @@ it("clears selected formatting from the toolbar", async () => {
     });
 
     clickCell(container, 0, 0);
-    const clearOptions = toolbarTools(container).getByRole("combobox", {name: "Clear options"});
-    expect(within(clearOptions).getByRole("option", {name: "Clear content"})).toBeTruthy();
-    expect(within(clearOptions).getByRole("option", {name: "Clear formatting"})).toBeTruthy();
-    expect(within(clearOptions).getByRole("option", {name: "Clear all"})).toBeTruthy();
-    await user.selectOptions(clearOptions, "formatting");
+    const clearFormatting = appMenuItem(container, "clear-formatting");
+    const clearMenu = within(clearFormatting.closest<HTMLElement>('[role="menu"]')!);
+    expect(clearMenu.getAllByRole("menuitem").map(item => item.textContent)).toEqual(["Clear contentDelete", "Clear formatting", "Clear all"]);
+    await user.click(clearFormatting);
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -232,13 +230,13 @@ it("clears selected formatting from the toolbar", async () => {
       expect(cell(0, 0)?.format).toBeUndefined();
       expect(sheet.conditionalFormats ?? []).toEqual([]);
       expect(session.snapshot().workbook.format("sheet-1", {row: 0, col: 0}).format?.textColor)
-        .toBeUndefined();
+        .toEqual({hex: "#000000"});
       expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toBeUndefined();
       expect(findLastCanvasTextOperation(canvas, "1000.12")).toBeDefined();
     });
   });
 
-  it("clears selected content and formatting from the toolbar menu", async () => {
+  it("clears selected content and formatting from Edit > Clear", async () => {
     const user = userEvent.setup();
     const { container } = mount();
 
@@ -253,7 +251,7 @@ it("clears selected formatting from the toolbar", async () => {
     });
 
     clickCell(container, 0, 0);
-    await user.selectOptions(toolbarTools(container).getByRole("combobox", {name: "Clear options"}), "all");
+    await user.click(appMenuItem(container, "clear-all"));
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -746,12 +744,12 @@ it("clears selected formatting from the toolbar", async () => {
     });
 
     clickCell(container, 0, 0);
-    await user.click(within(container).getByTitle("Align Center"));
+    await user.click(within(container).getByTitle("Align center"));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.textAlign).toBe("center");
     });
 
-    await user.click(within(container).getByTitle("Align Right"));
+    await user.click(within(container).getByTitle("Align right"));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.textAlign).toBe("right");
     });
@@ -909,13 +907,13 @@ it("clears selected formatting from the toolbar", async () => {
 
     clickCell(container, 0, 0);
     await user.click(within(container).getByRole("button", {name: "Alignment"}));
-    await user.click(within(container).getByRole("menuitemradio", {name: "Align Top"}));
+    await user.click(within(container).getByRole("menuitemradio", {name: "Align top"}));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.y).toBe(15);
     });
 
     await user.click(within(container).getByRole("button", {name: "Alignment"}));
-    await user.click(within(container).getByRole("menuitemradio", {name: "Align Bottom"}));
+    await user.click(within(container).getByRole("menuitemradio", {name: "Align bottom"}));
     await waitFor(() => {
       expect(findLastCanvasTextOperation(canvas, "Hello")?.y).toBe(51);
     });
@@ -933,14 +931,14 @@ it("clears selected formatting from the toolbar", async () => {
     clickCell(container, 0, 0);
     await user.click(within(container).getByTitle("Underline (Ctrl+U)"));
     await waitFor(() => {
-      const decorations = getCanvasDecorationOperations(canvas, "Hello");
+      const decorations = getCanvasDecorationOperations(canvas, "Hello", "#000000");
       expect(decorations).toHaveLength(1);
       expect(cell(0, 0)?.format?.underline).toBe(true);
     });
 
     await user.click(within(container).getByTitle("Strikethrough"));
     await waitFor(() => {
-      const decorations = getCanvasDecorationOperations(canvas, "Hello");
+      const decorations = getCanvasDecorationOperations(canvas, "Hello", "#000000");
       expect(decorations).toHaveLength(2);
       expect(cell(0, 0)?.format?.strikethrough).toBe(true);
     });

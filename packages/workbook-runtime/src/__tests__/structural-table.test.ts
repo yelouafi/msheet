@@ -10,7 +10,7 @@ const table = ownData<AuthoredTable>({id: "t", sheetId: "s", name: "Sales", hasH
   columns: [{id: "a", name: "Amount", index: 0}, {id: "b", name: "Product", index: 1,
     calculatedFormula: "=[@Amount]*2", calculatedFormulaOverrides: {5: true, 6: true}, totalOverride: {kind: "literal", input: "9", value: {kind: "number", value: 9}}, total: {function: "sum"}},
   {id: "c", name: "Tax", index: 2}],
-  filter: {criteria: {5: {type: "greaterThan", value: 1}, 7: {type: "greaterThan", value: 10}}, sort: {kind: "value", col: 7, order: "asc"}}});
+  filter: {hiddenRows: {}, criteria: {5: {type: "greaterThan", value: 1}, 7: {type: "greaterThan", value: 10}}, sort: {kind: "value", col: 7, order: "asc"}}});
 
 it("inserts columns inside coverage without changing surviving identities or names", () => {
   const additions = [{id: "new", name: "Product"}];
@@ -19,7 +19,7 @@ it("inserts columns inside coverage without changing surviving identities or nam
   expect(result.table!.columns.map(column => [column.id, column.name, column.index])).toEqual([
     ["a", "Amount", 0], ["new", "Product2", 1], ["b", "Product", 2], ["c", "Tax", 3]]);
   expect(result.table!.columns[2]).toMatchObject({calculatedFormulaOverrides: {5: true, 6: true}, totalOverride: {kind: "literal", input: "9", value: {kind: "number", value: 9}}});
-  expect(result.table!.filter).toEqual({criteria: {5: {type: "greaterThan", value: 1}, 8: {type: "greaterThan", value: 10}}, sort: {kind: "value", col: 8, order: "asc"}});
+  expect(result.table!.filter).toEqual({hiddenRows: {}, criteria: {5: {type: "greaterThan", value: 1}, 8: {type: "greaterThan", value: 10}}, sort: {kind: "value", col: 8, order: "asc"}});
   additions[0].name = "changed";
   expect(result.addedColumns[0].name).toBe("Product2");
   expect(Object.isFrozen(result.table!.columns)).toBe(true);
@@ -29,7 +29,7 @@ it("deletes column owners and their filters without reusing retired identities",
   const result = prepareStructuralTable(table, "col", new AxisSplice("delete", 100, 6, 2), [], budget());
   expect(result.table!.columns).toEqual([table.columns[0]]);
   expect(result.removedColumns).toEqual(table.columns.slice(1));
-  expect(result.table!.filter).toEqual({criteria: {5: {type: "greaterThan", value: 1}}});
+  expect(result.table!.filter).toEqual({hiddenRows: {}, criteria: {5: {type: "greaterThan", value: 1}}});
   const gone = prepareStructuralTable(table, "col", new AxisSplice("delete", 100, 4, 5), [], budget());
   expect(gone.table).toBeNull();
   expect(gone.removedColumns).toEqual(table.columns);
@@ -87,5 +87,5 @@ it("removes overflowing column owners without reserving a band beyond the surviv
   expect(result.table!.columns).toEqual([table.columns[0]]);
   expect(result.addedColumns).toEqual([]);
   expect(result.removedColumns).toEqual(table.columns.slice(1));
-  expect(result.table!.filter).toEqual({criteria: {5: {type: "greaterThan", value: 1}}});
+  expect(result.table!.filter).toEqual({hiddenRows: {}, criteria: {5: {type: "greaterThan", value: 1}}});
 });

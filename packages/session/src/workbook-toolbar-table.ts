@@ -1,4 +1,5 @@
-import { ownData } from "@msheet/core/owned-data";
+import { ownData, type Immutable } from "@msheet/core/owned-data";
+import type { SpreadsheetTable } from "@msheet/core/types";
 import { isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableVisibleBounds, normalizeSpreadsheetTableStyleOptions } from "@msheet/core/tables";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
@@ -12,18 +13,9 @@ export function getWorkbookToolbarTableReadModel(snapshot: WorkbookSessionSnapsh
     return !!bounds && isCoordInBounds(bounds, snapshot.selection.activeCell);
   }) ?? null;
   if (!activeTable) return ownData({activeTable: null, enabled: false, convertToRangeCommand: null, styleOptions: null, columnEdits: [], rowEdits: []});
-  const tableId = activeTable.id, style = normalizeSpreadsheetTableStyleOptions(undefined, activeTable.style);
+  const tableId = activeTable.id;
   const enabled = !snapshot.workbook.sheet(activeTable.sheetId).protection;
-  const option = (id: string, key: keyof typeof style, available = true) => ({id, checked: style[key], enabled: enabled && available,
-    command: {kind: "table.setStyle" as const, tableId, options: {[key]: !style[key]}}});
-  const options = [
-    option("headerRow", "showHeaderRow", activeTable.hasHeaders),
-    {id: "totalRow", checked: !!activeTable.showTotals, enabled,
-      command: {kind: "table.setTotalsVisible" as const, tableId, visible: !activeTable.showTotals}},
-    option("bandedRows", "bandedRows"), option("bandedColumns", "bandedColumns"),
-    option("firstColumn", "firstColumn"), option("lastColumn", "lastColumn"),
-    option("filterButton", "showFilterButtons", activeTable.hasHeaders && style.showHeaderRow),
-  ];
+  const options = getWorkbookTableStyleOptions(activeTable, enabled);
   const bounds = normalizeBounds(activeTable.range);
   const singleRange = snapshot.selection.ranges.length === 1;
   const selection = normalizeBounds(snapshot.selection.ranges[0] ?? {
@@ -55,6 +47,24 @@ export function getWorkbookToolbarTableReadModel(snapshot: WorkbookSessionSnapsh
       || activeInBody && (bodyRows > rowCount || activeTable.hasHeaders || !!activeTable.showTotals)),
       command: {kind: "session.spliceTableRows" as const, tableId, operation: option.operation, index: option.index, count: rowCount, expectedRevision: snapshot.workbook.revision}}));
   return ownData({activeTable, enabled, columnEdits, rowEdits, convertToRangeCommand: {kind: "table.convertToRange" as const, tableId, hiddenHeaderPolicy: "reveal" as const}, styleOptions: {options}});
+}
+
+/**
+ * The style toggles of one table (header row, total row, banding, first/last column, filter buttons): each option
+ * carries the command that flips it. `enabled` is false on a protected sheet.
+ */
+export function getWorkbookTableStyleOptions(table: Immutable<SpreadsheetTable>, enabled: boolean) {
+  const tableId = table.id, style = normalizeSpreadsheetTableStyleOptions(undefined, table.style);
+  const option = (id: string, key: keyof typeof style, available = true) => ({id, checked: style[key], enabled: enabled && available,
+    command: {kind: "table.setStyle" as const, tableId, options: {[key]: !style[key]}}});
+  return [
+    option("headerRow", "showHeaderRow", table.hasHeaders),
+    {id: "totalRow", checked: !!table.showTotals, enabled,
+      command: {kind: "table.setTotalsVisible" as const, tableId, visible: !table.showTotals}},
+    option("bandedRows", "bandedRows"), option("bandedColumns", "bandedColumns"),
+    option("firstColumn", "firstColumn"), option("lastColumn", "lastColumn"),
+    option("filterButton", "showFilterButtons", table.hasHeaders && style.showHeaderRow),
+  ];
 }
 
 export interface WorkbookTableColumnCommand {

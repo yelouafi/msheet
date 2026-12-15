@@ -1,6 +1,5 @@
 import {expect,it,vi} from "vitest";
 import {FULL_PRESET_FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import {createWorkbookSession,getWorkbookTableTotalReadModel} from "../runtime";
 it("tabs through calculated table data and grows before totals with exact history",async()=>{

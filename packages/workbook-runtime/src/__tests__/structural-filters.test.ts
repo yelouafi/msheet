@@ -7,12 +7,12 @@ import { decodeDocumentFilters } from "../features/document-filters";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
 const budget = (limits = {}) => createCalculationBudget(resolveCalculationLimits(limits));
 const filters = () => ownData<Record<string, AuthoredRangeFilter>>({f: {range: {start: {row: 1, col: 1}, end: {row: 5, col: 4}},
-  hasHeaders: true, hasTotals: true, criteria: {1: {type: "blank"}, 3: {type: "equals", value: "Yes"}}, sort: {kind: "value", col: 3, order: "asc"}}});
+  hasHeaders: true, hasTotals: true, hiddenRows: {}, criteria: {1: {type: "blank"}, 3: {type: "equals", value: "Yes"}}, sort: {kind: "value", col: 3, order: "asc"}}});
 
 it("projects criteria and sort ownership by absolute columns and removes deleted criteria", () => {
   const current = filters();
   const result = prepareStructuralFilters(current, "col", new AxisSplice("delete", 10, 2, 2), budget())!;
-  expect(result.f).toEqual({range: {start: {row: 1, col: 1}, end: {row: 5, col: 2}}, hasHeaders: true, hasTotals: true, criteria: {1: {type: "blank"}}});
+  expect(result.f).toEqual({range: {start: {row: 1, col: 1}, end: {row: 5, col: 2}}, hasHeaders: true, hasTotals: true, hiddenRows: {}, criteria: {1: {type: "blank"}}});
   expect(decodeDocumentFilters(result, {rows: 10, cols: 10}, budget())).toEqual(result);
   expect(result.f.criteria[1]).toBe(current.f.criteria[1]);
   const inserted = prepareStructuralFilters(current, "col", new AxisSplice("insert", 10, 2, 2), budget())!;

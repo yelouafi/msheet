@@ -1,13 +1,14 @@
+import {MAX_ROWS, MAX_COLS, isCellCoordinate, labelToCoord} from "@msheet/core/cell-address";
 import type { ASTNode } from "./ast";
 import type { EvalContext } from "./eval-context";
 import type { CellValue, NamedRange, Worksheet } from "@msheet/core/types";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import { isTruthyValue } from "./coercion";
+import { coerceToLogical } from "./coercion";
 import { getCountArg } from "./function-groups/shared";
 import { parse } from "./parser";
 import {
   createArrayValue,
-  createReferenceValue,
+  createReferenceValue, createDeferredReferenceValue,
   isArrayValue,
   isArrayLikeValue,
   isReferenceValue,
@@ -23,14 +24,15 @@ export type ArrayLikeResultData = FormulaReferenceValue | ReturnType<typeof crea
 
 type ArrayLikeProjectionSource = ArrayLikeData | ArrayLikeResultData;
 
-export const EXCEL_MAX_COL_INDEX = 16383; // XFD
-export const EXCEL_MAX_ROW_INDEX = 1048575; // 1,048,576 rows
+export const EXCEL_MAX_COL_INDEX = MAX_COLS - 1; // XFD
+export const EXCEL_MAX_ROW_INDEX = MAX_ROWS - 1; // 1,048,576 rows
 
 export function resolveReferenceData(
   arg: ASTNode,
   ctx: EvalContext,
 ): ReferenceData | SpreadsheetError {
   if (arg.type === "cellRef") {
+    if (!isCellCoordinate(arg.ref.row, arg.ref.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = arg.ref.sheet ?? ctx.currentSheet;
     return createReferenceValue({
       sheet,
@@ -49,6 +51,7 @@ export function resolveReferenceData(
   }
 
   if (arg.type === "range") {
+    if (!isCellCoordinate(arg.start.row, arg.start.col) || !isCellCoordinate(arg.end.row, arg.end.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = arg.start.sheet ?? ctx.currentSheet;
     const startRow = Math.min(arg.start.row, arg.end.row);
     const endRow = Math.max(arg.start.row, arg.end.row);
@@ -77,6 +80,7 @@ export function resolveNamedRangeFormulaResult(
     endRow: number,
     endCol: number,
   ) => CellValue[][],
+  referenceIntent = false,
 ): FormulaResult | undefined {
   if (!namedRange) return undefined;
   if (namedRange.referenceError) return new SpreadsheetError(ErrorType.REF);
@@ -85,14 +89,12 @@ export function resolveNamedRangeFormulaResult(
   if (!sheet) return new SpreadsheetError(ErrorType.REF);
 
   const { start, end } = namedRange;
-  return createReferenceValue({
-    sheet: sheet.name,
-    startRow: start.row,
-    startCol: start.col,
-    height: (end.row - start.row) + 1,
-    width: (end.col - start.col) + 1,
-    values: getRangeValues(sheet.name, start.row, start.col, end.row, end.col),
-  });
+  if (!isCellCoordinate(start.row, start.col) || !isCellCoordinate(end.row, end.col)) return new SpreadsheetError(ErrorType.REF);
+  const bounds = {sheet: sheet.name, startRow: start.row, startCol: start.col,
+    height: end.row - start.row + 1, width: end.col - start.col + 1};
+  return referenceIntent ? createDeferredReferenceValue(bounds, target => getRangeValues(target.sheet, target.startRow, target.startCol,
+    target.startRow + target.height - 1, target.startCol + target.width - 1))
+    : createReferenceValue({...bounds, values: getRangeValues(sheet.name, start.row, start.col, end.row, end.col)});
 }
 
 export function resolveReferenceOperand(
@@ -102,9 +104,10 @@ export function resolveReferenceOperand(
 ): ReferenceData | SpreadsheetError {
   const ref = resolveReferenceData(arg, ctx);
   if (!isError(ref)) return ref;
+  if (arg.type === "cellRef" || arg.type === "range") return ref;
 
   const value = evaluate(arg, ctx);
-  return isReferenceValue(value) ? value : new SpreadsheetError(ErrorType.VALUE);
+  return isError(value) || isReferenceValue(value) ? value : new SpreadsheetError(ErrorType.VALUE);
 }
 
 export function resolveArrayLikeOperand(
@@ -114,9 +117,10 @@ export function resolveArrayLikeOperand(
 ): ArrayLikeData | SpreadsheetError {
   const ref = resolveReferenceData(arg, ctx);
   if (!isError(ref)) return toArrayLikeResult(ref);
+  if (arg.type === "cellRef" || arg.type === "range") return ref;
 
   const value = evaluate(arg, ctx);
-  return isArrayLikeValue(value)
+  return isError(value) ? value : isArrayLikeValue(value)
     ? toArrayLikeResult(value)
     : new SpreadsheetError(ErrorType.VALUE);
 }
@@ -128,9 +132,10 @@ export function resolveArrayLikeResultOperand(
 ): ArrayLikeResultData | SpreadsheetError {
   const ref = resolveReferenceData(arg, ctx);
   if (!isError(ref)) return ref;
+  if (arg.type === "cellRef" || arg.type === "range") return ref;
 
   const value = evaluate(arg, ctx);
-  return isReferenceValue(value) || isArrayValue(value)
+  return isError(value) || isReferenceValue(value) || isArrayValue(value)
     ? value
     : new SpreadsheetError(ErrorType.VALUE);
 }
@@ -186,7 +191,7 @@ export function getLogicalValueArg(
   if (!arg || arg.type === "omitted") return fallback;
   const value = evaluate(arg, ctx);
   if (isError(value)) return value;
-  return isTruthyValue(value, ctx.numeric);
+  return coerceToLogical(value);
 }
 
 function sliceReferenceData(
@@ -481,9 +486,11 @@ export function buildAddressResult(
   return `${sheetPrefix}${rowPart}${colPart}`;
 }
 
-export function getAddressSheetPrefix(sheetValue: CellValue): string {
-  const sheetName = String(sheetValue ?? "");
-  return sheetName.includes(" ")
-    ? `'${sheetName}'!`
-    : `${sheetName}!`;
+export function getAddressSheetPrefix(sheetName: string): string {
+  const cell = labelToCoord(sheetName);
+  const isCellReference = (cell !== null && isCellCoordinate(cell.row, cell.col))
+    || /^R[0-9]*C[0-9]*$/i.test(sheetName);
+  return /^[\p{L}_][\p{L}\p{Nd}_.]*$/u.test(sheetName) && !isCellReference
+    ? `${sheetName}!`
+    : `'${sheetName.replace(/'/g, "''")}'!`;
 }

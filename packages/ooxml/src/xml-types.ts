@@ -15,6 +15,12 @@ export interface OoxmlXmlLimits {
   maxTokens?: number;
 }
 
+export interface XmlTokenizeOptions {
+  readonly replaceForbiddenCharacters?: boolean;
+  /** Called once for each replaced raw code point or numeric character reference. */
+  readonly onForbiddenCharacterReplacement?: () => void;
+}
+
 export interface ResolvedOoxmlXmlLimits {
   maxXmlBytes: number;
   maxDepth: number;

@@ -48,10 +48,13 @@ it("settles filters, preserves the data body through sorting and materializes cu
     {kind: "filter.set", target: {kind: "table", sheetId, tableId}, criteria: {1: {type: "greaterThan", value: 5}}},
   ]})).toMatchObject({status: "committed"});
   expect(value(runtime, 3, 1)).toMatchObject({value: {value: {value: 9}}});
-  await runtime.execute({kind: "table.sort", tableId, keys: [{kind: "value", col: 1, order: "asc"}]});
-  expect(value(runtime, 1, 1)).toMatchObject({value: {value: {value: 3}}});
-  expect(value(runtime, 3, 1)).toMatchObject({value: {value: {value: 9}}});
-  expect(runtime.read().state.calculation.filteredRows[sheetId]).toEqual({1: true});
+  expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({2: true});
+  expect(await runtime.execute({kind: "filter.set", target: {kind: "table", sheetId, tableId}, criteria: {1: {type: "greaterThan", value: 0}}})).toMatchObject({status: "committed"});
+  expect(runtime.snapshot().cell(sheetId, {row: 3, col: 1})?.value).toEqual({kind: "number", value: 12});
+  expect(await runtime.execute({kind: "table.sort", tableId, keys: [{kind: "value", col: 1, order: "asc"}]})).toMatchObject({status: "committed"});
+  expect([1, 2].map(row => runtime.snapshot().cell(sheetId, {row, col: 1})?.value)).toEqual([{kind: "number", value: 3}, {kind: "number", value: 9}]);
+  expect(runtime.snapshot().cell(sheetId, {row: 3, col: 1})?.value).toEqual({kind: "number", value: 12});
+  expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({});
   await runtime.execute({...sum, total: {kind: "formula", formula: "=SUM(Sales[Amount])*3"}});
   expect(value(runtime, 3, 1)).toMatchObject({value: {value: {value: 36}}});
   await runtime.execute({...sum, total: {kind: "none"}});

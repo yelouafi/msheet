@@ -12,8 +12,8 @@ async function commit(runtime: WorkbookRuntime, command: WorkbookCommand) {
 it("exposes worksheet metadata with explicit defaults and no storage capabilities", () => {
   const snapshot = new WorkbookRuntime({rows: 10, cols: 5}, () => {}).snapshot();
   expect(snapshot.sheet("sheet-1")).toEqual({
-    id: "sheet-1", name: "Sheet1", rows: 10, columns: 5, visibility: "visible",
-    showGridlines: true, tabColor: null, frozenRows: 0, frozenColumns: 0,
+    defaultRowHeight: 24, id: "sheet-1", name: "Sheet1", rows: 10, columns: 5, visibility: "visible",
+    showGridlines: true, showZeros: true, tabColor: null, frozenRows: 0, frozenColumns: 0,
     borderEdges: {}, merges: {}, columnWidths: {}, rowHeights: {}, hiddenRows: {}, hiddenColumns: {},
     filteredRows: {}, rowGroups: [], columnGroups: [], filters: {}, conditionalFormats: [], dataValidationRules: [],
   });
@@ -55,10 +55,10 @@ it("reads committed filter visibility separately from manual row hiding", async 
     range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, hasHeaders: true,
     criteria: {0: {type: "greaterThan", value: 5}}});
   const captured = runtime.snapshot();
-  expect(captured.sheet("sheet-1")).toMatchObject({filteredRows: {1: true}, hiddenRows: {2: true},
+  expect(captured.sheet("sheet-1")).toMatchObject({filteredRows: {1: true}, hiddenRows: {},
     filters: {amounts: {hasHeaders: true, criteria: {0: {type: "greaterThan", value: 5}}}}});
   await commit(runtime, {kind: "filter.remove", target: {kind: "range", sheetId: "sheet-1", filterId: "amounts"}});
-  expect(runtime.snapshot().sheet("sheet-1")).toMatchObject({filteredRows: {}, hiddenRows: {2: true}, filters: {}});
+  expect(runtime.snapshot().sheet("sheet-1")).toMatchObject({filteredRows: {}, hiddenRows: {}, filters: {}});
   expect(captured.sheet("sheet-1").filteredRows).toEqual({1: true});
 });
 

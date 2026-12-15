@@ -32,11 +32,11 @@ it("removes the final active table filter when shrinking columns and restores it
     expect((await runtime.execute({kind: "table.create", sheetId, start: {row: 0, col: 0}, end: {row: 2, col: 2}})).status).toBe("committed");
     expect((await runtime.execute({kind: "filter.set", target: {kind: "table", sheetId, tableId}, criteria: {2: {type: "equals", value: "West"}}})).status).toBe("committed");
     const before = runtime.snapshot();
-    expect(before.document().results.filteredRows[sheetId]).toEqual({2: true});
+    expect(before.sheet(sheetId).filteredRows).toEqual({2: true});
     const result = await runtime.execute({kind: "table.resizeColumns", tableId, columns: 2, totalsContentPolicy: "reject"});
     expect(result.status).toBe("committed");
     expect(runtime.snapshot().tables[tableId].filter).toBeUndefined();
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({});
     const after = runtime.snapshot().document();
     if (result.status !== "committed") throw Error("Expected resize commit");
     expect((await runtime.restore(result.commit.history, "undo")).status).toBe("committed");

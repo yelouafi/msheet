@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import { expect, it } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import type { WorkbookCommand } from "../commands";
@@ -5,7 +6,7 @@ import { createFormulaEnvironment } from "../formula-environment";
 import { prepareTablePivotSource } from "../features/table-pivot-source";
 import { CommandCoordinator } from "../internal/command-coordinator";
 import { ownData, type Immutable } from "../internal/owned-data";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import type { WorkbookState } from "../model/workbook";
 import { prepareCalculatedState } from "../prepare-calculated-state";
 import { prepareWorkbookCommand } from "../prepare-command";
@@ -17,15 +18,15 @@ import { prepareWorkbookCandidate } from "../prepare-workbook-candidate";
 function coordinator(initial: Immutable<WorkbookState>) {
   const registry = createFormulaEnvironment([]), limits = resolveCalculationLimits(), now = new Date(0);
   return new CommandCoordinator<WorkbookState, WorkbookCommand | {kind: "fixture.convert"}>(initial, (base, command) => {
-    const budget = createCalculationBudget(limits);
-    if (command.kind !== "fixture.convert") return prepareWorkbookCommand(base, command, registry, limits, now, budget);
+    const budget = createCommandBudget(limits);
+    if (command.kind !== "fixture.convert") return prepareWorkbookCommand(base, command, registry, limits, captureEvaluationClock(now), budget);
     const table = base.state.document.tables["table-1"], sheet = base.state.document.sheets[table.sheetId];
     const sources = Object.fromEntries(Object.entries(base.state.document.pivotSources).map(([id, source]) =>
       [id, prepareTablePivotSource(source, table, {rows: sheet.gridRows, cols: sheet.gridCols}, budget)]));
     const tables = {...base.state.document.tables}; delete tables[table.id];
     const candidate = ownData({...base.state, document: {...base.state.document, tables, pivotSources: sources}});
-    const calculated = prepareCalculatedState(candidate, {}, registry, limits, now, budget, true, {includeVolatile: false});
-    return calculated.status !== "prepared" ? calculated : prepareWorkbookCandidate(base.state, ownData(calculated.state), registry, limits, now, budget);
+    const calculated = prepareCalculatedState(candidate, {}, registry, limits, budget, true, {includeVolatile: false});
+    return calculated.status !== "prepared" ? calculated : prepareWorkbookCandidate(base.state, ownData(calculated.state), registry, limits, budget);
   }, () => {});
 }
 

@@ -5,11 +5,8 @@ import type {
 } from "./spreadsheet-ui-session";
 import type { ConditionalFormatRuleScope } from "./conditional-format-rules-list";
 import type { ConditionalFormatSelectionModel } from "./conditional-format-panel-contract";
-import {getUiStrings} from "./ui-messages";
-import type {DisplayLanguageSetting} from "./display-language";
 
 interface UseConditionalFormatRulesPanelArgs {
-  displayLanguage?: DisplayLanguageSetting;
   allRules: readonly ConditionalFormatRuleReadView[];
   clearAllConditionalFormatRules: () => boolean | Promise<boolean>;
   clearSelectedConditionalFormatRules: () => void;
@@ -19,21 +16,29 @@ interface UseConditionalFormatRulesPanelArgs {
     ranges: readonly SelectionRange[],
   ) => boolean;
   selectionStore: ConditionalFormatSelectionModel;
+  /** The worksheet whose rules the panel lists: selections on other sheets never re-scope the list. */
+  ownerSheetId: string;
+  /**
+   * A rule form holds the panel (its range fields pick from the grid): the "current selection" scope keeps the
+   * ranges it had, so the list does not jump while picking, and catches up with the selection once the form closes.
+   */
+  frozen: boolean;
 }
 
 export function useConditionalFormatRulesPanel({
-  displayLanguage,
   allRules,
   clearAllConditionalFormatRules,
   clearSelectedConditionalFormatRules,
   onClearAllRulesCleared,
   rulesIntersectRanges,
   selectionStore,
+  ownerSheetId,
+  frozen,
 }: UseConditionalFormatRulesPanelArgs) {
-  const { t } = getUiStrings(displayLanguage);
   const mounted = useRef(true);
   useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
   const {
+    getActiveSheetId,
     getCurrentSelectionRanges,
     getRulesMenuAvailability,
     subscribeSelectionRanges,
@@ -45,7 +50,7 @@ export function useConditionalFormatRulesPanel({
     clearSelected: false,
     clearAll: false,
   });
-  const rulesMenuRef = useRef<HTMLDivElement | null>(null);
+  const rulesMenuAnchorRef = useRef<HTMLButtonElement | null>(null);
   const visibleRules = useMemo(
     () => (ruleScope === "worksheet"
       ? allRules
@@ -53,41 +58,21 @@ export function useConditionalFormatRulesPanel({
     [allRules, ruleScope, ruleScopeSelectionRanges, rulesIntersectRanges],
   );
 
+  // The owner sheet's selection, tracked in either scope until a form opens (then frozen), so switching to the selection
+  // scope while a form is open shows the selection the form opened on. Only the selection scope re-renders on a change.
+  const liveRanges = useRef<SelectionRange[]>(ruleScopeSelectionRanges), scopeRef = useRef(ruleScope);
+  scopeRef.current = ruleScope;
   useEffect(() => {
-    if (ruleScope !== "selection") return undefined;
-
-    setRuleScopeSelectionRanges(getCurrentSelectionRanges());
-    return subscribeSelectionRanges((nextRanges) => {
-      setRuleScopeSelectionRanges(nextRanges);
+    if (frozen) return undefined;
+    const track = (ranges: SelectionRange[]) => {liveRanges.current = ranges; if (scopeRef.current === "selection") setRuleScopeSelectionRanges(ranges);};
+    if (getActiveSheetId() === ownerSheetId) track(getCurrentSelectionRanges());
+    return subscribeSelectionRanges((nextRanges, activeSheetId) => {
+      if (activeSheetId === ownerSheetId) track(nextRanges);
     });
-  }, [getCurrentSelectionRanges, ruleScope, subscribeSelectionRanges]);
-
-  useEffect(() => {
-    if (!rulesMenuOpen) return undefined;
-
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target;
-      if (target instanceof Node && rulesMenuRef.current?.contains(target)) return;
-      setRulesMenuOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setRulesMenuOpen(false);
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [rulesMenuOpen]);
+  }, [frozen, getActiveSheetId, getCurrentSelectionRanges, ownerSheetId, subscribeSelectionRanges]);
 
   const closeRulesMenu = () => {
     setRulesMenuOpen(false);
-  };
-
-  const refreshRulesMenuAvailability = () => {
-    setRulesMenuAvailability(getRulesMenuAvailability());
   };
 
   const toggleRulesMenu = () => {
@@ -95,8 +80,7 @@ export function useConditionalFormatRulesPanel({
       setRulesMenuOpen(false);
       return;
     }
-
-    refreshRulesMenuAvailability();
+    setRulesMenuAvailability(getRulesMenuAvailability());
     setRulesMenuOpen(true);
   };
 
@@ -106,10 +90,16 @@ export function useConditionalFormatRulesPanel({
     setRulesMenuOpen(false);
   };
 
+  // Clearing every rule asks inline, inside the panel (destructive confirmations in panels are inline, never modals).
+  const [confirmingClearAll, setConfirmingClearAll] = useState(false);
   const handleClearAllRules = () => {
     if (!rulesMenuAvailability.clearAll) return;
     setRulesMenuOpen(false);
-    if (!window.confirm(t("conditionalFormat.clearAllRulesConfirm"))) return;
+    setConfirmingClearAll(true);
+  };
+  const cancelClearAll = () => setConfirmingClearAll(false);
+  const confirmClearAll = () => {
+    setConfirmingClearAll(false);
     const cleared = clearAllConditionalFormatRules();
     if (typeof cleared === "boolean") {if (cleared) onClearAllRulesCleared();}
     else void cleared.then(accepted => {if (mounted.current && accepted) onClearAllRulesCleared();}, () => {});
@@ -117,7 +107,8 @@ export function useConditionalFormatRulesPanel({
 
   const handleRuleScopeChange = (nextScope: ConditionalFormatRuleScope) => {
     if (nextScope === "selection") {
-      setRuleScopeSelectionRanges(getCurrentSelectionRanges());
+      if (!frozen && getActiveSheetId() === ownerSheetId) liveRanges.current = getCurrentSelectionRanges();
+      setRuleScopeSelectionRanges(liveRanges.current);
     }
     setRuleScope(nextScope);
     setRulesMenuOpen(false);
@@ -129,10 +120,14 @@ export function useConditionalFormatRulesPanel({
     handleClearSelectedRules,
     handleRuleScopeChange,
     ruleScope,
+    ruleScopeSelectionRanges,
     rulesMenuAvailability,
     rulesMenuOpen,
-    rulesMenuRef,
+    rulesMenuAnchorRef,
     toggleRulesMenu,
+    confirmingClearAll,
+    cancelClearAll,
+    confirmClearAll,
     visibleRules,
   };
 }

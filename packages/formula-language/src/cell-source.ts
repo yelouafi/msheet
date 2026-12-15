@@ -8,23 +8,19 @@ import {
 import type { FormulaFunctionRegistryReadView } from "./function-registry";
 import { getLocalizedBooleanLiteral } from "@msheet/formula/localization";
 import {
-  formatNumericForDisplay,
   isNumericValue,
   numberBackend,
   numericToApproxNumber,
+  numericToCanonicalString,
+  resolveNumericSeparators,
   type NumericValue,
 } from "@msheet/core/numeric";
-import { formatTemporalInput, type DateOrderPreference } from "@msheet/core/temporal";
+import { reconstructStoredTemporalInput, type DateOrderPreference } from "@msheet/core/temporal";
 
 function normalizeLocaleSetting(value: string | undefined): string {
   const fallback = new Intl.DateTimeFormat().resolvedOptions().locale;
   const normalized = (value ?? fallback).replace(/[\r\n]/g, "").trim();
   return normalized || fallback;
-}
-
-function buildNumericPattern(fractionDigits: number): string | undefined {
-  if (fractionDigits <= 0) return undefined;
-  return `0.${"0".repeat(fractionDigits)}`;
 }
 
 function buildLocalizedNumericInput(
@@ -33,23 +29,25 @@ function buildLocalizedNumericInput(
   locale?: string,
   decimalSeparator = "",
 ): string {
-  const pattern = buildNumericPattern(source.fractionDigits);
-
-  if (source.isPercent) {
-    const percentValue = numberBackend.fromNumber(numericToApproxNumber(value) * 100);
-    const base = formatNumericForDisplay(percentValue, pattern ?? "0", {
-      locale,
-      decimalSeparator,
-      thousandsSeparator: "",
-    });
-    return `${base}%`;
+  const separator = resolveNumericSeparators({locale, decimalSeparator}).decimalSeparator;
+  if (!source.isPercent && source.fractionDigits <= 0) {
+    return numericToCanonicalString(value).replace(".", separator);
   }
 
-  return formatNumericForDisplay(value, pattern, {
-    locale,
-    decimalSeparator,
-    thousandsSeparator: "",
-  });
+  // Edit precision comes from the authored source, independently of display
+  // placeholders. Keep the original sign even if fixed-point rounding is zero.
+  const raw = numericToApproxNumber(value) * (source.isPercent ? 100 : 1);
+  if (!Number.isFinite(raw)) return numericToCanonicalString(value).replace(".", separator);
+  // At these magnitudes percent products have no fractional part; fixed-point
+  // rounding would overflow its decimal shift. Use canonical scientific text.
+  if (source.isPercent && Math.abs(raw) >= 1e21) {
+    return numericToCanonicalString(numberBackend.fromNumber(raw)).replace(".", separator) + "%";
+  }
+  const rounded = numberBackend.round(numberBackend.fromNumber(Math.abs(raw)), source.fractionDigits);
+  const magnitude = numericToApproxNumber(rounded);
+  const fixed = source.fractionDigits > 0
+    ? magnitude.toFixed(source.fractionDigits) : String(Math.trunc(magnitude));
+  return `${raw < 0 ? "-" : ""}${fixed.replace(".", separator)}${source.isPercent ? "%" : ""}`;
 }
 
 export function buildCommittedCellInput(
@@ -83,12 +81,9 @@ export function buildCommittedCellInput(
         : cell.input;
     case "temporal":
       return isNumericValue(cell.value)
-        ? formatTemporalInput(
-            cell.value.value,
-            source.temporalKind,
-            locale,
-            dateOrderPreference,
-          )
+        ? reconstructStoredTemporalInput(
+            cell.value.value, source.temporalKind, locale, dateOrderPreference, decimalSeparator, cell.input,
+          ).input
         : cell.input;
   }
 }

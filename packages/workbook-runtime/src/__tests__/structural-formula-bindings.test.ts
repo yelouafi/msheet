@@ -46,6 +46,7 @@ it("composes repeated edits on both axes exactly as sequential pointwise project
     expect(readStructuralFormulaBinding(candidates[0], expected.cell, budget())).toBe(expected.formula);
   }
   expect(initial.some(binding => binding.transforms.length === 1)).toBe(true);
+  expect(final).toHaveLength(18);
   expect(final.every(binding => binding.transforms.length >= 3)).toBe(true);
 });
 
@@ -59,8 +60,8 @@ it("keeps edit chains flat and bounds iterative resolution", () => {
 });
 
 it("keeps large rule coverage compact and round-trips binding data without closures", () => {
-  const bindings = prepareStructuralFormulaBindings(basis, [{start: {row: 0, col: 0}, end: {row: 100_000_000, col: 0}}],
-    "row", new AxisSplice("insert", 100_000_001, 5, 1), budget({maxMaterializedCells: 30}));
+  const bindings = prepareStructuralFormulaBindings(basis, [{start: {row: 0, col: 0}, end: {row: 500_000, col: 0}}],
+    "row", new AxisSplice("insert", 500_001, 5, 1), budget({maxMaterializedCells: 30}));
   expect(bindings).toHaveLength(3);
   expect(readStructuralFormulaBinding(JSON.parse(JSON.stringify(bindings[1])), {row: 11, col: 0}, budget())).toBe("=A17");
   expect(Object.isFrozen(bindings[0].basis)).toBe(true);
@@ -126,6 +127,7 @@ it("inherits only continuous logical coverage across insertion boundaries on eit
         cell.row - donor.cell.row, cell.col - donor.cell.col));
     }
     const external = prepareStructuralFormulaBindings({...input, host: {id: "other", name: "Other"}}, coverage, axis, splice, budget());
+    expect(external.length).toBeGreaterThan(0);
     expect(external.every(binding => binding.transforms.every(step => step.kind === "structural"))).toBe(true);
   }
 });
@@ -209,6 +211,8 @@ it("does not extend rule coverage when insertion discards the complete suffix", 
     const bindings = prepareStructuralFormulaBindings(basis, coverage, "row", new AxisSplice("insert", 4, index, count), budget());
     const retained = [{start: {row: 0, col: 0}, end: {row: index - 1, col: 1}}];
     expect(decodeDocumentFormulaBindings(JSON.parse(JSON.stringify(bindings)), host.id, retained, {rows: 4, cols: 2}, budget())).toEqual(bindings);
-    for (const binding of bindings) expect(readStructuralFormulaBinding(binding, binding.range.start, budget())).toBe("=#REF!");
+    // Caller coverage is physically clipped; its references still occupy worksheet space.
+    expect(bindings).toHaveLength(1);
+    for (const binding of bindings) expect(readStructuralFormulaBinding(binding, binding.range.start, budget())).toBe(count === 4 ? "=A10" : "=A12");
   }
 });

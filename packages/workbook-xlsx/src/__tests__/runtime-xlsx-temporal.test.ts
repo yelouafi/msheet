@@ -13,7 +13,7 @@ it.each([
   try {
     const sheetId = "sheet-1";
     expect((await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input}]})).status).toBe("committed");
-    expect((await runtime.execute({kind: "cells.format", sheetId, writes: [{row: 0, col: 0, format: {displayFormat: pattern}}]})).status).toBe("committed");
+    expect((await runtime.execute({kind: "cells.format", sheetId, writes: [{row: 0, col: 0, format: {displayFormat: pattern}}]})).status).toBe(kind === "percent" ? "unchanged" : "committed");
     const before = runtime.snapshot(), cell = before.cell(sheetId, {row: 0, col: 0})!;
     expect(cell.source).toMatchObject(kind === "percent" ? {kind: "number", isPercent: true} : {kind: "temporal", temporalKind: kind});
     const adapter = new RuntimeWorkbookXlsxAdapter({}), exported = await adapter.export(before.document());

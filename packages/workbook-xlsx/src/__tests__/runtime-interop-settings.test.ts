@@ -1,7 +1,6 @@
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 import {parseXlsxWorkbook} from "../index";
 import {createInteropSettingsWorkbook, INTEROP_PRINT_SETTINGS} from "./fixtures/runtime-interop-settings";
-vi.mock("@msheet/workbook", () => {throw Error("Settings fixtures must use current runtime commands.");});
 it("preserves the external print fixture's full settings and cell extent", async () => {
   const exported = await createInteropSettingsWorkbook("print"), parsed = await parseXlsxWorkbook(exported.bytes);
   expect(exported.warnings).toEqual([]); expect(parsed.warnings).toEqual([]);

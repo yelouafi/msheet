@@ -1,19 +1,20 @@
+import {runPivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import {readEnvironmentNumeric} from "./formula-environment";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {ownData} from "./internal/owned-data";
-import {CalculationLimitError, createCalculationBudget, type CalculationLimits} from "./model/calculation-limits";
+import {CalculationLimitError, createLoadBudget, isolatedComputationBudget, type CalculationLimits} from "./model/calculation-limits";
 import {readDocumentRecord} from "./model/document-record";
-import {decodeDocumentEvaluation} from "./model/document-evaluation";
-import {decodeDocumentAuthored} from "./decode-document-authored";
+import {decodeImportEvaluation} from "./model/document-evaluation";
+import {planDecodeDocumentAuthored} from "./decode-document-authored";
 import {decodeDocumentPivotCalculations} from "./features/document-pivot-calculations";
 import {decodeDocumentPivotSnapshot} from "./features/document-pivot-snapshot";
 import {preparePivotCalculation} from "./features/pivot-calculation";
 import {restoreDocumentIdentities} from "./restore-document-identities";
-import {prepareDocumentFormulaCalculation} from "./prepare-document-formula-calculation";
-import {prepareSettledPivotRefresh} from "./prepare-settled-pivot-refresh";
-import {prepareWorkbookCandidate} from "./prepare-workbook-candidate";
-import {exportWorkbookDocument} from "./export-workbook-document";
-import {reconstructDocumentResults} from "./reconstruct-document-results";
+import {planDocumentFormulaCalculation} from "./prepare-document-formula-calculation";
+import {planSettledPivotRefresh} from "./prepare-settled-pivot-refresh";
+import {planWorkbookCandidate} from "./prepare-workbook-candidate";
+import {planExportWorkbookDocument} from "./export-workbook-document";
+import {planReconstructDocumentResults} from "./reconstruct-document-results";
 
 /** Private import transaction. Authored owners and retained Pivot captures are
  * validated; formula caches are deliberately absent from this input contract.
@@ -21,12 +22,14 @@ import {reconstructDocumentResults} from "./reconstruct-document-results";
  * as table overrides before validation; it is not a persisted loader option.
  * The caller supplies an explicit evaluation stamp. Nothing publishes until
  * the freshly calculated result passes the strict native reconstruction checks. */
-export function prepareWorkbookImport(input: unknown, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits) {
-  const budget = createCalculationBudget(limits);
+export function* planWorkbookImport(input: unknown, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, onProgress?: (phase: string) => void) {
+  const budget = createLoadBudget(limits);
   try {
     const value = readDocumentRecord(input, ["authored", "retainedPivots", "capturedPivotSources", "rebuildPivots", "reconcileTables", "evaluation"]);
-    const evaluation = decodeDocumentEvaluation(value.evaluation);
-    const {document, nextBorderOrder} = decodeDocumentAuthored(value.authored, budget, readEnvironmentNumeric(registry), value.reconcileTables);
+    const {time, timeZoneOffsetMinutes, randomSeed} = decodeImportEvaluation(value.evaluation);
+    const evaluation = {time, timeZoneOffsetMinutes, randomSeed};
+    onProgress?.("decodeAuthored"); yield;
+    const {document, nextBorderOrder} = yield* planDecodeDocumentAuthored(value.authored, budget, readEnvironmentNumeric(registry), value.reconcileTables);
     const rebuildInput = value.rebuildPivots === undefined ? [] : value.rebuildPivots;
     if (!Array.isArray(rebuildInput)) throw new TypeError("Invalid import Pivot rebuild list.");
     budget.charge("maxMaterializedCells", rebuildInput.length);
@@ -45,26 +48,33 @@ export function prepareWorkbookImport(input: unknown, registry: FormulaFunctionR
       if (Object.hasOwn(retained, id)) throw new TypeError("Imported Pivot has both retained results and captured source inputs.");
       const source = decodeDocumentPivotSnapshot(capture, budget);
       retained[id] = {...preparePivotCalculation({source, definition: retainedOwners[id].definition,
-        locale: document.settings.locale, budget, numericBackend: readEnvironmentNumeric(registry)}),
+        locale: document.settings.locale, budget: isolatedComputationBudget(budget), numericBackend: readEnvironmentNumeric(registry)}),
         sourceRevision: source.source.revision, resultRevision: 1};
     }
     const pivots = decodeDocumentPivotCalculations(retained, retainedOwners, document.pivotSources, document.settings.locale, budget, readEnvironmentNumeric(registry));
     const identities = restoreDocumentIdentities(document, pivots, nextBorderOrder, budget);
-    const emptyBySheet = Object.fromEntries(Object.keys(document.sheets).map(id => [id, {}]));
-    const candidate = ownData({document, identities, evaluation, calculation: {tableDefinitions: document.tables,
+    const candidate = ownData({document, identities, evaluation, calculation: {visibility: {}, tableDefinitions: document.tables,
       cells: {}, programs: {}, dependencies: {}, readIndex: {}, volatileFormulas: {}, spillAnchors: {}, formulaEvaluations: {},
-      filteredRows: emptyBySheet, pivots, generated: {}}});
-    const calculated = prepareDocumentFormulaCalculation(candidate, registry, limits, budget);
+      pivots, generated: {}}});
+    onProgress?.("formulaCalculation"); yield;
+    const calculated = yield* planDocumentFormulaCalculation(candidate, registry, limits, budget);
     if (calculated.status !== "prepared") return calculated;
-    const initialized = prepareSettledPivotRefresh(candidate, ownData(calculated.state), rebuildPivots, registry, limits, new Date(evaluation.time), budget);
+    const initialized = yield* planSettledPivotRefresh(candidate, ownData(calculated.state), rebuildPivots, registry, limits, budget);
     if (initialized.status !== "prepared") return initialized;
-    const settled = prepareWorkbookCandidate(candidate, ownData(initialized.state), registry, limits, new Date(evaluation.time), budget);
+    const settled = yield* planWorkbookCandidate(candidate, ownData(initialized.state), registry, limits, budget);
     if (settled.status !== "prepared") return settled;
-    const state = ownData(settled.state), exported = exportWorkbookDocument(state, budget);
-    return reconstructDocumentResults({document: state.document, identities: state.identities}, exported.results, registry, limits, budget);
+    const state = ownData(settled.state);
+    onProgress?.("exportDocument"); yield;
+    const exported = yield* planExportWorkbookDocument(state, budget);
+    onProgress?.("reconstructResults"); yield;
+    return yield* planReconstructDocumentResults({document: state.document, identities: state.identities}, exported.results, registry, limits, budget, "strict", false, onProgress);
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected" as const, code: "calculationLimit", message: error.message};
     if (error instanceof TypeError) return {status: "rejected" as const, code: "invalidDocument", message: error.message};
     throw error;
   }
+}
+
+export function prepareWorkbookImport(...args: Parameters<typeof planWorkbookImport>) {
+  return runPivotCalculationPlan(planWorkbookImport(...args));
 }

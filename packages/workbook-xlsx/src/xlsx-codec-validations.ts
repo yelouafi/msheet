@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "@msheet/workbook-runtime";
 import { cellKey, colToLetter, labelToCoord } from "@msheet/core/cell-address";
 import { isValidNamedRangeName, resolveNamedRange } from "@msheet/core/named-ranges";
 import type {
@@ -9,8 +10,10 @@ import type {
   NamedRange,
   Worksheet,
 } from "@msheet/core/types";
-import { translateFormulaReferences } from "@msheet/formula-language";
-import {normalizeDataValidationRules} from "@msheet/data-validation";
+import {parse, translateFormulaReferences} from "@msheet/formula-language";
+import {tokenize} from "@msheet/formula/tokenizer";
+import {TokenType} from "@msheet/formula/tokens";
+import {isValidDataValidationReferenceFormula, normalizeDataValidationRules} from "@msheet/data-validation";
 import type {XlsxBridgeDocument} from "./xlsx-bridge-document";
 import {
   XlsxWorkbookFormatError,
@@ -25,6 +28,7 @@ import {
   MAX_XLSX_DATA_VALIDATION_TITLE_LENGTH,
   MAX_XLSX_ROWS,
   WarningBag,
+  xlsxRuleFormulaAnchor,
   quoteExcelSheetName,
 } from "./xlsx-codec-shared";
 function unquoteExcelSheetName(value: string): string {
@@ -50,7 +54,7 @@ export function parseDataValidationRangeSource(
   expression: string,
   currentSheetId: string,
   sheets: Readonly<Record<string, Worksheet>>,
-): Extract<DataValidationListSource, { kind: "range" }> | null {
+): {kind: "range"; sheetId: string; range: {start: {row: number; col: number}; end: {row: number; col: number}}} | null {
   const normalized = expression.trim().replace(/^=/, "");
   const separator = normalized.lastIndexOf("!");
   const sheetId = separator < 0
@@ -171,8 +175,33 @@ function coreDataValidationListSourceToState(
 ): DataValidationListSource | null {
   const literal = parseLiteralValidationList(formula);
   if (literal) return { kind: "literal", values: literal };
-  const range = parseDataValidationRangeSource(formula, currentSheetId, sheets);
-  if (range) return range;
+  let isReferenceArea = false;
+  try {
+    const tokens = tokenize(formula.trim().replace(/^=/, ""), {decimalSeparator: "."});
+    const ast = parse(tokens);
+    const start = ast.type === "cellRef" ? ast.ref : ast.type === "range" ? ast.start : undefined;
+    if (start) {
+      // The tokenizer also calls out-of-grid column names (XFE1) cell refs.
+      // Those remain valid defined names; real column references with invalid
+      // rows, qualified references and ranges must still pass the reference gate.
+      isReferenceArea = ast.type === "range" || !!start.sheet || start.col < MAX_XLSX_COLUMNS;
+      const sheetId = start.sheet ? findStateSheetIdByName(sheets, start.sheet) : currentSheetId;
+      const parts = tokens.slice(start.sheet ? 2 : 0, -1);
+      let area = parts.map(token => token.value.toUpperCase()).join("");
+      // Preserve the written area form: explicit full-height cells are not axes.
+      // Reversed axes keep the existing normalized endpoint order and flags.
+      if (ast.type === "range" && parts.length === 1) {
+        const rows = parts[0].type === TokenType.RowRange;
+        const axis = rows ? "row" : "col";
+        const endpoints = [ast.start, ast.end].sort((a, b) => a[axis] - b[axis]);
+        area = endpoints.map(ref => rows ? `${ref.absRow ? "$" : ""}${ref.row + 1}`
+          : `${ref.absCol ? "$" : ""}${colToLetter(ref.col)}`).join(":");
+      }
+      const qualifier = sheetId && sheetId !== currentSheetId ? `${quoteExcelSheetName(sheets[sheetId].name)}!` : "";
+      const canonical = `=${qualifier}${area}`;
+      if (sheetId && isValidDataValidationReferenceFormula(canonical)) return {kind: "reference", formula: canonical};
+    }
+  } catch { /* Non-reference expressions continue through the existing fallbacks. */ }
   const indirect = resolveStaticIndirectValidationSource(
     formula,
     currentSheetId,
@@ -188,7 +217,7 @@ function coreDataValidationListSourceToState(
     return indirect;
   }
   const namedRange = formula.trim().replace(/^=/, "");
-  if (isValidNamedRangeName(namedRange)) {
+  if (!isReferenceArea && isValidNamedRangeName(namedRange)) {
     return { kind: "namedRange", name: namedRange };
   }
   warnings.add(
@@ -267,8 +296,8 @@ export function coreDataValidationsToState(
       start: { ...range.start },
       end: { ...range.end },
     }));
-    const first = ranges[0]?.start;
-    if (!first) continue;
+    const anchor = xlsxRuleFormulaAnchor(ranges);
+    if (!anchor) continue;
     let condition: DataValidationRule["condition"] | null = null;
     let presentation: DataValidationRule["presentation"] | undefined;
     if (record.type === "list") {
@@ -295,6 +324,7 @@ export function coreDataValidationsToState(
         condition = {
           kind: "list",
           source,
+          ...(source.kind === "reference" ? {formulaAnchor: {...anchor}} : {}),
           ...(source.kind === "literal" ? { values: [...source.values] } : {}),
         };
         if (record.showDropDown) {
@@ -312,7 +342,7 @@ export function coreDataValidationsToState(
         formula: record.formula1.startsWith("=")
           ? record.formula1
           : `=${record.formula1}`,
-        formulaAnchor: { ...first },
+        formulaAnchor: { ...anchor },
       };
     } else {
       if (!record.formula1 || !record.operator) continue;
@@ -326,12 +356,9 @@ export function coreDataValidationsToState(
         ...(between && record.formula2
           ? { operand2: coreDataValidationOperandToState(record.formula2) }
           : {}),
-        ...(operand.kind === "formula"
-          || (between && record.formula2
-            && coreDataValidationOperandToState(record.formula2).kind === "formula")
-          ? { formulaAnchor: { ...first } }
-          : {}),
       };
+      const basis = validationFormulaBasis(condition);
+      if (basis.needsImplicitAnchor) condition = basis.rebuild(undefined, {...anchor}) as typeof condition;
     }
     if (!condition) continue;
     const inputMessage = visibleDataValidationMessage(
@@ -431,16 +458,27 @@ export function absoluteSelectionRangeReference(range: {
 
 function stateDataValidationOperandToCore(
   operand: DataValidationOperand,
+  slots: ReturnType<typeof validationFormulaBasis>["slots"],
+  slotId: "operand" | "operand2",
   formulaAnchor: { row: number; col: number } | undefined,
   targetAnchor: { row: number; col: number },
+  warnings: WarningBag, sheetName: string,
 ): string {
   if (operand.kind === "literal") return String(operand.value);
   const anchor = formulaAnchor ?? targetAnchor;
-  return translateFormulaReferences(
-    operand.formula,
-    targetAnchor.row - anchor.row,
-    targetAnchor.col - anchor.col,
-  ).replace(/^=/, "");
+  const slot = slots.find(candidate => candidate.id === slotId);
+  if (!slot) throw new TypeError("Missing validation formula slot.");
+  return rebaseValidationFormula(slot.formula, anchor, targetAnchor, warnings, sheetName);
+}
+
+
+function rebaseValidationFormula(formula: string, anchor: {row: number; col: number}, target: {row: number; col: number},
+  warnings: WarningBag, sheetName: string) {
+  const translated = translateFormulaReferences(formula, target.row - anchor.row, target.col - anchor.col);
+  const restored = translateFormulaReferences(translated, anchor.row - target.row, anchor.col - target.col);
+  if (restored.toUpperCase() !== formula.toUpperCase()) warnings.add("data-validation",
+    "Data-validation formulas lose references when rebased to the XLSX bounding-box anchor; caller-specific results may change. Save as .msheet to preserve these references.", sheetName);
+  return translated.replace(/^=/, "");
 }
 
 
@@ -451,7 +489,6 @@ function dataValidationFormulaRequiresX14(formula: string | undefined): boolean 
 
 function stateDataValidationListToCore(
   source: DataValidationListSource,
-  currentSheetId: string,
   state: XlsxBridgeDocument,
   warnings: WarningBag,
   sheetName: string,
@@ -483,22 +520,16 @@ function stateDataValidationListToCore(
     }
     return { formula: source.name, dialect: "standard" };
   }
-  if (source.broken) {
+  if (source.formula.endsWith("#REF!")) {
     warnings.add("data-validation", "A validation source deleted by structural edits was not exported.", sheetName);
     return null;
   }
-  const sourceSheet = state.sheets[source.sheetId];
-  if (!sourceSheet) {
+  const separator = source.formula.lastIndexOf("!");
+  if (separator >= 0 && !findStateSheetIdByName(state.sheets, unquoteExcelSheetName(source.formula.slice(1, separator)))) {
     warnings.add("data-validation", "A validation source worksheet is missing.", sheetName);
     return null;
   }
-  const reference = absoluteSelectionRangeReference(source.range);
-  return source.sheetId === currentSheetId
-    ? { formula: reference, dialect: "standard" }
-    : {
-        formula: `${quoteExcelSheetName(sourceSheet.name)}!${reference}`,
-        dialect: "x14",
-      };
+  return {formula: source.formula.slice(1), dialect: dataValidationFormulaRequiresX14(source.formula) ? "x14" : "standard"};
 }
 
 
@@ -510,26 +541,26 @@ export function stateDataValidationsToCore(
   const normalized = normalizeDataValidationRules(sheet.dataValidationRules) ?? [];
   const result: XlsxCoreDataValidationRecord[] = [];
   for (const rule of normalized) {
-    const first = rule.ranges[0]?.start;
-    if (!first) continue;
+    const anchor = xlsxRuleFormulaAnchor(rule.ranges);
+    if (!anchor) continue;
     let type: XlsxCoreDataValidationType;
     let formula1: string;
     let formula2: string | undefined;
     let operator: DataValidationComparisonOperator | undefined;
     let dialect: "standard" | "x14" = "standard";
     let showDropDown = false;
-    const condition = rule.condition;
+    const condition = rule.condition, basis = validationFormulaBasis(condition);
     if (condition.kind === "list") {
       const list = stateDataValidationListToCore(
         condition.source,
-        sheet.id,
         state,
         warnings,
         sheet.name,
       );
       if (!list) continue;
       type = "list";
-      formula1 = list.formula;
+      formula1 = condition.source.kind === "reference"
+        ? rebaseValidationFormula(condition.source.formula, basis.anchor!, anchor, warnings, sheet.name) : list.formula;
       dialect = list.dialect;
       if (rule.presentation?.kind === "checkbox") {
         warnings.add(
@@ -549,25 +580,27 @@ export function stateDataValidationsToCore(
       );
     } else if (condition.kind === "customFormula") {
       type = "custom";
-      formula1 = translateFormulaReferences(
-        condition.formula,
-        first.row - condition.formulaAnchor.row,
-        first.col - condition.formulaAnchor.col,
-      ).replace(/^=/, "");
+      formula1 = rebaseValidationFormula(basis.slots[0].formula, basis.anchor!, anchor, warnings, sheet.name);
       dialect = dataValidationFormulaRequiresX14(formula1) ? "x14" : "standard";
     } else {
       type = STATE_DATA_VALIDATION_TYPES[condition.mode];
       operator = condition.operator;
       formula1 = stateDataValidationOperandToCore(
         condition.operand,
-        condition.formulaAnchor,
-        first,
+        basis.slots,
+        "operand",
+        basis.anchor,
+        anchor,
+        warnings, sheet.name,
       );
       formula2 = condition.operand2
         ? stateDataValidationOperandToCore(
             condition.operand2,
-            condition.formulaAnchor,
-            first,
+            basis.slots,
+            "operand2",
+            basis.anchor,
+            anchor,
+            warnings, sheet.name,
           )
         : undefined;
       dialect = dataValidationFormulaRequiresX14(formula1)

@@ -177,3 +177,32 @@ it("represents worksheet-sized ranges by corners in complete and incomplete form
   expect(extractFormulaRefs("A1:A1", {compactRanges: true})[0].cells).toEqual([{row: 0, col: 0}]);
   expect(extractFormulaRefs("A1:B2")[0].cells).toHaveLength(4);
 });
+
+it("highlights only external references within sequential and nested LET scopes", () => {
+  const functionRegistry = createFormulaFunctionRegistry();
+  const refs = extractFormulaRefs("LET(x,x,y,x+A1,LET(x,x+1,x)+y+Other!x)", {
+    functionRegistry,
+    resolveDefinedName: () => ({sheet:"Names",cells:[{row:4,col:4}]}),
+  });
+  expect(refs.map(ref => ref.label)).toEqual(["x","A1","Other!x"]);
+});
+
+it.each(["LET(x,A1,x+", "LET(x,A1,x", "LET(x,A1,LET(y,x,y+"])("keeps lexical highlighting during incomplete LET editing: %s",formula=>{
+  const refs=extractFormulaRefs(formula,{functionRegistry:createFormulaFunctionRegistry(),resolveDefinedName:()=>({sheet:"Names",cells:[{row:4,col:4}]})});
+  expect(refs.map(ref=>ref.label)).toEqual(["A1"]);
+});
+
+it("highlights both expression-range endpoints without replacing a spill reference by a rectangle", () => {
+  expect(extractFormulaRefs("=SUM(A1#:C3)")).toEqual([
+    {start: 5, end: 7, color: "#4285f4", label: "A1", cells: [{row: 0, col: 0}], sheet: undefined},
+    {start: 9, end: 11, color: "#ea4335", label: "C3", cells: [{row: 2, col: 2}], sheet: undefined},
+  ]);
+});
+
+it("ignores references inside doubled-quote strings and highlights the following reference", () => {
+  for (const formula of ['"a""A1\\b"&B2', 'SUM("a""A1\\b",B2,']) {
+    const refs = extractFormulaRefs(formula);
+    expect(refs).toHaveLength(1);
+    expect(refs[0]).toMatchObject({label: "B2", cells: [{row: 1, col: 1}]});
+  }
+});

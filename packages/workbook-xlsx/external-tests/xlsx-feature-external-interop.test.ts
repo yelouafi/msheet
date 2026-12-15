@@ -833,11 +833,7 @@ describe("XLSX feature external consumers", () => {
         }),
         {
           kind: "list",
-          source: {
-            kind: "range",
-            sheetId: "sheet-2",
-            range: { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } },
-          },
+          source: {kind: "reference", formula: "='Lookup Values'!$A$1:$A$3"}, formulaAnchor: {row: 2, col: 0},
         },
       ]),
     );

@@ -1,4 +1,9 @@
+import {createRuleCellListReader} from "./create-rule-cell-list-reader";
+import {validationFormulaBasis} from "./features/validation-formula-basis";
+import {readAuthoredFormat} from "./features/authored-format-base";
 import {readRangeCopySource} from "./range-copy-source";
+import {isNumericValue} from "@msheet/core/numeric";
+import {readCellEditorInput} from "./read-cell-editor-input";
 import { AxisSplice } from "./internal/axis-splice";
 import { CellShift } from "./internal/cell-shift";
 import { createRuleFormulaBindingReader } from "./features/rule-formula-binding-reader";
@@ -8,8 +13,6 @@ import type { ValidationStep } from "./model/validation-step";
 import { prepareRowDestinations } from "./internal/row-permutation";
 import { checkDataValidation, selectDataValidationRule } from "./features/data-validation-check";
 import { readCandidateCell } from "./features/candidate-cell";
-import { createCandidateValidationListReader } from "./create-candidate-validation-list-reader";
-import { validationListFormula } from "./features/validation-list-formula";
 import { createCandidateValidationFormulaReader } from "./create-candidate-validation-formula-reader";
 import { readStoredCell } from "./internal/cell-store";
 import { ownData, type Immutable } from "./internal/owned-data";
@@ -88,10 +91,8 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
       continue;
     }
     if (member.kind === "range.move") {
-      const source = normalizeBounds(member.sourceRange);
-      const destination = {topLeft: member.targetStart, bottomRight: {
-        row: member.targetStart.row + source.bottomRight.row - source.topLeft.row,
-        col: member.targetStart.col + source.bottomRight.col - source.topLeft.col}};
+      if (!step.moveTargets) throw new TypeError("Move validation requires prepared target coverage.");
+      const {source, destination} = step.moveTargets;
       // A move retires input at vacated and overwritten coordinates. All final
       // destination cells are added below, including prior inputs carried there.
       for (const [sheetId, bounds] of [[member.sourceSheetId, source], [member.targetSheetId, destination]] as const) {
@@ -127,6 +128,17 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
           for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col++) yield {row, col};
         return;
       }
+      if (member.kind === "range.move" || member.kind === "range.paste" && step.copyTargets) {
+        const coverage = member.kind === "range.move" ? [step.moveTargets!.destination] : step.copyTargets!;
+        for (const bounds of coverage) for (const rule of sheet.dataValidationRules ?? []) for (const range of rule.ranges) {
+          budget.charge("maxExpressionSteps", 1);
+          const covered = normalizeBounds(range);
+          const top = Math.max(bounds.topLeft.row, covered.topLeft.row), bottom = Math.min(bounds.bottomRight.row, covered.bottomRight.row);
+          const left = Math.max(bounds.topLeft.col, covered.topLeft.col), right = Math.min(bounds.bottomRight.col, covered.bottomRight.col);
+          for (let row = top; row <= bottom; row++) for (let col = left; col <= right; col++) yield {row, col};
+        }
+        return;
+      }
       const bounds = normalizeBounds(member.kind === "range.paste" ? readRangeCopySource(member.source).range : member.sourceRange), start = member.targetStart;
       const lastRow = start.row + bounds.bottomRight.row - bounds.topLeft.row;
       const lastCol = start.col + bounds.bottomRight.col - bounds.topLeft.col;
@@ -139,6 +151,7 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
   }
   const issues: WorkbookValidationIssue[] = [];
   let formulas: ReturnType<typeof createCandidateValidationFormulaReader> | undefined;
+  const readList = createRuleCellListReader(state, registry, limits, budget);
   const bindingReaders = new Map<object, ReturnType<typeof createRuleFormulaBindingReader>>();
   for (const [sheetId, cells] of targets) {
     const sheet = state.document.sheets[sheetId];
@@ -150,10 +163,11 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
       const content = authored.present ? authored.value.content : {kind: "literal" as const, input: "", value: null};
       const cell = readCandidateCell({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
         generated: state.calculation.generated[sheetId]}, coord.row, coord.col, budget);
-      const anchor = rule.condition.kind === "number" || rule.condition.kind === "customFormula"
-        ? rule.condition.formulaAnchor ?? normalizeBounds(rule.ranges[0]).topLeft : coord;
+      const basis = validationFormulaBasis(rule.condition);
+      const anchor = basis.anchored
+        ? basis.anchor ?? normalizeBounds(rule.ranges[0]).topLeft : coord;
       let bindings = bindingReaders.get(rule);
-      if (!bindings && rule.formulaBindings !== undefined) {
+      if (rule.condition.kind !== "list" && !bindings && rule.formulaBindings !== undefined) {
         budget.charge("maxMaterializedCells", rule.formulaBindings.length + 1);
         bindings = createRuleFormulaBindingReader(rule.formulaBindings.map(slot => ({...slot, sheetId, ruleId: rule.id})), budget, registry);
         bindingReaders.set(rule, bindings);
@@ -163,18 +177,14 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
         const resolved = bindings?.resolve({sheetId, ruleId: rule.id, formula, cell: coord});
         return formulas.evaluate(resolved ?? formula, sheetId, coord, resolved === undefined ? anchor : coord, rule.id);
       };
-      const listFormula = validationListFormula(rule.condition);
-      const boundListFormula = listFormula === undefined ? undefined : bindings?.resolve({sheetId, ruleId: rule.id, formula: listFormula, cell: coord});
-      const boundName = boundListFormula !== undefined && rule.condition.kind === "list" && rule.condition.source.kind === "namedRange"
-        ? {name: rule.condition.source.name, formula: boundListFormula} : undefined;
-      const list = createCandidateValidationListReader(state, sheetId, budget, (name, formula) => {
-        formulas ??= createCandidateValidationFormulaReader(state, registry, limits, budget);
-        return formula === undefined ? formulas.resolveListName(name, sheetId, coord, rule.id)
-          : formulas.resolveListFormula(formula, sheetId, coord, rule.id);
-      }, boundName);
-      const decision = checkDataValidation(rule, {input: content.kind === "formula" ? content.formula : content.input,
+      // Captured literals have canonical storage spelling, not authored locale
+      // syntax. List rules compare the same text a user would type for the value.
+      const input = content.kind === "formula" ? content.formula
+        : rule.condition.kind === "list" && !content.source && cell && (isNumericValue(cell.value) || typeof cell.value === "boolean")
+          ? readCellEditorInput({input: content.input, value: cell.value}, state.document.settings, registry, budget, readAuthoredFormat(sheet, coord.row, coord.col)) : content.input;
+      const decision = checkDataValidation(rule, {input,
         content, value: storeValue(cell?.value ?? null)}, state.document.settings.locale,
-      {resolveList: list, evaluateOperand: formula => evaluate(formula).operand, evaluateCustom: formula => evaluate(formula).custom}, budget);
+      {resolveList: () => readList(rule, sheetId, coord), evaluateOperand: formula => evaluate(formula).operand, evaluateCustom: formula => evaluate(formula).custom}, budget);
       if (!decision.valid) issues.push(ownData({sheetId, ...coord, ruleId: rule.id, constraint: rule.condition.kind === "number" ? rule.condition.mode : rule.condition.kind, behavior: rule.invalidBehavior,
         ...(decision.message ? {message: decision.message} : {}), ...(decision.sourceError ? {sourceError: decision.sourceError} : {}),
         ...(decision.allowedValues ? {allowedValues: decision.allowedValues} : {})}));

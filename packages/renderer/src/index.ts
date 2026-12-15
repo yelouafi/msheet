@@ -23,6 +23,7 @@ export {
 export type {
   SpreadsheetPrintPreviewBorderViewModel,
   SpreadsheetPrintPreviewCellViewModel,
+  SpreadsheetPrintPreviewTextViewModel,
   SpreadsheetPrintPreviewColumnViewModel,
   SpreadsheetPrintPreviewContext,
   SpreadsheetPrintPreviewHeaderFooterItemViewModel,
@@ -59,10 +60,11 @@ export interface GridOverflowTextClipRectForReaderInput<TReadModel> {
   bounds: RectBounds;
   layout: GridLayoutMetrics;
   rect: GridOverflowTextClipRect;
-  resolveCellBackgroundColor: (model: TReadModel) => string | null;
   resolveCellDataBar?: (model: TReadModel) => unknown;
-  resolveCellDisplayText: (model: TReadModel) => string;
-  resolveCellIsBlank: (model: TReadModel) => boolean;
+  resolveCellHasContent: (model: TReadModel) => boolean;
+  resolveCellHidden?: (model: TReadModel) => boolean;
+  resolveCellIconSet?: (model: TReadModel) => unknown;
+  resolveCellHasCheckbox?: (model: TReadModel) => boolean;
   resolveCellIsMerged: (model: TReadModel) => boolean;
   resolveCellReadModel: (row: number, col: number) => TReadModel;
   textAlign: GridOverflowTextAlign;
@@ -166,6 +168,7 @@ export { createWorkbookGridFrame, hitTestWorkbookGridCell, hitTestWorkbookGridHe
 export { createGridViewportCanvasModel, createGridViewportCanvasSurfaceController } from "./grid-viewport-canvas";
 export { createMeasuredGridCellEditorViewModel } from "./measured-cell-editor-view-model";
 export { createWorkbookGridViewport } from "./workbook-grid-viewport";
+export type {WorkbookGridPositions} from "./workbook-grid-position";
 export { createWorkbookHeaderResize, getWorkbookHeaderResizeCursor } from "./workbook-header-resize";
 export type { WorkbookTableTotalOverlayViewModel } from "./workbook-table-total-overlay";
 export type { WorkbookTableFilterOverlayViewModel } from "./workbook-table-filter-overlay";
@@ -206,3 +209,5 @@ export {createWorkbookHeaderAutoFitResolver} from "./workbook-header-auto-fit";
 export {getWorkbookHeaderResizeTarget} from "./workbook-header-resize";
 
 export {hitTestWorkbookTableSelection} from "./workbook-table-selection";
+
+export {getPrintTextFontCss, PRINT_TEXT_PADDING_MM, type PrintTextFont} from "./print-text-font";

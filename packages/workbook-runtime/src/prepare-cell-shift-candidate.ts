@@ -15,6 +15,8 @@ import { prepareCellShiftWorkbookReferences } from "./prepare-cell-shift-workboo
 import {planCalculatedState} from "./prepare-calculated-state";
 import { planWorkbookCandidate } from "./prepare-workbook-candidate";
 import {preflightCellShiftFormulaOwners} from "./features/preflight-cell-shift-formula-owners";
+import {AxisSplice, referenceAxisSplice} from "./internal/axis-splice";
+import {projectStructuralRange} from "./internal/structural-range";
 
 /** A complete private transaction. All participants share the original base,
  * budget and clock; only the dispatcher can publish the settled result. */
@@ -26,7 +28,7 @@ export function prepareCellShiftCandidate(...args: Parameters<typeof planCellShi
 
 export function* planCellShiftCandidate(base: Immutable<WorkbookState>, sheetId: string,
   axis: "row" | "col", kind: "insert" | "delete", index: number, count: number, laneStart: number, laneEnd: number,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget):
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget):
   PivotCalculationPlan<CandidatePreparation> {
   try {
     const sheet = base.document.sheets[sheetId];
@@ -35,14 +37,15 @@ export function* planCellShiftCandidate(base: Immutable<WorkbookState>, sheetId:
     if (laneEnd >= (axis === "row" ? sheet.gridCols : sheet.gridRows)) throw new TypeError("Cell shift lane exceeds the worksheet.");
     const denied = checkCellShiftCommandProtection(sheet, shift, budget);
     if (denied) return denied;
-    // Range projection can clip coverage, but an insertion command must not
-    // discard authored rules at the fixed worksheet edge.
+    // Coverage lives beyond the finite grid. Only a completely lost worksheet
+    // interval prevents insertion; sheet-edge retention belongs to projection.
+    const ruleSplice = referenceAxisSplice(new AxisSplice(kind, shift.size, index, count), axis);
     if (kind === "insert") for (const rules of [sheet.conditionalFormats, sheet.dataValidationRules]) {
       for (const rule of rules ?? []) {
         budget.charge("maxCellReads", 1);
         for (const range of rule.ranges) {
           budget.charge("maxCellReads", 1);
-          if (shift.affects(range) && Math.max(range.start[shift.axis], range.end[shift.axis]) >= shift.size - shift.count)
+          if (shift.affects(range) && !projectStructuralRange(range, axis, ruleSplice, "worksheet"))
             throw new TypeError("Cell insertion would discard rule coverage.");
         }
       }
@@ -53,8 +56,8 @@ export function* planCellShiftCandidate(base: Immutable<WorkbookState>, sheetId:
       Math.max(base.identities.nextTableColumn, reserved.nextTableColumn), Math.max(base.identities.nextPivotField, reserved.nextPivotField), budget, registry);
     for (const host of Object.values(authored.document.sheets)) {
       budget.charge("maxCellReads", 1);
-      for (const rule of host.dataValidationRules ?? []) if (rule.formulaBindings) preflightRuleFormulaBindings(rule.formulaBindings, registry, budget);
-      for (const rule of host.conditionalFormats ?? []) if (rule.formulaBindings) preflightRuleFormulaBindings(rule.formulaBindings, registry, budget);
+      for (const rule of host.dataValidationRules ?? []) if (rule.formulaBindings) preflightRuleFormulaBindings(rule.formulaBindings, registry, budget, true);
+      for (const rule of host.conditionalFormats ?? []) if (rule.formulaBindings) preflightRuleFormulaBindings(rule.formulaBindings, registry, budget, true);
     }
     for (const name of Object.values(authored.document.namedRanges)) for (const owner of name.formulaBindings ?? []) {
       budget.charge("maxCellReads", 1);
@@ -62,11 +65,11 @@ export function* planCellShiftCandidate(base: Immutable<WorkbookState>, sheetId:
     }
     const calculated = (yield* planCalculatedState(ownData({...base, document: authored.document,
       identities: {...base.identities, nextTableColumn: authored.nextTableColumn, nextPivotField: authored.nextPivotField}}),
-      authored.changes, registry, limits, now, budget));
+      authored.changes, registry, limits, budget));
     if (calculated.status !== "prepared") return calculated;
     // Scoped programs preflight against every settled result, including future
     // refreshes; ordinary rules and names were preflighted over caller coverage.
-    const settled = yield* planWorkbookCandidate(base, ownData(calculated.state), registry, limits, now, budget);
+    const settled = yield* planWorkbookCandidate(base, ownData(calculated.state), registry, limits, budget);
     if (settled.status !== "prepared") return settled;
     const final = settled.state;
     validateDocumentPivotPlacements({owners: final.document.pivotTables, calculations: final.calculation.pivots,

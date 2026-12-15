@@ -1,3 +1,4 @@
+import {preparePivotName} from "./features/pivot-name";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import { prepareNameGridGrowth } from "./features/name-grid-growth";
 import { createPivotGeneratedRegion } from "@msheet/pivot";
@@ -13,7 +14,7 @@ import {planCalculatedState} from "./prepare-calculated-state";
 /** Relocate captured reports without recomputing their source. All final sibling
  * extents are validated together, so swaps never require a temporary overwrite. */
 export function *planPivotMovement(candidate: Immutable<WorkbookState>, command: Immutable<Extract<WorkbookCommand, {kind: "pivot.setPlacements"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
   if (!Array.isArray(command.updates) || command.updates.some(update => !update || typeof update.pivotId !== "string" || typeof update.sheetId !== "string"
     || !update.anchor || ![update.anchor.row, update.anchor.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))
     || new Set(command.updates.map(update => update.pivotId)).size !== command.updates.length)
@@ -28,6 +29,12 @@ export function *planPivotMovement(candidate: Immutable<WorkbookState>, command:
     pivots[pivotId] = ownData({...pivot, sheetId, anchor}); changed.push(pivotId);
   }
   if (!changed.length) return {status: "unchanged"};
+  // Validate final destinations together so multi-report swaps remain atomic.
+  for (const id of changed) {
+    const pivot = pivots[id];
+    const named = preparePivotName(pivot.name, pivot.sheetId, Object.values(pivots).filter(other => other.id !== id));
+    if (named.status === "rejected") return named;
+  }
   const regions = Object.values(pivots).flatMap(pivot => {
     const layout = candidate.calculation.pivots[pivot.id]?.layout;
     return layout?.width && layout.height ? [{id: pivot.id, ...createPivotGeneratedRegion(pivot.sheetId, pivot.anchor, layout)}] : [];
@@ -48,7 +55,7 @@ export function *planPivotMovement(candidate: Immutable<WorkbookState>, command:
       sheets[pivot.sheetId] = ownData({...sheet, gridRows: Math.max(sheet.gridRows, placed.gridRows), gridCols: Math.max(sheet.gridCols, placed.gridCols)});
   }
   const namedRanges = prepareNameGridGrowth(candidate.document.namedRanges, candidate.document.sheets, sheets, budget);
-  return (yield* planCalculatedState(ownData({...candidate, document: {...document, sheets, namedRanges, pivotTables: pivots}}), {}, registry, limits, now, budget, true, {pivotDataChanged: true}));
+  return (yield* planCalculatedState(ownData({...candidate, document: {...document, sheets, namedRanges, pivotTables: pivots}}), {}, registry, limits, budget, true, {pivotDataChanged: true}));
 }
 
 export function preparePivotMovement(...args: Parameters<typeof planPivotMovement>): Preparation<WorkbookState> {

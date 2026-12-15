@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, loadWorkbookSession, getWorkbookAutofillReadModel} from "../runtime";
 it("preserves slash-date meaning across date-order settings, autofill, history and reload",async()=>{

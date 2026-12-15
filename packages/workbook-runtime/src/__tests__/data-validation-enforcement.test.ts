@@ -35,7 +35,7 @@ it("validates final batch values and rules once, including no-op writes and remo
 it("uses prospective list sources and numeric/custom formula values regardless of write order", async () => {
   const runtime = create();
   await runtime.execute({kind: "dataValidation.create", sheetId, definition: {...definition,
-    condition: {kind: "list", source: {kind: "range", sheetId, range: {start: {row: 0, col: 1}, end: {row: 0, col: 1}}}}}});
+    condition: {kind: "list", source: {kind: "reference", formula: "=$B$1:$B$1"}, formulaAnchor: {row: 0, col: 0}}}});
   expect((await runtime.execute({kind: "workbook.batch", commands: [write("new"), {kind: "cells.write", sheetId, writes: [{row: 0, col: 1, input: "new"}]}]})).status).toBe("committed");
   await runtime.execute({kind: "dataValidation.update", sheetId, ruleId: "rule-1", definition: {...definition,
     condition: {kind: "customFormula", formula: "=A1<B1", formulaAnchor: point}}});
@@ -81,6 +81,8 @@ it("allows spreadsheet formula errors but rejects resource exhaustion without pu
   expect((await runtime.execute(write("accepted"))).status).toBe("committed");
   await runtime.execute({kind: "dataValidation.update", sheetId, ruleId: "rule-1", definition: {...definition,
     condition: {kind: "customFormula", formula: "=A1:A3", formulaAnchor: point}}});
+  // The range holds values: blank rows past the used ones cost nothing.
+  await runtime.execute({kind: "cells.write", sheetId, writes: [0, 1, 2].map(row => ({row, col: 0, input: "1"}))});
   const loaded = loadWorkbookRuntime(runtime.snapshot().document(), {calculationLimits: {maxArrayCells: 2}}, () => {});
   if (loaded.status !== "loaded") throw new Error("Expected load");
   const before = loaded.runtime.snapshot(); let publications = 0; loaded.runtime.subscribe(() => publications++);

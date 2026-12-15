@@ -18,6 +18,7 @@ it("reports covered content without mutation and shares command eligibility", as
 it("checks table ownership independently for every mode and rejects qualified ranges", async () => {
   const runtime = createWorkbookRuntime({rows: 10, cols: 10}, () => {});
   await runtime.execute({kind: "table.create", sheetId: "sheet-1", start: range.start, end: range.end});
+  expect(Object.values(runtime.snapshot().mergeOptions("sheet-1", range).modes)).toHaveLength(3);
   expect(Object.values(runtime.snapshot().mergeOptions("sheet-1", range).modes).every(mode => mode.status === "unavailable")).toBe(true);
   expect(() => runtime.snapshot().mergeOptions("sheet-1", {...range, sheet: "other"})).toThrow("local");
   expect((await runtime.execute({kind: "cells.merge", sheetId: "sheet-1", range: {...range, sheet: "other"}, mode: "all", coveredContent: "discard"})).status).toBe("rejected");

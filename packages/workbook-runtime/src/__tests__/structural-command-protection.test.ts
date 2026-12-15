@@ -6,11 +6,11 @@ import { AxisSplice } from "../internal/axis-splice";
 import { CellEditor } from "../internal/cell-store";
 import { ownData } from "../internal/owned-data";
 import type { AuthoredCell } from "../model/workbook";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { prepareStructuralCandidate } from "../prepare-structural-candidate";
 import { createFormulaEnvironment } from "../formula-environment";
-const budget = () => createCalculationBudget(resolveCalculationLimits());
+const budget = () => createCommandBudget(resolveCalculationLimits());
 const range = (top: number, left: number, bottom: number, right: number) => ({start: {row: top, col: left}, end: {row: bottom, col: right}});
 const sheet = (protection: WorksheetProtection) => ({gridRows: 10, gridCols: 4, cells: null, protection});
 
@@ -36,7 +36,7 @@ it("authorizes huge open bands without enumerating blank cells", () => {
     protection: {permissions: {...defaults, deleteRows: true}, editableRanges: [
       {name: "Open", access: {kind: "open" as const}, ranges: [range(0, 0, 999999998, 999999999)]},
     ]}};
-  const limited = createCalculationBudget(resolveCalculationLimits({maxCellReads: 5, maxMaterializedCells: 10, maxDependencyEdges: 100}));
+  const limited = createCommandBudget(resolveCalculationLimits({maxCellReads: 5, maxMaterializedCells: 10, maxDependencyEdges: 100}));
   expect(check(source, "row", new AxisSplice("delete", 1000000000, 0, 999999999), limited)).toBeUndefined();
 });
 it("checks the original protected snapshot before preparing a candidate", () => {
@@ -47,9 +47,9 @@ it("checks the original protected snapshot before preparing a candidate", () => 
     ]}},
   }}});
   const limits = resolveCalculationLimits(), registry = createFormulaEnvironment([]);
-  expect(prepareStructuralCandidate(protectedState, "sheet-1", "row", "delete", 1, 1, registry, limits, new Date(0), budget()))
+  expect(prepareStructuralCandidate(protectedState, "sheet-1", "row", "delete", 1, 1, registry, limits, budget()))
     .toMatchObject({status: "rejected", code: "worksheetProtected"});
-  const allowed = prepareStructuralCandidate(protectedState, "sheet-1", "row", "delete", 2, 1, registry, limits, new Date(0), budget());
+  const allowed = prepareStructuralCandidate(protectedState, "sheet-1", "row", "delete", 2, 1, registry, limits, budget());
   expect(allowed.status).toBe("prepared");
   expect(protectedState.document.sheets["sheet-1"].gridRows).toBe(10);
   expect(runtime.read().state).toBe(base);

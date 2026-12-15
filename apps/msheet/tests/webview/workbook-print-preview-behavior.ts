@@ -2,6 +2,7 @@ import {expect} from "bun:test";
 import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {runMenuCommand} from "./workbook-test-controls";
 let fixtureIndex = 0;
 async function fixture(view: Bun.WebView, origin: string, commands: readonly WorkbookCommand[]) {
   const ui = await openWorkbookBrowser(view, origin), name = `Print controls ${++fixtureIndex}`;
@@ -17,8 +18,8 @@ async function fixture(view: Bun.WebView, origin: string, commands: readonly Wor
   await ui.wait(`document.querySelector('[data-testid="workbook-name"]')?.textContent`, name); await ui.saved();
   const ready = () => ui.wait(`document.querySelector('[data-testid="print-preview"]')?.getAttribute('aria-busy')`, "false");
   const open = async () => {await view.evaluate(`(() => {const grid = document.querySelector('${ui.grid}'); grid.focus(); grid.dispatchEvent(new KeyboardEvent('keydown', {key: 'p', ctrlKey: true, bubbles: true, cancelable: true}));})()`); await ready();};
-  const click = async (id: string) => {await view.evaluate(`document.querySelector('[data-testid="${id}"]').scrollIntoView({block: 'center'})`); await view.click(`[data-testid="${id}"]`);};
-  const select = async (id: string, value: string) => {await view.evaluate(`(() => {const input = document.querySelector('[data-testid="${id}"]'); input.value = ${JSON.stringify(value)}; input.dispatchEvent(new Event('change', {bubbles: true}));})()`);};
+  const click = async (id: string) => {await ready(); await view.evaluate(`document.querySelector('[data-testid="${id}"]').scrollIntoView({block: 'center'})`); await view.click(`[data-testid="${id}"]`); await ready();};
+  const select = async (id: string, value: string) => {await ready(); await view.evaluate(`(() => {const input = document.querySelector('[data-testid="${id}"]'); input.value = ${JSON.stringify(value)}; input.dispatchEvent(new Event('change', {bubbles: true}));})()`); await ready();};
   return {...ui, ready, open, click, select};
 }
 export async function exercisePrintSetup(view: Bun.WebView, origin: string) {
@@ -48,10 +49,12 @@ export async function exercisePrintSetup(view: Bun.WebView, origin: string) {
   await ui.wait(quarters(), "4"); await ui.wait(`document.querySelectorAll('[data-merged="true"]').length`, "2");
   await ui.wait(`document.querySelector('[data-merged="true"]')?.textContent.trim()`, "Summary");
   await ui.wait(`document.querySelectorAll('[data-testid="print-border"]').length > 0`);
-  await ui.wait(`(() => {const cell = Array.from(document.querySelectorAll('[data-testid="print-preview-page"] div')).find(entry => entry.textContent.trim() === '1250'); return cell && getComputedStyle(cell).backgroundColor;})()`, "rgb(254, 243, 199)");
+  await ui.wait(`(() => {const cell = document.querySelector('[data-testid="print-cell"][data-row="1"][data-col="1"]'); return cell && getComputedStyle(cell).backgroundColor;})()`, "rgb(254, 243, 199)");
   await ui.select("header-left-field-kind", "text"); await ui.wait(`!!document.querySelector('[data-testid="header-left-custom-text"]')`);
+  await ui.ready();
   await view.evaluate(`(() => {const input = document.querySelector('[data-testid="header-left-custom-text"]'); input.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Quarterly report'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
   await view.evaluate(`document.querySelector('[data-testid="header-left-custom-text"]').blur()`);
+  await ui.ready();
   await ui.select("footer-center-field-kind", "page-number");
   await ui.wait(`Array.from(document.querySelectorAll('[data-testid="print-header-left"]')).map(node => node.textContent.trim()).join(',')`, "Quarterly report,Quarterly report,Quarterly report,Quarterly report");
   await ui.wait(`Array.from(document.querySelectorAll('[data-testid="print-footer-center"]')).map(node => node.textContent.trim()).join(',')`, "1,2,3,4");
@@ -70,7 +73,7 @@ export async function exercisePrintSetup(view: Bun.WebView, origin: string) {
 export async function exerciseFrozenPrintFocus(view: Bun.WebView, origin: string) {
   const ui = await fixture(view, origin, [{kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Frozen header"}, {row: 1, col: 1, input: "Printable body"}]}]);
   await ui.goTo("B2");
-  await view.evaluate(`(() => {const input = document.querySelector('select[aria-label="Freeze panes"]'); input.value = 'freeze-panes'; input.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await runMenuCommand(view, "view-freeze-panes");
   const before = await ui.document(); expect(before.sheets["sheet-1"]).toMatchObject({frozenRows: 1, frozenColumns: 1});
   await ui.open(); await ui.wait(`document.activeElement?.getAttribute('aria-label')`, "Close print preview");
   for (const value of ["Frozen header", "Printable body"]) await ui.wait(`Array.from(document.querySelectorAll('[data-testid="print-cell-text"] span')).filter(entry => entry.textContent.trim() === ${JSON.stringify(value)}).length`, "1");
@@ -89,13 +92,14 @@ export async function exercisePrintTableText(view: Bun.WebView, origin: string) 
     {kind: "cells.format", sheetId, writes: [{row: 4, col: 0, format: {wrapStyle: "clip"}}, {row: 5, col: 0, format: {wrapStyle: "wrap"}}]},
   ]);
   const before = await ui.document(); await ui.open();
-  const cell = (text: string) => `Array.from(document.querySelectorAll('[data-testid="print-cell"]')).find(entry => entry.textContent.trim() === ${JSON.stringify(text)})`;
+  const textClip = (text: string) => `Array.from(document.querySelectorAll('[data-testid="print-cell-text-clip"]')).find(entry => entry.textContent.trim() === ${JSON.stringify(text)})`;
+  const cell = (text: string) => `(() => {const clip = ${textClip(text)}; return clip && Array.from(clip.closest('[data-testid="print-preview-page"]').querySelectorAll('[data-testid="print-cell"]')).find(entry => entry.dataset.row === clip.dataset.row && entry.dataset.col === clip.dataset.col);})()`;
   await ui.wait(`(() => {const cell = ${cell("Region")}; return cell?.getAttribute('data-structured-style') + ':' + (cell && getComputedStyle(cell).backgroundColor);})()`, "table:rgb(31, 95, 122)");
-  await ui.wait(`(() => {const cell = ${cell("A long value that overflows")}, clip = cell?.querySelector('[data-testid="print-cell-text-clip"]'); return !!clip && parseFloat(clip.style.width) > parseFloat(cell.style.width);})()`);
+  await ui.wait(`(() => {const cell = ${cell("A long value that overflows")}, clip = ${textClip("A long value that overflows")}; return !!clip && parseFloat(clip.style.width) > parseFloat(cell.style.width);})()`);
   await ui.wait(`(${cell("A long clipped value")})?.getAttribute('data-wrap-style')`, "clip");
-  await ui.wait(`(() => {const cell = ${cell("A long clipped value")}, clip = cell?.querySelector('[data-testid="print-cell-text-clip"]'); return !!clip && parseFloat(clip.style.width) === parseFloat(cell.style.width);})()`);
+  await ui.wait(`(() => {const cell = ${cell("A long clipped value")}, clip = ${textClip("A long clipped value")}; return !!clip && parseFloat(clip.style.width) === parseFloat(cell.style.width);})()`);
   await ui.wait(`(${cell("A long wrapped value")})?.getAttribute('data-wrap-style')`, "wrap");
-  await ui.wait(`getComputedStyle((${cell("A long wrapped value")}).querySelector('[data-testid="print-cell-text"] span')).whiteSpace`, "pre-wrap");
+  await ui.wait(`getComputedStyle((${textClip("A long wrapped value")}).querySelector('[data-testid="print-cell-text"] span')).whiteSpace`, "pre-wrap");
   expect(await ui.document()).toEqual(before);
 }
 
@@ -145,7 +149,7 @@ export async function exercisePrintPivotPalette(view: Bun.WebView, origin: strin
   await ui.wait(`document.querySelector('[data-testid="workbook-sheet-tabs"] [role="tab"][aria-selected="true"]')?.textContent.trim()`, "Printed Pivot");
   const before = await ui.document(); await ui.open();
   await ui.wait(`document.querySelectorAll('[data-structured-style="pivot-table"]').length > 0`);
-  await ui.wait(`(() => {const cell = Array.from(document.querySelectorAll('[data-testid="print-cell"]')).find(entry => entry.textContent.trim() === 'Sum of Units'); return cell && getComputedStyle(cell).backgroundColor;})()`, "rgb(217, 234, 211)");
+  await ui.wait(`(() => {const clip = Array.from(document.querySelectorAll('[data-testid="print-cell-text-clip"]')).find(entry => entry.textContent.trim() === 'Sum of Units'); const cell = clip && Array.from(document.querySelectorAll('[data-testid="print-cell"]')).find(entry => entry.dataset.row === clip.dataset.row && entry.dataset.col === clip.dataset.col); return cell && getComputedStyle(cell).backgroundColor;})()`, "rgb(217, 234, 211)");
   for (const value of ["East", "West", "Sum of Sales", "5", "50"]) await ui.wait(`Array.from(document.querySelectorAll('[data-testid="print-cell-text"]')).some(entry => entry.textContent.trim() === ${JSON.stringify(value)})`);
   await Bun.write(new URL("../../../../.tmp/print-pivot-palette-preview.png", import.meta.url), await view.screenshot({format: "png"}));
   expect(await ui.document()).toEqual(before);

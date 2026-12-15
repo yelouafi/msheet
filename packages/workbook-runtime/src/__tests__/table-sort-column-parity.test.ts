@@ -19,13 +19,13 @@ it("sorts table rows by multiple keys with stable ties filtered totals and outsi
     const result = await runtime.execute(command);
     expect(result.status).toBe("committed");
     expect([1, 2, 3, 4, 5].map(row => [0, 1, 2, 3].map(col => runtime.snapshot().cell(sheetId, {row, col})?.input))).toEqual([
-      ["East", "Banana", "5", "9"], ["East", "Apricot", "5", "13"], ["East", "Pear", "2", "7"], ["West", "Coffee", "3", "11"], ["West", "Tea", "1", "5"],
+      ["West", "Tea", "1", "5"], ["East", "Banana", "5", "9"], ["East", "Apricot", "5", "13"], ["East", "Pear", "2", "7"], ["West", "Coffee", "3", "11"],
     ]);
     expect(runtime.snapshot().tables[tableId].filter?.sort).toEqual({kind: "value", col: 0, order: "asc"});
     expect(runtime.snapshot().cell(sheetId, {row: 2, col: 5})?.input).toBe("outside");
     expect(runtime.snapshot().cell(sheetId, {row: 6, col: 0})?.input).toBe("Total");
     expect(runtime.snapshot().cell(sheetId, {row: 6, col: 3})).toMatchObject({input: "=SUBTOTAL(109,SalesData[Price])", value: {kind: "number", value: 40}});
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({5: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1: true});
     expect((await runtime.execute(command)).status).toBe("unchanged");
     if (result.status !== "committed") throw Error("Expected commit");
     const after = runtime.snapshot().document();
@@ -73,14 +73,14 @@ it("deletes the first table column while shifting filter criteria and totals and
     await runtime.execute({kind: "table.setTotalsVisible", tableId, visible: true});
     await runtime.execute({kind: "table.setColumnTotal", tableId, columnId: runtime.snapshot().tables[tableId].columns[2].id, total: {kind: "aggregate", function: "sum"}});
     await runtime.execute({kind: "filter.set", target: {kind: "table", sheetId, tableId}, criteria: {2: {type: "equals", value: 2}}});
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({2: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({2: true});
     expect((await runtime.execute({kind: "table.spliceColumns", tableId, operation: "delete", index: 0, count: 1})).status).toBe("committed");
     expect(runtime.snapshot().tables[tableId]).toMatchObject({range: {start: {row: 0, col: 1}, end: {row: 3, col: 2}}, showTotals: true,
       filter: {criteria: {1: {type: "equals", value: 2}}}});
     expect(runtime.snapshot().tables[tableId].columns.map(column => column.name)).toEqual(["Qty", "Price"]);
     expect(runtime.snapshot().cell(sheetId, {row: 3, col: 1})?.input).toBe("Total");
     expect(runtime.snapshot().cell(sheetId, {row: 3, col: 2})?.input).toBe("=SUBTOTAL(109,SalesData[Price])");
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({2: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({2: true});
     const before = runtime.snapshot();
     expect((await runtime.execute({kind: "table.spliceColumns", tableId, operation: "delete", index: 0, count: 2})).status).toBe("rejected");
     expect(runtime.snapshot()).toBe(before);

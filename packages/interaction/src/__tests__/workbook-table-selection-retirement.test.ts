@@ -1,5 +1,4 @@
-import {expect,it,vi} from "vitest";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
+import {expect,it} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "../workbook-interaction";
 const sheetId="sheet-1",range={start:{row:1,col:0},end:{row:3,col:2}};

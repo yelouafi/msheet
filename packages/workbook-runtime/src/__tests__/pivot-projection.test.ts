@@ -11,10 +11,11 @@ import { createFormulaEnvironment } from "../formula-environment";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { readStoredCell } from "../internal/cell-store";
 import { storeDomainData } from "../model/domain-data";
-import { createCalculationBudget, DEFAULT_CALCULATION_LIMITS as limits } from "../model/calculation-limits";
+import { createCommandBudget, DEFAULT_CALCULATION_LIMITS as limits } from "../model/calculation-limits";
 import type { CalculatedCell, WorkbookState } from "../model/workbook";
+import {createWorkbookRuntime, loadWorkbookRuntime} from "../index";
 
-const budget = () => createCalculationBudget(limits);
+const budget = () => createCommandBudget(limits);
 const registry = createFormulaEnvironment([]);
 const definition = storeDomainData(normalizePivotDefinition({rowFieldIds: [], columnFieldIds: [], filters: [], measures: [{id: "sum", sourceFieldId: "value", caption: "Sum", summarizeBy: "sum"}]}));
 function pivot(value: number) {
@@ -28,7 +29,7 @@ function pivot(value: number) {
     cells: [{offset: {row: 0, col: 0}, value: {kind: "number" as const, value}, role: "value" as const}]}});
 }
 function derive(state: Immutable<WorkbookState>) {
-  const prepared = prepareCalculatedState(state, {}, registry, limits, new Date(0), budget(), true);
+  const prepared = prepareCalculatedState(state, {}, registry, limits, budget(), true);
   if (prepared.status !== "prepared") throw new Error(`Unexpected ${prepared.status}`);
   return ownData(prepared.state);
 }
@@ -78,6 +79,46 @@ it("rejects malformed and overlapping layouts before creating a projection", () 
   expect(() => preparePivotProjection([first, {...first, id: "other", anchor: {row: 1, col: 1}}], {}, budget())).toThrow("overlap");
   expect(() => preparePivotProjection([{...first, layout: {...first.layout, cells: [...first.layout.cells, ...first.layout.cells]}}], {}, budget())).toThrow("duplicate");
   expect(() => preparePivotProjection([{...first, layout: {...first.layout, width: 0}}], {}, budget())).toThrow("Empty Pivot");
+});
+
+it("publishes metadata-only Pivot projection edits, removal and exact retained history", async () => {
+  const runtime = createWorkbookRuntime({rows: 20, cols: 10}, error => {throw error;});
+  const sheetId = "sheet-1", coord = {row: 1, col: 4};
+  const definition = {rowFieldIds: [], columnFieldIds: [], filters: [],
+    measures: [{id: "sum", sourceFieldId: "amount", caption: "Sum", summarizeBy: "sum" as const}]};
+  try {
+    expect((await runtime.execute({kind: "cells.write", sheetId, writes: [
+      {row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "3"}, {row: 2, col: 0, input: "9"},
+    ]})).status).toBe("committed");
+    expect((await runtime.execute({kind: "pivot.create", name: "Sum", sheetId, anchor: {row: 0, col: 3},
+      source: {kind: "range", sheetId, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, fieldIds: ["amount"], refreshPolicy: "manual"},
+      definition: {...definition, measures: [{...definition.measures[0], displayFormat: "0"}]},
+    })).status).toBe("committed");
+    const before = runtime.snapshot(), beforeDocument = before.document();
+    expect(before.cell(sheetId, coord)?.value).toEqual({kind: "number", value: 12});
+    expect(before.cell(sheetId, coord)?.format?.displayFormat).toBe("0");
+    const edited = await runtime.execute({kind: "pivot.setDefinitions", updates: [{pivotId: "pivot-1",
+      definition: {...definition, measures: [{...definition.measures[0], displayFormat: "0.00"}]},
+    }]});
+    expect(edited.status).toBe("committed");
+    if (edited.status !== "committed") throw Error("Expected measure format edit");
+    expect(runtime.snapshot().cell(sheetId, coord)?.value).toEqual({kind: "number", value: 12});
+    expect(runtime.snapshot().cell(sheetId, coord)?.format?.displayFormat).toBe("0.00");
+    const after = runtime.snapshot().document();
+    expect(before.document()).toEqual(beforeDocument);
+    await runtime.restore(edited.commit.history, "undo");
+    expect(runtime.snapshot().document()).toEqual(beforeDocument);
+    await runtime.restore(edited.commit.history, "redo");
+    expect(runtime.snapshot().document()).toEqual(after);
+    const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(after)), {}, error => {throw error;});
+    expect(loaded.status).toBe("loaded");
+    if (loaded.status !== "loaded") throw Error(loaded.message);
+    try {expect(loaded.runtime.snapshot().document()).toEqual(after);} finally {loaded.runtime.dispose();}
+    expect((await runtime.execute({kind: "pivot.setDefinitions", updates: [{pivotId: "pivot-1", definition}]})).status).toBe("committed");
+    expect(runtime.snapshot().cell(sheetId, coord)?.value).toEqual({kind: "number", value: 12});
+    expect(runtime.snapshot().cell(sheetId, coord)?.format?.displayFormat).toBeUndefined();
+    expect(before.cell(sheetId, coord)?.format?.displayFormat).toBe("0");
+  } finally {runtime.dispose();}
 });
 
 it("builds refresh dependencies from actual candidate value reads, excluding authored-input reads", async () => {

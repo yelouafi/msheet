@@ -59,3 +59,25 @@ it("records invoked function volatility without exposing mutable registry state"
   expect(dependencies(runtime).functions).toEqual([{id: "tick", volatile: true}]);
   expect(Object.isFrozen(dependencies(runtime).functions)).toBe(true);
 });
+
+it("evaluates a volatile aggregate argument once per recalculation and retains its cell dependency", async () => {
+  let calls = 0;
+  const runtime = new WorkbookRuntime({formulaFunctionPacks: [aggregates, {functions: [
+    {id: "tick", canonicalName: "TICK", category: "test", volatile: true,
+      impl: () => ({kind: "number", value: ++calls})},
+  ]}]}, () => {});
+  try {
+    await write(runtime, [{row: 0, col: 0, input: "3"}, {row: 0, col: 1, input: "=SUM(TICK()+A1)"}]);
+    expect(calls).toBe(1);
+    const first = readStoredCell(runtime.read().state.calculation.cells["sheet-1"], 0, 1);
+    expect(first.present && first.value.value).toEqual({kind: "number", value: 4});
+    expect(dependencies(runtime, 1).values).toEqual([point(0, 0)]);
+    expect(dependencies(runtime, 1).functions).toContainEqual({id: "tick", volatile: true});
+
+    await write(runtime, [{row: 0, col: 0, input: "4"}]);
+    expect(calls).toBe(2);
+    const second = readStoredCell(runtime.read().state.calculation.cells["sheet-1"], 0, 1);
+    expect(second.present && second.value.value).toEqual({kind: "number", value: 6});
+    expect(dependencies(runtime, 1).values).toEqual([point(0, 0)]);
+  } finally {runtime.dispose();}
+});

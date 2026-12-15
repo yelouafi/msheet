@@ -13,7 +13,7 @@ it("classifies every authored document owner and requires every visited family i
   expectTypeOf<keyof typeof REFERENCE_MOVE_DOCUMENT_FIELD_POLICY>().toEqualTypeOf<keyof AuthoredWorkbook>();
   expectTypeOf<keyof ReferenceMoveDocumentFields>().toEqualTypeOf<"sheets" | "namedRanges" | "tables" | "pivotSources" | "sheetObjects">();
   expect(REFERENCE_MOVE_DOCUMENT_FIELD_POLICY).toEqual({sheets: "visit", sheetOrder: "preserve", namedRanges: "visit", tables: "guard-and-visit",
-    pivotSources: "dispatch", pivotTables: "preserve", sheetObjects: "dispatch", defaultGrid: "preserve", settings: "preserve", customColors: "preserve"});
+    pivotSources: "dispatch", pivotTables: "preserve", sheetObjects: "dispatch", defaultGrid: "preserve", settings: "preserve", customColors: "preserve", colorTheme: "preserve", defaultTextColor: "preserve"});
 });
 it("classifies every authored cell field and requires all reference-bearing fields", () => {
   expectTypeOf<keyof typeof REFERENCE_MOVE_CELL_FIELD_POLICY>().toEqualTypeOf<keyof AuthoredCell>();

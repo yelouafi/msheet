@@ -1,5 +1,5 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, createWorkbookPivotInsertion, createWorkbookConditionalFormatEditor} from "../runtime";
 
@@ -19,14 +19,14 @@ it("authors a conditional-format rule from the selected Pivot measure scope with
       const report = session.snapshot().workbook.pivotEditor("pivot-1")!.report;
       const measure = report.definition.measures.find(measure => measure.sourceFieldId === "field-3")!;
       const option = editor.readPanel()?.pivotScopeOption;
-      expect(option).toEqual({measureCaption: "Sum of Sales", pivotTableName: "Sales report", scope: {kind: "pivotTableValues", pivotTableId: report.id, measureId: measure.id}});
+      expect(option).toEqual({measureCaption: "Sum of Sales", pivotTableName: "Report!Sales report", scope: {kind: "pivotTableValues", pivotTableId: report.id, measureId: measure.id}});
       expect(await editor.dispatchRuleCommand({kind: "addGreaterThanConditionalFormatRule", value: 25, format: {bgColor: "#ffcccc"}, scope: option!.scope})).toBe(true);
       const rule = session.snapshot().workbook.sheet("sheet-2").conditionalFormats![0];
       expect(rule.scope).toEqual(option!.scope);
       expect(rule.ranges.length).toBeGreaterThan(0);
       expect(editor.getPivotScopeReadModel(rule.scope!)).toEqual(option);
-      expect(session.snapshot().workbook.format("sheet-2", {row: 1, col: 2}).format?.bgColor).not.toBe("#ffcccc");
-      expect(session.snapshot().workbook.format("sheet-2", {row: 2, col: 2}).format?.bgColor).toBe("#ffcccc");
+      expect(presentCellFormat(session.snapshot().workbook.format("sheet-2", {row: 1, col: 2}).format)?.bgColor).not.toBe("#ffcccc");
+      expect(presentCellFormat(session.snapshot().workbook.format("sheet-2", {row: 2, col: 2}).format)?.bgColor).toBe("#ffcccc");
       const after = session.snapshot().workbook.document();
       await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
       await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);

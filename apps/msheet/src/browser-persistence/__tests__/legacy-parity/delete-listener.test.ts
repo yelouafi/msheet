@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("@msheet/session", () => {throw Error("Use current session entry");});
 const hooks = vi.hoisted(() => ({enabled: false, first: undefined as (() => void) | undefined, later: undefined as (() => void) | undefined}));
 // Inject real workbook subscribers at creation without exposing runtime mutation
@@ -15,8 +14,8 @@ vi.mock("@msheet/workbook-runtime", async importOriginal => {
 });
 import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
 it.each(["up", "left"] as const)("saves delete shift %s once despite an earlier workbook listener failure", async shift => {
-  let saved: string | null = null;
-  const report = vi.fn(), backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})};
+  let saved: Uint8Array | null = null;
+  const report = vi.fn(), backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})};
   const owner = await openPersistedWorkbookSession({backend, runtime: {rows: 8, cols: 8}, onError: report, onState: () => {}}), s = owner.session, sheetId = "sheet-1";
   try {
     const source = shift === "up" ? {row: 3, col: 2} : {row: 2, col: 3};

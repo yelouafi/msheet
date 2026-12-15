@@ -69,8 +69,10 @@ it("validates a complete binding set independently of coverage partitioning and 
   expect(() => decodeDocumentFormulaBindings(input, host.id, smaller, {...grid, rows: 22}, budget())).toThrow("coverage");
 });
 
-it("detects a one-cell overlap even when total area exceeds precise floating-point integers", () => {
-  const largeGrid = {rows: 1_000_000_000, cols: 1_000_000_000};
+it("detects a one-cell overlap within full-grid compact coverage", () => {
+  // A worksheet now has at most 2**34 cells, so >2**53 area is unreachable.
+  // Keep compact full-width coverage and the exact one-cell overlap oracle.
+  const largeGrid = {rows: 1_000_000, cols: 16384};
   const range = {start: {row: 0, col: 0}, end: {row: largeGrid.rows - 1, col: largeGrid.cols - 1}};
   const program = {range, basis, transforms: []};
   expect(decodeDocumentFormulaBindings([program], host.id, [range], largeGrid, budget({maxMaterializedCells: 20}))).toHaveLength(1);

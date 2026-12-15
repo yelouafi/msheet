@@ -1,3 +1,4 @@
+import {CANVAS_CELL_FONT_FAMILY} from "./cell-text-font";
 import {
   DEFAULT_CELL_FONT_SIZE,
   normalizeCellIndent,
@@ -11,12 +12,13 @@ export interface CanvasCellPaintData {
   readonly value: unknown;
   readonly format?: Immutable<CellFormat>;
   readonly hyperlink?: unknown;
+  readonly note?: unknown;
+  readonly formulaHyperlinkTarget?: string;
 }
 
 export const CANVAS_CELL_TEXT_SIZE = DEFAULT_CELL_FONT_SIZE;
 export const CANVAS_CELL_LINE_HEIGHT = 20;
-export const CANVAS_CELL_FONT_FAMILY =
-  'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+export {CANVAS_CELL_FONT_FAMILY} from "./cell-text-font";
 
 export type CanvasCellTextDecorationLine =
   | "none"
@@ -74,7 +76,7 @@ export function getCanvasCellTextDecorations(
   cell: CanvasCellPaintData | undefined,
 ): CanvasCellTextDecorations {
   return {
-    underline: cell?.format?.underline ?? !!cell?.hyperlink,
+    underline: cell?.format?.underline ?? (!!cell?.hyperlink || cell?.formulaHyperlinkTarget!==undefined),
     strikethrough: !!cell?.format?.strikethrough,
   };
 }

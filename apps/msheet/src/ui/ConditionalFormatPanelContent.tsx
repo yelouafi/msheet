@@ -1,4 +1,5 @@
-import {ConditionalFormatLanguageProvider} from "./conditional-format-ui-language";
+import {useEffect, useRef, useState} from "react";
+import {UiLanguageProvider} from "./kit/ui-language";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 import type {ConditionalFormatSessionBridge} from "./conditional-format-session-bridge";
@@ -11,8 +12,12 @@ import { useConditionalFormatRuleEditor } from "./use-conditional-format-rule-ed
 import { useConditionalFormatRuleForm } from "./use-conditional-format-rule-form";
 import { useConditionalFormatRuleOptions } from "./use-conditional-format-rule-options";
 import { useConditionalFormatRulesPanel } from "./use-conditional-format-rules-panel";
+import type { ReferencePicker } from "./controls/use-reference-pick-field";
 import type { ConditionalFormatSelectionModel } from "./conditional-format-panel-contract";
-import { InspectorPanelHeaderView } from "./InspectorPrimitivesView";
+import {Button} from "./kit/Button";
+import {InlineError} from "./kit/InlineError";
+import {PanelSection, PanelShell} from "./kit/PanelShell";
+import {useCommitFieldRegistration, useCommitFieldScope} from "./kit/use-commit-field";
 
 export interface ConditionalFormatPanelProps {
   onClose: () => void;
@@ -26,10 +31,20 @@ export interface ConditionalFormatPanelContentProps extends ConditionalFormatPan
   conditionalFormatSession: ConditionalFormatSessionBridge;
   ruleCommandModel: {actions: PanelCommands; customColorCommands: ConditionalFormatRuleCommandModel["customColorCommands"]};
   selectionStore: ConditionalFormatSelectionModel;
+  /** The session's reference pick, for the rule form's reference fields. */
+  picker: ReferencePicker;
+  /** The worksheet whose rules the panel edits (its captured target). */
+  owner: {sheetId: string; sheetName: string};
   enabled?: boolean; pending?: boolean; error?: string;
 }
+
+/**
+ * The conditional formatting panel (docs/ui-shell.md, Draft + Save): the rules of its worksheet, and a rule form whose
+ * draft only Save dispatches. The open form's draft belongs to the panel's commit-field scope, so a rail switch or close
+ * waits while it holds changes (Save, or Revert to discard them); it never commits on a switch.
+ */
 export function ConditionalFormatPanelContent({
-  displayLanguage, panelModel, conditionalFormatSession, ruleCommandModel, selectionStore,
+  displayLanguage, panelModel, conditionalFormatSession, ruleCommandModel, selectionStore, picker, owner,
   enabled = true, pending = false, error,
   onClose,
   onCollapse = () => undefined,
@@ -81,90 +96,100 @@ export function ConditionalFormatPanelContent({
     handleClearSelectedRules,
     handleRuleScopeChange,
     ruleScope,
+    ruleScopeSelectionRanges,
     rulesMenuAvailability,
     rulesMenuOpen,
-    rulesMenuRef,
+    rulesMenuAnchorRef,
     toggleRulesMenu,
     visibleRules,
+    confirmingClearAll,
+    cancelClearAll,
+    confirmClearAll,
   } = useConditionalFormatRulesPanel({
-    displayLanguage,
     allRules,
     clearAllConditionalFormatRules,
     clearSelectedConditionalFormatRules,
     onClearAllRulesCleared: closeForm,
     rulesIntersectRanges: conditionalFormatSession.rulesIntersectRanges,
     selectionStore,
+    ownerSheetId: owner.sheetId,
+    frozen: ruleForm.formMode !== null,
   });
-  const {
-    clearReferenceTarget,
-    focusReferenceTarget,
-    handleReferenceInputActivity,
-    handleReferenceInputChange,
-    referenceInputClass,
-    registerReferenceInput,
-    pickingReferenceTarget,
-    toggleReferencePicking,
-  } = useConditionalFormatReferenceEditing({
+  const referenceEditing = useConditionalFormatReferenceEditing({
     conditionalFormatSession,
+    picker,
+    ownerSheetId: owner.sheetId,
     formMode: ruleForm.formMode,
-    getActiveSheetId: selectionStore.getActiveSheetId,
-    getCurrentSelectionRanges: selectionStore.getCurrentSelectionRanges,
     getReferenceTargetValue: ruleForm.getReferenceTargetValue,
     parsedRanges: ruleForm.parsedRanges,
-    rangeSeparator,
-    setRangeText: formFields.actions.setRangeText,
     setReferenceTargetValue: ruleForm.setReferenceTargetValue,
-    subscribeSelectionRanges: selectionStore.subscribeSelectionRanges,
   });
   const ruleEditor = useConditionalFormatRuleEditor({
     displayLanguage,
     addConditionalFormatRule,
-    clearReferenceTarget,
+    clearReferenceTarget: referenceEditing.clearReferenceTarget,
+    cancelReferencePick: referenceEditing.cancelActivePick,
     closeRulesMenu,
     customColorCommands: ruleCommandModel.customColorCommands,
     resolveRuleFamilyOperator,
     ruleForm,
     updateConditionalFormatRule,
   });
+  // The rule form's draft, as the panel's scope sees it: only Save commits it, so a pending switch stays blocked until
+  // the draft is saved or reverted (Revert closes the form).
+  const formRef = useRef<HTMLFormElement>(null);
+  useCommitFieldRegistration({
+    element: () => formRef.current,
+    isDirty: () => ruleForm.dirty,
+    commit: () => Promise.resolve(!ruleForm.dirty),
+    revert: () => ruleEditor.closeForm(),
+  }, ruleForm.dirty);
+  // Opening another rule or a new one replaces the form: while it holds a draft, that waits like a rail switch (Save or
+  // revert first) instead of discarding it.
+  const scope = useCommitFieldScope();
+  const unlessDirty = <A extends unknown[]>(action: (...args: A) => void) => (...args: A) => {
+    if (ruleForm.dirty) {scope?.setBlocked(true); return;}
+    action(...args);
+  };
 
   const formValues = {
     ...formFields.values,
     customColors,
   };
-  const referenceEditing = {
-    clearReferenceTarget,
-    focusReferenceTarget,
-    getReferenceInputClass: referenceInputClass,
-    handleReferenceInputActivity,
-    handleReferenceInputChange,
-    registerReferenceInput,
-    pickingReferenceTarget,
-    toggleReferencePicking,
+  // Save while a field picks from the grid saves what the field shows: the pick commits into its draft first, and the
+  // rule is submitted once that draft has rendered. A refused pick (a cross-sheet Applies to) keeps picking instead.
+  const [submitAfterPick, setSubmitAfterPick] = useState(false);
+  const submit = () => {
+    const pick = referenceEditing.commitActivePick();
+    if (pick === "committed") setSubmitAfterPick(true);
+    else if (pick === "none") ruleEditor.submitRule();
   };
+  useEffect(() => {
+    if (!submitAfterPick) return;
+    setSubmitAfterPick(false);
+    ruleEditor.submitRule();
+  }, [submitAfterPick, ruleEditor]);
+  const title = t("conditionalFormat.title");
+  const target = ruleScope === "selection"
+    ? t("conditionalFormat.targetSelection", {range: conditionalFormatSession.formatRanges(ruleScopeSelectionRanges, rangeSeparator), sheet: owner.sheetName})
+    : t("conditionalFormat.targetWorksheet", {sheet: owner.sheetName});
+  const alerts = error || ruleForm.lostDraft ? <div className="flex flex-col gap-1 px-3 py-2">
+    {error ? <InlineError>{error}</InlineError> : null}
+    {ruleForm.lostDraft ? <p role="status" className="text-caption text-fg-secondary">{t("inspector.draftDiscarded")}</p> : null}
+  </div> : null;
 
   return (
-    <ConditionalFormatLanguageProvider displayLanguage={displayLanguage}>
-    <aside
-      role="complementary"
-      aria-label={t("conditionalFormat.title")}
-      className="absolute inset-0 z-30 flex h-full w-full min-w-0 flex-col border-l border-gray-300 bg-white"
-    >
-      <InspectorPanelHeaderView displayLanguage={displayLanguage}
-        title={t("conditionalFormat.title")}
-        onCollapse={onCollapse}
-        onClose={onClose}
-      />
-      {error ? <p role="alert" className="p-3 text-sm text-red-700">{error}</p> : null}
-      <fieldset disabled={!enabled || pending} className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-gray-50/60 p-3">
-        <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
-          <ConditionalFormatRulesList
+    <UiLanguageProvider displayLanguage={displayLanguage}>
+    <PanelShell label={title} title={title} target={target} blockedMessage={t("inspector.draftBlockedSave")} busy={pending} alerts={alerts} onClose={onClose} onCollapse={onCollapse}>
+      <fieldset disabled={!enabled || pending} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
+        <ConditionalFormatRulesList
           allRules={allRules}
           visibleRules={visibleRules}
           selectedRuleId={ruleForm.formMode === "edit" ? ruleForm.editingRuleId : null}
           ruleScope={ruleScope}
           rulesMenuOpen={rulesMenuOpen}
           rulesMenuAvailability={rulesMenuAvailability}
-          rulesMenuRef={rulesMenuRef}
+          rulesMenuAnchorRef={rulesMenuAnchorRef}
           formatRuleTarget={(rule) => {
             if (rule.scope) {
               const scopeModel = conditionalFormatSession.getPivotScopeReadModel(rule.scope);
@@ -180,72 +205,63 @@ export function ConditionalFormatPanelContent({
             });
           }}
           getRuleSummary={getRuleSummary}
-          onNewRule={ruleEditor.openNewForm}
+          onNewRule={unlessDirty(ruleEditor.openNewForm)}
           onToggleRulesMenu={toggleRulesMenu}
+          onCloseRulesMenu={closeRulesMenu}
           onClearSelectedRules={handleClearSelectedRules}
           onClearAllRules={handleClearAllRules}
+          confirmingClearAll={confirmingClearAll}
+          onConfirmClearAll={confirmClearAll}
+          onCancelClearAll={cancelClearAll}
           onRuleScopeChange={handleRuleScopeChange}
-          onEditRule={ruleEditor.beginEdit}
+          onEditRule={unlessDirty(ruleEditor.beginEdit)}
           onMoveRule={moveConditionalFormatRule}
           onDuplicateRule={duplicateConditionalFormatRule}
           onDeleteRule={deleteConditionalFormatRule}
-          />
-        </div>
+        />
         {ruleForm.formMode ? (
           <form
-            className="mt-3 rounded-lg border border-gray-200 bg-white p-3"
+            ref={formRef}
+            data-testid="conditional-format-rule-form"
+            className="flex flex-col gap-3 rounded-control border border-border p-3"
+            onKeyDown={(event) => {
+              // Escape reverts the draft (closing the form), which also lets a waiting switch proceed.
+              if (event.key !== "Escape" || event.defaultPrevented || !ruleForm.dirty) return;
+              event.preventDefault(); event.stopPropagation();
+              ruleEditor.closeForm();
+            }}
             onSubmit={(event) => {
               event.preventDefault();
-              ruleEditor.submitRule();
+              submit();
             }}
           >
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-[13px] font-semibold text-gray-800">
-              {ruleEditor.formTitle}
-            </h3>
-            {ruleForm.formMode === "edit" ? (
-              <button
-                type="button"
-                className="rounded-md px-2 py-1 text-[12px] text-gray-600 hover:bg-gray-100"
-                onClick={ruleEditor.closeForm}
-              >
-                {t("conditionalFormat.cancelEdit")}
-              </button>
-            ) : null}
-          </div>
-          <fieldset disabled={ruleEditor.pending}>
-          <ConditionalFormatRuleFormFields
-            actions={ruleEditor.formActions}
-            derived={formFields.derived}
-            formatSettings={formatSettings}
-            referenceEditing={referenceEditing}
-            pivotScopeOption={ruleForm.pivotScopeOption}
-            ruleOptions={formRuleOptions}
-            validation={formFields.validation}
-            values={formValues}
-          />
-          </fieldset>
-          {ruleEditor.submitFailed ? <p role="alert" className="mt-2 text-sm text-red-700">{t("conditionalFormat.applyFailed")}</p> : null}
-          <div className="flex justify-end gap-2 pt-5">
-            <button
-              type="button"
-              className="rounded-md px-3 py-1.5 text-[13px] text-gray-600 hover:bg-gray-100"
-              onClick={ruleEditor.closeForm}
-            >
-              {t("conditionalFormat.cancel")}
-            </button>
-            <button
-              type="submit"
-              className="rounded-md bg-blue-600 px-3 py-1.5 text-[13px] font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
-              disabled={ruleEditor.pending || !ruleForm.canApply}
-            >
-              {ruleForm.formMode === "edit" ? t("conditionalFormat.saveRule") : t("conditionalFormat.addRule")}
-            </button>
-          </div>
+            <PanelSection title={ruleEditor.formTitle}>
+              <fieldset disabled={ruleEditor.pending}>
+                <ConditionalFormatRuleFormFields
+                  actions={ruleEditor.formActions}
+                  derived={formFields.derived}
+                  formatSettings={formatSettings}
+                  referenceEditing={referenceEditing}
+                  pivotScopeOption={ruleForm.pivotScopeOption}
+                  ruleOptions={formRuleOptions}
+                  validation={formFields.validation}
+                  values={formValues}
+                />
+              </fieldset>
+            </PanelSection>
+            {ruleEditor.submitFailed ? <InlineError>{t("conditionalFormat.applyFailed")}</InlineError> : null}
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={ruleEditor.closeForm}>
+                {ruleForm.formMode === "edit" ? t("conditionalFormat.cancelEdit") : t("conditionalFormat.cancel")}
+              </Button>
+              <Button type="submit" variant="primary" disabled={ruleEditor.pending || !ruleForm.canApply && !referenceEditing.picking}>
+                {ruleForm.formMode === "edit" ? t("conditionalFormat.saveRule") : t("conditionalFormat.addRule")}
+              </Button>
+            </div>
           </form>
         ) : null}
       </fieldset>
-    </aside>
-    </ConditionalFormatLanguageProvider>
+    </PanelShell>
+    </UiLanguageProvider>
   );
 }

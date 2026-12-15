@@ -14,7 +14,7 @@ const table = ownData<AuthoredTable>({id: "t", name: "Sales", sheetId: "s", rang
       calculatedFormulaOverrides: {2: true}, total: {function: "sum", customFormula: "=SUM(Sales[Amount])"},
       totalOverride: {kind: "formula", formula: "=Data!A2+Sales[Amount]"}},
     {id: "b", name: "Other", index: 1, totalOverride: {kind: "literal", value: "Data!A2", input: "Data!A2"}},
-  ], filter: {criteria: {}, sort: {kind: "value", col: 0, order: "desc"}}});
+  ], filter: {hiddenRows: {}, criteria: {}, sort: {kind: "value", col: 0, order: "desc"}}});
 const destination = {id: "new-t", name: "Sales_3", columnIds: {a: "new-a", b: "new-b"}};
 
 it("copies authored table formulas and overrides while retaining coordinates and literal content", () => {

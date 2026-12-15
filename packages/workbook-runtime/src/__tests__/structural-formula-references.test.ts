@@ -6,9 +6,9 @@ const budget = (limits = {}) => createCalculationBudget(resolveCalculationLimits
 const rewrite = (input: string, splice: AxisSplice, axis: "row" | "col" = "row", host = "Data") =>
   rewriteStructuralFormulaReferences(input, host, "Data", axis, splice, budget());
 
-it("shifts in-grid references and invalidates insertion overflow", () => {
+it("shifts worksheet references beyond the materialized grid", () => {
   const splice = new AxisSplice("insert", 10, 1, 2);
-  expect(rewrite('= A1 + $A$2 + A100 + Other!A2 + "A2"', splice)).toBe('= A1 + $A$4 + #REF! + Other!A2 + "A2"');
+  expect(rewrite('= A1 + $A$2 + A100 + Other!A2 + "A2"', splice)).toBe('= A1 + $A$4 + A102 + Other!A2 + "A2"');
   expect(rewrite("=Data!$B2+A2", splice, "row", "Other")).toBe("=Data!$B4+A2");
   expect(rewrite("=$B$2+B2+A2", splice, "col")).toBe("=$D$2+D2+A2");
 });
@@ -34,4 +34,17 @@ it("preserves mixed-sheet ranges, rejects dynamic ranges and bounds syntax work"
   expect(() => rewrite("=SUM(A1:INDEX(A1:A5,2))", splice)).toThrow("unproven");
   expect(() => rewriteStructuralFormulaReferences("=A1+A2", "Data", "Data", "row", splice, budget({maxExpressionSteps: 1}))).toThrow("Calculation limit");
   expect(() => rewriteStructuralFormulaReferences("=A1+A2", "Data", "Data", "row", splice, budget({maxDependencyEdges: 1}))).toThrow("Calculation limit");
+});
+
+it("bounds explicit references at the true worksheet limits and preserves directional anchors", () => {
+  const splice = new AxisSplice("insert", 100, 4, 1);
+  expect(rewrite("=SUM($A$1:A200)+A150+SUM(A$200:$A1)", splice))
+    .toBe("=SUM($A$1:A201)+A151+SUM(A$201:$A1)");
+  expect(rewrite("=SUM(A1:A1048576)+A1048576", splice)).toBe("=SUM(A1:A1048576)+#REF!");
+  expect(rewrite("=SUM(A1:AZ1)+AX1+SUM(AZ$1:$A1)", splice, "col"))
+    .toBe("=SUM(A1:BA1)+AY1+SUM(BA$1:$A1)");
+  expect(rewrite("=SUM(A1:XFD1)+XFD1", splice, "col")).toBe("=SUM(A1:XFD1)+#REF!");
+  expect(rewrite("=SUM(A1:A200)+A150", new AxisSplice("delete", 100, 4, 1)))
+    .toBe("=SUM(A1:A199)+A149");
+  expect(rewrite("=SUM(A:A)+SUM(1:1)", splice)).toBe("=SUM(A:A)+SUM(1:1)");
 });

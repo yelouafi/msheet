@@ -1,3 +1,4 @@
+import {chartSeriesRangeReferenceKeys, detachChartSource} from "../chart-series-source";
 import type { SheetObject } from "../model/chart";
 
 import { detachData } from "../internal/detach-data";
@@ -35,12 +36,15 @@ export function prepareSheetObjectRemoval(input: {
         const chart = detachData<NonNullable<Extract<SheetObject, {kind: "chart"}>["chart"]>>(object.chart);
         if (input.sheetId !== undefined) {
           if (chart.categorySource?.sheetId === input.sheetId) delete chart.categorySource;
+          if (chart.categoryStyles?.some(style => style.sourceLine?.sheetId === input.sheetId)) {
+            chart.categoryStyles = chart.categoryStyles.filter(style => style.sourceLine?.sheetId !== input.sheetId);
+            if (!chart.categoryStyles.length) delete chart.categoryStyles;
+          }
           if (chart.titleOptions?.source?.sheetId === input.sheetId) delete chart.titleOptions.source;
           for (const axis of Object.values(chart.axes ?? {})) if (axis?.title?.source?.sheetId === input.sheetId) delete axis.title.source;
-          if (chart.series) chart.series = chart.series.filter(series => series.valuesSource?.sheetId !== input.sheetId).map(series => {
-            if (series.bubbleSizeSource?.sheetId === input.sheetId) delete series.bubbleSizeSource;
+          if (chart.series) chart.series = chart.series.filter(series => series.valuesSource?.sheetId !== input.sheetId && series.sourceLine?.sheetId !== input.sheetId).map(series => {
+            for (const key of chartSeriesRangeReferenceKeys) if (series[key]?.sheetId === input.sheetId) delete series[key];
             if (series.nameSource?.sheetId === input.sheetId) delete series.nameSource;
-            if (series.xValuesSource?.sheetId === input.sheetId) delete series.xValuesSource;
             return series;
           });
         }
@@ -56,7 +60,10 @@ export function prepareSheetObjectRemoval(input: {
             case "namedRange": removed = false; break;
             default: { const exhaustive: never = source; throw new Error(`Unknown chart source: ${String(exhaustive)}`); }
           }
-          if (removed) delete chart.source;
+          if (removed) {
+            objects[id] = ownData({...object, chart: detachChartSource(chart)});
+            break;
+          }
         }
         objects[id] = equalData(chart, object.chart) ? object : ownData({...object, chart});
         break;

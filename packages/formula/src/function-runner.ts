@@ -5,13 +5,7 @@ import type { NumericValue } from "@msheet/core/numeric";
 import {
   createLiftedArrayValue,
   getLiftedElement,
-  liftBinary,
-  liftQuaternary,
-  liftQuinary,
   resolveArrayLiftShape,
-  liftSenary,
-  liftTernary,
-  liftUnary,
   type ArrayLiftPosition,
 } from "./array-lifting";
 import { coerceScalarToNumeric } from "./coercion";
@@ -19,6 +13,7 @@ import type { EvalContext } from "./eval-context";
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionImplementation,
+  FormulaCallArgument,
   FormulaFunctionParameter,
 } from "./function-definition";
 import type { FormulaResult } from "./reference-value";
@@ -39,7 +34,7 @@ export interface VectorizedFormulaFunctionOptions {
 
 export type VectorizedFormulaFunctionDefinition = Omit<
   FormulaFunctionDefinition,
-  "impl" | "parameters"
+  "impl" | "parameters" | "compiledCall"
 > & {
   parameters?: readonly FormulaFunctionParameter[];
   propagateErrors?: boolean;
@@ -64,101 +59,51 @@ export function executeFormulaFunction(
   return definition.impl(args, ctx, evaluate);
 }
 
+/** The interpreter and executable compiler present the same lazy arguments. */
+export function bindAstFormulaArguments(args: readonly ASTNode[], ctx: EvalContext, evaluate: EvaluateFn): FormulaCallArgument[] {
+  return args.map(arg => ({omitted: arg.type === "omitted", evaluate: () => evaluate(arg, ctx)}));
+}
+
+function executeVectorizedFunction(
+  options: VectorizedFormulaFunctionOptions,
+  args: readonly FormulaCallArgument[],
+  ctx: EvalContext,
+): FormulaResult {
+  const validatedArgs = resolveVectorizedArguments(options.parameters, args, ctx);
+  if (isError(validatedArgs)) return validatedArgs;
+
+  const mapCells = (
+    scalarArgs: readonly CellValue[],
+    position: ArrayLiftPosition,
+  ): CellValue => {
+    const coercedArgs = scalarArgs.map((value, index) => (
+      coerceVectorizedArgument(value, options.parameters[index], ctx)
+    ));
+    const coercionError = coercedArgs.find((value, index): value is SpreadsheetError => {
+      if (!isError(value)) return false;
+      const kind = options.parameters[index]?.kind ?? "scalar";
+      return !(options.propagateErrors === false && kind === "scalar");
+    });
+    if (coercionError) return coercionError;
+
+    return options.implementation(
+      coercedArgs as VectorizedFormulaFunctionArgument[],
+      ctx,
+      position,
+    );
+  };
+
+  if (validatedArgs.length > 6) return new SpreadsheetError(ErrorType.VALUE);
+  return liftFormulaResults(validatedArgs, mapCells, {
+    propagateErrors: options.propagateErrors,
+    resources: ctx.resources,
+  });
+}
+
 export function createVectorizedFunctionImplementation(
   options: VectorizedFormulaFunctionOptions,
 ): FormulaFunctionImplementation {
-  return (args, ctx, evaluate) => {
-    const validatedArgs = resolveVectorizedArguments(options.parameters, args, ctx, evaluate);
-    if (isError(validatedArgs)) return validatedArgs;
-
-    const mapCells = (
-      scalarArgs: readonly CellValue[],
-      position: ArrayLiftPosition,
-    ): CellValue => {
-      const coercedArgs = scalarArgs.map((value, index) => (
-        coerceVectorizedArgument(value, options.parameters[index], ctx)
-      ));
-      const coercionError = coercedArgs.find((value, index): value is SpreadsheetError => {
-        if (!isError(value)) return false;
-        const kind = options.parameters[index]?.kind ?? "scalar";
-        return !(options.propagateErrors === false && kind === "scalar");
-      });
-      if (coercionError) return coercionError;
-
-      return options.implementation(
-        coercedArgs as VectorizedFormulaFunctionArgument[],
-        ctx,
-        position,
-      );
-    };
-
-    switch (validatedArgs.length) {
-      case 0:
-        return options.implementation([], ctx, { rowIndex: 0, colIndex: 0 });
-      case 1:
-        return liftUnary(
-          validatedArgs[0],
-          (first, position) => mapCells([first], position),
-          { propagateErrors: options.propagateErrors, resources: ctx.resources },
-        );
-      case 2:
-        return liftBinary(
-          validatedArgs[0],
-          validatedArgs[1],
-          (first, second, position) => mapCells([first, second], position),
-          { propagateErrors: options.propagateErrors, resources: ctx.resources },
-        );
-      case 3:
-        return liftTernary(
-          validatedArgs[0],
-          validatedArgs[1],
-          validatedArgs[2],
-          (first, second, third, position) => mapCells([first, second, third], position),
-          { propagateErrors: options.propagateErrors, resources: ctx.resources },
-        );
-      case 4:
-        return liftQuaternary(
-          validatedArgs[0],
-          validatedArgs[1],
-          validatedArgs[2],
-          validatedArgs[3],
-          (first, second, third, fourth, position) => mapCells(
-            [first, second, third, fourth],
-            position,
-          ),
-          { propagateErrors: options.propagateErrors, resources: ctx.resources },
-        );
-      case 5:
-        return liftQuinary(
-          validatedArgs[0],
-          validatedArgs[1],
-          validatedArgs[2],
-          validatedArgs[3],
-          validatedArgs[4],
-          (first, second, third, fourth, fifth, position) => mapCells(
-            [first, second, third, fourth, fifth],
-            position,
-          ),
-          { propagateErrors: options.propagateErrors, resources: ctx.resources },
-        );
-      case 6:
-        return liftSenary(
-          validatedArgs[0],
-          validatedArgs[1],
-          validatedArgs[2],
-          validatedArgs[3],
-          validatedArgs[4],
-          validatedArgs[5],
-          (first, second, third, fourth, fifth, sixth, position) => mapCells(
-            [first, second, third, fourth, fifth, sixth],
-            position,
-          ),
-          { propagateErrors: options.propagateErrors, resources: ctx.resources },
-        );
-      default:
-        return new SpreadsheetError(ErrorType.VALUE);
-    }
-  };
+  return (args, ctx, evaluate) => executeVectorizedFunction(options, bindAstFormulaArguments(args, ctx, evaluate), ctx);
 }
 
 export function liftFormulaResults(
@@ -200,14 +145,18 @@ export function defineVectorizedFormulaFunction<Context extends EvalContext = Ev
   ) => CellValue,
 ): FormulaFunctionDefinition {
   const { parameters = [], propagateErrors, ...baseDefinition } = definition;
+  const vectorized = {
+    parameters,
+    propagateErrors,
+    implementation: (args: readonly VectorizedFormulaFunctionArgument[], ctx: EvalContext) => implementation(args, ctx as Context),
+  };
+  const impl = createVectorizedFunctionImplementation(vectorized);
   return {
     ...baseDefinition,
     parameters,
-    impl: createVectorizedFunctionImplementation({
-      parameters,
-      propagateErrors,
-      implementation: (args, ctx) => implementation(args, ctx as Context),
-    }),
+    impl,
+    compiledCall: {implementation: impl,
+      execute: (args: readonly FormulaCallArgument[], ctx: EvalContext) => executeVectorizedFunction(vectorized, args, ctx)},
   };
 }
 
@@ -255,9 +204,8 @@ export function defineCollectedVectorizedFormulaFunction<
 
 function resolveVectorizedArguments(
   parameters: readonly FormulaFunctionParameter[],
-  args: Parameters<FormulaFunctionImplementation>[0],
+  args: readonly FormulaCallArgument[],
   ctx: Parameters<FormulaFunctionImplementation>[1],
-  evaluate: EvaluateFn,
 ): FormulaResult[] | SpreadsheetError {
   const requiredCount = parameters.filter(
     (parameter) => !parameter.optional && parameter.defaultValue === undefined,
@@ -269,7 +217,7 @@ function resolveVectorizedArguments(
 
   return parameters.map((parameter, index) => {
     if (index < args.length) {
-      if (args[index]?.type === "omitted") {
+      if (args[index]?.omitted) {
         if (parameter.defaultValue !== undefined) {
           return typeof parameter.defaultValue === "number"
             ? ctx.numeric.fromNumber(parameter.defaultValue)
@@ -279,7 +227,7 @@ function resolveVectorizedArguments(
           return null;
         }
       }
-      return evaluate(args[index], ctx);
+      return args[index].evaluate();
     }
     if (parameter.defaultValue !== undefined) {
       return typeof parameter.defaultValue === "number"
@@ -301,12 +249,12 @@ function coerceVectorizedArgument(
     if (typeof value === "boolean" || typeof value === "string") {
       return new SpreadsheetError(ErrorType.VALUE);
     }
-    const numeric = coerceScalarToNumeric(value, ctx.numeric);
+    const numeric = coerceScalarToNumeric(value, ctx);
     if (isError(numeric)) return numeric;
     return ctx.numeric.toApproxNumber(numeric);
   }
 
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  const numeric = coerceScalarToNumeric(value, ctx);
   if (isError(numeric)) return numeric;
 
   switch (kind) {

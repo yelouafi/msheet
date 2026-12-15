@@ -3,8 +3,7 @@ import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession, type WorkbookCreateTableResult, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookCreateTableDialog} from "../WorkbookCreateTableControls";
-vi.mock("@msheet/workbook", () => {throw Error("Create Table must not load the legacy engine.");});
-vi.mock("../../store/spreadsheet-store", () => {throw Error("Create Table must not load the legacy store.");});
+vi.mock("../../store/spreadsheet-store", () => {throw Error("Create table must not load the legacy store.");});
 const sessions: WorkbookSession[] = [], onError = vi.fn();
 const createSession = () => {const session = createWorkbookSession({rows: 10, cols: 10}, onError); sessions.push(session); return session;};
 afterEach(() => {cleanup(); for (const session of sessions.splice(0)) session.dispose(); expect(onError).not.toHaveBeenCalled(); onError.mockClear();});
@@ -50,7 +49,8 @@ it("shows asynchronous rejection and permits correcting the range and retrying",
   expect(ui.queryByText("That range cannot be used for a table.")).toBeNull();
   fireEvent.submit(ui.getByRole("dialog"));
   await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
-  expect(dispatch).toHaveBeenLastCalledWith("C1:D3", true);
+  // The dialog submits with its owner sheet, so a reference to another sheet is rejected.
+  expect(dispatch).toHaveBeenLastCalledWith("C1:D3", true, "sheet-1");
   await waitFor(() => expect(focus).toHaveBeenCalledTimes(1));
   expect(Object.keys(session.snapshot().workbook.tables)).toHaveLength(1);
   expect(session.snapshot().selection.activeCell).toEqual({row: 0, col: 2});

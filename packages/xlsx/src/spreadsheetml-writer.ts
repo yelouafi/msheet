@@ -1,3 +1,7 @@
+import {dateGroupFields, isFilterDateGroup} from "./filter-date-groups";
+import {writeXstringAttribute, xstringUnsupportedFields, writeXstringXml as writeXml} from "./spreadsheetml-xstring";
+import {pivotNameKey} from "./spreadsheetml-pivot-tables";
+import {writeSpreadsheetMlTheme} from "./spreadsheetml-theme-writer";
 import {
   colToLetter,
   isValidXlsxDefinedName as isValidNamedRangeName,
@@ -15,7 +19,6 @@ import {
   relationshipPartNameForSource,
   writeContentTypes,
   writeRelationships,
-  writeXml,
   type OoxmlPackage,
   type XmlElementNode,
   type XmlWriteAttribute,
@@ -61,7 +64,7 @@ import {
   writeSpreadsheetMlPivotCacheRecords,
   writeSpreadsheetMlPivotTableDefinition,
 } from "./spreadsheetml-pivot-tables-writer";
-import { XlsxWorkbookFormatError } from "./xlsx-workbook";
+import { XlsxWorkbookFormatError, type XlsxWarning } from "./xlsx-workbook";
 import { validateXlsxCoreWorkbookModel } from "./xlsx-model-validation";
 
 const SPREADSHEETML_NAMESPACE =
@@ -310,7 +313,7 @@ function rangesOverlap(left: XlsxCoreMergeRecord, right: XlsxCoreMergeRecord): b
 function validateFormulaFamilies(sheet: XlsxCoreWorksheetRecord): void {
   const sharedAnchors = new Map<number, XlsxCoreMergeRecord>();
   const sharedCells: XlsxCoreCellRecord[] = [];
-  const arrayRanges: XlsxCoreMergeRecord[] = [];
+  const occupiedArrayCells = new Set<string>();
   for (const cell of sheet.cells) {
     const formula = cell.formula;
     if (!formula) continue;
@@ -349,10 +352,13 @@ function validateFormulaFamilies(sheet: XlsxCoreWorksheetRecord): void {
     if (cell.row !== range.start.row || cell.col !== range.start.col) {
       invalidFile("An array formula anchor is not the top-left cell of its range.");
     }
-    if (arrayRanges.some((candidate) => rangesOverlap(candidate, range))) {
-      invalidFile("Array formula ranges overlap.");
+    for (let row = range.start.row; row <= range.end.row; row++) {
+      for (let col = range.start.col; col <= range.end.col; col++) {
+        const key = `${row},${col}`;
+        if (occupiedArrayCells.has(key)) invalidFile("Array formula ranges overlap.");
+        occupiedArrayCells.add(key);
+      }
     }
-    arrayRanges.push(range);
   }
   for (const cell of sharedCells) {
     const formula = cell.formula!;
@@ -368,7 +374,7 @@ function validateFormulaFamilies(sheet: XlsxCoreWorksheetRecord): void {
     if (!cell.formula || cell.formula.kind === "array" || cell.formula.kind === "dynamic-array") {
       continue;
     }
-    if (arrayRanges.some((range) => rangeContains(range, cell.row, cell.col))) {
+    if (occupiedArrayCells.has(`${cell.row},${cell.col}`)) {
       invalidFile("An array formula range contains another formula anchor.");
     }
   }
@@ -389,6 +395,16 @@ function assertSheetName(name: string, seenNames: Set<string>): void {
   seenNames.add(folded);
 }
 
+// Validate Excel's identifier syntax without rejecting characters that are
+// represented through ST_Xstring. This is a validation view only; the original
+// name reaches the field writer unchanged, and the adapter owns runtime policy.
+function nameForValidation(value: string): string {
+  return [...value].map(character => {
+    const point = character.codePointAt(0)!;
+    return point < 0x20 || point === 0xfffe || point === 0xffff || point >= 0xd800 && point <= 0xdfff ? "_" : character;
+  }).join("");
+}
+
 function assertText(value: string): void {
   if ([...value].length > MAX_XLSX_CELL_TEXT_LENGTH) {
     invalidFile("A cell string exceeds Excel's supported length.");
@@ -401,7 +417,7 @@ function collectSharedStrings(workbook: XlsxCoreWorkbookRecord): SharedStringTab
   let count = 0;
   for (const sheet of workbook.sheets) {
     for (const cell of sheet.cells) {
-      if (cell.formula || cell.value?.kind !== "string") continue;
+      if (cell.formula || cell.value?.kind !== "string" || cell.stringStorage === "inline") continue;
       assertText(cell.value.value);
       count += 1;
       if (!indexByValue.has(cell.value.value)) {
@@ -479,7 +495,11 @@ function writeCell(
   if (formulaExpression && [...formulaExpression].length > MAX_XLSX_FORMULA_LENGTH) {
     invalidFile("A cell formula exceeds Excel's supported length.");
   }
-  const serializedValue = cell.value
+  if (cell.stringStorage === "inline" && (cell.formula || cell.value?.kind !== "string"))
+    invalidFile("Inline string storage requires a literal string cell.");
+  const inlineValue = cell.stringStorage === "inline" && cell.value?.kind === "string" ? cell.value.value : undefined;
+  if (inlineValue !== undefined) assertText(inlineValue);
+  const serializedValue = cell.value && inlineValue === undefined
     ? serializedCellValue(cell.value, cell.formula !== undefined, sharedStrings)
     : undefined;
   const attributes = [
@@ -488,7 +508,8 @@ function writeCell(
     ...(styleIndex > 0
       ? [plainAttribute("s", String(styleIndex))]
       : []),
-    ...(serializedValue?.type ? [plainAttribute("t", serializedValue.type)] : []),
+    ...(inlineValue !== undefined ? [plainAttribute("t", "inlineStr")]
+      : serializedValue?.type ? [plainAttribute("t", serializedValue.type)] : []),
   ];
   const children: XmlWriteNode[] = [];
   if (cell.formula) {
@@ -500,6 +521,10 @@ function writeCell(
         : [{ type: "text", value: formulaExpression ?? "" }],
     ));
   }
+  if (inlineValue !== undefined) children.push(element("is", [], [{
+    ...textElement("t", inlineValue),
+    attributes: [{name: {prefix: "xml", localName: "space", namespaceUri: "http://www.w3.org/XML/1998/namespace"}, value: "preserve"}],
+  }]));
   if (serializedValue) children.push(textElement("v", serializedValue.text));
   return element("c", attributes, children);
 }
@@ -561,7 +586,14 @@ function writeAutoFilter(
     if (criterion.kind === "values") {
       child = element("filters", [
         ...(criterion.includeBlank ? [plainAttribute("blank", "1")] : []),
-      ], criterion.values.map((value) => element("filter", [plainAttribute("val", value)])));
+      ], [
+        ...criterion.values.map((value) => element("filter", [plainAttribute("val", value)])),
+        ...(criterion.dateGroups ?? []).map(group => {
+          if (!group || !isFilterDateGroup(group as unknown as Record<string, unknown>)) invalidFile("An auto-filter contains an invalid date group.");
+          return element("dateGroupItem", [plainAttribute("dateTimeGrouping", group.grouping),
+            ...dateGroupFields.slice(0, dateGroupFields.indexOf(group.grouping) + 1).map(field => plainAttribute(field, String(group[field])))]);
+        }),
+      ]);
     } else if (criterion.kind === "custom") {
       if (criterion.criteria.length < 1 || criterion.criteria.length > 2) {
         invalidFile("A custom auto-filter must contain one or two criteria.");
@@ -657,6 +689,7 @@ function writeSheetViews(sheet: XlsxCoreWorksheetRecord): XmlElementNode {
     element("sheetView", [
       plainAttribute("workbookViewId", "0"),
       plainAttribute("showGridLines", sheet.showGridlines ? "1" : "0"),
+      ...(sheet.showZeros === false ? [plainAttribute("showZeros", "0")] : []),
     ], pane ? [pane] : []),
   ]);
 }
@@ -695,13 +728,20 @@ function assertRowDimension(dimension: XlsxCoreRowDimensionRecord): void {
   ) invalidFile("A row outline level must be between 1 and 7.");
 }
 
-function writeColumns(sheet: XlsxCoreWorksheetRecord): XmlElementNode | null {
+function assertAxisStyle(styleIndex: number | undefined, styleCount: number): void {
+  if (styleIndex !== undefined && (!Number.isInteger(styleIndex) || styleIndex < 0 || styleIndex >= styleCount))
+    invalidFile("An axis style index is outside the workbook style table.");
+}
+
+function writeColumns(sheet: XlsxCoreWorksheetRecord, styleCount: number): XmlElementNode | null {
   if (sheet.columns.length === 0) return null;
   return element("cols", [], sheet.columns.map((dimension) => {
     assertColumnDimension(dimension);
+    assertAxisStyle(dimension.styleIndex, styleCount);
     return element("col", [
       plainAttribute("min", String(dimension.min + 1)),
       plainAttribute("max", String(dimension.max + 1)),
+      ...(dimension.styleIndex !== undefined ? [plainAttribute("style", String(dimension.styleIndex))] : []),
       ...(dimension.width !== undefined
         ? [plainAttribute("width", String(dimension.width)), plainAttribute("customWidth", "1")]
         : []),
@@ -729,7 +769,8 @@ function writeTable(table: XlsxCoreTableRecord, differentialStyleCount: number):
   if (!Number.isInteger(table.id) || table.id < 1 || table.id > MAX_UNSIGNED_INT) {
     invalidFile("A table id must be a positive unsigned integer.");
   }
-  if (!isValidSpreadsheetTableName(table.name) || table.name !== table.name.trim()) {
+  const validationName = nameForValidation(table.name);
+  if (!isValidSpreadsheetTableName(validationName) || validationName !== validationName.trim()) {
     invalidFile(`A table has an invalid name: ${JSON.stringify(table.name)}.`);
   }
   const rangeReference = mergeReference(table.range);
@@ -755,7 +796,8 @@ function writeTable(table: XlsxCoreTableRecord, differentialStyleCount: number):
     ) {
       invalidFile(`Table ${JSON.stringify(table.name)} has an invalid or duplicate column id.`);
     }
-    if (!column.name || column.name !== column.name.trim()) {
+    const validationName = nameForValidation(column.name);
+    if (!validationName || validationName !== validationName.trim()) {
       invalidFile(`Table ${JSON.stringify(table.name)} has an invalid column name.`);
     }
     const normalizedName = column.name.normalize("NFC").toLowerCase();
@@ -816,7 +858,7 @@ function writeTable(table: XlsxCoreTableRecord, differentialStyleCount: number):
       : []),
     element("tableColumns", [plainAttribute("count", String(columnNodes.length))], columnNodes),
     element("tableStyleInfo", [
-      plainAttribute("name", "TableStyleMedium2"),
+      ...(table.style.name ? [plainAttribute("name", table.style.name)] : []),
       plainAttribute("showFirstColumn", table.style.firstColumn ? "1" : "0"),
       plainAttribute("showLastColumn", table.style.lastColumn ? "1" : "0"),
       plainAttribute("showRowStripes", table.style.bandedRows ? "1" : "0"),
@@ -850,6 +892,7 @@ function writeWorksheet(
   const rowDimensions = new Map<number, XlsxCoreRowDimensionRecord>();
   for (const dimension of sheet.rows) {
     assertRowDimension(dimension);
+    assertAxisStyle(dimension.styleIndex, styleCount);
     if (rowDimensions.has(dimension.index)) invalidFile("A worksheet contains a duplicate row dimension.");
     rowDimensions.set(dimension.index, dimension);
     if (!rows.has(dimension.index)) rows.set(dimension.index, []);
@@ -862,6 +905,8 @@ function writeWorksheet(
         "row",
         [
           plainAttribute("r", String(row + 1)),
+          ...(dimension?.styleIndex !== undefined
+            ? [plainAttribute("s", String(dimension.styleIndex)), plainAttribute("customFormat", "1")] : []),
           ...(dimension?.height !== undefined
             ? [plainAttribute("ht", String(dimension.height)), plainAttribute("customHeight", "1")]
             : []),
@@ -890,7 +935,7 @@ function writeWorksheet(
       [assignment.recordIndex, assignment.relationshipId] as const
     ))),
   );
-  const columns = writeColumns(sheet);
+  const columns = writeColumns(sheet, styleCount);
   const print = sheet.printSettings
     ? writeSpreadsheetMlPrintElements(sheet.printSettings)
     : undefined;
@@ -913,10 +958,17 @@ function writeWorksheet(
   const protection = sheet.protection
     ? writeSpreadsheetMlWorksheetProtection(sheet.protection)
     : undefined;
-  return writeXml(element("worksheet", [], [
+  const root = element("worksheet", [], [
     ...(sheetProperties ? [sheetProperties] : []),
     element("dimension", [plainAttribute("ref", worksheetDimension(sheet))]),
     writeSheetViews(sheet),
+    ...(sheet.defaultRowHeight !== undefined
+      ? [element("sheetFormatPr", [
+          plainAttribute("defaultRowHeight", String(sheet.defaultRowHeight)),
+          ...(sheet.customHeight !== undefined ? [plainAttribute("customHeight", sheet.customHeight ? "1" : "0")] : []),
+          ...(sheet.zeroHeight !== undefined ? [plainAttribute("zeroHeight", sheet.zeroHeight ? "1" : "0")] : []),
+        ])]
+      : []),
     ...(columns ? [columns] : []),
     element("sheetData", [], rowNodes),
     ...(protection ? [protection.sheetProtection] : []),
@@ -958,7 +1010,15 @@ function writeWorksheet(
           ...(dataValidations.extension?.children ?? []),
         ])]
       : []),
-  ]));
+  ]);
+  return writeXml({
+    ...root,
+    namespaces: [
+      {prefix: "r", namespaceUri: DOCUMENT_RELATIONSHIPS_NAMESPACE},
+      {prefix: "x14", namespaceUri: "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"},
+      {prefix: "xm", namespaceUri: "http://schemas.microsoft.com/office/excel/2006/main"},
+    ],
+  });
 }
 
 function writeWorkbook(
@@ -982,7 +1042,7 @@ function writeWorkbook(
     ...(workbook.definedNames ?? []),
     ...createSpreadsheetMlPrintDefinedNames(workbook.sheets),
   ], workbook.sheets.length);
-  return writeXml(element("workbook", [], [
+  const root = element("workbook", [], [
     element("workbookPr", [
       plainAttribute("date1904", workbook.dateSystem === "1904" ? "1" : "0"),
     ]),
@@ -1001,7 +1061,13 @@ function writeWorkbook(
           relationshipAttribute("id", assignment.workbookRelationshipId),
         ])))]
       : []),
-  ]));
+  ]);
+  return writeXml({
+    ...root,
+    namespaces: [
+      {prefix: "r", namespaceUri: DOCUMENT_RELATIONSHIPS_NAMESPACE},
+    ],
+  });
 }
 
 function writeDefinedNames(
@@ -1011,7 +1077,8 @@ function writeDefinedNames(
   if (definedNames.length === 0) return undefined;
   const seen = new Set<string>();
   const nodes = definedNames.map((definedName) => {
-    if (!isValidNamedRangeName(definedName.name) || definedName.name !== definedName.name.trim()) {
+    const validationName = nameForValidation(definedName.name);
+    if (!isValidNamedRangeName(validationName) || validationName !== validationName.trim()) {
       invalidFile(`A workbook defined name is invalid: ${JSON.stringify(definedName.name)}.`);
     }
     if (
@@ -1071,7 +1138,13 @@ function writeSharedStrings(table: SharedStringTable): Uint8Array {
   ]))));
 }
 
-export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlPackage {
+export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord, onWarning?: (warning: XlsxWarning) => void): OoxmlPackage {
+  const reportedFields = new Set<string>();
+  function reportField(kind: string, sheetName?: string): void {
+    if (reportedFields.has(kind)) return;
+    reportedFields.add(kind);
+    onWarning?.({code: "unsupported-content", message: `Replaced forbidden XML characters in ${kind} with U+FFFD during export.`, ...(sheetName === undefined ? {} : {sheetName})});
+  }
   validateXlsxCoreWorkbookModel(workbook);
   if (workbook.sheets.length === 0) {
     throw new XlsxWorkbookFormatError(
@@ -1123,7 +1196,8 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       return [{
         recordIndex,
         relationshipId: `rId${relationshipIndex}`,
-        target: record.externalTarget,
+        target: writeXstringAttribute({localName: "Relationship", namespaceUri: "http://schemas.openxmlformats.org/package/2006/relationships"},
+          {name: {localName: "Target"}, value: record.externalTarget}, kind => reportField(kind, sheet.name)).value,
       } satisfies HyperlinkRelationshipAssignment];
     });
   });
@@ -1283,8 +1357,8 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
     pivotCacheAssignments.map((assignment) => [assignment.cache.cacheId, assignment]),
   );
   let nextPivotTablePart = 1;
-  const pivotTableNames = new Set<string>();
   const pivotTableAssignmentsBySheet = workbook.sheets.map((sheet, sheetIndex) => {
+    const pivotTableNames = new Set<string>();
     const relationshipIndex = (tableAssignmentsBySheet[sheetIndex]?.length ?? 0)
       + (hyperlinkAssignmentsBySheet[sheetIndex]?.length ?? 0)
       + (noteAssignmentsBySheet[sheetIndex] ? 2 : 0)
@@ -1295,9 +1369,9 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       if (!cache) {
         invalidFile(`PivotTable ${JSON.stringify(pivotTable.name)} targets a missing PivotCache.`);
       }
-      const normalizedName = pivotTable.name.normalize("NFC").toLowerCase();
+      const normalizedName = pivotNameKey(pivotTable.name);
       if (!pivotTable.name.trim() || pivotTableNames.has(normalizedName)) {
-        invalidFile("PivotTable names must be non-empty and unique across the workbook.");
+        invalidFile("PivotTable names must be non-empty and unique per sheet.");
       }
       pivotTableNames.add(normalizedName);
       return {
@@ -1329,6 +1403,7 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
         ? [["xl/sharedStrings.xml", SHARED_STRINGS_CONTENT_TYPE] as const]
         : []),
       ["xl/styles.xml", STYLES_CONTENT_TYPE],
+      ["xl/theme/theme1.xml", "application/vnd.openxmlformats-officedocument.theme+xml"],
       ...(hasDynamicArrays
         ? [["xl/metadata.xml", SHEET_METADATA_CONTENT_TYPE] as const]
         : []),
@@ -1396,6 +1471,7 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
           target: "persons/person.xml",
         }]
       : []),
+    {id: "rIdTheme", type: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme", target: "theme/theme1.xml"},
     ...pivotCacheAssignments.map((assignment) => ({
       id: assignment.workbookRelationshipId,
       type: PIVOT_CACHE_DEFINITION_RELATIONSHIP,
@@ -1609,11 +1685,32 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       workbook.styles,
       workbook.differentialStyles ?? [],
       workbook.customColors ?? [],
+      workbook.defaultFontColor ?? "#000000",
+      workbook.customTableStyles ?? [],
     )],
+    ["xl/theme/theme1.xml", writeSpreadsheetMlTheme(workbook.colorTheme)],
     ...(hasDynamicArrays
       ? [["xl/metadata.xml", writeDynamicArrayMetadata()] as const]
       : []),
   ];
+  const sheetByPart = new Map<string, string>();
+  workbook.sheets.forEach((sheet, index) => {
+    sheetByPart.set(`xl/worksheets/sheet${index + 1}.xml`, sheet.name);
+    for (const table of tableAssignmentsBySheet[index] ?? []) sheetByPart.set(table.partName, sheet.name);
+    const note = noteAssignmentsBySheet[index];
+    if (note) {sheetByPart.set(note.commentsPartName, sheet.name); sheetByPart.set(note.vmlPartName, sheet.name);}
+    const threaded = threadedCommentAssignmentsBySheet[index];
+    if (threaded) sheetByPart.set(threaded.partName, sheet.name);
+    const drawing = drawingAssignmentsBySheet[index];
+    if (drawing) {
+      sheetByPart.set(drawing.partName, sheet.name);
+      for (const chart of drawing.charts) sheetByPart.set(chart.partName, sheet.name);
+    }
+    for (const pivot of pivotTableAssignmentsBySheet[index] ?? []) sheetByPart.set(pivot.partName, sheet.name);
+  });
+  for (const [partName, bytes] of parts) {
+    for (const kind of xstringUnsupportedFields(bytes)) reportField(kind, sheetByPart.get(partName));
+  }
   const pkg = createOoxmlPackage(parts);
   readOoxmlPackageGraph(pkg);
   return pkg;

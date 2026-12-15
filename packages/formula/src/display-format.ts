@@ -9,7 +9,10 @@ import {
 } from "./display-format-compiler";
 import { parseDisplayFormat } from "./display-format-parser";
 import {
+  readNumberFormatScale,
   formatNumericForDisplay,
+  formatRoundedNumber,
+  resolveNumericSeparators,
   protectNumericFormatLiterals,
   isNumericValue,
   numberBackend,
@@ -21,6 +24,8 @@ import { resolveFormulaLocale } from "./formula-locale";
 import {
   formatTemporalDisplay,
   getSerialDateParts,
+  getSerialWeekday,
+  isSerialInDateRange,
   type DateOrderPreference,
   type TemporalInputKind,
 } from "@msheet/core/temporal";
@@ -32,7 +37,14 @@ export const DISPLAY_FORMAT_PERCENT = "0.00%";
 export const DISPLAY_FORMAT_SCIENTIFIC = "0.00E+00";
 export const DISPLAY_FORMAT_CURRENCY = "$#,##0.00";
 export const DISPLAY_FORMAT_CURRENCY_ROUNDED = "$#,##0";
-export const DISPLAY_FORMAT_DATE = "m/d/yyyy";
+export const DISPLAY_FORMAT_DATE = "m/d/yy";
+export const DISPLAY_FORMAT_REGIONAL_DATE_TIME = "m/d/yy h:mm";
+
+/** Excel built-ins 14/22; only cell rendering interprets these regionally. */
+export function isRegionalDateDisplayFormat(code: string | undefined): typeof DISPLAY_FORMAT_DATE | typeof DISPLAY_FORMAT_REGIONAL_DATE_TIME | undefined {
+  const normalized = code?.toLowerCase();
+  return normalized === DISPLAY_FORMAT_DATE || normalized === DISPLAY_FORMAT_REGIONAL_DATE_TIME ? normalized : undefined;
+}
 export const DISPLAY_FORMAT_TIME = "h:mm:ss AM/PM";
 export const DISPLAY_FORMAT_DATE_TIME = "m/d/yyyy hh:mm:ss";
 export const DISPLAY_FORMAT_DURATION = "[h]:mm:ss";
@@ -52,7 +64,6 @@ const DISPLAY_FORMAT_COLOR_MAP: Record<string, string> = {
   yellow: "#ffff00",
 };
 const compiledDisplayFormatCache = new Map<string, CompiledDisplayFormat>();
-const MAX_INFERRED_PERCENT_FRACTION_DIGITS = 15;
 
 export interface FormattedCellDisplay {
   text: string;
@@ -79,7 +90,7 @@ function normalizeCurrencySetting(value: string | undefined): string {
 }
 
 function escapeDisplayFormatLiteral(text: string): string {
-  return text.replace(/"/g, "\"\"");
+  return text.replace(/"/g, '"\\""');
 }
 
 export function buildCurrencyDisplayFormat(
@@ -106,11 +117,7 @@ export function getCurrencyDisplayPreview(
 export function buildInferredPercentDisplayFormat(
   fractionDigits: number,
 ): string {
-  const normalizedDigits = Math.max(
-    0,
-    Math.min(MAX_INFERRED_PERCENT_FRACTION_DIGITS, Math.floor(fractionDigits)),
-  );
-  return normalizedDigits > 0 ? `0.${"#".repeat(normalizedDigits)}%` : "0%";
+  return fractionDigits > 0 ? "0.00%" : "0%";
 }
 
 function isSimplePercentDisplayFormat(displayFormat: string | undefined): boolean {
@@ -125,6 +132,9 @@ export function getDisplayFormatLabel(
   if (isSimplePercentDisplayFormat(displayFormat)) {
     return "Percent";
   }
+
+  const regional = isRegionalDateDisplayFormat(displayFormat);
+  if (regional) return regional === DISPLAY_FORMAT_DATE ? "Date" : "Date time";
 
   switch (displayFormat) {
     case undefined:
@@ -156,35 +166,39 @@ function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-function getCompiledDisplayFormat(
+/** Shared bounded compilation cache; consumers must treat the result as read-only. */
+export function getCompiledDisplayFormat(
   displayFormat: string | undefined,
 ): CompiledDisplayFormat | null {
-  const trimmed = displayFormat?.trim();
-  if (!trimmed) return null;
+  // Only blank formats normalize; edge whitespace can be literal or escaped.
+  if (!displayFormat?.trim()) return null;
 
-  const cached = compiledDisplayFormatCache.get(trimmed);
+  const cached = compiledDisplayFormatCache.get(displayFormat);
   if (cached) return cached;
 
-  const compiled = compileDisplayFormat(trimmed);
+  const compiled = compileDisplayFormat(displayFormat);
   // Bound process-wide retention across opened workbooks. Oversized custom
   // formats remain supported, but are compiled on demand without caching.
-  if (trimmed.length <= 4096) {
+  if (displayFormat.length <= 4096) {
     if (compiledDisplayFormatCache.size >= 128) {
       compiledDisplayFormatCache.delete(compiledDisplayFormatCache.keys().next().value!);
     }
-    compiledDisplayFormatCache.set(trimmed, compiled);
+    compiledDisplayFormatCache.set(displayFormat, compiled);
   }
   return compiled;
 }
 
 function inferTemporalInputKindFromSection(
   section: CompiledDisplayFormatSection,
+  options?: {readonly elapsed: "time" | "number"},
 ): TemporalInputKind | undefined {
-  if (section.kind !== "date-time") return undefined;
+  if (section.kind !== "date-time" && section.kind !== "duration") return undefined;
+  if (section.kind === "duration" && options?.elapsed === "number") return undefined;
 
   let hasDatePart = false;
   let hasTimePart = false;
   for (const part of section.parts) {
+    if (part.kind === "duration") hasTimePart = true;
     if (part.kind !== "date") continue;
     switch (part.field) {
       case "year":
@@ -203,6 +217,8 @@ function inferTemporalInputKindFromSection(
     }
   }
 
+  // Elapsed/calendar mixtures have no safe temporal editor interpretation.
+  if (section.kind === "duration" && hasDatePart) return undefined;
   if (hasDatePart && hasTimePart) return "date-time";
   if (hasDatePart) return "date";
   if (hasTimePart) return "time";
@@ -212,13 +228,38 @@ function inferTemporalInputKindFromSection(
 export function inferTemporalInputKindFromDisplayFormat(
   displayFormat: string | undefined,
   numericValue: number,
+  options?: {readonly elapsed: "time" | "number"},
 ): TemporalInputKind | undefined {
   const compiled = getCompiledDisplayFormat(displayFormat);
   if (!compiled) return undefined;
   const selection = selectDisplayFormatSection(compiled, numericValue);
   return selection
-    ? inferTemporalInputKindFromSection(selection.section)
+    ? inferTemporalInputKindFromSection(selection.section, options)
     : undefined;
+}
+
+/** Spreadsheet temporal meaning follows the effective, value-selected number
+ * format. Callers resolve inherited/generated formats before using this helper.
+ * Elapsed formats default to time; numeric consumers (pivots) opt out explicitly. */
+export function getCellTemporalKind(
+  cell: {readonly value: unknown; readonly format?: {readonly displayFormat?: string}} | undefined,
+  options?: {readonly elapsed: "time" | "number"},
+): TemporalInputKind | undefined {
+  return isNumericValue(cell?.value)
+    ? inferTemporalInputKindFromDisplayFormat(cell.format?.displayFormat, cell.value.value, options)
+    : undefined;
+}
+
+/** Numeric scaling for the same value-selected section used by temporal input. */
+export function inferNumberInputScaleFromDisplayFormat(
+  displayFormat: string | undefined,
+  numericValue: number,
+): number | undefined {
+  const compiled = getCompiledDisplayFormat(displayFormat);
+  if (!compiled) return undefined;
+  const section = selectDisplayFormatSection(compiled, numericValue)?.section;
+  return section?.kind === "number" && section.numericPattern !== undefined
+    ? readNumberFormatScale(section.numericPattern) : undefined;
 }
 
 function resolveCompiledDisplayFormatColor(
@@ -252,7 +293,7 @@ function stepSectionFractionDigits(body: string, delta: number): string {
   }
 
   const pattern = compiled.sections[0].numericPattern ?? body;
-  if (!pattern.includes('"')) return stepNumericPatternFractionDigits(pattern, delta);
+  if (!pattern.includes('"') && !pattern.includes("\\")) return stepNumericPatternFractionDigits(pattern, delta);
   const literals = protectNumericFormatLiterals(pattern);
   return literals.restore(stepNumericPatternFractionDigits(literals.pattern, delta));
 }
@@ -283,6 +324,28 @@ export function stepDisplayFormatFractionDigits(
   return changed ? nextSections.join(";") : normalized;
 }
 
+export type DisplayFormatRenderMode = "cell" | "text";
+
+/** Excel TEXT General chooses the form retaining most digits within 11 characters. */
+function formatTextGeneral(value: number, decimalSeparator: string): string {
+  if (value === 0) return "0";
+  const absolute = Math.abs(value);
+  const [sourceMantissa, sourceExponent] = absolute.toExponential().split("e");
+  let exponent = Number(sourceExponent);
+  let roundedMantissa = Number(formatRoundedNumber(Number(sourceMantissa), 14, 1));
+  if (roundedMantissa >= 10) {exponent++; roundedMantissa = 1;}
+  const integerDigits = Math.max(1, exponent + 1);
+  const trim = (text: string) => text.includes(".") ? text.replace(/0+$/, "").replace(/\.$/, "") : text;
+  const fixed = trim(formatRoundedNumber(absolute, Math.max(0, 10 - integerDigits), 1));
+  const exponentWidth = Math.max(2, String(Math.abs(exponent)).length);
+  let mantissa = trim(formatRoundedNumber(roundedMantissa, 7 - exponentWidth, 1));
+  if (Number(mantissa) >= 10) {exponent++; mantissa = "1";}
+  const scientific = `${mantissa}E${exponent < 0 ? "-" : "+"}${String(Math.abs(exponent)).padStart(2, "0")}`;
+  const digits = (text: string) => text.replace(".", "").replace(/^0+|0+$/g, "").length;
+  const selected = fixed.split(".")[0].length > 11 || digits(mantissa) > digits(fixed) ? scientific : fixed;
+  return (value < 0 ? "-" : "") + selected.replace(".", decimalSeparator);
+}
+
 function renderLiteralSection(
   section: CompiledDisplayFormatSection,
   textValue = "",
@@ -305,6 +368,9 @@ function renderLiteralSection(
           output += part.style === "short" ? "A/P" : "AM/PM";
         }
         break;
+      case "general":
+      case "fractional-second":
+        break;
       case "duration":
         output += `[${part.unit}]`;
         break;
@@ -314,17 +380,36 @@ function renderLiteralSection(
   return output;
 }
 
+const localizedDateNames = new Map<string, {monthsLong: string[]; monthsShort: string[]; weekdaysLong: string[]; weekdaysShort: string[]}>();
+function getLocalizedDateNames(locale: string) {
+  let names = localizedDateNames.get(locale);
+  if (!names) {
+    const months = (month: "long" | "short") => Array.from({length: 12}, (_, i) =>
+      new Intl.DateTimeFormat(locale, {month, timeZone: "UTC"}).format(new Date(`2023-${pad2(i + 1)}-01T00:00:00Z`)));
+    const weekdays = (weekday: "long" | "short") => Array.from({length: 7}, (_, i) =>
+      new Intl.DateTimeFormat(locale, {weekday, timeZone: "UTC"}).format(new Date(`2023-01-0${i + 1}T00:00:00Z`)));
+    names = {monthsLong: months("long"), monthsShort: months("short"), weekdaysLong: weekdays("long"), weekdaysShort: weekdays("short")};
+    localizedDateNames.set(locale, names);
+  }
+  return names;
+}
+
 function getWeekdayIndex(serialNumber: number): number {
-  const { year, month, day } = getSerialDateParts(serialNumber);
-  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return getSerialWeekday(serialNumber);
 }
 
 function formatDateTimeSection(
   serialNumber: number,
   section: CompiledDisplayFormatSection,
+  decimalSeparator: string,
 ): string {
-  const dateParts = getSerialDateParts(serialNumber);
-  const weekdayIndex = getWeekdayIndex(serialNumber);
+  const width = section.parts.find(part => part.kind === "fractional-second")?.width ?? 0;
+  const factor = 10 ** width;
+  const totalTicks = Math.round(serialNumber * SECONDS_PER_DAY * factor);
+  const wholeSerial = Math.floor(totalTicks / factor) / SECONDS_PER_DAY;
+  const dateParts = getSerialDateParts(wholeSerial);
+  const weekdayIndex = getWeekdayIndex(wholeSerial);
+  const names = section.dateNameLocale ? getLocalizedDateNames(section.dateNameLocale) : undefined;
   const useHour12 = section.parts.some((part) => part.kind === "date" && part.field === "meridiem");
   let output = "";
 
@@ -348,17 +433,18 @@ function formatDateTimeSection(
             output += (part.width ?? 1) >= 2 ? pad2(dateParts.month) : String(dateParts.month);
             break;
           case "monthName":
-            output += part.style === "long"
-              ? MONTH_NAMES_LONG[dateParts.month - 1]
-              : MONTH_NAMES_SHORT[dateParts.month - 1];
+            output += part.width === 5 ? (names?.monthsLong ?? MONTH_NAMES_LONG)[dateParts.month - 1]?.slice(0, 1)
+              : part.style === "long"
+                ? (names?.monthsLong ?? MONTH_NAMES_LONG)[dateParts.month - 1]
+                : (names?.monthsShort ?? MONTH_NAMES_SHORT)[dateParts.month - 1];
             break;
           case "day":
             output += (part.width ?? 1) >= 2 ? pad2(dateParts.day) : String(dateParts.day);
             break;
           case "weekday":
             output += part.style === "long"
-              ? WEEKDAY_NAMES_LONG[weekdayIndex]
-              : WEEKDAY_NAMES_SHORT[weekdayIndex];
+              ? (names?.weekdaysLong ?? WEEKDAY_NAMES_LONG)[weekdayIndex]
+              : (names?.weekdaysShort ?? WEEKDAY_NAMES_SHORT)[weekdayIndex];
             break;
           case "hour": {
             const hourValue = useHour12 ? (dateParts.hours24 % 12 || 12) : dateParts.hours24;
@@ -380,6 +466,10 @@ function formatDateTimeSection(
             break;
         }
         break;
+      case "fractional-second":
+        output += decimalSeparator + String(((totalTicks % factor) + factor) % factor).padStart(part.width, "0");
+        break;
+      case "general": break;
       case "number":
         output += part.raw;
         break;
@@ -398,9 +488,13 @@ function formatDateTimeSection(
 function formatDurationSection(
   serialNumber: number,
   section: CompiledDisplayFormatSection,
+  decimalSeparator: string,
 ): string {
   const sign = serialNumber < 0 ? "-" : "";
-  const totalSeconds = Math.round(Math.abs(serialNumber) * SECONDS_PER_DAY);
+  const width = section.parts.find(part => part.kind === "fractional-second")?.width ?? 0;
+  const factor = 10 ** width;
+  const totalTicks = Math.round(Math.abs(serialNumber) * SECONDS_PER_DAY * factor);
+  const totalSeconds = Math.floor(totalTicks / factor);
   const totalMinutes = Math.floor(totalSeconds / 60);
   const totalHours = Math.floor(totalMinutes / 60);
   const secondsRemainder = totalSeconds % 60;
@@ -414,11 +508,11 @@ function formatDurationSection(
         output += part.text;
         break;
       case "duration":
-        output += part.unit === "h"
+        output += (part.unit === "h"
           ? String(totalHours)
           : part.unit === "m"
             ? String(totalMinutes)
-            : String(totalSeconds);
+            : String(totalSeconds)).padStart(part.width, "0");
         break;
       case "date":
         switch (part.field) {
@@ -435,6 +529,10 @@ function formatDurationSection(
             break;
         }
         break;
+      case "fractional-second":
+        output += decimalSeparator + String(totalTicks % factor).padStart(part.width, "0");
+        break;
+      case "general": break;
       case "number":
         output += part.raw;
         break;
@@ -461,6 +559,8 @@ function formatCellScalarDisplay(
   decimalSeparator = "",
   thousandsSeparator = "",
   functionLanguage?: string,
+  renderMode: DisplayFormatRenderMode = "cell",
+  dateOrderPreference: DateOrderPreference = "browser",
 ): FormattedCellDisplay {
   if (value === null || value === undefined) return createFormattedCellDisplay("");
   if (isError(value)) return createFormattedCellDisplay(value.toString());
@@ -482,19 +582,42 @@ function formatCellScalarDisplay(
   if (isNumericValue(value)) {
     if (compiledDisplayFormat) {
       const selection = selectDisplayFormatSection(compiledDisplayFormat, value.value);
-      if (selection) {
+      if (selection && !selection.section.invalid) {
         const color = resolveCompiledDisplayFormatColor(selection.section.color);
+        const outputDecimal = resolveNumericSeparators({locale, decimalSeparator, thousandsSeparator}).decimalSeparator;
         switch (selection.section.kind) {
-          case "date-time":
+          case "date-time": {
+            const regional = isRegionalDateDisplayFormat(displayFormat);
+            if (renderMode === "cell" && regional) {
+              // Share second rounding across date and time, including midnight carry.
+              // With no locale, temporal display uses the host Intl locale.
+              const serial = Math.round(value.value * SECONDS_PER_DAY) / SECONDS_PER_DAY;
+              const {hours24, minutes} = getSerialDateParts(serial);
+              // Outside JS Date's range, retain the literal formatter's output.
+              if (isSerialInDateRange(serial)) {
+                const date = formatTemporalDisplay(serial, "date", locale, dateOrderPreference);
+                return createFormattedCellDisplay(regional === DISPLAY_FORMAT_DATE
+                  ? date : `${date} ${hours24}:${pad2(minutes)}`, color);
+              }
+            }
             return createFormattedCellDisplay(
-              formatDateTimeSection(value.value, selection.section),
+              formatDateTimeSection(value.value, selection.section, outputDecimal),
               color,
             );
+          }
           case "duration":
             return createFormattedCellDisplay(
-              formatDurationSection(value.value, selection.section),
+              formatDurationSection(value.value, selection.section, outputDecimal),
               color,
             );
+          case "general": {
+            const raw = selection.suppressNumericSign ? Math.abs(value.value) : value.value;
+            const text = renderMode === "text" ? formatTextGeneral(raw, outputDecimal)
+              : formatNumericForDisplay(numberBackend.fromNumber(raw), undefined, {locale, decimalSeparator, thousandsSeparator});
+            return createFormattedCellDisplay(selection.section.parts.map(part =>
+              part.kind === "general" ? text : part.kind === "literal" ? part.text
+                : part.kind === "number" ? part.raw : "").join(""), color);
+          }
           case "literal":
             return createFormattedCellDisplay(
               renderLiteralSection(selection.section),
@@ -516,12 +639,12 @@ function formatCellScalarDisplay(
               color,
             );
           case "text":
-            break;
+            return createFormattedCellDisplay(formatNumericForDisplay(value, undefined, {locale, decimalSeparator, thousandsSeparator}));
         }
       }
     }
 
-    return createFormattedCellDisplay(formatNumericForDisplay(value, displayFormat, {
+    return createFormattedCellDisplay(formatNumericForDisplay(value, compiledDisplayFormat ? undefined : displayFormat, {
       locale,
       decimalSeparator,
       thousandsSeparator,
@@ -547,6 +670,8 @@ export function formatCellScalarValue(
   locale?: string,
   decimalSeparator = "",
   thousandsSeparator = "",
+  renderMode: DisplayFormatRenderMode = "cell",
+  dateOrderPreference: DateOrderPreference = "browser",
 ): string {
   return formatCellScalarDisplay(
     value,
@@ -554,6 +679,9 @@ export function formatCellScalarValue(
     locale,
     decimalSeparator,
     thousandsSeparator,
+    undefined,
+    renderMode,
+    dateOrderPreference,
   ).text;
 }
 
@@ -566,31 +694,6 @@ export function formatCellDisplay(
   functionLanguage?: string,
 ): FormattedCellDisplay {
   if (!cell) return createFormattedCellDisplay("");
-  const explicitDisplayFormat = getCellDisplayFormat(cell.format);
-  if (explicitDisplayFormat) {
-    return formatCellScalarDisplay(
-      cell.value,
-      cell.format,
-      locale,
-      decimalSeparator,
-      thousandsSeparator,
-      functionLanguage,
-    );
-  }
-
-  if (isNumericValue(cell.value)) {
-    if (cell.source?.kind === "temporal") {
-      return createFormattedCellDisplay(
-        formatTemporalDisplay(
-          cell.value.value,
-          cell.source.temporalKind,
-          locale,
-          dateOrderPreference,
-        ),
-      );
-    }
-  }
-
   return formatCellScalarDisplay(
     cell.value,
     cell.format,
@@ -598,6 +701,8 @@ export function formatCellDisplay(
     decimalSeparator,
     thousandsSeparator,
     functionLanguage,
+    "cell",
+    dateOrderPreference,
   );
 }
 

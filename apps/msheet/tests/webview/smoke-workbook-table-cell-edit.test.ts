@@ -1,3 +1,4 @@
+import {clickWorkbookButton, runMenuCommand} from "./workbook-test-controls";
 import {test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
 
@@ -30,7 +31,7 @@ test("replacement ordinary editing infers table formulas and grows rows through 
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', 'Item\\tDerived\\n2\\t\\n3\\t');
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));})()`);
     await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, "Item");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Create table').click()`);
+    await clickWorkbookButton(view, "Create table");
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-create-table-range"]')?.value`, "=$A$1:$B$3");
     await view.evaluate(`document.querySelector('[role="dialog"] button[type="submit"]').click()`);
     await waitForExpression(view, `document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length`, "2");
@@ -38,9 +39,9 @@ test("replacement ordinary editing infers table formulas and grows rows through 
     await expectInput("B2", "=A2*2");
     await edit("A4", "4");
     await expectInput("B4", "=A4*2");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+    await view.click('button[aria-label="Undo"]');
     await expectInput("A4", ""); await expectInput("B4", "");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
+    await view.click('button[aria-label="Redo"]');
     await expectInput("A4", "4"); await expectInput("B4", "=A4*2");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
     await view.navigate(origin + "/");
@@ -51,11 +52,11 @@ test("replacement ordinary editing infers table formulas and grows rows through 
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', '6\\t=A6*2\\n7\\t=A7*3');
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));})()`);
     await expectInput("B2", "=A2*3"); await expectInput("B6", "=A6*3"); await expectInput("B7", "=A7*3");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Replace').click()`);
+    await runMenuCommand(view, "replace");
     await waitForExpression(view, `!!document.querySelector('[data-testid="find-query-input"]')`, "true");
     await fill('[data-testid="find-query-input"]', "~*3");
     await fill('[data-testid="find-replacement-input"]', "*4");
-    await view.evaluate(`Array.from(document.querySelector('[role="dialog"]').querySelectorAll('button')).find(button => button.textContent === 'Replace All').click()`);
+    await view.evaluate(`Array.from(document.querySelector('[role="dialog"]').querySelectorAll('button')).find(button => button.textContent === 'Replace all').click()`);
     await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, "=A7*4");
     await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `!document.querySelector('[role="dialog"]')`, "true");

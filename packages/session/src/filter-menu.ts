@@ -347,8 +347,7 @@ function formatFilterMenuConditionDraftValue(
 ): string {
   if (!("value" in criterion)) return "";
   if (columnValueType === "date" && typeof criterion.value === "number") {
-    return optionLabelForFilterMenuCriterionValue(options, criterion.value)
-      ?? formatTemporalInput(criterion.value, "date", locale, dateOrderPreference);
+    return formatTemporalInput(criterion.value, "date", locale, dateOrderPreference);
   }
   if (columnValueType === "number" && typeof criterion.value === "number") {
     return optionLabelForFilterMenuCriterionValue(options, criterion.value)
@@ -554,7 +553,7 @@ function resolveFilterMenuConditionCriterionValue(
     if (typeof exactMatchValue === "number") {
       return exactMatchValue;
     }
-    const temporal = parseTemporalInput(rawValue, locale, dateOrderPreference);
+    const temporal = parseTemporalInput(rawValue, locale, dateOrderPreference, {grammar: "input", decimalSeparator});
     return temporal && temporal.kind !== "time"
       ? temporal.serialNumber
       : undefined;
@@ -748,6 +747,7 @@ export function inferFilterTypeFromCriterion(
       if (typeof criterion.value === "boolean") return "boolean";
       return "text";
     case "oneOf": {
+      if (criterion.dateGroups) return "date";
       if (criterion.values.length === 0) return null;
       const valueKinds = new Set(criterion.values.map((value) => typeof value));
       if (valueKinds.size !== 1) return "text";

@@ -1,49 +1,64 @@
-import {useRef, useState} from "react";
+import {useRef} from "react";
 import {getWorkbookPivotManualGroupingReadModel, type WorkbookPivotEditorCommand, type WorkbookSession} from "./spreadsheet-ui-session";
+import {Button} from "./kit/Button";
+import {Checkbox} from "./kit/Checkbox";
+import {Field} from "./kit/Field";
+import {InlineError} from "./kit/InlineError";
+import {TextInput} from "./kit/inputs";
+import {PanelSection} from "./kit/PanelShell";
+import {useOwnedDraft} from "./kit/use-commit-field";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
 type Model = NonNullable<ReturnType<typeof getWorkbookPivotManualGroupingReadModel>>;
+/** Group names and a new group: one-shot drafts applied with their buttons (a group needs its members chosen first). */
 function Settings({model, owner, onCommand, displayLanguage}: {model: Model; owner: object;
   onCommand: (command: WorkbookPivotEditorCommand | null) => Promise<boolean>; displayLanguage?: DisplayLanguageSetting}) {
   const {t} = getUiStrings(displayLanguage), active = useRef(owner); active.current = owner;
-  const [draft, setDraft] = useState<{owner: object; target: Model["target"]; fieldName: string; names: string[]; name: string; selected: number[]}>();
-  const current = draft?.owner === owner ? draft : {owner, target: model.target, fieldName: model.fieldName, names: model.groups.map(group => group.name), name: "", selected: []};
-  const run = (command: WorkbookPivotEditorCommand | null) => void onCommand(command).then(committed => {if (committed && active.current === owner) setDraft(undefined);});
-  return <div className="flex flex-col gap-2 py-1">
+  const [current, setDraft, reset, dirty] = useOwnedDraft(owner, {target: model.target, fieldName: model.fieldName,
+    names: model.groups.map(group => group.name), name: "", selected: [] as number[]});
+  const run = (command: WorkbookPivotEditorCommand | null) => void onCommand(command).then(committed => {if (committed && active.current === owner) reset();});
+  return <>
     <form className="flex flex-col gap-2" onSubmit={event => {event.preventDefault(); if (current.target) run({...current.target,
       edit: {kind: "rename", fieldName: current.fieldName, groups: model.groups.map((group, index) => ({id: group.id, name: current.names[index] ?? group.name}))}});}}>
-      <label className="flex flex-col gap-1">{t("pivotTable.manualGrouping.fieldName")}<input className="min-w-0 rounded border border-gray-300 p-1" maxLength={255} required
-        value={current.fieldName} onChange={event => setDraft({...current, fieldName: event.target.value})} /></label>
-      {model.groups.map((group, index) => <div key={group.id} className="flex flex-col gap-1 rounded border border-gray-200 p-2">
-        <label className="flex flex-col gap-1">{t("pivotTable.manualGrouping.groupName", {index: index + 1})}<input className="min-w-0 rounded border border-gray-300 p-1" maxLength={255} required
-          value={current.names[index] ?? group.name} onChange={event => setDraft({...current, names: current.names.map((name, i) => i === index ? event.target.value : name)})} /></label>
-        <span>{group.itemLabels.map(label => label ?? t("pivotTable.baseItem.blank")).join(", ")}</span>
-        <button type="button" disabled={!group.removeCommand} className="self-start rounded border border-gray-300 px-2 py-1" onClick={() => run(group.removeCommand)}>{t("contextMenu.ungroupPivotItems")}</button>
+      <Field label={t("pivotTable.manualGrouping.fieldName")}><TextInput maxLength={255} required
+        value={current.fieldName} onChange={event => setDraft({...current, fieldName: event.target.value})} /></Field>
+      {model.groups.map((group, index) => <div key={group.id} className="flex flex-col gap-1 rounded-control border border-border p-2">
+        <Field label={t("pivotTable.manualGrouping.groupName", {index: index + 1})}><TextInput maxLength={255} required
+          value={current.names[index] ?? group.name} onChange={event => setDraft({...current, names: current.names.map((name, i) => i === index ? event.target.value : name)})} /></Field>
+        <span className="text-caption text-fg-muted">{group.itemLabels.map(label => label ?? t("pivotTable.baseItem.blank")).join(", ")}</span>
+        <Button size="sm" className="self-start" disabled={!group.removeCommand} onClick={() => run(group.removeCommand)}>{t("contextMenu.ungroupPivotItems")}</Button>
       </div>)}
-      {model.groups.length ? <button type="submit" disabled={!model.target} className="self-start rounded border border-gray-300 px-2 py-1">{t("pivotTable.apply")}</button> : null}
+      {model.groups.length ? <Button type="submit" size="sm" className="self-start" disabled={!model.target}>{t("pivotTable.apply")}</Button> : null}
     </form>
     {model.canCreate ? <form className="flex flex-col gap-2" onSubmit={event => {event.preventDefault(); if (current.target) run({...current.target,
       edit: {kind: "create", fieldName: current.fieldName, name: current.name, memberIndices: current.selected}});}}>
-      <label className="flex flex-col gap-1">{t("pivotTable.manualGrouping.groupName", {index: model.groups.length + 1})}<input className="min-w-0 rounded border border-gray-300 p-1" maxLength={255} required
-        value={current.name} onChange={event => setDraft({...current, name: event.target.value})} /></label>
-      <fieldset className="flex max-h-48 flex-col gap-1 overflow-y-auto rounded border border-gray-200 p-2"><legend>{t("pivotTable.manualGrouping.members")}</legend>
-        {model.members.filter(member => !member.assigned).map(member => <label key={member.key} className="flex items-center gap-2"><input type="checkbox" checked={current.selected.includes(member.index)}
-          onChange={event => setDraft({...current, selected: event.target.checked ? [...current.selected, member.index] : current.selected.filter(index => index !== member.index)})} />{member.label ?? t("pivotTable.baseItem.blank")}</label>)}
+      <Field label={t("pivotTable.manualGrouping.groupName", {index: model.groups.length + 1})}><TextInput maxLength={255} required
+        value={current.name} onChange={event => setDraft({...current, name: event.target.value})} /></Field>
+      <fieldset className="flex max-h-48 flex-col gap-1 overflow-y-auto rounded-control border border-border p-2"><legend className="text-control text-fg-secondary">{t("pivotTable.manualGrouping.members")}</legend>
+        {model.members.filter(member => !member.assigned).map(member => <Checkbox key={member.key} checked={current.selected.includes(member.index)}
+          label={member.label ?? t("pivotTable.baseItem.blank")}
+          onChange={event => setDraft({...current, selected: event.target.checked ? [...current.selected, member.index] : current.selected.filter(index => index !== member.index)})} />)}
       </fieldset>
-      <button type="submit" disabled={!model.target || current.selected.length < model.minimumMemberCount} className="self-start rounded border border-gray-300 px-2 py-1">{t("contextMenu.groupPivotItems")}</button>
+      <Button type="submit" size="sm" className="self-start" disabled={!model.target || current.selected.length < model.minimumMemberCount}>{t("contextMenu.groupPivotItems")}</Button>
     </form> : null}
-    {draft?.owner === owner ? <button type="button" className="self-start rounded border border-gray-300 px-2 py-1" onClick={() => setDraft(undefined)}>{t("pivotTable.cancel")}</button> : null}
-  </div>;
+    {dirty ? <Button size="sm" className="self-start" onClick={reset}>{t("pivotTable.cancel")}</Button> : null}
+  </>;
 }
-export function WorkbookPivotManualGroupingControls({session, pivotId, fieldId, label, owner, onCommand, displayLanguage}: {
-  session: WorkbookSession; pivotId: string; fieldId: string; label: string; owner: object;
+export function WorkbookPivotManualGroupingControls({session, pivotId, fieldId, open, onOpenChange, owner, onCommand, displayLanguage}: {
+  session: WorkbookSession; pivotId: string; fieldId: string; open?: boolean; onOpenChange?(open: boolean): void; owner: object;
   onCommand: (command: WorkbookPivotEditorCommand | null) => Promise<boolean>; displayLanguage?: DisplayLanguageSetting;
 }) {
-  const {t} = getUiStrings(displayLanguage), [expanded, setExpanded] = useState(false);
-  let model: Model | null = null, failed = false;
-  if (expanded) {try {model = getWorkbookPivotManualGroupingReadModel(session.snapshot(), pivotId, fieldId);} catch {failed = true;}}
-  return <details className="w-full text-xs" data-testid={`workbook-pivot-manual-grouping-${fieldId}`} onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary className="cursor-pointer py-1 font-medium">{t("pivotTable.manualGroupingFor", {label})}</summary>
-    {failed ? <p role="alert">{t("pivotTable.error.fieldUpdateFailed")}</p> : model ? <Settings model={model} owner={owner} onCommand={onCommand} displayLanguage={displayLanguage} /> : null}
-  </details>;
+  const {t} = getUiStrings(displayLanguage);
+  return <PanelSection title={t("pivotTable.manualGroups")} collapsible open={open} onOpenChange={onOpenChange} className="w-full" testId={`workbook-pivot-manual-grouping-${fieldId}`}>
+    <Content session={session} pivotId={pivotId} fieldId={fieldId} owner={owner} onCommand={onCommand} displayLanguage={displayLanguage} />
+  </PanelSection>;
+}
+function Content({session, pivotId, fieldId, owner, onCommand, displayLanguage}: {
+  session: WorkbookSession; pivotId: string; fieldId: string; owner: object;
+  onCommand: (command: WorkbookPivotEditorCommand | null) => Promise<boolean>; displayLanguage?: DisplayLanguageSetting;
+}) {
+  const {t} = getUiStrings(displayLanguage);
+  let model: Model | null;
+  try {model = getWorkbookPivotManualGroupingReadModel(session.snapshot(), pivotId, fieldId);} catch {return <InlineError>{t("pivotTable.error.fieldUpdateFailed")}</InlineError>;}
+  return model ? <Settings model={model} owner={owner} onCommand={onCommand} displayLanguage={displayLanguage} /> : null;
 }

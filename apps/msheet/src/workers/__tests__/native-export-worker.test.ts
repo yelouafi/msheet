@@ -52,6 +52,17 @@ it("preserves validation rejection while keeping a healthy serializer available"
   const retry = run(); receive(2); await retry; expect(workers).toHaveLength(1);
 });
 
+it("accepts worker bytes at the native file cap and rejects a response one byte over it", async () => {
+  const {run, receive} = fixture();
+  const oversized = new Uint8Array(67_108_865), atCap = oversized.subarray(0, 67_108_864);
+  const accepted = run();
+  receive(1, {status: "exported", bytes: atCap});
+  await expect(accepted).resolves.toBe(atCap);
+  const rejected = run();
+  receive(2, {status: "exported", bytes: oversized});
+  await expect(rejected).rejects.toThrow("Invalid native export worker response.");
+});
+
 it("validates arbitrary captured documents before sending them to serialization", async () => {
   const {exporter, workers, document, receive} = fixture();
   const copied = structuredClone(document);

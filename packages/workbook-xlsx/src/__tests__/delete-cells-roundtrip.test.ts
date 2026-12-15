@@ -3,11 +3,10 @@ import type {CellCommentThread, CellRange} from "@msheet/core/types";
 import {DEFAULT_WORKSHEET_PRINT_SETTINGS} from "@msheet/core/print-settings";
 import {createPivotRangeSource} from "@msheet/pivot";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it} from "vitest";
 import {parseXlsxWorkbook} from "../index";
 import {serializeRuntimeXlsxWorkbook, parseRuntimeXlsxWorkbook} from "../runtime";
 import type {XlsxBridgeDocument} from "../xlsx-bridge-document";
-vi.mock("@msheet/workbook", () => {throw Error("XLSX deletion tests must use current runtime commands.");});
 
 type DeleteShift = "up" | "left";
 
@@ -104,7 +103,7 @@ async function createDeletedRuntime(shift: DeleteShift) {
 
 describe("XLSX Delete Cells Shift Up/Left compatibility", () => {
   it.each(["up", "left"] as const)(
-    "round-trips supported post-delete %s semantics with no warnings",
+    "round-trips supported post-delete %s semantics with explicit font-loss diagnostics",
     async (shift) => {
       const runtime = await createDeletedRuntime(shift);
       try {
@@ -114,8 +113,11 @@ describe("XLSX Delete Cells Shift Up/Left compatibility", () => {
       const grid = sheetByName(parsed.state, "Grid");
       const audit = sheetByName(parsed.state, "Audit");
 
-      expect(serialized.warnings).toEqual([]);
-      expect(parsed.warnings).toEqual([]);
+      expect(serialized.warnings).toEqual([
+        {code: "hyperlinks", message: "Colorless hyperlink fonts retain the supported hyperlink presentation; Excel named hyperlink styles are not preserved."},
+        {code: "unsupported-cell-style", message: "Inherited workbook text colors on separate ordinary fonts were exported as explicit copies of the same raw color specification; later default-spec changes will not reach them."},
+      ]);
+      expect(parsed.warnings).toEqual([{code: "hyperlinks", message: "Colorless hyperlink fonts retain the supported hyperlink presentation; Excel named hyperlink styles are not preserved."}]);
       expect(grid.sheet.cells["3,3"]).toMatchObject({
         input: "Region",
         format: { align: "center", bgColor: "#dbeafe", bold: true },
@@ -188,8 +190,8 @@ describe("XLSX Delete Cells Shift Up/Left compatibility", () => {
           },
         },
       });
-      const current = await parseRuntimeXlsxWorkbook(serialized.bytes, {}, {time: 1000, randomSeed: 42});
-      expect(current.warnings).toEqual([]);
+      const current = await parseRuntimeXlsxWorkbook(serialized.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
+      expect(current.warnings).toEqual([{code: "hyperlinks", message: "Colorless hyperlink fonts retain the supported hyperlink presentation; Excel named hyperlink styles are not preserved."}]);
       const loaded = loadWorkbookRuntime(current.document, {}, error => {throw error;});
       expect(loaded.status).toBe("loaded");
       if (loaded.status !== "loaded") throw Error(loaded.message);

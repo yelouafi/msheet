@@ -249,7 +249,7 @@ function normalizeProtectionVerifier(
     const hash = typeof verifier.hash === "string" ? verifier.hash.trim().toUpperCase() : "";
     return /^[0-9A-F]{4}$/.test(hash) ? { kind: "legacy", hash } : undefined;
   }
-  const algorithm = typeof verifier.algorithm === "string" ? verifier.algorithm.trim() : "";
+  const algorithm = typeof verifier.algorithm === "string" ? verifier.algorithm : "";
   const hashValue = typeof verifier.hashValue === "string" ? verifier.hashValue.trim() : "";
   const saltValue = typeof verifier.saltValue === "string" ? verifier.saltValue.trim() : "";
   const { spinCount } = verifier;

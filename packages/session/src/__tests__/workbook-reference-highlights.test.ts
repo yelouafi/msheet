@@ -30,7 +30,7 @@ it("prioritizes cell edit references, then restores panel references", () => {
 it("rejects invalid origins atomically, reports read limits, and suppresses deleted owners", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10, calculationLimits: {maxExpressionSteps: 4}}, () => {}), initial = session.snapshot();
   expect(() => session.setConditionalFormatReference({target: "applyRange", sheetId: "sheet-1", cell: {row: 0, col: 0},
-    ranges: [{start: {row: 0, col: 0}, end: {row: 10, col: 0}}]})).toThrow();
+    ranges: [{start: {row: 0, col: 0}, end: {row: 1048576, col: 0}}]})).toThrow();
   expect(session.snapshot()).toBe(initial);
   session.setConditionalFormatReference({target: "formulaInput", sheetId: "sheet-1", cell: {row: 0, col: 0}, input: "=A1:B3"});
   expect(getWorkbookReferenceHighlightsReadModel(session.snapshot())).toEqual({status: "calculationLimit"});

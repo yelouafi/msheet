@@ -4,9 +4,9 @@ import type {WorkbookSessionCommand} from "@msheet/session/runtime";
 import {openPersistedWorkbookSession, type WorkbookPersistenceState} from "../../workbook-session-persistence";
 
 it.each(["storage", "serialization"] as const)("retains a table deletion after %s failure and saves the current history version on retry", async stage => {
-  let saved: string | null = null, fail = false;
+  let saved: Uint8Array | null = null, fail = false;
   const error = Error("persist failed"), onError = vi.fn(), states: WorkbookPersistenceState[] = [];
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {
     if (fail && stage === "storage") throw error;
     saved = raw;
   })};

@@ -5,16 +5,14 @@ import type {
   FormulaFunctionParameter,
 } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import { coerceScalarToText, coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
+import { parseFormulaValueText, parseFormulaTemporalText, coerceScalarToText, coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
 import {
   defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "@msheet/formula/function-runner";
 import {
   isNumericValue,
-  parseNumericInputWithSeparators,
 } from "@msheet/core/numeric";
-import { parseTemporalInput } from "@msheet/core/temporal";
 
 const MIN_RADIX = 2;
 const MAX_RADIX = 36;
@@ -46,7 +44,7 @@ function getTruncatedNumberArg(
   value: ReturnType<Parameters<FormulaFunctionDefinition["impl"]>[2]>,
   ctx: ConversionEvalContext,
 ): number | SpreadsheetError {
-  const numeric = coerceToNumeric(value, ctx.numeric);
+  const numeric = coerceToNumeric(value, ctx);
   if (isError(numeric)) return numeric;
   return Math.trunc(ctx.numeric.toApproxNumber(numeric));
 }
@@ -65,7 +63,7 @@ function getBaseTextArg(
   ctx: ConversionEvalContext,
 ): string | SpreadsheetError {
   if (isError(value)) return value;
-  const text = coerceToText(value, ctx.numeric).trim().toUpperCase();
+  const text = coerceToText(value, ctx).trim().toUpperCase();
   if (text.length > MAX_BASE_TEXT_LENGTH) {
     return new SpreadsheetError(ErrorType.VALUE);
   }
@@ -89,12 +87,7 @@ function getTemporalValue(
     return new SpreadsheetError(ErrorType.VALUE);
   }
 
-  const temporal = parseTemporalInput(
-    value,
-    ctx.locale,
-    ctx.dateOrderPreference ?? "browser",
-    ctx.now,
-  );
+  const temporal = parseFormulaTemporalText(value, ctx);
   return temporal ?? new SpreadsheetError(ErrorType.VALUE);
 }
 
@@ -109,56 +102,14 @@ function getTextOnlyTemporalValue(
   return getTemporalValue(value, ctx);
 }
 
-const SECONDS_PER_DAY = 24 * 60 * 60;
+const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 
 function getTimeFraction(serialNumber: number): number {
-  // Round-trip through whole seconds to avoid floating-point precision loss
+  // Round-trip through milliseconds to avoid floating-point precision loss
   // that occurs when subtracting a large integer day offset from a combined serial.
-  const totalSeconds = Math.round(serialNumber * SECONDS_PER_DAY);
-  const secondsInDay = totalSeconds % SECONDS_PER_DAY;
-  return secondsInDay / SECONDS_PER_DAY;
-}
-
-// Currency symbols that VALUE should strip before numeric parsing (mirrors Excel's behaviour).
-// We strip a single leading symbol (e.g. "$", "€", "£", "¥") to allow "$1,000" → 1000.
-const CURRENCY_PREFIX_RE = /^[+\-]?[$€£¥]/;
-
-function parseScalarValue(
-  value: CellValue,
-  ctx: ConversionEvalContext,
-): CellValue {
-  if (typeof value === "number" || isNumericValue(value)) return value;
-
-  const text = coerceScalarToText(value, ctx.numeric);
-
-  // Try direct numeric parse first (handles plain numbers, percentages, scientific notation).
-  const numeric = parseNumericInputWithSeparators(text, {
-    locale: ctx.locale,
-    decimalSeparator: ctx.decimalSeparator,
-    thousandsSeparator: ctx.thousandsSeparator,
-  });
-  if (numeric) return numeric;
-
-  // Try stripping a leading currency symbol and re-parsing (e.g. "$1,000" → 1000).
-  if (CURRENCY_PREFIX_RE.test(text)) {
-    const stripped = text.replace(/^([+\-]?)([$€£¥])/, "$1");
-    const currencyNumeric = parseNumericInputWithSeparators(stripped, {
-      locale: ctx.locale,
-      decimalSeparator: ctx.decimalSeparator,
-      thousandsSeparator: ctx.thousandsSeparator,
-    });
-    if (currencyNumeric) return currencyNumeric;
-  }
-
-  const temporal = parseTemporalInput(
-    text,
-    ctx.locale,
-    ctx.dateOrderPreference ?? "browser",
-    ctx.now,
-  );
-  if (temporal) return ctx.numeric.fromNumber(temporal.serialNumber);
-
-  return new SpreadsheetError(ErrorType.VALUE);
+  const totalMilliseconds = Math.round(serialNumber * MILLISECONDS_PER_DAY);
+  const millisecondsInDay = totalMilliseconds % MILLISECONDS_PER_DAY;
+  return millisecondsInDay / MILLISECONDS_PER_DAY;
 }
 
 // ---------------------------------------------------------------------------
@@ -308,16 +259,17 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       category: "conversion",
       parameters: [
         {},
-        { optional: true, defaultValue: "." },
-        { optional: true, defaultValue: "," },
+        { optional: true, defaultValue: null },
+        { optional: true, defaultValue: null },
       ],
     },
     ([cell, decimalSepCell, groupSepCell], ctx) => {
-      const text = coerceScalarToText(cell as CellValue, ctx.numeric);
-      const decimalSep = coerceScalarToText(decimalSepCell as CellValue, ctx.numeric);
+      const text = coerceScalarToText(cell as CellValue, ctx);
+      const decimalSep = decimalSepCell === null ? ctx.conversion.decimalSeparator : coerceScalarToText(decimalSepCell as CellValue, ctx);
       if (decimalSep.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      const groupSep = coerceScalarToText(groupSepCell as CellValue, ctx.numeric);
-      if (groupSep.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const groupSep = groupSepCell === null ? ctx.conversion.thousandsSeparator : coerceScalarToText(groupSepCell as CellValue, ctx);
+      // Resolved settings may disable grouping; explicit arguments still require one character.
+      if (groupSep.length !== 1 && !(groupSepCell === null && groupSep === "")) return new SpreadsheetError(ErrorType.VALUE);
 
       if (decimalSep === groupSep) {
         return new SpreadsheetError(ErrorType.VALUE);
@@ -448,7 +400,8 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
       category: "conversion",
       parameters: [{}],
     },
-    ([value], ctx) => parseScalarValue(value as CellValue, ctx),
+    ([value], ctx) => typeof value === "number" ? ctx.numeric.fromNumber(value) : isNumericValue(value) ? value
+      : parseFormulaValueText(coerceScalarToText(value as CellValue, ctx), ctx) ?? new SpreadsheetError(ErrorType.VALUE),
   ),
   defineVectorizedConversionFunction(
     {
@@ -460,7 +413,6 @@ export const CONVERSION_FUNCTIONS: FormulaFunctionDefinition[] = [
     ([value], ctx) => {
       const temporal = getTextOnlyTemporalValue(value as CellValue, ctx);
       if (isError(temporal)) return temporal;
-      if (temporal.kind === "time") return new SpreadsheetError(ErrorType.VALUE);
       return ctx.numeric.fromNumber(Math.floor(temporal.serialNumber));
     },
   ),

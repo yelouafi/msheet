@@ -25,7 +25,7 @@ it("edits a hidden/unrepresented series without dropping siblings or source memb
   expect((await pending).status).toBe("committed");
   const object = session.snapshot().workbook.object(objectId)!;
   expect(object).toMatchObject({anchor: before.sheetObjects[objectId].anchor, name: "Chart", zIndex: 4,
-    chart: {title: "Keep", series: [{sourceIndex: 0}, {sourceIndex: 1, name: "Costs later", color: "#123456", style: {line: {width: 3}}}]}});
+    chart: {title: "Keep", series: [{sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}}}, {sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}}, name: "Costs later", color: "#123456", style: {line: {width: 3}}}]}});
   expect(object.kind === "chart" && object.chart?.source).toEqual(before.sheetObjects[objectId].kind === "chart" && before.sheetObjects[objectId].chart?.source);
   expect(session.snapshot().workbook.chartData(objectId)?.series).toHaveLength(1);
   await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before); session.dispose();
@@ -46,7 +46,7 @@ it("normalizes combo axes, resets overrides, and rejects invalid/stale/protected
   expect((await session.execute(command(session, 0, {chartType: "scatter"}))).status).toBe("committed");
   expect(session.snapshot().workbook.chartSeriesDefinitions(objectId)?.series[0]).toMatchObject({chartType: "scatter", axisGroup: "secondary"});
   await session.execute(command(session, 0, {chartType: null, axisGroup: null}));
-  expect(session.snapshot().workbook.chartSeriesDefinitions(objectId)?.series[0]).toEqual({sourceIndex: 0});
+  expect(session.snapshot().workbook.chartSeriesDefinitions(objectId)?.series[0]).toEqual({sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}}});
   for (const patch of [{sourceIndex: 99}, {color: "not-color"}, {chartType: "bubble"}]) {
     const before = session.snapshot().workbook;
     expect((await session.execute(command(session, 0, patch as WorkbookChartSeriesPresentationPatch))).status).toBe("rejected");

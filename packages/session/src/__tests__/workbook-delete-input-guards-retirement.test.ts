@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 const submissions = vi.hoisted(() => vi.fn());
 vi.mock("@msheet/workbook-runtime", async importOriginal => {
@@ -41,7 +40,11 @@ it.each(["diagonal", null, "revoked"] as const)("rejects original malformed dele
       expect(after.clipboardOverlayVisible).toBe(true);
       expect(session.exportClipboardDocuments()).toEqual(clipboard);
       if (input === "revoked") expect(publications).not.toHaveBeenCalled();
-      else expect(publications.mock.calls.every(([snapshot]) => snapshot.workbook === before.workbook)).toBe(true);
+      else {
+        expect(publications.mock.calls).toEqual([]);
+        // lint-tests-disable vacuous-every: a rejected command publishes nothing; emptiness is pinned by toEqual([]) above, the snapshot check guards any future publication
+        expect(publications.mock.calls.every(([snapshot]) => snapshot.workbook === before.workbook)).toBe(true);
+      }
     } finally {stop();}
   } finally {session.dispose();}
 });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { createFormulaEnvironment } from "../formula-environment";
@@ -8,7 +8,7 @@ import { prepareWorkbookCommand } from "../prepare-command";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { readStoredCell } from "../internal/cell-store";
 import type { CalculatedCell, WorkbookState } from "../model/workbook";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 
 const table: SpreadsheetTable = {id: "table", name: "Sales", sheetId: "sheet-1", hasHeaders: true,
   range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, columns: [{id: "amount", name: "Amount", index: 0}]};
@@ -16,7 +16,7 @@ const registry = createFormulaEnvironment([aggregates]);
 const limits = resolveCalculationLimits();
 const value = (state: Immutable<WorkbookState>, row: number, col: number) => readStoredCell<CalculatedCell>(state.calculation.cells["sheet-1"], row, col);
 function derive(state: Immutable<WorkbookState>) {
-  const result = prepareCalculatedState(state, {}, registry, limits, new Date(0), createCalculationBudget(limits), true, {includeVolatile: false});
+  const result = prepareCalculatedState(state, {}, registry, limits, createCommandBudget(limits), true, {includeVolatile: false});
   if (result.status !== "prepared") throw new Error(`Unexpected preparation: ${result.status}`);
   return ownData(result.state);
 }

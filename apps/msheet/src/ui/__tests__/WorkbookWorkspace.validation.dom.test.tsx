@@ -2,6 +2,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import {appMenuItem} from "./workbook-toolbar-test-helpers";
 import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
@@ -9,7 +10,6 @@ import type {WorkbookCommand} from "@msheet/workbook-runtime";
 import type {CellCoord} from "@msheet/core";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current validation tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current validation tests must not load the legacy store.");});
 describe("current workspace validation", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController, displayLanguage: "en" | "fr";
@@ -65,18 +65,23 @@ describe("current workspace validation", () => {
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
     const dataMenu = within(container).getByRole("menu", { name: "Data" });
     const validationCommand = within(dataMenu).getByRole("menuitem", {
-      name: "Data validation",
+      name: "Data validation…",
     });
     expect(validationCommand.getAttribute("data-command-id")).toBe("data-validation");
     await user.click(validationCommand);
 
     const before = session.snapshot();
-    const dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    const dialog = await within(container).findByRole("complementary", { name: "Data validation" });
+    expect(within(dialog).getByTestId("panel-target").textContent).toBe("Applies to A1 · Sheet1");
+    // A new rule starts at "Any value"; a list source is chosen explicitly.
+    expect((within(dialog).getByTestId("data-validation-source-kind") as HTMLSelectElement).value).toBe("any");
+    await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "literal");
     await user.type(within(dialog).getByTestId("data-validation-values-input"), "North\nSouth");
+    await user.click(within(dialog).getByRole("button", { name: "More options" }));
     await user.type(within(dialog).getByTestId("data-validation-error-message"), "Pick a region");
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
-    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     expect(session.snapshot().workbook.sheet(session.snapshot().activeSheetId).dataValidationRules).toMatchObject([
       {
@@ -85,7 +90,9 @@ describe("current workspace validation", () => {
         invalidBehavior: "reject",
       },
     ]);
-    await waitFor(() => expect(within(container).queryByRole("dialog", { name: "Data validation" })).toBeNull());
+    // The panel stays on its target with the saved rule and a clean draft.
+    await waitFor(() => expect((within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true));
+    expect((within(dialog).getByTestId("data-validation-source-kind") as HTMLSelectElement).value).toBe("literal");
     const after = session.snapshot();
     expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
     await act(async () => {await session.undo();});
@@ -103,10 +110,10 @@ describe("current workspace validation", () => {
     });
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
-    const dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
+    const dialog = await within(container).findByRole("complementary", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "checkbox");
-    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     const sheetId = session.snapshot().activeSheetId;
     expect(session.snapshot().workbook.dataValidation(sheetId, {row: 0, col: 0})?.rule).toMatchObject({
@@ -198,8 +205,8 @@ describe("current workspace validation", () => {
     const before = session.snapshot();
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
-    const dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
+    const dialog = await within(container).findByRole("complementary", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "decimal");
     await user.click(within(dialog).getByTestId("data-validation-numeric-operand-pick"));
     expect(within(dialog).getByTestId("data-validation-numeric-operand").getAttribute("data-picking"))
@@ -220,7 +227,7 @@ describe("current workspace validation", () => {
     await user.type(operand, "*2");
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
-    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     const sheetId = session.snapshot().activeSheetId;
     expect(session.snapshot().workbook.dataValidation(sheetId, {row: 1, col: 0})?.rule.condition)
@@ -230,10 +237,10 @@ describe("current workspace validation", () => {
       });
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
     expect((within(container).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value)
       .toBe("=B1*2");
-    await user.click(within(within(container).getByRole("dialog", {name: "Data validation"})).getByRole("button", {name: "Cancel"}));
+    await user.click(within(await within(container).findByRole("complementary", { name: "Data validation" })).getByRole("button", {name: "Cancel"}));
     const after = session.snapshot();
     expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
     await act(async () => {await session.undo();});
@@ -248,8 +255,8 @@ describe("current workspace validation", () => {
     act(() => setSelection({ row: 0, col: 0 }, { row: 3, col: 0 }));
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
-    let dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
+    let dialog = await within(container).findByRole("complementary", { name: "Data validation" });
     await user.selectOptions(
       within(dialog).getByTestId("data-validation-source-kind"),
       "customFormula",
@@ -272,7 +279,7 @@ describe("current workspace validation", () => {
     await user.clear(formula);
     await user.type(formula, "=AND(A1>0,A1<10)");
     await user.click(within(dialog).getByTestId("data-validation-allow-blank"));
-    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     const sheetId = session.snapshot().activeSheetId;
     expect(session.snapshot().workbook.dataValidation(sheetId, {row: 3, col: 0})?.rule.condition)
@@ -334,8 +341,8 @@ describe("current workspace validation", () => {
     act(() => session.cancelEdit());
 
     await user.click(within(container).getByRole("menuitem", { name: "Données" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Validation des données" }));
-    dialog = within(container).getByRole("dialog", { name: "Validation des données" });
+    await user.click(within(container).getByRole("menuitem", { name: "Validation des données…" }));
+    dialog = await within(container).findByRole("complementary", { name: "Validation des données" });
     expect((within(dialog).getByTestId("data-validation-custom-formula") as HTMLInputElement).value)
       .toBe("=AND(A1>0,A1<10)");
     expect(within(dialog).getByRole("option", { name: "Formule personnalisée" })).toBeTruthy();
@@ -351,8 +358,8 @@ describe("current workspace validation", () => {
     act(() => setSelection({ row: 0, col: 0 }, { row: 0, col: 0 }));
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
-    let dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
+    let dialog = await within(container).findByRole("complementary", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "textLength");
     expect(within(dialog).getByText("Minimum length")).toBeTruthy();
     const operand = within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement;
@@ -361,7 +368,7 @@ describe("current workspace validation", () => {
     await user.type(operand, "2");
     await user.clear(operand2);
     await user.type(operand2, "4");
-    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     const sheetId = session.snapshot().activeSheetId;
     expect(session.snapshot().workbook.dataValidation(sheetId, {row: 0, col: 0})?.rule?.condition).toMatchObject({
@@ -395,8 +402,8 @@ describe("current workspace validation", () => {
 
     act(() => session.cancelEdit());
     await user.click(within(container).getByRole("menuitem", { name: "Données" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Validation des données" }));
-    dialog = within(container).getByRole("dialog", { name: "Validation des données" });
+    await user.click(within(container).getByRole("menuitem", { name: "Validation des données…" }));
+    dialog = await within(container).findByRole("complementary", { name: "Validation des données" });
     expect(within(dialog).getByText("Longueur minimale")).toBeTruthy();
     expect((within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value)
       .toBe("2");
@@ -413,8 +420,8 @@ describe("current workspace validation", () => {
     const before = session.snapshot();
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
-    let dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
+    let dialog = await within(container).findByRole("complementary", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "date");
     expect(within(dialog).getByText("Start date")).toBeTruthy();
     let operand = within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement;
@@ -425,15 +432,15 @@ describe("current workspace validation", () => {
     await user.type(operand2, "2026-08-31");
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
-    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     const sheetId = session.snapshot().activeSheetId;
     expect(session.snapshot().workbook.dataValidation(sheetId, {row: 0, col: 0})?.rule?.condition)
       .toMatchObject({ kind: "number", mode: "date", operator: "between", operand: {kind: "literal", value: 46235}, operand2: {kind: "literal", value: 46265} });
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
-    dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
+    dialog = await within(container).findByRole("complementary", { name: "Data validation" });
     expect((within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value)
       .toBe("8/1/2026");
     expect((within(dialog).getByTestId("data-validation-numeric-operand-2") as HTMLInputElement).value)
@@ -443,8 +450,8 @@ describe("current workspace validation", () => {
     const dated = session.snapshot();
     act(() => setActiveCell({ row: 1, col: 0 }));
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
-    dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
+    dialog = await within(container).findByRole("complementary", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "time");
     expect(within(dialog).getByText("Start time")).toBeTruthy();
     operand = within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement;
@@ -455,15 +462,15 @@ describe("current workspace validation", () => {
     await user.type(operand2, "17:00:00");
     expect(session.snapshot().workbook.document()).toEqual(dated.workbook.document());
     expect(session.snapshot().history).toEqual(dated.history);
-    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     expect(session.snapshot().workbook.dataValidation(sheetId, {row: 1, col: 0})?.rule?.condition)
       .toMatchObject({ kind: "number", mode: "time", operator: "between", operand: {kind: "literal", value: 9 / 24}, operand2: {kind: "literal", value: 17 / 24} });
     const after = session.snapshot();
     expect(after.history.undoDepth).toBe(before.history.undoDepth + 2);
     await user.click(within(container).getByRole("menuitem", {name: "Data"}));
-    await user.click(within(container).getByRole("menuitem", {name: "Data validation"}));
-    dialog = within(container).getByRole("dialog", {name: "Data validation"});
+    await user.click(within(container).getByRole("menuitem", {name: "Data validation…"}));
+    dialog = await within(container).findByRole("complementary", { name: "Data validation" });
     expect((within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value).toBe("9:00:00 AM");
     expect((within(dialog).getByTestId("data-validation-numeric-operand-2") as HTMLInputElement).value).toBe("5:00:00 PM");
     await user.click(within(dialog).getByRole("button", {name: "Cancel"}));
@@ -490,15 +497,15 @@ describe("current workspace validation", () => {
     });
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
-    let dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
+    let dialog = await within(container).findByRole("complementary", { name: "Data validation" });
     await user.selectOptions(
       within(dialog).getByTestId("data-validation-numeric-operator"),
       "between",
     );
     expect((within(dialog).getByTestId("data-validation-numeric-operand-2") as HTMLInputElement).value)
       .toBe("9999-12-31");
-    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(session.snapshot().workbook.dataValidation(sheetId, {row: 0, col: 0})?.rule?.condition)
       .toMatchObject({
         mode: "date",
@@ -514,15 +521,15 @@ describe("current workspace validation", () => {
       setActiveCell({ row: 1, col: 0 });
     });
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
-    dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
+    dialog = await within(container).findByRole("complementary", { name: "Data validation" });
     await user.selectOptions(
       within(dialog).getByTestId("data-validation-numeric-operator"),
       "between",
     );
     expect((within(dialog).getByTestId("data-validation-numeric-operand-2") as HTMLInputElement).value)
       .toBe("23:59:59");
-    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
     const timeCondition = session.snapshot().workbook.dataValidation(sheetId, {row: 1, col: 0})?.rule?.condition;
     expect(timeCondition).toMatchObject({ mode: "time", operator: "between" });
     expect(timeCondition?.kind === "number" && timeCondition.operand2?.kind === "literal"
@@ -549,8 +556,8 @@ describe("current workspace validation", () => {
     });
     const before = session.snapshot();
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
-    let dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
+    let dialog = await within(container).findByRole("complementary", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "range");
     await user.click(within(dialog).getByTestId("data-validation-source-range-pick"));
     expect(within(container).getByTestId("data-validation-source-range").getAttribute("data-picking"))
@@ -566,7 +573,7 @@ describe("current workspace validation", () => {
     await user.click(within(dialog).getByTestId("data-validation-source-range-done"));
     await waitFor(() => {
       expect((within(container).getByTestId("data-validation-source-range") as HTMLInputElement).value)
-        .toBe("E1:E2");
+        .toBe("$E$1:$E$2");
       expect(within(container).getByTestId("data-validation-source-range").getAttribute("data-picking"))
         .toBe("false");
       expect(session.snapshot().activeSheetId).toBe(targetSheetId);
@@ -575,14 +582,15 @@ describe("current workspace validation", () => {
     });
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
-    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
-    expect((session.snapshot().workbook.dataValidation(targetSheetId, {row: 0, col: 0})?.rule.condition as {source: unknown}).source)
-      .toMatchObject({
-        kind: "range",
-        sheetId: sourceSheetId,
-        range: { start: { row: 0, col: 4 }, end: { row: 1, col: 4 } },
-      });
+    await waitFor(() => {
+      expect((session.snapshot().workbook.dataValidation(targetSheetId, {row: 0, col: 0})?.rule.condition as {source: unknown}).source)
+        .toEqual({
+          kind: "reference", formula: "=Source!$E$1:$E$2",
+        });
+      expect((within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    });
 
     await act(async () => {
       setSelection({ row: 0, col: 4 }, { row: 1, col: 4 });
@@ -592,14 +600,17 @@ describe("current workspace validation", () => {
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
-    dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
+    dialog = await within(container).findByRole("complementary", { name: "Data validation" });
     const ranged = session.snapshot();
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "namedRange");
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-named-range"), "Statuses");
-    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
-    expect((session.snapshot().workbook.dataValidation(targetSheetId, {row: 0, col: 0})?.rule.condition as {source: unknown}).source)
-      .toEqual({ kind: "namedRange", name: "Statuses" });
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect((session.snapshot().workbook.dataValidation(targetSheetId, {row: 0, col: 0})?.rule.condition as {source: unknown}).source)
+        .toEqual({ kind: "namedRange", name: "Statuses" });
+      expect((within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    });
     const named = session.snapshot();
     expect(named.history.undoDepth).toBe(ranged.history.undoDepth + 1);
     await act(async () => {await session.undo();});
@@ -618,15 +629,15 @@ describe("current workspace validation", () => {
       await setCellInput(1, 4, "Closed");
       await execute({kind: "dataValidation.create", sheetId, definition: {
         ranges: [{start: {row: 5, col: 0}, end: {row: 5, col: 0}}], allowBlank: true, invalidBehavior: "reject",
-        condition: {kind: "list", source: {kind: "range", sheetId, range: {start: {row: 0, col: 4}, end: {row: 1, col: 4}}}},
+        condition: {kind: "list", source: {kind: "reference", formula: "=$E$1:$E$2"}, formulaAnchor: {row: 5, col: 0}},
       }});
       await execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "delete", index: 0, count: 2});
       setSelection({ row: 3, col: 0 }, { row: 3, col: 0 });
     });
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
-    const dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
+    const dialog = await within(container).findByRole("complementary", { name: "Data validation" });
     expect(dialog.textContent).toContain("The validation source range was deleted.");
 
     act(() => setDisplayLanguage("fr"));
@@ -647,7 +658,7 @@ describe("current workspace validation", () => {
       await execute({kind: "cells.write", sheetId: sourceSheetId, writes: [{row: 0, col: 0, input: "Open"}, {row: 1, col: 0, input: "Closed"}]});
       await execute({kind: "dataValidation.create", sheetId: targetSheetId, definition: {
         ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], allowBlank: false, invalidBehavior: "reject",
-        condition: {kind: "list", source: {kind: "range", sheetId: sourceSheetId, range: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}}},
+        condition: {kind: "list", source: {kind: "reference", formula: "=Source!$A$1:$A$2"}, formulaAnchor: {row: 0, col: 0}},
       }});
       await execute({kind: "sheet.spliceAxis", sheetId: sourceSheetId, axis: "row", operation: "delete", index: 0, count: 2});
       session.activateSheet(targetSheetId);
@@ -693,8 +704,8 @@ describe("current workspace validation", () => {
       setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
     });
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
-    const dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
+    const dialog = await within(container).findByRole("complementary", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "decimal");
     await user.selectOptions(within(dialog).getByTestId("data-validation-numeric-operator"), "between");
     const operand = within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement;
@@ -703,7 +714,7 @@ describe("current workspace validation", () => {
     await user.type(operand, "1,5");
     await user.clear(operand2);
     await user.type(operand2, "2,5");
-    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     const sheetId = session.snapshot().activeSheetId;
     expect(session.snapshot().workbook.dataValidation(sheetId, {row: 0, col: 0})?.rule.condition).toEqual({
@@ -715,8 +726,8 @@ describe("current workspace validation", () => {
     });
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
-    const reopened = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation…" }));
+    const reopened = await within(container).findByRole("complementary", { name: "Data validation" });
     expect((within(reopened).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value)
       .toBe("1,5");
     expect((within(reopened).getByTestId("data-validation-numeric-operand-2") as HTMLInputElement).value)
@@ -767,7 +778,7 @@ describe("current workspace validation", () => {
       setActiveCell({ row: 3, col: 0 });
     });
     const beforePaste = session.snapshot(), clipboard = session.exportClipboardDocuments();
-    await user.selectOptions(within(container).getByTestId("workbook-paste-special-quick"), "values");
+    await user.click(appMenuItem(container, "paste-special-values"));
     expect(getCellData(sheetId, 3, 0)).toBeUndefined();
 
     await act(async () => {

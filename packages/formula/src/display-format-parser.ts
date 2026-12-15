@@ -7,10 +7,11 @@ export interface DisplayFormatCondition {
 
 export type DisplayFormatPart =
   | { kind: "literal"; text: string; raw?: string }
+  | { kind: "general"; raw: string }
   | { kind: "text"; raw: "@" }
   | { kind: "number"; raw: string }
   | { kind: "date"; raw: string }
-  | { kind: "duration"; raw: "[h]" | "[m]" | "[s]" };
+  | { kind: "duration"; raw: "[h]" | "[hh]" | "[m]" | "[mm]" | "[s]" | "[ss]" };
 
 export interface DisplayFormatSectionAst {
   raw: string;
@@ -37,43 +38,53 @@ const COLOR_NAMES = new Set([
   "yellow",
 ]);
 
-function splitDisplayFormatSections(pattern: string): string[] {
-  const sections: string[] = [];
-  let current = "";
-  let inQuotes = false;
+export interface DisplayFormatToken {
+  kind: "quoted" | "escape" | "spacing" | "fill" | "bracket" | "general" | "date" | "number" | "text" | "literal";
+  raw: string;
+}
 
-  for (let index = 0; index < pattern.length; index++) {
-    const ch = pattern[index];
-    if (ch === "\\") {
-      current += ch;
-      if (index + 1 < pattern.length) {
-        current += pattern[index + 1];
-        index++;
-      }
-      continue;
+/** The format lexer is shared by parsing, section splitting and TEXT translation. */
+export function tokenizeDisplayFormat(pattern: string): DisplayFormatToken[] {
+  const tokens: DisplayFormatToken[] = [];
+  for (let index = 0; index < pattern.length;) {
+    const start = index;
+    const ch = pattern[index++];
+    let kind: DisplayFormatToken["kind"] = "literal";
+    if (ch === '"') {
+      kind = "quoted";
+      while (index < pattern.length && pattern[index] !== '"') index++;
+      if (index < pattern.length) index++;
+    } else if (ch === "\\" || ch === "_" || ch === "*") {
+      kind = ch === "\\" ? "escape" : ch === "_" ? "spacing" : "fill";
+      if (index < pattern.length) index++;
+    } else if (ch === "[") {
+      const end = pattern.indexOf("]", index);
+      if (end !== -1) {kind = "bracket"; index = end + 1;}
+    } else if (pattern.slice(start, start + 7).toLowerCase() === "general") {
+      kind = "general"; index = start + 7;
+    } else if (/^AM\/PM/i.test(pattern.slice(start))) {
+      kind = "date"; index = start + 5;
+    } else if (/^A\/P/i.test(pattern.slice(start))) {
+      kind = "date"; index = start + 3;
+    } else if ((ch === "E" || ch === "e") && /[+-]/.test(pattern[index] ?? "")) {
+      kind = "number"; index++;
+    } else if ("0#?.%,@".includes(ch)) {
+      kind = ch === "@" ? "text" : "number";
+    } else if ("ymdhsYMDHS".includes(ch)) {
+      kind = "date";
+      while (index < pattern.length && pattern[index].toLowerCase() === ch.toLowerCase()) index++;
     }
-
-    if (ch === "\"") {
-      current += ch;
-      if (inQuotes && pattern[index + 1] === "\"") {
-        current += "\"";
-        index++;
-        continue;
-      }
-      inQuotes = !inQuotes;
-      continue;
-    }
-
-    if (!inQuotes && ch === ";") {
-      sections.push(current);
-      current = "";
-      continue;
-    }
-
-    current += ch;
+    tokens.push({kind, raw: pattern.slice(start, index)});
   }
+  return tokens;
+}
 
-  sections.push(current);
+export function splitDisplayFormatSections(pattern: string): string[] {
+  const sections = [""];
+  for (const token of tokenizeDisplayFormat(pattern)) {
+    if (token.kind === "literal" && token.raw === ";") sections.push("");
+    else sections[sections.length - 1] += token.raw;
+  }
   return sections;
 }
 
@@ -114,7 +125,8 @@ function parseSectionDirectives(
   condition?: DisplayFormatCondition;
   color?: string;
 } {
-  let index = 0;
+  const spacing = raw.match(/^\s*/)![0];
+  let index = spacing.length;
   let directivesRaw = "";
   let condition: DisplayFormatCondition | undefined;
   let color: string | undefined;
@@ -138,7 +150,7 @@ function parseSectionDirectives(
 
   return {
     directivesRaw,
-    body: raw.slice(index),
+    body: spacing + raw.slice(index),
     condition,
     color,
   };
@@ -151,144 +163,39 @@ function pushLiteralPart(parts: DisplayFormatPart[], text: string, quoted = fals
     ? previous : undefined;
   if (part) part.text += text;
   const literal = part ?? {kind: "literal" as const, text};
-  if (quoted) literal.raw = `"${literal.text.replace(/"/g, '\"\"')}"`;
+  if (quoted) literal.raw = `"${literal.text.replace(/"/g, '"\\""')}"`;
   if (!part) parts.push(literal);
-}
-
-function parseQuotedLiteral(body: string, start: number): { text: string; nextIndex: number } {
-  let text = "";
-  let index = start + 1;
-
-  while (index < body.length) {
-    const ch = body[index];
-    if (ch === "\"") {
-      if (body[index + 1] === "\"") {
-        text += "\"";
-        index += 2;
-        continue;
-      }
-      return { text, nextIndex: index + 1 };
-    }
-    text += ch;
-    index++;
-  }
-
-  return { text, nextIndex: index };
-}
-
-function parseCurrencyLiteralToken(
-  body: string,
-  start: number,
-): { text: string; nextIndex: number } | null {
-  if (body[start] !== "[" || body[start + 1] !== "$") return null;
-  const closingIndex = body.indexOf("]", start + 2);
-  if (closingIndex === -1) return null;
-
-  const token = body.slice(start + 2, closingIndex);
-  const [symbol = ""] = token.split("-");
-  return {
-    text: symbol,
-    nextIndex: closingIndex + 1,
-  };
 }
 
 function parseSectionParts(body: string): DisplayFormatPart[] {
   const parts: DisplayFormatPart[] = [];
-  let index = 0;
-
-  while (index < body.length) {
-    const remaining = body.slice(index);
-    const ch = body[index];
-
-    if (ch === "\"") {
-      const { text, nextIndex } = parseQuotedLiteral(body, index);
-      pushLiteralPart(parts, text, true);
-      index = nextIndex;
-      continue;
-    }
-
-    const currencyLiteral = parseCurrencyLiteralToken(body, index);
-    if (currencyLiteral) {
-      pushLiteralPart(parts, currencyLiteral.text);
-      index = currencyLiteral.nextIndex;
-      continue;
-    }
-
-    if (ch === "\\") {
-      pushLiteralPart(parts, body[index + 1] ?? "\\", true);
-      index += body[index + 1] === undefined ? 1 : 2;
-      continue;
-    }
-
-    if (ch === "_") {
-      pushLiteralPart(parts, " ");
-      index += body[index + 1] === undefined ? 1 : 2;
-      continue;
-    }
-
-    if (ch === "*") {
-      index += body[index + 1] === undefined ? 1 : 2;
-      continue;
-    }
-
-    const durationMatch = remaining.match(/^\[(h|m|s)\]/i);
-    if (durationMatch) {
-      parts.push({
-        kind: "duration",
-        raw: `[${durationMatch[1].toLowerCase()}]` as "[h]" | "[m]" | "[s]",
-      });
-      index += durationMatch[0].length;
-      continue;
-    }
-
-    if (remaining.match(/^AM\/PM/i)) {
-      parts.push({ kind: "date", raw: "AM/PM" });
-      index += 5;
-      continue;
-    }
-
-    if (remaining.match(/^A\/P/i)) {
-      parts.push({ kind: "date", raw: "A/P" });
-      index += 3;
-      continue;
-    }
-
-    if ((ch === "E" || ch === "e") && (body[index + 1] === "+" || body[index + 1] === "-")) {
-      parts.push({ kind: "number", raw: `E${body[index + 1]}` });
-      index += 2;
-      continue;
-    }
-
-    if ("0#?.%,@".includes(ch)) {
-      if (ch === "@") {
-        parts.push({ kind: "text", raw: "@" });
-      } else {
-        parts.push({ kind: "number", raw: ch });
+  for (const token of tokenizeDisplayFormat(body)) {
+    switch (token.kind) {
+      case "quoted":
+        pushLiteralPart(parts, token.raw.slice(1, token.raw.endsWith('"') ? -1 : undefined), true);
+        break;
+      case "escape":
+        pushLiteralPart(parts, token.raw[1] ?? "\\", true);
+        break;
+      case "spacing": pushLiteralPart(parts, " "); break;
+      case "fill": break;
+      case "bracket": {
+        if (/^\[(hh?|mm?|ss?)\]$/i.test(token.raw)) {
+          parts.push({kind: "duration", raw: token.raw.toLowerCase() as Extract<DisplayFormatPart, {kind: "duration"}>["raw"]});
+        } else if (token.raw.startsWith("[$")) {
+          pushLiteralPart(parts, token.raw.slice(2, -1).split("-")[0]);
+        } else {
+          pushLiteralPart(parts, token.raw, true);
+        }
+        break;
       }
-      index++;
-      continue;
+      case "general": parts.push({kind: "general", raw: token.raw}); break;
+      case "date": parts.push({kind: "date", raw: token.raw}); break;
+      case "number": parts.push({kind: "number", raw: token.raw}); break;
+      case "text": parts.push({kind: "text", raw: "@"}); break;
+      case "literal": pushLiteralPart(parts, token.raw); break;
     }
-
-    if ("ymdhsYMDHS".includes(ch)) {
-      let nextIndex = index + 1;
-      while (
-        nextIndex < body.length &&
-        body[nextIndex].toLowerCase() === ch.toLowerCase()
-      ) {
-        nextIndex++;
-      }
-      parts.push({
-        kind: "date",
-        raw: body.slice(index, nextIndex),
-      });
-      index = nextIndex;
-      continue;
-    }
-
-    pushLiteralPart(parts, ch);
-    index++;
   }
-
   return parts;
 }
 

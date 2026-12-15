@@ -1,14 +1,13 @@
 import {expect} from "bun:test";
 import {DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {runMenuCommand} from "./workbook-test-controls";
 
 export async function exerciseLinkedStructuralHistory(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin);
   await ui.goTo("A2"); await ui.paste("10\t=A2*2"); await ui.goTo("A2"); await ui.goTo("Tracked");
   await ui.goTo("C2"); await ui.paste("=Tracked+1"); await ui.goTo("D2:E2");
-  if (await view.evaluate(`document.querySelector('[data-testid="workbook-formatting-toolbar"]').dataset.layoutMode !== 'full'`))
-    await view.click('[data-testid="workbook-formatting-toolbar"] button[aria-label="More tools"]');
-  await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-formatting-toolbar"] button')).find(button => button.textContent.trim() === 'Merge cells').click()`);
+  await runMenuCommand(view, "merge-all");
   await ui.saved();
   const verify = async (dataRow: number) => {
     for (const row of [1, 2]) for (const [col, input, value] of [[0, "10", 10], [1, `=A${dataRow + 1}*2`, 20], [2, "=Tracked+1", 11]] as const) {

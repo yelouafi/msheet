@@ -5,19 +5,29 @@ import type { StoredValue } from "./value";
 import { readDocumentRecord } from "./document-record";
 import { decodeDocumentValue } from "./document-value";
 
+export function validateDocumentFormula(formula: unknown): asserts formula is string {
+  if (typeof formula !== "string" || !formula.startsWith("=")) throw new TypeError("Invalid document formula content.");
+}
+
+/** Shared scalar agreement checks for logical records and validated page channels. */
+export function validateDocumentSourceFields(kind: unknown, valueKind: unknown, fractionDigits?: unknown, isPercent?: unknown, temporalKind?: unknown): void {
+  if (kind === "text" && valueKind === "string" || kind === "boolean" && valueKind === "boolean") return;
+  if (kind === "number" && valueKind === "number" && typeof fractionDigits === "number" && Number.isSafeInteger(fractionDigits)
+    && fractionDigits >= 0 && typeof isPercent === "boolean") return;
+  if (kind === "temporal" && valueKind === "number" && ["date", "time", "date-time"].includes(temporalKind as string)) return;
+  throw new TypeError("Document literal source does not match its value or has invalid metadata.");
+}
+
 function decodeSource(input: unknown, value: Immutable<StoredValue>): Exclude<CellSource, {kind: "formula"}> {
   const source = readDocumentRecord(input, ["kind", "fractionDigits", "isPercent", "temporalKind"]);
   const hasOnly = (...keys: string[]) => Object.keys(source).every(key => keys.includes(key));
-  if (source.kind === "text" && hasOnly("kind") && typeof value === "string") return {kind: "text"};
-  if (source.kind === "boolean" && hasOnly("kind") && typeof value === "boolean") return {kind: "boolean"};
-  const numeric = value !== null && typeof value === "object" && value.kind === "number";
-  if (source.kind === "number" && numeric && hasOnly("kind", "fractionDigits", "isPercent")
-    && typeof source.fractionDigits === "number" && Number.isSafeInteger(source.fractionDigits) && source.fractionDigits >= 0
-    && typeof source.isPercent === "boolean") return {kind: "number", fractionDigits: source.fractionDigits, isPercent: source.isPercent};
-  if (source.kind === "temporal" && numeric && hasOnly("kind", "temporalKind")
-    && (source.temporalKind === "date" || source.temporalKind === "time" || source.temporalKind === "date-time")) {
-    return {kind: "temporal", temporalKind: source.temporalKind};
-  }
+  const valueKind = value && typeof value === "object" ? value.kind : typeof value;
+  validateDocumentSourceFields(source.kind, valueKind, source.fractionDigits, source.isPercent, source.temporalKind);
+  if ((source.kind === "text" || source.kind === "boolean") && hasOnly("kind")) return {kind: source.kind};
+  if (source.kind === "number" && hasOnly("kind", "fractionDigits", "isPercent"))
+    return {kind: "number", fractionDigits: source.fractionDigits as number, isPercent: source.isPercent as boolean};
+  if (source.kind === "temporal" && hasOnly("kind", "temporalKind"))
+    return {kind: "temporal", temporalKind: source.temporalKind as "date" | "time" | "date-time"};
   throw new TypeError("Document literal source does not match its value or has invalid metadata.");
 }
 
@@ -25,11 +35,17 @@ function decodeSource(input: unknown, value: Immutable<StoredValue>): Exclude<Ce
  * evaluating formula text. Syntactically invalid formulas can legitimately have
  * saved error results; formula/result coherence is a separate loading step. */
 export function decodeDocumentContent(input: unknown): Immutable<CellContent> {
+  const fields = decodeDocumentContentFields(input);
+  return typeof fields === "string" ? ownData({kind: "formula", formula: fields}) : fields;
+}
+
+/** Formula text is a validated field, before allocating its logical wrapper. */
+export function decodeDocumentContentFields(input: unknown): string | Immutable<Extract<CellContent, {kind: "literal"}>> {
   const content = readDocumentRecord(input, ["kind", "formula", "input", "value", "source"]);
   if (content.kind === "formula") {
-    if (Object.keys(content).some(key => key !== "kind" && key !== "formula")
-      || typeof content.formula !== "string" || !content.formula.startsWith("=")) throw new TypeError("Invalid document formula content.");
-    return ownData({kind: "formula", formula: content.formula});
+    if (Object.keys(content).some(key => key !== "kind" && key !== "formula")) throw new TypeError("Invalid document formula content.");
+    validateDocumentFormula(content.formula);
+    return content.formula;
   }
   if (content.kind !== "literal" || Object.hasOwn(content, "formula") || typeof content.input !== "string") {
     throw new TypeError("Invalid document literal content.");

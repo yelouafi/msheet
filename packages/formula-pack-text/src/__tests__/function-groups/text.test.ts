@@ -136,8 +136,8 @@ describe("conformity audit: batch 4 text", () => {
     runCases([
       ["treats differently cased text as non-equal", { formula: "=EXACT(A3,B3)", grid: exactGrid, expected: false }],
       [
-        "returns FALSE when comparing a number to its text representation",
-        { formula: '=EXACT(1,"1")', expected: false },
+        "returns TRUE when comparing a number to its text representation",
+        { formula: '=EXACT(1,"1")', expected: true },
       ],
     ]);
   });
@@ -641,14 +641,14 @@ describe("conformity audit: batch 4 text", () => {
       [
         "returns capture groups from the first match as a row array in return_mode 2",
         {
-          formula: '=REGEXEXTRACT("2026-04-18","(\\\\d{4})-(\\\\d{2})-(\\\\d{2})",2)',
+          formula: '=REGEXEXTRACT("2026-04-18","(\\d{4})-(\\d{2})-(\\d{2})",2)',
           expected: matrix([["2026", "04", "18"]]),
         },
       ],
       [
         "returns #N/A in return_mode 2 when the pattern does not match",
         {
-          formula: '=REGEXEXTRACT("abc","(\\\\d+)",2)',
+          formula: '=REGEXEXTRACT("abc","(\\d+)",2)',
           expected: err(ErrorType.NA),
         },
       ],
@@ -676,7 +676,7 @@ describe("conformity audit: batch 4 text", () => {
       [
         "extracts non-ASCII text under Unicode regex semantics",
         {
-          formula: '=REGEXEXTRACT("name: élise","\\\\p{L}+",1)',
+          formula: '=REGEXEXTRACT("name: élise","\\p{L}+",1)',
           expected: matrix([["name"], ["élise"]]),
         },
       ],
@@ -710,7 +710,7 @@ describe("conformity audit: batch 4 text", () => {
       [
         "replaces a matched pattern using capture-group backreferences",
         {
-          formula: '=REGEXREPLACE("2026-04-18","(\\\\d{4})-(\\\\d{2})-(\\\\d{2})","$3/$2/$1")',
+          formula: '=REGEXREPLACE("2026-04-18","(\\d{4})-(\\d{2})-(\\d{2})","$3/$2/$1")',
           expected: "18/04/2026",
         },
       ],
@@ -759,7 +759,7 @@ describe("conformity audit: batch 4 text", () => {
       [
         "replaces non-ASCII text under Unicode regex semantics",
         {
-          formula: '=REGEXREPLACE("élise","\\\\p{L}","_")',
+          formula: '=REGEXREPLACE("élise","\\p{L}","_")',
           expected: "_____",
         },
       ],
@@ -786,14 +786,14 @@ describe("conformity audit: batch 4 text", () => {
       [
         "returns TRUE when the pattern matches",
         {
-          formula: '=REGEXTEST("order-12345","\\\\d+")',
+          formula: '=REGEXTEST("order-12345","\\d+")',
           expected: true,
         },
       ],
       [
         "returns FALSE when the pattern has no match (non-anchored)",
         {
-          formula: '=REGEXTEST("abc","\\\\d+")',
+          formula: '=REGEXTEST("abc","\\d+")',
           expected: false,
         },
       ],
@@ -828,7 +828,7 @@ describe("conformity audit: batch 4 text", () => {
       [
         "matches non-ASCII text under Unicode regex semantics",
         {
-          formula: '=REGEXTEST("élise","^\\\\p{L}+$")',
+          formula: '=REGEXTEST("élise","^\\p{L}+$")',
           expected: true,
         },
       ],
@@ -842,7 +842,7 @@ describe("conformity audit: batch 4 text", () => {
       [
         "array-lifts over a text range and spills per-cell booleans",
         {
-          formula: '=REGEXTEST(A1:A2,"\\\\d+")',
+          formula: '=REGEXTEST(A1:A2,"\\d+")',
           cells: { "0,0": "abc", "1,0": "abc42" },
           expected: matrix([[false], [true]]),
         },
@@ -855,7 +855,7 @@ describe("conformity audit: batch 4 text", () => {
       [
         "REGEXMATCH returns a logical match result rather than extracted text",
         {
-          formula: '=REGEXMATCH("order-12345","\\\\d+")',
+          formula: '=REGEXMATCH("order-12345","\\d+")',
           expected: true,
         },
       ],
@@ -916,4 +916,15 @@ describe("conformity audit: batch 4 text", () => {
       ],
     ]);
   });
+});
+
+it("REGEXTEST preserves a literal backslash in both text and pattern", () => {
+  runAuditCase({formula: '=REGEXTEST("a\\b","\\\\")', expected: true});
+});
+it("LEN decodes doubled quotes and counts a backslash as one character", () => {
+  runAuditCase({formula: '=LEN("a""b")', expected: 3});
+  runAuditCase({formula: '=LEN("a\\b")', expected: 3});
+});
+it("ARRAYTOTEXT strict doubles quotes and preserves backslashes", () => {
+  runAuditCase({formula: '=ARRAYTOTEXT(A1,1)', cells: {"0,0": 'a"b\\c'}, expected: '{"a""b\\c"}'});
 });

@@ -1,15 +1,17 @@
 import {expect, it} from "vitest";
-import {colToLetter} from "@msheet/core/cell-address";
 import {translateFormulaReferences} from "../reference-transform";
 
-it("invalidates references that translate beyond safe row or column coordinates", () => {
-  const max = Number.MAX_SAFE_INTEGER;
-  expect(translateFormulaReferences(`=A${max-1}`, 1, 0)).toBe(`=A${max}`);
-  expect(translateFormulaReferences(`=A${max-1}`, 2, 0)).toBe("=#REF!");
-  expect(translateFormulaReferences(`=A${max-1}`, 3, 0)).toBe("=#REF!");
-  expect(translateFormulaReferences(`=Sheet!A1:A${max}`, 1, 0)).toBe("=#REF!");
-  expect(translateFormulaReferences(`=${colToLetter(max-2)}1`, 0, 1)).toBe(`=${colToLetter(max-1)}1`);
-  expect(translateFormulaReferences(`=${colToLetter(max-1)}1`, 0, 1)).toBe("=#REF!");
-  expect(translateFormulaReferences(`=$A$${max}`, 2, 2)).toBe(`=$A$${max}`);
+it("invalidates references translated beyond each Excel axis", () => {
+  expect(translateFormulaReferences("=A1048575", 1, 0)).toBe("=A1048576");
+  expect(translateFormulaReferences("=A1048575", 2, 0)).toBe("=#REF!");
+  expect(translateFormulaReferences("=Sheet!A1:A1048576", 1, 0)).toBe("=#REF!");
+  expect(translateFormulaReferences("=XFC1", 0, 1)).toBe("=XFD1");
+  expect(translateFormulaReferences("=XFD1", 0, 1)).toBe("=#REF!");
+  expect(translateFormulaReferences("=$XFD$1048576", 2, 2)).toBe("=$XFD$1048576");
   expect(translateFormulaReferences('=A1+"A1"', -1, 0)).toBe('=#REF!+"A1"');
+});
+
+it("never repairs an already-invalid source token during relative translation", () => {
+  expect(translateFormulaReferences("=XFE1", 0, -1)).toBe("=#REF!");
+  expect(translateFormulaReferences("=A1048577", -1, 0)).toBe("=#REF!");
 });

@@ -18,7 +18,7 @@ function fixture() {
   const header = {name: "Chart", sheetId: "other", zIndex: 0, anchor: {cell: {row: 0, col: 0}, offsetX: 0, offsetY: 0, width: 100, height: 100}};
   return ownData({...document, sheets: {"sheet-1": {...base, cells}, other: {...base, id: "other", name: "Other", cells,
     dataValidationRules: [{id: "rule", ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], allowBlank: true, invalidBehavior: "reject" as const,
-      condition: {kind: "list" as const, source: {kind: "range" as const, sheetId: base.id, range}}}]}}, sheetOrder: ["sheet-1", "other"],
+      condition: {kind: "list" as const, source: {kind: "reference" as const, formula: "=Sheet1!$B$3:$B$5"}, formulaAnchor: {row: 0, col: 0}}}]}}, sheetOrder: ["sheet-1", "other"],
     namedRanges: {[nameKey]: {name: "Rate", sheetId: base.id, ...range}}, sheetObjects: {
       chart: {...header, id: "chart", kind: "chart" as const, chart: {source: {kind: "range" as const, sheetId: base.id, range, orientation: "columns" as const}}},
       named: {...header, id: "named", kind: "chart" as const, chart: {source: {kind: "namedRange" as const, name: "Rate", orientation: "columns" as const}}},
@@ -34,7 +34,7 @@ it("composes local movement and cross-sheet references exactly once into reloada
   const result = prepareStructuralWorkbookBase(source, "sheet-1", "row", "insert", 2, 2, budget());
   expect(readStoredCell(result.document.sheets["sheet-1"].cells, 4, 0)).toMatchObject({value: {hyperlink: {range: {start: {row: 4}, end: {row: 6}}}}});
   expect(readStoredCell(result.document.sheets.other.cells, 2, 0)).toMatchObject({value: {hyperlink: {range: {start: {row: 4}, end: {row: 6}}}}});
-  expect(result.document.sheets.other.dataValidationRules?.[0].condition).toMatchObject({source: {range: {start: {row: 4}, end: {row: 6}}}});
+  expect(result.document.sheets.other.dataValidationRules?.[0].condition).toMatchObject({source: {kind: "reference", formula: "=Sheet1!$B$5:$B$7"}});
   expect(result.document.namedRanges[nameKey].start.row).toBe(4);
   expect(readStoredCell(result.document.sheets["sheet-1"].cells, 5, 3)).toMatchObject({value: {content: {formula: "=Sheet1!$B$5"}}});
   expect(readStoredCell(result.document.sheets.other.cells, 3, 3)).toMatchObject({value: {content: {formula: "=Sheet1!$B$5"}}});
@@ -56,7 +56,7 @@ it("keeps deleted-name and validation-source errors coherent with detached chart
   const result = prepareStructuralWorkbookBase(source, "sheet-1", "row", "delete", 2, 3, budget());
   expect(result.document.namedRanges[nameKey].referenceError).toBe("#REF!");
   expect(readStoredCell(result.document.sheets.other.cells, 3, 3)).toMatchObject({value: {content: {formula: "=#REF!"}}});
-  expect(result.document.sheets.other.dataValidationRules?.[0].condition).toMatchObject({source: {broken: {code: "deletedRange"}}});
+  expect(result.document.sheets.other.dataValidationRules?.[0].condition).toMatchObject({source: {kind: "reference", formula: "=#REF!"}});
   for (const id of ["chart", "named"]) {
     const object = result.document.sheetObjects[id];
     expect(object.kind === "chart" ? object.chart?.source : null).toBeUndefined();

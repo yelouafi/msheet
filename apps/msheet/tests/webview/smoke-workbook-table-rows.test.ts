@@ -1,3 +1,4 @@
+import {clickWorkbookButton, runMenuCommand, waitForLazySurfaces, waitForMenuCommandEnabled} from "./workbook-test-controls";
 import {test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
 test("replacement table row controls append body rows through deletion undo and persisted reload", async () => {
@@ -13,9 +14,7 @@ test("replacement table row controls append body rows through deletion undo and 
   };
   const inputAt = async (cell: string, value: string) => {await goTo(cell); await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, value);};
   const editRow = async (id: string) => {
-    await view.evaluate(`(() => {const details = document.querySelector('[data-testid="workbook-table-controls"]');
-      if (details.closest('[hidden]')) details.closest('[role="toolbar"]').querySelector('button[aria-label="More tools"]').click();})()`);
-    await view.evaluate(`(() => {const details = document.querySelector('[data-testid="workbook-table-controls"]'); if (!details.open) details.querySelector('summary').click();})()`);
+    if (!await view.evaluate(`!!document.querySelector('[data-testid="workbook-table-design-panel"]')`)) await runMenuCommand(view, "table-options"); await waitForLazySurfaces(view);
     await view.evaluate(`document.querySelector(${JSON.stringify(`[data-testid="workbook-table-row-${id}"]`)}).click()`);
     await waitForExpression(view, `!document.querySelector(${JSON.stringify(`[data-testid="workbook-table-row-${id}"]`)})?.disabled`, "true");
   };
@@ -27,30 +26,34 @@ test("replacement table row controls append body rows through deletion undo and 
       clipboardData.setData('text/plain', ${JSON.stringify("Name\tQty\nTea\t2\nCoffee\t3")});
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));})()`);
     await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, "Name");
+    // The paste selects the pasted range when it commits; wait for it before moving the selection.
+    await waitForExpression(view, `document.querySelector(${JSON.stringify(nameBox)})?.value`, "A1:B3");
     await inputAt("A1", "Name");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Create table').click()`);
+    await clickWorkbookButton(view, "Create table");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-create-table-range"]')`, "true");
     await view.evaluate(`document.querySelector('[role="dialog"] button[type="submit"]').click()`);
     await waitForExpression(view, `document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length`, "2");
     await goTo("A3"); await editRow("insertAfter");
     await inputAt("A4", "");
-    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls"]')`, "true");
+    await waitForMenuCommandEnabled(view, "table-options", true);
     await editRow("insertBefore");
     await inputAt("A5", "");
-    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls"]')`, "true");
+    await waitForMenuCommandEnabled(view, "table-options", true);
+    // The table design panel stays open after a row edit; its controls stay reachable inside the viewport.
+    if (!await view.evaluate(`!!document.querySelector('[data-testid="workbook-table-design-panel"]')`)) await runMenuCommand(view, "table-options"); await waitForLazySurfaces(view);
     await view.evaluate(`document.querySelector('[data-testid="workbook-table-row-delete"]').scrollIntoView({block: 'nearest'})`);
-    await waitForExpression(view, `(() => {const panel = document.querySelector('[data-testid="workbook-table-controls-panel"]'); return panel.getBoundingClientRect().bottom <= innerHeight && panel.scrollHeight > panel.clientHeight;})()`, "true");
+    await waitForExpression(view, `(() => {const panel = document.querySelector('[data-testid="workbook-table-design-panel"]'); const rect = panel.getBoundingClientRect(); const button = document.querySelector('[data-testid="workbook-table-row-delete"]').getBoundingClientRect(); return rect.top >= 0 && rect.bottom <= innerHeight && button.top >= rect.top && button.bottom <= rect.bottom;})()`, "true");
     await captureFailure(view, "workbook-table-rows");
     await editRow("delete");
     await inputAt("A5", "");
-    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls"]')`, "false");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+    await waitForMenuCommandEnabled(view, "table-options", false);
+    await view.click('button[aria-label="Undo"]');
     await inputAt("A5", "");
-    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls"]')`, "true");
+    await waitForMenuCommandEnabled(view, "table-options", true);
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await inputAt("A1", "Name"); await inputAt("B3", "3"); await inputAt("A5", "");
-    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls"]')`, "true");
+    await waitForMenuCommandEnabled(view, "table-options", true);
   } catch (error) {await captureFailure(view, "workbook-table-rows-failure"); throw error;}
 }, 45_000);

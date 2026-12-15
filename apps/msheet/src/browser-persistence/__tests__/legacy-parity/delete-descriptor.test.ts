@@ -1,5 +1,4 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("@msheet/session", () => {throw Error("Use current session entry");});
 import {loadWorkbookSession, type WorkbookSessionCommand} from "@msheet/session/runtime";
 import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
@@ -11,8 +10,8 @@ beforeEach(() => {
 });
 afterEach(() => {vi.useRealTimers(); vi.restoreAllMocks();});
 it.each((["changes", "throws"] as const).flatMap(behavior => [false, true].map(accessorAtSubmission => ({behavior, accessorAtSubmission}))))("owns deletion input when kind $behavior (initial accessor: $accessorAtSubmission)", async ({behavior, accessorAtSubmission}) => {
-  let saved: string | null = null;
-  const report = vi.fn(), backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})};
+  let saved: Uint8Array | null = null;
+  const report = vi.fn(), backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})};
   const owner = await openPersistedWorkbookSession({backend, runtime: {rows: 6, cols: 6}, onError: report, onState: () => {}}), s = owner.session, sheetId = "sheet-1";
   try {
     expect(await s.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "clipboard sentinel"}, {row: 1, col: 1, input: "remove"}, {row: 2, col: 1, input: "shifted"}, {row: 1, col: 3, input: "row sentinel"}, {row: 2, col: 3, input: "wrong row source"}]})).toMatchObject({status: "committed"});

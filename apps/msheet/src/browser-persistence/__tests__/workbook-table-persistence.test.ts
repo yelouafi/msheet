@@ -2,8 +2,8 @@ import {expect, it, vi} from "vitest";
 import {openPersistedWorkbookSession} from "../workbook-session-persistence";
 
 it("persists table filters and undone names through the native host adapter", async () => {
-  let saved: string | null = null;
-  const backend = {load: async () => saved, save: async (raw: string) => {saved = raw;}};
+  let saved: Uint8Array | null = null;
+  const backend = {load: async () => saved, save: async (raw: Uint8Array) => {saved = raw;}};
   const onError = vi.fn();
   const open = () => openPersistedWorkbookSession({backend, runtime: {}, onError, onState: () => {}});
   const owner = await open();

@@ -11,13 +11,10 @@ export {
   DEFAULT_CELL_FONT_SIZE,
   DEFAULT_COL_WIDTH,
   DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL,
-  DEFAULT_ROW_HEIGHT,
   DEFAULT_SPREADSHEET_TABLE_STYLE_OPTIONS,
   DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS,
   DISPLAY_FORMAT_PERCENT_VALUE,
   EMPTY_CELL_DISPLAY,
-  MAX_CELL_FONT_SIZE,
-  MIN_CELL_FONT_SIZE,
   MIN_ROW_HEIGHT,
   buildDateSerial,
   createBorderEdgeKey,
@@ -37,6 +34,7 @@ export {
   getPreviewCellForDisplayFormat,
   getResolvedCurrencySymbol,
   getSerialDateParts,
+  getSerialEntryDateParts,
   getSpreadsheetTableVisibleBounds,
   getSpreadsheetColumnLabel,
   getSpreadsheetSettingsPreview,
@@ -51,6 +49,8 @@ export {
   normalizeSpreadsheetTableStyleOptions,
   parseBorderEdgeKey,
   parseDelimitedText,
+  sniffDelimiter,
+  type DelimitedTextDelimiter,
   parseTextToColumnsRow,
   stepDisplayFormatDecimalPlaces,
   DelimitedTextParseError,
@@ -60,6 +60,7 @@ export {
 export type {
   CellCoord,
   CellFormat,
+  ConcreteCellFormat,
   CellFormatIconSet,
   CellWrapStyle,
   ChartSeriesStyle,
@@ -99,9 +100,6 @@ export type {
   FilterMenuConditionOperator,
   FilterMenuConditionRelation,
   FormulaAutocompleteResult,
-  FormulaReferenceEditInput,
-  FormulaReferenceEditOutput,
-  FormulaReferenceEditState,
   FormulaSignatureHelpResult,
   SelectionRange,
   SpreadsheetStatusBarReadModel,
@@ -119,6 +117,8 @@ export type {
   WorksheetColorTarget,
   WorksheetFilterSort,
 } from "@msheet/session";
+// Data colors owned by the chart and conditional-format packages (docs/ui-shell.md: data constants stay out of UI code).
+export {CHART_COLOR_PALETTE_PRESETS, CHART_RENDER_COLORS, DEFAULT_CHART_MARKER_LINE_COLOR, DEFAULT_CHART_SERIES_COLORS, DEFAULT_COLOR_SCALE_MAX_COLOR, DEFAULT_COLOR_SCALE_MID_COLOR, DEFAULT_COLOR_SCALE_MIN_COLOR, DEFAULT_DATA_BAR_AXIS_COLOR, DEFAULT_DATA_BAR_COLOR, DEFAULT_DATA_BAR_NEGATIVE_COLOR, DEFAULT_HIGHLIGHT_FILL_COLOR, DEFAULT_HIGHLIGHT_TEXT_COLOR} from "@msheet/session/runtime";
 
 export type { WorkbookGoToCommand, WorkbookGoToCommandResult, WorkbookGoToErrorCode, WorkbookGoToSpecialKind, WorkbookSpecialCellValueType } from "@msheet/session/runtime";
 
@@ -126,6 +126,8 @@ export type { WorkbookFindCommand, WorkbookFindCommandResult, WorkbookFindMatch,
 
 export type { WorkbookNameBoxCommitResult } from "@msheet/session/runtime";
 export type { WorkbookSession, WorkbookSessionSnapshot } from "@msheet/session/runtime";
+export {getWorkbookReferencePickReadModel, type WorkbookReferencePickCommitResult, type WorkbookReferencePickMode,
+  type WorkbookReferencePickRequest, type WorkbookReferencePickSheetPolicy, type WorkbookReferencePickStyle} from "@msheet/session/runtime";
 export { getWorkbookTableFilterColorsReadModel, getWorkbookTableFilterMenuReadModel, createWorkbookTableFilterConditionCommand, createWorkbookTableFilterSelectionCommand, type WorkbookTableFilterCommand } from "@msheet/session/runtime";
 
 export {getWorkbookFilterMenuReadModel, getWorkbookFilterColorsReadModel, type WorkbookFilterCommand} from "@msheet/session/runtime";
@@ -138,6 +140,7 @@ export {getWorkbookSheetTabsReadModel} from "@msheet/session/runtime";
 export {getWorkbookSheetManagementReadModel} from "@msheet/session/runtime";
 export {getWorkbookMoveCopySheetReadModel} from "@msheet/session/runtime";
 export {getWorkbookToolbarFormattingReadModel, getWorkbookNumberFormatPreviewReadModel} from "@msheet/session/runtime";
+export {getWorkbookFormatOptionsReadModel, getWorkbookFontSizeSteps, parseWorkbookFontSizeDraft, stepWorkbookFontSize, type WorkbookFontSizeDraft} from "@msheet/session/runtime";
 export {getWorkbookToolbarBordersReadModel} from "@msheet/session/runtime";
 export {getWorkbookToolbarMergeReadModel, type WorkbookConfirmedMergeCommand} from "@msheet/session/runtime";
 export {getWorkbookToolbarSheetViewReadModel} from "@msheet/session/runtime";
@@ -146,13 +149,13 @@ export {getWorkbookToolbarFilterReadModel} from "@msheet/session/runtime";
 
 export {getWorkbookCreateTableReadModel} from "@msheet/session/runtime";
 
-export {getWorkbookToolbarTableReadModel} from "@msheet/session/runtime";
+export {getWorkbookToolbarTableReadModel, getWorkbookTablePanelReadModel, resolveWorkbookTablePanelResize} from "@msheet/session/runtime";
 
 export {executeWorkbookFindCommand} from "@msheet/session/runtime";
 
 export {executeWorkbookGoToCommand, getWorkbookGoToReadModel} from "@msheet/session/runtime";
 
-export {createWorkbookConditionalFormatEditor} from "@msheet/session/runtime";
+export {captureWorkbookConditionalFormatTarget, createWorkbookConditionalFormatEditor, type WorkbookConditionalFormatCapture} from "@msheet/session/runtime";
 
 export {createWorkbookDataValidationEditor, getWorkbookDataValidationReadModel, type WorkbookDataValidationDialogReadModel} from "@msheet/session/runtime";
 export type {WorkbookValidationFeedbackReadModel} from "@msheet/session/runtime";
@@ -201,15 +204,16 @@ export {getWorkbookTrimWhitespaceReadModel} from "@msheet/session/runtime";
 
 export {getWorkbookCellShiftReadModel, type WorkbookCellShiftSelectionCommand} from "@msheet/session/runtime";
 
-export {getWorkbookNamedRangeManagerReadModel} from "@msheet/session/runtime";
+export {getWorkbookNamedRangeManagerReadModel, getWorkbookNamedRangeSelectionReference} from "@msheet/session/runtime";
 
 export {getWorkbookRemoveDuplicatesReadModel, type WorkbookRemoveDuplicatesCommand, type WorkbookRemoveDuplicatesInput} from "@msheet/session/runtime";
 
-export {getWorkbookObjectDuplicationReadModel} from "@msheet/session/runtime";
+export {getWorkbookObjectDuplicationReadModel, getWorkbookObjectDuplicationDisabledReason} from "@msheet/session/runtime";
 
 export {getWorkbookDelimitedTextExportReadModel, WORKBOOK_DELIMITED_TEXT_MAX_LENGTH, WORKBOOK_DELIMITED_TEXT_MAX_FIELDS} from "@msheet/session/runtime";
+export {getWorkbookDelimitedTextImportPreview, type WorkbookRowImportOptions} from "@msheet/session/runtime";
 
-export {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsReadModel, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsCommand, type WorkbookTextToColumnsError} from "@msheet/session/runtime";
+export {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsDisabledReason, getWorkbookTextToColumnsReadModel, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsCommand, type WorkbookTextToColumnsError} from "@msheet/session/runtime";
 
 export {getWorkbookCommandCatalogReadModel, type WorkbookCommandCatalogItem} from "@msheet/session/runtime";
 
@@ -222,7 +226,7 @@ export {getWorkbookStatusBarReadModel} from "@msheet/session/runtime";
 export {getWorkbookFormulaSuggestionsReadModel} from "@msheet/session/runtime";
 
 export {getWorkbookPivotNumericGroupingReadModel} from "@msheet/session/runtime";
-export {getWorkbookPivotFieldHeaderReadModels, getWorkbookPivotFieldMenuReadModel} from "@msheet/session/runtime";
+export {getWorkbookPivotFieldHeaderReadModels, getWorkbookPivotFieldMenuReadModel, getWorkbookPivotFieldMenuLocation} from "@msheet/session/runtime";
 
 export {getWorkbookPivotFieldDragReadModel, type WorkbookPivotFieldDragSource} from "@msheet/session/runtime";
 
@@ -230,15 +234,22 @@ export {getWorkbookPivotReportFilterHeaders, getWorkbookPivotReportFilterMenu, i
 
 export type {HyperlinkAuthoringDraft, HyperlinkErrorCode, HyperlinkTargetKind, WorkbookHyperlinkReadModel} from "@msheet/session/runtime";
 
-export type {NamedRangeCommand, NamedRangeErrorCode, NamedRangeItemReadModel} from "@msheet/session/runtime";
+export type {NamedRangeCommand, NamedRangeErrorCode, NamedRangeItemReadModel, NamedRangeListFilter, NamedRangeListSort} from "@msheet/session/runtime";
 
 export type {WorkbookConditionalFormatReferenceDraft} from "@msheet/session/runtime";
 
 export type {ConditionalFormatPanelReadModel, ConditionalFormatPivotScopeReadModel, ConditionalFormatRuleCommand} from "@msheet/session/runtime";
 
-export type {DataValidationCommand, WorkbookDataValidationEditorResult} from "@msheet/session/runtime";
+export type {DataValidationCommand, WorkbookDataValidationEditorResult, WorkbookRangeTargetTracker} from "@msheet/session/runtime";
 
 export type {ChartEditorAxisKey, ChartEditorDisplayOptionsPatch, ChartEditorSeriesRangeTarget, ChartEditorSeriesNameInput} from "@msheet/session/runtime";
 
 /** Host adapter shape for the existing conditional-format color picker. */
 export type SpreadsheetCustomColorCommand = {kind: "rememberCustomColor"; color: string};
+
+export {getWorkbookNoteReadModel, type WorkbookNoteCommand, type WorkbookNoteDraft} from "@msheet/session/runtime";
+
+export {WORKBOOK_PROTECTION_PERMISSIONS, getWorkbookProtectionReadModel, getWorkbookCellLockReadModel, createWorkbookProtectionCommand, type WorkbookProtectionPermissions, type WorkbookProtectionChange, type WorkbookProtectionCommand} from "@msheet/session/runtime";
+
+export {getWorkbookColorThemeReadModel, createWorkbookColorThemeCommand, createWorkbookColorThemeEditor} from "@msheet/session/runtime";
+export type {WorkbookColorPickerReadModel, ColorSpec, ColorTheme, ColorThemeSlot} from "@msheet/session/runtime";

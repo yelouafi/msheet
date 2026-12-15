@@ -78,3 +78,16 @@ it.each([
   })).toBe(formula + "+'Target Sheet'!E6");
   expect(mapped).toEqual([[{row: 4, col: 4}, {row: 4, col: 4}]]);
 });
+
+it("visits both mixed-sheet endpoints for analysis while preserving the range text", () => {
+  const endpoints: unknown[] = [];
+  const formula = "=SUM(Sheet1!$C1:Sheet2!D$3)>0";
+  expect(rewriteFormulaReferenceCoordinates(formula, {hostSheetName: "Sheet1", targetSheetName: null,
+    mapRange: (start, end) => ({start, end}),
+    visitMixedSheetEndpoint: (point, flags) => {endpoints.push({point, flags});},
+  })).toBe(formula);
+  expect(endpoints).toEqual([
+    {point: {row: 0, col: 2}, flags: {sheetName: "Sheet1", absRow: false, absCol: true}},
+    {point: {row: 2, col: 3}, flags: {sheetName: "Sheet2", absRow: true, absCol: false}},
+  ]);
+});

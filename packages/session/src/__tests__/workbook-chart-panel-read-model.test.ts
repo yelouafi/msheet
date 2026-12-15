@@ -3,8 +3,8 @@ import {createWorkbookSession} from "../workbook-session";
 import {getWorkbookChartPanelReadModel} from "../workbook-chart-panel-read-model";
 const sheetId = "sheet-1", objectId = "object-1";
 const range = (row: number, col: number, endRow = row, endCol = col) => ({start: {row, col}, end: {row: endRow, col: endCol}});
-async function fixture(bubble = false) {
-  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+async function fixture(bubble = false, locale?: string) {
+  const session = createWorkbookSession({rows: 20, cols: 10, ...(locale ? {settings: {locale}} : {})}, () => {});
   await session.pasteText(bubble ? "1\t10\t100\n2\t20\t200\n3\t30\t300" : "Month\tSales\tCosts\nJan\t10\t5\nFeb\t20\t8\nMar\t30\t9");
   await session.execute({kind: "chart.create", definition: {sheetId, name: "Chart", zIndex: 0,
     anchor: {cell: {row: 0, col: 5}, offsetX: 0, offsetY: 0, width: 300, height: 200}, chart: {type: bubble ? "bubble" : "pie",
@@ -14,7 +14,7 @@ async function fixture(bubble = false) {
 it("adapts complete immutable series and split references without a legacy engine or fabricated ranges", async () => {
   const session = await fixture(), snapshot = session.snapshot(), model = getWorkbookChartPanelReadModel(snapshot)!;
   expect(model).toMatchObject({chartType: "pie", sourceRange: null, sourceRangeText: "A1:C2,A4:C4", categoryCount: 2, seriesCount: 2,
-    categoryItems: [{name: "Jan"}, {name: "Mar"}], sourceSheetId: sheetId, activeSheetId: sheetId});
+    categoryItems: [{name: "Jan"}, {name: "Mar"}], sourceSheetId: sheetId, activeSheetId: sheetId, objectName: "Chart", sheetName: "Sheet1"});
   expect(model.series.map(series => [series.index, series.name, series.valuesRangeText, series.nameRangeText])).toEqual([
     [0, "Sales", "B2,B4", "B1"], [1, "Costs", "C2,C4", "C1"]]);
   expect(Object.isFrozen(model.customColors)).toBe(true);
@@ -40,4 +40,10 @@ it("keeps category and named-source worksheet identities distinct from editor ow
   expect(model).toMatchObject({activeSheetId: sheetId, categorySheetId: "sheet-2", categoryRange: null, categoryRangeText: "A1,A3"});
   expect(model.namedRangeSourceOptions[0]).toMatchObject({name: "AcrossSheets", sheetNames: ["Sheet1", "Other"]});
   expect(getWorkbookChartPanelReadModel(session.snapshot())).toBeNull(); session.dispose();
+});
+it("labels data-label number formats in the workbook's locale, like the pivot measure format", async () => {
+  const english = await fixture(), french = await fixture(false, "fr-FR");
+  expect(getWorkbookChartPanelReadModel(english.snapshot())!.numberFormatSettings).toMatchObject({currencySymbol: "$", decimalSeparator: ".", thousandsSeparator: ","});
+  expect(getWorkbookChartPanelReadModel(french.snapshot())!.numberFormatSettings).toMatchObject({locale: "fr-FR", currencySymbol: "€", decimalSeparator: ","});
+  english.dispose(); french.dispose();
 });

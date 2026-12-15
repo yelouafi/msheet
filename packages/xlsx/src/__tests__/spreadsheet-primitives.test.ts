@@ -37,6 +37,16 @@ describe("standalone XLSX spreadsheet primitives", () => {
       .toBe("=LOG10(C2)+S1!D3");
   });
 
+  it("translates shared-formula whole columns and rows along their own axis", () => {
+    expect(translateXlsxFormulaReferences(
+      `=SUMIF('Balance N'!A:A,"A:A",'Balance N'!$H:I)+SUM(2:$3)+SUM(B1:C2)+1.5`,
+      4,
+      1,
+    )).toBe(`=SUMIF('Balance N'!B:B,"A:A",'Balance N'!$H:J)+SUM(6:$3)+SUM(C5:D6)+1.5`);
+    expect(translateXlsxFormulaReferences("=SUM(A:A)+SUM(1:1)", -1, -1)).toBe("=SUM(#REF!)+SUM(#REF!)");
+    expect(translateXlsxFormulaReferences("=SUM(XFD:XFD)", 0, 1)).toBe("=SUM(#REF!)");
+  });
+
   it("normalizes format-level colors and threaded-comment identifiers", () => {
     expect(normalizeXlsxColor(" #AbC ")).toBe("#aabbcc");
     expect(normalizeXlsxUuid("{AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA}"))

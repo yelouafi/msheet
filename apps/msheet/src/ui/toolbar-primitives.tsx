@@ -1,21 +1,17 @@
 import {
+  createContext,
+  useContext,
   type AriaAttributes,
-  type Dispatch,
   type KeyboardEventHandler,
   type ReactNode,
   type RefObject,
-  type SetStateAction,
 } from "react";
-import { useDismissibleLayer } from "./use-dismissible-layer";
 
-export function useDismissibleMenu<T extends HTMLElement>(
-  open: boolean,
-  rootRef: RefObject<T | null>,
-  setOpen: Dispatch<SetStateAction<boolean>>,
-  restoreFocusRef?: RefObject<HTMLElement | null>,
-) {
-  useDismissibleLayer({ open, rootRef, setOpen, restoreFocusRef });
-}
+/**
+ * True inside a toolbar group shown in the overflow ("More tools"): there each group draws its own divider, so the
+ * separators placed between controls in the toolbar row are left out.
+ */
+export const ToolbarOverflowGroup = createContext(false);
 
 export function ToolButton({
   children,
@@ -32,6 +28,9 @@ export function ToolButton({
   ariaExpanded,
   ariaHasPopup,
   onKeyDown,
+  hidden,
+  shortcut,
+  description,
 }: {
   children: ReactNode;
   onClick: () => void;
@@ -47,23 +46,30 @@ export function ToolButton({
   ariaExpanded?: boolean;
   ariaHasPopup?: AriaAttributes["aria-haspopup"];
   onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
+  hidden?: boolean;
+  /** A shortcut label shown in the tooltip only; the accessible name stays the bare title. */
+  shortcut?: string;
+  /** A second tooltip line (e.g. why the command is disabled), also exposed as the accessible description. */
+  description?: string;
 }) {
   return (
     <button
       type="button"
+      hidden={hidden}
       ref={buttonRef}
       data-command-id={commandId}
       data-testid={testId}
-      className={`flex h-[26px] min-w-[28px] items-center justify-center rounded px-2 py-1 text-[13px] ${
+      className={`flex h-[26px] min-w-[28px] items-center justify-center rounded px-2 py-1 text-body ${
         disabled
-          ? "text-gray-400 cursor-not-allowed"
+          ? "text-fg-muted cursor-not-allowed"
           : active
-            ? "bg-blue-100 text-blue-900 ring-1 ring-inset ring-blue-200 hover:bg-blue-200"
-            : "hover:bg-gray-200 active:bg-gray-300"
+            ? "bg-accent/15 text-accent-hover ring-1 ring-inset ring-focus/30 hover:bg-accent/25"
+            : "hover:bg-surface-active active:bg-border-strong"
       } ${className ?? ""}`}
       onClick={onClick}
-      title={title}
+      title={(shortcut ? `${title} (${shortcut})` : title) + (description ? `\n${description}` : "")}
       aria-label={title}
+      aria-description={description}
       aria-pressed={pressed ?? (active === undefined ? undefined : active)}
       aria-controls={ariaControls}
       aria-expanded={ariaExpanded}
@@ -96,12 +102,12 @@ export function FormatShortcutButton({
       aria-label={title}
       onClick={onClick}
       disabled={disabled}
-      className={`flex h-[28px] min-w-[30px] items-center justify-center rounded-md px-2 text-[18px] text-gray-700 transition-colors ${
+      className={`flex h-[28px] min-w-[30px] items-center justify-center rounded-md px-2 text-title text-fg-secondary transition-colors ${
         disabled
-          ? "cursor-not-allowed text-gray-300"
+          ? "cursor-not-allowed text-fg-disabled"
           : active
-            ? "bg-blue-100 text-blue-900 ring-1 ring-inset ring-blue-200 hover:bg-blue-200"
-            : "hover:bg-gray-200 active:bg-gray-300"
+            ? "bg-accent/15 text-accent-hover ring-1 ring-inset ring-focus/30 hover:bg-accent/25"
+            : "hover:bg-surface-active active:bg-border-strong"
       }`}
     >
       {children}
@@ -110,5 +116,6 @@ export function FormatShortcutButton({
 }
 
 export function Separator() {
-  return <div className="w-px h-[20px] bg-gray-300 mx-1" />;
+  if (useContext(ToolbarOverflowGroup)) return null;
+  return <div className="w-px h-[20px] bg-border-strong mx-1" />;
 }

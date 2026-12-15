@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession} from "../runtime";
 const sheetId = "sheet-1";
@@ -47,13 +46,13 @@ it("tiles original Open/Closed list validation with its absolute F1:F2 source", 
   const s = create();
   try {
     await write(s, 0, 5, "Open"); await write(s, 1, 5, "Closed");
-    const source = {kind: "range" as const, sheetId, range: range(0, 5, 1, 5)};
-    await s.execute({kind: "dataValidation.create", sheetId, definition: {ranges: [range(0, 0)], condition: {kind: "list", source}, invalidBehavior: "reject", allowBlank: true}});
+    const source = {kind: "reference" as const, formula: "=$F$1:$F$2"};
+    await s.execute({kind: "dataValidation.create", sheetId, definition: {ranges: [range(0, 0)], condition: {kind: "list", source, formulaAnchor: {row: 0, col: 0}}, invalidBehavior: "reject", allowBlank: true}});
     s.goTo("A1"); s.copySelection(); s.goTo("C3:D4"); const before = s.snapshot();
     expect(await special(s, "validation")).toMatchObject({status: "committed"});
     expect(s.snapshot().workbook.sheet(sheetId).dataValidationRules).toHaveLength(2);
     expect(rule(s, 3, 3)?.ranges).toEqual([range(2, 2, 3, 3)]);
-    for (let row = 2; row <= 3; row++) for (let col = 2; col <= 3; col++) expect(rule(s, row, col)?.condition).toEqual({kind: "list", source});
+    for (let row = 2; row <= 3; row++) for (let col = 2; col <= 3; col++) expect(rule(s, row, col)?.condition).toEqual({kind: "list", source, formulaAnchor: {row: 2, col: 2}});
     await history(s, before);
   } finally {s.dispose();}
 });

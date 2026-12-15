@@ -12,6 +12,8 @@ import {
   type XlsxCompatibilityWarningCode,
 } from "@msheet/xlsx";
 import { parseXlsxWorkbook, serializeXlsxWorkbook } from "./xlsx-codec";
+import {addFilterLossWarnings} from "./xlsx-codec-tables-filters";
+import {WarningBag} from "./xlsx-codec-shared";
 
 export interface WorkbookXlsxDiagnostic extends WorkbookFormatDiagnostic {
   severity: "warning";
@@ -31,9 +33,12 @@ export class WorkbookXlsxAdapter implements WorkbookFormatAdapter<XlsxBridgeDocu
 
   async import(bytes: Uint8Array): Promise<WorkbookImportResult<XlsxBridgeDocument, WorkbookXlsxDiagnostic>> {
     const imported = await parseXlsxWorkbook(bytes);
+    const warnings = new WarningBag();
+    warnings.addAll(imported.warnings);
+    addFilterLossWarnings(imported.document, warnings);
     return {
       document: imported.document,
-      diagnostics: imported.warnings.map(toDiagnostic),
+      diagnostics: warnings.values().map(toDiagnostic),
     };
   }
 

@@ -7,7 +7,7 @@ const fixture = () => ({range: {start: {row: 0, col: 0}, end: {row: 0, col: 3}},
 }});
 
 it("decodes only the requested records and returns the same validated source as direct import", () => {
-  const input = fixture(), parse = vi.spyOn(content, "decodeDocumentContent");
+  const input = fixture(), parse = vi.spyOn(content, "decodeDocumentContentFields");
   try {
     expect(() => createWorkbookRangeDocumentImportTask(input, {maxMaterializedCells: 1})).toThrow("maxMaterializedCells");
     expect(parse).not.toHaveBeenCalled();

@@ -1,12 +1,10 @@
 import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
-import {
-  ConditionalFormatReferenceInput,
-  type ConditionalFormatReferenceInputBridge,
-} from "./conditional-format-reference-input";
+import { ConditionalFormatReferenceInput } from "./conditional-format-reference-input";
+import type { ConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
 
 interface ConditionalFormatSingleReferenceConditionFieldProps {
   ariaLabel: string;
-  bridge: ConditionalFormatReferenceInputBridge;
+  bridge: ConditionalFormatReferenceEditing;
   errorId: string;
   errorMessage: string;
   invalid: boolean;
@@ -31,11 +29,11 @@ export function ConditionalFormatSingleReferenceConditionField({
     <div>
       <ConditionalFormatReferenceInput
         ariaLabel={ariaLabel}
-        baseClassName={`h-[32px] w-full min-w-0 rounded-md border px-2 ${monospace ? "font-mono " : ""}text-[13px] text-gray-800`}
-        bridge={bridge}
+        editing={bridge}
         errorId={errorId}
         errorMessage={errorMessage}
         invalid={invalid}
+        monospace={monospace}
         target={target}
         value={value}
         onValueChange={onValueChange}

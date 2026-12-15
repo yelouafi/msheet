@@ -1,3 +1,4 @@
+import {resolveChartSeriesSource} from "@msheet/workbook-runtime";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import {
   getChartPresentationColor,
@@ -36,9 +37,8 @@ function derive(snapshot: WorkbookSessionSnapshot, objectId: string) {
       return [{index, spec, authored: definitions.series[index], color: spec.color,
         resolved: data?.series.find(series => (series.presentationIndex ?? series.sourceIndex) === index)}];
     });
-    const sources = new Map(definitions.sourceSeries?.map(source => [source.sourceIndex, source]));
     const items = entries.map(({index, spec, authored, resolved, color}, position) => {
-      const source = sources.get(spec.sourceIndex);
+      const source = resolveChartSeriesSource(spec, definitions.sourceSeries, chart.source?.orientation);
       const roles = definitions.implicitBubblePresentationIndex === index ? definitions.implicitBubbleRoles : undefined;
       const combination = normalizeChartSeriesCombination(chartType, {chartType: spec.chartType, axisGroup: spec.axisGroup});
       const capabilities = getChartSeriesCapabilities(chartType, combination.chartType);
@@ -50,10 +50,10 @@ function derive(snapshot: WorkbookSessionSnapshot, objectId: string) {
       const structural = enabled && !pivot;
       const move = (toPosition: number): WorkbookChartSeriesEditCommand | null => structural && toPosition >= 0 && toPosition < entries.length
         ? {...target, kind: "session.moveChartSeries", seriesIndex: index, toIndex: entries[toPosition].index} : null;
-      return {index, target: enabled ? seriesTarget : null, authored: authored as Immutable<ChartSeriesSpec>,
+      return {index, sourceIndex: resolved?.sourceIndex ?? source?.sourceIndex ?? null, target: enabled ? seriesTarget : null, authored: authored as Immutable<ChartSeriesSpec>,
         name: resolved?.name ?? definitions.seriesNames?.[index] ?? spec.name ?? source?.name ?? null, color, style: spec.style ?? null,
         valuesSource: (chartType === "bubble" ? spec.valuesSource : undefined) ?? roles?.valuesSource
-          ?? (spec.sourceIndex !== undefined ? source?.valuesSource : spec.valuesSource) ?? null,
+          ?? (spec.sourceIndex !== undefined || spec.sourceLine ? source?.valuesSource : spec.valuesSource) ?? null,
         xValuesSource: spec.xValuesSource ?? roles?.xValuesSource ?? null,
         bubbleSizeSource: spec.bubbleSizeSource ?? roles?.bubbleSizeSource ?? null,
         nameSource: spec.nameSource ?? roles?.nameSource ?? source?.nameSource ?? null,

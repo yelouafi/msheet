@@ -1,26 +1,21 @@
 import {
-  useCallback,
+  useLayoutEffect,
+  useState,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import type { FormulaAutocompleteMenuPlacement } from "./FormulaAutocompleteMenu";
+import { getFormulaAssistWidth, type FormulaAssistLayout, type FormulaAutocompleteMenuPlacement } from "./FormulaAutocompleteMenu";
 import type { DisplayLanguageSetting } from "./display-language";
 import {
   FormulaSignatureHelpContent,
   getFormulaSignatureHelpContentHeight,
 } from "./formula-signature-help-content";
 import type { FormulaSignatureHelpResult } from "./spreadsheet-ui-session";
-import {
-  FLOATING_OVERLAY_OFFSET,
-  FLOATING_OVERLAY_VIEWPORT_PADDING,
-  getFloatingOverlayAnchorMetrics,
-  getFloatingOverlayLeft,
-  useFloatingOverlayLayout,
-  type FloatingOverlayLayout,
-} from "./use-floating-overlay-layout";
+import { placeAnchored, type PlacementSize } from "./kit/placement";
+import { useAnchorTracking } from "./kit/use-anchor-tracking";
 
 const HELP_MAX_WIDTH = 520;
-const HELP_MIN_WIDTH = 220;
+const VIEWPORT_PADDING = 8;
 
 interface FormulaSignatureHelpProps {
   anchorRef: RefObject<HTMLElement | null>;
@@ -34,47 +29,15 @@ interface FormulaSignatureHelpProps {
   onSelectOption?: (value: string) => void;
 }
 
-function getPreferredPlacement(
-  anchor: HTMLElement,
-  preferredPlacement: FormulaAutocompleteMenuPlacement | null,
-  contentHeight: number,
-): FormulaAutocompleteMenuPlacement {
-  const { availableAbove, availableBelow } = getFloatingOverlayAnchorMetrics(anchor);
-
-  if (preferredPlacement === "above" && availableAbove >= contentHeight + FLOATING_OVERLAY_OFFSET) {
-    return "above";
-  }
-  if (preferredPlacement === "below" && availableBelow >= contentHeight + FLOATING_OVERLAY_OFFSET) {
-    return "below";
-  }
-
-  return availableBelow >= contentHeight || availableBelow >= availableAbove
-    ? "below"
-    : "above";
-}
-
-function computeLayout(
-  anchor: HTMLElement,
-  placement: FormulaAutocompleteMenuPlacement,
-  contentHeight: number,
-): FloatingOverlayLayout {
-  const rect = anchor.getBoundingClientRect();
-  const width = Math.min(HELP_MAX_WIDTH, Math.max(
-    HELP_MIN_WIDTH,
-    window.innerWidth - (FLOATING_OVERLAY_VIEWPORT_PADDING * 2),
-  ));
-  const left = getFloatingOverlayLeft(rect, width);
-  const top = placement === "above"
-    ? Math.max(
-        FLOATING_OVERLAY_VIEWPORT_PADDING,
-        rect.top - contentHeight - FLOATING_OVERLAY_OFFSET,
-      )
-    : Math.min(
-        window.innerHeight - contentHeight - FLOATING_OVERLAY_VIEWPORT_PADDING,
-        rect.bottom + FLOATING_OVERLAY_OFFSET,
-      );
-
-  return { left, top, width };
+/**
+ * Signature help on the autocomplete menu's side when it fits there, otherwise below unless above has more room (kit
+ * placement; focus stays in the editor). Content taller than the room stays inside the viewport.
+ */
+export function getFormulaSignatureHelpLayout(anchor: DOMRectReadOnly, contentHeight: number, preferred: FormulaAutocompleteMenuPlacement | null, viewport: PlacementSize): FormulaAssistLayout {
+  const width = getFormulaAssistWidth(HELP_MAX_WIDTH, viewport);
+  const placed = placeAnchored({anchor, size: {width, height: contentHeight}, viewport, side: preferred === "above" ? "top" : "bottom"});
+  const top = placed.side === "bottom" ? Math.min(viewport.height - contentHeight - VIEWPORT_PADDING, placed.top) : placed.top;
+  return { left: placed.left, top, width };
 }
 
 export function FormulaSignatureHelp({
@@ -88,18 +51,18 @@ export function FormulaSignatureHelp({
   onHoverOption,
   onSelectOption,
 }: FormulaSignatureHelpProps) {
-  const computeSignatureHelpLayout = useCallback((anchor: HTMLElement) => {
-    if (!help) return null;
-
-    const contentHeight = getFormulaSignatureHelpContentHeight(help);
-    const placement = getPreferredPlacement(anchor, preferredPlacement, contentHeight);
-    return computeLayout(anchor, placement, contentHeight);
-  }, [help, preferredPlacement]);
-  const layout = useFloatingOverlayLayout({
-    anchorRef,
-    computeLayout: computeSignatureHelpLayout,
-    enabled: visible && Boolean(help),
-  });
+  const [layout, setLayout] = useState<FormulaAssistLayout | null>(null);
+  const enabled = visible && Boolean(help);
+  const update = () => {
+    const anchor = anchorRef.current;
+    setLayout(anchor && help ? getFormulaSignatureHelpLayout(anchor.getBoundingClientRect(), getFormulaSignatureHelpContentHeight(help), preferredPlacement,
+      {width: window.innerWidth, height: window.innerHeight}) : null);
+  };
+  useAnchorTracking(update, {enabled, anchorRef});
+  useLayoutEffect(() => {
+    if (enabled) update();
+    else setLayout(null);
+  }, [enabled, help, preferredPlacement, anchorRef]);
 
   if (!visible || !help || !layout || typeof document === "undefined") {
     return null;
@@ -110,7 +73,7 @@ export function FormulaSignatureHelp({
       data-testid="formula-signature-help"
       role="note"
       aria-label="Function signature"
-      className="fixed z-[55] max-w-[520px] rounded-md border border-gray-300 bg-white px-3 py-2 text-[12px] leading-5 text-gray-600 shadow-md"
+      className="fixed z-(--layer-popover) max-w-[520px] rounded-md border border-border-strong bg-surface px-3 py-2 text-control leading-5 text-fg-secondary shadow-popover"
       style={{
         left: `${layout.left}px`,
         top: `${layout.top}px`,

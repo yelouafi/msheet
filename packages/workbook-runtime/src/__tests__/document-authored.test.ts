@@ -1,3 +1,4 @@
+import {logicalStorageData} from "./helpers/logical-storage-data";
 import { expect, it, vi } from "vitest";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { WorkbookRuntime } from "../WorkbookRuntime";
@@ -6,9 +7,9 @@ import { reconstructDocumentResults } from "../reconstruct-document-results";
 import { restoreDocumentIdentities } from "../restore-document-identities";
 import { exportWorkbookDocument } from "../export-workbook-document";
 import { createFormulaEnvironment } from "../formula-environment";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 
-const limits = resolveCalculationLimits(), budget = (options = {}) => createCalculationBudget(resolveCalculationLimits(options));
+const limits = resolveCalculationLimits(), budget = (options = {}) => createCommandBudget(resolveCalculationLimits(options));
 async function fixture() {
   const runtime = new WorkbookRuntime({rows: 30, cols: 20, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
   expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
@@ -33,7 +34,7 @@ it("reconstructs an exported workbook from decoded authored owners and retained 
     createFormulaEnvironment(FORMULA_FUNCTION_PACKS), limits, shared);
   if (rebuilt.status !== "prepared") throw new Error(`Unexpected ${rebuilt.status}`);
   expect(exportWorkbookDocument(rebuilt.state, budget())).toEqual(runtime.snapshot().document());
-  expect(decoded.document).toEqual(runtime.read().state.document);
+  expect(logicalStorageData(decoded.document)).toEqual(logicalStorageData(runtime.read().state.document));
   authored.tables["table-1"].columns[0].name = "Changed";
   expect(decoded.document.tables["table-1"].columns[0].name).toBe("Amount");
   expect(Object.isFrozen(decoded.document)).toBe(true);
@@ -58,7 +59,7 @@ it("validates chart and slicer references against the catalogs decoded in the sa
 
 it("requires the complete authored schema and rejects cross-catalog ownership corruption", async () => {
   const {authored, runtime} = await fixture(), original = runtime.read();
-  for (const key of Object.keys(authored)) {
+  for (const key of Object.keys(authored).filter(key => key !== "defaultTextColor" && key !== "colorTheme")) {
     const input = {...authored}; delete input[key];
     expect(() => decodeDocumentAuthored(input, budget()), key).toThrow(TypeError);
   }

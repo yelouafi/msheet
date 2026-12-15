@@ -1,7 +1,6 @@
-import type { CellFormat } from "./spreadsheet-ui-session";
+import type { ConcreteCellFormat as CellFormat } from "./spreadsheet-ui-session";
 
-export const DEFAULT_FILL_COLOR = "#fce8e6";
-export const DEFAULT_TEXT_COLOR = "#a50e0e";
+export {DEFAULT_HIGHLIGHT_FILL_COLOR as DEFAULT_FILL_COLOR, DEFAULT_HIGHLIGHT_TEXT_COLOR as DEFAULT_TEXT_COLOR} from "./spreadsheet-ui-session";
 
 const REGULAR_RULE_UI_STYLE_KEYS = new Set<string>([
   "bgColor",
@@ -16,7 +15,6 @@ const REGULAR_RULE_UI_STYLE_KEYS = new Set<string>([
   "verticalAlign",
   "wrapStyle",
   "displayFormat",
-  "displayFormatSource",
 ]);
 
 export function hasPreservedRegularStyleOutput(format: Partial<CellFormat> | undefined): boolean {

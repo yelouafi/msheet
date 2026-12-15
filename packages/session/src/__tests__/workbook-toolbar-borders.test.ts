@@ -1,5 +1,4 @@
 import { expect, it, vi } from "vitest";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import mergedBorderFixtures from "./fixtures/merged-border-presets-legacy.json";
 import { createWorkbookSession } from "../workbook-session";
@@ -68,6 +67,64 @@ it("derives the active stroke from both width and line style", () => {
   model = getWorkbookToolbarBordersReadModel(session.snapshot());
   expect(model.strokes.filter(stroke => stroke.active).map(stroke => stroke.id)).toEqual(["double"]);
   session.setBorderStyle({width: 2, lineStyle: "dashed"});
+  expect(getWorkbookToolbarBordersReadModel(session.snapshot()).strokes).toHaveLength(6);
   expect(getWorkbookToolbarBordersReadModel(session.snapshot()).strokes.some(stroke => stroke.active)).toBe(false);
+  session.dispose();
+});
+
+it("applies the raw tinted border preference, resolves later palettes and rejects a protected preset", async () => {
+  const {OFFICE_COLOR_THEME} = await import("@msheet/core/colors");
+  const {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} = await import("@msheet/core/protection");
+  const session = createWorkbookSession({}, () => {});
+  session.setBorderStyle({color: {kind: "theme", slot: "dk1", tint: 0.5}, width: 3, lineStyle: "double"});
+  const model = getWorkbookToolbarBordersReadModel(session.snapshot());
+  expect(model.colorPicker.spec).toEqual({kind: "theme", slot: "dk1", tint: 0.5});
+  expect(model.colorPicker.preview).toBe("#7f7f7f");
+  expect(model.colorPicker.options).toHaveLength(96);
+  expect((await session.execute(model.presets.find(item => item.preset === "outer")!.command)).status).toBe("committed");
+  expect(Object.keys(session.snapshot().workbook.sheet("sheet-1").borderEdges)).toHaveLength(4);
+  expect(session.snapshot().workbook.sheet("sheet-1").borderEdges["h:0:0"].end?.style).toEqual({color: {kind: "theme", slot: "dk1", tint: 0.5}, width: 3, lineStyle: "double"});
+  await session.execute({kind: "workbook.setColorTheme", expectedColorTheme: OFFICE_COLOR_THEME,
+    colorTheme: {colors: {...OFFICE_COLOR_THEME.colors, dk1: "#404040"}}});
+  expect(getWorkbookToolbarBordersReadModel(session.snapshot()).colorPicker.preview).toBe("#9f9f9f");
+  expect(session.snapshot().borderStyle).toEqual(model.style);
+  expect(model.colorPicker.preview).toBe("#7f7f7f");
+  await session.execute({kind: "sheet.protect", sheetId: "sheet-1", definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
+  const before = session.snapshot();
+  const blocked = getWorkbookToolbarBordersReadModel(before);
+  expect(blocked.enabled).toBe(false); expect(blocked.presets).toHaveLength(10);
+  expect(blocked.presets.filter(item => item.enabled)).toEqual([]);
+  expect(await session.execute(model.presets[0].command)).toMatchObject({status: "rejected", code: "worksheetProtected"});
+  expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toEqual(before.history);
+  session.dispose();
+});
+
+it("keeps an RGB border twin concrete on every edge while the equal-looking tinted border follows the palette", async () => {
+  const {OFFICE_COLOR_THEME} = await import("@msheet/core/colors");
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.execute({kind: "workbook.setColorTheme", expectedColorTheme: OFFICE_COLOR_THEME,
+    colorTheme: {colors: {...OFFICE_COLOR_THEME.colors, dk1: "#205080"}}});
+  const linked = {kind: "theme", slot: "dk1", tint: 0.499984740745262} as const;
+  session.goTo("F7"); session.setBorderStyle({color: linked, width: 3, lineStyle: "double"});
+  expect(getWorkbookToolbarBordersReadModel(session.snapshot()).colorPicker.preview).toBe("#72a7dc");
+  await session.applyBorderPreset("outer");
+  session.goTo("G7"); const history = session.snapshot().history;
+  session.setBorderStyle({color: "#72A7DC"});
+  expect(session.snapshot().history).toBe(history);
+  expect(session.snapshot().borderStyle).toEqual({color: "#72a7dc", width: 3, lineStyle: "double"});
+  const model = getWorkbookToolbarBordersReadModel(session.snapshot()).colorPicker;
+  expect(model.rgbSelection).toBe("#72a7dc"); expect(model.options).toHaveLength(96);
+  expect(model.options.filter(option => option.active)).toEqual([]);
+  await session.applyBorderPreset("outer");
+  const before = session.snapshot();
+  expect(Object.keys(before.workbook.sheet("sheet-1").borderEdges)).toHaveLength(7);
+  const rgbEdges = [["h:6:6", "end"], ["h:7:6", "start"], ["v:6:6", "end"], ["v:7:6", "start"]] as const;
+  for (const [key, owner] of rgbEdges) expect(before.workbook.sheet("sheet-1").borderEdges[key][owner]?.style).toEqual({color: "#72a7dc", width: 3, lineStyle: "double"});
+  await session.execute({kind: "workbook.setColorTheme", expectedColorTheme: before.workbook.colorTheme,
+    colorTheme: {colors: {...OFFICE_COLOR_THEME.colors, dk1: "#808080"}}});
+  expect(session.snapshot().workbook.sheet("sheet-1").borderEdges).toEqual(before.workbook.sheet("sheet-1").borderEdges);
+  for (const [key, owner] of rgbEdges) expect(session.snapshot().workbook.resolvedBorders("sheet-1")[key][owner]?.style).toEqual({color: {hex: "#72a7dc"}, width: 3, lineStyle: "double"});
+  expect(session.snapshot().workbook.resolvedBorders("sheet-1")["v:6:6"].start?.style).toEqual({color: {hex: "#bfbfbf"}, width: 3, lineStyle: "double"});
+  expect(getWorkbookToolbarBordersReadModel(session.snapshot()).colorPicker.preview).toBe("#72a7dc");
   session.dispose();
 });

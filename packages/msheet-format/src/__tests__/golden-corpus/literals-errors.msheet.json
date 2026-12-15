@@ -1,0 +1,313 @@
+{
+  "format": "msheet",
+  "version": 5,
+  "document": {
+    "workbook": {
+      "customColors": [],
+      "defaultGrid": {
+        "cols": 16,
+        "rows": 40
+      },
+      "defaultTextColor": {
+        "kind": "theme",
+        "slot": "dk1"
+      },
+      "namedRanges": {},
+      "pivotSources": {},
+      "pivotTables": {},
+      "settings": {
+        "currencySymbol": "",
+        "dateOrderPreference": "browser",
+        "decimalSeparator": "",
+        "functionLanguage": "",
+        "locale": "en-US",
+        "thousandsSeparator": "",
+        "workbookName": null
+      },
+      "sheetObjects": {},
+      "sheetOrder": [
+        "sheet-1"
+      ],
+      "tables": {}
+    },
+    "sheets": {
+      "sheet-1": {
+        "borderEdges": {},
+        "columnWidths": {},
+        "gridCols": 16,
+        "gridRows": 40,
+        "id": "sheet-1",
+        "merges": {},
+        "name": "Sheet1",
+        "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
+        "cells": {
+          "version": 1,
+          "templates": [],
+          "pages": [
+            [
+              0,
+              0,
+              31,
+              0,
+              [
+                {
+                  "content": {
+                    "input": "7",
+                    "kind": "literal",
+                    "source": {
+                      "fractionDigits": 0,
+                      "isPercent": false,
+                      "kind": "number"
+                    },
+                    "value": {
+                      "kind": "number",
+                      "value": 7
+                    }
+                  }
+                },
+                {
+                  "content": {
+                    "input": "50%",
+                    "kind": "literal",
+                    "source": {
+                      "fractionDigits": 0,
+                      "isPercent": true,
+                      "kind": "number"
+                    },
+                    "value": {
+                      "kind": "number",
+                      "value": 0.5
+                    }
+                  },
+                  "format": {
+                    "displayFormat": "0%"
+                  }
+                },
+                {
+                  "content": {
+                    "input": "1/2/2025",
+                    "kind": "literal",
+                    "source": {
+                      "kind": "temporal",
+                      "temporalKind": "date"
+                    },
+                    "value": {
+                      "kind": "number",
+                      "value": 45659
+                    }
+                  },
+                  "format": {
+                    "displayFormat": "m/d/yy"
+                  }
+                },
+                {
+                  "content": {
+                    "input": "'123",
+                    "kind": "literal",
+                    "source": {
+                      "kind": "text"
+                    },
+                    "value": "123"
+                  }
+                },
+                {
+                  "content": {
+                    "input": "TRUE",
+                    "kind": "literal",
+                    "source": {
+                      "kind": "boolean"
+                    },
+                    "value": true
+                  }
+                }
+              ]
+            ],
+            [
+              2,
+              0,
+              31,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=FIND(\"z\",\"abc\")",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=SQRT(-1)",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=MissingFunction(1)",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=1/0",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "input": "#N/A",
+                    "kind": "literal",
+                    "value": {
+                      "kind": "error",
+                      "type": "#N/A"
+                    }
+                  }
+                }
+              ]
+            ],
+            [
+              4,
+              0,
+              127,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=A4+2",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=SUM(A5)",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=A5+1",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=IF(G1=\"\",11,22)",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=ISBLANK(G1)",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=ISBLANK(G2)",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=ISNA(C5)",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              6,
+              0,
+              2,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=\"\"",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ]
+          ]
+        }
+      }
+    },
+    "results": {
+      "evaluation": {
+        "calculationSemantics": 5,
+        "randomSeed": 1073741824,
+        "time": 1735689600000,
+        "timeZoneOffsetMinutes": 0
+      },
+      "spillClaims": {
+        "sheet-1": []
+      },
+      "pivots": {},
+      "formulaEvaluations": {
+        "sheet-1": {
+          "runs": [
+            0,
+            2,
+            1,
+            0,
+            4,
+            1,
+            1,
+            2,
+            1,
+            1,
+            4,
+            1,
+            1,
+            6,
+            1,
+            2,
+            2,
+            1,
+            2,
+            4,
+            1,
+            3,
+            2,
+            1,
+            3,
+            4,
+            1,
+            4,
+            4,
+            1,
+            5,
+            4,
+            1,
+            6,
+            4,
+            1
+          ],
+          "pairs": [
+            {
+              "time": 1735689600000,
+              "timeZoneOffsetMinutes": 0,
+              "randomSeed": 1073741824
+            }
+          ],
+          "indices": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

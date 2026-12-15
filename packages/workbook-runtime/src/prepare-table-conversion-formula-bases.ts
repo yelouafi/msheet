@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./features/validation-formula-basis";
 import {getStructuredReferenceOccurrences} from "@msheet/formula-language";
 import {getNamedRangeScope} from "@msheet/core/named-ranges";
 import {ownData, type Immutable} from "./internal/owned-data";
@@ -30,7 +31,7 @@ export function prepareTableConversionFormulaBases(document: Immutable<AuthoredW
       if (rule.formulaBindings) return rule;
       const formulas = collectRuleFormulas({family: "validation", value: rule.condition}, budget);
       if (!formulas.some(affected)) return rule;
-      const anchor = (rule.condition.kind === "number" || rule.condition.kind === "customFormula" ? rule.condition.formulaAnchor : undefined) ?? rule.ranges[0]?.start;
+      const anchor = validationFormulaBasis(rule.condition).anchor ?? rule.ranges[0]?.start;
       if (!anchor) return rule;
       return {...rule, formulaBindings: createRuleFormulaSlots(formulas, rule.ranges, anchor, sheet, budget)};
     });

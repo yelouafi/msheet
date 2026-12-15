@@ -40,7 +40,8 @@ it.each(["border", "conditional-format", "data-validation", "named-range"] as co
   "rejects insert-cell overflow that would discard edge %s metadata", async owner => {
     const runtime = createWorkbookRuntime({rows: 5, cols: 5}, () => {});
     try {
-      const range = {start: {row: 4, col: 1}, end: {row: 4, col: 1}};
+      const edgeRow = owner === "conditional-format" || owner === "data-validation" ? 1048575 : 4;
+      const range = {start: {row: edgeRow, col: 1}, end: {row: edgeRow, col: 1}};
       if (owner === "border") await commit(runtime, {kind: "cells.borders", sheetId,
         writes: [{row: 4, col: 1, side: "bottom", style: {color: "#dc2626", width: 1, lineStyle: "solid"}}]});
       else if (owner === "conditional-format") await commit(runtime, {kind: "conditionalFormat.create", sheetId,

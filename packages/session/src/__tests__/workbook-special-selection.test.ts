@@ -1,5 +1,4 @@
 import { expect, it, vi } from "vitest";
-vi.mock("@msheet/workbook", () => { throw Error("Special selection must not load the legacy workbook engine"); });
 vi.mock("../SpreadsheetSession", () => { throw Error("Special selection must use the current session"); });
 import { createWorkbookSession } from "../workbook-session";
 const sheetId = "sheet-1";

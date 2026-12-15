@@ -2,7 +2,7 @@ import {loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtim
 import {parseRuntimeXlsxWorkbook, serializeRuntimeXlsxWorkbook} from "../../runtime";
 
 export async function createInteropDateGroupedPivot(bytes: Uint8Array) {
-  const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
   if (loaded.status !== "loaded") throw Error(loaded.message);
   const runtime = loaded.runtime;

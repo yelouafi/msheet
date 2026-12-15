@@ -10,7 +10,9 @@ import type { CalculationBudget } from "../model/calculation-limits";
 /** Invocation-local lookups over retained semantic results, never source cells. */
 export function createPivotDataResolver(owners: Readonly<Record<string, Immutable<AuthoredPivot>>>,
   results: Readonly<Record<string, Immutable<CalculatedPivot>>>, budget: CalculationBudget, locale: string, numericBackend: NumericBackend = numberBackend) {
-  const cache = new Map<string, PivotDataQueryState>();
+  // The lookup state is shared by every formula of one calculation, so what building it costs is charged on every use,
+  // not only on the first: a formula's cost must not depend on which formula was evaluated before it.
+  const cache = new Map<string, {readonly state: PivotDataQueryState; readonly materialized: number; readonly edges: number; readonly reads: number}>();
   return (sheetId: string, row: number, col: number, query: PivotDataQuery): CellValue => {
     if (!Number.isSafeInteger(row) || !Number.isSafeInteger(col) || row < 0 || col < 0) return new SpreadsheetError(ErrorType.REF);
     let id: string | undefined;
@@ -22,14 +24,20 @@ export function createPivotDataResolver(owners: Readonly<Record<string, Immutabl
     }
     if (!id) return new SpreadsheetError(ErrorType.REF);
     const retained = results[id];
-    let state = cache.get(id);
-    if (!state) {
+    let entry = cache.get(id);
+    if (entry) {
+      budget.charge("maxMaterializedCells", entry.materialized);
+      budget.charge("maxDependencyEdges", entry.edges);
+      budget.charge("maxCellReads", entry.reads);
+    } else {
       const cellCount = retained.result.cells.length + retained.result.groupCells.length;
-      budget.charge("maxMaterializedCells", cellCount + retained.sourceSnapshot.fields.length + retained.fields.length);
+      const materialized = cellCount + retained.sourceSnapshot.fields.length + retained.fields.length;
+      budget.charge("maxMaterializedCells", materialized);
       let members = 0;
       for (const cells of [retained.result.cells, retained.result.groupCells])
         for (const cell of cells) members += cell.coordinates.row.length + cell.coordinates.column.length;
-      budget.charge("maxDependencyEdges", members + retained.result.measures.length * retained.fields.length);
+      const edges = members + retained.result.measures.length * retained.fields.length;
+      budget.charge("maxDependencyEdges", edges);
       const result = restoreDomainData<PivotResult>(retained.result);
       const originals = new Map(retained.sourceSnapshot.fields.map(field => [field.id, field]));
       const sourceFields = restoreDomainData(retained.fields).map(field => {
@@ -39,8 +47,10 @@ export function createPivotDataResolver(owners: Readonly<Record<string, Immutabl
         return {...field, kind: field.kind ?? original.kind, sourceColumn: original.sourceColumn};
       });
       const semanticIndex = createPivotSemanticLookupIndex(result, sourceFields, {numericBackend: numericBackend, locale});
-      state = {pivotTableId: id, result, sourceFields, semanticIndex}; cache.set(id, state);
+      entry = {state: {pivotTableId: id, result, sourceFields, semanticIndex}, materialized, edges, reads: sourceFields.length};
+      cache.set(id, entry);
     }
+    const state = entry.state;
     budget.charge("maxDependencyEdges", Math.max(1, query.items?.length ?? 0) * state.semanticIndex!.semanticCellCount);
     const resolved = resolvePivotDataQuery(state, query, {numericBackend: numericBackend, locale});
     if (resolved.ok) return resolved.value;

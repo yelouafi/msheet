@@ -10,7 +10,7 @@ it("deletes the confirmed target once even if the active sheet changes, and supp
   const onClose = vi.fn(), onOutcome = vi.fn();
   const view = render(<WorkbookDeleteSheetDialog session={session} target={{sheetId: "sheet-2", name: "Budget"}} displayLanguage="en"
     onClose={onClose} onOutcome={onOutcome} onError={() => {}} />);
-  expect(view.getByRole("dialog").textContent).toContain('Delete "Budget"?');
+  expect(view.getByRole("dialog").textContent).toContain("Delete “Budget”? You can undo this action.");
   session.activateSheet("sheet-1");
   const button = view.getByRole("button", {name: "Delete sheet"}); fireEvent.click(button); fireEvent.click(button);
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce()); expect(onOutcome).toHaveBeenCalledOnce();
@@ -28,6 +28,7 @@ it("keeps the dialog open when deletion is rejected and Cancel makes no mutation
   fireEvent.click(within(view.getByRole("dialog")).getByRole("button", {name: "Cancel"})); expect(onClose).toHaveBeenCalledOnce();
   expect(session.snapshot().history.undoDepth).toBe(0); view.unmount(); session.dispose();
 });
+// lint-tests-disable spy-only: onClose being invoked exactly once is the contract
 it("suppresses a second close after Escape during a pending deletion", async () => {
   const session = createWorkbookSession({}, () => {});
   await session.createSheet("Budget");

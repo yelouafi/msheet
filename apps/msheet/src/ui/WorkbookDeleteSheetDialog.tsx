@@ -1,43 +1,38 @@
-import {useMountedRef} from "./use-mounted-ref";
-import {useRef, useState} from "react";
+import {useRef} from "react";
 import type {WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionResult} from "@msheet/interaction";
 import {getUiStrings} from "./ui-messages";
 import type {DisplayLanguageSetting} from "./display-language";
-import {useModalFocus} from "./use-modal-focus";
+import {ModalDialog, type ModalDialogHandle} from "./kit/ModalDialog";
+import {Button} from "./kit/Button";
+import {InlineError} from "./kit/InlineError";
+import {useSessionSubmit} from "./kit/use-session-submit";
 
-/** Confirmation captures its target, independent of later active-sheet changes. */
-export function WorkbookDeleteSheetDialog({session, target, displayLanguage, onClose, onOutcome, onError}: {
+/** Confirmation captures its target, independent of later active-sheet changes. Closes on a backdrop press. */
+export function WorkbookDeleteSheetDialog({session, target, displayLanguage, onClose, onOutcome, onError, onReturnFocus}: {
   session: WorkbookSession; target: {sheetId: string; name: string}; displayLanguage?: DisplayLanguageSetting;
-  onClose: () => void; onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void;
+  onClose: () => void; onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void; onReturnFocus?: () => void;
 }) {
-  const {t} = getUiStrings(displayLanguage), root = useRef<HTMLDivElement>(null), cancel = useRef<HTMLButtonElement>(null);
-  const pending = useRef(false), closed = useRef(false), mounted = useMountedRef();
-  const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
-  const close = () => {if (!closed.current) {closed.current = true; onClose();}};
-  const {closeAndRestoreFocus} = useModalFocus({containerRef: root, initialFocusRef: cancel, onClose: close});
+  const {t} = getUiStrings(displayLanguage), dialog = useRef<ModalDialogHandle>(null), cancel = useRef<HTMLButtonElement>(null), closed = useRef(false);
+  const submission = useSessionSubmit({onError}), {busy, error, setError} = submission;
   const submit = async () => {
-    if (pending.current || closed.current) return;
-    pending.current = true; setBusy(true);
-    try {
+    if (closed.current) return;
+    const result = await submission.run(async () => {
       const result = await session.execute({kind: "sheet.delete", sheetId: target.sheetId});
       onOutcome(result);
-      if (!mounted.current || closed.current) return;
-      if (result.status === "rejected") setError(result.message);
-      else closeAndRestoreFocus();
-    } catch (error) {if (mounted.current && !closed.current) {setError(String(error)); onError(error);}}
-    finally {pending.current = false; if (mounted.current && !closed.current) setBusy(false);}
+      return result;
+    });
+    if (!result || closed.current) return;
+    if (result.status === "rejected") setError(result.message);
+    else dialog.current?.close();
   };
-  return <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/25 p-4">
-    <div ref={root} role="dialog" aria-modal="true" aria-label={t("sheet.deleteTitle")} className="w-full max-w-sm rounded-xl border border-gray-200 bg-white p-5 shadow-xl">
-      <h2 className="text-lg font-semibold">{t("sheet.deleteTitle")}</h2>
-      <p className="my-3 text-sm">{t("sheet.deleteConfirm", {name: target.name})}</p>
-      {error ? <p role="alert" className="my-2 text-sm text-red-700">{error}</p> : null}
-      <div className="flex justify-end gap-2">
-        <button ref={cancel} type="button" className="rounded bg-gray-100 px-3 py-2" onClick={closeAndRestoreFocus}>{t("sheet.cancel")}</button>
-        <button type="button" className="rounded bg-red-600 px-3 py-2 text-white disabled:opacity-40" disabled={busy}
-          onClick={() => {void submit();}}>{t("sheet.delete")}</button>
-      </div>
-    </div>
-  </div>;
+  return <ModalDialog ref={dialog} title={t("sheet.deleteTitle")} dismissOnBackdrop initialFocusRef={cancel} busy={busy}
+    onClose={() => {closed.current = true; onClose();}} onReturnFocus={onReturnFocus}
+    footer={<>
+      <Button ref={cancel} onClick={() => dialog.current?.close()}>{t("sheet.cancel")}</Button>
+      <Button variant="danger" disabled={busy} onClick={() => {void submit();}}>{t("sheet.delete")}</Button>
+    </>}>
+    <p className="my-3">{t("sheet.deleteConfirm", {name: target.name})}</p>
+    {error ? <InlineError className="my-2">{error}</InlineError> : null}
+  </ModalDialog>;
 }

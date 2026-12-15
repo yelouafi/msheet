@@ -1,5 +1,7 @@
+import {ChevronLeftIcon} from "./icons";
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import {getUiStrings} from "./ui-messages";
+import {usePointerGesture} from "./kit/use-pointer-gesture";
 import type {DisplayLanguageSetting} from "./display-language";
 
 const DEFAULT_WIDTH = 360;
@@ -9,6 +11,10 @@ const STORAGE_KEY = "msheet-inspector-width";
 
 function clampWidth(width: number): number {
   return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(width)));
+}
+
+function hasStoredWidth(): boolean {
+  try {return typeof window !== "undefined" && window.localStorage.getItem(STORAGE_KEY) !== null;} catch {return false;}
 }
 
 function getInitialWidth(): number {
@@ -31,14 +37,16 @@ export function InspectorRailView({
   children: ReactNode;
   displayLanguage?: DisplayLanguageSetting;
   collapsed: boolean;
-  kind: "chart" | "conditionalFormat" | "pivotTable" | "slicer" | null;
+  kind: "chart" | "conditionalFormat" | "dataValidation" | "namedRanges" | "pivotTable" | "slicer" | "table" | null;
   onCollapsedChange: (collapsed: boolean) => void;
 }) {
   const { t } = getUiStrings(displayLanguage);
   const content = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(getInitialWidth);
+  // A width the user never set stays within 40% of the window (a short window keeps room for the grid).
+  const [userSet, setUserSet] = useState(hasStoredWidth);
   const widthRef = useRef(width);
-  const dragRef = useRef<{ pointerId: number; startWidth: number; startX: number } | null>(null);
+  const dragRef = useRef<{ startWidth: number; startX: number } | null>(null);
   widthRef.current = width;
 
   const persistWidth = (nextWidth: number) => {
@@ -49,6 +57,7 @@ export function InspectorRailView({
     }
   };
   const resizeBy = (delta: number) => {
+    setUserSet(true);
     setWidth((current) => {
       const next = clampWidth(current + delta);
       persistWidth(next);
@@ -60,51 +69,53 @@ export function InspectorRailView({
     event.preventDefault();
     resizeBy(event.key === "ArrowLeft" ? 16 : -16);
   };
+  const resize = usePointerGesture({
+    onMove(event) {
+      const drag = dragRef.current;
+      if (!drag) return;
+      const next = clampWidth(drag.startWidth + drag.startX - event.clientX);
+      widthRef.current = next;
+      setWidth(next);
+    },
+    onEnd() {
+      dragRef.current = null;
+      persistWidth(widthRef.current); setUserSet(true);
+    },
+    onCancel() {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      if (!drag) return;
+      widthRef.current = drag.startWidth;
+      setWidth(drag.startWidth);
+    },
+  }, {stopEscapePropagation: true});
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
-    if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
+    if (!resize.begin(event)) return;
     dragRef.current = {
-      pointerId: event.pointerId,
       startWidth: width,
       startX: event.clientX,
     };
-  };
-  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const next = clampWidth(drag.startWidth + drag.startX - event.clientX);
-    widthRef.current = next;
-    setWidth(next);
-  };
-  const finishPointerResize = (event: PointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    persistWidth(widthRef.current);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
   };
 
   if (collapsed && !kind) return null;
   return (
     <div
-      className={collapsed ? "relative flex h-full shrink-0 border-l border-gray-300 bg-gray-50" : `relative h-full max-w-full shrink-0 ${kind ? "flex" : "hidden has-[aside]:flex"}`}
+      className={collapsed ? "relative flex h-full shrink-0 border-l border-border-strong bg-surface-muted" : `relative h-full max-w-full shrink-0 ${kind ? "flex" : "hidden has-[aside]:flex"}`}
       data-inspector-kind={kind ?? undefined}
       data-testid="inspector-rail"
-      style={{width: collapsed ? 36 : width}}
+      style={{width: collapsed ? 36 : width, maxWidth: collapsed || userSet ? undefined : "40vw"}}
     >
-      {collapsed ? <button type="button" className="mx-auto mt-2 flex h-7 w-7 items-center justify-center rounded-md text-[15px] text-gray-600 hover:bg-gray-200"
+      {collapsed ? <button type="button" className="mx-auto mt-2 flex h-7 w-7 items-center justify-center rounded-md text-fg-secondary hover:bg-surface-active"
         aria-label={t("inspector.expand")} title={t("inspector.expand")}
-        onClick={() => {onCollapsedChange(false); requestAnimationFrame(() => content.current?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)')?.focus());}}>‹</button>
+        onClick={() => {onCollapsedChange(false); requestAnimationFrame(() => content.current?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)')?.focus());}}><ChevronLeftIcon /></button>
         : <div
           aria-label={t("inspector.resize")} aria-orientation="vertical"
           aria-valuemax={MAX_WIDTH} aria-valuemin={MIN_WIDTH} aria-valuenow={width}
-          className="absolute -left-1 top-0 z-[90] h-full w-2 cursor-col-resize touch-none outline-none after:absolute after:bottom-0 after:left-[3px] after:top-0 after:w-px after:bg-transparent hover:after:bg-blue-400 focus:after:bg-blue-500"
+          className="absolute -left-1 top-0 z-(--layer-chrome) h-full w-2 cursor-col-resize touch-none outline-none after:absolute after:bottom-0 after:left-[3px] after:top-0 after:w-px after:bg-transparent hover:after:bg-accent/80 focus:after:bg-accent"
           role="separator" tabIndex={0} onKeyDown={handleKeyDown}
-          onPointerCancel={finishPointerResize} onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove} onPointerUp={finishPointerResize}
+          onPointerDown={handlePointerDown}
         />}
       <div ref={content} hidden={collapsed} className="relative h-full w-full">{children}</div>
     </div>

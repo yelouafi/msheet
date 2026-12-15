@@ -7,11 +7,11 @@ import {openPersistedWorkbookSession, type WorkbookPersistenceState} from "../..
 // Saving is a host effect. An outage preserves the committed workbook and its
 // history; retry serializes that version without replaying the edit or RAND.
 it.each(["storage", "serialization"] as const)("recovers a %s failure after shifting the volatile workbook's Pivot report", async stage => {
-  let saved: string | null = null, fail = false, attempted: RuntimeWorkbookDocument | undefined, randomCall = 0;
+  let saved: Uint8Array | null = null, fail = false, attempted: RuntimeWorkbookDocument | undefined, randomCall = 0;
   const random = vi.spyOn(Math, "random").mockImplementation(() => (++randomCall % 9) / 10);
   const error = Error("disk unavailable"), onError = vi.fn(), states: WorkbookPersistenceState[] = [], settings = {formulaFunctionPacks: fullPreset};
   const adapter = new RuntimeMsheetFormatAdapter(settings);
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {if (fail && stage === "storage") throw error; saved = raw;})};
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {if (fail && stage === "storage") throw error; saved = raw;})};
   const owner = await openPersistedWorkbookSession({backend, runtime: {...settings, rows: 20, cols: 10}, onError, onState: state => states.push(state),
     exportDocument: async document => {attempted = document; if (fail && stage === "serialization") throw error; return (await adapter.export(document)).bytes;}});
   const session = owner.session, sheetId = "sheet-1", reportId = "sheet-2";

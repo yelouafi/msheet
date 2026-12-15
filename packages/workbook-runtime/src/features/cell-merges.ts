@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { cellKey } from "@msheet/core/cell-address";
 import { normalizeBounds, doBoundsIntersect } from "@msheet/core/bounds";
 import { type MergeSelectionMode } from "@msheet/core/merges";
@@ -10,7 +11,7 @@ import { planCellMerge, validateCellMergeRange, type CellMergeInput } from "./ce
 
 export function prepareCellMerges(input: CellMergeInput, command: {readonly kind: "cells.merge"; readonly range: Immutable<CellRange>; readonly mode: MergeSelectionMode; readonly coveredContent: "reject" | "discard"}
   | {readonly kind: "cells.unmerge"; readonly range: Immutable<CellRange>}, budget: CalculationBudget) {
-  const bounds = validateCellMergeRange(command.range, input.grid), editor = new CellEditor<AuthoredCell>(input.cells);
+  const bounds = validateCellMergeRange(command.range, input.grid), editor = new CellEditor<AuthoredCell>(input.cells, new PackedCellCodec<AuthoredCell>());
   let merges = input.merges;
   const copy = () => {
     if (merges !== input.merges) return;

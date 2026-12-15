@@ -367,6 +367,18 @@ This is a scoped reachability check, not a bound on application memory use.
 
 ## Small formula recalculation benchmark
 
+For a quick, paired compilation diagnostic, run
+`bun packages/workbook-runtime/benchmarks/if-closure-probe.mjs` from the root.
+`IF_PROBE_COUNT`, `IF_PROBE_WARMUPS`, `IF_PROBE_ITERATIONS` and
+`IF_PROBE_ROUNDS` control its scale (defaults: 1,000, 2, 5 and 2). It builds
+baseline and diagnostic bundles under `.tmp/if-closure-probe`, then alternates
+fresh Bun processes for `=IF(A1,Bn,Cn)` with a stable or switching condition.
+The diagnostic bundle injects one shared closure at the calculation call site;
+production source is not edited. Full values, every dependency channel and evaluation
+stamps are asserted outside the edit timer. This fixed scalar shape estimates
+the opportunity from avoiding fallback materialization and AST dispatch. It is
+not a general IF compiler, a retained-heap measurement or a browser latency gate.
+
 Run `npm run bench:formula -- --run` from the repository root, or
 `npm --workspace @msheet/workbook-runtime run bench:formula -- --run`.
 The app workspace command remains an alias to this headless benchmark.

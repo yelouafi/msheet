@@ -1,5 +1,4 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Pointer routing must not load the legacy workbook");});
 vi.mock("@msheet/session", () => {throw Error("Pointer routing must use the current session entry");});
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "../index";
@@ -58,4 +57,31 @@ it("activates cross-sheet ranges and explicitly scoped names through current int
     expect(session.snapshot().selection).toEqual({activeCell: start, ranges: [{start, end}]});
     expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toBe(before.history);
   }
+});
+
+it("routes formula destinations through the same modified-pointer boundary",async()=>{
+  const {FORMULA_FUNCTION_PACKS}=await import("@msheet/formula-packs-full-preset");
+  controller.dispose();session.dispose();
+  session=createWorkbookSession({rows:20,cols:10,formulaFunctionPacks:FORMULA_FUNCTION_PACKS},error=>{throw error;});
+  controller=new WorkbookInteractionController(session,error=>{throw error;});
+  const cell={row:0,col:1};
+  expect((await session.execute({kind:'cells.write',sheetId,writes:[{row:0,col:0,input:'https://example.test/one'},{...cell,input:'=HYPERLINK(A1,"Same")'}]})).status).toBe('committed');
+  expect(controller.handleHyperlinkPointer(sheetId,cell,true)).toEqual({ok:true,kind:'external',url:'https://example.test/one'});
+  expect((await session.execute({kind:'cells.write',sheetId,writes:[{row:0,col:0,input:'https://example.test/two'}]})).status).toBe('committed');
+  expect(controller.handleHyperlinkPointer(sheetId,cell,true)).toEqual({ok:true,kind:'external',url:'https://example.test/two'});
+  expect((await session.execute({kind:'cells.write',sheetId,writes:[{...cell,input:'=HYPERLINK("#D6","Go")'}]})).status).toBe('committed');
+  expect(controller.handleHyperlinkPointer(sheetId,cell,true)).toMatchObject({ok:true,kind:'internal'});
+  expect(session.snapshot().selection.activeCell).toEqual({row:5,col:3});
+});
+
+it("follows an imported full-column range hyperlink with clipped whole selection", async () => {
+  expect(await session.execute({kind: "cells.annotate", sheetId, writes: [{row: 0, col: 0, hyperlink: {kind: "range", sheetId,
+    range: {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}}}]})).toMatchObject({status: "committed"});
+  const before = session.snapshot();
+  expect(() => controller.handleHyperlinkPointer(sheetId, {row: 0, col: 0}, true)).not.toThrow();
+  expect(session.snapshot().selection).toEqual({activeCell: {row: 0, col: 2}, ranges: [
+    {start: {row: 0, col: 2}, end: {row: 19, col: 2}, whole: "columns"},
+  ]});
+  expect(session.snapshot().workbook).toBe(before.workbook);
+  expect(session.snapshot().history).toEqual(before.history);
 });

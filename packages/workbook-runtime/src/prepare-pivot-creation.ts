@@ -24,10 +24,10 @@ export function preparePivotCreation(...args: Parameters<typeof planPivotCreatio
 
 export function* planPivotCreation(commandBase: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>,
   command: Immutable<Extract<WorkbookCommand, {kind: "pivot.create"}>>, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<PivotCreationPreparation> {
+  limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<PivotCreationPreparation> {
   const reject = (code: string, message: string) => ({status: "rejected" as const, code, message});
   const document = candidate.document;
-  const named = preparePivotName(command.name, Object.values(document.pivotTables).map(pivot => pivot.name));
+  const named = preparePivotName(command.name, command.sheetId, Object.values(document.pivotTables));
   if (named.status === "rejected") return named;
   const name = named.name;
   if (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId)) return reject("missingDestinationSheet", "The destination sheet does not exist.");
@@ -61,7 +61,7 @@ export function* planPivotCreation(commandBase: Immutable<WorkbookState>, candid
     const prepared = ownData({...withSource, identities: {...candidate.identities, nextPivot: next + 1}, document: {...withSource.document,
       pivotTables: {...document.pivotTables, [id]: {id, name, sourceId: source.id, sheetId: command.sheetId, anchor: command.anchor, definition}},
     }});
-    const settled = yield* planSettledPivotRefresh(commandBase, prepared, [id], registry, limits, now, budget, retained ? {[id]: retained} : {});
+    const settled = yield* planSettledPivotRefresh(commandBase, prepared, [id], registry, limits, budget, retained ? {[id]: retained} : {});
     if (settled.status !== "prepared" || !retained) return settled;
     // Sharing historical inputs must not bypass the new owner's live dependency
     // preflight. Placement may change formula reads into the proposed report.

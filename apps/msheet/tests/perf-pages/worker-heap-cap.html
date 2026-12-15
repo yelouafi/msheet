@@ -1,0 +1,83 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Chrome main + dedicated worker JS heap cap</title>
+<style>body{font:16px system-ui;margin:2rem;max-width:70rem}pre{white-space:pre-wrap}button{padding:.6rem;margin-right:1rem}</style>
+<h1>Main + dedicated worker JS heap cap</h1>
+<p>Run alone in Chrome. This deliberately allocates until failure and may crash the tab.
+Default: retain 2 GiB of dense double arrays on the main thread, then allocate the same
+kind in a dedicated worker. These are JS heap arrays, not external ArrayBuffers.
+Payload bytes exclude object overhead. Observe Chrome's crash UI externally.</p>
+<button id="start">Start allocation</button><button id="stop" disabled>Stop and release</button>
+<pre id="result"></pre>
+<script id="worker-source" type="text/plain">
+const held = [];
+let bytes = 0;
+onmessage = ({data}) => {
+  const allocate = () => {
+    try {
+      held.push(new Array(data.chunkBytes / 8).fill(1.25));
+      bytes += data.chunkBytes;
+      postMessage({kind: 'progress', bytes});
+      setTimeout(allocate, 0);
+    } catch (error) {postMessage({kind: 'failed', bytes, error: String(error)});}
+  };
+  allocate();
+};
+</script>
+<script>
+const key = 'msheet-worker-heap-cap-last-run';
+const output = document.getElementById('result'), start = document.getElementById('start'), stop = document.getElementById('stop');
+// Smaller settings are for a smoke check; the page always reports actual targets.
+const params = new URLSearchParams(location.search);
+const mainTarget = Number(params.get('mainMiB') ?? 2048) * 1024 * 1024;
+const chunkBytes = Number(params.get('chunkMiB') ?? 8) * 1024 * 1024;
+let held = [], worker, url, watchdog, generation = 0;
+let state = {};
+function report(update) {
+  state = {...state, ...update, combinedBytesReached: (update.mainBytes ?? state.mainBytes ?? 0) + (update.workerBytes ?? state.workerBytes ?? 0)};
+  const text = JSON.stringify(state, null, 2); output.textContent = text;
+  console.log('worker-heap-cap', text);
+  try {localStorage.setItem(key, text);} catch (error) {console.log('Progress persistence unavailable:', String(error));}
+}
+try {
+  const previous = localStorage.getItem(key);
+  if (previous) {output.textContent = 'Previous run (last acknowledged bytes; reload/navigation is also an interruption):\n' + previous;
+    console.log('worker-heap-cap previous run', previous);}
+} catch {}
+function release() {
+  generation++; clearTimeout(watchdog); worker?.terminate(); worker = undefined;
+  if (url) URL.revokeObjectURL(url); url = undefined; held = []; stop.disabled = true; start.disabled = false;
+}
+stop.onclick = () => {report({phase: 'stopped', workerDied: false, tabDied: false, error: null}); release();};
+start.onclick = async () => {
+  release(); const run = generation; start.disabled = true; stop.disabled = false;
+  state = {};
+  report({phase: 'main-allocation', mainTargetBytes: mainTarget, chunkBytes, mainBytes: 0, workerBytes: 0,
+    workerDied: 'unknown', tabDied: false, error: null,
+    note: 'A surviving page cannot detect its own death. If Chrome crashes, reload to recover this lower bound and record the crash externally.'});
+  if (!Number.isSafeInteger(mainTarget) || mainTarget < 0 || !Number.isSafeInteger(chunkBytes) || chunkBytes <= 0 || chunkBytes % 8) {
+    report({phase: 'invalid-settings', error: 'Use nonnegative mainMiB and positive chunkMiB yielding whole double-array lengths.'}); release(); return;
+  }
+  try {
+    while (state.mainBytes < mainTarget && run === generation) {
+      held.push(new Array(chunkBytes / 8).fill(1.25));
+      report({mainBytes: state.mainBytes + chunkBytes});
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    if (run !== generation) return;
+    report({phase: 'worker-allocation'});
+    url = URL.createObjectURL(new Blob([document.getElementById('worker-source').textContent], {type: 'text/javascript'}));
+    worker = new Worker(url);
+    const arm = () => {clearTimeout(watchdog); watchdog = setTimeout(() => report({phase: 'worker-unresponsive', workerDied: 'unknown', tabDied: false,
+      error: 'No worker progress for 30s; death versus GC/stall requires external observation.'}), 30000);};
+    worker.onmessage = ({data}) => {
+      if (run !== generation) return;
+      if (data.kind === 'failed') {clearTimeout(watchdog); report({phase: 'allocation-failed', workerBytes: data.bytes, workerDied: false, tabDied: false, error: data.error});}
+      else {report({phase: 'worker-allocation', workerBytes: data.bytes, workerDied: false, tabDied: false}); arm();}
+    };
+    worker.onerror = event => {clearTimeout(watchdog); report({phase: 'worker-error', workerDied: 'unknown', tabDied: false, error: event.message || 'Worker error without message',
+      note: 'Worker error observed with tab alive; Chrome does not provide a dedicated-worker death event.'});};
+    arm(); worker.postMessage({chunkBytes});
+  } catch (error) {report({phase: 'main-allocation-failed', tabDied: false, error: String(error)});}
+};
+</script>

@@ -1,5 +1,4 @@
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, loadWorkbookSession, type WorkbookSession, type WorkbookSessionCommand} from "../runtime";
 const sessions: WorkbookSession[] = [];
@@ -30,18 +29,21 @@ async function verifyReload(session: WorkbookSession) {
     expect(loaded.session.snapshot().workbook.sheet(sheetId).filteredRows).toEqual(snapshot.workbook.sheet(sheetId).filteredRows);
   } finally {loaded.session.dispose();}
 }
-it("expands and shrinks range filters and recomputes blank-row visibility through structural history",async()=>{
+it("expands and shrinks range filters and projects snapshots with inserted rows visible through structural history",async()=>{
   const session=await fixture(true), before=session.snapshot().workbook.document();
   await verifyHistory(session,{kind:"sheet.spliceAxis",sheetId,axis:"row",operation:"insert",index:1,count:1});
   expect(session.snapshot().workbook.sheet(sheetId).filters?.status.range).toEqual({start:{row:0,col:0},end:{row:4,col:0}});
-  expect(session.snapshot().workbook.sheet(sheetId).filteredRows).toEqual({1:true,3:true});
+  expect(session.snapshot().workbook.sheet(sheetId).filteredRows).toEqual({3:true});
   await verifyReload(session);
   await verifyHistory(session,{kind:"sheet.spliceAxis",sheetId,axis:"row",operation:"delete",index:1,count:1});
   expect(session.snapshot().workbook.sheet(sheetId).filters?.status.range).toEqual({start:{row:0,col:0},end:{row:3,col:0}});
   expect(session.snapshot().workbook.sheet(sheetId).filteredRows).toEqual({2:true});
   const restored=session.snapshot().workbook.document();
-  // An inverse command captures a fresh evaluation; undo/redo above restores it exactly.
-  expect(restored).toEqual({...before,results:{...before.results,evaluation:restored.results.evaluation}});
+  // Deletion keeps the grown dimension. An inverse command captures a fresh
+  // evaluation; undo/redo above still restores each complete version exactly.
+  expect(restored).toEqual({...before,defaultGrid:{rows:21,cols:10},
+    sheets:{...before.sheets,[sheetId]:{...before.sheets[sheetId],gridRows:21}},
+    results:{...before.results,evaluation:restored.results.evaluation}});
   await verifyReload(session);
 });
 it("removes a filter and releases filtered rows when its last column is deleted",async()=>{

@@ -1,3 +1,7 @@
+import {getWorkbookFilterReapplyReadModel} from "./workbook-filter-reapply";
+import {getWorkbookColorThemeReadModel} from "./workbook-color-theme";
+import {getWorkbookProtectionReadModel} from "./workbook-protection";
+import {getWorkbookNoteReadModel} from "./workbook-note";
 import {getWorkbookFormatPainterReadModel} from "./workbook-format-painter";
 import {getWorkbookFormulaSuggestionsReadModel, type WorkbookFormulaSuggestionFunction} from "./workbook-formula-suggestions";
 import {getWorkbookStructuralReadModel} from "./workbook-splice-selection";
@@ -20,12 +24,13 @@ import {getWorkbookHyperlinkReadModel, getWorkbookHyperlinkDestination} from "./
 export type WorkbookCatalogCommand = Extract<WorkbookSessionCommand, {kind:
   | "session.formatSelection" | "session.toggleTextStyle" | "session.stepDecimalPlaces"
   | "session.clearSelection" | "session.fillSelection" | "session.spliceSelection" | "session.shiftSelectionCells"
-  | "cells.merge" | "cells.unmerge" | "session.confirmMerge" | "sheet.setFreeze" | "sheet.setGridlines"
-  | "session.trimWhitespace" | "session.editPrintSettings" | "session.pasteSpecial" | "session.editHyperlink"
+  | "session.setSelectedAxisVisibility" | "session.groupSelection"
+  | "filter.reapply" | "cells.merge" | "cells.unmerge" | "session.confirmMerge" | "sheet.setFreeze" | "sheet.setGridlines"
+  | "session.editProtection" | "session.editNote" | "session.trimWhitespace" | "session.editPrintSettings" | "session.pasteSpecial" | "session.editHyperlink"
 }> | NonNullable<ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["command"]>;
 
 /** Host dispatch uses session history methods and existing clipboard/hyperlink bridges. */
-export type WorkbookCatalogOperation = {readonly kind: "formatPainter"}
+export type WorkbookCatalogOperation = {readonly kind: "editColorTheme"} | {readonly kind: "formatPainter"}
   | {readonly kind: "formulaSuggestion"; readonly function: WorkbookFormulaSuggestionFunction}
   | {readonly kind: "history"; readonly direction: "undo" | "redo"}
   | {readonly kind: "clipboard"; readonly mode: "copy" | "cut" | "paste"}
@@ -35,6 +40,12 @@ export type WorkbookCommandCatalogItem = {
   readonly id: string;
   readonly category: "edit" | "format" | "view" | "file" | "data" | "insert";
   readonly enabled: boolean;
+  /** Why the item is disabled, where its read model says (workbook color themes, Paste Special, filters, fill). */
+  readonly disabledReason?: ReturnType<typeof getWorkbookFilterReapplyReadModel>["disabledReason"]
+    | ReturnType<typeof getWorkbookColorThemeReadModel>["disabledReason"]
+    | ReturnType<typeof getWorkbookPasteSpecialReadModel>["disabledReason"]
+    | ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["disabledReason"]
+    | ReturnType<typeof getWorkbookToolbarFillReadModel>["directions"][number]["disabledReason"];
   readonly active?: boolean;
   /** The ordinary command rejects covered content. Dispatch this only after confirmation. */
   readonly confirmationCommand?: Immutable<WorkbookCatalogCommand> | null;
@@ -53,9 +64,10 @@ export function getWorkbookCommandCatalogReadModel(snapshot: WorkbookSessionSnap
   const items: WorkbookCommandCatalogItem[] = [];
   const add = (id: string, category: WorkbookCommandCatalogItem["category"], item: {
     enabled: boolean; active?: boolean; command: Immutable<WorkbookCatalogCommand> | null;
-    discardCommand?: Immutable<WorkbookCatalogCommand> | null;
+    discardCommand?: Immutable<WorkbookCatalogCommand> | null; disabledReason?: WorkbookCommandCatalogItem["disabledReason"];
   }) => items.push({id, category, enabled: item.enabled && item.command !== null, command: item.command,
     ...(item.active !== undefined ? {active: item.active} : {}),
+    ...(item.disabledReason ? {disabledReason: item.disabledReason} : {}),
     ...(item.discardCommand ? {confirmationCommand: item.discardCommand} : {}),
   });
   for (const direction of ["undo", "redo"] as const) items.push({id: direction, category: "edit",
@@ -66,6 +78,8 @@ export function getWorkbookCommandCatalogReadModel(snapshot: WorkbookSessionSnap
   for (const option of getWorkbookFormulaSuggestionsReadModel(snapshot).options) items.push({
     id: `formula-suggestion-${option.function}`, category: "insert", enabled: option.enabled,
     command: null, operation: {kind: "formulaSuggestion", function: option.function}});
+  const theme = getWorkbookColorThemeReadModel(snapshot);
+  items.push({id: "workbook-color-themes", category: "format", enabled: theme.enabled, disabledReason: theme.disabledReason, command: null, operation: {kind: "editColorTheme"}});
   const painter = getWorkbookFormatPainterReadModel(snapshot);
   items.push({id: "format-painter", category: "format", enabled: painter.enabled, active: painter.active,
     command: null, operation: {kind: "formatPainter"}});
@@ -81,6 +95,9 @@ export function getWorkbookCommandCatalogReadModel(snapshot: WorkbookSessionSnap
   for (const item of format.horizontalAligns) add(`align-${item.align}`, "format", item);
   for (const item of format.verticalAligns) add(`align-${item.verticalAlign}`, "format", item);
   for (const item of format.wrapStyles) add(`wrap-${item.wrapStyle}`, "format", item);
+  for (const option of getWorkbookProtectionReadModel(snapshot).lockOptions) add(option.locked ? "lock-cells" : "unlock-cells","format",option);
+  const note = getWorkbookNoteReadModel(snapshot);
+  if (note.note) add("delete-note","edit",{enabled:!!note.removeCommand,command:note.removeCommand});
   for (const option of getDisplayFormatMenuSections({currencySymbol: format.currencySymbol, locale: format.locale,
     dateOrderPreference: format.dateOrderPreference, includeCustom: false}).flat()) {
     add(`format-number-${option.id}`, "format", {enabled: format.enabled,
@@ -93,8 +110,17 @@ export function getWorkbookCommandCatalogReadModel(snapshot: WorkbookSessionSnap
     add(item.id === "decreaseDecimalPlaces" ? "decrease-decimal-places" : "increase-decimal-places", "format", item);
   }
   for (const axis of structure.axes) for (const item of axis.options) {
+    const rows = axis.axis === "row", noun = rows ? "rows" : "columns";
+    if (item.command.kind === "session.setSelectedAxisVisibility") {
+      add(`${item.command.operation}-${noun}`, "format", {enabled: item.enabled, command: item.command});
+      continue;
+    }
+    if (item.command.kind === "session.groupSelection") {
+      add(`${item.command.operation}-${noun}`, "data", {enabled: item.enabled, command: item.command});
+      continue;
+    }
     if (item.command.kind !== "session.spliceSelection") continue;
-    const operation = item.command.operation, rows = axis.axis === "row";
+    const operation = item.command.operation;
     const id = operation === "delete" ? rows ? "delete-rows" : "delete-columns"
       : rows ? operation === "insertBefore" ? "insert-rows-above" : "insert-rows-below"
       : operation === "insertBefore" ? "insert-columns-left" : "insert-columns-right";
@@ -111,6 +137,7 @@ export function getWorkbookCommandCatalogReadModel(snapshot: WorkbookSessionSnap
   for (const item of view.freeze.options) add(`view-${item.id}`, "view", item);
   add("view-gridlines", "view", {...view.gridlines, active: view.gridlines.checked});
   add(filter.primary.active ? "clear-filter" : "create-filter", "data", filter.primary);
+  add("reapply-filter", "data", getWorkbookFilterReapplyReadModel(snapshot));
   add("trim-whitespace", "data", trim);
   const printItems = [
     ["set-print-area-from-selection", print.activeSheetPrintArea.setFromSelection],

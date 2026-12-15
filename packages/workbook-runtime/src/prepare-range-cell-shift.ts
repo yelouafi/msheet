@@ -12,7 +12,7 @@ export function prepareRangeCellShift(...args: Parameters<typeof planRangeCellSh
 }
 
 export function* planRangeCellShift(state: Immutable<WorkbookState>, command: Immutable<Extract<SingleWorkbookCommand, {kind: "range.shiftCells"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<ReturnType<typeof prepareCellShiftCandidate>> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<ReturnType<typeof prepareCellShiftCandidate>> {
   const reject = (message: string) => ({status: "rejected" as const, code: "invalidCellShift", message});
   if (Object.keys(command).some(key => !["kind", "sheetId", "operation", "axis", "range"].includes(key)))
     return reject("Unexpected cell-shift command field.");
@@ -28,5 +28,5 @@ export function* planRangeCellShift(state: Immutable<WorkbookState>, command: Im
   const axis = command.axis === "row" ? "row" : "col", other = axis === "row" ? "col" : "row";
   const {topLeft, bottomRight} = normalizeBounds(range);
   return yield* planCellShiftCandidate(state, command.sheetId, axis, command.operation, topLeft[axis], bottomRight[axis] - topLeft[axis] + 1,
-    topLeft[other], bottomRight[other], registry, limits, now, budget);
+    topLeft[other], bottomRight[other], registry, limits, budget);
 }

@@ -1,7 +1,6 @@
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 import {parseXlsxWorkbook} from "../index";
 import {createInteropReferenceWorkbook} from "./fixtures/runtime-interop-references";
-vi.mock("@msheet/workbook", () => {throw Error("Reference fixtures must use current runtime commands.");});
 it("preserves external validation definitions, owners and lookup values", async () => {
   const exported = await createInteropReferenceWorkbook("validation"), parsed = await parseXlsxWorkbook(exported.bytes);
   expect(exported.warnings).toEqual([]); expect(parsed.warnings).toEqual([]);
@@ -11,7 +10,7 @@ it("preserves external validation definitions, owners and lookup values", async 
     expect.objectContaining({allowBlank: true, invalidBehavior: "reject", ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}],
       condition: {kind: "number", mode: "wholeNumber", operator: "greaterThan", operand: {kind: "literal", value: 0}}}),
     expect.objectContaining({allowBlank: true, invalidBehavior: "reject", ranges: [{start: {row: 2, col: 0}, end: {row: 2, col: 0}}],
-      condition: {kind: "list", source: {kind: "range", sheetId: "sheet-2", range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}}}}),
+      condition: {kind: "list", source: {kind: "reference", formula: "='Lookup Values'!$A$1:$A$3"}, formulaAnchor: {row: 2, col: 0}}}),
   ]);
   expect([0, 1, 2].map(row => sheets["sheet-2"].cells[row + ",0"].value)).toEqual(["Draft", "Approved", "Rejected"]);
 });

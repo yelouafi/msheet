@@ -6,6 +6,29 @@ import {
 } from "../autocomplete";
 
 describe("getFormulaAutocomplete", () => {
+  it.each([
+    ['=IF("a""SUM",1,2)', 11],
+    ['=IF("a""SUM', 11],
+    ['=IF("a\\SUM",1,2)', 10],
+    ['=IF("a\\SUM', 10],
+    ['="a""b\\SUM"', 10],
+    ['="a""b\\SUM', 10],
+  ])("does not offer completions inside Excel string literals: %s at %i", (input, cursor) => {
+    expect(getFormulaAutocomplete(input, cursor)).toBeNull();
+  });
+
+  it.each([
+    ['="a""b"SUM', 7, 10],
+    ['="a\\"SUM', 5, 8],
+    ['="a""b\\"SUM', 8, 11],
+  ])("offers completions immediately after the closing quote: %s", (input, start, end) => {
+    const result = getFormulaAutocomplete(input, end, {limit: 1});
+    expect(result).toEqual({
+      query: "SUM", replaceStart: start, replaceEnd: end,
+      suggestions: [{key: "function:sum", kind: "function", label: "SUM", detail: "number1, [number2], ..."}],
+    });
+  });
+
   it("returns function suggestions for identifier prefixes", () => {
     const result = getFormulaAutocomplete("=su", 3);
 

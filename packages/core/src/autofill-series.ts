@@ -1,5 +1,5 @@
 import {formatNumericForDisplay, numericToApproxNumber, parseNumericInputWithSeparators, type NumericBackend, type NumericValue} from "./numeric";
-import {formatTemporalInput, parseTemporalInput, type DateOrderPreference, type TemporalInputKind} from "./temporal";
+import {reconstructStoredTemporalInput, parseTemporalInput, type DateOrderPreference, type TemporalInputKind} from "./temporal";
 
 const SERIES_EPSILON = 1e-9;
 
@@ -34,7 +34,7 @@ export function parseSeriesInput(
     };
   }
 
-  const temporal = parseTemporalInput(trimmed, locale, dateOrderPreference);
+  const temporal = parseTemporalInput(trimmed, locale, dateOrderPreference, {grammar: "input", decimalSeparator});
   if (temporal) {
     return {
       kind: temporal.kind,
@@ -71,7 +71,7 @@ export function formatSeriesValue(
   thousandsSeparator = "",
 ): string {
   if (kind !== "number") {
-    return formatTemporalInput(numericToApproxNumber(value), kind, locale, dateOrderPreference);
+    return reconstructStoredTemporalInput(numericToApproxNumber(value), kind, locale, dateOrderPreference, decimalSeparator).input;
   }
   if (Math.abs(numericToApproxNumber(value)) < SERIES_EPSILON) {
     return formatNumericForDisplay(numeric.fromNumber(0), undefined, {

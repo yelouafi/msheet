@@ -3,9 +3,10 @@ import * as api from "@msheet/workbook-runtime";
 import * as validation from "@msheet/workbook-runtime/validation";
 import type { WorkbookCommand, WorkbookHistoryChange, WorkbookRuntime } from "@msheet/workbook-runtime";
 
-it("exports only semantic factories, document validation and provenance, range document adapters and the identifiable read-budget error at runtime", () => {
-  expect(Object.keys(api).sort()).toEqual(["CalculationLimitError", "captureWorkbookDocument", "captureWorkbookFormulaFunctionPacks", "captureWorkbookNumericBackend", "createWorkbookRangeDocumentImportTask", "createWorkbookRuntime", "exportWorkbookRangeDocument", "importWorkbookRangeDocument", "importWorkbookRangeDocuments", "importWorkbookRuntime", "isCommittedWorkbookDocument", "loadWorkbookRuntime", "validateWorkbookDocument"]);
-  expect(Object.keys(validation)).toEqual(["validateWorkbookDocument"]);
+it("exports semantic factories, prepared loads, document validation and provenance, range adapters, fixed color criteria and the read-budget error", () => {
+  expect(Object.keys(api).sort()).toEqual(["AXIS_PASTE_EDGE_MESSAGE", "CALCULATION_SEMANTICS_VERSION", "CalculationLimitError", "authoredPageFormulaCoordinates", "axisSpans", "captureWorkbookDocument", "captureWorkbookFormulaFunctionPacks", "captureWorkbookNumericBackend", "chartCategoryLineOrientation", "chartCategorySourceLine", "chartDataCategoryPoints", "chartRangeSourceBounds", "chartSourceLineIdentity", "chartSourceLineMatchesPoints", "chartUsesSourceIndex", "concreteEffectiveFormat", "createCalculationBudget", "createWorkbookRangeDocumentImportTask", "createWorkbookRuntime", "dedupeChartCategoryLines", "exportWorkbookRangeDocument", "importWorkbookRangeDocument", "importWorkbookRangeDocuments", "importWorkbookRuntime", "isCommittedWorkbookDocument", "loadPreparedWorkbookRuntime", "loadWorkbookRuntime", "normalizeWorkbookRegionalSettings", "packAuthoredCellPages", "prepareWorkbookImportLoad", "prepareWorkbookLoad", "preparedWorkbookLoadDocument", "preparedWorkbookLoadReader", "readSheetFilterMode", "readSheetFilteredRows", "resolveCalculationLimits", "resolveChartCategoryStyles", "resolveChartSeriesSource", "startLoadWorkbookRuntime", "validateWorkbookDocument", "validateWorkbookDocumentReader", "validationFormulaBasis"]);
+  expect(Object.keys(validation)).toEqual(["validateWorkbookDocument", "validateWorkbookDocumentReader", "isCommittedWorkbookDocument"]);
+  expect(validation.isCommittedWorkbookDocument).toBe(api.isCommittedWorkbookDocument);
   expect(validation.validateWorkbookDocument).toBe(api.validateWorkbookDocument);
   const runtime: WorkbookRuntime = api.createWorkbookRuntime({}, () => {});
   expect(Object.keys(runtime).sort()).toEqual(["attachRowHeightResolver", "cancelPendingCommands", "checkCellShift", "composeHistory", "dispose", "execute", "pendingCommandCount", "refreshRowHeights", "restore", "restoreWithRowHeightRefresh", "setFormulaFunctionPacks", "snapshot", "submit", "subscribe", "subscribePendingCommands"]);
@@ -69,4 +70,13 @@ it("validates host callbacks and reports bounded read errors through the public 
   expect(() => runtime.subscribe(null)).toThrow(TypeError);
   expect(() => runtime.snapshot().cells("sheet-1", {start: {row: 0, col: 0}, end: {row: 1, col: 1}}))
     .toThrow(api.CalculationLimitError);
+});
+
+it("document validation accepts no option to tolerate recorded resource errors", () => {
+  type ValidationOptions = NonNullable<Parameters<typeof api.validateWorkbookDocument>[1]>;
+  const keys = ["calculationLimits", "capturedFormulaFunctionPacks", "formulaFunctionPacks", "numericBackend", "resultAgreement"] as const satisfies readonly (keyof ValidationOptions)[];
+  // @ts-expect-error acceptRecordedResourceErrors was removed: a recorded #CALC! agrees under plain strict validation.
+  const removed: ValidationOptions = {acceptRecordedResourceErrors: true};
+  expect(keys).toHaveLength(5);
+  expect(Object.keys(removed)).toEqual(["acceptRecordedResourceErrors"]);
 });

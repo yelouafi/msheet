@@ -21,6 +21,16 @@ it("preserves independent scatter samples and explicit X coordinates", () => {
   expect(model.series.map(s => s.xValues)).toEqual([[5, 9], [7]]);
 });
 
+it("styles slices by the workbook-resolved category entry, never by authored position", () => {
+  const data: ChartPointRenderData = {chartType: "pie", categories: [{index: 0, text: "A"}, {index: 1, text: "B", presentationIndex: 1}, {index: 3, text: "D", presentationIndex: 0}],
+    series: [{name: "S", chartType: "pie", points: [point(0, 10), point(1, 20), point(3, 40)]}]};
+  const line = {sheetId: "sheet-1", range: {start: {row: 9, col: 0}, end: {row: 9, col: 1}}};
+  // Workbook entries also carry their line identity, which this port ignores.
+  const categoryStyles = [{color: "#123456", sourceLine: line}, {fill: {color: "#abcdef"}, sourceLine: line}, {color: "#999999"}];
+  const model = render({data, fallbackTitle: "Chart", chart: {type: "pie", style: {palette: ["#ff0000", "#00ff00", "#0000ff", "#ffff00"]}, categoryStyles}});
+  expect(model.legendItems.map(item => [item.name, item.color])).toEqual([["A", "#ff0000"], ["B", "#abcdef"], ["D", "#123456"]]);
+});
+
 it("accepts null input and rejects ambiguous category/sample identity", () => {
   expect(render({data: null, fallbackTitle: "Empty"}).status).toBe("empty");
   const data: ChartPointRenderData = {chartType: "line", categories: [{index: 0, text: "A"}], series: [{name: "S", chartType: "line", points: [point(0, 1), point(0, 2)]}]};
@@ -55,4 +65,28 @@ it("supplies positional labels for categorical samples absent from the label sou
     ]}});
   expect(model.categories).toEqual(["A", "3"]);
   expect(model.series.map(series => series.values)).toEqual([[10, 30], [20, 40]]);
+});
+
+it("retains line-identified presentation through hidden and reordered source ordinals", () => {
+  const model = render({fallbackTitle: "Lines", chart: {type: "line", series: [
+    {name: "Dormant", style: {line: {color: "#aa0000", width: 2}}},
+    {name: "Revenue", style: {line: {color: "#0000bb", width: 4}}},
+  ]}, data: {chartType: "line", categories: [{index: 0, text: "Jan"}], series: [
+    {name: "Revenue", chartType: "line", sourceIndex: 3, presentationIndex: 1, points: [point(0, 20)]},
+  ]}});
+  expect(model.series).toHaveLength(1);
+  expect(model.series[0]).toMatchObject({name: "Revenue", values: [20], style: {line: {color: "#0000bb", width: 4}}});
+});
+
+it("keeps semantic-key line presentation entries in their own slots", () => {
+  const chart = {type: "line" as const, series: [
+    {sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}},
+      semanticKey: "msheet:source-less-bubble-pie:user-authored", style: {line: {color: "#aa0000", width: 7}}},
+    {sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}}, style: {line: {color: "#0000bb", width: 4}}},
+  ]};
+  const model = render({chart, fallbackTitle: "Chart", data: {chartType: "line", categories: [{index: 0, text: "Jan"}], series: [
+    {name: "Sales", chartType: "line", sourceIndex: 0, presentationIndex: 0, points: [point(0, 10)]},
+    {name: "Costs", chartType: "line", sourceIndex: 1, presentationIndex: 1, points: [point(0, 4)]},
+  ]}});
+  expect(model.series.map(series => ({color: series.style.line.color, width: series.style.line.width}))).toEqual([{color: "#aa0000", width: 7}, {color: "#0000bb", width: 4}]);
 });

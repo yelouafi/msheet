@@ -11,11 +11,14 @@ import { readDocumentRecord } from "./model/document-record";
 import { decodeDocumentObjectHeaders } from "./features/document-object-headers";
 import { decodeDocumentChart } from "./features/document-chart";
 import { decodeDocumentImage } from "./features/document-image";
+import { retainChartCategoryStyles } from "./chart-series-source";
+import { readWorkbookChartData } from "./read-workbook-chart-data";
+import { DEFAULT_CALCULATION_LIMITS, type CalculationLimits } from "./model/calculation-limits";
 
 /** Root composition owns catalog replacement; payload decoders receive only
  * document data and resource accounting, never workbook mutation authority. */
 export function prepareVisualObjectEdit(state: Immutable<WorkbookState>, command: Immutable<Extract<WorkbookCommand, {kind: "image.create" | "image.update" | "image.delete" | "chart.create" | "chart.update" | "chart.delete"}>>,
-  budget: CalculationBudget): Preparation<WorkbookState> {
+  budget: CalculationBudget, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS): Preparation<WorkbookState> {
   const {document} = state;
   const kind = command.kind.startsWith("image.") ? "image" : "chart";
   const protectedRejection = {status: "rejected", code: "worksheetProtected", message: "Worksheet protection prevents editing sheet objects."} as const;
@@ -58,7 +61,12 @@ export function prepareVisualObjectEdit(state: Immutable<WorkbookState>, command
         ? ownData({...headers[id], kind: "image", image: decodeDocumentImage(definition.image, budget)})
         : ownData({...headers[id], kind: "chart", ...(definition.chart === undefined ? {} : {
           chart: decodeDocumentChart(definition.chart, {sheets: document.sheets, tables: document.tables,
-            names: document.namedRanges, pivots: document.pivotTables, sheetId: definition.sheetId}, budget),
+            names: document.namedRanges, pivots: document.pivotTables, sheetId: definition.sheetId}, budget,
+          // A source change keeps only the category styles that still style a category.
+          previous?.kind === "chart" ? chart => equalData(previous.chart?.source, chart.source) ? chart
+            : retainChartCategoryStyles(previous.chart ?? {}, chart, candidate => new Map((readWorkbookChartData(state, definition.sheetId as string,
+              {...candidate, dataOptions: {...candidate.dataOptions, includeFilteredRows: true, includeHiddenRows: true, includeHiddenColumns: true}}, limits, budget)?.categories ?? [])
+              .flatMap(category => category.presentationIndex === undefined ? [] : [[category.index, category.presentationIndex] as const]))) : undefined),
         })});
       if (replacement.kind === "chart") validatePivotChartEdit(replacement.chart, budget);
       if (previous && equalData(previous, replacement)) return {status: "unchanged"};

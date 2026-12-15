@@ -1,5 +1,4 @@
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Name navigation must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Name navigation must use the current session");});
 import {createWorkbookSession, type WorkbookSession} from "../runtime";
 const sessions: WorkbookSession[] = [];

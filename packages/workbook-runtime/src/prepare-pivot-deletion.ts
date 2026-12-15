@@ -16,7 +16,7 @@ export function preparePivotDeletion(...args: Parameters<typeof planPivotDeletio
 }
 
 export function* planPivotDeletion(commandBase: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>, pivotIds: readonly string[],
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
   if (!Array.isArray(pivotIds) || pivotIds.some(id => typeof id !== "string" || !id.length))
     return {status: "rejected", code: "invalidPivotDeletion", message: "Expected a list of PivotTable IDs."};
   const ids = [...new Set(pivotIds)];
@@ -30,7 +30,7 @@ export function* planPivotDeletion(commandBase: Immutable<WorkbookState>, candid
   for (const id of ids) delete pivots[id];
   const calculated = (yield* planCalculatedState(ownData({...candidate, document: {...candidate.document,
     pivotTables: authored.pivots, sheetObjects: objects.objects}, calculation: {...candidate.calculation, pivots}}),
-    {}, registry, limits, now, budget, true, {pivotDataChanged: true}));
+    {}, registry, limits, budget, true, {pivotDataChanged: true}));
   if (calculated.status !== "prepared" || !authored.refreshPivotIds.length) return calculated;
-  return yield* planPivotDefinitionCalculation(commandBase, ownData(calculated.state), authored.refreshPivotIds, registry, limits, now, budget);
+  return yield* planPivotDefinitionCalculation(commandBase, ownData(calculated.state), authored.refreshPivotIds, registry, limits, budget);
 }

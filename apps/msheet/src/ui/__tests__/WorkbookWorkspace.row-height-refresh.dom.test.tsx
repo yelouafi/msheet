@@ -5,7 +5,6 @@ import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current reflow must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current reflow must not load the legacy store.");});
 afterEach(() => {cleanup(); vi.restoreAllMocks();});
 

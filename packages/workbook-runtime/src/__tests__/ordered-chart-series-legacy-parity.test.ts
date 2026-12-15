@@ -33,7 +33,7 @@ it("applies ordered series descriptors and live category ranges", async () => {
     await commit({kind: "chart.create", definition: {sheetId, name: "Chart 1", zIndex: 1,
       anchor: {cell: {row: 0, col: 4}, offsetX: 0, offsetY: 0, width: 360, height: 240}, chart: normalizeChartSpec({
         categorySource: {range: {start: {row: 1, col: 3}, end: {row: 2, col: 3}}, sheetId},
-        series: [{color: "#EA4335", name: "Expenses", sourceIndex: 1}, {color: "#4285F4", name: "Sales", sourceIndex: 0},
+        series: [{color: "#EA4335", name: "Expenses", sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}}}, {color: "#4285F4", name: "Sales", sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}}},
           {color: "#7E57C2", nameSource: {cell: {row: 0, col: 4}, sheetId}, valuesSource: {range: {start: {row: 1, col: 4}, end: {row: 2, col: 4}}, sheetId}}],
         source: {kind: "range", orientation: "columns", range: {start: {row: 0, col: 0}, end: {row: 2, col: 2}}, sheetId},
       })}});

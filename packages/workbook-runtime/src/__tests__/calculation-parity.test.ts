@@ -1,6 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it} from "vitest";
 import oracle from "./fixtures/legacy-calculation-oracle.json";
-vi.mock("@msheet/workbook", () => {throw Error("Current calculation tests must not load the old engine.");});
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { readStoredCell } from "../internal/cell-store";

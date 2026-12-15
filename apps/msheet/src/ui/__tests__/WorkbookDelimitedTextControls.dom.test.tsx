@@ -2,7 +2,7 @@
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
-import {WorkbookDelimitedTextControls} from "../WorkbookDelimitedTextControls";
+import {WorkbookDelimitedTextControls} from "./delimited-text-test-host";
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals();});
 const file = (name: string, text: string) => ({name, size: text.length, type: "", text: async () => text}) as File;
 
@@ -13,6 +13,9 @@ it("imports quoted CSV into an expanded new sheet and preserves it on malformed 
     const input = view.getByTestId("delimited-text-file-input");
     const extra = Array.from({length: 18}, (_, row) => Array.from({length: 11}, (_, col) => `R${row + 4}C${col + 1}`).join(",")).join("\n");
     fireEvent.change(input, {target: {files: [file("sales.csv", `\uFEFFName,Note\nAda,"hello, ""world"""\nLinus,"line 1\nline 2"\n${extra}`)]}});
+    await waitFor(() => expect(view.getByRole("dialog")).toBeTruthy());
+    expect(session.snapshot().workbook.sheets).toHaveLength(1);
+    fireEvent.click(view.getByTestId("delimited-import-apply"));
     await waitFor(() => expect(session.snapshot().activeSheetId).toBe("sheet-2"));
     const before = session.snapshot().workbook;
     expect(before.sheets[1].name).toBe("sales");
@@ -43,14 +46,59 @@ it("discards late file reads after session replacement and keeps the new control
     expect(first.snapshot().workbook.sheets).toHaveLength(1);
     expect(second.snapshot().workbook.sheets).toHaveLength(1);
     fireEvent.change(view.getByTestId("delimited-text-file-input"), {target: {files: [file("new.tsv", "10\t=A1*2")]}});
+    await waitFor(() => expect(view.getByTestId("delimited-import-formulas")).toBeTruthy());
+    fireEvent.click(view.getByTestId("delimited-import-formulas"));
+    fireEvent.click(view.getByTestId("delimited-import-apply"));
     await waitFor(() => expect(second.snapshot().workbook.sheets).toHaveLength(2));
     expect(second.snapshot().workbook.cell("sheet-2", {row: 0, col: 1})?.value).toEqual({kind: "number", value: 20});
   } finally {view.unmount(); first.dispose(); second.dispose();}
 });
 
+it("drops an open import preview when the controls switch to another session", async () => {
+  const first = createWorkbookSession({}, () => {}), second = createWorkbookSession({}, () => {});
+  const view = render(<WorkbookDelimitedTextControls session={first} displayLanguage="en" />);
+  try {
+    fireEvent.change(view.getByTestId("delimited-text-file-input"), {target: {files: [file("old.csv", "1,2")]}});
+    await waitFor(() => expect(view.getAllByRole("dialog")).toHaveLength(1));
+    view.rerender(<WorkbookDelimitedTextControls session={second} displayLanguage="en" />);
+    expect(view.queryAllByRole("dialog")).toHaveLength(0);
+    expect((view.getByTestId("delimited-text-menu-button") as HTMLButtonElement).disabled).toBe(false);
+    expect(first.snapshot().workbook.sheets).toHaveLength(1);
+    expect(second.snapshot().workbook.sheets).toHaveLength(1);
+  } finally {view.unmount(); first.dispose(); second.dispose();}
+});
+
+it("ignores an import that settles after a session switch while the new session's preview is open", async () => {
+  const first = createWorkbookSession({}, () => {}), second = createWorkbookSession({}, () => {});
+  let settle!: () => void;
+  const held = {...first, importRows: (...args: Parameters<typeof first.importRows>) =>
+    new Promise<void>(resolve => {settle = resolve;}).then(() => first.importRows(...args))};
+  const view = render(<WorkbookDelimitedTextControls session={held} displayLanguage="en" />);
+  try {
+    fireEvent.change(view.getByTestId("delimited-text-file-input"), {target: {files: [file("a.csv", "1,2")]}});
+    await waitFor(() => expect(view.getByTestId("delimited-import-apply")).toBeTruthy());
+    fireEvent.click(view.getByTestId("delimited-import-apply"));
+    view.rerender(<WorkbookDelimitedTextControls session={second} displayLanguage="en" />);
+    fireEvent.change(view.getByTestId("delimited-text-file-input"), {target: {files: [file("b.csv", "3,4")]}});
+    await waitFor(() => expect(view.getByText("b.csv")).toBeTruthy());
+    fireEvent.change(view.getByTestId("delimited-import-column-0"), {target: {value: "text"}});
+    const before = second.snapshot();
+    await act(async () => {settle();});
+    await waitFor(() => expect(first.snapshot().workbook.sheets).toHaveLength(2));
+    expect(view.getAllByRole("dialog")).toHaveLength(1);
+    expect(view.getByText("b.csv")).toBeTruthy();
+    expect((view.getByTestId("delimited-import-column-0") as HTMLSelectElement).value).toBe("text");
+    expect((view.getByTestId("delimited-import-column-1") as HTMLSelectElement).value).toBe("automatic");
+    expect((view.getByTestId("delimited-import-apply") as HTMLButtonElement).disabled).toBe(false);
+    expect(view.queryByRole("alert")).toBeNull();
+    expect(second.snapshot().workbook).toBe(before.workbook);
+    expect(second.snapshot().history).toEqual({undoDepth: 0, redoDepth: 0});
+  } finally {view.unmount(); first.dispose(); second.dispose();}
+});
+
 it("downloads CSV and TSV displayed values and releases their object URLs", async () => {
   const session = createWorkbookSession({}, () => {});
-  await session.importRows("Sales", [["10", "=A1*2"], ['hello, "world"']]);
+  await session.importRows("Sales", [["10", "=A1*2"], ['hello, "world"']], {importFormulas: true});
   const blobs: Blob[] = [], downloads: string[] = [];
   const create = vi.fn((blob: Blob) => {blobs.push(blob); return `blob:test-${blobs.length}`;}), revoke = vi.fn();
   vi.stubGlobal("URL", Object.assign(class extends URL {}, {createObjectURL: create, revokeObjectURL: revoke}));

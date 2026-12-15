@@ -4,10 +4,11 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createWorkbookSession, executeWorkbookGoToCommand, getWorkbookGoToReadModel } from "@msheet/session/runtime";
 import {GoToDialogContent} from "../GoToDialogView";
 import {WorkbookGoToDialog} from "../WorkbookGoToDialog";
-vi.mock("@msheet/workbook", () => {throw Error("Go To must not load the legacy engine.");});
-vi.mock("../../store/spreadsheet-store", () => {throw Error("Go To must not load the legacy store.");});
+vi.mock("../../store/spreadsheet-store", () => {throw Error("Go to must not load the legacy store.");});
 
 afterEach(cleanup);
+// ModalDialog returns focus on the frame after it closes.
+const nextFrame = () => act(() => new Promise<void>(done => requestAnimationFrame(() => done())));
 function show(session: ReturnType<typeof createWorkbookSession>) {
   const close = vi.fn(), focus = vi.fn();
   const rendered = render(<GoToDialogContent onClose={close} returnFocusToGrid={focus} model={{
@@ -23,17 +24,17 @@ it("navigates the replacement session from an actual dialog named-target button"
   fireEvent.click(ui.getByRole("button", {name: "Destination"}));
   expect(session.snapshot().selection.activeCell).toEqual({row: 3, col: 4});
   expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toBe(before.history);
-  expect(close).toHaveBeenCalledTimes(1); expect(focus).toHaveBeenCalledTimes(1);
+  expect(close).toHaveBeenCalledTimes(1); await nextFrame(); expect(focus).toHaveBeenCalledTimes(1);
   session.dispose();
 });
-it("submits special selection to the replacement session and presents calculation limits without closing", () => {
+it("submits special selection to the replacement session and presents calculation limits without closing", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10, calculationLimits: {maxMaterializedCells: 1}}, () => {});
   session.beginEdit("keep"); const before = session.snapshot(), {ui, close, focus} = show(session);
   fireEvent.click(ui.getByRole("button", {name: "Special..."}));
   fireEvent.click(ui.getByRole("radio", {name: "Blanks"}));
-  fireEvent.click(within(ui.getByRole("dialog", {name: "Go To Special"})).getByRole("button", {name: "OK"}));
+  fireEvent.click(within(ui.getByRole("dialog", {name: "Go to special"})).getByRole("button", {name: "OK"}));
   expect(ui.getByText(/selection exceeds the calculation limit/)).toBeTruthy();
-  expect(session.snapshot()).toBe(before); expect(close).not.toHaveBeenCalled(); expect(focus).not.toHaveBeenCalled();
+  expect(session.snapshot()).toBe(before); expect(close).not.toHaveBeenCalled(); await nextFrame(); expect(focus).not.toHaveBeenCalled();
   session.dispose();
 });
 it("keeps the current wrapper connected across session replacement", async () => {
@@ -56,6 +57,30 @@ it("keeps the current wrapper connected across session replacement", async () =>
     expect(second.snapshot().selection.activeCell).toEqual({row: 3, col: 2});
     expect(second.snapshot().workbook).toBe(beforeSecond.workbook);
     expect(second.snapshot().history).toBe(beforeSecond.history);
-    expect(close).toHaveBeenCalledTimes(1); expect(focus).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1); await nextFrame(); expect(focus).toHaveBeenCalledTimes(1);
   } finally {view.unmount(); first.dispose(); second.dispose();}
+});
+it("closes Go to special alone on Escape, back to its opener, and keeps both open on a backdrop press", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  const {ui, close, focus} = show(session);
+  await nextFrame();
+  const goTo = ui.getByRole("dialog", {name: "Go to"});
+  expect(document.activeElement).toBe(ui.getByRole("textbox", {name: "Reference"}));
+  const special = ui.getByRole("button", {name: "Special..."});
+  special.focus(); fireEvent.click(special);
+  await nextFrame();
+  const specialDialog = ui.getByRole("dialog", {name: "Go to special"});
+  expect(specialDialog.contains(document.activeElement)).toBe(true);
+  fireEvent.mouseDown(specialDialog.parentElement!); fireEvent.mouseDown(goTo.parentElement!);
+  expect(ui.getAllByRole("dialog").map(dialog => dialog.getAttribute("aria-label"))).toEqual(["Go to", "Go to special"]);
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  expect(ui.getAllByRole("dialog").map(dialog => dialog.getAttribute("aria-label"))).toEqual(["Go to"]);
+  await nextFrame();
+  expect(document.activeElement).toBe(special);
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.keyDown(special, {key: "Escape"});
+  expect(close).toHaveBeenCalledTimes(1);
+  await nextFrame();
+  expect(focus).toHaveBeenCalledTimes(1);
+  session.dispose();
 });

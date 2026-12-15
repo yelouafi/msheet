@@ -8,6 +8,11 @@ export const EN_REFERENCE_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleB
         reference: "reference",
       },
     },
+    hyperlink: {
+      displayName: "HYPERLINK",
+      description: "Creates a link to a web address or workbook location.",
+      parameters: {link_location:"link_location",friendly_name:"friendly_name"},
+    },
     address: {
       parameters: {
         row_num: "row_num",

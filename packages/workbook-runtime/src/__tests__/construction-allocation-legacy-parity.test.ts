@@ -18,13 +18,16 @@ async function fixture(kind: "conditionalFormats" | "dataValidationRules", suffi
     return loaded.runtime;
   } finally {source.dispose();}
 }
-it("keeps the final conditional-format ID available after rejecting an empty style", async () => {
+it("keeps the final conditional-format ID available for an empty style after rejecting an invalid formula", async () => {
   const runtime = await fixture("conditionalFormats"), before = runtime.snapshot().document();
   try {
-    expect((await runtime.execute(cf(1, {}))).status).toBe("rejected");
+    expect((await runtime.execute({kind: "conditionalFormat.create", sheetId, definition: {
+      ranges: [range(1)], condition: {type: "formula", formula: "="}, format: {},
+    }})).status).toBe("rejected");
     expect(runtime.snapshot().document()).toEqual(before);
-    expect((await runtime.execute(cf(2, {italic: true}))).status).toBe("committed");
+    expect((await runtime.execute(cf(2, {}))).status).toBe("committed");
     expect(runtime.snapshot().sheet(sheetId).conditionalFormats?.map(rule => rule.id)).toEqual([`rule-${penultimate}`, `rule-${last}`]);
+    expect(runtime.snapshot().sheet(sheetId).conditionalFormats![1].format).toEqual({});
     const after = runtime.snapshot().document();
     expect((await runtime.execute(cf(3))).status).toBe("rejected");
     expect(runtime.snapshot().document()).toEqual(after);

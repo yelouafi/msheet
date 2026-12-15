@@ -23,6 +23,7 @@ export function prepareRangePastePlacement(command: Immutable<Paste>,
   budget.charge("maxMaterializedCells", 3);
   if (placement.kind === "overwrite") return ownData<SingleWorkbookCommand[]>([paste]);
   const capture = readRangeCopySource(command.source), start = command.targetStart;
+  if (capture.axis) throw new TypeError("Axis captures cannot insert cells.");
   if (!start || ![start.row, start.col].every(value => Number.isSafeInteger(value) && value >= 0))
     throw new TypeError("Range paste requires local integer coordinates.");
   const {end} = getCopyRangeGeometry({rows: capture.sheet.gridRows, cols: capture.sheet.gridCols}, target, normalizeBounds(capture.range), start);

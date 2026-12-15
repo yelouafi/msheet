@@ -1,5 +1,4 @@
-import type { CellCoord, CellFormat, SpreadsheetTable, WorksheetFilterSort } from "@msheet/core/types";
-import { getSpreadsheetTableCellStyle, resolveSpreadsheetTableCellFormat } from "@msheet/core/table-cell-style";
+import type { CellCoord, ConcreteCellFormat, SpreadsheetTable, WorksheetFilterSort } from "@msheet/core/types";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { normalizeWorksheetColor } from "@msheet/core/worksheet-filters";
@@ -27,12 +26,14 @@ export function prepareRowSortPlan(input: {
   readonly range: {readonly start: CellCoord; readonly end: CellCoord};
   readonly grid: {readonly rows: number; readonly cols: number};
   readonly keys: readonly Immutable<WorksheetFilterSort>[];
+  /** Sorted body rows from the row-visibility owner. */
+  readonly visibleRows: readonly number[];
   readonly locale: string;
   readonly cells: CellStore<AuthoredCell>;
   readonly calculated: CellStore<CalculatedCell>;
   /** Only tables on the captured worksheet; no workbook lookup authority. */
   readonly tables?: readonly Immutable<SpreadsheetTable>[];
-  readonly readEffectiveFormat?: (row: number, col: number) => Immutable<CellFormat> | undefined;
+  readonly readEffectiveFormat?: (row: number, col: number) => Immutable<ConcreteCellFormat> | undefined;
 }, budget: CalculationBudget) {
   const valid = (coord: CellCoord) => coord && Number.isSafeInteger(coord.row) && Number.isSafeInteger(coord.col)
     && coord.row >= 0 && coord.col >= 0 && coord.row < input.grid.rows && coord.col < input.grid.cols;
@@ -53,24 +54,20 @@ export function prepareRowSortPlan(input: {
     return {kind: "color" as const, col: key.col, target: key.target, ...(color === undefined ? {} : {color})};
   });
   const rows = bounds.bottomRight.row - bounds.topLeft.row + 1;
-  budget.charge("maxMaterializedCells", rows * keys.length + rows);
+  budget.charge("maxMaterializedCells", input.visibleRows.length * keys.length + rows);
   const collator = new Intl.Collator(input.locale, {numeric: true, sensitivity: "base"});
-  type Captured = {value: Immutable<StoredValue>; format?: Immutable<CellFormat>};
-  const captured: {row: number; keys: Captured[]}[] = Array.from({length: rows}, (_, offset) => {
-    const row = bounds.topLeft.row + offset;
+  type Captured = {value: Immutable<StoredValue>; format?: Immutable<ConcreteCellFormat>};
+  const captured: {row: number; keys: Captured[]}[] = input.visibleRows.map(row => {
     return {row, keys: keys.map(key => {
       budget.charge("maxCellReads", 1);
       const authored = readStoredCell<AuthoredCell>(input.cells, row, key.col);
       const calculated = readStoredCell<CalculatedCell>(input.calculated, row, key.col);
       const content = authored.present ? authored.value.content : undefined;
       if (content?.kind === "formula" && !calculated.present) throw new Error("Sort input has no candidate formula result.");
-      let format = authored.present ? authored.value.format : undefined;
+      let format: Immutable<ConcreteCellFormat> | undefined;
       if (key.kind === "color") {
-        if (input.readEffectiveFormat) format = input.readEffectiveFormat(row, key.col);
-        else {
-          budget.charge("maxCellReads", input.tables?.length ?? 0);
-          format = resolveSpreadsheetTableCellFormat(format, getSpreadsheetTableCellStyle(input.tables ?? [], {row, col: key.col})).format;
-        }
+        if (!input.readEffectiveFormat) throw new TypeError("Color sorting requires a candidate-bound effective format reader.");
+        format = input.readEffectiveFormat(row, key.col);
       }
       return {value: calculated.present ? calculated.value.value : content?.kind === "literal" ? content.value : null,
         ...(format ? {format} : {})};
@@ -86,6 +83,9 @@ export function prepareRowSortPlan(input: {
     }
     return left.row - right.row;
   });
-  const sourceRows = captured.map(item => item.row);
+  const sourceRows = Array.from({length: rows}, (_, offset) => bounds.topLeft.row + offset);
+  for (let index = 0; index < input.visibleRows.length; index++) {
+    sourceRows[input.visibleRows[index] - bounds.topLeft.row] = captured[index].row;
+  }
   return ownData({bounds, keys, sourceRows, changed: sourceRows.some((row, index) => row !== bounds.topLeft.row + index)});
 }

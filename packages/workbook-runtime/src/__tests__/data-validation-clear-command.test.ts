@@ -12,7 +12,9 @@ it("clears selected coverage while retaining historical formula semantics and ex
   await runtime.execute({kind: "dataValidation.create", sheetId, definition});
   await runtime.execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "delete", index: 1, count: 1});
   const before = runtime.snapshot().document();
-  expect(before.sheets[sheetId].dataValidationRules![0].formulaBindings?.length).toBeGreaterThan(0);
+  expect(before.sheets[sheetId].dataValidationRules).toHaveLength(1);
+  expect(before.sheets[sheetId].dataValidationRules![0].formulaBindings).toBeUndefined();
+  expect(before.sheets[sheetId].dataValidationRules![0].condition).toEqual({kind: "customFormula", formula: "=B1>0", formulaAnchor: {row: 0, col: 0}});
   const cleared = await runtime.execute({kind: "dataValidation.clearRanges", sheetId, ranges: [range(1, 0)]});
   expect(cleared.status).toBe("committed");
   if (cleared.status !== "committed") throw new Error("Expected clear commit");
@@ -39,7 +41,7 @@ it("rejects malformed, protected and failed-batch clears without publication", a
   const runtime = createWorkbookRuntime({rows: 10, cols: 10}, () => {});
   await runtime.execute({kind: "dataValidation.create", sheetId, definition});
   const before = runtime.snapshot(); let publications = 0; runtime.subscribe(() => publications++);
-  for (const ranges of [null, [null], [range(-1)], [range(10)], [range(0.5)], [{...range(0), sheet: "Other"}]]) {
+  for (const ranges of [null, [null], [range(-1)], [range(1048576)], [range(0.5)], [{...range(0), sheet: "Other"}]]) {
     expect((await runtime.execute({kind: "dataValidation.clearRanges", sheetId, ranges} as unknown as WorkbookCommand)).status).toBe("rejected");
   }
   expect((await runtime.execute({kind: "dataValidation.clearRanges", sheetId: "__proto__", ranges: []})).status).toBe("rejected");

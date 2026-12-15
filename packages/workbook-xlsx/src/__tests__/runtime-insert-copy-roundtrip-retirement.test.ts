@@ -4,7 +4,6 @@ import type {Immutable} from "@msheet/core/owned-data";
 import {createWorkbookSession, loadWorkbookSession} from "@msheet/session/runtime";
 import {loadWorkbookRuntime, exportWorkbookRangeDocument, importWorkbookRangeDocument, type WorkbookDocument} from "@msheet/workbook-runtime";
 import {describe, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("@msheet/session", () => {throw Error("Use current session entry");});
 import {RuntimeWorkbookXlsxAdapter} from "@msheet/workbook-xlsx/runtime";
 type InsertShift = "down" | "right";
@@ -216,7 +215,7 @@ async function createInsertCopyDocument(shift: InsertShift): Promise<Immutable<W
       {kind: "name.setRange", sheetId: inputSheetId, name: "CopiedBlock", ...SOURCE_RANGE},
       {kind: "name.setRange", sheetId: reportSheetId, name: "ShiftedLane", ...TARGET_RANGE},
       {kind: "conditionalFormat.create", sheetId: inputSheetId, definition: {ranges: [SOURCE_RANGE], condition: {type: "formula", formula: "=A2<>Report!E5"}, format: {bold: true, textColor: "#123456"}}},
-      {kind: "dataValidation.create", sheetId: inputSheetId, definition: {allowBlank: true, invalidBehavior: "warn", ranges: [SOURCE_RANGE], condition: {kind: "list", source: {kind: "range", sheetId: inputSheetId, range: {start: {row: 1, col: 0}, end: {row: 2, col: 0}}}}}},
+      {kind: "dataValidation.create", sheetId: inputSheetId, definition: {allowBlank: true, invalidBehavior: "warn", ranges: [SOURCE_RANGE], condition: {kind: "list", source: {kind: "reference", formula: "=Inputs!$A$2:$A$3"}, formulaAnchor: {row: 0, col: 0}}}},
     ]})).toMatchObject({status: "committed"});
     s.select(inputSheetId, {activeCell: SOURCE_RANGE.start, ranges: [SOURCE_RANGE]}); expect(s.copySelection()).toMatchObject({status: "copied"}); s.selectCell(reportSheetId, TARGET_RANGE.start);
     expect(await s.execute({kind: "session.insertCopiedCells", shift})).toMatchObject({status: "committed"});
@@ -239,8 +238,11 @@ describe("XLSX Insert Copied Cells compatibility", () => {
       const shiftedReference = shiftedTargetReference(shift);
       const copiedReference = copiedTargetReference(shift);
 
-      expect(serialized.diagnostics).toEqual([]);
-      expect(parsed.diagnostics).toEqual([]);
+      expect(serialized.diagnostics).toEqual([
+        {severity: "warning", code: "hyperlinks", message: "Colorless hyperlink fonts retain the supported hyperlink presentation; Excel named hyperlink styles are not preserved."},
+        {severity: "warning", code: "unsupported-cell-style", message: "Inherited workbook text colors on separate ordinary fonts were exported as explicit copies of the same raw color specification; later default-spec changes will not reach them."},
+      ]);
+      expect(parsed.diagnostics).toEqual([{severity: "warning", code: "hyperlinks", message: "Colorless hyperlink fonts retain the supported hyperlink presentation; Excel named hyperlink styles are not preserved."}]);
       expect(inputs.sheet.cells["0,0"]).toMatchObject({
         input: "Region",
         hyperlink: {
@@ -291,19 +293,27 @@ describe("XLSX Insert Copied Cells compatibility", () => {
         ]),
       );
       expect(inputs.sheet.conditionalFormats).toContainEqual(expect.objectContaining({
-        ranges: [{start: SOURCE_RANGE.start, end: SOURCE_RANGE.start}],
+        ranges: [SOURCE_RANGE],
         condition: { type: "formula", formula: `=A2<>Report!${shiftedReference}` },
       }));
-      expect(report.sheet.conditionalFormats).toContainEqual(expect.objectContaining({
-        ranges: [{start: TARGET_RANGE.start, end: TARGET_RANGE.start}],
+      expect(report.sheet.conditionalFormats).toHaveLength(1);
+      expect(report.sheet.conditionalFormats![0]).toMatchObject({
+        ranges: [
+          {start: {row: 4, col: 4}, end: {row: 4, col: 4}}, {start: {row: 4, col: 5}, end: {row: 4, col: 5}},
+          {start: {row: 5, col: 4}, end: {row: 5, col: 4}}, {start: {row: 5, col: 5}, end: {row: 5, col: 5}},
+          {start: {row: 6, col: 4}, end: {row: 6, col: 4}}, {start: {row: 6, col: 5}, end: {row: 6, col: 5}},
+        ],
         condition: { type: "formula", formula: `=E6<>Report!${copiedReference}` },
-      }));
+      });
       const original = loadWorkbookRuntime(sourceDocument, {}, () => {}), reopened = loadWorkbookRuntime(parsed.document, {}, () => {});
       if (original.status !== "loaded" || reopened.status !== "loaded") throw Error("Could not compare rule contexts");
       try {
         for (const [name, target, range] of [["Inputs", inputs, SOURCE_RANGE], ["Report", report, TARGET_RANGE]] as const) {
           const sourceId = Object.values(sourceDocument.sheets).find(sheet => sheet.name === name)!.id;
-          expect(target.sheet.conditionalFormats).toHaveLength(6);
+          // The copied historical one-cell runs share one relative formula
+          // group; every caller still agrees with native evaluation below.
+          expect(target.sheet.conditionalFormats).toHaveLength(1);
+          expect(reopened.runtime.snapshot().dataValidation(target.id, range.start)?.list).toEqual({values: ["East", "West"]});
           for (let row = range.start.row; row <= range.end.row; row++) for (let col = range.start.col; col <= range.end.col; col++) {
             const expected = original.runtime.snapshot().format(sourceId, {row, col}).format;
             const actual = reopened.runtime.snapshot().format(target.id, {row, col}).format;
@@ -311,26 +321,20 @@ describe("XLSX Insert Copied Cells compatibility", () => {
           }
         }
       } finally {original.runtime.dispose(); reopened.runtime.dispose();}
+      expect(inputs.sheet.dataValidationRules).toHaveLength(1);
+      expect(report.sheet.dataValidationRules).toHaveLength(1);
       expect(inputs.sheet.dataValidationRules).toContainEqual(expect.objectContaining({
         ranges: [SOURCE_RANGE],
         condition: {
           kind: "list",
-          source: {
-            kind: "range",
-            sheetId: inputs.id,
-            range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
-          },
+          source: {kind: "reference", formula: "=$A$2:$A$3"}, formulaAnchor: {row: 0, col: 0},
         },
       }));
       expect(report.sheet.dataValidationRules).toContainEqual(expect.objectContaining({
         ranges: [TARGET_RANGE],
         condition: {
           kind: "list",
-          source: {
-            kind: "range",
-            sheetId: inputs.id,
-            range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
-          },
+          source: {kind: "reference", formula: "=Inputs!$A$2:$A$3"}, formulaAnchor: {row: 4, col: 4},
         },
       }));
     },

@@ -1,4 +1,6 @@
 import {expect} from "bun:test";
+import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
+import {runMenuCommand} from "./workbook-test-controls";
 
 /** The same everyday lifecycle runs against development and compiled hosts.
  * All authored changes go through browser controls; downloads supply the oracle. */
@@ -24,8 +26,14 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   const saveCopy = async (count: number) => {
     await key("s", true); await wait(`String(window.__lifecycleDownloads.length)`, String(count));
   };
+  const downloadedDocument = async (index: number) => {
+    const bytes = await view.evaluate(`window.__lifecycleDownloads[${index}].blob.arrayBuffer().then(buffer => Array.from(new Uint8Array(buffer)))`) as number[];
+    return (await new RuntimeMsheetFormatAdapter({}).import(new Uint8Array(bytes))).document;
+  };
   const newWorkbook = async () => {
+    const previousId = await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);
     await key("n");
+    await wait(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId !== ${JSON.stringify(previousId)}`);
     await wait(`document.querySelector('textarea[aria-label="Formula bar"]')?.value === '' && document.querySelector('[data-testid="active-cell-label"]')?.value === 'A1' && Array.from(document.querySelectorAll('button')).find(button => (button.textContent === 'Undo' || button.getAttribute('aria-label') === 'Undo'))?.disabled === true`);
     await saved();
   };
@@ -36,7 +44,7 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
     await wait(`document.querySelector('textarea[aria-label="Formula bar"]')?.value`, "Region"); await saved();
   };
   await view.navigate(origin);
-  await wait(`!!document.querySelector('[data-testid="workbook-new"]')`);
+  await wait(`!!document.querySelector('[data-testid="workbook-open-file"]') && !!document.querySelector('[data-testid="app-menu-bar"]')`);
   await view.evaluate(`(() => {
     window.__lifecycleDownloads = []; const urls = new Map(), create = URL.createObjectURL, click = HTMLAnchorElement.prototype.click;
     URL.createObjectURL = blob => {const url = create(blob); urls.set(url, blob); return url;};
@@ -52,13 +60,19 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   await key("o"); expect(await view.evaluate(`window.__lifecyclePicker`)).toBe(true);
   await openCopy(0, "Lifecycle.msheet");
   await goTo("A2");
-  await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Data validation').click()`);
+  await runMenuCommand(view, "data-validation");
+  // The data validation panel starts at "Any value"; the invalid behavior sits under "More options".
+  await wait(`!!document.querySelector('[data-testid="data-validation-source-kind"]')`);
+  await view.evaluate(`(() => {const kind = document.querySelector('[data-testid="data-validation-source-kind"]');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(kind, 'literal'); kind.dispatchEvent(new Event('change', {bubbles: true}));})()`);
   await wait(`!!document.querySelector('[data-testid="data-validation-values-input"]')`);
+  await view.click('[data-testid="data-validation-more-options"] [data-panel-section-toggle]');
+  await wait(`!!document.querySelector('[data-testid="data-validation-invalid-behavior"]')`);
   await view.evaluate(`(() => {const input = document.querySelector('[data-testid="data-validation-values-input"]');
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, 'North\\nSouth'); input.dispatchEvent(new Event('input', {bubbles: true}));
-    const select = document.querySelector('[data-testid="data-validation-invalid-behavior"]'); select.value = 'reject'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
-  await view.evaluate(`Array.from(document.querySelector('[role="dialog"]').querySelectorAll('button')).find(button => button.textContent === 'Apply').click()`);
-  await wait(`!document.querySelector('[role="dialog"]') && !!document.querySelector('[data-testid="workbook-validation-dropdown"]')`);
+    const select = document.querySelector('[data-testid="data-validation-invalid-behavior"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'reject'); select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await view.evaluate(`Array.from(document.querySelector('[role="complementary"][aria-label="Data validation"]').querySelectorAll('button')).find(button => button.textContent === 'Save').click()`);
+  await wait(`!!document.querySelector('[data-testid="workbook-validation-dropdown"]')`);
   await view.click('[data-testid="workbook-validation-dropdown"]');
   await wait(`!!document.querySelector('[role="menuitemradio"]')`);
   await view.evaluate(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(button => button.textContent.trim() === 'South').click()`);
@@ -74,19 +88,26 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   await view.click('[data-testid="print-browser-button"]'); expect(await view.evaluate(`window.__lifecyclePrinted`)).toBe(true);
   await view.click('button[aria-label="Close print preview"]'); await wait(`!document.querySelector('[data-testid="print-preview"]')`);
   await saved(); await saveCopy(2);
-  expect(await view.evaluate(`(async () => {const entry = window.__lifecycleDownloads[1], doc = JSON.parse(await entry.blob.text()).document, sheet = doc.sheets[doc.sheetOrder[0]];
-    return JSON.stringify({name: entry.name, orientation: sheet.printSettings.orientation, validation: sheet.dataValidationRules[0].condition.source.values});})()`))
-    .toBe(JSON.stringify({name: "Lifecycle.msheet", orientation: "landscape", validation: ["North", "South"]}));
+  const savedDocument = await downloadedDocument(1), savedSheet = savedDocument.sheets[savedDocument.sheetOrder[0]!]!;
+  expect(savedSheet.dataValidationRules).toHaveLength(1);
+  const savedCondition = savedSheet.dataValidationRules![0]!.condition;
+  expect({name: await view.evaluate(`window.__lifecycleDownloads[1].name`), orientation: savedSheet.printSettings?.orientation,
+    validation: savedCondition.kind === "list" && savedCondition.source.kind === "literal" ? savedCondition.source.values : null})
+    .toEqual({name: "Lifecycle.msheet", orientation: "landscape", validation: ["North", "South"]});
   await newWorkbook(); await openCopy(1, "Lifecycle-roundtrip.msheet");
   await inputAt("B2", "1250"); await inputAt("B3", "=B2*2"); await inputAt("A2", "South");
   await saveCopy(3);
-  expect(await view.evaluate(`(async () => {const doc = JSON.parse(await window.__lifecycleDownloads[2].blob.text()).document, sheet = doc.sheets[doc.sheetOrder[0]];
-    return JSON.stringify({orientation: sheet.printSettings.orientation, validation: sheet.dataValidationRules[0].condition.source.values});})()`))
-    .toBe(JSON.stringify({orientation: "landscape", validation: ["North", "South"]}));
+  const reopenedDocument = await downloadedDocument(2), reopenedSheet = reopenedDocument.sheets[reopenedDocument.sheetOrder[0]!]!;
+  expect(reopenedSheet.dataValidationRules).toHaveLength(1);
+  const reopenedCondition = reopenedSheet.dataValidationRules![0]!.condition;
+  expect({orientation: reopenedSheet.printSettings?.orientation,
+    validation: reopenedCondition.kind === "list" && reopenedCondition.source.kind === "literal" ? reopenedCondition.source.values : null})
+    .toEqual({orientation: "landscape", validation: ["North", "South"]});
   expect(await view.evaluate(`window.__lifecycleDownloads[2].name`)).toBe("Lifecycle-roundtrip.msheet");
   await newWorkbook(); await saveCopy(4);
   expect(await view.evaluate(`window.__lifecycleDownloads[3].name`)).toBe("Untitled spreadsheet.msheet");
-  // An already selected file can finish reading after the user starts over.
+  // A slow open locks the workspace (owner, 2026-10-28): Escape cancels it, and
+  // a read that finishes after the cancel must not replace the new workbook.
   await view.evaluate(`(() => {
     const read = File.prototype.arrayBuffer;
     File.prototype.arrayBuffer = function() {
@@ -98,6 +119,10 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
     input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));
   })()`);
   await wait(`typeof window.__releaseLifecycleOpen === 'function'`);
+  await wait(`!!document.querySelector('[data-testid="workbook-workspace"]')?.closest('[inert]')`);
+  await wait(`!!document.querySelector('button[aria-keyshortcuts="Escape"]')`);
+  await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))`);
+  await wait(`!document.querySelector('[data-testid="workbook-workspace"]')?.closest('[inert]')`);
   await newWorkbook(); await paste("New workbook edit"); await inputAt("A1", "New workbook edit");
   await view.evaluate(`(async () => {await window.__releaseLifecycleOpen(); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));})()`);
   await inputAt("A1", "New workbook edit"); await saved(); await saveCopy(5);

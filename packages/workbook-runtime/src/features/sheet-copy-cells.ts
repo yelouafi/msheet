@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { CellEditor, storedCells, type CellStore } from "../internal/cell-store";
 import type { AuthoredCell } from "../model/workbook";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -10,7 +11,7 @@ import { rewriteSheetCopyFormula } from "./sheet-copy-formula";
 export function copySheetCells(cells: CellStore<AuthoredCell>, owners: SheetCopyBindingOwners,
   budget: CalculationBudget): CellStore<AuthoredCell> {
   validateSheetCopyBindingOwners(owners, budget);
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   const names = {sheets: [{from: owners.source.name, to: owners.target.name}], tables: owners.tables};
   for (const [row, col, cell] of storedCells(cells)) {
     budget.charge("maxCellReads", 1);

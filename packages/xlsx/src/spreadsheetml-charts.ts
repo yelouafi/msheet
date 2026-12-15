@@ -1,7 +1,8 @@
+import {readXstringAttribute, readXstringText} from "./spreadsheetml-xstring";
+import {writeXstringXml as writeXml} from "./spreadsheetml-xstring";
+import {tokenizeXml} from "./spreadsheetml-xml";
 import { colToLetter, labelToCoord } from "./spreadsheet-primitives";
 import {
-  tokenizeXml,
-  writeXml,
   type XmlElementNode,
   type XmlStartElementToken,
   type XmlWriteAttribute,
@@ -435,9 +436,7 @@ function invalidFile(message: string): never {
 }
 
 function plainAttribute(token: XmlStartElementToken, localName: string): string | undefined {
-  return token.attributes.find((candidate) => (
-    candidate.name.localName === localName && candidate.name.namespaceUri === null
-  ))?.value;
+  return readXstringAttribute(token, localName);
 }
 
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
@@ -777,7 +776,7 @@ function validateSpreadsheetMlChartCaches(bytes: Uint8Array): void {
         if (textCapture.target === "pointValue") {
           if (!cache.point) invalidFile("A chart cache value is outside a cache point.");
           if (cache.kind === "number") {
-            const value = textCapture.text.trim();
+            const value = readXstringText(ended, textCapture.text).trim();
             if (
               value === ""
               || (!Number.isFinite(Number(value)) && !/^#[A-Z0-9/?!]+$/.test(value))
@@ -1116,6 +1115,7 @@ export function parseSpreadsheetMlChart(
     if (token.type === "end-element") {
       const ended = stack.pop();
       if (pivotSourceNameCapture && isFrame(ended, "name")) {
+        pivotSourceName = readXstringText(ended, pivotSourceName);
         pivotSourceNameCapture = false;
       }
       if (formulaCapture && isFrame(ended, "f")) {
@@ -1150,7 +1150,7 @@ export function parseSpreadsheetMlChart(
           || (textCapture.target === "separator" && isFrame(ended, "separator"))
         )
       ) {
-        const value = textCapture.text;
+        const value = readXstringText(ended, textCapture.text);
         if (textCapture.target === "title") title += value;
         else if (textCapture.target === "axisTitle" && currentAxis) {
           currentAxis.title ??= {};
@@ -1178,7 +1178,7 @@ export function parseSpreadsheetMlChart(
         }
         currentGroup.series.push({
           record: {
-            ...(currentSeries.name?.trim() ? { name: currentSeries.name.trim() } : {}),
+            ...(currentSeries.name !== undefined ? { name: currentSeries.name } : {}),
             ...(currentSeries.nameSource ? { nameSource: currentSeries.nameSource } : {}),
             ...(currentSeries.categorySource ? { categorySource: currentSeries.categorySource } : {}),
             valuesSource: currentSeries.valuesSource,
@@ -1471,7 +1471,7 @@ export function parseSpreadsheetMlChart(
         currentAxis.title ??= {};
       }
       if (currentAxis && localName === "numFmt" && isFrame(parent, currentAxis.elementName)) {
-        const formatCode = plainAttribute(token, "formatCode")?.trim();
+        const formatCode = plainAttribute(token, "formatCode");
         if (formatCode) currentAxis.numberFormat = formatCode;
       }
       if (currentAxis && localName === "majorUnit" && isFrame(parent, currentAxis.elementName)) {
@@ -1536,7 +1536,7 @@ export function parseSpreadsheetMlChart(
             : undefined;
         }
         if (localName === "numFmt") {
-          const formatCode = plainAttribute(token, "formatCode")?.trim();
+          const formatCode = plainAttribute(token, "formatCode");
           if (formatCode) dataLabels.numberFormat = formatCode;
         }
         if (localName === "separator") textCapture = { text: "", target: "separator" };
@@ -3000,7 +3000,7 @@ export function writeSpreadsheetMlChart(
         valueNode("fmtId", chart.pivotSource.formatId),
       ])
     : undefined;
-  return writeXml(c("chartSpace", [], [
+  const root = c("chartSpace", [], [
     valueNode("date1904", workbook.dateSystem === "1904"),
     valueNode("lang", "en-US"),
     valueNode("roundedCorners", false),
@@ -3016,5 +3016,12 @@ export function writeSpreadsheetMlChart(
       valueNode("showDLblsOverMax", false),
     ]),
     ...(chartAreaShape ? [chartAreaShape] : []),
-  ]));
+  ]);
+  return writeXml({
+    ...root,
+    namespaces: [
+      {prefix: "c", namespaceUri: CHART_NAMESPACE},
+      {prefix: "a", namespaceUri: DRAWING_NAMESPACE},
+    ],
+  });
 }

@@ -1,3 +1,5 @@
+import {decodeConcreteRuleFormat} from "../model/authored-cell-format";
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import { normalizeConditionalFormatRule } from "@msheet/conditional-formatting";
 import type { CellCoord, ConditionalFormatRule } from "@msheet/core/types";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -31,7 +33,7 @@ export function prepareConditionalFormatDefinition(input: Immutable<ConditionalF
   // This exception cannot authorize a different newly supplied anchor.
   const retained = input.formulaAnchor && retainedAnchor
     && input.formulaAnchor.row === retainedAnchor.row && input.formulaAnchor.col === retainedAnchor.col
-    && [retainedAnchor.row, retainedAnchor.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER);
+    && isCellCoordinate(retainedAnchor.row as number, retainedAnchor.col as number);
   if (input.formulaAnchor !== undefined && !valid(input.formulaAnchor) && !retained)
     throw new TypeError("Conditional-format formula anchor must be inside its worksheet.");
   if (input.stopIfTrue !== undefined && typeof input.stopIfTrue !== "boolean")
@@ -46,9 +48,11 @@ export function prepareConditionalFormatDefinition(input: Immutable<ConditionalF
   // here instead of silently dropping the rule from authored state.
   let normalized: ConditionalFormatRule | null;
   try {
-    normalized = normalizeConditionalFormatRule({...detachData<Omit<ConditionalFormatRule, "id" | "priority">>(input), ...identity}, identity.priority,
+    normalized = normalizeConditionalFormatRule({...detachData<Omit<ConditionalFormatRule, "id" | "priority">>(input), ...identity, format: decodeConcreteRuleFormat(input.format) ?? {}}, identity.priority,
       {functionRegistry: registry});
   } catch { throw new TypeError("Invalid conditional-format condition or format."); }
+  // Empty styles are valid for commands and documents: their ordering and
+  // stopIfTrue can affect other rules even without a visual style.
   if (!normalized) throw new TypeError("Invalid conditional-format condition or format.");
   if (!normalized.formulaAnchor && normalized.ranges.length) {
     normalized.formulaAnchor = {...normalized.ranges[0].start};

@@ -3,8 +3,8 @@ import {getWorkbookTrimWhitespaceReadModel} from "@msheet/session/runtime";
 import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
 const sheetId = "sheet-1";
 it("saves the original trimmed literal once and reopens its text kind through the native adapter", async () => {
-  let saved: string | null = null;
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})}, onError = vi.fn();
+  let saved: Uint8Array | null = null;
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})}, onError = vi.fn();
   const open = () => openPersistedWorkbookSession({backend, runtime: {rows: 20, cols: 10}, onError, onState: () => {}});
   const owner = await open(), session = owner.session;
   try {

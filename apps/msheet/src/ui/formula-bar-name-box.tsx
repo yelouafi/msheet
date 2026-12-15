@@ -5,9 +5,10 @@ interface FormulaBarNameBoxProps {
   commitNameBoxValue: (value: string) => WorkbookNameBoxCommitResult | Promise<WorkbookNameBoxCommitResult>;
   isEditing: boolean;
   nameBoxDisplay: string;
+  returnFocusToGrid?: () => void;
 }
 
-export function FormulaBarNameBox({commitNameBoxValue, isEditing, nameBoxDisplay}: FormulaBarNameBoxProps) {
+export function FormulaBarNameBox({commitNameBoxValue, isEditing, nameBoxDisplay, returnFocusToGrid}: FormulaBarNameBoxProps) {
   const [isNameBoxFocused, setIsNameBoxFocused] = useState(false);
   const [isNameBoxInvalid, setIsNameBoxInvalid] = useState(false);
   const [nameBoxValue, setNameBoxValue] = useState(nameBoxDisplay);
@@ -39,6 +40,7 @@ export function FormulaBarNameBox({commitNameBoxValue, isEditing, nameBoxDisplay
       setIsNameBoxInvalid(false);
       if (preserveInvalidState && document.activeElement === inputRef.current) {
         suppressBlur.current = true; inputRef.current?.blur();
+        returnFocusToGrid?.();
       }
     } else if (preserveInvalidState) {
       setIsNameBoxInvalid(true);
@@ -51,9 +53,9 @@ export function FormulaBarNameBox({commitNameBoxValue, isEditing, nameBoxDisplay
     data-testid="active-cell-label"
     aria-label="Name box"
     aria-invalid={isNameBoxInvalid ? "true" : undefined}
-    className={`h-7 w-[96px] self-start border-r bg-gray-50 px-2 text-center text-[13px] font-medium outline-none transition-colors ${
-      isNameBoxInvalid ? "border-red-400 text-red-700" : "border-gray-300 focus:bg-white"
-    } ${isEditing ? "cursor-default text-gray-400" : "text-gray-700"}`}
+    className={`h-7 w-[96px] self-start border-r bg-surface-muted px-2 text-center text-body font-medium outline-none transition-colors ${
+      isNameBoxInvalid ? "border-danger/50 text-danger" : "border-border-strong focus:bg-surface"
+    } ${isEditing ? "cursor-default text-fg-muted" : "text-fg-secondary"}`}
     disabled={isEditing}
     spellCheck={false}
     title={isEditing ? "Finish editing before using the name box" : "Type a cell reference, range, or name"}
@@ -74,6 +76,7 @@ export function FormulaBarNameBox({commitNameBoxValue, isEditing, nameBoxDisplay
       if (event.key === "Enter") {event.preventDefault(); void commitDraftValue(event.currentTarget.value, true);}
       if (event.key === "Escape") {
         event.preventDefault(); epoch.current++; resetNameBox(); suppressBlur.current = true; event.currentTarget.blur();
+        returnFocusToGrid?.();
       }
     }}
   />;

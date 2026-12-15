@@ -1,3 +1,5 @@
+import {validationFormulaBasis} from "./features/validation-formula-basis";
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {resolveCapturedRangeOrigin} from "./features/resolve-captured-range-origin";
 import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
 import {doBoundsIntersect, normalizeBounds} from "@msheet/core/bounds";
@@ -45,12 +47,13 @@ function combineRules(rules: readonly Rule[], owners: ReadonlyMap<string, string
 }
 
 export function* planRangePasteRegions(base: Immutable<WorkbookState>, command: Immutable<Extract<SingleWorkbookCommand, {kind: "range.pasteRegions"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget, copyOrigins?: WorksheetCopyOrigins) {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget, copyOrigins?: WorksheetCopyOrigins) {
   try {
     if (!Array.isArray(command.sources) || !command.sources.length || command.sources.length > 1024) throw new TypeError("Paste requires one to 1024 source regions.");
     budget.charge("maxMaterializedCells", command.sources.length);
     const tokens = command.sources.map(source => resolveCapturedRangeOrigin(source, base.document.sheets, copyOrigins, budget));
     const sources = tokens.map(readRangeCopySource), first = sources[0].sheet;
+    if (sources.some(source => source.axis)) return {status: "rejected" as const, code: "invalidRangePaste", message: "Axis captures cannot paste as regions."};
     const start = {row: Infinity, col: Infinity};
     for (let index = 0; index < sources.length; index++) {
       const source = sources[index], sheet = source.sheet;
@@ -78,7 +81,7 @@ export function* planRangePasteRegions(base: Immutable<WorkbookState>, command: 
       const source = sources[index], before = state.document.sheets[command.targetSheetId];
       const child = {kind: "range.paste" as const, source: tokens[index], targetSheetId: command.targetSheetId,
         targetStart: {row: command.targetStart.row + source.range.start.row - start.row, col: command.targetStart.col + source.range.start.col - start.col}};
-      const prepared = yield* planRangeCopy(state, child, registry, limits, now, budget, {deferSettlement: true, destinationCoverage});
+      const prepared = yield* planRangeCopy(state, child, registry, limits, budget, {deferSettlement: true, destinationCoverage});
       if (prepared.status === "rejected") return prepared;
       budget.charge("maxMaterializedCells", prepared.validationSteps?.length ?? 0);
       validationSteps.push(...prepared.validationSteps ?? []);
@@ -101,13 +104,14 @@ export function* planRangePasteRegions(base: Immutable<WorkbookState>, command: 
     const combinedValidations = combineRules(sheet.dataValidationRules ?? [], validationOwners, budget) as readonly Immutable<AuthoredDataValidationRule>[];
     const dataValidationRules = combinedValidations.map(rule => {
       if (!validationOwners.has(rule.id)) return rule;
-      const condition = rule.condition;
-      if (!rule.formulaBindings?.length || condition.kind !== "number" && condition.kind !== "customFormula") return rule;
-      const formulaAnchor = condition.formulaAnchor && {
-        row: condition.formulaAnchor.row + command.targetStart.row - start.row,
-        col: condition.formulaAnchor.col + command.targetStart.col - start.col,
+      const condition = rule.condition, basis = validationFormulaBasis(condition);
+      if (!rule.formulaBindings?.length || !basis.anchored) return rule;
+      const anchor = basis.anchor;
+      const formulaAnchor = anchor && {
+        row: anchor.row + command.targetStart.row - start.row,
+        col: anchor.col + command.targetStart.col - start.col,
       };
-      return projectCopiedValidationRule(formulaAnchor ? {...rule, condition: {...condition, formulaAnchor}} : rule, budget, registry);
+      return projectCopiedValidationRule(formulaAnchor ? {...rule, condition: basis.rebuild(undefined, formulaAnchor)} : rule, budget, registry);
     });
     const combinedFormats = combineRules(sheet.conditionalFormats ?? [], formatOwners, budget) as readonly Immutable<AuthoredConditionalFormatRule>[];
     const conditionalFormats = combinedFormats.map(rule => {
@@ -121,7 +125,7 @@ export function* planRangePasteRegions(base: Immutable<WorkbookState>, command: 
     });
     let candidate = base;
     if (changed) {
-      const original = base.document.sheets[sheet.id], editor = new CellEditor<AuthoredCell>(original.cells);
+      const original = base.document.sheets[sheet.id], editor = new CellEditor<AuthoredCell>(original.cells, new PackedCellCodec<AuthoredCell>());
       for (const coord of tableEditCoords) {
         budget.charge("maxCellReads", 2);
         const before = editor.read(coord.row, coord.col), after = readStoredCell<AuthoredCell>(sheet.cells, coord.row, coord.col);
@@ -136,13 +140,13 @@ export function* planRangePasteRegions(base: Immutable<WorkbookState>, command: 
         [sheet.id]: {...sheet, cells: original.cells, gridRows: original.gridRows, gridCols: original.gridCols,
           dataValidationRules, conditionalFormats}}}});
       let authored = yield* planAuthoredCellChanges(metadata, sheet.id, {...cells,
-        requiredRows: sheet.gridRows, requiredCols: sheet.gridCols}, registry, limits, now, budget);
+        requiredRows: sheet.gridRows, requiredCols: sheet.gridCols}, registry, limits, budget, {placement: true});
       if (authored.status === "unchanged") authored = yield* planAuthoredCellChanges(metadata, sheet.id,
-        {cells: original.cells, changes: [], requiredRows: sheet.gridRows, requiredCols: sheet.gridCols}, registry, limits, now, budget);
+        {cells: original.cells, changes: [], requiredRows: sheet.gridRows, requiredCols: sheet.gridCols}, registry, limits, budget);
       if (authored.status === "rejected") return authored;
       if (authored.status === "prepared") candidate = ownData(authored.state);
     }
-    const tables = yield* planTableRangeEdits(candidate, sheet.id, tableEditCoords, registry, limits, now, budget);
+    const tables = yield* planTableRangeEdits(candidate, sheet.id, tableEditCoords, registry, limits, budget);
     return {...(tables.status !== "unchanged" ? tables : changed ? {status: "prepared" as const, state: candidate}
       : {status: "unchanged" as const}), validationSteps: ownData(validationSteps)};
   } catch (error) {

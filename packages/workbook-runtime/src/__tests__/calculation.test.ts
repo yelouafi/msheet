@@ -7,6 +7,7 @@ import { inaccessibleFormulaResult } from "./helpers/inaccessible-formula-result
 import { readStoredCell } from "../internal/cell-store";
 import type { CalculatedCell } from "../model/workbook";
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
+import { strictReload } from "./helpers/strict-reload";
 
 function create(formulaFunctionPacks: readonly FormulaFunctionPack[] = []) {
   return new WorkbookRuntime({ rows: 4, cols: 4, formulaFunctionPacks }, () => {});
@@ -192,10 +193,26 @@ describe("calculation ordering and resource limits", () => {
   it.each([
     [{ maxCellReads: 2 }, ["=SUM(A2:A4)", "1", "2", "3"]],
     [{ maxArrayCells: 2 }, ["={1;2;3}"]],
-    [{ maxArrayCells: 2 }, ["=SUM(A2:A4)"]],
-    [{ maxDependencyEdges: 1 }, ["=A2+1", "=A3+1", "=1"]],
+    [{ maxArrayCells: 2 }, ["=SUM(A2:A4)", "1", "2", "3"]],
+  ])("commits a command whose formula exceeds a per-formula limit as #CALC!, never partial state: %j", async (calculationLimits, inputs) => {
+    const packs = [reference, aggregates];
+    const runtime = new WorkbookRuntime({ calculationLimits, formulaFunctionPacks: packs }, () => {});
+    const result = await write(runtime, inputs.map((input, row) => ({ row, col: 0, input })));
+    expect(result.status).toBe("committed");
+    expect(value(runtime, 0, 0)).toMatchObject({ kind: "error", type: "#CALC!" });
+    const reloaded = strictReload(runtime, { calculationLimits, formulaFunctionPacks: packs }, [{ sheetId: "sheet-1", row: 0, col: 0 }]);
+    expect(reloaded.report).toMatchObject({ resourceErrors: 1, changedCells: 0 });
+    expect(reloaded.values).toEqual([{ kind: "error", type: "#CALC!" }]);
+    expect((await write(runtime, [{ row: 0, col: 0, input: "5" }])).status).toBe("committed");
+    expect(value(runtime, 0, 0)).toEqual({ kind: "number", value: 5 });
+  });
+
+  it.each([
+    // The static dependency ordering of ONE formula (five formula precedents, limit two) rejects the command, as it rejects a load.
+    [{ maxDependencyEdges: 2 }, ["=SUM(A2:A6)", "=1", "=1", "=1", "=1", "=1"]],
+    // maxDynamicDepth spans formulas, so it is a command-level limit too.
     [{ maxDynamicDepth: 2 }, ['=INDIRECT("A2")', '=INDIRECT("A3")', "=1"]],
-  ])("rejects an over-budget command without publishing partial state: %j", async (calculationLimits, inputs) => {
+  ])("rejects a command over a limit that is not a formula's result without publishing partial state: %j", async (calculationLimits, inputs) => {
     const runtime = new WorkbookRuntime({ calculationLimits, formulaFunctionPacks: [reference, aggregates] }, () => {});
     const before = runtime.read();
     const listener = vi.fn();
@@ -213,9 +230,8 @@ describe("calculation ordering and resource limits", () => {
     const calculationLimits = { maxCellReads: 1 };
     const runtime = new WorkbookRuntime({ calculationLimits }, () => {});
     calculationLimits.maxCellReads = 100;
-    expect(await write(runtime, [{ row: 0, col: 0, input: "=A2+A3" }])).toMatchObject({
-      status: "rejected", code: "calculationLimit",
-    });
+    expect((await write(runtime, [{ row: 0, col: 0, input: "=A2+A3" }])).status).toBe("committed");
+    expect(value(runtime, 0, 0)).toMatchObject({ kind: "error", type: "#CALC!" });
   });
 });
 
@@ -223,6 +239,8 @@ it("propagates a cycle through a formula's own spill child", async () => {
   const runtime = create();
   expect((await write(runtime, [{ row: 0, col: 0, input: "={1,1}+B1" }])).status).toBe("committed");
   expect(value(runtime, 0, 0)).toMatchObject({ kind: "error", type: "#CYCLE!" });
+  // Owner decision Q2: the cycle keeps its A1:B1 geometry and every cell of it is #CYCLE!.
+  expect(value(runtime, 0, 1)).toMatchObject({ kind: "error", type: "#CYCLE!" });
   expect((await write(runtime, [{ row: 0, col: 0, input: "={2,3}" }])).status).toBe("committed");
   expect(value(runtime, 0, 0)).toEqual({ kind: "number", value: 2 });
   expect(value(runtime, 0, 1)).toEqual({ kind: "number", value: 3 });
@@ -238,7 +256,8 @@ it("marks every evaluated cycle participant while allowing a downstream error ha
   expect(value(runtime, 0, 0)).toMatchObject({ kind: "error", type: "#CYCLE!" });
   expect(value(runtime, 0, 2)).toMatchObject({ kind: "error", type: "#CYCLE!" });
   expect(value(runtime, 0, 3)).toEqual({ kind: "number", value: 9 });
-  expect(value(runtime, 0, 1)).toBeNull();
+  // Owner decision Q2: the member keeps its A1:B1 spill, so B1 is #CYCLE! instead of blank.
+  expect(value(runtime, 0, 1)).toMatchObject({ kind: "error", type: "#CYCLE!" });
   await write(runtime, [{ row: 0, col: 2, input: "4" }]);
   expect(value(runtime, 0, 0)).toEqual({ kind: "number", value: 5 });
   expect(value(runtime, 0, 1)).toEqual({ kind: "number", value: 5 });

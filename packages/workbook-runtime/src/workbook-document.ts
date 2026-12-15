@@ -26,17 +26,18 @@ export interface WorkbookDocument extends Omit<AuthoredWorkbook, "sheets"> {
   sheets: Record<string, WorkbookDocumentSheet>;
   results: {
     automaticRows?: readonly import("./row-height-resolver").WorkbookAutomaticRowHeight[];
-    evaluation: Immutable<WorkbookState["evaluation"]>;
+    /** `calculationSemantics` is the engine's CALCULATION_SEMANTICS_VERSION when the file was written. */
+    evaluation: Immutable<WorkbookState["evaluation"]> & {calculationSemantics: number};
     formulaEvaluations: Record<string, readonly {readonly row: number; readonly col: number; readonly data: Immutable<WorkbookState["evaluation"]>}[]>;
     cells: Record<string, readonly WorkbookDocumentResultCell[]>;
     pivots: Immutable<Record<string, CalculatedPivot>>;
-    filteredRows: Immutable<Record<string, Readonly<Record<number, boolean>>>>;
   };
 }
 
 /** Adapter input for a fresh calculation. Pivot owners must have a retained capture or be explicitly
  * selected for rebuilding, and evaluation inputs must be chosen explicitly. This is
- * distinct from a native document whose saved formula results must replay exactly. */
+ * distinct from lossless native replay, which also supplies per-formula evaluations,
+ * spill claims and authored filter snapshots. */
 export interface WorkbookImportDocument {
   readonly authored: Omit<WorkbookDocument, "results">;
   readonly retainedPivots: WorkbookDocument["results"]["pivots"];
@@ -45,5 +46,20 @@ export interface WorkbookImportDocument {
   readonly capturedPivotSources?: Immutable<Record<string, CalculatedPivot["sourceSnapshot"]>>;
   /** Explicitly initialize these reports when the source format has no captures. */
   readonly rebuildPivots?: readonly string[];
-  readonly evaluation: WorkbookDocument["results"]["evaluation"];
+  readonly evaluation: Immutable<WorkbookState["evaluation"]> & {calculationSemantics?: number};
+}
+
+/** Lossless authored inputs and the minimal state needed to replay calculation.
+ * No calculated cell values or derived Pivot reports are accepted here. This
+ * contract uses the same private preparation and one-shot adoption as documents. */
+export interface WorkbookRecalculationInput {
+  readonly kind: "authored-recalculation";
+  readonly authored: Omit<WorkbookDocument, "results" | "sheets"> & {readonly sheets: Record<string,
+    Omit<WorkbookDocumentSheet, "cells"> & {readonly cells: WorkbookDocumentSheet["cells"] | import("./authored-cell-pages").AuthoredCellPages}>};
+  readonly replay: Omit<WorkbookDocument["results"], "cells" | "pivots"> & {
+    readonly spillClaims: Record<string, readonly {readonly row: number; readonly col: number;
+      readonly data: {readonly height: number; readonly width: number}}[]>;
+    readonly pivots: Immutable<Record<string, Pick<CalculatedPivot,
+      "sourceSnapshot" | "definitionSnapshot" | "locale" | "sourceRevision" | "resultRevision">>>;
+  };
 }

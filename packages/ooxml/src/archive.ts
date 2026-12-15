@@ -104,6 +104,7 @@ export function createOoxmlPackage(
 export async function readOoxmlArchive(
   input: ArrayBuffer | Uint8Array,
   limits?: OoxmlLimits,
+  yieldControl?: () => Promise<void>,
 ): Promise<OoxmlPackage> {
   const resolvedLimits = resolveOoxmlLimits(limits);
   const sourceBytes = asUint8Array(input);
@@ -121,6 +122,7 @@ export async function readOoxmlArchive(
   for (const entry of directory.sort(
     (left, right) => comparePartNames(left.name, right.name),
   )) {
+    if (yieldControl) await yieldControl();
     const partBytes = extractZipEntry(bytes, entry, resolvedLimits, totalBytes);
     totalBytes += partBytes.byteLength;
     if (!entry.isDirectory) parts.set(entry.name, partBytes);

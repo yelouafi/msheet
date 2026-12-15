@@ -31,13 +31,13 @@ it("retains cross-sheet formula and rule semantics through document reload", asy
   ]})).status).toBe("committed");
   expect((await runtime.execute({kind: "range.copy", sourceSheetId: source, sourceRange: range, targetSheetId: target, targetStart: {row: 3, col: 2}})).status).toBe("committed");
   expect(runtime.snapshot().cell(target, {row: 3, col: 3})).toMatchObject({input: "=C4+Sheet1!$A$1", value: {kind: "number", value: 6}});
-  expect(runtime.snapshot().format(target, {row: 3, col: 3}).format?.bgColor).toBe("#ff0000");
+  expect(runtime.snapshot().format(target, {row: 3, col: 3}).format?.bgColor).toEqual({hex: "#ff0000"});
   const document = JSON.parse(JSON.stringify(runtime.snapshot().document())), loaded = loadWorkbookRuntime(document, {}, () => {});
   if (loaded.status !== "loaded") throw new Error(loaded.message);
   expect(loaded.runtime.snapshot().document()).toEqual(runtime.snapshot().document());
   expect((await loaded.runtime.execute({kind: "cells.write", sheetId: target, writes: [{row: 3, col: 2, input: "10"}]})).status).toBe("committed");
   expect(loaded.runtime.snapshot().cell(target, {row: 3, col: 3})?.value).toEqual({kind: "number", value: 13});
-  expect(loaded.runtime.snapshot().format(target, {row: 3, col: 3}).format?.bgColor).toBe("#ff0000");
+  expect(loaded.runtime.snapshot().format(target, {row: 3, col: 3}).format?.bgColor).toEqual({hex: "#ff0000"});
   const before = loaded.runtime.snapshot();
   expect(await loaded.runtime.execute({kind: "cells.write", sheetId: target, writes: [{row: 3, col: 3, input: "-1"}]})).toMatchObject({status: "rejected", code: "dataValidation"});
   expect(loaded.runtime.snapshot()).toBe(before);

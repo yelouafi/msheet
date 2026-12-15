@@ -1,0 +1,65 @@
+name: Release checks
+
+# Manual only: the owner runs the full suite locally (npm run test:milestone, see
+# docs/WORKFLOW.md). Re-enable push triggers only with a CI budget.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Package tests and repository checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm --workspace @msheet/workbook-runtime run test:harness -- --seeds 200
+      - run: npm run check:bundle-size
+
+  e2e:
+    name: Production and native browser E2E
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - name: Install PDF tools
+        run: brew install poppler
+      - name: Verify native browser dependencies
+        run: |
+          test -x '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+          swiftc --version
+          bun --version
+      - run: npm ci
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-diagnostics
+          path: |
+            .tmp/e2e/
+            .tmp/*failure*
+            .tmp/*.png
+            .tmp/pdfs/
+            apps/msheet/.tmp/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14

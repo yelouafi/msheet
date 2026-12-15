@@ -36,6 +36,9 @@ export function startPivotCalculationPlan<Result>(plan: PivotCalculationPlan<Res
         if (step.value === undefined) {
           if (schedule) {
             const scheduled = schedule();
+            // A host may cancel from inside its own scheduler, before any relay
+            // exists to observe it; never wait on a pause nobody can cancel.
+            if (cancelled) throw new Error("Workbook preparation canceled.");
             if (scheduled) {
               const pause = startPreparationPause(() => scheduled);
               active = pause;
@@ -66,4 +69,17 @@ export function startPivotCalculationPlan<Result>(plan: PivotCalculationPlan<Res
     }
   })();
   return Object.freeze({result, cancel() {cancelled = true; active?.cancel();}});
+}
+
+/** Batch fine-grained plan steps by work, while always yielding at phase boundaries. */
+export async function runWorkbookOpenPlan<Result>(create: (progress: (phase: string) => void) => PivotCalculationPlan<Result>,
+  checkpoints: import("../preparation-scheduler").WorkbookOpenCheckpoints): Promise<Result> {
+  let phaseChanged = false, work = 0;
+  const plan = create(phase => {phaseChanged = true; checkpoints.onProgress?.(phase);});
+  return startPivotCalculationPlan(plan, undefined, undefined, undefined, () => {
+    if (phaseChanged || ++work % 128 === 0) {
+      phaseChanged = false;
+      return checkpoints.yieldControl?.();
+    }
+  }).result;
 }

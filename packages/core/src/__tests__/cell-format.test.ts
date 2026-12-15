@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CellFormat, Worksheet } from "../types";
 import {
+  CELL_HORIZONTAL_ALIGNS,
   MAX_CELL_FONT_SIZE,
   MIN_CELL_FONT_SIZE,
   cloneCellFormat,
@@ -12,6 +13,14 @@ import {
 } from "../cell-format";
 
 describe("cell format", () => {
+  it("preserves centre-across in format operations without adding a menu choice", () => {
+    expect(CELL_HORIZONTAL_ALIGNS).toEqual(["left", "center", "right"]);
+    expect(normalizeCellFormat({align: "centerAcrossSelection"})).toEqual({align: "centerAcrossSelection"});
+    expect(cloneCellFormat({align: "centerAcrossSelection"})).toEqual({align: "centerAcrossSelection"});
+    expect(mergeCellFormats({align: "centerAcrossSelection"}, {bold: true})).toEqual({align: "centerAcrossSelection", bold: true});
+    expect(mergeCellFormats({align: "centerAcrossSelection"}, {align: "center"})).toEqual({align: "center"});
+  });
+
   it("normalizes font size bounds", () => {
     expect(normalizeCellFontSize(undefined)).toBeUndefined();
     expect(normalizeCellFontSize(Number.NaN)).toBeUndefined();
@@ -29,21 +38,35 @@ describe("cell format", () => {
     expect(normalizeCellFormat({ indent: 2.6 })).toEqual({ indent: 3 });
   });
 
-  it("normalizes scalar format fields and trims text fields", () => {
+  it("normalizes scalar fields and trims font labels while preserving format source", () => {
     expect(normalizeCellFormat({
       bold: true,
       fontFamily: "  Inter  ",
       fontSize: 14.4,
       displayFormat: "  0.00  ",
-      displayFormatSource: "auto",
     })).toEqual({
       bold: true,
       fontFamily: "Inter",
       fontSize: 14,
-      displayFormat: "0.00",
-      displayFormatSource: "auto",
+      displayFormat: "  0.00  ",
     });
     expect(normalizeCellFormat({ fontFamily: " ", displayFormat: " " })).toBeUndefined();
+  });
+
+  it.each([" 0.00 ", "\t0.00\t", "0.00\\ ", "0.00_ ", "0.00* ",
+    "#,##0.00_ ;[Red]\\-#,##0.00\\ "])("preserves nonempty number-format source %j through normalization, cloning and patches", displayFormat => {
+    const format = {displayFormat};
+    expect(normalizeCellFormat(format)).toEqual(format);
+    expect(cloneCellFormat(format)).toEqual(format);
+    expect(mergeCellFormats(format, {bold: true})).toEqual({...format, bold: true});
+    expect(mergeCellFormats({bold: true, displayFormat: "0%"}, {displayFormat}))
+      .toEqual({bold: true, displayFormat});
+  });
+
+  it.each([undefined, "", " \t\r\n"])("clears blank number-format drafts %j", displayFormat => {
+    expect(normalizeCellFormat({displayFormat})).toBeUndefined();
+    expect(mergeCellFormats({bold: true, displayFormat: "0%"},
+      {displayFormat})).toEqual({bold: true});
   });
 
   it("normalizes data bars", () => {
@@ -72,14 +95,14 @@ describe("cell format", () => {
   it("clones and merges cell formats", () => {
     expect(cloneCellFormat({ fontSize: 13.2 })).toEqual({ fontSize: 13 });
     expect(mergeCellFormats(
-      { bold: true, displayFormat: "0.00", displayFormatSource: "auto" },
+      { bold: true, displayFormat: "0.00" },
       { italic: true, displayFormat: undefined },
     )).toEqual({
       bold: true,
       italic: true,
     });
     expect(mergeCellFormats(
-      { displayFormat: "0.00", displayFormatSource: "auto" },
+      { displayFormat: "0.00" },
       { displayFormat: "0%" },
     )).toEqual({ displayFormat: "0%" });
   });
@@ -99,7 +122,6 @@ describe("cell format", () => {
       wrapStyle: "wrap",
       indent: 2,
       displayFormat: "0.00",
-      displayFormatSource: "auto",
       locked: false,
       hiddenFormula: true,
       dataBar: {

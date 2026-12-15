@@ -64,6 +64,7 @@ it("rejects unknown fields, invalid sort measures and protected changes", async 
   expect((await edit({kind: "subtotal", mode: "automatic"}, "sales")).status).toBe("rejected");
   const {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} = await import("@msheet/core/protection");
   await session.execute({kind: "sheet.protect", sheetId: "sheet-1", definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, pivotTables: false}}});
+  expect(field().sort.options).toHaveLength(5);
   expect(field().sort.options.every(option => !option.command)).toBe(true);
   expect((await edit({kind: "subtotal", mode: "automatic"})).status).toBe("rejected"); session.dispose();
 });

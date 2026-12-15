@@ -1,3 +1,5 @@
+import type {ColorSpec, ResolvedColor} from "@msheet/color";
+export type {ColorSpec, ResolvedColor, ColorTheme, ColorThemeSlot} from "@msheet/color";
 import type { SpreadsheetError } from "./errors";
 import type { NumericValue } from "./numeric";
 import type { TemporalInputKind } from "./temporal";
@@ -82,6 +84,8 @@ export type SpreadsheetTableTotalRowCommand = {
 };
 
 export interface SpreadsheetTableFilter {
+  /** Absolute sheet rows excluded when this filter was last applied. */
+  hiddenRows?: Readonly<Record<number, true>>;
   criteria: Record<number, WorksheetFilterCriterion>;
   sort?: WorksheetFilterSort;
 }
@@ -375,16 +379,24 @@ export interface ChartSeriesSpec {
   /** Stable semantic identity for source-generated series presentation. */
   semanticKey?: string;
   sourceIndex?: number;
+  /** Projected values line identifying an ordinary source-generated series. */
+  sourceLine?: ChartRangeReference;
   style?: ChartSeriesStyle;
   valuesSource?: ChartRangeReference;
   xValuesSource?: ChartRangeReference;
+}
+
+/** A category style keyed by its category line, or by position when it has none. */
+export interface ChartCategoryStyle extends ChartSeriesStyle {
+  /** The category's cells across the series axis; identifies ordinary source-generated categories. */
+  sourceLine?: ChartRangeReference;
 }
 
 export interface ChartSheetObjectSpec {
   axes?: ChartAxesSpec;
   categorySource?: ChartRangeReference;
   // Per-category colors; drives slice colors on circular (pie/doughnut) charts.
-  categoryStyles?: ChartSeriesStyle[];
+  categoryStyles?: ChartCategoryStyle[];
   dataLabelOptions?: ChartDataLabelsSpec;
   dataLabels?: boolean;
   dataOptions?: ChartDataOptions;
@@ -517,6 +529,16 @@ export type WorksheetFilterLeafCriterion =
       color?: string;
     };
 
+export interface WorksheetFilterDateGroup {
+  grouping: "year" | "month" | "day" | "hour" | "minute" | "second";
+  year: number;
+  month?: number;
+  day?: number;
+  hour?: number;
+  minute?: number;
+  second?: number;
+}
+
 export type WorksheetFilterCriterion =
   | WorksheetFilterLeafCriterion
   | {
@@ -528,6 +550,7 @@ export type WorksheetFilterCriterion =
       type: "oneOf";
       values: WorksheetFilterValue[];
       includeBlank?: boolean;
+      dateGroups?: WorksheetFilterDateGroup[];
     };
 
 export type WorksheetFilterSort =
@@ -583,7 +606,7 @@ export type SpillState = SpillAnchorState | SpillChildState;
 export type BorderLineStyle = "solid" | "dotted" | "dashed" | "double";
 
 export interface BorderStyle {
-  color: string;
+  color: ColorSpec;
   width: number;
   lineStyle: BorderLineStyle;
 }
@@ -607,14 +630,13 @@ export interface CellFormat {
   strikethrough?: boolean;
   fontFamily?: string;
   fontSize?: number;
-  textColor?: string;
-  bgColor?: string;
-  align?: "left" | "center" | "right";
+  textColor?: ColorSpec;
+  bgColor?: ColorSpec;
+  align?: "left" | "center" | "right" | "centerAcrossSelection";
   verticalAlign?: "top" | "middle" | "bottom";
   wrapStyle?: CellWrapStyle;
   indent?: number;
   displayFormat?: string;
-  displayFormatSource?: "auto";
   /** Cells are locked by default; this flag only takes effect while worksheet protection is active. */
   locked?: boolean;
   /** Hides the cell formula from formula UI while worksheet protection is active. */
@@ -622,6 +644,12 @@ export interface CellFormat {
   dataBar?: CellFormatDataBar;
   iconSet?: CellFormatIconSet;
 }
+
+export type ConcreteCellFormat = Omit<CellFormat, "textColor" | "bgColor"> & {textColor?: string; bgColor?: string};
+export type ResolvedCellFormat = Omit<CellFormat, "textColor" | "bgColor"> & {readonly textColor?: ResolvedColor; readonly bgColor?: ResolvedColor};
+export type ResolvedBorderStyle = Omit<BorderStyle, "color"> & {readonly color: ResolvedColor};
+export interface ResolvedBorderContribution {readonly style: ResolvedBorderStyle; readonly order: number}
+export interface ResolvedBorder {readonly start?: ResolvedBorderContribution; readonly end?: ResolvedBorderContribution}
 
 export interface CellFormatDataBar {
   color: string;
@@ -816,7 +844,7 @@ export interface ConditionalFormatRule {
   stopIfTrue?: boolean;
   scope?: ConditionalFormatPivotScope;
   condition: ConditionalFormatCondition;
-  format: CellFormat;
+  format: ConcreteCellFormat;
 }
 
 /** Semantic PivotTable target whose concrete grid ranges are workbook-derived. */
@@ -1103,19 +1131,15 @@ export type DataValidationBrokenRangeSourceCode = "deletedRange";
 
 export type DataValidationListSource =
   | { kind: "literal"; values: string[] }
-  | {
-      kind: "range";
-      sheetId: string;
-      range: SelectionRange;
-      /** Set when a structural edit removed every source cell. */
-      broken?: { code: DataValidationBrokenRangeSourceCode };
-    }
+  | { kind: "reference"; formula: string }
   | { kind: "namedRange"; name: string };
 
 export type DataValidationCondition =
   | {
       kind: "list";
       source: DataValidationListSource;
+      /** Basis for relative list references; required for reference sources. */
+      formulaAnchor?: CellCoord;
       /** @deprecated Use source.values for literal list rules. */
       values?: string[];
     }
@@ -1167,6 +1191,13 @@ export interface WorksheetOutlineGroup {
   collapsed: boolean;
 }
 
+/** Inclusive worksheet-space axis formatting, independent of finite grid size. */
+export interface AxisFormatRun {
+  start: number;
+  end: number;
+  format: CellFormat;
+}
+
 export interface Worksheet {
   id: string;
   name: string;
@@ -1174,6 +1205,8 @@ export interface Worksheet {
   visibility?: WorksheetVisibility;
   /** Interactive worksheet gridline visibility. Legacy documents show gridlines. */
   showGridlines?: boolean;
+  /** Whether numeric zeros are displayed. Absent means true. */
+  showZeros?: boolean;
   /** Normalized worksheet tab color. Legacy documents without this field have no color. */
   tabColor?: string;
   /** Visible grid dimensions for this worksheet. Legacy documents fall back to workbook config. */
@@ -1182,10 +1215,15 @@ export interface Worksheet {
   cells: Record<string, CellData>;
   borderEdges: Record<string, BorderEdge>;
   merges: Record<string, MergeRegion>;
+  rowFormats?: AxisFormatRun[];
+  columnFormats?: AxisFormatRun[];
   columnWidths: Record<number, number>;
+  /** Default row height in pixels; absence uses the application standard. */
+  defaultRowHeight?: number;
   rowHeights: Record<number, number>;
   /**
-   * Manual row/column hide state. Filter-hidden rows live in `filteredRows`
+   * Manual row/column hide state. Filter-hidden snapshots belong to filter
+   * regions and are exposed as the derived `filteredRows` union
    * so filters can be cleared without un-hiding manually hidden rows.
    */
   hiddenColumns?: Record<number, boolean>;
@@ -1207,6 +1245,7 @@ export interface Worksheet {
 export interface SelectionRange {
   start: CellCoord;
   end: CellCoord;
+  whole?: "rows" | "columns" | "sheet";
 }
 
 export interface SelectionState {

@@ -1,4 +1,6 @@
+import type {ColorTheme} from "@msheet/core/colors";
 import type { DimensionWrite } from "./features/sheet-dimensions";
+import type {WorkbookRowImportOptions} from "./features/row-import";
 import type {WorkbookRangeCopySource} from "./range-copy-source";
 import type { CellAnnotationWrite } from "./features/cell-annotations";
 import type { WorksheetProtectionDefinition } from "./features/sheet-protection";
@@ -58,11 +60,18 @@ export type SingleWorkbookCommand =
   | {readonly kind: "range.autofill"; readonly sheetId: string; readonly source: CellRange; readonly target: CellCoord}
   | {readonly kind: "range.fill"; readonly sheetId: string; readonly range: CellRange; readonly options: WorkbookFillOptions}
   | {readonly kind: "range.pasteRegions"; readonly sources: readonly WorkbookRangeCopySource[]; readonly targetSheetId: string; readonly targetStart: CellCoord}
+  // snapshot.captureRange accepts whole-axis sentinels and returns finite range
+  // geometry plus axis intent. Paste destinations are ordinary edge coordinates.
   | {readonly kind: "range.paste"; readonly source: WorkbookRangeCopySource; readonly targetSheetId: string; readonly targetStart: CellCoord;
       readonly targetPlacement?: {readonly kind: "overwrite"} | {readonly kind: "insertCells"; readonly shift: "down" | "right"}}
   | {readonly kind: "range.copy"; readonly sourceSheetId: string; readonly sourceRange: CellRange; readonly targetSheetId: string; readonly targetStart: CellCoord}
+  // sourceRange accepts WHOLE_AXIS_END sentinels for whole-axis moves; finite
+  // ranges spanning the grid remain finite. Axis moves require edge overwrite.
   | {readonly kind: "range.move"; readonly sourceSheetId: string; readonly sourceRange: CellRange; readonly targetSheetId: string; readonly targetStart: CellCoord;
       readonly targetPlacement?: {readonly kind: "overwrite"} | {readonly kind: "insertCells"; readonly shift: "down" | "right"}}
+  /** cells.formatRanges and Clear formatting/all commands encode whole columns with rows 0..WHOLE_AXIS_END.row,
+   * whole rows with columns 0..WHOLE_AXIS_END.col, and whole sheet with both.
+   * All other ranges must be inside the finite grid. Content clears do not use this encoding. */
   | {readonly kind: "cells.clearFormatting" | "cells.clearAll"; readonly sheetId: string; readonly ranges: readonly CellRange[]}
   | {readonly kind: "cells.clearContent"; readonly sheetId: string; readonly ranges: readonly CellRange[]}
   | {readonly kind: "sheet.spliceAxis"; readonly sheetId: string; readonly axis: "row" | "column"; readonly operation: "insert" | "delete"; readonly index: number; readonly count: number}
@@ -108,6 +117,7 @@ export type SingleWorkbookCommand =
   | { readonly kind: "sheet.setAxisVisibility"; readonly sheetId: string; readonly axis: "row" | "column"; readonly writes: readonly AxisVisibilityWrite[] }
   | { readonly kind: "sheet.setAxisRangeVisibility"; readonly sheetId: string; readonly axis: "row" | "column"; readonly ranges: readonly AxisVisibilityRange[]; readonly hidden: boolean }
   | { readonly kind: "filter.set"; readonly target: WorkbookFilterTarget; readonly range?: {readonly start: CellCoord; readonly end: CellCoord}; readonly hasHeaders?: boolean; readonly hasTotals?: boolean; readonly criteria: Readonly<Record<number, WorksheetFilterCriterion>> }
+  | { readonly kind: "filter.reapply"; readonly target: WorkbookFilterTarget }
   | { readonly kind: "filter.remove"; readonly target: WorkbookFilterTarget }
   | { readonly kind: "table.spliceColumns"; readonly tableId: string; readonly operation: "insert" | "delete"; readonly index: number; readonly count: number }
   | { readonly kind: "table.spliceRows"; readonly tableId: string; readonly operation: "insert" | "delete"; readonly index: number; readonly count: number }
@@ -126,6 +136,7 @@ export type SingleWorkbookCommand =
   | { readonly kind: "pivot.deleteSources"; readonly sourceIds: readonly string[] }
   | { readonly kind: "pivot.delete"; readonly pivotIds: readonly string[] }
   | { readonly kind: "pivot.refresh"; readonly pivotIds: readonly string[] }
+  | {readonly kind: "workbook.setColorTheme"; readonly colorTheme: ColorTheme; readonly expectedColorTheme: ColorTheme}
   | { readonly kind: "workbook.setSettings"; readonly settings: Partial<WorkbookSettings> }
   | { readonly kind: "workbook.recalculate"; readonly mode: "all" | "volatile" }
   | { readonly kind: "name.setFormula"; readonly name: string; readonly sheetId: string; readonly baseCell: CellCoord; readonly refersTo: string; readonly scope?: NamedRangeScope; readonly comment?: string }
@@ -138,7 +149,7 @@ export type SingleWorkbookCommand =
   | { readonly kind: "sheet.delete"; readonly sheetId: string }
   | { readonly kind: "sheet.rename"; readonly sheetId: string; readonly name: string }
   | { readonly kind: "sheet.create"; readonly name: string; readonly index?: number }
-  | { readonly kind: "sheet.createFromRows"; readonly name: string; readonly rows: readonly (readonly string[])[] }
+  | { readonly kind: "sheet.createFromRows"; readonly name: string; readonly rows: readonly (readonly string[])[]; readonly options?: WorkbookRowImportOptions }
   | { readonly kind: "sheet.moveBefore"; readonly sheetId: string; readonly beforeSheetId: string | null }
   | { readonly kind: "sheet.duplicate"; readonly sheetId: string; readonly beforeSheetId: string | null }
   | { readonly kind: "sheet.reorder"; readonly sheetIds: readonly string[] }

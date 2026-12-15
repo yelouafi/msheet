@@ -10,12 +10,14 @@ import {
 
 export type ColorScaleStopType = ConditionalFormatColorScaleStop["type"];
 
-export const DEFAULT_COLOR_SCALE_MIN_COLOR = "#f8696b";
-export const DEFAULT_COLOR_SCALE_MID_COLOR = "#ffeb84";
-export const DEFAULT_COLOR_SCALE_MAX_COLOR = "#63be7b";
-export const DEFAULT_DATA_BAR_COLOR = "#4f86f7";
-export const DEFAULT_DATA_BAR_NEGATIVE_COLOR = "#ea4335";
-export const DEFAULT_DATA_BAR_AXIS_COLOR = "#6b7280";
+export {
+  DEFAULT_COLOR_SCALE_MAX_COLOR,
+  DEFAULT_COLOR_SCALE_MID_COLOR,
+  DEFAULT_COLOR_SCALE_MIN_COLOR,
+  DEFAULT_DATA_BAR_AXIS_COLOR,
+  DEFAULT_DATA_BAR_COLOR,
+  DEFAULT_DATA_BAR_NEGATIVE_COLOR,
+} from "./spreadsheet-ui-session";
 
 export const MIN_COLOR_SCALE_STOP_OPTIONS: ColorScaleStopType[] = [
   "min",

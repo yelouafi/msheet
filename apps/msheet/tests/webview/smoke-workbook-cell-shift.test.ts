@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { origin, waitForExpression, ensureWebviewTmpDir, captureFailure } from "./harness";
+import { runMenuCommand } from "./workbook-test-controls";
 
 test("replacement cell controls shift all four directions with formulas, history, focus and persistence", async () => {
   await ensureWebviewTmpDir();
@@ -12,10 +13,10 @@ test("replacement cell controls shift all four directions with formulas, history
       input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));})()`);
   };
   const shift = async (operation: string) => {
-    await view.evaluate(`document.querySelector('[data-testid="workbook-structure-cells"]').click()`);
-    await waitForExpression(view, `document.querySelector('[data-testid="workbook-cell-shift-${operation}"]')?.disabled === false`, "true");
-    if (operation === "insert-row") await captureFailure(view, "workbook-cell-shift-menu");
-    await view.evaluate(`document.querySelector('[data-testid="workbook-cell-shift-${operation}"]').click()`);
+    // Cell shifts are menu commands: Insert > Cells and Edit > Delete (the menu waits for the availability check).
+    const commandId = {"insert-row": "insert-cells-shift-down", "insert-column": "insert-cells-shift-right",
+      "delete-row": "delete-cells-shift-up", "delete-column": "delete-cells-shift-left"}[operation]!;
+    await runMenuCommand(view, commandId);
     await waitForExpression(view, `document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
   };
   const history = async (redo: boolean) => {

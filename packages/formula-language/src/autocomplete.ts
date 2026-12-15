@@ -11,6 +11,7 @@ import type { CellCoord, NamedRange, SpreadsheetTable } from "@msheet/core/types
 import { getVisibleNamedRanges } from "@msheet/core/named-ranges";
 import { resolveFormulaDialect } from "@msheet/formula/dialect";
 import { resolveFormulaLocale } from "@msheet/formula/formula-locale";
+import { tokenize } from "@msheet/formula/tokenizer";
 import {
   formatLocalizedFunctionSignatureParameterList,
   getLocalizedFunctionSignature,
@@ -534,6 +535,14 @@ export function getFormulaAutocomplete(
 
   const expressionCursor = cursor - (parts.prefixIndex + 1);
   const expression = parts.expression;
+  // Tokenize through the caret so open strings use the same doubled-quote and
+  // literal-backslash rules as evaluation, even when the draft is unfinished.
+  try {
+    tokenize(expression.slice(0, expressionCursor), options);
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Unterminated string at position ")) return null;
+    // Other incomplete tokens (such as table brackets) still support completion.
+  }
   const limit = options.limit ?? DEFAULT_SUGGESTION_LIMIT;
   const structuredContext = getStructuredReferenceAutocompleteContext(
     expression,

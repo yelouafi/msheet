@@ -13,8 +13,7 @@ import {
 } from "@msheet/formula/function-runner";
 
 /**
- * Simple Newton-Raphson solver shared by RATE / IRR / XIRR (batch 34) and
- * reused by YIELD / YIELDMAT / ODDFYIELD / ODDLYIELD (batch 39). Returns a
+ * Simple Newton-Raphson solver shared by RATE / IRR / XIRR and YIELD. Returns a
  * #NUM! error when the iteration fails to converge within `maxIter` steps,
  * when the derivative collapses to zero, or when the iterate becomes
  * non-finite.
@@ -138,7 +137,7 @@ function coerceDirectNpvScalar(
   ctx: FinancialEvalContext,
 ): number | SpreadsheetError | null {
   if (value === null || value === "") return null;
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  const numeric = coerceScalarToNumeric(value, ctx);
   if (isError(numeric)) return numeric;
   return ctx.numeric.toApproxNumber(numeric);
 }
@@ -160,7 +159,7 @@ function collectNpvValues(
         if (typeof cell === "boolean") continue;
         if (typeof cell === "string") continue;
         if (typeof cell === "number" || isNumericValue(cell)) {
-          const numeric = coerceScalarToNumeric(cell, ctx.numeric);
+          const numeric = coerceScalarToNumeric(cell, ctx);
           if (isError(numeric)) return numeric;
           out.push(ctx.numeric.toApproxNumber(numeric));
           continue;
@@ -335,7 +334,7 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const rateResult = evaluate(args[0], ctx);
       if (isError(rateResult)) return rateResult;
-      const rateNumeric = coerceToNumeric(rateResult, ctx.numeric);
+      const rateNumeric = coerceToNumeric(rateResult, ctx);
       if (isError(rateNumeric)) return rateNumeric;
       const rate = ctx.numeric.toApproxNumber(rateNumeric);
 
@@ -445,7 +444,7 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
         if (guessResult === null || guessResult === "") {
           guess = 0.1;
         } else {
-          const numeric = coerceToNumeric(guessResult, ctx.numeric);
+          const numeric = coerceToNumeric(guessResult, ctx);
           if (isError(numeric)) return numeric;
           guess = ctx.numeric.toApproxNumber(numeric);
         }
@@ -492,13 +491,13 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const financeResult = evaluate(args[1], ctx);
       if (isError(financeResult)) return financeResult;
-      const financeNumeric = coerceToNumeric(financeResult, ctx.numeric);
+      const financeNumeric = coerceToNumeric(financeResult, ctx);
       if (isError(financeNumeric)) return financeNumeric;
       const financeRate = ctx.numeric.toApproxNumber(financeNumeric);
 
       const reinvestResult = evaluate(args[2], ctx);
       if (isError(reinvestResult)) return reinvestResult;
-      const reinvestNumeric = coerceToNumeric(reinvestResult, ctx.numeric);
+      const reinvestNumeric = coerceToNumeric(reinvestResult, ctx);
       if (isError(reinvestNumeric)) return reinvestNumeric;
       const reinvestRate = ctx.numeric.toApproxNumber(reinvestNumeric);
 
@@ -538,7 +537,7 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const rateResult = evaluate(args[0], ctx);
       if (isError(rateResult)) return rateResult;
-      const rateNumeric = coerceToNumeric(rateResult, ctx.numeric);
+      const rateNumeric = coerceToNumeric(rateResult, ctx);
       if (isError(rateNumeric)) return rateNumeric;
       const rate = ctx.numeric.toApproxNumber(rateNumeric);
 
@@ -585,7 +584,7 @@ export const FINANCIAL_TVM_FOLLOW_ONS_FUNCTIONS: FormulaFunctionDefinition[] = [
         const guessResult = evaluate(args[2], ctx);
         if (isError(guessResult)) return guessResult;
         if (guessResult !== null && guessResult !== "") {
-          const numeric = coerceToNumeric(guessResult, ctx.numeric);
+          const numeric = coerceToNumeric(guessResult, ctx);
           if (isError(numeric)) return numeric;
           guess = ctx.numeric.toApproxNumber(numeric);
         }
@@ -711,7 +710,7 @@ function collectNumbersStrict(
         if (typeof cell === "boolean") continue;
         if (typeof cell === "string") continue;
         if (typeof cell === "number" || isNumericValue(cell)) {
-          const numeric = coerceScalarToNumeric(cell, ctx.numeric);
+          const numeric = coerceScalarToNumeric(cell, ctx);
           if (isError(numeric)) return numeric;
           out.push(ctx.numeric.toApproxNumber(numeric));
         }
@@ -722,7 +721,7 @@ function collectNumbersStrict(
   if (isError(result)) return result;
   const scalar = result as CellValue;
   if (scalar === null || scalar === "") return null;
-  const numeric = coerceScalarToNumeric(scalar, ctx.numeric);
+  const numeric = coerceScalarToNumeric(scalar, ctx);
   if (isError(numeric)) return numeric;
   out.push(ctx.numeric.toApproxNumber(numeric));
   return null;

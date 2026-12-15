@@ -1,0 +1,67 @@
+# Formula formatting semantics
+
+Temporal input kind follows the value-selected compiled display-format section.
+Elapsed sections (`[h]`, `[m]`, `[s]`, including repeated-width fields) with only
+elapsed and clock fields infer `time`. A duration section containing calendar
+parts infers no temporal kind: mixing elapsed and calendar meaning has no safe
+editor interpretation. This does not alter display rendering.
+
+The shared inference helpers accept `{elapsed: "number"}` for consumers whose
+semantic domain treats elapsed values as numbers; the default is `time`.
+Pivots use that option by owner decision (2026-11-14). Ordinary clock formats
+still infer time, and section selection still depends on the numeric value.
+
+| Consumer | Elapsed-format policy |
+| --- | --- |
+| Runtime editor, Find Formulas, session formula bar | Time; negative values keep numeric editor text, and rounded times of at least one day upgrade to date-time. Regional spelling is retained with the Excel 1900 calendar described below. |
+| Runtime autofill lanes | Clock and elapsed seeds share the time kind and form arithmetic series without changing serial values. |
+| Session filter menu | Number, as before: time kinds map to numeric filters. |
+| Toolbar Series defaults, runtime calendar Fill Series | Number default; calendar series still exclude time. |
+| XLSX autofilter date-column detection | Unchanged: only date kind qualifies. |
+| XLSX cell import | Temporal time source with ISO input; elapsed serials receive no 1904 calendar offset. |
+| Pivot source classification and grouped member layout | Explicit numeric elapsed policy; Values/Sum, numeric grouping, recommendations and grouped presentation retain their numeric behavior. |
+
+Validation and Text to Columns do not call format-kind inference directly.
+Their existing editor-text paths for source-less numeric cells inherit the
+format-aware editor rule; typed sources retain their source-input policy.
+TEXT/formula evaluation renders formats and does not use input-kind inference.
+
+
+## Excel 1900 calendar
+
+See [core’s Excel 1900 calendar contract](../core/README.md#excel-1900-calendar).
+
+Date arithmetic and financial helpers in `src/date-runtime.ts` use core's Excel
+fields and serial day counts. Month rolls clamp on real Gregorian February;
+US 30/360 explicitly selects Excel February for DAYS360 and real February for
+YEARFRAC and coupons. The add-in functions (EDATE, EOMONTH, YEARFRAC,
+COUP*) use real February lengths for field tests and serial differences for
+counts; the original worksheet functions (DAYS360, DATEDIF) use the Excel calendar.
+Real-February US 30/360 tests end-day 31 against the original start day before adjusting February; this follows the Excel probe and may differ from other implementations' US 30/360 ordering.
+
+ACCRINT follows Excel's quirks: calc_method FALSE does not accrue “from
+first_interest” as documented, but drops whole periods before the first coupon;
+basis 1 divides settlement accrual by the first period's length. Its schedule
+rolls are iterative, and required pre-1900 schedule dates return #NUM!.
+
+Odd first coupons must lie on maturity's direct coupon schedule; an odd first
+period exactly one regular period long returns #NUM!. Long-first quasi counts
+add a period for month-end first coupons when settlement is not a month end;
+ODDL uses simple interest over summed quasi fractions. The long-period structure was informed by fsprojects/ExcelFinancialFunctions (Apache-2.0) and verified against Excel probes.
+
+DATEDIF counts whole months by field differences, subtracting one when the end
+day is smaller; whole years are whole months divided by 12, rounded down.
+`ym` is whole months modulo 12. `md` subtracts day fields, borrowing the Excel
+length of the month before the end when necessary (so it can be negative).
+`yd` subtracts the start anniversary in the last whole year, using Excel overflow
+rather than clamping; `d` is the serial difference. DAYS360 US adjusts the start
+at month end but does not apply the both-dates-at-end-of-February clause;
+YEARFRAC basis 0 and coupons retain that clause.
+
+Literal date sections use `[$-xx-YY]` locale tags for month and weekday names
+across years; the compiler resolves the tag once per section. For serial 45292,
+`[$-fr-FR]mmmm` displays `janvier` and `[$-fr-FR]dddd` displays `lundi`.
+Untagged literal names stay English, independent of workbook locale. `mmmmm`
+displays the first letter of the chosen month name (`J` for 45292, or `j` with
+`[$-fr-FR]mmmmm`). Out-of-range literal date display remains a known gap;
+Excel shows `####`.

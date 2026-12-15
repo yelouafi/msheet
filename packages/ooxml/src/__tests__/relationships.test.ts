@@ -152,3 +152,21 @@ describe("OPC relationships", () => {
     )).toThrowError(expect.objectContaining({ code: "invalid-relationship" }));
   });
 });
+
+
+it("round-trips opaque fragments and user external targets", () => {
+  const set = createRelationshipSet("xl/workbook.xml", [
+    {id: "anchor", type: HYPERLINK_RELATIONSHIP, target: "#'My Sheet %'!A1\""},
+    {id: "external", type: HYPERLINK_RELATIONSHIP, target: "C:\\My Files\\100%.xlsx", targetMode: "external"},
+  ]);
+  const parsed = parseRelationships(writeRelationships(set), "xl/workbook.xml");
+  expect(parsed.relationships).toHaveLength(2);
+  expect(parsed.relationships).toEqual(set.relationships);
+  expect(parsed.relationships[0]?.resolvedTarget).toEqual({partName: "xl/workbook.xml", fragment: "'My Sheet %'!A1\""});
+  expect(parsed.relationships[1]?.target).toBe("C:\\My Files\\100%.xlsx");
+});
+
+it.each(["#bad#fragment", "#bad\u0001fragment", "folder/my file.xml", "folder/bad%.xml"])("keeps unsafe internal target %s rejected in both directions", target => {
+  expect(() => createRelationshipSet("xl/workbook.xml", [{type: HYPERLINK_RELATIONSHIP, target}])).toThrow();
+  expect(() => resolveRelationshipTarget("xl/workbook.xml", target)).toThrow();
+});

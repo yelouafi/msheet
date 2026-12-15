@@ -2,6 +2,7 @@ import { assertOpcPartName, relationshipPartNameForSource } from "./opc-part-nam
 import {
   OoxmlPackageError,
   RELATIONSHIPS_NAMESPACE_URI,
+  type OoxmlIgnoredRelationship,
   type OoxmlRelationship,
   type OoxmlRelationshipInput,
   type OoxmlRelationshipSet,
@@ -40,7 +41,7 @@ function assertRelationshipType(type: string, relationshipId?: string): void {
 }
 
 function assertExternalTarget(target: string, relationshipId?: string): void {
-  if (target.length === 0 || /[\u0000-\u0020\\]/.test(target)) {
+  if (target.length === 0 || /[\u0000-\u001f]/.test(target)) {
     throw new OoxmlPackageError(
       "unsafe-relationship-target",
       `The external relationship target is invalid: ${JSON.stringify(target)}.`,
@@ -48,7 +49,6 @@ function assertExternalTarget(target: string, relationshipId?: string): void {
       relationshipId,
     );
   }
-  assertValidPercentEncoding(target, relationshipId);
 }
 
 function splitInternalTarget(target: string, relationshipId?: string): {
@@ -75,7 +75,7 @@ function splitInternalTarget(target: string, relationshipId?: string): {
     );
   }
   if (fragment !== null) {
-    if (/[\u0000-\u0020\\]/.test(fragment)) {
+    if (/[\u0000-\u001f]/.test(fragment)) {
       throw new OoxmlPackageError(
         "unsafe-relationship-target",
         "The relationship fragment is invalid.",
@@ -83,7 +83,6 @@ function splitInternalTarget(target: string, relationshipId?: string): {
         relationshipId,
       );
     }
-    assertValidPercentEncoding(fragment, relationshipId);
   }
   return { path, fragment };
 }
@@ -280,7 +279,8 @@ export function addRelationship(
 
 function exactRelationshipAttributes(
   token: XmlStartElementToken,
-): Omit<OoxmlRelationshipInput, "targetMode"> & { targetMode?: "internal" | "external" } {
+  onIgnored: (missingAttributes: readonly string[]) => void,
+): OoxmlRelationshipInput | null {
   const allowed = new Set(["Id", "Type", "Target", "TargetMode"]);
   const values = new Map<string, string>();
   for (const attribute of token.attributes) {
@@ -296,10 +296,8 @@ function exactRelationshipAttributes(
   const type = values.get("Type");
   const target = values.get("Target");
   if (id === undefined || type === undefined || target === undefined) {
-    throw new OoxmlPackageError(
-      "invalid-relationship",
-      "A Relationship element is missing Id, Type, or Target.",
-    );
+    onIgnored(["Id", "Type", "Target"].filter(name => !values.has(name)));
+    return null;
   }
   const serializedMode = values.get("TargetMode");
   if (
@@ -328,8 +326,9 @@ export function parseRelationships(
   input: string | ArrayBuffer | Uint8Array,
   sourcePartName: string | null,
   xmlLimits?: OoxmlXmlLimits,
-): OoxmlRelationshipSet {
+): OoxmlRelationshipSet & { readonly ignoredRelationships: readonly OoxmlIgnoredRelationship[] } {
   const relationships: OoxmlRelationshipInput[] = [];
+  const ignoredRelationships: OoxmlIgnoredRelationship[] = [];
   let depth = 0;
   let rootSeen = false;
 
@@ -385,7 +384,10 @@ export function parseRelationships(
             `Unexpected relationships element ${JSON.stringify(token.name.qualifiedName)}.`,
           );
         }
-        relationships.push(exactRelationshipAttributes(token));
+        const relationship = exactRelationshipAttributes(token, missingAttributes => {
+          ignoredRelationships.push({sourcePartName, missingAttributes});
+        });
+        if (relationship) relationships.push(relationship);
       } else {
         throw new OoxmlPackageError(
           "invalid-relationship",
@@ -423,7 +425,7 @@ export function parseRelationships(
     throw cause;
   }
 
-  return createRelationshipSet(sourcePartName, relationships);
+  return {...createRelationshipSet(sourcePartName, relationships), ignoredRelationships};
 }
 
 function compareRelationshipIds(left: string, right: string): number {

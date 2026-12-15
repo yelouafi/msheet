@@ -1,6 +1,8 @@
 import {expect} from "bun:test";
 import {parseDelimitedText, serializeDelimitedText} from "@msheet/core/delimited-text";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {openContextItem} from "./workbook-context-menu-behavior";
+import {runMenuCommand} from "./workbook-test-controls";
 
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 async function select(view: Bun.WebView, ui: Browser, rows: number, cols: number) {
@@ -13,6 +15,8 @@ async function copied(view: Bun.WebView, ui: Browser) {
   return parseDelimitedText(String(text), {delimiter: "\t"});
 }
 async function command(view: Bun.WebView, ui: Browser, id: string) {
+  // Data cleanup commands have no toolbar slot (docs/ui-shell.md, "Toolbar"): they run from the Data menu.
+  if (id !== "undo" && id !== "redo") {await runMenuCommand(view, id); return;}
   const selector = id === "undo" || id === "redo" ? `[data-testid="workbook-command-toolbar"] button[aria-label="${id === "undo" ? "Undo" : "Redo"}"]` : `[data-testid="workbook-${id}"]`;
   const owner = await view.evaluate(`document.querySelector('${selector}')?.closest('[hidden]')?.closest('[role="toolbar"]')?.getAttribute('data-testid') ?? null`);
   if (typeof owner === "string") await view.evaluate(`document.querySelector('[data-testid="${owner}"] button[aria-label="More tools"]').click()`);
@@ -36,7 +40,7 @@ export async function exerciseTrimWhitespace(view: Bun.WebView, origin: string, 
     const more = document.querySelector('${toolbar} button[aria-label="More tools"]')?.getBoundingClientRect();
     const search = document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label^="Search commands"]')?.getBoundingClientRect();
     return content.scrollWidth <= content.clientWidth + 1 && more && more.right <= innerWidth && search && search.right <= innerWidth
-      && !document.querySelector('[data-testid="workbook-trim-whitespace"]').getBoundingClientRect().width;})()`);
+      && !document.querySelector('[data-testid="workbook-trim-whitespace"]');})()`);
   await command(view, ui, "trim-whitespace"); await ui.value(compact ? "Compact toolbar" : "Tea house");
   await ui.wait(`document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
   expect(await copied(view, ui)).toEqual(compact ? [["Compact toolbar"]] : [["Tea house", "  formula   text  ", "42"], ["Mint", "", ""]]);
@@ -55,8 +59,7 @@ export async function exerciseRemoveDuplicates(view: Bun.WebView, origin: string
   await ui.goTo(table ? "E4" : "E5"); await ui.paste("outside"); await ui.value("outside");
   await select(view, ui, 5, 3);
   if (table) {
-    await view.evaluate(`(() => {const toolbar = document.querySelector('[data-testid="workbook-formatting-toolbar"]'); const button = Array.from(toolbar.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Create table'); if (!button) throw Error('Missing Create table'); if (button.closest('[hidden]')) toolbar.querySelector('button[aria-label="More tools"]').click();})()`);
-    await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-formatting-toolbar"] button')).find(button => button.getAttribute('aria-label') === 'Create table').click()`);
+    await runMenuCommand(view, "create-table");
     await ui.wait(`document.querySelector('[data-testid="workbook-create-table-range"]')?.value`, "=$A$1:$C$5");
     await view.click('[role="dialog"] button[type="submit"]'); await ui.wait(`!document.querySelector('[role="dialog"]')`);
     await ui.goTo("A2");
@@ -65,10 +68,7 @@ export async function exerciseRemoveDuplicates(view: Bun.WebView, origin: string
   if (context) {
     await view.evaluate(`(() => {const grid = document.querySelector('${ui.grid}'), rect = grid.getBoundingClientRect();
       grid.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: rect.left + 60, clientY: rect.top + 58}));})()`);
-    const entry = '[data-testid="workbook-context-removeDuplicates"]';
-    await ui.wait(`!!document.querySelector('${entry}')`);
-    await view.evaluate(`document.querySelector('${entry}').scrollIntoView({block: 'nearest'})`);
-    await view.click(entry);
+    await view.click(await openContextItem(view, "removeDuplicates"));
   } else await command(view, ui, "remove-duplicates");
   const dialog = '[data-testid="workbook-remove-duplicates-dialog"]';
   await ui.wait(`!!document.querySelector('${dialog}')`);
@@ -90,8 +90,8 @@ export async function exerciseRemoveDuplicates(view: Bun.WebView, origin: string
 
 export const cleanupScenarios = [
   ["removes duplicates from the selected context-menu range", 1440, (view: Bun.WebView, origin: string) => exerciseRemoveDuplicates(view, origin, false, true)],
-  ["trims selected literal text from the full toolbar", 3200, (view: Bun.WebView, origin: string) => exerciseTrimWhitespace(view, origin)],
-  ["trims selected text from the compact toolbar and restores grid focus", 768, (view: Bun.WebView, origin: string) => exerciseTrimWhitespace(view, origin, true)],
+  ["trims selected literal text from the Data menu with the full toolbar", 3200, (view: Bun.WebView, origin: string) => exerciseTrimWhitespace(view, origin)],
+  ["trims selected text from the Data menu with a compact toolbar and restores grid focus", 768, (view: Bun.WebView, origin: string) => exerciseTrimWhitespace(view, origin, true)],
   ["removes duplicates from an ordinary range", 1440, exerciseRemoveDuplicates],
-  ["removes table duplicates from the toolbar dialog", 1440, (view: Bun.WebView, origin: string) => exerciseRemoveDuplicates(view, origin, true)],
+  ["removes table duplicates from the Data menu dialog", 1440, (view: Bun.WebView, origin: string) => exerciseRemoveDuplicates(view, origin, true)],
 ] as const;

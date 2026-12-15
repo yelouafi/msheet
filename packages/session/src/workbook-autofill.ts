@@ -1,3 +1,4 @@
+import {toRuntimeCellRange} from "./workbook-selection-axes";
 import {getAutofillPlan} from "@msheet/core/autofill-plan";
 import {normalizeBounds} from "@msheet/core/bounds";
 import {ownData} from "@msheet/core/owned-data";
@@ -17,7 +18,7 @@ function deriveWorkbookAutofillReadModel(snapshot: WorkbookSessionSnapshot) {
   if (snapshot.editing || snapshot.selection.ranges.length !== 1) return null;
   const sheetId = snapshot.activeSheetId, sheet = snapshot.workbook.sheet(sheetId), range = snapshot.selection.ranges[0];
   try {
-    const inspection = snapshot.workbook.mergeOptions(sheetId, range);
+    const inspection = snapshot.workbook.mergeOptions(sheetId, toRuntimeCellRange(range));
     if (inspection.hasMerge || Object.values(inspection.modes).some(mode => mode.code === "calculationLimit")) return null;
   } catch (error) {if (error instanceof CalculationLimitError) return null; throw error;}
   const bounds = normalizeBounds(range);

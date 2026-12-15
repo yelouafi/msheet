@@ -59,7 +59,7 @@ it("moves across sheets, preserves authored metadata and rewrites dependent shee
   expect(read(cells("b"), 2, 3)).toEqual({...movedCell, content: formula("=C3+$D$3+'Input Data'!Z9").content});
   expect(read(cells("b"), 2, 4)).toBeUndefined();
   expect(read(cells("b"), 4, 4)).toEqual(formula("=$D$3"));
-  expect(read(cells("c"), 0, 0)).toEqual(formula("=SUM(Report!E3:C3)+Report!C3"));
+  expect(read(cells("c"), 0, 0)).toEqual(formula("=SUM(Report!E3:C3)+#REF!"));
   expect(read(source.cells, 0, 1)).toEqual(movedCell);
 });
 

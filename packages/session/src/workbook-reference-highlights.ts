@@ -1,5 +1,6 @@
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import {normalizeBounds} from "@msheet/core/bounds";
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type {CellCoord, CellRange} from "@msheet/core/types";
 import {resolveFormulaDialect} from "@msheet/formula/dialect";
 import {CalculationLimitError} from "@msheet/workbook-runtime";
@@ -31,7 +32,8 @@ export function captureWorkbookConditionalFormatReference(workbook: WorkbookSnap
   }
   if (source.target !== "applyRange" || !Array.isArray(source.ranges)) throw new TypeError("Expected reference ranges.");
   const ranges = source.ranges.map(range => {
-    if (!range || range.sheet !== undefined || !valid(range.start) || !valid(range.end)) throw new RangeError("Reference range is outside the worksheet.");
+    if (!range || range.sheet !== undefined || !range.start || !range.end
+      || !isCellCoordinate(range.start.row, range.start.col) || !isCellCoordinate(range.end.row, range.end.col)) throw new RangeError("Reference range is outside the worksheet.");
     const bounds = normalizeBounds(range);
     return {start: bounds.topLeft, end: bounds.bottomRight};
   });

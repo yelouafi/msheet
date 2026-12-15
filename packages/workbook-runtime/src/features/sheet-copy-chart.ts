@@ -1,3 +1,4 @@
+import {chartSeriesRangeReferenceKeys} from "../chart-series-source";
 import { remapPivotMemberFieldIds } from "@msheet/pivot";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { ChartDataSource, ChartRangeReference, ChartSheetObjectSpec } from "../model/chart";
@@ -30,14 +31,13 @@ export function copySheetChart(chart: Immutable<ChartSheetObjectSpec>, mapping: 
     ? mapping.reportFields[mapping.pivots[chart.source.pivotTableId]!] : undefined;
   if (chart.source?.kind === "pivotTableResult" && Object.hasOwn(mapping.pivots, chart.source.pivotTableId) && !fields)
     throw new TypeError("Missing copied PivotChart field map.");
-  budget.charge("maxMaterializedCells", 1 + (chart.series?.length ?? 0));
+  budget.charge("maxMaterializedCells", 1 + (chart.series?.length ?? 0) + (chart.categoryStyles?.length ?? 0));
   return ownData({...chart, ...(source ? {source} : {}),
     ...(chart.categorySource ? {categorySource: range(chart.categorySource)} : {}),
+    ...(chart.categoryStyles ? {categoryStyles: chart.categoryStyles.map(style => style.sourceLine ? {...style, sourceLine: range(style.sourceLine)} : style)} : {}),
     ...(chart.series ? {series: chart.series.map(series => ({...series,
+      ...Object.fromEntries(chartSeriesRangeReferenceKeys.flatMap(key => series[key] ? [[key, range(series[key])]] : [])),
       ...(series.nameSource ? {nameSource: {...series.nameSource, sheetId: mapped("sheets", series.nameSource.sheetId)}} : {}),
-      ...(series.valuesSource ? {valuesSource: range(series.valuesSource)} : {}),
-      ...(series.xValuesSource ? {xValuesSource: range(series.xValuesSource)} : {}),
-      ...(series.bubbleSizeSource ? {bubbleSizeSource: range(series.bubbleSizeSource)} : {}),
       ...(fields && series.semanticKey !== undefined ? {semanticKey: copyPivotSeriesKey(series.semanticKey, fields, budget)} : {}),
     }))} : {}),
   });

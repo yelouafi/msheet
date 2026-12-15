@@ -9,6 +9,11 @@ export const FR_REFERENCE_FORMULA_FUNCTION_LOCALE_BUNDLE: FormulaFunctionLocaleB
         reference: "reference",
       },
     },
+    hyperlink: {
+      displayName: "LIEN_HYPERTEXTE",
+      description: "Crée un lien vers une adresse Web ou un emplacement du classeur.",
+      parameters: {link_location:"emplacement_lien",friendly_name:"nom_convivial"},
+    },
     address: {
       displayName: "ADRESSE",
       parameters: {

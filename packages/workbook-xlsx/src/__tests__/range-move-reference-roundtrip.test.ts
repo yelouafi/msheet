@@ -1,10 +1,9 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {serializeRuntimeXlsxWorkbook, parseRuntimeXlsxWorkbook} from "../runtime";
 import {parseXlsxWorkbook} from "../index";
 import type {XlsxBridgeDocument} from "../xlsx-bridge-document";
-vi.mock("@msheet/workbook", () => {throw Error("Range move XLSX tests must use current runtime commands.");});
 
 const SOURCE_RANGE = {
   start: { row: 0, col: 0 },
@@ -39,7 +38,7 @@ async function createCrossSheetMovedReferenceDocument() {
       start: SOURCE_RANGE.start, end: SOURCE_RANGE.end})).toMatchObject({status: "committed"});
     expect(await runtime.execute({kind: "dataValidation.create", sheetId: sourceSheetId, definition: {
       allowBlank: true, invalidBehavior: "reject", ranges: [{start: {row: 2, col: 7}, end: {row: 2, col: 7}}],
-      condition: {kind: "list", source: {kind: "range", sheetId: sourceSheetId, range: {start: {row: 1, col: 0}, end: {row: 3, col: 0}}}},
+      condition: {kind: "list", source: {kind: "reference", formula: "=Inputs!$A$2:$A$4"}, formulaAnchor: {row: 2, col: 7}},
     }})).toMatchObject({status: "committed"});
     const validationRules = runtime.snapshot().document().sheets[sourceSheetId].dataValidationRules!;
     expect(validationRules).toHaveLength(1);
@@ -138,14 +137,7 @@ describe("XLSX contiguous range-move reference compatibility", () => {
           }],
           condition: {
             kind: "list",
-            source: {
-              kind: "range",
-              sheetId: report.id,
-              range: {
-                start: { row: 5, col: 3 },
-                end: { row: 7, col: 3 },
-              },
-            },
+            source: {kind: "reference", formula: "=Report!$D$6:$D$8"}, formulaAnchor: {row: 2, col: 7},
           },
         }),
       ]);
@@ -186,7 +178,7 @@ describe("XLSX contiguous range-move reference compatibility", () => {
       expect(chartObject?.kind === "chart" ? chartObject.chart?.categorySource : null)
         .toBeUndefined();
       const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
-      const current = await parseRuntimeXlsxWorkbook(serialized.bytes, options, {time: 1000, randomSeed: 42});
+      const current = await parseRuntimeXlsxWorkbook(serialized.bytes, options, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
       expect(current.warnings).toEqual([]);
       const loaded = loadWorkbookRuntime(current.document, options, error => {throw error;});
       expect(loaded.status).toBe("loaded");

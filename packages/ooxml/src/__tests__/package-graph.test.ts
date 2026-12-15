@@ -128,3 +128,21 @@ describe("OPC package graph", () => {
     }))).toThrowError(expect.objectContaining({ code: "invalid-relationship" }));
   });
 });
+
+
+it("skips and reports relationships missing Id, Type, or Target", () => {
+  const parts = new Map(minimalPackage().parts);
+  parts.set("xl/_rels/workbook.xml.rels", new TextEncoder().encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+    <Relationship Id="rId1" Type="${WORKSHEET_RELATIONSHIP}" Target="worksheets/sheet1.xml"/>
+    <Relationship Type="urn:missing-id" TargetMode="External" Target="file.xlsx"/>
+    <Relationship Id="missingTarget" Type="urn:missing-target"/>
+    <Relationship Id="missingType" Target="file.xlsx"/>
+  </Relationships>`));
+  const graph = readOoxmlPackageGraph(createOoxmlPackage(parts));
+  expect(graph.relationshipsBySource.get("xl/workbook.xml")?.relationships).toHaveLength(1);
+  expect(graph.ignoredRelationships).toEqual([
+    {sourcePartName: "xl/workbook.xml", missingAttributes: ["Id"]},
+    {sourcePartName: "xl/workbook.xml", missingAttributes: ["Target"]},
+    {sourcePartName: "xl/workbook.xml", missingAttributes: ["Type"]},
+  ]);
+});

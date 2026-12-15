@@ -1,4 +1,5 @@
 import type { CellValue } from "@msheet/core/types";
+import { isCellCoordinate } from "@msheet/core/cell-address";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import type { ASTNode } from "./ast";
 import type { EvalContext } from "./eval-context";
@@ -50,6 +51,65 @@ export function getLookupVectorInfo(
     };
   }
   return new SpreadsheetError(ErrorType.VALUE);
+}
+
+/** A lookup table read to the host's extent (`EvalContext.getRangeExtent`): every
+ * row past `table` is blank. `full` is the exact dense table, read on demand. */
+export interface LookupTableSource {
+  readonly table: ArrayLikeData;
+  readonly blankRows: number;
+  readonly full: () => ArrayLikeData | SpreadsheetError;
+}
+
+export function resolveLookupTableOperand(
+  arg: ASTNode,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): LookupTableSource | SpreadsheetError {
+  let dense: ArrayLikeData | SpreadsheetError | undefined;
+  const full = () => dense ??= resolveArrayLikeOperand(arg, ctx, evaluate);
+  if (arg.type !== "range" || !ctx.getRangeExtent || !isCellCoordinate(arg.start.row, arg.start.col) || !isCellCoordinate(arg.end.row, arg.end.col)) {
+    const table = full();
+    return isError(table) ? table : { table, blankRows: 0, full };
+  }
+  const sheet = arg.start.sheet ?? ctx.currentSheet;
+  const top = Math.min(arg.start.row, arg.end.row), bottom = Math.max(arg.start.row, arg.end.row);
+  const left = Math.min(arg.start.col, arg.end.col), right = Math.max(arg.start.col, arg.end.col);
+  // Records the whole rectangle as read; at least one row keeps the table's shape.
+  const last = Math.max(top, ctx.getRangeExtent(sheet, top, left, bottom, right));
+  if (last >= bottom) {
+    const table = full();
+    return isError(table) ? table : { table, blankRows: 0, full };
+  }
+  const values = ctx.getRangeValues(sheet, top, left, last, right);
+  return { table: { height: last - top + 1, width: right - left + 1, values }, blankRows: bottom - last, full };
+}
+
+/** A blank never equals a non-blank lookup value, and MATCH-type approximate modes
+ * pass over blanks, so these searches ignore a blank tail. Others use the dense table. */
+export function canSkipBlankTail(lookupValue: FormulaResult, search: LookupSearchSpec): boolean {
+  if (isError(lookupValue) || isBlankValue(lookupValue)) return false;
+  return search.kind === "match" || ((search.matchMode === 0 || search.matchMode === 2) && Math.abs(search.searchMode) === 1);
+}
+
+/** Orientation comes from the whole table, never from its read prefix. */
+export function getLookupVectorSource(
+  arg: ASTNode,
+  ctx: EvalContext,
+  evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
+): { vector: CellValue[]; full?: () => CellValue[] | SpreadsheetError } | SpreadsheetError {
+  const source = resolveLookupTableOperand(arg, ctx, evaluate);
+  if (isError(source)) return source;
+  if (!source.blankRows) {
+    const vector = getLookupVector(source.table);
+    return isError(vector) ? vector : { vector };
+  }
+  if (source.table.width !== 1) return new SpreadsheetError(ErrorType.VALUE);
+  let full: CellValue[] | SpreadsheetError | undefined;
+  return { vector: source.table.values.map((row) => row[0] ?? null), full: () => full ??= (() => {
+    const table = source.full();
+    return isError(table) ? table : getLookupVector(table);
+  })() };
 }
 
 export function getLookupVectorOperand(
@@ -212,7 +272,8 @@ function valuesEqualExact(
   const lookupText = String(lookupValue ?? "");
   const candidateText = String(candidate ?? "");
   if (allowWildcards && textHasWildcard(lookupText)) {
-    return compileWildcardPattern(lookupText).test(candidateText);
+    // Excel 16.114.1, probed 2026-11-02: a wildcard never matches an empty cell ("" results are text).
+    return candidate !== null && compileWildcardPattern(lookupText).test(candidateText);
   }
   return lookupText.localeCompare(candidateText, undefined, { sensitivity: "accent" }) === 0;
 }
@@ -402,12 +463,16 @@ export function liftLookupIndexResult(
     cells: readonly CellValue[],
     ctx: EvalContext,
   ) => LookupSearchSpec | SpreadsheetError,
+  /** The exact vector when `vector` stops before a blank tail. */
+  fullVector?: () => readonly FormulaResult[] | SpreadsheetError,
 ): FormulaResult {
   return liftFormulaResults(values, (cells) => {
     const search = resolveSearch(cells, ctx);
     if (isError(search)) return search;
 
-    const matchIndex = resolveLookupIndex(cells[0] ?? null, vector, search, ctx);
+    const searched = fullVector && !canSkipBlankTail(cells[0] ?? null, search) ? fullVector() : vector;
+    if (isError(searched)) return searched;
+    const matchIndex = resolveLookupIndex(cells[0] ?? null, searched, search, ctx);
     return isError(matchIndex) ? matchIndex : ctx.numeric.fromNumber(matchIndex + 1);
   }, { resources: ctx.resources });
 }
@@ -456,8 +521,12 @@ export function findMatchIndex(
   }
 
   let bestIndex = -1;
+  const skipBlanks = !isBlankValue(lookupValue);
   for (let index = 0; index < vector.length; index += 1) {
     const candidate = vector[index] ?? null;
+    // Excel 16.114.1: approximate MATCH/VLOOKUP pass over empty cells (a whole
+    // column's empty tail never becomes the match); "" results are text.
+    if (skipBlanks && candidate === null) continue;
     const comparison = compareLookupValues(candidate, lookupValue, ctx);
     if (comparison === null) continue;
 
@@ -477,23 +546,4 @@ export function findMatchIndex(
   }
 
   return bestIndex >= 0 ? bestIndex : new SpreadsheetError(ErrorType.NA);
-}
-
-export function isApproximateLookupValue(
-  value: CellValue,
-  ctx: EvalContext,
-): boolean {
-  if (value === null || value === "") return false;
-  if (typeof value === "boolean") return value;
-
-  const numeric = toLookupNumber(value, ctx);
-  if (numeric !== null) return numeric !== 0;
-
-  if (typeof value === "string") {
-    const normalized = value.trim().toLowerCase();
-    if (normalized === "false" || normalized === "0") return false;
-    return true;
-  }
-
-  return true;
 }

@@ -1,5 +1,4 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Print content must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Print content must use the current session");});
 import type {WorkbookCommand} from "@msheet/workbook-runtime";
 import {createWorkbookSession, createWorkbookPivotInsertion, getWorkbookPrintReadModel, type WorkbookSession} from "../runtime";

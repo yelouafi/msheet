@@ -78,6 +78,7 @@ function forbiddenRuntimeDependenciesFor(packageName, allowedDependencies) {
 }
 
 const sourceRules = [
+  {name: "@msheet/color", root: "packages/color/src", allowedImports: [], forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/color", []), forbiddenText: browserGlobalPatterns},
   {
     name: "@msheet/data-validation",
     root: "packages/data-validation/src",
@@ -113,7 +114,7 @@ const sourceRules = [
     name: "@msheet/xlsx",
     root: "packages/xlsx/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/xlsx", [
-      "@msheet/ooxml",
+      "@msheet/ooxml", "@msheet/color",
     ]),
     forbiddenText: browserGlobalPatterns,
   },
@@ -250,6 +251,7 @@ const sourceRules = [
 ];
 
 const manifestRules = [
+  {name: "@msheet/color", manifest: "packages/color/package.json", allowedDependencies: [], forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/color", []), allowedExports: ["."]},
   {
     name: "@msheet/data-validation",
     manifest: "packages/data-validation/package.json",
@@ -285,7 +287,7 @@ const manifestRules = [
     name: "@msheet/xlsx",
     manifest: "packages/xlsx/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/xlsx", [
-      "@msheet/ooxml",
+      "@msheet/ooxml", "@msheet/color",
     ]),
     allowedExports: [".", "./format", "./package.json"],
   },
@@ -774,6 +776,8 @@ function checkSourceRule(rule, issues) {
 
     const source = fs.readFileSync(file, "utf8");
     for (const specifier of extractImports(source)) {
+      if (rule.allowedImports && !specifier.startsWith(".") && !rule.allowedImports.includes(specifier))
+        issues.push(`${relativeFile} imports "${specifier}", outside ${rule.name}'s strict dependency allowlist.`);
       for (const forbidden of rule.forbiddenImports) {
         if (matchesSpecifier(specifier, forbidden)) {
           issues.push(
@@ -809,6 +813,9 @@ function checkManifestRule(rule, issues) {
 
   for (const section of sections) {
     const dependencies = manifest[section] ?? {};
+    if (rule.allowedDependencies) for (const dependency of Object.keys(dependencies)) {
+      if (!rule.allowedDependencies.includes(dependency)) issues.push(`${rule.manifest} lists "${dependency}" outside its strict dependency allowlist.`);
+    }
     for (const forbidden of rule.forbiddenDependencies) {
       if (Object.prototype.hasOwnProperty.call(dependencies, forbidden)) {
         issues.push(
@@ -941,8 +948,7 @@ function checkWorkbookRuntimeFeatureBoundaries(issues) {
     "packages/workbook-runtime/src/prepare-slicer-connections",
     "packages/workbook-runtime/src/prepare-slicer-presentation",
     "packages/workbook-runtime/src/reconstruct-document-pivots",
-    "packages/workbook-runtime/src/reconstruct-document-formulas",
-    "packages/workbook-runtime/src/reconstruct-document-visibility",
+    "packages/workbook-runtime/src/reconstruct-document-pivot-agreement",
     "packages/workbook-runtime/src/reconstruct-document-results",
     "packages/workbook-runtime/src/restore-document-identities",
     "packages/workbook-runtime/src/prepare-command",
@@ -1008,6 +1014,15 @@ function checkWorkbookRuntimeFeatureBoundaries(issues) {
 }
 
 const issues = [];
+// Row geometry consumes the resolved snapshot field; only core owns the fallback.
+for (const file of collectRepoSourceFiles()) {
+  const relative = relativeRepoPath(file);
+  if (relative === "packages/core/src/spreadsheet-defaults.ts"
+    || /(?:^|\/)(?:__tests__|tests)(?:\/|$)|\.test\.[cm]?[jt]sx?$/.test(relative)) continue;
+  const source = fs.readFileSync(file, "utf8");
+  if (/\bDEFAULT_ROW_HEIGHT\b/.test(source))
+    issues.push(`${relative} imports DEFAULT_ROW_HEIGHT; consume the resolved worksheet default instead.`);
+}
 for (const rule of sourceRules) {
   checkSourceRule(rule, issues);
 }

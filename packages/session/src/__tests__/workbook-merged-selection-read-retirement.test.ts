@@ -1,6 +1,5 @@
 import {expect,it,vi} from "vitest";
 import {getSelectionBounds} from "@msheet/core/selection";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import {createWorkbookSession,getWorkbookToolbarMergeReadModel,getWorkbookToolbarBordersReadModel} from "../runtime";
 it("exposes merge-aware selection and border state through current read models",async()=>{

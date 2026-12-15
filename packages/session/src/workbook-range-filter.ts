@@ -1,3 +1,4 @@
+import {getWorkbookFilterPermissions} from "./workbook-filter-permissions";
 import {ownData, type Immutable} from "@msheet/core/owned-data";
 import {normalizeBounds} from "@msheet/core/bounds";
 import type {WorksheetFilterCriterion, WorksheetFilterSort} from "@msheet/core/types";
@@ -37,13 +38,15 @@ export function getWorkbookRangeFilterHeadersReadModel(snapshot: WorkbookSession
   return ownData(Object.entries(sheet.filters ?? {}).flatMap(([filterId, filter]) => {
     if (!filter.hasHeaders) return [];
     const bounds = normalizeBounds(filter.range);
+    const start = {...bounds.topLeft, row: bounds.topLeft.row + 1}, end = {...bounds.bottomRight, row: bounds.bottomRight.row - (filter.hasTotals ? 1 : 0)};
+    const permissions = getWorkbookFilterPermissions(snapshot, sheetId, start.row <= end.row ? {start, end} : null);
     return Array.from({length: bounds.bottomRight.col - bounds.topLeft.col + 1}, (_, index) => {
       const col = bounds.topLeft.col + index;
       const target = {sheetId, filterId, col, expectedRevision: snapshot.workbook.revision};
       const value = snapshot.workbook.cell(sheetId, {row: bounds.topLeft.row, col})?.value;
       const label = value && typeof value === "object" ? value.kind === "number" ? String(value.value) : value.type : String(value ?? "");
       return {target: {kind: "range" as const, sheetId, filterId, col}, label, id: JSON.stringify([sheetId, filterId, col]), ...target, cell: {row: bounds.topLeft.row, col},
-        enabled: !snapshot.editing && !sheet.protection, criterion: filter.criteria[col] ?? null,
+        ...permissions, criterion: filter.criteria[col] ?? null,
         filtered: !!filter.criteria[col], sort: filter.sort?.col === col ? filter.sort : null,
         clearCommand: {...target, kind: "session.setRangeColumnFilter" as const, criterion: null},
         sortOptions: (["asc", "desc"] as const).map(order => ({order,

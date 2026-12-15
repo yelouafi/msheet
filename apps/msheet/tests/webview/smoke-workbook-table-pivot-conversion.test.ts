@@ -1,6 +1,7 @@
 import {expect, test} from "bun:test";
 import {resolve} from "node:path";
 import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir, ROOT_DIR} from "./harness";
+import {runMenuCommand, waitForMenuCommandEnabled} from "./workbook-test-controls";
 
 test("Pivot-backed table conversion retains the report through toolbar history, native reopening and refresh", async () => {
   await ensureWebviewTmpDir();
@@ -13,11 +14,11 @@ test("Pivot-backed table conversion retains the report through toolbar history, 
     await waitForExpression(view, `document.querySelector('[data-testid="workbook-formula-bar"] input')?.value`, reference);
   };
   const clickButton = async (text: string) => {
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === ${JSON.stringify(text)}).click()`);
+    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === ${JSON.stringify(text)} || button.getAttribute('aria-label') === ${JSON.stringify(text)}).click()`);
   };
   const savedDocument = async () => {
     await view.evaluate(`window.__conversionDownload = null`);
-    await clickButton("Save a Copy");
+    await runMenuCommand(view, "file-save-copy");
     await waitForExpression(view, `!!window.__conversionDownload`, "true");
     return await view.evaluate(`(async () => {
       const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
@@ -58,20 +59,20 @@ test("Pivot-backed table conversion retains the report through toolbar history, 
       URL.createObjectURL = blob => {window.__conversionDownload = blob; return create(blob);};
       HTMLAnchorElement.prototype.click = function() {};
     })()`);
-    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls"]')`, "true");
+    await waitForMenuCommandEnabled(view, "table-options", true);
     const before = await savedDocument();
     expect(before).toMatchObject({tables: 1, sourceKind: "table", sourceValue: 99, reportValue: 10});
-    await view.click('[data-testid="workbook-formatting-toolbar"] button[aria-label="More tools"]');
-    await view.click('[data-testid="workbook-table-controls"] summary');
+    await runMenuCommand(view, "table-options");
+    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-design-panel"]')`, "true");
     await clickButton("Convert to range");
-    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-table-controls"]')`, "true");
+    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-table-design-panel"]')`, "true");
     const converted = await savedDocument();
     expect(converted).toMatchObject({tables: 0, sourceKind: "region", sourceValue: 99, reportValue: 10});
     await clickButton("Undo");
-    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-table-controls"]')`, "true");
+    await waitForMenuCommandEnabled(view, "table-options", true);
     expect((await savedDocument()).document).toBe(before.document);
     await clickButton("Redo");
-    await waitForExpression(view, `!document.querySelector('[data-testid="workbook-table-controls"]')`, "true");
+    await waitForMenuCommandEnabled(view, "table-options", false);
     expect((await savedDocument()).document).toBe(converted.document);
     await view.evaluate(`(() => {
       const input = document.querySelector('[data-testid="workbook-open-file"]'), files = new DataTransfer();

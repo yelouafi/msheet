@@ -50,6 +50,7 @@ it("enables paste variants from captured clipboard data and rechecks authority a
   await session.pasteText("=1+2");
   session.copySelection();
   const captured = variants();
+  expect(captured).toHaveLength(5);
   expect(captured.every(item => item.enabled)).toBe(true);
   session.selectCell("sheet-1", {row: 2, col: 2});
   expect((await session.execute(captured[0].command!)).status).toBe("committed");
@@ -60,6 +61,7 @@ it("enables paste variants from captured clipboard data and rechecks authority a
   expect(variants().every(item => !item.enabled)).toBe(true);
   expect(await session.execute(captured[0].command!)).toMatchObject({status: "rejected", code: "editingUnavailable"});
   session.clearClipboard();
+  expect(captured).toHaveLength(5);
   expect(captured.every(item => item.enabled)).toBe(true);
   session.dispose();
 });
@@ -80,6 +82,7 @@ it("publishes unique plain command identities and dispatches formatting without 
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format?.fontSize).toBe(18);
   expect(getWorkbookCommandCatalogReadModel(captured)).toEqual(catalog);
   session.beginEdit("draft");
+  expect(getWorkbookCommandCatalogReadModel(session.snapshot()).items.filter(item => item.operation?.kind !== "history")).toHaveLength(104);
   expect(getWorkbookCommandCatalogReadModel(session.snapshot()).items.filter(item => item.operation?.kind !== "history").every(item => !item.enabled)).toBe(true);
   session.dispose();
 });
@@ -132,4 +135,38 @@ it("exposes asynchronous cell-shift preparation and executes structural descript
   expect(insert.enabled).toBe(true); expect((await session.execute(insert.command!)).status).toBe("committed");
   expect(session.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})?.input).toBe("Keep");
   session.dispose();
+});
+
+it.each([["row", "rows", "hiddenRows", "rowGroups"], ["column", "columns", "hiddenColumns", "columnGroups"]] as const)(
+  "publishes hide, unhide, group and ungroup for selected %s as undoable descriptors", async (axis, noun, hiddenField, groupField) => {
+    const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+    const item = (id: string) => getWorkbookCommandCatalogReadModel(session.snapshot()).items.find(item => item.id === id)!;
+    await session.selectHeader("sheet-1", {kind: axis, index: 1}); await session.selectHeader("sheet-1", {kind: axis, index: 2}, true);
+    expect(item(`hide-${noun}`)).toMatchObject({category: "format", enabled: true});
+    expect(item(`show-${noun}`).enabled).toBe(false);
+    expect(item(`group-${noun}`)).toMatchObject({category: "data", enabled: true});
+    expect(item(`ungroup-${noun}`).enabled).toBe(false);
+    expect((await session.execute(item(`hide-${noun}`).command!)).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet("sheet-1")[hiddenField]).toEqual({1: true, 2: true});
+    await session.undo();
+    expect(session.snapshot().workbook.sheet("sheet-1")[hiddenField]).toEqual({});
+    expect((await session.execute(item(`group-${noun}`).command!)).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet("sheet-1")[groupField]).toMatchObject([{start: 1, end: 2, collapsed: false}]);
+    expect(item(`ungroup-${noun}`).enabled).toBe(true);
+    expect((await session.execute(item(`ungroup-${noun}`).command!)).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet("sheet-1")[groupField]).toEqual([]);
+    session.beginEdit("draft");
+    for (const id of [`hide-${noun}`, `show-${noun}`, `group-${noun}`, `ungroup-${noun}`]) expect(item(id).enabled).toBe(false);
+    session.dispose();
+  });
+
+it("carries each fill direction's disabled reason, and none for an enabled direction", () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  try {
+    const fill = () => getWorkbookCommandCatalogReadModel(session.snapshot()).items.filter(item => item.id.startsWith("fill-") && item.id !== "fill-series")
+      .map(({id, enabled, disabledReason}) => [id, enabled, disabledReason]);
+    expect(fill()).toEqual([["fill-down", false, "singleCell"], ["fill-up", false, "singleCell"], ["fill-left", false, "singleCell"], ["fill-right", false, "singleCell"]]);
+    session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 3, col: 0}}]});
+    expect(fill()).toEqual([["fill-down", true, undefined], ["fill-up", true, undefined], ["fill-left", false, "singleColumn"], ["fill-right", false, "singleColumn"]]);
+  } finally {session.dispose();}
 });

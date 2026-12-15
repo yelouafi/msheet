@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {RectBounds} from "@msheet/core/bounds";
 import {translateFormulaReferences} from "@msheet/formula-language";
 import {CellEditor, readStoredCell, storedCellsInRange, type CellStore} from "../internal/cell-store";
@@ -46,7 +47,7 @@ export function* planUniqueRows(input: {
  * borders remain anchored, as with the legacy Remove Duplicates operation. */
 export function* planCompactRows(cells: CellStore<AuthoredCell>, bounds: Immutable<RectBounds>, keepRows: readonly number[],
   budget: CalculationBudget): PivotCalculationPlan<ReturnType<CellEditor<AuthoredCell>["finish"]>> {
-  const editor = new CellEditor<AuthoredCell>(cells), destinations = new Map<number, number>();
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>()), destinations = new Map<number, number>();
   for (let offset = 0; offset < keepRows.length; offset++) {
     budget.charge("maxMaterializedCells", 1); destinations.set(keepRows[offset], bounds.topLeft.row + offset);
   }

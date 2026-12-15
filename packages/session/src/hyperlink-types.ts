@@ -18,6 +18,7 @@ export type HyperlinkErrorCode =
   | "editing"
   | "invalidEmail"
   | "invalidReference"
+  | "wholeAxisUnsupported"
   | "invalidUrl"
   | "missingTarget"
   | "noHyperlink"

@@ -87,6 +87,7 @@ it("cancels stale suspended queries and bounds outstanding work and cached resul
     await Promise.resolve();
     expect(prepare).toHaveBeenCalledTimes(33);
     availability.dispose();
+    expect((await Promise.all(queued))).toHaveLength(33);
     expect((await Promise.all(queued)).every(value => value.status === "canceled")).toBe(true);
     expect(cancel).toHaveBeenCalledTimes(33);
     expect(await availability.check(query())).toEqual({status: "canceled", revision: 1});

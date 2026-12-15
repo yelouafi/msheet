@@ -2,9 +2,8 @@ import type {CellCommentThread, CellRange} from "@msheet/core/types";
 import {DEFAULT_WORKSHEET_PRINT_SETTINGS} from "@msheet/core/print-settings";
 import {createPivotRangeSource} from "@msheet/pivot";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it} from "vitest";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 
 type DeleteShift = "up" | "left";
 

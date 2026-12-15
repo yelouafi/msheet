@@ -1,12 +1,9 @@
 import type { KeyboardEvent, ReactNode } from "react";
-import {
-  focusMenuElement,
-  focusRelativeMenuElement,
-  getFocusableMenuElements,
-} from "./menu-keyboard";
+import { getFocusableMenuElements } from "./menu-keyboard";
+import { navigateMenu } from "./kit/use-menu";
 
 export const MENU_SURFACE_CLASS =
-  "rounded-lg border border-gray-200 bg-white p-1 text-[12px] text-gray-800 shadow-[0_12px_36px_rgba(15,23,42,0.18)]";
+  "rounded-popover border border-border bg-surface p-1 text-control text-fg shadow-popover";
 
 export function getMenuItemClass({
   destructive = false,
@@ -16,41 +13,27 @@ export function getMenuItemClass({
   disabled?: boolean;
 } = {}): string {
   if (disabled) {
-    return "flex min-h-8 w-full cursor-not-allowed items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-gray-300";
+    return "flex min-h-8 w-full cursor-not-allowed items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-fg-disabled";
   }
   return `flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left ${
     destructive
-      ? "text-red-700 hover:bg-red-50 focus:bg-red-50"
-      : "text-gray-700 hover:bg-gray-100 focus:bg-gray-100"
+      ? "text-danger hover:bg-danger-subtle focus:bg-danger-subtle"
+      : "text-fg-secondary hover:bg-surface-hover focus:bg-surface-hover"
   } outline-none`;
 }
 
 export function MenuShortcut({ children }: { children: ReactNode }) {
-  return <kbd className="ml-auto shrink-0 text-[10px] text-gray-400">{children}</kbd>;
+  return <kbd className="ml-auto shrink-0 text-caption text-fg-muted">{children}</kbd>;
 }
 
 export function MenuSeparator() {
-  return <div className="my-1 h-px bg-gray-100" role="separator" />;
+  return <div className="my-1 h-px bg-surface-hover" role="separator" />;
 }
 
+/** The kit menu keyboard model (`navigateMenu`) over a surface's focusable controls, for menus not yet on the kit Menu. */
 export function handleMenuKeyboardNavigation(
   event: KeyboardEvent<HTMLElement>,
   items = getFocusableMenuElements(event.currentTarget),
 ): void {
-  if (items.length === 0) return;
-  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  if (
-    (event.key === "Enter" || event.key === " ")
-    && active instanceof HTMLButtonElement
-    && event.currentTarget.contains(active)
-  ) {
-    event.preventDefault();
-    active.click();
-  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-    event.preventDefault();
-    focusRelativeMenuElement(items, active, event.key === "ArrowDown" ? 1 : -1);
-  } else if (event.key === "Home" || event.key === "End") {
-    event.preventDefault();
-    focusMenuElement(event.key === "Home" ? items[0] : items[items.length - 1]);
-  }
+  navigateMenu(event, { items });
 }

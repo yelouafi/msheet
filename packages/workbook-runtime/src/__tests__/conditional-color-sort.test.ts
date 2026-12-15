@@ -11,7 +11,7 @@ import { resolveCalculationLimits } from "../model/calculation-limits";
 
 const range = {start: {row: 0, col: 0}, end: {row: 4, col: 0}};
 const registry = createFormulaEnvironment([]);
-async function fixture(table: boolean) {
+async function fixture(table: boolean, formula = "=A2>5") {
   const runtime = new WorkbookRuntime({}, () => {});
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: ["Value", "1", "9", "2", "8"].map((input, row) => ({row, col: 0, input}))});
   if (table) await runtime.execute({kind: "table.create", sheetId: "sheet-1", ...range});
@@ -19,7 +19,7 @@ async function fixture(table: boolean) {
   return ownData({...initial, document: {...initial.document, sheets: {...initial.document.sheets,
     "sheet-1": {...initial.document.sheets["sheet-1"], conditionalFormats: [{
       id: "color", priority: 0, ranges: [{start: {row: 1, col: 0}, end: {row: 4, col: 0}}],
-      condition: {type: "formula" as const, formula: "=A2>5"}, format: {bgColor: "#0000ff"},
+      condition: {type: "formula" as const, formula}, format: {bgColor: "#0000ff"},
     }]},
   }}});
 }
@@ -49,9 +49,10 @@ it.each([false, true])("captures conditional color sort keys before permuting ro
 });
 
 it("discards color sort preparation on conditional resource failure and permits a value sort", async () => {
-  const initial = await fixture(false);
+  // Target CF evaluation, independently of the row-visibility scan's command work.
+  const initial = await fixture(false, "=A2>{5,6}");
   const coordinator = new CommandCoordinator<WorkbookState, WorkbookCommand>(initial,
-    (base, command) => prepareWorkbookCommand(base, command, registry, resolveCalculationLimits({maxExpressionSteps: 1})), () => {});
+    (base, command) => prepareWorkbookCommand(base, command, registry, resolveCalculationLimits({maxArrayCells: 1})), () => {});
   let publications = 0; coordinator.subscribe(() => publications++);
   const base = {kind: "range.sort" as const, sheetId: "sheet-1", range, hasHeaders: true};
   expect(await coordinator.execute({...base, keys: [{kind: "color", col: 0, target: "bgColor", color: "#0000ff"}]}))
@@ -60,4 +61,6 @@ it("discards color sort preparation on conditional resource failure and permits 
   expect(publications).toBe(0);
   expect((await coordinator.execute({...base, keys: [{kind: "value", col: 0, order: "asc"}]})).status).toBe("committed");
   expect(publications).toBe(1);
+  expect([1, 2, 3, 4].map(row => readStoredCell<AuthoredCell>(coordinator.read().state.document.sheets["sheet-1"].cells, row, 0)))
+    .toMatchObject([{value: {content: {input: "1"}}}, {value: {content: {input: "2"}}}, {value: {content: {input: "8"}}}, {value: {content: {input: "9"}}}]);
 });

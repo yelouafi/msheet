@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {contextSubmenu} from "./workbook-toolbar-test-helpers";
+import {appMenuItem, contextSubmenu, runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -10,7 +10,6 @@ import type {CellCoord, CellFormat} from "@msheet/core";
 import {unwrapCellValue} from "../../test-utils/cell-values";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout, expectClipboardCanvas} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current clipboard tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current clipboard tests must not load the legacy store.");});
 describe("current workspace clipboard, painting and filter commands", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;
@@ -30,7 +29,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
   afterEach(() => {cleanup(); controller.dispose(); session.dispose(); expect(onError).not.toHaveBeenCalled(); onError.mockClear(); vi.restoreAllMocks();
     if (originalExec) Object.defineProperty(document, "execCommand", originalExec); else Reflect.deleteProperty(document, "execCommand");
   });
-  const mount = () => render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" onError={onError} viewport={{width: 1200, height: 800, scrollLeft: 0, scrollTop: 0}} />);
+  const mount = (displayLanguage: "en" | "fr" = "en") => render(<WorkbookWorkspace session={session} controller={controller} displayLanguage={displayLanguage} onError={onError} viewport={{width: 1200, height: 800, scrollLeft: 0, scrollTop: 0}} />);
   const execute = async (command: WorkbookCommand) => expect((await session.execute(command)).status).toBe("committed");
   const setCellInput = (row: number, col: number, input: string) => execute({kind: "cells.write", sheetId, writes: [{row, col, input}]});
   const cell = (row: number, col: number) => session.snapshot().workbook.cell(sheetId, {row, col});
@@ -54,6 +53,22 @@ describe("current workspace clipboard, painting and filter commands", () => {
   const rightClickCell = (container: HTMLElement, row: number, col: number) => fireEvent.contextMenu(getGrid(container), point(row, col));
   const rightClickRowHeader = (container: HTMLElement, row: number) => fireEvent.contextMenu(getGrid(container), {clientX: 10, clientY: 34 + row * 24});
   const rightClickColumnHeader = (container: HTMLElement, col: number) => fireEvent.contextMenu(getGrid(container), {clientX: 60 + col * 100, clientY: 10});
+  it("labels absent font color Automatique and absent fill Sans couleur with concrete filter commands", async () => {
+    await setCellInput(0, 0, "Header"); await setCellInput(1, 0, "Inherited"); await setCellInput(2, 0, "RGB");
+    await execute({kind: "cells.format", sheetId, writes: [{row: 2, col: 0, format: {textColor: "#000000"}}]});
+    await execute({kind: "filter.set", target: {kind: "range", sheetId}, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, hasHeaders: true, criteria: {}});
+    const view = mount("fr"); fireEvent.click(view.getByTestId("workbook-table-filter-0"));
+    const dialog = view.getByRole("dialog"); fireEvent.click(within(dialog).getByTestId("workbook-table-filter-mode-color"));
+    const fonts = within(within(dialog).getByRole("group", {name: "Couleur du texte"}));
+    const fills = within(within(dialog).getByRole("group", {name: "Couleur de cellule"}));
+    expect(fonts.getAllByRole("radio")).toHaveLength(2); expect(fills.getAllByRole("radio")).toHaveLength(1);
+    expect(fills.getByRole("radio", {name: "Sans couleur"})).toBeTruthy();
+    fireEvent.click(fonts.getByRole("radio", {name: "Automatique"}));
+    await waitFor(() => expect(getActiveSheet().filteredRows).toEqual({2: true}));
+    expect(getActiveSheet().filters.default.criteria).toEqual({0: {type: "color", target: "textColor"}});
+    expect(session.snapshot().workbook.document().sheets[sheetId].cells).toHaveLength(3);
+  });
+
   it("returns focus to the grid after applying a toolbar dropdown command", async () => {
     const user = userEvent.setup();
     const {container} = mount();
@@ -92,7 +107,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     await waitFor(() => {
       const state = session.snapshot();
       expect(getActiveSheet().hiddenRows?.[2]).toBe(true);
-      expect(state.selection.ranges[0]).toEqual({
+      expect(state.selection.ranges[0]).toEqual({whole: "rows",
         start: { row: 3, col: 0 },
         end: { row: 3, col: 9 },
       });
@@ -106,7 +121,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     await waitFor(() => {
       const state = session.snapshot();
       expect(getActiveSheet().hiddenRows?.[2]).toBeUndefined();
-      expect(state.selection.ranges[0]).toEqual({
+      expect(state.selection.ranges[0]).toEqual({whole: "rows",
         start: { row: 3, col: 0 },
         end: { row: 3, col: 9 },
       });
@@ -127,11 +142,16 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     await waitFor(() => {
       const state = session.snapshot();
-      expect(getActiveSheet().hiddenColumns?.[2]).toBe(true);
-      expect(state.selection.ranges[0]).toEqual({
+      expect(getActiveSheet().hiddenColumns).toEqual({2: true});
+      expect(state.selection.ranges).toHaveLength(1);
+      expect(state.selection.ranges[0]).toEqual({whole: "columns",
         start: { row: 0, col: 3 },
         end: { row: 19, col: 3 },
       });
+      // Publication precedes the menu command's focus and dismissal callbacks.
+      // Finish that UI transition before opening the next context menu.
+      expect(within(document.body).queryByRole("menu", { name: "Column actions" })).toBeNull();
+      expect(document.activeElement).toBe(getGrid(container));
     });
 
     rightClickColumnHeader(container, 2);
@@ -141,8 +161,9 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     await waitFor(() => {
       const state = session.snapshot();
-      expect(getActiveSheet().hiddenColumns?.[2]).toBeUndefined();
-      expect(state.selection.ranges[0]).toEqual({
+      expect(getActiveSheet().hiddenColumns ?? {}).toEqual({});
+      expect(state.selection.ranges).toHaveLength(1);
+      expect(state.selection.ranges[0]).toEqual({whole: "columns",
         start: { row: 0, col: 3 },
         end: { row: 19, col: 3 },
       });
@@ -171,7 +192,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 1, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
@@ -185,8 +206,8 @@ describe("current workspace clipboard, painting and filter commands", () => {
       "workbook-table-filter-condition-0-operator",
     ) as HTMLSelectElement;
     const productOperatorLabels = [...productOperator.options].map((option) => option.textContent);
-    expect(productOperatorLabels).toContain("Begins With");
-    expect(productOperatorLabels).not.toContain("Greater Than");
+    expect(productOperatorLabels).toContain("Begins with");
+    expect(productOperatorLabels).not.toContain("Greater than");
 
     await user.keyboard("{Escape}");
     await waitFor(() => {
@@ -201,9 +222,9 @@ describe("current workspace clipboard, painting and filter commands", () => {
       "workbook-table-filter-condition-0-operator",
     ) as HTMLSelectElement;
     const amountOperatorLabels = [...amountOperator.options].map((option) => option.textContent);
-    expect(amountOperatorLabels).toContain("Greater Than");
+    expect(amountOperatorLabels).toContain("Greater than");
     expect(amountOperatorLabels).toContain("Blanks");
-    expect(amountOperatorLabels).not.toContain("Begins With");
+    expect(amountOperatorLabels).not.toContain("Begins with");
 
     await user.selectOptions(amountOperator, "greaterThan");
     const amountValueInput = within(amountDialog).getByTestId("workbook-table-filter-condition-0-value") as HTMLInputElement;
@@ -244,7 +265,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 1, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
@@ -258,9 +279,9 @@ describe("current workspace clipboard, painting and filter commands", () => {
     await user.click(within(filterDialog).getByTestId("workbook-table-filter-mode-values"));
     expect(within(filterDialog).queryByTestId("workbook-table-filter-color-bgColor-1")).toBeNull();
     await user.click(within(filterDialog).getByTestId("workbook-table-filter-mode-color"));
-    const textColors = within(filterDialog).getByRole("group", {name: "Text Color"});
+    const textColors = within(filterDialog).getByRole("group", {name: "Text color"});
     expect(within(textColors).getAllByRole("radio")).toHaveLength(1);
-    expect(within(textColors).getByRole("radio", {name: "No color"})).toBeTruthy();
+    expect(within(textColors).getByRole("radio", {name: "Automatic"})).toBeTruthy();
     await user.click(within(filterDialog).getByRole("radio", {name: "#34a853"}));
 
     await waitFor(() => {
@@ -295,7 +316,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 1, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
@@ -343,7 +364,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 1, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
@@ -389,7 +410,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 2, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
@@ -427,7 +448,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 1, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
@@ -491,7 +512,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 1, 0);
     const contextMenu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(contextMenu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(contextMenu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
     const trigger = await within(container).findByTestId("workbook-table-filter-0");
     await user.click(trigger);
 
@@ -532,7 +553,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 1, 0);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       expect(within(container).getByTestId("workbook-table-filter-0")).toBeTruthy();
@@ -609,7 +630,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     const before = session.snapshot();
     rightClickCell(container, 2, 0);
     let menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Filter by cell value" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Filter by cell value" }));
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -619,7 +640,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 0, 0);
     menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Clear filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Clear filter" }));
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -661,7 +682,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     const before = session.snapshot();
     rightClickCell(container, 23, 5);
     const menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Filter by cell value" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Filter by cell value" }));
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -699,7 +720,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     const before = session.snapshot();
     rightClickCell(container, 2, 0);
     let menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Create filter" }));
+    await user.click(within(contextSubmenu(menu, "Filter")).getByRole("menuitem", { name: "Create filter" }));
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -736,7 +757,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     await user.click(within(container).getByTestId("workbook-table-filter-0"));
     filterDialog = within(document.body).getByRole("dialog", { name: "Filter Status" });
-    await user.click(within(filterDialog).getByRole("button", { name: "Clear Filter" }));
+    await user.click(within(filterDialog).getByRole("button", { name: "Clear filter" }));
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -842,10 +863,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     const { container } = mount();
 
     await act(async () => {
-      setSelection(
-        { row: 0, col: 1 },
-        { row: 19, col: 1 },
-      );
+      await session.selectHeader(sheetId, {kind: "column", index: 1});
     });
 
     const before = session.snapshot();
@@ -869,10 +887,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     const { container } = mount();
 
     await act(async () => {
-      setSelection(
-        { row: 4, col: 0 },
-        { row: 4, col: 9 },
-      );
+      await session.selectHeader(sheetId, {kind: "row", index: 4});
     });
 
     const before = session.snapshot();
@@ -1008,11 +1023,13 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 0, 0);
     let menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
-    expect(within(menu).getByRole("menuitem", { name: "Clear formatting" })).toBeTruthy();
-    expect(within(menu).getByRole("menuitem", { name: "Clear all" })).toBeTruthy();
-    expect(within(menu).getByRole("menuitem", { name: "Insert rows above" })).toBeTruthy();
-    expect(within(menu).getByRole("menuitem", { name: "Insert columns left" })).toBeTruthy();
+    const clearMenu = contextSubmenu(menu, "Clear");
+    expect(within(clearMenu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
+    expect(within(clearMenu).getByRole("menuitem", { name: "Clear formatting" })).toBeTruthy();
+    expect(within(clearMenu).getByRole("menuitem", { name: "Clear all" })).toBeTruthy();
+    const insertMenu = contextSubmenu(menu, "Insert");
+    expect(within(insertMenu).getByRole("menuitem", { name: "Insert rows above" })).toBeTruthy();
+    expect(within(insertMenu).getByRole("menuitem", { name: "Insert columns left" })).toBeTruthy();
     await user.click(within(menu).getByRole("menuitem", { name: "Copy" }));
     await waitFor(() => {
       expect(session.snapshot().clipboard?.mode).toBe("copy");
@@ -1034,7 +1051,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
 
     rightClickCell(container, 0, 1);
     menu = await within(document.body).findByRole("menu", { name: "Cell actions" });
-    await user.click(within(menu).getByRole("menuitem", { name: "Clear content" }));
+    await user.click(within(contextSubmenu(menu, "Clear")).getByRole("menuitem", { name: "Clear content" }));
 
     await waitFor(() => {
       expect(cell(0, 1)).toBeUndefined();
@@ -1098,7 +1115,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
       const state = session.snapshot();
       expect(cell(2, 0)?.input).toBe("20");
       expect(cell(1, 0)).toBeUndefined();
-      expect(state.selection.ranges[0]).toEqual({
+      expect(state.selection.ranges[0]).toEqual({whole: "rows",
         start: { row: 1, col: 0 },
         end: { row: 1, col: 9 },
       });
@@ -1134,7 +1151,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
       const state = session.snapshot();
       expect(cell(0, 2)?.input).toBe("20");
       expect(cell(0, 1)).toBeUndefined();
-      expect(state.selection.ranges[0]).toEqual({
+      expect(state.selection.ranges[0]).toEqual({whole: "columns",
         start: { row: 0, col: 1 },
         end: { row: 19, col: 1 },
       });
@@ -1209,7 +1226,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     });
 
     const before = session.snapshot().workbook.document(), undoDepth = session.snapshot().history.undoDepth;
-    const formatPainter = within(container).getByTitle("Format Painter");
+    const formatPainter = within(container).getByTitle("Format painter");
     expect(formatPainter.getAttribute("data-testid")).toBe("workbook-format-painter");
     await user.click(formatPainter);
 
@@ -1251,7 +1268,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
       within(finder).getByTestId("command-finder-input"),
       "format painter",
     );
-    const finderCommand = within(finder).getByRole("option", { name: /^Format Painter/ });
+    const finderCommand = within(finder).getByRole("option", { name: /^Format painter/ });
     expect(finderCommand.getAttribute("data-command-id")).toBe("format-painter");
     await user.click(finderCommand);
     expect(session.snapshot().formatPainter).not.toBeNull();
@@ -1280,7 +1297,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
       expect(session.snapshot().clipboard?.mode).toBe("cut");
   });
 
-  it("runs paste special values from the toolbar menu", async () => {
+  it("runs paste special values from the Edit menu", async () => {
     const user = userEvent.setup();
     const { container } = mount();
 
@@ -1297,14 +1314,14 @@ describe("current workspace clipboard, painting and filter commands", () => {
     });
 
     clickCell(container, 2, 2);
-    await user.selectOptions(within(container).getByTestId("workbook-paste-special-quick"), "values");
+    await user.click(appMenuItem(container, "paste-special-values"));
 
     await waitFor(() => {
       expect(cell(2, 2)?.input).toBe("20");
     });
   });
 
-  it("runs paste special validation from the toolbar menu without replacing content", async () => {
+  it("runs paste special validation from the Edit menu without replacing content", async () => {
     const user = userEvent.setup();
     const { container } = mount();
 
@@ -1322,7 +1339,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     clickCell(container, 0, 0);
     await clipboardCommand(container, user, "Copy");
     clickCell(container, 2, 2);
-    await user.selectOptions(within(container).getByTestId("workbook-paste-special-quick"), "validation");
+    await user.click(appMenuItem(container, "paste-special-validation"));
 
     await waitFor(() => {
       expect(cell(2, 2)?.input).toBe("Keep");
@@ -1334,7 +1351,7 @@ describe("current workspace clipboard, painting and filter commands", () => {
     });
   });
 
-  it("runs paste special values from formulas using localized frozen numbers", async () => {
+  it("runs paste special values from formulas with exact values and localized editor numbers", async () => {
     const user = userEvent.setup();
     await execute({kind: "workbook.setSettings", settings: {locale: "fr-FR", decimalSeparator: ","}});
     mockGridLayout();
@@ -1352,17 +1369,16 @@ describe("current workspace clipboard, painting and filter commands", () => {
     await clipboardCommand(container, user, "Copy");
 
     clickCell(container, 3, 0);
-    await user.selectOptions(within(container).getByTestId("workbook-paste-special-quick"), "values");
+    await user.click(appMenuItem(container, "paste-special-values"));
 
     await waitFor(() => {
       const pasted = cell(3, 0);
-      expect(pasted?.input).toBe("92307,69");
-      expect(unwrapCellValue(pasted?.value ?? null)).toBe(92307.69);
+      expect(session.snapshot().workbook.cellEditorInput(sheetId, {row: 3, col: 0})).toBe("92307,6923076923");
+      expect(unwrapCellValue(pasted?.value ?? null)).toBe(92307.6923076923);
     });
   });
 
-  it("creates and clears filters from the toolbar toggle using the current region", async () => {
-    const user = userEvent.setup();
+  it("creates and clears filters from the Data menu using the current region", async () => {
     mockGridLayout();
     const { container } = mount();
 
@@ -1378,9 +1394,10 @@ describe("current workspace clipboard, painting and filter commands", () => {
       setSelection({ row: 2, col: 1 }, { row: 2, col: 1 });
     });
 
-    const createButton = within(container).getByRole("button", {name: "Create filter"});
-    expect(createButton.getAttribute("aria-pressed")).toBe("false");
-    await user.click(createButton);
+    // The filter command has no toolbar slot; the Data menu shows Create or Clear for the current state.
+    expect(appMenuItem(container, "create-filter").dataset.commandId).toBe("create-filter");
+    fireEvent.keyDown(document, {key: "Escape"});
+    runAppMenuCommand(container, "create-filter");
 
     await waitFor(() => {
       const sheet = getActiveSheet();
@@ -1393,10 +1410,8 @@ describe("current workspace clipboard, painting and filter commands", () => {
     });
 
     const filtered = session.snapshot().workbook.document();
-    const clearButton = within(container).getByRole("button", {name: "Clear filter"});
-    expect(clearButton.getAttribute("aria-pressed")).toBe("true");
-    expect(clearButton.className).toContain("bg-blue-100");
-    await user.click(clearButton);
+    expect(container.querySelector('[data-command-id="create-filter"]')).toBeNull();
+    runAppMenuCommand(container, "clear-filter");
 
     await waitFor(() => {
       const sheet = getActiveSheet();

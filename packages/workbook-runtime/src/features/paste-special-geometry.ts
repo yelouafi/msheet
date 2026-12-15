@@ -1,9 +1,10 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type {CellRange} from "@msheet/core/types";
 import type {Immutable} from "../internal/owned-data";
 import type {CalculationBudget} from "../model/calculation-limits";
 import type {CapturedRangeCopySource} from "../range-copy-source";
 export const isPasteSpecialRange = (range: Immutable<CellRange>) => range.sheet === undefined
-  && [range.start.row, range.start.col, range.end.row, range.end.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER - 1)
+  && [range.start, range.end].every(point => isCellCoordinate(point.row, point.col))
   && range.start.row <= range.end.row && range.start.col <= range.end.col;
 
 export function preparePasteSpecialSourceGeometry(sources: readonly CapturedRangeCopySource[], budget: CalculationBudget) {

@@ -2,15 +2,17 @@ import {expect, it} from "vitest";
 import {createWorkbookSession} from "../workbook-session";
 import {getWorkbookHeaderResizeReadModel} from "../workbook-header-resize";
 
-it("normalizes and unions whole-axis bands without including partial selections", () => {
+it("normalizes and unions whole-axis bands without including partial selections", async () => {
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
-  session.select("sheet-1", {activeCell: {row: 0, col: 1}, ranges: [
-    {start: {row: 19, col: 3}, end: {row: 0, col: 1}},
-    {start: {row: 0, col: 2}, end: {row: 19, col: 4}},
-    {start: {row: 0, col: 7}, end: {row: 19, col: 7}},
-    {start: {row: 8, col: 9}, end: {row: 6, col: 0}},
-    {start: {row: 10, col: 1}, end: {row: 12, col: 2}},
-  ]});
+  await session.selectHeader("sheet-1", {kind: "column", index: 3});
+  await session.selectHeader("sheet-1", {kind: "column", index: 1}, true);
+  await session.selectHeader("sheet-1", {kind: "column", index: 2}, false, true);
+  await session.selectHeader("sheet-1", {kind: "column", index: 4}, true);
+  await session.selectHeader("sheet-1", {kind: "column", index: 7}, false, true);
+  await session.selectHeader("sheet-1", {kind: "row", index: 8}, false, true);
+  await session.selectHeader("sheet-1", {kind: "row", index: 6}, true);
+  await session.selectCell("sheet-1", {row: 10, col: 1}, false, true);
+  await session.selectCell("sheet-1", {row: 12, col: 2}, true);
   expect(getWorkbookHeaderResizeReadModel(session.snapshot())).toEqual({
     row: [{start: 6, end: 8}], column: [{start: 1, end: 4}, {start: 7, end: 7}],
   });
@@ -19,10 +21,8 @@ it("normalizes and unions whole-axis bands without including partial selections"
 
 it("auto-fits selected headers with one undoable measurement command", async () => {
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
-  session.select("sheet-1", {activeCell: {row: 0, col: 1}, ranges: [
-    {start: {row: 0, col: 1}, end: {row: 19, col: 1}},
-    {start: {row: 0, col: 3}, end: {row: 19, col: 3}},
-  ]});
+  await session.selectHeader("sheet-1", {kind: "column", index: 1});
+  await session.selectHeader("sheet-1", {kind: "column", index: 3}, false, true);
   const result = await session.autoFitHeader("column", 3, async ({bands}) => {
     expect(bands).toEqual([{start: 1, end: 1}, {start: 3, end: 3}]);
     return [{index: 1, size: 45}, {index: 3, size: 90}];

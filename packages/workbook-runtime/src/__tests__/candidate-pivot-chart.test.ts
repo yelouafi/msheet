@@ -21,6 +21,7 @@ it("reads semantic categories and values from retained results without report to
   expect(result.categories.map(c => c.text)).toEqual(["East", "West"]);
   expect(result.series.map(s => [s.name, s.points.map(p => p.numericValue)])).toEqual([["Apples", [10, 5]], ["Pears", [20, null]]]);
   expect(result.series.every(s => s.semanticKey.length > 0)).toBe(true);
+  expect(result.series[0].points).toHaveLength(2);
   expect(result.series[0].points.every(p => p.cell?.sheetId === reportId)).toBe(true);
   expect(Object.isFrozen(result.series[0].points[0].cell)).toBe(true);
 });

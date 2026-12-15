@@ -2,7 +2,8 @@ import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runt
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {expect} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
-import {cellMenu} from "./workbook-context-menu-behavior";
+import {cellMenu, openContextItem} from "./workbook-context-menu-behavior";
+import {runMenuCommand} from "./workbook-test-controls";
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 const menu = (category: string) => `[data-menu-category="${category}"]`;
 async function openMenu(view: Bun.WebView, ui: Browser, category: string) {
@@ -27,20 +28,20 @@ export async function exerciseCommandEntryPoints(view: Bun.WebView, origin: stri
   expect(await view.evaluate(`document.querySelectorAll('[data-testid="app-menu-bar"] > div > [role="menuitem"]').length`)).toBe(6);
   await openMenu(view, ui, "insert");
   await ui.wait(`(() => {const menu = document.querySelector('${menu("insert")}'), rect = menu.getBoundingClientRect(); return !!menu.querySelector('[data-command-id="create-table"]:not(:disabled)') && rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;})()`);
-  await view.click(`${menu("insert")} [data-command-id="create-table"]`); await ui.wait(`!!document.querySelector('[role="dialog"][aria-label="Create Table"]')`);
+  await view.click(`${menu("insert")} [data-command-id="create-table"]`); await ui.wait(`document.querySelector('[role="dialog"] h2')?.textContent === 'Create table'`);
   await ui.key("Escape"); await ui.wait(`!document.querySelector('[role="dialog"]')`);
   await finder(view, ui, "create table");
-  await ui.wait(`document.querySelector('[role="option"][data-command-id="create-table"]')?.textContent.includes('Create Table')`);
-  await view.click('[role="option"][data-command-id="create-table"]'); await ui.wait(`!!document.querySelector('[role="dialog"][aria-label="Create Table"]')`);
+  await ui.wait(`document.querySelector('[role="option"][data-command-id="create-table"]')?.textContent.includes('Create table')`);
+  await view.click('[role="option"][data-command-id="create-table"]'); await ui.wait(`document.querySelector('[role="dialog"] h2')?.textContent === 'Create table'`);
   await ui.key("Escape"); expect(await ui.document()).toEqual(before);
   await openMenu(view, ui, "insert"); await view.click('[data-testid="app-menu-submenu-insert-rows"]');
   await ui.wait(`!!document.querySelector('${menu("insert")} [data-command-id="insert-rows-above"]:not(:disabled)')`);
   await view.click(`${menu("insert")} [data-command-id="insert-rows-above"]`); expect(await ui.cell(1, 0)).toMatchObject({input: "Anchor"});
   await historyKey(view, ui, false); expect(await ui.document()).toEqual(before);
   await ui.goTo("A1"); await cellMenu(view, 0, 0);
-  await ui.wait(`!!document.querySelector('[data-testid="workbook-context-row.insertBefore"]:not(:disabled)')`);
-  await view.evaluate(`document.querySelector('[data-testid="workbook-context-row.insertBefore"]').scrollIntoView({block: 'nearest'})`);
-  await view.click('[data-testid="workbook-context-row.insertBefore"]'); expect(await ui.cell(1, 0)).toMatchObject({input: "Anchor"});
+  const insertRows = await openContextItem(view, "row.insertBefore");
+  await ui.wait(`!!document.querySelector('${insertRows}:not(:disabled)')`);
+  await view.click(insertRows); expect(await ui.cell(1, 0)).toMatchObject({input: "Anchor"});
   await historyKey(view, ui, false); expect(await ui.document()).toEqual(before);
   await ui.goTo("A1"); await finder(view, ui, "insert rows above");
   await ui.wait(`!!document.querySelector('[role="option"][data-command-id="insert-rows-above"]:not(:disabled)')`);
@@ -61,8 +62,7 @@ export async function exerciseGridlineVisibility(view: Bun.WebView, origin: stri
   await view.navigate(origin); await ui.wait(`!!document.querySelector('${ui.grid}')`); await ui.wait(pixels, "false"); expect(await ui.document()).toEqual(hidden);
   await open(); await ui.wait(`document.querySelector('[data-command-id="view-gridlines"]')?.getAttribute('aria-checked')`, "false");
   await ui.key("Escape"); await ui.key("Escape");
-  if (await view.evaluate(`document.querySelector('[data-testid="workbook-formatting-toolbar"]').dataset.layoutMode !== 'full'`)) await view.click('[data-testid="workbook-formatting-toolbar"] button[aria-label="More tools"]');
-  await view.evaluate(`Array.from(document.querySelectorAll('label')).find(label => label.textContent.trim() === 'Gridlines').querySelector('input').click()`);
+  await runMenuCommand(view, "view-gridlines");
   await ui.wait(pixels); expect((await ui.document()).sheets[before.sheetOrder[0]].showGridlines).toBe(true);
   const shown = await ui.document(); await view.navigate(origin); await ui.wait(`!!document.querySelector('${ui.grid}')`); await ui.wait(pixels); expect(await ui.document()).toEqual(shown);
 }
@@ -87,12 +87,21 @@ async function input(view: Bun.WebView, id: string, value: string) {
     const proto = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(proto, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', {bubbles: true}));})()`);
 }
+const validationPanel = `document.querySelector('[role="complementary"][aria-label="Data validation"]')`;
+/** Opens the data validation panel on the selection; a new rule starts at "Any value". */
 async function openValidation(view: Bun.WebView, ui: Browser) {
   await openMenu(view, ui, "data"); await view.click('[data-menu-category="data"] [data-command-id="data-validation"]');
-  await ui.wait(`!!document.querySelector('[role="dialog"][aria-label="Data validation"]')`);
+  await ui.wait(`!!${validationPanel}?.querySelector('[data-testid="data-validation-source-kind"]')`);
 }
+/** Invalid behavior and messages sit under the panel's "More options". */
+async function moreOptions(view: Bun.WebView, ui: Browser) {
+  await view.click('[data-testid="data-validation-more-options"] [data-panel-section-toggle]');
+  await ui.wait(`!!document.querySelector('[data-testid="data-validation-input-message"]')`);
+}
+/** Save leaves the panel open on its target with a clean draft. */
 async function applyValidation(view: Bun.WebView, ui: Browser) {
-  await clickText(view, "Apply", `document.querySelector('[role="dialog"]')`); await ui.wait(`!document.querySelector('[role="dialog"]')`); await ui.saved();
+  await clickText(view, "Save", validationPanel);
+  await ui.wait(`Array.from(${validationPanel}.querySelectorAll('button')).find(button => button.textContent.trim() === 'Save').disabled`); await ui.saved();
 }
 async function edit(view: Bun.WebView, ui: Browser, value: string) {
   await view.click(ui.formula); await view.evaluate(`(() => {const input = document.querySelector('${ui.formula}'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
@@ -103,8 +112,8 @@ async function reload(view: Bun.WebView, ui: Browser, origin: string, expected: 
   await view.navigate(origin); await ui.wait(`!!document.querySelector('${ui.grid}')`); expect(await ui.document()).toEqual(expected);
 }
 export async function exerciseLiteralValidation(view: Bun.WebView, origin: string) {
-  const ui = await openWorkbookBrowser(view, origin); await openValidation(view, ui);
-  await input(view, "data-validation-values-input", "North\nSouth"); await input(view, "data-validation-invalid-behavior", "warn");
+  const ui = await openWorkbookBrowser(view, origin); await openValidation(view, ui); await input(view, "data-validation-source-kind", "literal");
+  await input(view, "data-validation-values-input", "North\nSouth"); await moreOptions(view, ui); await input(view, "data-validation-invalid-behavior", "warn");
   await input(view, "data-validation-input-message", "Choose North or South"); await input(view, "data-validation-error-message", "Pick a region");
   await applyValidation(view, ui);
   expect(await rules(ui)).toEqual([expect.objectContaining({condition: {kind: "list", source: {kind: "literal", values: ["North", "South"]}, values: ["North", "South"]}, invalidBehavior: "warn", errorMessage: {message: "Pick a region"}})]);
@@ -121,10 +130,9 @@ export async function exerciseLiteralValidation(view: Bun.WebView, origin: strin
 }
 export async function exerciseValidationPaste(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin); await ui.paste("Allowed"); await ui.goTo("C3"); await ui.paste("Keep"); await ui.goTo("A1");
-  await openValidation(view, ui); await input(view, "data-validation-values-input", "Allowed"); await view.click('[data-testid="data-validation-allow-blank"]'); await applyValidation(view, ui);
+  await openValidation(view, ui); await input(view, "data-validation-source-kind", "literal"); await input(view, "data-validation-values-input", "Allowed"); await view.click('[data-testid="data-validation-allow-blank"]'); await applyValidation(view, ui);
   const source = (await rules(ui))[0]; await copy(view, ui); await ui.goTo("C3"); const before = await ui.document();
-  if (await view.evaluate(`document.querySelector('[data-testid="workbook-command-toolbar"]').dataset.layoutMode !== 'full'`)) await view.click('[data-testid="workbook-command-toolbar"] button[aria-label="More tools"]');
-  await view.evaluate(`(() => {const select = document.querySelector('[data-testid="workbook-paste-special-quick"]'); select.value = 'validation'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await runMenuCommand(view, "paste-special-validation");
   expect(await ui.cell(2, 2)).toMatchObject({input: "Keep"});
   const pasted = await rules(ui); expect(pasted).toContainEqual(expect.objectContaining({...source, id: expect.any(String), ranges: [{start: {row: 2, col: 2}, end: {row: 2, col: 2}}]}));
   const after = await ui.document(); await historyKey(view, ui, false); expect(await ui.document()).toEqual(before); await historyKey(view, ui, true); expect(await ui.document()).toEqual(after);
@@ -204,11 +212,11 @@ export async function exerciseValidationRangePicker(view: Bun.WebView, origin: s
   await pointerRange(view, [0, 4], [1, 4]);
   await ui.wait(`document.querySelector('[data-testid="data-validation-source-range"]')?.getAttribute('data-picking')`, "true");
   await view.click('[data-testid="data-validation-source-range-done"]');
-  await ui.wait(`document.querySelector('[data-testid="data-validation-source-range"]')?.value`, "E1:E2");
+  await ui.wait(`document.querySelector('[data-testid="data-validation-source-range"]')?.value`, "$E$1:$E$2");
   await ui.wait(`document.querySelector('[data-testid="data-validation-source-range"]')?.getAttribute('data-picking')`, "false");
   await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, "A1");
   expect(await ui.document()).toEqual(before); await applyValidation(view, ui);
-  expect(await rules(ui)).toEqual([expect.objectContaining({ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], condition: {kind: "list", source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 4}, end: {row: 1, col: 4}}}}})]);
+  expect(await rules(ui)).toEqual([expect.objectContaining({ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], condition: {kind: "list", source: {kind: "reference", formula: "=$E$1:$E$2"}, formulaAnchor: {row: 0, col: 0}}})]);
   const after = await ui.document(); await reload(view, ui, origin, after); await ui.goTo("A1"); await dropdown(view, ui, ["Open", "Closed"]);
 }
 async function dropdown(view: Bun.WebView, ui: Browser, values: string[]) {

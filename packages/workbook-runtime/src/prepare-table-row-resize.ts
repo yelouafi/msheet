@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { WorkbookCommand } from "./commands";
@@ -17,7 +18,7 @@ import {planCalculatedState} from "./prepare-calculated-state";
 /** Root composition: table metadata, row content, departing references and
  * totals settle privately. Only final writes are supplied to calculation. */
 export function *planTableRowResizeCommand(state: Immutable<WorkbookState>, command: Immutable<Extract<WorkbookCommand, {kind: "table.resizeRows"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
   const reject = (message: string): Preparation<WorkbookState> => ({status: "rejected", code: "invalidTableResize", message});
   const document = state.document;
   if (typeof command.tableId !== "string" || !Object.hasOwn(document.tables, command.tableId)) return reject("The table does not exist.");
@@ -33,7 +34,7 @@ export function *planTableRowResizeCommand(state: Immutable<WorkbookState>, comm
     const body = prepareTableRowResizeCells(table, plan.table, sheet.cells, command.newRowsPolicy, budget);
     const references = prepareReleasedTableCellReferences(table, body.table, body.cells, budget);
     const totals = prepareTableTotalCells(body.table, references.cells, budget);
-    const editor = new CellEditor<AuthoredCell>(sheet.cells);
+    const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
     const seen = new Set<string>();
     for (const change of [...body.changes, ...references.changes, ...totals.changes]) {
       const key = `${change.row}:${change.col}`;
@@ -48,7 +49,7 @@ export function *planTableRowResizeCommand(state: Immutable<WorkbookState>, comm
     const cells = editor.finish();
     const candidate = ownData({...state, document: {...document, tables: {...document.tables, [table.id]: body.table},
       sheets: {...document.sheets, [sheet.id]: {...sheet, cells: cells.cells}}}});
-    return (yield* planCalculatedState(candidate, {[sheet.id]: cells.changes}, registry, limits, now, budget, true));
+    return (yield* planCalculatedState(candidate, {[sheet.id]: cells.changes}, registry, limits, budget, true));
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof TypeError) return reject(error.message);

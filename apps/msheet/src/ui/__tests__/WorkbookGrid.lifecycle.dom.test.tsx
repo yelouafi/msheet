@@ -2,7 +2,6 @@
 import {StrictMode} from "react";
 import {act, cleanup, fireEvent, render} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Grid lifecycle must not load the retired engine");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Grid lifecycle must not load the retired store");});
 import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";

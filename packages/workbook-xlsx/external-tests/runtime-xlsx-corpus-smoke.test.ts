@@ -5,7 +5,7 @@ import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {parseXlsxWorkbook} from "../src/index";
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
-const evaluation = {time: 1000, randomSeed: 42};
+const evaluation = {time: 1000, timeZoneOffsetMinutes: 0, randomSeed: 42};
 for (const [vendor, file] of [
   ["apache-poi", "WithVariousData.xlsx"],
   ["libreoffice", "TableStyleTest.xlsx"],
@@ -15,11 +15,11 @@ for (const [vendor, file] of [
 ]) it(`imports ${vendor}/${file} through the runtime boundary`, async () => {
   const bytes = readFileSync(new URL(`../../xlsx/test-data/xlsx-corpus/${vendor}/${file}`, import.meta.url));
   const legacy = await parseXlsxWorkbook(bytes), imported = await parseRuntimeXlsxWorkbook(bytes, options, evaluation);
-  expect(imported.warnings).toEqual(legacy.warnings);
+  expect(imported.warnings).toEqual([...legacy.warnings, ...(file === "TableStyleTest.xlsx" ? [{code: "unsupported-content", sheetName: "Sheet1", message: "2 legacy cell formula(s) use unverified implicit-intersection contexts (for example B10, C10); formulas were retained unchanged and may calculate differently."}] : [])]);
   expect(imported.document.sheetOrder).toEqual(legacy.document.sheetOrder);
-  expect(imported.document.tables).toMatchObject(legacy.document.tables ?? {});
+  expect(imported.document.tables).toMatchObject(Object.fromEntries(Object.entries(legacy.document.tables ?? {}).map(([id, {filterLoss: _filterLoss, ...table}]) => [id, table])));
   for (const id of imported.document.sheetOrder) {
-    const {cells, filters: _filters, filteredRows: _filtered, ...metadata} = legacy.document.sheets[id];
+    const {cells, filters: _filters, filteredRows: _filtered, filterLoss: _filterLoss, ...metadata} = legacy.document.sheets[id];
     expect(imported.document.sheets[id]).toMatchObject(Object.fromEntries(Object.entries(metadata).filter(([, value]) => value !== undefined)));
     for (const [key, cell] of Object.entries(cells)) {
       const [row, col] = key.split(",").map(Number);

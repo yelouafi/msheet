@@ -1,11 +1,14 @@
 import {AppMenuBarContent, type AppMenuCommand} from "./AppMenuBarContent";
+import {APP_MENU_SURFACE_COMMANDS, appMenuLabel} from "./app-menu-schema";
 import {getUiStrings} from "./ui-messages";
 import {useMemo, useEffect, useRef, useState, useSyncExternalStore} from "react";
-import {getWorkbookCommandCatalogReadModel, type WorkbookConfirmedMergeCommand, type WorkbookSession} from "./spreadsheet-ui-session";
+import {getWorkbookCommandCatalogReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionController, WorkbookInteractionResult} from "@msheet/interaction";
 import {CommandFinder, type CommandFinderItem} from "./CommandFinder";
 import {getWorkbookCommandFinderItems} from "./workbook-command-finder-items";
+import {detectKeyboardPlatform, getWorkbookShortcutLabel} from "./workbook-shortcuts";
 import {WorkbookMergeConfirmation} from "./WorkbookMergeControls";
+import {useSurfaceModalHost} from "./surface-modal-host";
 import {runWorkbookContextClipboard} from "./workbook-context-clipboard";
 import {openSafeHyperlinkUrl} from "./hyperlink-browser";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -18,20 +21,26 @@ export interface WorkbookFinderHostCommand extends CommandFinderItem {
 }
 
 /** Remain mounted while closed so merge confirmation and async dispatch retain their lifetime. */
-export function WorkbookCommandFinder({session, controller, open, onClose, hostCommands, displayLanguage, onOutcome, onError, returnFocusToSheet, showMenuBar = false}: {
-  showMenuBar?: boolean;
+export function WorkbookCommandFinder({session, controller, open, onClose, hostCommands, displayLanguage, onOutcome, onError, returnFocusToSheet, showMenuBar = false, onEditColorTheme}: {
+  showMenuBar?: boolean; onEditColorTheme?: () => void;
   session: WorkbookSession; controller: WorkbookInteractionController; open: boolean; onClose: () => void;
   hostCommands: readonly WorkbookFinderHostCommand[]; displayLanguage?: DisplayLanguageSetting;
   onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void; returnFocusToSheet: () => void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
   const [menuOpen, setMenuOpen] = useState(false);
-  const {t} = getUiStrings(displayLanguage);
+  const {t} = getUiStrings(displayLanguage), platform = detectKeyboardPlatform();
   const catalog = useMemo(() => open || menuOpen ? getWorkbookCommandCatalogReadModel(snapshot) : null, [open, menuOpen, snapshot]);
-  const [confirmation, setConfirmation] = useState<WorkbookConfirmedMergeCommand | null>(null);
+  const host = useSurfaceModalHost(), latestHost = useRef(host); latestHost.current = host;
+  const confirmation = host.modal?.id === "mergeConfirmation" && host.modal.args.origin === "finder" ? host.modal.args.command : null;
   const lifetime = useRef(0), pending = useRef(false);
   const latestHostCommands = useRef(hostCommands); latestHostCommands.current = hostCommands;
-  useEffect(() => {lifetime.current++; pending.current = false; setConfirmation(null); return () => {lifetime.current++;};}, [session]);
+  useEffect(() => {
+    lifetime.current++; pending.current = false;
+    const {modal, close} = latestHost.current;
+    if (modal?.id === "mergeConfirmation" && modal.args.origin === "finder") close("mergeConfirmation");
+    return () => {lifetime.current++;};
+  }, [session]);
   useEffect(() => {
     if (catalog && catalog.preparation.cellShifts.canCheck && catalog.preparation.cellShifts.status === "unchecked") {
       const epoch = lifetime.current;
@@ -48,9 +57,11 @@ export function WorkbookCommandFinder({session, controller, open, onClose, hostC
         const host = latestHostCommands.current.find(item => item.id === id);
         if (host?.enabled) await host.run();
       } else if (item.enabled) {
-        if (item.confirmationCommand?.kind === "session.confirmMerge") {setConfirmation(item.confirmationCommand); return;}
+        if (item.confirmationCommand?.kind === "session.confirmMerge") {latestHost.current.open({id: "mergeConfirmation", args: {command: item.confirmationCommand, origin: "finder"}}); return;}
         const operation = item.operation;
-        if (operation?.kind === "formatPainter") {
+        if (operation?.kind === "editColorTheme") {
+          onEditColorTheme?.();
+        } else if (operation?.kind === "formatPainter") {
           onOutcome(controller.startFormatPainting());
         } else if (operation?.kind === "formulaSuggestion") {
           session.startFormulaSuggestion(operation.function);
@@ -76,12 +87,20 @@ export function WorkbookCommandFinder({session, controller, open, onClose, hostC
     } catch (error) {if (alive()) onError(error);}
     finally {if (alive()) pending.current = false;}
   };
-  const commands = catalog ? [...getWorkbookCommandFinderItems(catalog.items, displayLanguage), ...hostCommands.map(({run: _run, ...item}) => item)] : [];
+  // Menu and finder shortcut labels come from the shortcut tables (one chord per command).
+  const commands = catalog ? [...getWorkbookCommandFinderItems(catalog.items, displayLanguage), ...hostCommands.map(({run: _run, ...item}) => item)]
+    .map(item => {
+      // The finder ends a label with "…" exactly as the menu bar does (`opensSurface`).
+      const shortcut = getWorkbookShortcutLabel(item.id, platform), label = appMenuLabel(item.label, APP_MENU_SURFACE_COMMANDS.has(item.id));
+      return shortcut ? {...item, label, shortcut} : {...item, label};
+    }) : [];
   const menuCommands: AppMenuCommand[] = commands.map(command => {
     const semantic = catalog?.items.find(item => item.id === command.id);
     const host = hostCommands.find(item => item.id === command.id);
     const radioGroup = command.id.startsWith("format-number-") ? "number-format"
-      : command.id.startsWith("format-font-size-") ? "font-size" : host?.radioGroup;
+      : command.id.startsWith("format-font-size-") ? "font-size" : command.id.startsWith("wrap-") ? "wrap"
+      : ["align-left", "align-center", "align-right"].includes(command.id) ? "horizontal-align"
+      : ["align-top", "align-middle", "align-bottom"].includes(command.id) ? "vertical-align" : host?.radioGroup;
     return {...command, checked: semantic?.active ?? host?.checked, radioGroup,
       run: () => {returnFocusToSheet(); void execute(command.id);}};
   });
@@ -90,6 +109,6 @@ export function WorkbookCommandFinder({session, controller, open, onClose, hostC
     <CommandFinder open={open} commands={commands} displayLanguage={displayLanguage}
       onClose={() => {onClose(); returnFocusToSheet();}} onExecute={id => {void execute(id);}} />
     {confirmation ? <WorkbookMergeConfirmation session={session} command={confirmation} displayLanguage={displayLanguage}
-      onOutcome={onOutcome} onError={onError} returnFocusToGrid={returnFocusToSheet} onClose={() => {setConfirmation(null); returnFocusToSheet();}} /> : null}
+      onOutcome={onOutcome} onError={onError} onClose={() => host.close("mergeConfirmation")} onReturnFocus={returnFocusToSheet} /> : null}
   </>;
 }

@@ -8,4 +8,4 @@ script = ""
 [[actions]]
 name = "run dev server"
 icon = "run"
-command = "pnpm dev"
+command = "npm run dev"

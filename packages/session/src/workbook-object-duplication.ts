@@ -1,6 +1,16 @@
 import {ownData} from "@msheet/core/owned-data";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 /** Object selection, protection and stacking availability are spreadsheet state. */
+/** Why Duplicate object is unavailable (no sheet object selected, an edit, protection, or a duplicate out of range); null when it is available. */
+export function getWorkbookObjectDuplicationDisabledReason(snapshot: WorkbookSessionSnapshot): "noObject" | "editing" | "protected" | "unavailable" | null {
+  const id = snapshot.selectedSheetObjectId, object = id ? snapshot.workbook.object(id) : null;
+  if (!object) return "noObject";
+  if (snapshot.editing) return "editing";
+  const sheet = snapshot.workbook.sheet(object.sheetId);
+  if (sheet.protection && !sheet.protection.permissions.editObjects) return "protected";
+  return getWorkbookObjectDuplicationReadModel(snapshot)?.command ? null : "unavailable";
+}
+
 export function getWorkbookObjectDuplicationReadModel(snapshot: WorkbookSessionSnapshot) {
   const id = snapshot.selectedSheetObjectId, object = id ? snapshot.workbook.object(id) : null;
   if (!object) return null;

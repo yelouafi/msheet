@@ -1,3 +1,5 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
+import {resolveValueConversion} from "../../coercion";
 import {expect, it} from "vitest";
 import {numberBackend, createOwnedNumericBackend} from "@msheet/core/numeric";
 import {ErrorType, SpreadsheetError} from "@msheet/core/errors";
@@ -10,7 +12,7 @@ it("keeps scalar operand order, numeric services, error short circuits and expre
   const calls: number[] = []; let steps = 0, arrays = 0;
   let left: CellValue = numberBackend.fromNumber(2), right: CellValue = numberBackend.fromNumber(3);
   const numeric = createOwnedNumericBackend({...numberBackend, add: (a, b) => numberBackend.fromNumber(a.value + b.value + 10)});
-  const ctx = {currentSheet: "Sheet1", numeric,
+  const ctx = {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numeric), currentSheet: "Sheet1", numeric,
     getCellValue: (_sheet: string, _row: number, col: number) => {calls.push(col); return col === 0 ? left : right;},
     getRangeValues: () => [], resources: {step: () => {steps++;}, reserveArray: () => {arrays++;}},
   };
@@ -29,7 +31,7 @@ it("keeps scalar operand order, numeric services, error short circuits and expre
 it("broadcasts reference operands and charges array cells while preserving embedded errors", () => {
   const error = new SpreadsheetError(ErrorType.NA);
   let steps = 0; const arrays: number[][] = [];
-  const ctx = {currentSheet: "Sheet1", numeric: numberBackend, getCellValue: () => null,
+  const ctx = {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend), currentSheet: "Sheet1", numeric: numberBackend, getCellValue: () => null,
     getRangeValues: () => [[numberBackend.fromNumber(1)], [error], [numberBackend.fromNumber(3)]],
     resources: {step: () => {steps++;}, reserveArray: (height: number, width: number) => {arrays.push([height, width]);}},
   };

@@ -1,3 +1,4 @@
+import {readActiveLibraryBytes} from "./workbook-library-storage";
 import {expect} from "bun:test";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
@@ -24,14 +25,9 @@ async function setup(view: Bun.WebView, origin: string, input: string) {
   const saved = () => wait(`document.querySelector('[role="status"]')?.textContent`, "Saved locally");
   const document = async () => {
     await saved();
-    const raw = await view.evaluate(`new Promise((resolve, reject) => {
-      const open = indexedDB.open('msheet-persistence', 1); open.onerror = () => reject(open.error);
-      open.onsuccess = () => {const db = open.result, tx = db.transaction('workbooks', 'readonly');
-        const request = tx.objectStore('workbooks').get('workbook-runtime-v2-autosave');
-        request.onsuccess = () => resolve(request.result ?? null); request.onerror = () => reject(request.error);
-        tx.oncomplete = () => db.close();};})`);
-    expect(typeof raw).toBe("string");
-    return (await new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}).import(new TextEncoder().encode(String(raw)))).document;
+    const raw = await view.evaluate(readActiveLibraryBytes);
+    expect(Array.isArray(raw)).toBe(true);
+    return (await new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}).import(new Uint8Array(raw as number[]))).document;
   };
   const open = async () => {
     await view.click('[data-testid="app-menu-bar"] button[aria-controls="app-menu-view"]');

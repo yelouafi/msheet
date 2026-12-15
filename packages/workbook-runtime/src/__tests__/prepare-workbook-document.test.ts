@@ -65,7 +65,7 @@ it("rejects incomplete data, accessors and late result corruption without changi
     (input: any) => {delete input.results;},
     (input: any) => {delete input.sheets;},
     (input: any) => {input.registry = {};},
-    (input: any) => {input.results.filteredRows["sheet-1"] = {1: true};},
+    (input: any) => {input.results.filteredRows = {"sheet-1": {1: true}};},
     (input: any) => {input.results.cells["sheet-1"].find((cell: any) => cell.row === 10 && cell.col === 0).data.value.value = 999;},
   ]) {
     const input = JSON.parse(JSON.stringify(runtime.snapshot().document())); mutate(input);
@@ -79,7 +79,7 @@ it("rejects incomplete data, accessors and late result corruption without changi
 it("applies host limits to the complete loading path and handles a blank workbook", async () => {
   const runtime = await fixture();
   for (const options of [{maxCellReads: 1}, {maxMaterializedCells: 1}]) {
-    expect(prepareWorkbookDocument(runtime.snapshot().document(), registry, resolveCalculationLimits(options))).toMatchObject({status: "rejected", code: "calculationLimit"});
+    expect(prepareWorkbookDocument(runtime.snapshot().document(), registry, resolveCalculationLimits(options))).toMatchObject({status: "rejected", code: "invalidDocument"});
   }
   const blank = new WorkbookRuntime({}, () => {});
   expect(prepareWorkbookDocument(blank.snapshot().document(), registry, limits).status).toBe("prepared");

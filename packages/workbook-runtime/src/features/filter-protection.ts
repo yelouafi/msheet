@@ -1,3 +1,5 @@
+import {normalizeSpreadsheetTableStyleOptions} from "@msheet/core/tables";
+import type {SpreadsheetTableStyleOptions} from "@msheet/core/types";
 import type { WorksheetProtection, CellRange } from "@msheet/core/types";
 import type { Immutable } from "../internal/owned-data";
 import type { CommandRejection } from "../command-rejection";
@@ -13,4 +15,11 @@ export function checkFilterProtection(protection: Immutable<WorksheetProtection>
   if (operation === "criteria" && exists && protection.permissions.autoFilter
     && (!geometry || equalData(geometry.current, geometry.next))) return undefined;
   return {status: "rejected", code: "worksheetProtected", message: "Worksheet protection does not permit changing this filter."};
+}
+
+/** Empty criteria need not be retained. Visible header filter buttons also
+ * establish an existing AutoFilter on app-created and imported tables. */
+export function tableHasAutoFilter(table: {readonly hasHeaders: boolean; readonly style?: Readonly<Partial<SpreadsheetTableStyleOptions>>; readonly filter?: unknown}): boolean {
+  const style = normalizeSpreadsheetTableStyleOptions(undefined, table.style);
+  return !!table.filter || table.hasHeaders && style.showHeaderRow && style.showFilterButtons;
 }

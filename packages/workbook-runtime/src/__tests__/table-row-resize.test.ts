@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { prepareTableRowResize } from "../features/table-row-resize";
 import { ownData } from "../internal/owned-data";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
@@ -10,7 +10,7 @@ const table = ownData<SpreadsheetTable>({id: "t", name: "T", sheetId: "s", hasHe
   range: {start: {row: 5, col: 2}, end: {row: 10, col: 3}}, columns: [
     {id: "a", index: 0, name: "A", calculatedFormula: "=D7*2", calculatedFormulaOverrides: {6: true, 8: true, 9: true}, total: {function: "sum"}},
     {id: "b", index: 1, name: "B"},
-  ], filter: {criteria: {2: {type: "greaterThan", value: 5}}}});
+  ], filter: {hiddenRows: {}, criteria: {2: {type: "greaterThan", value: 5}}}});
 
 it("plans shrink geometry and clips only overrides outside the retained body", () => {
   const result = prepareTableRowResize(table, 2, grid, budget());

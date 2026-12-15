@@ -23,11 +23,12 @@ it("captures worksheet ownership, rule order and selection clearing with exact u
   expect(model.rules).toHaveLength(2);
   session.dispose();
 });
-it("parses locale separators within sheet bounds and disables management while editing", async () => {
+it("parses locale separators within worksheet-space bounds and disables management while editing", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
   await session.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR"}});
   expect(parseWorkbookConditionalFormatRanges(session.snapshot(), "A1; B2")).toHaveLength(2);
-  expect(parseWorkbookConditionalFormatRanges(session.snapshot(), "A11")).toBeNull();
+  expect(parseWorkbookConditionalFormatRanges(session.snapshot(), "A11")).toEqual([{start: {row: 10, col: 0}, end: {row: 10, col: 0}}]);
+  expect(parseWorkbookConditionalFormatRanges(session.snapshot(), "A1048577")).toBeNull();
   expect(parseWorkbookConditionalFormatRanges(session.snapshot(), "Other!A1")).toBeNull();
   const model = getWorkbookConditionalFormatReadModel(session.snapshot());
   expect(model.clearAll.enabled).toBe(false); expect(model.clearSelected.enabled).toBe(false);

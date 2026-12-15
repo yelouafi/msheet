@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./features/validation-formula-basis";
 import type { RuleReferenceTransform } from "./model/rule-formula-binding";
 import type {CellCoord} from "@msheet/core/types";
 import { isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
@@ -57,7 +58,7 @@ export function prepareTableRemovalReferences(document: Immutable<AuthoredWorkbo
     const dataValidationRules = sheet.dataValidationRules?.map(rule => {
       if (rule.formulaBindings) return rule;
       const formulas = collectRuleFormulas({family: "validation", value: rule.condition}, budget);
-      const anchor = (rule.condition.kind === "customFormula" || rule.condition.kind === "number" ? rule.condition.formulaAnchor : undefined)
+      const anchor = validationFormulaBasis(rule.condition).anchor
         ?? normalizeBounds(rule.ranges[0]).topLeft;
       const formulaBindings = updateRuleFormulaSlots([], formulas, host, anchor, rule.ranges, budget);
       return formulaBindings ? {...rule, formulaBindings} : rule;

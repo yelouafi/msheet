@@ -1,10 +1,21 @@
+import {resolveNumericSeparators} from "./numeric";
+
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const MILLISECONDS_PER_DAY = SECONDS_PER_DAY * 1000;
 const SPREADSHEET_EPOCH_UTC_MS = Date.UTC(1899, 11, 30);
 
 const ISO_DATE_RE = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
 const LOCALE_DATE_RE = /^(\d{1,4})([\/.-])(\d{1,4})\2(\d{1,4})$/;
-const TIME_RE = /^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?$/i;
+const inputTimeGrammarCache = new Map<string, RegExp>();
+function inputTimeGrammar(decimalSeparator: string): RegExp {
+  let grammar = inputTimeGrammarCache.get(decimalSeparator);
+  if (!grammar) {
+    const decimal = decimalSeparator.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    grammar = new RegExp(`^(\\d{1,4}):(\\d{1,3})(?::(\\d{1,3}))?(?:${decimal}(\\d*))?(?:\\s*(AM|PM))?$`, "i");
+    inputTimeGrammarCache.set(decimalSeparator, grammar);
+  }
+  return grammar;
+}
 
 // Month-name date patterns: e.g. "22-MAY-2011", "22-Aug-2011", "5-JUL", "JUL-5-2011"
 // Accepts day-MonthName-year or day-MonthName (omitted year) or MonthName-day-year
@@ -30,9 +41,19 @@ export interface TemporalLocaleInfo {
   hour12: boolean;
 }
 
+export type TemporalInputShape =
+  | {kind: "date-numeric"}
+  | {kind: "date-month-name"}
+  | {kind: "date-month-year"}
+  | {kind: "date-time"}
+  | {kind: "general"}
+  | {kind: "time"; seconds: boolean; ampm: boolean; duration?: true; fraction?: true};
+
 export interface ParsedTemporalInput {
   kind: TemporalInputKind;
   serialNumber: number;
+  /** Entry grammar only; formula coercion does not infer cell formats. */
+  shape?: TemporalInputShape;
 }
 
 const temporalLocaleCache = new Map<string, TemporalLocaleInfo>();
@@ -50,7 +71,8 @@ function isValidDateParts(year: number, month: number, day: number): boolean {
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
   if (month < 1 || month > 12 || day < 1 || day > 31) return false;
 
-  const date = new Date(Date.UTC(year, month - 1, day));
+  if (year === 1900 && month === 2 && day === 29) return true;
+  const date = new Date(civilUtcMilliseconds(year, month, day));
   return (
     date.getUTCFullYear() === year &&
     date.getUTCMonth() === month - 1 &&
@@ -66,7 +88,7 @@ function parseMonthNameDateParts(
   text: string,
   nowYear?: number,
 ): { year: number; month: number; day: number } | null {
-  const m = text.match(MONTH_NAME_DATE_RE);
+  const m = text.replace(/,\s*/, " ").match(MONTH_NAME_DATE_RE);
   if (!m) return null;
 
   let day: number;
@@ -168,60 +190,237 @@ function parseDateParts(
   }
 
   // Try month-name formats: "22-MAY-2011", "22-Aug-2011", "5-JUL", "JUL-5-2011"
+  const monthYear = text.match(/^([A-Za-z]{3,9})[ -](\d{4})$/);
+  if (monthYear) {
+    const month = parseMonthName(monthYear[1]);
+    const year = Number(monthYear[2]);
+    if (month !== null && isValidDateParts(year, month, 1)) return {year, month, day: 1};
+  }
   return parseMonthNameDateParts(text, nowYear);
 }
 
 function parseTimeParts(
   text: string,
-): { hours24: number; minutes: number; seconds: number } | null {
-  const match = text.match(TIME_RE);
+  grammar: RegExp,
+): {serialNumber: number; shape: TemporalInputShape} | null {
+  const match = text.match(grammar);
   if (!match) return null;
-
-  const [, hoursText, minutesText, secondsText = "0", meridiemText] = match;
-  const minutes = Number(minutesText);
-  const seconds = Number(secondsText);
-  if (minutes > 59 || seconds > 59) return null;
-
-  const hoursValue = Number(hoursText);
-  if (meridiemText) {
-    if (hoursValue < 1 || hoursValue > 12) return null;
-    const meridiem = meridiemText.toUpperCase();
-    const hours24 = meridiem === "AM"
-      ? (hoursValue % 12)
-      : ((hoursValue % 12) + 12);
-    return { hours24, minutes, seconds };
-  }
-
-  if (hoursValue > 23) return null;
-  return { hours24: hoursValue, minutes, seconds };
+  const [, first, second, third, fractionText, meridiem] = match;
+  const fraction = fractionText !== undefined && fractionText !== "";
+  const minuteSecondForm = fraction && third === undefined;
+  if (minuteSecondForm ? first.length > 3 : first.length > 2 && first[0] === "0") return null;
+  const hours = minuteSecondForm ? 0 : Number(first);
+  const minutes = Number(minuteSecondForm ? first : second);
+  const seconds = Number(minuteSecondForm ? second : third ?? "0");
+  const overflow = minutes >= 60 || seconds >= 60;
+  if (meridiem && (Number(first) < 1 || Number(first) > 12 || overflow)) return null;
+  // Fractional two-field forms are minutes:seconds, including with AM/PM.
+  // Extended hours may not combine with overflowing minute/second fields.
+  if (!minuteSecondForm && hours >= 24 && overflow) return null;
+  const hours24 = meridiem
+    ? minuteSecondForm ? (meridiem.toUpperCase() === "PM" ? 12 : 0)
+      : hours % 12 + (meridiem.toUpperCase() === "PM" ? 12 : 0)
+    : hours;
+  // Excel rounds half up to milliseconds, including carry into the next second.
+  const milliseconds = Number((fractionText ?? "").slice(0, 3).padEnd(3, "0"))
+    + (Number(fractionText?.[3] ?? "0") >= 5 ? 1 : 0);
+  const totalSeconds = hours24 * 3600 + minutes * 60 + seconds + milliseconds / 1000;
+  if (totalSeconds >= 36_000_000) return null;
+  return {
+    serialNumber: totalSeconds / SECONDS_PER_DAY,
+    shape: fraction
+      ? {kind: "time", seconds: true, ampm: !!meridiem, ...(hours >= 24 ? {duration: true} : {}), fraction: true}
+      : overflow ? {kind: "general"}
+      : {kind: "time", seconds: third !== undefined, ampm: !!meridiem, ...(hours >= 24 ? {duration: true} : {})},
+  };
 }
 
 function isPotentialDateInput(text: string): boolean {
   return ISO_DATE_RE.test(text) ||
     LOCALE_DATE_RE.test(text) ||
-    MONTH_NAME_DATE_RE.test(text);
+    MONTH_NAME_DATE_RE.test(text.replace(/,\s*/, " ")) || /^[A-Za-z]{3,9}[ -]\d{4}$/.test(text);
 }
 
-function isPotentialTemporalInput(text: string): boolean {
+function isPotentialTemporalInput(text: string, options: TemporalParsingOptions | undefined, timeGrammar: RegExp): boolean {
+  if (options?.grammar === "formula") return isPotentialFormulaTemporal(text, options);
   // All accepted formats are short and tightly structured. Rejecting ordinary
   // prose here avoids running locale/date parsing for every text cell in a
   // large paste or import.
   if (text === "" || text.length > 64) return false;
-  if (isPotentialDateInput(text) || TIME_RE.test(text)) return true;
+  if (isPotentialDateInput(text) || timeGrammar.test(text)) return true;
 
   const splitMatch = text.match(DATE_TIME_SPLIT_RE);
   return splitMatch !== null &&
     isPotentialDateInput(splitMatch[1]) &&
-    TIME_RE.test(splitMatch[2]);
+    timeGrammar.test(splitMatch[2]);
+}
+
+export type TemporalParsingOptions =
+  | { grammar: "input"; now?: Date; decimalSeparator?: string }
+  | { grammar: "formula"; clock: EvaluationClock; decimalSeparator: string };
+
+type FormulaTemporalOptions = Extract<TemporalParsingOptions, {grammar: "formula"}>;
+const FORMULA_NUMERIC_DATE_RE = /^(\d{1,4})([^0-9A-Za-z]+)(\d{1,4})(?:\2(\d{1,4}))?$/;
+const FORMULA_DAY_MONTH_RE = /^(\d{1,2})[- ]([A-Za-z]{3,9})(?:[- ](\d{1,4}))?$/;
+const FORMULA_MONTH_FIRST_RE = /^([A-Za-z]{3,9})[- ](\d{1,4})(?:[- ](\d{1,4}))?$/;
+const FORMULA_DATE_TIME_LINE_BREAK_RE = /[\r\n\u2028\u2029]/;
+// Find the time by its first colon, so month-name dates can contain spaces.
+// Scanning back over the hour digits is linear even for padded invalid text;
+// overlapping date/separator regex quantifiers would backtrack quadratically.
+function splitFormulaDateTime(text: string): {dateText: string; timeText: string} | null {
+  const colon = text.indexOf(":");
+  if (colon < 0 || FORMULA_DATE_TIME_LINE_BREAK_RE.test(text)) return null;
+  let timeStart = colon;
+  while (timeStart > 0 && text[timeStart - 1] >= "0" && text[timeStart - 1] <= "9") timeStart--;
+  if (timeStart === colon || timeStart === 0) return null;
+  // Formula date-times require one or more spaces, never T. Consume the
+  // complete separator run in one backward scan to keep the split linear.
+  let dateEnd = timeStart;
+  while (dateEnd > 0 && text[dateEnd - 1] === " ") dateEnd--;
+  if (dateEnd === timeStart) return null;
+  return {dateText: text.slice(0, dateEnd), timeText: text.slice(timeStart)};
+}
+const formulaTimeGrammarCache = new Map<string, RegExp>();
+
+function formulaTimeGrammar(decimalSeparator: string): RegExp {
+  let grammar = formulaTimeGrammarCache.get(decimalSeparator);
+  if (!grammar) {
+    const decimal = decimalSeparator.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    grammar = new RegExp(`^(\\d+):(\\d{2})(?::(\\d{2}))?(?:${decimal}(\\d+))?(?:\\s*(AM|PM))?$`, "i");
+    formulaTimeGrammarCache.set(decimalSeparator, grammar);
+  }
+  return grammar;
+}
+
+function isPotentialFormulaDate(text: string): boolean {
+  return FORMULA_NUMERIC_DATE_RE.test(text) || FORMULA_DAY_MONTH_RE.test(text)
+    || FORMULA_MONTH_FIRST_RE.test(text);
+}
+
+function isPotentialFormulaTemporal(text: string, options: FormulaTemporalOptions): boolean {
+  if (text === "") return false;
+  const timeGrammar = formulaTimeGrammar(options.decimalSeparator);
+  if (isPotentialFormulaDate(text) || timeGrammar.test(text)) return true;
+  const split = splitFormulaDateTime(text);
+  return split !== null && isPotentialFormulaDate(split.dateText) && timeGrammar.test(split.timeText);
+}
+
+function parseFormulaYear(text: string): number | null {
+  if (text.length !== 1 && text.length !== 2 && text.length !== 4) return null;
+  return text.length <= 2 ? normalizeTwoDigitYear(Number(text)) : Number(text);
+}
+
+function parseFormulaDateParts(text: string, locale: TemporalLocaleInfo,
+  preference: DateOrderPreference, clock: EvaluationClock): {year: number; month: number; day: number} | null {
+  const order = preference === "browser" ? locale.dateOrder : preference;
+  const valid = (year: number | null, month: number, day: number) =>
+    year !== null && isValidDateParts(year, month, day) ? {year, month, day} : null;
+  const numeric = text.match(FORMULA_NUMERIC_DATE_RE);
+  if (numeric) {
+    const [, a, separator, b, c] = numeric;
+    if (separator !== "/" && separator !== "-" && separator !== locale.dateSeparator) return null;
+    if (c === undefined) {
+      // Excel tries calendar-valid d/m (m/d in mdy, inferred for ymd) in the
+      // captured local year first. Only then try m/y; 00 and 0000 are rejected.
+      const partial = order === "dmy" ? valid(localDateTimeParts(clock).year, Number(b), Number(a))
+        : valid(localDateTimeParts(clock).year, Number(a), Number(b));
+      if (partial) return partial;
+      if ((b.length !== 2 && b.length !== 4) || Number(b) === 0) return null;
+      return valid(parseFormulaYear(b), Number(a), 1);
+    }
+    if (a.length === 4 && Number(a) > 31) return valid(parseFormulaYear(a), Number(b), Number(c));
+    if (order === "ymd") return valid(parseFormulaYear(a), Number(b), Number(c));
+    return order === "dmy" ? valid(parseFormulaYear(c), Number(b), Number(a))
+      : valid(parseFormulaYear(c), Number(a), Number(b));
+  }
+  const dayFirst = text.match(FORMULA_DAY_MONTH_RE);
+  if (dayFirst) {
+    const month = parseMonthName(dayFirst[2]);
+    return month === null ? null : valid(dayFirst[3] === undefined ? localDateTimeParts(clock).year
+      : parseFormulaYear(dayFirst[3]), month, Number(dayFirst[1]));
+  }
+  const monthFirst = text.match(FORMULA_MONTH_FIRST_RE);
+  if (!monthFirst) return null;
+  const [, name, n, year] = monthFirst;
+  const month = parseMonthName(name);
+  if (month === null) return null;
+  if (year !== undefined) return valid(parseFormulaYear(year), month, Number(n));
+  // In dmy, Mon-n is month/year, including 0/00 -> 2000. The mdy day-first
+  // interpretation when calendar-valid is inferred, unprobed.
+  if (order === "mdy") {
+    const day = valid(localDateTimeParts(clock).year, month, Number(n));
+    if (day) return day;
+  }
+  return valid(parseFormulaYear(n), month, 1);
+}
+
+function parseFormulaTime(text: string, options: FormulaTemporalOptions): number | null {
+  const match = text.match(formulaTimeGrammar(options.decimalSeparator));
+  if (!match) return null;
+  const [, first, second, third, fraction, meridiem] = match;
+  let hours = Number(first);
+  let minutes = Number(second);
+  let seconds = Number(third ?? 0);
+  // A fraction on a two-part time means mm:ss,f, not hh:mm,f.
+  if (fraction !== undefined && third === undefined) {
+    seconds = minutes;
+    minutes = hours;
+    hours = 0;
+  }
+  if (fraction !== undefined) seconds += Number(`0.${fraction}`);
+  // Excel permits 60 in either field (carrying overflow) and any hour count.
+  if (minutes > 60 || Math.floor(seconds) > 60) return null;
+  if (meridiem) {
+    if (Number(first) < 1 || Number(first) > 12) return null;
+    hours = hours % 12 + (meridiem.toUpperCase() === "PM" ? 12 : 0);
+  }
+  const serial = timePartsToSerial(hours, minutes, seconds);
+  return Number.isFinite(serial) ? serial : null;
+}
+
+function parseFormulaTemporal(text: string, locale: TemporalLocaleInfo,
+  preference: DateOrderPreference, options: FormulaTemporalOptions): ParsedTemporalInput | null {
+  const split = splitFormulaDateTime(text);
+  if (split) {
+    const date = parseFormulaDateParts(split.dateText, locale, preference, options.clock);
+    const time = parseFormulaTime(split.timeText, options);
+    if (date && time !== null) return {kind: "date-time",
+      serialNumber: datePartsToSerial(date.year, date.month, date.day) + time};
+  }
+  const date = parseFormulaDateParts(text, locale, preference, options.clock);
+  if (date) return {kind: "date", serialNumber: datePartsToSerial(date.year, date.month, date.day)};
+  const time = parseFormulaTime(text, options);
+  return time === null ? null : {kind: "time", serialNumber: time};
 }
 
 function datePartsToSerial(year: number, month: number, day: number): number {
-  const timestamp = Date.UTC(year, month - 1, day);
-  return (timestamp - SPREADSHEET_EPOCH_UTC_MS) / MILLISECONDS_PER_DAY;
+  // Normalize months before adding days: the fictitious leap day participates
+  // in overflow, including March 0 and February 30.
+  const normalizedYear = year + Math.floor((month - 1) / 12);
+  const normalizedMonth = ((month - 1) % 12 + 12) % 12 + 1;
+  const first = (civilUtcMilliseconds(normalizedYear, normalizedMonth, 1) - SPREADSHEET_EPOCH_UTC_MS) / MILLISECONDS_PER_DAY;
+  return first - (normalizedYear < 1900 || normalizedYear === 1900 && normalizedMonth < 3 ? 1 : 0) + day - 1;
 }
 
 function timePartsToSerial(hours24: number, minutes: number, seconds: number): number {
   return ((hours24 * 3600) + (minutes * 60) + seconds) / SECONDS_PER_DAY;
+}
+
+/** Gregorian UTC boundary without Date.UTC's implicit year + 1900 for 0..99. */
+function civilUtcMilliseconds(year: number, month: number, day: number): number {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date.getTime();
+}
+
+/** Days in a real Gregorian month (February 1900 has 28). */
+export function daysInMonth(year: number, month: number): number {
+  return new Date(civilUtcMilliseconds(year, month + 1, 0)).getUTCDate();
+}
+
+/** Excel calendar month length, including February 1900's fictitious 29th. */
+export function excelDaysInMonth(year: number, month: number): number {
+  return year === 1900 && month === 2 ? 29 : daysInMonth(year, month);
 }
 
 export function buildDateSerial(year: number, month: number, day: number): number {
@@ -232,20 +431,30 @@ export function buildTimeSerial(hours24: number, minutes: number, seconds: numbe
   return timePartsToSerial(hours24, minutes, seconds);
 }
 
-export function buildDateSerialFromDate(date: Date): number {
-  return buildDateSerial(
-    date.getFullYear(),
-    date.getMonth() + 1,
-    date.getDate(),
-  );
+/** Captured local − UTC offset in integer minutes (east positive).
+ * This is an offset at capture time, not a time zone whose DST is recomputed. */
+export interface EvaluationClock {
+  readonly time: number;
+  readonly timeZoneOffsetMinutes: number;
 }
 
-export function buildDateTimeSerialFromDate(date: Date): number {
-  return buildDateSerialFromDate(date) + buildTimeSerial(
-    date.getHours(),
-    date.getMinutes(),
-    date.getSeconds(),
-  );
+/** The sole host-local Date boundary for evaluation clocks. */
+export function captureEvaluationClock(instant: Date): EvaluationClock {
+  const time = instant.getTime();
+  if (!Number.isFinite(time)) throw new TypeError("Invalid workbook evaluation time.");
+  return {time, timeZoneOffsetMinutes: 0 - Math.round(instant.getTimezoneOffset())};
+}
+
+export function localDateTimeParts(clock: EvaluationClock) {
+  const local = new Date(clock.time + clock.timeZoneOffsetMinutes * 60_000);
+  return {year: local.getUTCFullYear(), month: local.getUTCMonth() + 1, day: local.getUTCDate(),
+    hours: local.getUTCHours(), minutes: local.getUTCMinutes(), seconds: local.getUTCSeconds(), ms: local.getUTCMilliseconds()};
+}
+
+/** Spreadsheet local serial at whole seconds, matching NOW's existing precision. */
+export function localDateTimeSerial(clock: EvaluationClock): number {
+  const {year, month, day, hours, minutes, seconds} = localDateTimeParts(clock);
+  return buildDateSerial(year, month, day) + buildTimeSerial(hours, minutes, seconds);
 }
 
 function detectDatePattern(
@@ -314,29 +523,42 @@ export function parseTemporalInput(
   text: string,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
-  now?: Date,
+  nowOrOptions?: Date | TemporalParsingOptions,
 ): ParsedTemporalInput | null {
   // Intl date separators can contain invisible directionality controls (for
   // example ar-EG emits U+200F around "/"). Ignore them so formatted temporal
   // input is always accepted by this parser again.
   const trimmed = text.replace(BIDI_CONTROL_RE, "").trim();
-  if (!isPotentialTemporalInput(trimmed)) return null;
+  const options = nowOrOptions instanceof Date ? undefined : nowOrOptions;
+  // Keep the prose/length fast path ahead of locale separator resolution.
+  if (options?.grammar !== "formula" && (trimmed === "" || trimmed.length > 64 || !/\d/.test(trimmed)
+    || !trimmed.includes(":") && !isPotentialDateInput(trimmed))) return null;
+  const timeGrammar = inputTimeGrammar(options?.grammar === "formula" ? options.decimalSeparator
+    : resolveNumericSeparators({locale, decimalSeparator: options?.decimalSeparator}).decimalSeparator);
+  if (!isPotentialTemporalInput(trimmed, options, timeGrammar)) return null;
 
   const localeInfo = resolveTemporalLocale(locale);
 
+  if (options?.grammar === "formula") {
+    return parseFormulaTemporal(trimmed, localeInfo, dateOrderPreference, options);
+  }
+  const now = nowOrOptions instanceof Date ? nowOrOptions : options?.now;
   const nowYear = now?.getFullYear();
 
   const splitMatch = trimmed.match(DATE_TIME_SPLIT_RE);
   if (splitMatch) {
     const [, dateText, timeText] = splitMatch;
     const dateParts = parseDateParts(dateText, localeInfo, dateOrderPreference, nowYear);
-    const timeParts = parseTimeParts(timeText);
+    const timeParts = parseTimeParts(timeText, timeGrammar);
     if (dateParts && timeParts) {
       return {
         kind: "date-time",
+        shape: timeParts.shape.kind === "time" && timeParts.shape.fraction ? timeParts.shape
+          : timeParts.shape.kind === "general" || timeParts.shape.kind === "time" && timeParts.shape.duration
+            ? {kind: "general"} : {kind: "date-time"},
         serialNumber:
           datePartsToSerial(dateParts.year, dateParts.month, dateParts.day) +
-          timePartsToSerial(timeParts.hours24, timeParts.minutes, timeParts.seconds),
+          timeParts.serialNumber,
       };
     }
   }
@@ -345,35 +567,62 @@ export function parseTemporalInput(
   if (dateParts) {
     return {
       kind: "date",
+      shape: {kind: /^[A-Za-z]{3,9}[ -]\d{4}$/.test(trimmed) ? "date-month-year"
+        : MONTH_NAME_DATE_RE.test(trimmed.replace(/,\s*/, " ")) ? "date-month-name" : "date-numeric"},
       serialNumber: datePartsToSerial(dateParts.year, dateParts.month, dateParts.day),
     };
   }
 
-  const timeParts = parseTimeParts(trimmed);
+  const timeParts = parseTimeParts(trimmed, timeGrammar);
   if (timeParts) {
     return {
       kind: "time",
-      serialNumber: timePartsToSerial(timeParts.hours24, timeParts.minutes, timeParts.seconds),
+      shape: timeParts.shape,
+      serialNumber: timeParts.serialNumber,
     };
   }
 
   return null;
 }
 
+/** Excel display/field calendar: day 0 is January 0, day 60 February 29.
+ * Negative days extend continuously backwards from civil 1899-12-31. */
 export function getSerialDateParts(serialNumber: number) {
   const totalSeconds = Math.round(serialNumber * SECONDS_PER_DAY);
   const dayOffset = Math.floor(totalSeconds / SECONDS_PER_DAY);
   const secondsIntoDay = totalSeconds - (dayOffset * SECONDS_PER_DAY);
-  const date = new Date(SPREADSHEET_EPOCH_UTC_MS + (dayOffset * MILLISECONDS_PER_DAY));
+  const hours24 = Math.floor(secondsIntoDay / 3600);
+  const minutes = Math.floor((secondsIntoDay % 3600) / 60);
+  const seconds = secondsIntoDay % 60;
+  let calendarOffset = dayOffset;
+  // The common post-February path needs only this one calendar comparison.
+  if (dayOffset < 61) {
+    if (dayOffset === 0) return {year: 1900, month: 1, day: 0, hours24, minutes, seconds};
+    if (dayOffset === 60) return {year: 1900, month: 2, day: 29, hours24, minutes, seconds};
+    calendarOffset += 1;
+  }
+  const date = new Date(SPREADSHEET_EPOCH_UTC_MS + (calendarOffset * MILLISECONDS_PER_DAY));
+  return {month: date.getUTCMonth() + 1, day: date.getUTCDate(), year: date.getUTCFullYear(), hours24, minutes, seconds};
+}
 
-  return {
-    month: date.getUTCMonth() + 1,
-    day: date.getUTCDate(),
-    year: date.getUTCFullYear(),
-    hours24: Math.floor(secondsIntoDay / 3600),
-    minutes: Math.floor((secondsIntoDay % 3600) / 60),
-    seconds: secondsIntoDay % 60,
-  };
+/** Reparsable entry calendar: day 0 spells civil 1899-12-31. */
+export function getSerialEntryDateParts(serialNumber: number) {
+  const parts = getSerialDateParts(serialNumber);
+  return parts.day === 0 ? {...parts, year: 1899, month: 12, day: 31} : parts;
+}
+
+/** Sunday-based Excel weekday, with floor after whole-second rounding. */
+export function getSerialWeekday(serialNumber: number): number {
+  const d = Math.floor(Math.round(serialNumber * SECONDS_PER_DAY) / SECONDS_PER_DAY);
+  return ((d + 6) % 7 + 7) % 7;
+}
+
+/** Whether the seconds-rounded serial fits the host's Gregorian Date range. */
+export function isSerialInDateRange(serialNumber: number): boolean {
+  const seconds = Math.round(serialNumber * SECONDS_PER_DAY);
+  const d = Math.floor(seconds / SECONDS_PER_DAY);
+  const milliseconds = SPREADSHEET_EPOCH_UTC_MS + seconds * 1000 + (d < 61 ? MILLISECONDS_PER_DAY : 0);
+  return Number.isFinite(milliseconds) && Math.abs(milliseconds) <= 8_640_000_000_000_000;
 }
 
 export function formatDateSerial(serialNumber: number): string {
@@ -391,11 +640,6 @@ export function formatTimeSerial(serialNumber: number): string {
 export function formatDateTimeSerial(serialNumber: number): string {
   const { month, day, year, hours24, minutes, seconds } = getSerialDateParts(serialNumber);
   return `${month}/${day}/${year} ${hours24}:${pad2(minutes)}:${pad2(seconds)}`;
-}
-
-function getSerialDate(serialNumber: number): Date {
-  const totalSeconds = Math.round(serialNumber * SECONDS_PER_DAY);
-  return new Date(SPREADSHEET_EPOCH_UTC_MS + (totalSeconds * 1000));
 }
 
 function getTemporalDisplayFormatter(
@@ -442,26 +686,35 @@ export function formatTemporalDisplay(
   dateOrderPreference: DateOrderPreference = "browser",
 ): string {
   const localeInfo = resolveTemporalLocale(locale);
-  const date = getSerialDate(serialNumber);
   if (dateOrderPreference !== "browser") {
     switch (kind) {
       case "date":
-        return formatCanonicalLocaleDate(serialNumber, localeInfo, dateOrderPreference);
+        return formatCanonicalLocaleDate(serialNumber, localeInfo, dateOrderPreference, false);
       case "time":
         return formatCanonicalLocaleTime(serialNumber, localeInfo);
       case "date-time":
-        return `${formatCanonicalLocaleDate(serialNumber, localeInfo, dateOrderPreference)} ${formatCanonicalLocaleTime(serialNumber, localeInfo)}`;
+        return `${formatCanonicalLocaleDate(serialNumber, localeInfo, dateOrderPreference, false)} ${formatCanonicalLocaleTime(serialNumber, localeInfo)}`;
     }
   }
-  return getTemporalDisplayFormatter(localeInfo.locale, kind).format(date);
+  const {year, month, day, hours24, minutes, seconds} = getSerialDateParts(serialNumber);
+  const substitute = day === 0 || year === 1900 && month === 2 && day === 29;
+  const date = new Date(civilUtcMilliseconds(year, month, substitute ? Math.max(1, day - 1) : day)
+    + timePartsToSerial(hours24, minutes, seconds) * MILLISECONDS_PER_DAY);
+  const formatter = getTemporalDisplayFormatter(localeInfo.locale, kind);
+  if (!substitute || kind === "time") return formatter.format(date);
+  const leapDay = day === 29 ? formatter.formatToParts(new Date(civilUtcMilliseconds(1904, 2, 29)))
+    .find(part => part.type === "day")?.value : undefined;
+  return formatter.formatToParts(date).map(part => part.type !== "day" ? part.value
+    : leapDay ?? new Intl.NumberFormat(localeInfo.locale, {useGrouping: false, minimumIntegerDigits: part.value.length}).format(0)).join("");
 }
 
 function formatCanonicalLocaleDate(
   serialNumber: number,
   locale: TemporalLocaleInfo,
   dateOrderPreference: DateOrderPreference,
+  forInput = true,
 ): string {
-  const { month, day, year } = getSerialDateParts(serialNumber);
+  const { month, day, year } = forInput ? getSerialEntryDateParts(serialNumber) : getSerialDateParts(serialNumber);
   const separator = locale.dateSeparator;
   const dateOrder = dateOrderPreference === "browser"
     ? locale.dateOrder
@@ -509,4 +762,41 @@ export function formatTemporalInput(
     case "date-time":
       return `${formatCanonicalLocaleDate(serialNumber, localeInfo, resolvedDateOrderPreference)} ${formatCanonicalLocaleTime(serialNumber, localeInfo)}`;
   }
+}
+
+/** Reconstruct stored entry text at the entry grammar's millisecond precision.
+ * Return the represented serial as well; series callers may settle floating-point
+ * noise but retain arithmetic precision beyond milliseconds. Editor formatting
+ * remains independent of this persistence policy. */
+export function reconstructStoredTemporalInput(
+  value: number,
+  kind: TemporalInputKind,
+  locale?: string,
+  dateOrderPreference: DateOrderPreference = "browser",
+  decimalSeparator = "",
+  authoredInput = "",
+): {input: string; serialNumber: number} {
+  // Negative elapsed times have no entry-grammar spelling. Keep their numeric
+  // value instead of decomposing negative remainders into invalid time fields.
+  if (kind === "time" && value < 0) return {
+    input: String(value).replace(".", resolveNumericSeparators({locale, decimalSeparator}).decimalSeparator), serialNumber: value,
+  };
+  const milliseconds = Math.round(value * MILLISECONDS_PER_DAY);
+  const day = Math.floor(milliseconds / MILLISECONDS_PER_DAY);
+  const timeMilliseconds = kind === "date-time" ? milliseconds - day * MILLISECONDS_PER_DAY : milliseconds;
+  const fractionalMilliseconds = timeMilliseconds - Math.floor(timeMilliseconds / 1000) * 1000;
+  // Keep a fractional shape even when rounding yielded zero (12:30.0001).
+  const authoredFraction = /:\d+[^\d:\s]+\d+(?:\s*(?:AM|PM))?$/i.test(authoredInput);
+  if (kind !== "date" && (authoredFraction || fractionalMilliseconds !== 0 || kind === "time" && milliseconds >= MILLISECONDS_PER_DAY)) {
+    const hours = Math.floor(timeMilliseconds / 3_600_000);
+    const minutes = pad2(Math.floor(timeMilliseconds / 60_000) % 60);
+    const seconds = pad2(Math.floor(timeMilliseconds / 1000) % 60);
+    const separator = resolveNumericSeparators({locale, decimalSeparator}).decimalSeparator;
+    const fraction = fractionalMilliseconds === 0 ? (authoredFraction ? separator + "0" : "")
+      : separator + String(fractionalMilliseconds).padStart(3, "0").replace(/0+$/, "");
+    const date = kind === "date-time" ? formatTemporalInput(day, "date", locale, dateOrderPreference) + " " : "";
+    return {input: `${date}${hours}:${minutes}:${seconds}${fraction}`,
+      serialNumber: (kind === "date-time" ? day : 0) + timeMilliseconds / MILLISECONDS_PER_DAY};
+  }
+  return {input: formatTemporalInput(value, kind, locale, dateOrderPreference), serialNumber: value};
 }

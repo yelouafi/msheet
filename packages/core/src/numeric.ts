@@ -1,3 +1,5 @@
+import {normalizeLocaleSetting, resolveSettingsLocaleDefaults} from "./locale-settings";
+
 export interface NumberValue {
   kind: "number";
   value: number;
@@ -75,9 +77,11 @@ function normalizeExponent(text: string): string {
 }
 
 function resolveAutoNumericSeparators(locale?: string): { decimalSeparator: string; thousandsSeparator: string } {
-  // Explicit locale strings are stable cache keys. Resolve the host default on
-  // each omitted-locale call so a changed default is not hidden by this cache.
-  const cacheKey = typeof locale === "string" ? locale : new Intl.NumberFormat(locale).resolvedOptions().locale;
+  // Resolve an omitted host locale each time; only explicit locale strings cache.
+  const cacheKey = typeof locale === "string"
+    ? normalizeLocaleSetting(locale) : new Intl.NumberFormat(locale).resolvedOptions().locale;
+  const fixed = resolveSettingsLocaleDefaults(cacheKey);
+  if (fixed) return {decimalSeparator: fixed.decimalSeparator, thousandsSeparator: fixed.thousandsSeparator};
   const cached = numericSeparatorCache.get(cacheKey);
   if (cached) return cached;
 
@@ -110,9 +114,15 @@ function formatGeneralNumber(value: number): string {
   return normalizeExponent(normalized.toPrecision(GENERAL_PRECISION));
 }
 
-function groupThousands(integerPart: string, separator: string): string {
-  if (!separator) return integerPart;
-  return integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, separator);
+type NumericPatternPart = {kind: "digit"; placeholder: string} | {kind: "literal"; text: string};
+
+function parseDigitPattern(pattern: string): NumericPatternPart[] {
+  return (pattern.match(/[0#?]|[^0#?]+/g) ?? []).map(text =>
+    /^[0#?]$/.test(text) ? {kind: "digit", placeholder: text} : {kind: "literal", text});
+}
+
+function digitWidth(parts: NumericPatternPart[]): number {
+  return parts.filter(part => part.kind === "digit").length;
 }
 
 interface StandardNumberFormat {
@@ -121,15 +131,17 @@ interface StandardNumberFormat {
   suffix: string;
   scale: number;
   useGrouping: boolean;
-  minFractionDigits: number;
-  maxFractionDigits: number;
+  integerPlaceholders: NumericPatternPart[];
+  fractionPlaceholders: NumericPatternPart[];
+  hasDecimalPoint: boolean;
 }
 
 interface ScientificNumberFormat {
   kind: "scientific";
   prefix: string;
   suffix: string;
-  scale: number;
+  integerDigits: number;
+  minIntegerDigits: number;
   minFractionDigits: number;
   maxFractionDigits: number;
   exponentDigits: number;
@@ -143,7 +155,10 @@ interface FractionNumberFormat {
   scale: number;
   useGrouping: boolean;
   hasWholePart: boolean;
-  wholeMinDigits: number;
+  wholePlaceholders: NumericPatternPart[];
+  separator: string;
+  numeratorPlaceholders: NumericPatternPart[];
+  denominatorPlaceholders: NumericPatternPart[];
   numeratorDigits: number;
   denominatorDigits: number;
   fixedDenominator?: number;
@@ -165,15 +180,17 @@ function countTrailingCommas(text: string): { core: string; count: number } {
 function parseScientificNumberFormat(
   pattern: string,
 ): ScientificNumberFormat | null {
-  const match = pattern.match(/^([^#0?,.E%]*)(0+)(?:\.([#0?]+))?E(\+?)(0+)(%?)([^#0?,.E%]*)$/i);
+  const match = pattern.match(/^([^#0?,.E]*)([0#?]+)(?:\.([#0?]+))?E(\+?)(0+)([^#0?,.E]*)$/i);
   if (!match) return null;
 
-  const [, prefix, , fractionPart = "", exponentSign, exponentDigits, percentSuffix, trailingSuffix = ""] = match;
+  const [, prefix, integerPart, fractionPart = "", exponentSign, exponentDigits, suffix] = match;
   return {
     kind: "scientific",
     prefix,
-    suffix: `${percentSuffix}${trailingSuffix}`,
-    scale: percentSuffix ? 100 : 1,
+    // Excel emits scientific percent signs literally, without scaling.
+    suffix,
+    integerDigits: integerPart.length,
+    minIntegerDigits: [...integerPart].filter((ch) => ch === "0").length,
     minFractionDigits: [...fractionPart].filter((ch) => ch === "0").length,
     maxFractionDigits: fractionPart.length,
     exponentDigits: exponentDigits.length,
@@ -184,37 +201,37 @@ function parseScientificNumberFormat(
 function parseStandardNumberFormat(
   pattern: string,
 ): StandardNumberFormat | null {
-  const match = pattern.match(/^([^#0?,.E%]*)([?#,0]+)(?:\.([?#,0]+))?(%?)([^#0?,.E%]*)$/);
+  const match = pattern.match(/^([^#0?,.E/]*)([?#0](?:[^.E/]*[?#0])?,*)(?:\.([?#0](?:[^.E/]*[?#0])?,*))?([^#0?,.E/]*)$/);
   if (!match) return null;
 
-  const [, prefix, integerPart, fractionPart = "", percentSuffix, trailingSuffix = ""] = match;
+  const [, prefix, integerPart, fractionPart = "", suffix] = match;
   const integerInfo = countTrailingCommas(integerPart);
   const fractionInfo = countTrailingCommas(fractionPart);
   if (!/[#0?]/.test(integerInfo.core)) return null;
-  if (fractionInfo.core.includes(",")) return null;
 
   return {
     kind: "standard",
     prefix,
-    suffix: `${percentSuffix}${trailingSuffix}`,
-    scale: (percentSuffix ? 100 : 1) / Math.pow(1000, integerInfo.count + fractionInfo.count),
+    suffix,
+    scale: Math.pow(100, (pattern.match(/%/g) ?? []).length) / Math.pow(1000, integerInfo.count + fractionInfo.count),
     useGrouping: integerInfo.core.includes(","),
-    minFractionDigits: [...fractionInfo.core].filter((ch) => ch === "0").length,
-    maxFractionDigits: fractionInfo.core.length,
+    integerPlaceholders: parseDigitPattern(integerInfo.core.replace(/,/g, "")),
+    fractionPlaceholders: parseDigitPattern(fractionInfo.core.replace(/,/g, "")),
+    hasDecimalPoint: pattern.includes("."),
   };
 }
 
 function parseFractionNumberFormat(
   pattern: string,
 ): FractionNumberFormat | null {
-  const match = pattern.match(/^([^#0?,.E%/]*)([?#0,]+)?(\s+)?([?#0]+)\/([?#0]+|\d+)(%?)([^#0?,.E%/]*)$/);
+  const match = pattern.match(/^([^#0?,.E/]*)([?#0,]+)?(\s+)?([?#0]+)\/([?#0]+|\d+)(%*)([^#0?,.E/]*)$/);
   if (!match) return null;
 
   const [
     ,
     prefix,
     wholePart = "",
-    ,
+    separator = "",
     numeratorPart,
     denominatorPart,
     percentSuffix,
@@ -234,10 +251,13 @@ function parseFractionNumberFormat(
     kind: "fraction",
     prefix,
     suffix: `${percentSuffix}${trailingSuffix}`,
-    scale: (percentSuffix ? 100 : 1) / Math.pow(1000, wholeInfo.count),
+    scale: Math.pow(100, (pattern.match(/%/g) ?? []).length) / Math.pow(1000, wholeInfo.count),
     useGrouping: wholeInfo.core.includes(","),
     hasWholePart: wholePart !== "",
-    wholeMinDigits: [...wholeInfo.core].filter((ch) => ch === "0").length,
+    wholePlaceholders: parseDigitPattern(wholeInfo.core.replace(/,/g, "")),
+    separator,
+    numeratorPlaceholders: parseDigitPattern(numeratorPart),
+    denominatorPlaceholders: parseDigitPattern(denominatorPart),
     numeratorDigits: numeratorPart.length,
     denominatorDigits: denominatorPart.length,
     fixedDenominator,
@@ -250,7 +270,7 @@ export function protectNumericFormatLiterals(pattern: string) {
   let marker = "\u0000";
   while (pattern.includes(marker)) marker += "\u0000";
   const literals = new Map<string, string>();
-  const protectedPattern = pattern.replace(/"(?:""|[^"])*"/g, raw => {
+  const protectedPattern = pattern.replace(/\\.|"[^"]*"/g, raw => {
     const key = literals.size.toString(2).replace(/0/g, "a").replace(/1/g, "b");
     literals.set(key, raw);
     return marker + key + marker;
@@ -258,18 +278,24 @@ export function protectNumericFormatLiterals(pattern: string) {
   return {pattern: protectedPattern, restore(text: string, decode = false) {
     return text.replace(new RegExp(marker + "([ab]+)" + marker, "g"), (_, key: string) => {
       const literal = literals.get(key)!;
-      return decode ? literal.slice(1, -1).replace(/""/g, '"') : literal;
+      return decode ? (literal.startsWith("\\") ? literal.slice(1) : literal.slice(1, -1)) : literal;
     });
   }};
 }
 
 function parseSimpleNumberFormat(pattern: string): DisplayNumberFormat | null {
-  if (pattern.includes('"')) {
+  if (pattern.includes('"') || pattern.includes("\\")) {
     const literals = protectNumericFormatLiterals(pattern);
     const format = parseSimpleNumberFormat(literals.pattern);
     if (format) {
       format.prefix = literals.restore(format.prefix, true);
       format.suffix = literals.restore(format.suffix, true);
+      // Only standard digit patterns can contain literal markers; fraction and scientific patterns cannot.
+      if (format.kind === "standard") {
+        for (const part of [...format.integerPlaceholders, ...format.fractionPlaceholders]) {
+          if (part.kind === "literal") part.text = literals.restore(part.text, true);
+        }
+      }
     }
     return format;
   }
@@ -280,9 +306,56 @@ function parseSimpleNumberFormat(pattern: string): DisplayNumberFormat | null {
   );
 }
 
-function formatRoundedNumber(value: number, fractionDigits: number): string {
-  if (fractionDigits <= 0) return String(Math.trunc(value));
-  return value.toFixed(fractionDigits);
+/** Scaling of a parsed numeric pattern, excluding scientific notation. */
+export function readNumberFormatScale(pattern: string): number | undefined {
+  const format = parseSimpleNumberFormat(pattern);
+  return format && format.kind !== "scientific" ? format.scale : undefined;
+}
+
+/** Unsigned decimal rendering shared by standard formats, scientific mantissas,
+ * fraction whole parts and FIXED/DOLLAR's rounding to the left of the decimal. `value` must be non-negative;
+ * callers add the sign. */
+export function formatRoundedNumber(value: number, fractionDigits: number, scale: number): string {
+  if (value === 0 || scale === 0) {
+    return fractionDigits > 0 ? `0.${"0".repeat(fractionDigits)}` : "0";
+  }
+  // Standard formats scale by powers of ten. Move the decimal point in text
+  // so even the largest finite value can be scaled without overflowing a double.
+  const [mantissa, exponent = "0"] = value.toExponential().split("e");
+  return formatRoundedDecimal(mantissa, 1 + Number(exponent) + Math.round(Math.log10(scale)), fractionDigits);
+}
+
+function formatRoundedDecimal(mantissa: string, decimalPosition: number, fractionDigits: number): string {
+  const sourceDigits = mantissa.replace(".", "");
+  let digits = sourceDigits.slice(0, GENERAL_PRECISION);
+  // Excel first rounds the shortest round-trip decimal to 15 significant
+  // digits, then rounds that decimal again to the format's requested places.
+  if ((sourceDigits[GENERAL_PRECISION] ?? "0") >= "5") {
+    digits = String(BigInt(digits) + 1n);
+    if (digits.length > GENERAL_PRECISION) {
+      decimalPosition += 1;
+      digits = digits.slice(0, GENERAL_PRECISION);
+    }
+  }
+  const integerPart = decimalPosition > 0 ? digits.slice(0, decimalPosition).padEnd(decimalPosition, "0") : "0";
+  const fractionPart = decimalPosition > 0 ? digits.slice(decimalPosition) : "0".repeat(-decimalPosition) + digits;
+
+  if (fractionDigits < 0) {
+    const places = -fractionDigits;
+    if (places > integerPart.length) return "0";
+    let left = integerPart.slice(0, integerPart.length - places) || "0";
+    if (integerPart[integerPart.length - places] >= "5") left = String(BigInt(left) + 1n);
+    return left === "0" ? "0" : left + "0".repeat(places);
+  }
+
+  // Round decimal digits half away from zero, carrying into the integer.
+  let fixedDigits = integerPart + fractionPart.slice(0, fractionDigits).padEnd(fractionDigits, "0");
+  if ((fractionPart[fractionDigits] ?? "0") >= "5") {
+    fixedDigits = String(BigInt(fixedDigits) + 1n).padStart(fixedDigits.length, "0");
+  }
+  return fractionDigits > 0
+    ? `${fixedDigits.slice(0, -fractionDigits)}.${fixedDigits.slice(-fractionDigits)}`
+    : fixedDigits;
 }
 
 function trimOptionalFractionDigits(
@@ -343,6 +416,46 @@ function approximateFraction(
   };
 }
 
+/** Assign digits before grouping so literals never consume a digit position. */
+function renderIntegerPattern(
+  rawDigits: string, parts: NumericPatternPart[], thousandsSeparator: string,
+): string {
+  const digits = rawDigits === "0" ? "" : rawDigits;
+  const width = digitWidth(parts);
+  const overflow = Math.max(0, digits.length - width);
+  const rendered: {text: string; digit: boolean}[] = [...digits.slice(0, overflow)]
+    .map(text => ({text, digit: true}));
+  let index = 0;
+  for (const part of parts) {
+    if (part.kind === "literal") {rendered.push({text: part.text, digit: false}); continue;}
+    const digitIndex = digits.length - width + index++;
+    const text = digitIndex >= 0 ? digits[digitIndex]
+      : part.placeholder === "0" ? "0" : part.placeholder === "?" ? " " : "";
+    rendered.push({text, digit: text !== ""});
+  }
+  let remaining = rendered.filter(part => part.digit).length;
+  let previousDigit = "";
+  return rendered.map(part => {
+    if (!part.digit) return part.text;
+    const boundary = previousDigit !== "" && remaining % 3 === 0 && thousandsSeparator
+      ? (previousDigit === " " || part.text === " " ? " " : thousandsSeparator) : "";
+    remaining--;
+    previousDigit = part.text;
+    return boundary + part.text;
+  }).join("");
+}
+
+function renderFractionPattern(digits: string, parts: NumericPatternPart[]): string {
+  const significantLength = digits.replace(/0+$/, "").length;
+  let index = 0;
+  return parts.map(part => {
+    if (part.kind === "literal") return part.text;
+    const position = index++;
+    return position < significantLength || part.placeholder === "0"
+      ? digits[position] : part.placeholder === "?" ? " " : "";
+  }).join("");
+}
+
 function formatFractionNumber(
   value: number,
   format: FractionNumberFormat,
@@ -390,30 +503,28 @@ function formatFractionNumber(
     denominator /= divisor;
   }
 
-  if (numerator === 0) {
-    const wholeText = format.useGrouping
-      ? groupThousands(String(whole), thousandsSeparator)
-      : String(whole);
-    return `${sign}${format.prefix}${wholeText}${format.suffix}`;
+  if (format.hasWholePart && numerator === 0) {
+    const wholeText = renderIntegerPattern(formatRoundedNumber(whole, 0, 1), format.wholePlaceholders,
+      format.useGrouping ? thousandsSeparator : "") || "0";
+    const padding = " ".repeat(format.separator.length + format.numeratorDigits + 1 + format.denominatorDigits);
+    return `${sign}${format.prefix}${wholeText}${padding}${format.suffix}`;
   }
 
-  if (!format.hasWholePart) {
-    if (numerator % denominator === 0) {
-      const integerValue = numerator / denominator;
-      const integerText = format.useGrouping
-        ? groupThousands(String(integerValue), thousandsSeparator)
-        : String(integerValue);
-      return `${sign}${format.prefix}${integerText}${format.suffix}`;
-    }
-    return `${sign}${format.prefix}${numerator}/${denominator}${format.suffix}`;
+  if (!format.hasWholePart && numerator % denominator === 0) {
+    return `${sign}${format.prefix}${formatRoundedNumber(numerator / denominator, 0, 1)}${format.suffix}`;
   }
 
-  const shouldShowWhole = whole !== 0 || format.wholeMinDigits > 0;
-  const wholeText = shouldShowWhole
-    ? (format.useGrouping ? groupThousands(String(whole), thousandsSeparator) : String(whole))
+  const numeratorText = renderIntegerPattern(String(numerator), format.numeratorPlaceholders, "");
+  const paddedDenominator = format.fixedDenominator ? String(denominator)
+    : renderIntegerPattern(String(denominator), format.denominatorPlaceholders, "");
+  // Denominator ? padding is on the right; # positions reserve no space.
+  const denominatorText = paddedDenominator.trimStart()
+    + " ".repeat(paddedDenominator.length - paddedDenominator.trimStart().length);
+  const wholeText = format.hasWholePart
+    ? renderIntegerPattern(formatRoundedNumber(whole, 0, 1), format.wholePlaceholders,
+      format.useGrouping ? thousandsSeparator : "") + format.separator
     : "";
-  const spacer = shouldShowWhole ? " " : "";
-  return `${sign}${format.prefix}${wholeText}${spacer}${numerator}/${denominator}${format.suffix}`;
+  return `${sign}${format.prefix}${wholeText}${numeratorText}/${denominatorText}${format.suffix}`;
 }
 
 function assertFiniteNumber(value: number, operation: string): number {
@@ -498,6 +609,14 @@ export function parseNumericInputDetailsWithSeparators(
   text: string,
   settings: NumericSeparatorSettings = {},
 ): ParsedNumericInputDetails | null {
+  return parseNumericInputDetailsWithResolvedSeparators(text, resolveNumericSeparators(settings));
+}
+
+/** For formula hosts that resolve settings once per evaluation snapshot. */
+export function parseNumericInputDetailsWithResolvedSeparators(
+  text: string,
+  separators: { readonly decimalSeparator: string; readonly thousandsSeparator: string },
+): ParsedNumericInputDetails | null {
   const trimmed = text.trim();
   if (trimmed === "") return null;
 
@@ -511,7 +630,7 @@ export function parseNumericInputDetailsWithSeparators(
   if (!exponentMatch) return null;
 
   const [, mantissaText, exponentText = ""] = exponentMatch;
-  const { decimalSeparator, thousandsSeparator } = resolveNumericSeparators(settings);
+  const { decimalSeparator, thousandsSeparator } = separators;
   const normalizedMantissa = normalizeLocalizedMantissa(
     mantissaText,
     decimalSeparator,
@@ -519,12 +638,19 @@ export function parseNumericInputDetailsWithSeparators(
   );
   if (normalizedMantissa === null) return null;
 
-  const normalized = `${normalizedMantissa}${exponentText}`;
+  // Preserve the non-percent parser boundary: an overflowing number part is text.
+  if (isPercent && !parseFiniteNumber(`${normalizedMantissa}${exponentText}`)) return null;
+
+  // Shift the decimal literal before converting to binary; dividing an already
+  // rounded double by 100 can introduce an extra ulp (e.g. 56.7%).
+  const normalized = isPercent
+    ? `${normalizedMantissa}e${Number(exponentText.slice(1) || "0") - 2}`
+    : `${normalizedMantissa}${exponentText}`;
   const parsed = parseFiniteNumber(normalized);
   if (!parsed) return null;
 
   return {
-    value: isPercent ? wrapNumber(parsed.value / 100, "parse") : parsed,
+    value: parsed,
     isPercent,
     fractionDigits: countLocalizedFractionDigits(mantissaText, decimalSeparator),
   };
@@ -662,16 +788,8 @@ export function formatNumericForDisplay(
   settings: NumericSeparatorSettings = {},
 ): string {
   const backend = getBackend(value);
-  const trimmedPattern = pattern?.trim();
+  const format = pattern?.trim() ? parseSimpleNumberFormat(pattern) : null;
   const { decimalSeparator, thousandsSeparator } = resolveNumericSeparators(settings);
-  if (!trimmedPattern) {
-    const canonical = numericToCanonicalString(value);
-    const [mantissa, exponent] = canonical.split(/e/i);
-    const localizedMantissa = mantissa.replace(".", decimalSeparator);
-    return exponent ? `${localizedMantissa}e${exponent}` : localizedMantissa;
-  }
-
-  const format = parseSimpleNumberFormat(trimmedPattern);
   if (!format) {
     const canonical = numericToCanonicalString(value);
     const [mantissa, exponent] = canonical.split(/e/i);
@@ -681,20 +799,22 @@ export function formatNumericForDisplay(
 
   const raw = backend.toApproxNumber(value);
   const sign = raw < 0 ? "-" : "";
-  const scaled = Math.abs(raw) * format.scale;
-
   if (format.kind === "scientific") {
-    const exponential = scaled === 0
-      ? `0${format.maxFractionDigits > 0 ? `.${"0".repeat(format.maxFractionDigits)}` : ""}e+0`
-      : scaled.toExponential(format.maxFractionDigits);
-    const [mantissaPart, exponentPart = "+0"] = exponential.split("e");
-    const [integerPart, rawFractionPart = ""] = mantissaPart.split(".");
+    const [sourceMantissa, sourceExponent = "0"] = Math.abs(raw).toExponential().split("e");
+    const decimalExponent = raw === 0 ? 0 : Number(sourceExponent);
+    let exponentValue = Math.floor(decimalExponent / format.integerDigits) * format.integerDigits;
+    let roundedMantissa = formatRoundedDecimal(sourceMantissa, 1 + decimalExponent - exponentValue, format.maxFractionDigits);
+    if (Number(roundedMantissa) >= Math.pow(10, format.integerDigits)) {
+      exponentValue += format.integerDigits;
+      roundedMantissa = formatRoundedNumber(1, format.maxFractionDigits, 1);
+    }
+    const [rawIntegerPart, rawFractionPart = ""] = roundedMantissa.split(".");
+    const integerPart = rawIntegerPart.padStart(raw === 0 ? format.integerDigits : format.minIntegerDigits, "0");
     const fractionPart = trimOptionalFractionDigits(
       rawFractionPart,
       format.minFractionDigits,
       format.maxFractionDigits,
     );
-    const exponentValue = Number(exponentPart);
     const exponentSign = exponentValue < 0
       ? "-"
       : (format.showPositiveExponentSign ? "+" : "");
@@ -709,29 +829,22 @@ export function formatNumericForDisplay(
     return formatFractionNumber(raw, format, thousandsSeparator);
   }
 
-  const rounded = backend.round(
-    backend.fromNumber(scaled),
-    format.maxFractionDigits,
-  );
-  let [integerPart, fractionPart = ""] = formatRoundedNumber(
-    backend.toApproxNumber(rounded),
-    format.maxFractionDigits,
+  const precision = digitWidth(format.fractionPlaceholders);
+  const [rawIntegerPart, rawFractionPart = ""] = formatRoundedNumber(
+    Math.abs(raw),
+    precision,
+    format.scale,
   ).split(".");
 
-  fractionPart = trimOptionalFractionDigits(
-    fractionPart,
-    format.minFractionDigits,
-    format.maxFractionDigits,
-  );
+  const integerPart = renderIntegerPattern(rawIntegerPart, format.integerPlaceholders,
+    format.useGrouping ? thousandsSeparator : "");
+  const fractionPart = renderFractionPattern(rawFractionPart, format.fractionPlaceholders);
 
-  if (format.useGrouping) {
-    integerPart = groupThousands(integerPart, thousandsSeparator);
-  }
-
-  const numberPortion = fractionPart.length > 0
+  const numberPortion = format.hasDecimalPoint
     ? `${integerPart}${decimalSeparator}${fractionPart}`
     : integerPart;
-  return `${sign}${format.prefix}${numberPortion}${format.suffix}`;
+  const roundedSign = /[1-9]/.test(rawIntegerPart + rawFractionPart) ? sign : "";
+  return `${roundedSign}${format.prefix}${numberPortion}${format.suffix}`;
 }
 
 export { createOwnedNumericBackend } from "./owned-numeric-backend";

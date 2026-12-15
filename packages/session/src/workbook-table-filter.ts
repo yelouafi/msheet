@@ -1,6 +1,7 @@
+import {getWorkbookFilterPermissions} from "./workbook-filter-permissions";
 import { ownData, type Immutable } from "@msheet/core/owned-data";
 import { normalizeBounds } from "@msheet/core/bounds";
-import { normalizeSpreadsheetTableStyleOptions } from "@msheet/core/tables";
+import { getSpreadsheetTableDataBodyBounds, normalizeSpreadsheetTableStyleOptions } from "@msheet/core/tables";
 import type { WorksheetFilterCriterion, WorksheetColorTarget } from "@msheet/core/types";
 import type { WorkbookCommand, WorkbookSnapshot, CommandRejection } from "@msheet/workbook-runtime";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
@@ -51,11 +52,12 @@ export function getWorkbookTableFilterHeadersReadModel(snapshot: WorkbookSession
   return ownData(Object.values(snapshot.workbook.tables).flatMap(table => {
     const style = normalizeSpreadsheetTableStyleOptions(undefined, table.style);
     if (table.sheetId !== snapshot.activeSheetId || !table.hasHeaders || !style.showHeaderRow || !style.showFilterButtons) return [];
-    const bounds = normalizeBounds(table.range), enabled = !snapshot.editing && !snapshot.workbook.sheet(table.sheetId).protection;
+    const bounds = normalizeBounds(table.range), body = getSpreadsheetTableDataBodyBounds(table);
+    const permissions = getWorkbookFilterPermissions(snapshot, table.sheetId, body ? {start: body.topLeft, end: body.bottomRight} : null);
     return table.columns.map((column, index) => {
       const col = bounds.topLeft.col + index;
       return {target: {kind: "table" as const, tableId: table.id, columnId: column.id}, id: JSON.stringify([table.id, column.id]), tableId: table.id, columnId: column.id, label: column.name,
-        cell: {row: bounds.topLeft.row, col}, enabled, filtered: !!table.filter?.criteria[col],
+        cell: {row: bounds.topLeft.row, col}, ...permissions, filtered: !!table.filter?.criteria[col],
         criterion: table.filter?.criteria[col] ?? null, sort: table.filter?.sort?.col === col ? table.filter.sort : null,
         clearCommand: {kind: "session.setTableColumnFilter" as const, tableId: table.id, columnId: column.id, criterion: null},
         sortOptions: (["asc", "desc"] as const).map(order => ({order,

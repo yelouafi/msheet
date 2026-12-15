@@ -1,3 +1,5 @@
+import {clearManualRowsInBody} from "./features/filter-snapshot-rows";
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import type { AuthoredWorkbook, AuthoredTable, AuthoredCell } from "./model/workbook";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import type { CellShift } from "./internal/cell-shift";
@@ -22,7 +24,9 @@ export function prepareCellShiftWorkbookTables(document: Immutable<AuthoredWorkb
   const references = prepareCellShiftTableReferences(document, geometry.removed, budget, registry,
     (id, cell) => id !== sheetId || shift.mapCoordinate(cell) !== null);
   const cells = prepareCellShiftWorkbookCells(references.document, sheetId, shift, budget);
-  const sheets = {...cells.document.sheets}, target = sheets[sheetId];
+  const sheets = {...cells.document.sheets};
+  for (const body of geometry.droppedBodies) sheets[sheetId] = clearManualRowsInBody(sheets[sheetId], body, budget);
+  const target = sheets[sheetId];
   const tables: Record<string, Immutable<AuthoredTable>> = Object.create(null);
   const changes: Record<string, readonly CellChange<AuthoredCell>[]> = Object.create(null);
   for (const [id, sheet] of Object.entries(sheets)) {
@@ -35,7 +39,7 @@ export function prepareCellShiftWorkbookTables(document: Immutable<AuthoredWorkb
     if (!previous || !host) throw new TypeError("Missing cell shift table owner.");
     const formulas = prepareCellShiftTableFormulas(previous, projected, host, target, shift, budget);
     const contents = prepareCellShiftTableCells(previous, formulas, host.cells, sheetId, shift, budget);
-    const headerEditor = new CellEditor<AuthoredCell>(contents.cells);
+    const headerEditor = new CellEditor<AuthoredCell>(contents.cells, new PackedCellCodec<AuthoredCell>());
     if (geometry.projections[id]?.addedColumns.length) writeTableHeaderCells(headerEditor, contents.table, budget);
     const headers = headerEditor.finish();
     const totals = prepareTableTotalCells(contents.table, headers.cells, budget);

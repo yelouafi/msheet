@@ -1,8 +1,6 @@
 import type {
   ConditionalFormatRuleReadView,
   ConditionalFormatPivotScope,
-  FormulaReferenceEditInput,
-  FormulaReferenceEditOutput,
   SelectionRange,
   WorkbookConditionalFormatReferenceDraft,
   ConditionalFormatPivotScopeReadModel,
@@ -18,12 +16,6 @@ export interface ConditionalFormatFormulaInputService {
 }
 
 export interface ConditionalFormatSessionBridge extends ConditionalFormatFormulaInputService {
-  formatFormulaReferenceRanges: (
-    ranges: readonly ConditionalFormatRange[],
-    refSheetId: string,
-    separator?: string,
-    editingSheetId?: string | null,
-  ) => string;
   formatRanges: (
     ranges: readonly ConditionalFormatRange[],
     separator?: string,
@@ -37,7 +29,4 @@ export interface ConditionalFormatSessionBridge extends ConditionalFormatFormula
     scope: ConditionalFormatPivotScope,
   ) => ConditionalFormatPivotScopeReadModel | null;
   setReferenceHighlight: (draft: WorkbookConditionalFormatReferenceDraft | null) => void;
-  startFormulaReferenceEdit: (
-    input: FormulaReferenceEditInput,
-  ) => FormulaReferenceEditOutput;
 }

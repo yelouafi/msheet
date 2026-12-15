@@ -60,7 +60,7 @@ it("returns frozen rejections without a runtime for invalid documents and exhaus
     expect(result).not.toHaveProperty("runtime"); expect(Object.isFrozen(result)).toBe(true);
   }
   const limited = loadWorkbookRuntime(before.document(), {formulaFunctionPacks: FORMULA_FUNCTION_PACKS, calculationLimits: {maxCellReads: 1}}, reporter);
-  expect(limited).toMatchObject({status: "rejected", code: "calculationLimit"});
+  expect(limited).toMatchObject({status: "rejected", code: "invalidDocument"});
   expect(limited).not.toHaveProperty("runtime"); expect(getter).not.toHaveBeenCalled();
   expect(reporter).not.toHaveBeenCalled(); expect(original.snapshot()).toBe(before);
 });

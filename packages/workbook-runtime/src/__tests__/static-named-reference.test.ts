@@ -45,9 +45,9 @@ it("honors worksheet scope and reports missing, deleted, and computed references
 it("resolves compact logical references without materializing their cells", async () => {
   const runtime = createWorkbookRuntime({rows: 10, cols: 10}, () => {});
   expect((await runtime.execute({kind: "name.setFormula", name: "Huge", sheetId, baseCell: {row: 0, col: 0},
-    refersTo: "=Sheet1!$A$1:$A$1000000000"})).status).toBe("committed");
+    refersTo: "=Sheet1!$A$1:$A$1000000"})).status).toBe("committed");
   expect(runtime.snapshot().staticNamedReference(sheetId, "Huge")).toEqual({status: "resolved", areas: [
-    {sheetId, range: {start: {row: 0, col: 0}, end: {row: 999999999, col: 0}}},
+    {sheetId, range: {start: {row: 0, col: 0}, end: {row: 999999, col: 0}}},
   ]});
 });
 

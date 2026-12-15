@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createWorkbookRuntime } from "@msheet/workbook-runtime";
+import { MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import { decodeDocumentSheetHeaders } from "../features/document-sheet-headers";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
 
@@ -59,4 +60,14 @@ it("owns metadata/order and rejects getters or exhausted allocation before captu
   expect(() => decodeDocumentSheetHeaders(accessor, ["s"], null, budget())).toThrow(TypeError);
   expect(getter).not.toHaveBeenCalled();
   expect(() => decodeDocumentSheetHeaders({s: header()}, ["s"], null, budget({maxMaterializedCells: 1}))).toThrow("maxMaterializedCells");
+});
+
+
+it.each([0, -1, NaN, "17", Infinity, Number.MAX_SAFE_INTEGER + 1, 1, 17.5, MIN_ROW_HEIGHT - 1])("rejects invalid native default row height %j", defaultRowHeight => {
+  expect(() => decodeDocumentSheetHeaders({s: {...header(), defaultRowHeight}}, ["s"], null, budget())).toThrow("default row height");
+});
+
+it.each([MIN_ROW_HEIGHT, 17, 24, Number.MAX_SAFE_INTEGER])("keeps explicit native default row height %j", defaultRowHeight => {
+  expect(decodeDocumentSheetHeaders({s: {...header(), defaultRowHeight}}, ["s"], null, budget()).sheets.s)
+    .toEqual({...header(), defaultRowHeight});
 });

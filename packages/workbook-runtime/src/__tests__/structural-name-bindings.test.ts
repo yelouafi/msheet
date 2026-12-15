@@ -29,12 +29,13 @@ it("retains independent caller histories through edits on both sheets", () => {
   const report = next.find(owner => owner.callerSheetId === "report")!;
   const point = {row: 12, col: 0}, binding = report.bindings.find(binding => binding.range.start.row <= 12 && binding.range.end.row >= 12)!;
   expect(readStructuralFormulaBinding(binding, point, budget())).toBe("=A17+Report!$B$9");
+  expect(initial.find(owner => owner.callerSheetId === "report")!.bindings).toHaveLength(1);
   expect(initial.find(owner => owner.callerSheetId === "report")!.bindings.every(binding => binding.transforms.length === 1)).toBe(true);
   expect(() => extendStructuralNameBindings([initial[0], initial[0]], sheets.report, "row", new AxisSplice("insert", 20, 5, 1), budget())).toThrow("Duplicate");
 });
 it("keeps enormous caller coverage compact and fails invalid ownership", () => {
-  const large = callers.map(caller => ({...caller, gridRows: 100000000}));
-  const result = prepareStructuralNameBindings(name, large, sheets.data, "row", new AxisSplice("insert", 100000000, 5, 1), budget());
+  const large = callers.map(caller => ({...caller, gridRows: 500000}));
+  const result = prepareStructuralNameBindings(name, large, sheets.data, "row", new AxisSplice("insert", 500000, 5, 1), budget());
   expect(result.reduce((sum, owner) => sum + owner.bindings.length, 0)).toBeLessThan(20);
   expect(() => prepareStructuralNameBindings(name, [callers[1]], sheets.data, "row", new AxisSplice("insert", 20, 5, 1), budget())).toThrow("reference worksheet");
 });
@@ -110,14 +111,15 @@ it("rejects forged retained-donor programs without bypassing structural displace
   expect(() => decodeDocumentNameBindings(shifted, name, sheets, budget())).toThrow("retained name donor coverage");
 });
 
-it("keeps deleted named references broken through replacement and later edits", () => {
+it("keeps deleted named references broken while beyond-grid caller references survive later edits", () => {
   const initial = prepareStructuralNameBindings(name, callers, sheets.data, "row", new AxisSplice("delete", 20, 0, 20), budget());
   const next = extendStructuralNameBindings(initial, sheets.data, "col", new AxisSplice("insert", 10, 1, 2), budget());
   const renamed = next.map(owner => ({...owner, bindings: renameStructuralFormulaBindings(owner.bindings, "data", "Data", "Renamed", budget())}));
   const restored = decodeDocumentNameBindings(JSON.parse(JSON.stringify(renamed)), name, {...sheets, data: {...sheets.data, name: "Renamed"}}, budget());
+  expect(restored).toHaveLength(2);
   for (const owner of restored) for (const point of [{row: 0, col: 0}, {row: 19, col: 9}]) {
     const binding = owner.bindings.find(binding => point.row >= binding.range.start.row && point.row <= binding.range.end.row
       && point.col >= binding.range.start.col && point.col <= binding.range.end.col)!;
-    expect(readStructuralFormulaBinding(binding, point, budget())).toBe("=#REF!+Report!$B$7");
+    expect(readStructuralFormulaBinding(binding, point, budget())).toBe(owner.callerSheetId === "report" && point.row === 19 ? "=L5+Report!$B$7" : "=#REF!+Report!$B$7");
   }
 });

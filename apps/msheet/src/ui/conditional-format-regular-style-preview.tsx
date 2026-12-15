@@ -1,9 +1,10 @@
 import {
+  getCellDisplayTextAlign,
   type CellFormat,
   type CellWrapStyle,
 } from "./spreadsheet-ui-session";
 import { ConditionalFormatValidationError } from "./conditional-format-validation-error";
-import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
+import {useUiStrings} from "./kit/ui-language";
 
 interface ConditionalFormatRegularStylePreviewProps {
   fillColor: string | undefined;
@@ -38,30 +39,31 @@ export function ConditionalFormatRegularStylePreview({
   verticalAlign,
   wrapStyle,
 }: ConditionalFormatRegularStylePreviewProps) {
-  const { t } = useConditionalFormatUiStrings();
+  const { t } = useUiStrings();
+  const textAlign = getCellDisplayTextAlign({value: null, format: {align: horizontalAlign}});
 
   return (
     <>
       <div
-        className="flex min-h-[42px] rounded-md border border-gray-200 px-3 py-2 text-[13px] font-medium"
+        className="flex min-h-[42px] rounded-md border border-border px-3 py-2 text-body font-medium"
         style={{
           alignItems: verticalAlign === "top"
             ? "flex-start"
             : verticalAlign === "bottom"
               ? "flex-end"
               : "center",
-          backgroundColor: fillColor ?? "#ffffff",
-          color: textColor ?? previewColor ?? "#111827",
+          backgroundColor: fillColor ?? "var(--color-surface)",
+          color: textColor ?? previewColor ?? "var(--color-fg)",
           fontFamily: fontFamily ?? undefined,
           fontSize: fontSize ? `${fontSize}px` : undefined,
           fontWeight: styleBold ? 700 : 500,
           fontStyle: styleItalic ? "italic" : undefined,
-          justifyContent: horizontalAlign === "center"
+          justifyContent: textAlign === "center"
             ? "center"
-            : horizontalAlign === "right"
+            : textAlign === "right"
               ? "flex-end"
               : "flex-start",
-          textAlign: horizontalAlign ?? "left",
+          textAlign,
           textDecorationLine: [
             styleUnderline ? "underline" : "",
             styleStrikethrough ? "line-through" : "",

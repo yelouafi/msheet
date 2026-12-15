@@ -9,10 +9,9 @@ import {
 import {createPivotRangeSource} from "@msheet/pivot";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {serializeRuntimeXlsxWorkbook, parseRuntimeXlsxWorkbook} from "../runtime";
-import { describe, expect, it, vi, afterEach } from "vitest";
+import { describe, expect, it, afterEach } from "vitest";
 import { parseXlsxWorkbook } from "../index";
 
-vi.mock("@msheet/workbook", () => {throw Error("Chart matrix must use current runtime commands.");});
 type Runtime = ReturnType<typeof createWorkbookRuntime>;
 const runtimes: Runtime[] = [];
 function create(options = {}) {const runtime = createWorkbookRuntime(options, error => {throw error;}); runtimes.push(runtime); return runtime;}
@@ -28,7 +27,7 @@ async function exportFixture(runtime: Runtime) {
 }
 async function parseFixture(bytes: Uint8Array) {
   const original = bytes.slice(), parsed = await parseXlsxWorkbook(bytes);
-  const current = await parseRuntimeXlsxWorkbook(bytes, {}, {time: 1000, randomSeed: 42});
+  const current = await parseRuntimeXlsxWorkbook(bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   expect(current.warnings).toEqual(parsed.warnings);
   const loaded = loadWorkbookRuntime(current.document, {}, error => {throw error;});
   expect(loaded.status).toBe("loaded");
@@ -86,6 +85,8 @@ function classifyArtifact(present: boolean, unchanged: boolean): CompatibilityDi
   return unchanged ? "preserved" : "normalized-with-warning";
 }
 
+/** A Doughnut category's line spans its label and both ring values. */
+const doughnutLine = (row: number) => ({range: {start: {row, col: 0}, end: {row, col: 2}}, sheetId: "sheet-1"});
 async function rangeChartFixture(options: {
   readonly categories: readonly string[];
   readonly chart?: Omit<ChartSheetObjectSpec, "source" | "type">;
@@ -196,8 +197,8 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
   expected: {
     details: {
       categoryStyles: [
-        { fill: { color: "#ff0000" } },
-        { fill: { color: "#00ff00" } },
+        { fill: { color: "#ff0000" }, sourceLine: doughnutLine(1) },
+        { fill: { color: "#00ff00" }, sourceLine: doughnutLine(2) },
       ],
       pointStyleNodes: 4,
       seriesCount: 2,
@@ -210,8 +211,8 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
       categories: ["A", "B"],
       chart: {
         categoryStyles: [
-          { fill: { color: "#ff0000" } },
-          { fill: { color: "#00ff00" } },
+          { fill: { color: "#ff0000" }, sourceLine: doughnutLine(1) },
+          { fill: { color: "#00ff00" }, sourceLine: doughnutLine(2) },
         ],
       },
       series: [
@@ -228,8 +229,8 @@ const compatibilityMatrix: readonly CompatibilityFixture[] = [{
     const seriesCount = chart?.series?.length ?? 0;
     const categoryStyles = chart?.categoryStyles ?? [];
     const categoryStylesPreserved = JSON.stringify(categoryStyles) === JSON.stringify([
-      { fill: { color: "#ff0000" } },
-      { fill: { color: "#00ff00" } },
+      { fill: { color: "#ff0000" }, sourceLine: doughnutLine(1) },
+      { fill: { color: "#00ff00" }, sourceLine: doughnutLine(2) },
     ]);
     return {
       details: {

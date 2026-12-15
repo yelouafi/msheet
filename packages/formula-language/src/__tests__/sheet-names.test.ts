@@ -93,8 +93,22 @@ describe("defined-name and sheet-name rewrites", () => {
   });
 });
 
-
 it("renames sheet qualifiers case-insensitively while preserving strings and quoting", () => {
   expect(renameSheetRefsInFormula('=inputs!A1+INPUTS!B2+"Inputs!C3"+Other!A1', "Inputs", "O'Brien"))
     .toBe('=\'O\'\'Brien\'!A1+\'O\'\'Brien\'!B2+"Inputs!C3"+Other!A1');
+});
+
+it("preserves registered LET locals when renaming workbook names", () => {
+  expect(renameNamedRangeRefsInFormula("=LET(x,x,y,x+1,LET(x,x+1,x)+y)+x", "x", "Rate", {
+    functionRegistry:getDefaultFormulaFunctionRegistry(),
+  })).toBe("=LET(x,Rate,y,x+1,LET(x,x+1,x)+y)+Rate");
+});
+
+it("visits both expression-range endpoints when rewriting names and qualifiers", () => {
+  expect(renameNamedRangeRefsInFormula("=SUM(Anchor#:Other)", "Anchor", "ReportAnchor")).toBe("=SUM(ReportAnchor#:Other)");
+  expect(renameNamedRangeQualifierRefsInFormula("=SUM('Old Book'!Anchor#:Other)", "Old Book", "New Book")).toBe("=SUM('New Book'!Anchor#:Other)");
+});
+
+it("renames sheet references after doubled-quote strings without editing their contents", () => {
+  expect(renameSheetRefsInFormula('="a""Old!A1\\b"&Old!B2', "Old", "New")).toBe('="a""Old!A1\\b"&New!B2');
 });

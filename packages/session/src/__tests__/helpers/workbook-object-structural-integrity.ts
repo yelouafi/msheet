@@ -44,11 +44,11 @@ export async function createObjectStructuralIntegrityFixture() {
       series: [{
         color: "#3366cc",
         name: "Revenue",
-        sourceIndex: 0,
+        sourceLine: {sheetId: sourceSheetId, range: {start: {row: 21, col: 14}, end: {row: 23, col: 14}}},
       }, {
         color: "#dc3912",
         name: "Margin",
-        sourceIndex: 1,
+        sourceLine: {sheetId: sourceSheetId, range: {start: {row: 21, col: 15}, end: {row: 23, col: 15}}},
       }, {
         color: "#109618",
         nameSource: { cell: { row: 20, col: 17 }, sheetId: sourceSheetId },

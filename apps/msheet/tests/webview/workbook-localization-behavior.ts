@@ -3,6 +3,7 @@ import {expect} from "bun:test";
 import {createWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
+import {runMenuCommand} from "./workbook-test-controls";
 
 const comma = {"Decimal separator": ","};
 const french = {Locale: "fr-FR", ...comma, "Thousands separator": "."};
@@ -52,7 +53,7 @@ export async function exerciseLocalizedPasteValues(view: Bun.WebView, origin: st
   await ui.value("120000"); await ui.settings(french); await ui.goTo("A2");
   await view.evaluate(`(() => {const data = new DataTransfer(); document.querySelector('${ui.grid}').dispatchEvent(new ClipboardEvent('copy', {clipboardData: data, bubbles: true, cancelable: true}));})()`);
   await ui.goTo("A4");
-  await view.evaluate(`(() => {const select = document.querySelector('[data-testid="workbook-paste-special-quick"]'); select.value = 'values'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await runMenuCommand(view, "paste-special-values");
   await ui.value("92307,69");
   expect(await ui.cell(3, 0)).toMatchObject({input: "92307,69", value: {kind: "number", value: 92307.69}});
 }

@@ -21,15 +21,17 @@ it("copies clipped historical programs and translates each resolved instance exa
     expect(reader.resolve({sheetId: host.id, ruleId: "copy", formula, cell})).toBe(expected.kind === "formula" ? expected.formula : "");
   }
   expect(copied[0].formula).toBe(formula);
+  expect(copied[0].bindings).toHaveLength(4);
   expect(copied[0].bindings.every(binding => binding.basis.anchor.row === 0)).toBe(true);
+  expect(bindings).toHaveLength(5);
   expect(bindings.every(binding => binding.transforms.length === 1)).toBe(true);
 });
 it("keeps empty slots explicit and does not enumerate huge binding coverage", () => {
-  const formula = "=A1", large = {rows: 1000000, cols: 1000000};
-  const binding = {range: {start: {row: 0, col: 0}, end: {row: 999998, col: 999998}},
+  const formula = "=A1", large = {rows: 1000000, cols: 16384};
+  const binding = {range: {start: {row: 0, col: 0}, end: {row: 999998, col: 16382}},
     basis: {formula, anchor: {row: 0, col: 0}, host, target: host}, transforms: []};
   const result = copyRuleFormulaBindings([{formula, bindings: [binding]}, {formula: "=B1", bindings: []}], large, large,
-    {topLeft: {row: 0, col: 0}, bottomRight: {row: 999998, col: 999998}}, {row: 1, col: 1},
+    {topLeft: {row: 0, col: 0}, bottomRight: {row: 999998, col: 16382}}, {row: 1, col: 1},
     createCalculationBudget(resolveCalculationLimits({maxCellReads: 3, maxMaterializedCells: 12})));
   expect(result[0].bindings).toHaveLength(1);
   expect(result[0].bindings[0].transforms).toHaveLength(2);

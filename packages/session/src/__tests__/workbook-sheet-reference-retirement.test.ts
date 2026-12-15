@@ -1,5 +1,5 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, loadWorkbookSession, type WorkbookSessionCommand} from "../runtime";
 
@@ -35,7 +35,7 @@ it.each(["Input Data", "O'Brien Data"])("rewrites sheet-qualified formulas, name
     expect(Object.values(document.namedRanges).find(entry => entry.name === "InputCell"))
       .toEqual(Object.values(before.workbook.document().namedRanges).find(entry => entry.name === "InputCell"));
     expect(document.sheets[source].merges).toEqual(before.workbook.document().sheets[source].merges);
-    expect(after.workbook.formats(report, {start: {row: 1, col: 0}, end: {row: 1, col: 0}})[0]?.format?.bgColor).toBe("#abcdef");
+    expect(presentCellFormat(after.workbook.formats(report, {start: {row: 1, col: 0}, end: {row: 1, col: 0}})[0]?.format)?.bgColor).toBe("#abcdef");
     await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     await session.redo(); expect(session.snapshot().workbook.document()).toEqual(document);
     const loaded = loadWorkbookSession(document, {}, error => {throw error;});

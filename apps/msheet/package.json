@@ -18,11 +18,14 @@
     "bench:formula:sweeps": "npm --workspace @msheet/workbook-runtime run bench:formula:sweeps --",
     "bench:pivot:worker": "bun test ./tests/webview/pivot-performance.test.ts",
     "bench:persistence": "npm run build && bun test ./tests/webview/persistence-performance.test.ts",
+    "bench:open:build": "tsc -b && vite build --mode open-bench --outDir ../../.tmp/open-bench-dist --emptyOutDir",
+    "bench:open": "npm run bench:open:build && bun ./tests/webview/open-performance.bench.ts",
     "test:webview:release": "npm run build && for test_file in tests/webview/runtime-release*.test.ts; do bun test \"$test_file\" || exit 1; done",
     "test:webview:runtime-release": "npm run test:webview:release",
     "test:webview:clipboard": "npm run build && MSHEET_SYSTEM_CLIPBOARD_TESTS=1 MSHEET_SYSTEM_CLIPBOARD_EXTERNAL=1 bun test ./tests/webview/system-clipboard.test.ts",
     "test:webview:smoke": "for test_file in tests/webview/smoke-*.test.ts; do bun test \"$test_file\" || exit 1; done",
-    "test:webview": "for test_file in tests/webview/*.test.ts; do bun test \"$test_file\" || exit 1; done"
+    "test:webview": "for test_file in tests/webview/*.test.ts; do bun test \"$test_file\" || exit 1; done",
+    "test:e2e": "npm run build && node ../../scripts/run-e2e.mjs"
   },
   "dependencies": {
     "@msheet/formula-packs-full-preset": "1.0.0",
@@ -48,6 +51,7 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
+    "fake-indexeddb": "^6.2.5",
     "jsdom": "^29.0.2",
     "rollup-plugin-visualizer": "^7.0.1",
     "tailwindcss": "^4.2.2",

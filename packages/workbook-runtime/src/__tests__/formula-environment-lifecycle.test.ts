@@ -71,17 +71,22 @@ it("hydrates persisted canonical formulas without reinterpreting localized separ
   } finally {runtime.dispose();}
 });
 
-it("keeps the previous registry when installing functions exceeds calculation limits", async () => {
-  const runtime = createWorkbookRuntime({calculationLimits: {maxMaterializedCells: 100}}, () => {});
+it("installs functions whose formula exceeds a calculation limit, shows #CALC! and reloads strictly", async () => {
+  const limits = {maxMaterializedCells: 100};
+  const runtime = createWorkbookRuntime({calculationLimits: limits}, () => {});
   try {
     expect((await runtime.execute(write("=SEQUENCE(1000)"))).status).toBe("committed");
-    const before = runtime.snapshot(); let publications = 0;
-    const unsubscribe = runtime.subscribe(() => publications++);
-    expect(await runtime.setFormulaFunctionPacks(fullPreset)).toMatchObject({status: "rejected", code: "calculationLimit"});
-    unsubscribe();
-    expect(runtime.snapshot()).toBe(before); expect(publications).toBe(0);
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.value).toMatchObject({kind: "error", type: "#NAME?"});
+    expect((await runtime.setFormulaFunctionPacks(fullPreset)).status).toBe("committed");
+    expect(runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.value).toMatchObject({kind: "error", type: "#CALC!"});
     expect((await runtime.execute(write("=SUM(1,2)", 1))).status).toBe("committed");
-    expect(runtime.snapshot().cell(sheetId, {row: 1, col: 0})?.value).toMatchObject({kind: "error", type: "#NAME?"});
+    expect(runtime.snapshot().cell(sheetId, {row: 1, col: 0})?.value).toEqual({kind: "number", value: 3});
+    const reloaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(runtime.snapshot().document())), {formulaFunctionPacks: fullPreset, calculationLimits: limits}, () => {});
+    expect(reloaded.status).toBe("loaded");
+    if (reloaded.status === "loaded") {
+      expect(reloaded.report).toMatchObject({resourceErrors: 1, changedCells: 0});
+      reloaded.runtime.dispose();
+    }
   } finally {runtime.dispose();}
 });
 

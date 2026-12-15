@@ -4,7 +4,7 @@ export type {PivotTableCellStyleReadModel} from "./pivot-table-style-read-model"
 export type {DataValidationCommand, DataValidationSelectionReadModel} from "./data-validation-types";
 /** Replacement session and shared presentation APIs; no legacy session initialization. */
 export {formatCellRange} from "./conditional-format-ranges";
-export {DelimitedTextParseError, parseDelimitedText} from "@msheet/core/delimited-text";
+export {DelimitedTextParseError, parseDelimitedText, sniffDelimiter, type DelimitedTextDelimiter} from "@msheet/core/delimited-text";
 export {parseTextToColumnsRow, SpreadsheetTextToColumnsParseError, TextToColumnsLimitError} from "@msheet/core/text-to-columns";
 export {createCellDisplayResolver, EMPTY_CELL_DISPLAY, formatCellDisplay, formatCellValue, getCellDisplayTextAlign, getCellDisplayTextColor} from "./cell-display";
 export {DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL, DISPLAY_FORMAT_PERCENT_VALUE, formatDisplayFormatPreview, getCurrencyDisplayFormatValue, getDisplayFormatMenuSections, getDisplayFormatPreview, getDisplayFormatUiLabel, getPreviewCellForDisplayFormat, getResolvedCurrencySymbol, getSpreadsheetSettingsPreview, isCustomDisplayFormatValue, stepDisplayFormatDecimalPlaces} from "./display-format-menu";
@@ -12,16 +12,18 @@ export {DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS, normalizeSpreadsheetPasteSpec
 export {DEFAULT_CELL_FONT_SIZE, MAX_CELL_FONT_SIZE, MIN_CELL_FONT_SIZE, normalizeCellFontSize} from "@msheet/core/cell-format";
 export {DEFAULT_BORDER_COLOR, DEFAULT_BORDER_WIDTH, createBorderEdgeKey, getOwnerCellForBorderEdge, isBorderEdgeInsideMergedRegion, normalizeBorderEdge, parseBorderEdgeKey} from "@msheet/core/borders";
 export {normalizeDocumentColor} from "@msheet/core/document-colors";
+export {CHART_COLOR_PALETTE_PRESETS, CHART_RENDER_COLORS, DEFAULT_CHART_MARKER_LINE_COLOR, DEFAULT_CHART_SERIES_COLORS} from "@msheet/charts";
+export {DEFAULT_COLOR_SCALE_MAX_COLOR, DEFAULT_COLOR_SCALE_MID_COLOR, DEFAULT_COLOR_SCALE_MIN_COLOR, DEFAULT_DATA_BAR_AXIS_COLOR, DEFAULT_DATA_BAR_COLOR, DEFAULT_DATA_BAR_NEGATIVE_COLOR, DEFAULT_HIGHLIGHT_FILL_COLOR, DEFAULT_HIGHLIGHT_TEXT_COLOR} from "@msheet/conditional-formatting";
 export {colToLetter as getSpreadsheetColumnLabel} from "@msheet/core/cell-address";
 export {normalizeBounds} from "@msheet/core/bounds";
-export {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
+export {DEFAULT_COL_WIDTH, MIN_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 export {DEFAULT_SPREADSHEET_TABLE_STYLE_OPTIONS, getSpreadsheetTableVisibleBounds, isSpreadsheetTableHeaderRowVisible, normalizeSpreadsheetTableStyleOptions} from "@msheet/core/tables";
-export {buildDateSerial, formatTemporalInput, getSerialDateParts} from "@msheet/core/temporal";
+export {buildDateSerial, formatTemporalInput, getSerialDateParts, getSerialEntryDateParts} from "@msheet/core/temporal";
 
 export { getWorkbookChartValueDisplayFormat, type ChartValueFormatSnapshot } from "./chart-value-format";
 export { WorkbookHistoryTimeline, type WorkbookHistoryReadModel, type HistoryTimelineWorkbook } from "./workbook-history-timeline";
 export { WorkbookCommandOwner, type SessionWorkbookCommandPort } from "./workbook-command-owner";
-export { createWorkbookSession, loadWorkbookSession, type WorkbookSession, type WorkbookSessionSnapshot, type WorkbookSessionLoadOutcome, type WorkbookSessionCommand } from "./workbook-session";
+export { createWorkbookSession, loadWorkbookSession, loadPreparedWorkbookSession, type WorkbookSession, type WorkbookSessionSnapshot, type WorkbookSessionLoadOutcome, type WorkbookSessionCommand, type WorkbookRangeTargetTracker, type WorkbookRangeTargetState } from "./workbook-session";
 
 export type { WorkbookEditReadModel } from "./workbook-edit-state";
 export { summarizeStatusBarCells, type StatusBarCellSample } from "./status-bar-summary";
@@ -29,6 +31,9 @@ export { getWorkbookStatusBarReadModel } from "./workbook-status-bar";
 export { getWorkbookSheetTabsReadModel, getWorkbookSheetTabColorReadModel, getWorkbookMoveCopySheetReadModel } from "./workbook-sheet-read-models";
 
 export { getWorkbookToolbarFormattingReadModel, getWorkbookNumberFormatPreviewReadModel } from "./workbook-toolbar-formatting";
+export { getWorkbookFormatOptionsReadModel, getWorkbookFontSizeSteps, parseWorkbookFontSizeDraft, stepWorkbookFontSize, type WorkbookFontSizeDraft } from "./workbook-format-options";
+export type {WorkbookColorPickerReadModel} from "./workbook-color-picker";
+export type {ColorSpec, ColorTheme, ColorThemeSlot} from "@msheet/core/colors";
 
 export { getWorkbookToolbarBordersReadModel } from "./workbook-toolbar-borders";
 
@@ -41,6 +46,7 @@ export { getWorkbookToolbarClearReadModel } from "./workbook-toolbar-clear";
 export { getWorkbookToolbarFilterReadModel } from "./workbook-toolbar-filter";
 
 export { getWorkbookToolbarTableReadModel, type WorkbookTableColumnCommand, type WorkbookTableRowCommand } from "./workbook-toolbar-table";
+export { getWorkbookTablePanelReadModel, resolveWorkbookTablePanelResize, type WorkbookTablePanelResizeResult } from "./workbook-table-panel";
 export { getWorkbookTableTotalReadModel } from "./workbook-table-total";
 export { getWorkbookTableFilterHeadersReadModel, type WorkbookTableFilterCommand } from "./workbook-table-filter";
 export { getWorkbookTableFilterMenuReadModel, createWorkbookTableFilterConditionCommand, createWorkbookTableFilterSelectionCommand } from "./workbook-table-filter-menu";
@@ -75,7 +81,7 @@ export { getWorkbookFormulaAssistReadModel, type WorkbookFormulaAssistReadModel 
 export { getWorkbookFormulaReferencesReadModel, type WorkbookFormulaReferencesReadModel } from "./workbook-formula-references";
 export { getWorkbookEditorReadModel, type WorkbookEditorReadModel } from "./workbook-editor-read-model";
 export { getWorkbookClipboardTextReadModel, type WorkbookClipboardTextReadModel } from "./workbook-clipboard-text";
-export { getWorkbookCellReadModel, getWorkbookCellReadModels, getWorkbookSelectionSpillReadModel, type WorkbookCellReadModel } from "./workbook-cell-read-model";
+export { getWorkbookCenterAcrossRunFacts, getWorkbookCellReadModel, getWorkbookCellReadModels, getWorkbookSelectionSpillReadModel, type WorkbookCellReadModel } from "./workbook-cell-read-model";
 export { getWorkbookCheckboxReadModel, type WorkbookCheckboxReadModel, type WorkbookCheckboxCommand } from "./workbook-checkbox";
 
 export { getWorkbookTableFilterColorsReadModel } from "./workbook-table-filter-colors";
@@ -98,7 +104,7 @@ export {getWorkbookConditionalFormatReadModel, getWorkbookConditionalFormatFormu
 
 export {getWorkbookReferenceHighlightsReadModel, type WorkbookConditionalFormatReference, type WorkbookConditionalFormatReferenceDraft} from "./workbook-reference-highlights";
 
-export {createWorkbookConditionalFormatEditor} from "./workbook-conditional-format-editor";
+export {captureWorkbookConditionalFormatTarget, createWorkbookConditionalFormatEditor, type WorkbookConditionalFormatCapture} from "./workbook-conditional-format-editor";
 export {getWorkbookDataValidationReadModel, createWorkbookDataValidationCommand} from "./workbook-data-validation";
 export {createWorkbookDataValidationDraftCommand, parseWorkbookDataValidationOperand, type WorkbookDataValidationDraft} from "./workbook-data-validation-draft";
 export {createWorkbookDataValidationEditor, type WorkbookDataValidationDialogReadModel, type WorkbookDataValidationEditorResult} from "./workbook-data-validation-editor";
@@ -135,7 +141,7 @@ export {resolveWorkbookChartReferenceInput, formatWorkbookChartReference, type W
 export {prepareWorkbookChartReferenceCommand, type WorkbookChartReferenceDraft, type WorkbookChartEditorReferenceTarget, type WorkbookChartReferenceCommandResult} from "./workbook-chart-reference-command";
 export type {WorkbookChartReferenceHighlightSource} from "./workbook-chart-reference-highlights";
 export {getWorkbookChartPanelReadModel, type WorkbookChartPanelReadModel} from "./workbook-chart-panel-read-model";
-export {createWorkbookChartEditor, type WorkbookChartSelectionCapture} from "./workbook-chart-editor";
+export {createWorkbookChartEditor} from "./workbook-chart-editor";
 
 export {getWorkbookActivePivotReport, getWorkbookPivotEditorReadModel, type WorkbookPivotEditorReadModel, type WorkbookPivotEditorCommand} from "./workbook-pivot-editor";
 
@@ -206,18 +212,20 @@ export {getWorkbookTrimWhitespaceReadModel, type WorkbookTrimWhitespaceCommand} 
 
 export {getWorkbookCellShiftReadModel, type WorkbookCellShiftSelectionCommand, type WorkbookCellShiftAvailabilityReadModel} from "./workbook-cell-shift-selection";
 
-export {getWorkbookNamedRangeManagerReadModel} from "./workbook-named-range-manager";
+export {getWorkbookNamedRangeManagerReadModel, getWorkbookNamedRangeSelectionReference} from "./workbook-named-range-manager";
 
 export type {WorkbookNamedRangeCommandResult} from "./workbook-named-range-command";
 
 export {getWorkbookRemoveDuplicatesReadModel, type WorkbookRemoveDuplicatesCommand, type WorkbookRemoveDuplicatesInput} from "./workbook-remove-duplicates";
 
 export {getWorkbookPivotDetailsReadModel, type WorkbookPivotDetailsCommand} from "./workbook-pivot-details";
-export {getWorkbookObjectDuplicationReadModel} from "./workbook-object-duplication";
+export {getWorkbookObjectDuplicationReadModel, getWorkbookObjectDuplicationDisabledReason} from "./workbook-object-duplication";
 
 export {getWorkbookDelimitedTextExportReadModel, WORKBOOK_DELIMITED_TEXT_MAX_LENGTH, WORKBOOK_DELIMITED_TEXT_MAX_FIELDS} from "./workbook-delimited-text";
+export {getWorkbookDelimitedTextImportPreview} from "./workbook-delimited-text-import";
+export type {WorkbookRowImportOptions} from "@msheet/workbook-runtime";
 
-export {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsReadModel, type WorkbookTextToColumnsCommand, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsError} from "./workbook-text-to-columns";
+export {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsDisabledReason, getWorkbookTextToColumnsReadModel, type WorkbookTextToColumnsCommand, type WorkbookTextToColumnsInput, type WorkbookTextToColumnsError} from "./workbook-text-to-columns";
 
 export {getWorkbookCommandCatalogReadModel, type WorkbookCommandCatalogItem, type WorkbookCatalogOperation} from "./workbook-command-catalog";
 
@@ -233,7 +241,7 @@ export {getWorkbookPivotMemberReadModels} from "./workbook-pivot-member-read-mod
 export {getWorkbookPivotSelectionReadModel, type WorkbookPivotSelectionCommand} from "./workbook-pivot-selection";
 
 export {getWorkbookPivotNumericGroupingReadModel} from "./workbook-pivot-numeric-grouping";
-export {getWorkbookPivotFieldHeaderReadModels, getWorkbookPivotFieldMenuReadModel} from "./workbook-pivot-field-menu";
+export {getWorkbookPivotFieldHeaderReadModels, getWorkbookPivotFieldMenuReadModel, getWorkbookPivotFieldMenuLocation} from "./workbook-pivot-field-menu";
 
 export {getWorkbookPivotFieldDragReadModel, type WorkbookPivotFieldDragSource} from "./workbook-pivot-field-drag";
 
@@ -246,9 +254,20 @@ export {getWorkbookCellTextReadModel} from "./workbook-cell-read-model";
 export {type WorkbookHeaderAutoFitResolver, getWorkbookHeaderResizeReadModel} from "./workbook-header-resize";
 
 export {canPickWorkbookFormulaReference} from "./workbook-reference-picking";
+export {getWorkbookReferencePickReadModel, type WorkbookReferencePickCommitResult, type WorkbookReferencePickMode, type WorkbookReferencePickProjection,
+  type WorkbookReferencePickReadModel, type WorkbookReferencePickRequest, type WorkbookReferencePickSheetPolicy, type WorkbookReferencePickState,
+  type WorkbookReferencePickStyle} from "./workbook-reference-pick";
 
-export type {NamedRangeCommand, NamedRangeErrorCode, NamedRangeItemReadModel} from "./named-range-types";
+export type {NamedRangeCommand, NamedRangeErrorCode, NamedRangeItemReadModel, NamedRangeListFilter, NamedRangeListSort, NamedRangeListView} from "./named-range-types";
 
 export type { ConditionalFormatRuleCommand, ConditionalFormatPanelFormatSettings, ConditionalFormatPanelReadModel, ConditionalFormatPivotScopeReadModel, ConditionalFormatRulesMenuAvailability } from "./conditional-format-types";
 
 export type {ChartEditorAxisKey, ChartEditorDisplayOptionsPatch, ChartEditorSeriesRangeTarget, ChartEditorSeriesNameInput} from "./chart-editor-command-types";
+
+export {getWorkbookNoteReadModel, type WorkbookNoteCommand, type WorkbookNoteDraft} from "./workbook-note";
+
+export {WORKBOOK_PROTECTION_PERMISSIONS, getWorkbookProtectionReadModel, getWorkbookCellLockReadModel, createWorkbookProtectionCommand, type WorkbookProtectionPermissions, type WorkbookProtectionChange, type WorkbookProtectionCommand} from "./workbook-protection";
+
+export {getWorkbookColorThemeReadModel, createWorkbookColorThemeCommand, createWorkbookColorThemeEditor} from "./workbook-color-theme";
+
+export {getWorkbookFilterReapplyReadModel} from "./workbook-filter-reapply";

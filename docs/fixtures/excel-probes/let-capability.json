@@ -1,0 +1,55 @@
+{
+  "cases": [
+    {
+      "id": "classic-control",
+      "note": "Verify the runner can enter and read a classic formula.",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=SUM(1,2,3)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    },
+    {
+      "id": "let-control",
+      "note": "Require 6 before interpreting LET semantics; #NAME? is an unsupported entry path.",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,2,x*3)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    },
+    {
+      "id": "let-prefixed-control",
+      "note": "Record whether the future-function prefix changes the object-model entry path.",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=_xlfn.LET(x,2,x*3)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    }
+  ]
+}

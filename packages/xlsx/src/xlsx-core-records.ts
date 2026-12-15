@@ -1,3 +1,4 @@
+import type {ColorSpec, ColorTheme} from "@msheet/color";
 import type { XlsxCompatibilityWarning } from "./xlsx-workbook";
 
 export type XlsxCoreDateSystem = "1900" | "1904";
@@ -31,6 +32,8 @@ export interface XlsxCoreCellRecord {
   readonly value?: XlsxCoreCellValue;
   readonly formula?: XlsxCoreFormulaRecord;
   readonly styleIndex?: number;
+  /** Writer storage hint for literal strings; imports normalize either representation. */
+  readonly stringStorage?: "inline";
 }
 
 export interface XlsxCoreMergeRecord {
@@ -45,11 +48,11 @@ export interface XlsxCoreFontRecord {
   readonly strikethrough?: boolean;
   readonly family?: string;
   readonly size?: number;
-  readonly color?: string;
+  readonly color?: ColorSpec;
 }
 
 export interface XlsxCoreAlignmentRecord {
-  readonly horizontal?: "left" | "center" | "right";
+  readonly horizontal?: "left" | "center" | "right" | "centerContinuous";
   readonly vertical?: "top" | "middle" | "bottom";
   readonly wrapText?: boolean;
   readonly indent?: number;
@@ -57,7 +60,7 @@ export interface XlsxCoreAlignmentRecord {
 
 export interface XlsxCoreBorderSideRecord {
   readonly style: string;
-  readonly color?: string;
+  readonly color?: ColorSpec;
 }
 
 export interface XlsxCoreBorderRecord {
@@ -69,14 +72,29 @@ export interface XlsxCoreBorderRecord {
 
 export interface XlsxCoreStyleRecord {
   readonly numberFormat?: string;
+  /** Identity of a format resolved from Excel's built-in table, not a custom numFmt. */
+  readonly numberFormatId?: number;
   readonly font?: XlsxCoreFontRecord;
-  readonly fillColor?: string;
+  readonly fillColor?: ColorSpec;
   readonly alignment?: XlsxCoreAlignmentRecord;
   readonly border?: XlsxCoreBorderRecord;
   readonly protection?: {
     readonly locked: boolean;
     readonly hiddenFormula: boolean;
   };
+}
+
+/** DXFs used for fixed filters and conditional formatting have concrete colors. */
+export type XlsxCoreConcreteStyleRecord = Omit<XlsxCoreStyleRecord, "font" | "fillColor" | "border"> & {
+  readonly font?: Omit<XlsxCoreFontRecord, "color"> & {readonly color?: string};
+  readonly fillColor?: string;
+  readonly border?: {readonly [K in keyof XlsxCoreBorderRecord]?: Omit<XlsxCoreBorderSideRecord, "color"> & {readonly color?: string}};
+};
+export interface XlsxCoreCustomTableStyleRecord {
+  readonly name: string;
+  readonly pivot: boolean;
+  readonly table: boolean;
+  readonly elements: readonly {readonly type: string; readonly differentialStyleIndex?: number; readonly size?: number}[];
 }
 
 /** A formula operand stored without the leading `=` used by the supported model formulas. */
@@ -630,6 +648,7 @@ export interface XlsxCoreProtectionRecord {
 }
 
 export interface XlsxCoreColumnDimensionRecord {
+  readonly styleIndex?: number;
   readonly min: number;
   readonly max: number;
   readonly width?: number;
@@ -641,6 +660,8 @@ export interface XlsxCoreColumnDimensionRecord {
 }
 
 export interface XlsxCoreRowDimensionRecord {
+  /** Present only when the source row enables customFormat. */
+  readonly styleIndex?: number;
   readonly index: number;
   readonly height?: number;
   readonly hidden?: boolean;
@@ -663,10 +684,21 @@ export interface XlsxCoreCustomFilterRecord {
   readonly value: string;
 }
 
+export interface XlsxCoreFilterDateGroupRecord {
+  readonly grouping: "year" | "month" | "day" | "hour" | "minute" | "second";
+  readonly year: number;
+  readonly month?: number;
+  readonly day?: number;
+  readonly hour?: number;
+  readonly minute?: number;
+  readonly second?: number;
+}
+
 export type XlsxCoreFilterCriterionRecord =
   | {
       readonly kind: "values";
       readonly values: readonly string[];
+      readonly dateGroups?: readonly XlsxCoreFilterDateGroupRecord[];
       readonly includeBlank: boolean;
     }
   | {
@@ -699,9 +731,13 @@ export type XlsxCoreFilterSortRecord =
       readonly differentialStyleIndex: number;
     };
 
+export type XlsxCoreUnsupportedFilterKind = "dynamic" | "top10" | "icon" | "dateGroup" | "calendar" | "extraComparisons" | "multipleCriteria" | "extension";
+
 export interface XlsxCoreAutoFilterRecord {
   readonly range: XlsxCoreMergeRecord;
   readonly columns: readonly XlsxCoreFilterColumnRecord[];
+  /** Columns read incompletely; never also present as clean entries in columns. */
+  readonly unsupportedColumns?: readonly {readonly col: number; readonly kinds: readonly XlsxCoreUnsupportedFilterKind[]}[];
   readonly sort?: XlsxCoreFilterSortRecord;
 }
 
@@ -851,6 +887,7 @@ export interface XlsxCorePivotDataFieldRecord {
   readonly name: string;
   readonly aggregation: "sum" | "count" | "countNumbers" | "average" | "min" | "max";
   readonly displayFormat?: string;
+  readonly numberFormatId?: number;
   readonly valueCalculation?:
     | "normal"
     | "percentOfGrandTotal"
@@ -888,6 +925,8 @@ export interface XlsxCorePivotTableRecord {
   }[];
   readonly style: {
     readonly styleId: "none" | "lightGreen" | "mediumGreen";
+    /** Raw source/explicit export name; custom definitions are interpreted by consumers. */
+    readonly name?: string;
     readonly showRowHeaders: boolean;
     readonly showColumnHeaders: boolean;
     readonly bandedRows: boolean;
@@ -899,7 +938,13 @@ export interface XlsxCoreWorksheetRecord {
   readonly name: string;
   readonly visibility: XlsxCoreSheetVisibility;
   readonly tabColor?: string;
+  /** Stored sheetFormatPr height in points, independent of customHeight. */
+  readonly defaultRowHeight?: number;
+  /** Stored sheetFormatPr flag; omitted when unspecified. */
+  readonly customHeight?: boolean;
+  readonly zeroHeight?: boolean;
   readonly showGridlines: boolean;
+  readonly showZeros?: boolean;
   readonly frozenRows: number;
   readonly frozenColumns: number;
   readonly columns: readonly XlsxCoreColumnDimensionRecord[];
@@ -936,9 +981,12 @@ export interface XlsxCoreWorkbookRecord {
   readonly fullCalculationOnLoad: boolean;
   /** Workbook-level most-recently-used custom colors, normalized as RGB hex. */
   readonly customColors?: readonly string[];
+  readonly colorTheme?: ColorTheme;
+  readonly defaultFontColor?: ColorSpec;
+  readonly customTableStyles?: readonly XlsxCoreCustomTableStyleRecord[];
   readonly commentPersons?: readonly XlsxCoreCommentPersonRecord[];
   readonly styles: readonly XlsxCoreStyleRecord[];
-  readonly differentialStyles?: readonly XlsxCoreStyleRecord[];
+  readonly differentialStyles?: readonly XlsxCoreConcreteStyleRecord[];
   readonly sheets: readonly XlsxCoreWorksheetRecord[];
   readonly definedNames?: readonly XlsxCoreDefinedNameRecord[];
   readonly pivotCaches?: readonly XlsxCorePivotCacheRecord[];
@@ -947,4 +995,8 @@ export interface XlsxCoreWorkbookRecord {
 export interface DecodedXlsxCoreWorkbook {
   readonly workbook: XlsxCoreWorkbookRecord;
   readonly warnings: readonly XlsxCompatibilityWarning[];
+  /** Read-only source provenance: XFs selecting a nonzero font whose source
+   * color is absent or automatic. Not part of the writable workbook model. */
+  // Must stay a subset of workbook.styles indexes, never a separate style table.
+  readonly automaticFontStyleIndexes?: readonly number[];
 }

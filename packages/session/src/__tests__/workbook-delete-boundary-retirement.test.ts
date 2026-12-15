@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 const submissions = vi.hoisted(() => vi.fn());
 vi.mock("@msheet/workbook-runtime", async importOriginal => {

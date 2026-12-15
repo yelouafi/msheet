@@ -49,7 +49,8 @@ it("ignores a late command failure after the dialog was dismissed", async () => 
     fireEvent.click(view.getByTestId("text-to-columns-apply"));
     fireEvent.keyDown(document, {key: "Escape"});
     await act(async () => {finish();});
-    expect(close).toHaveBeenCalledTimes(1); expect(focus).toHaveBeenCalledTimes(1);
+    // The kit ModalDialog returns focus on the next frame.
+    expect(close).toHaveBeenCalledTimes(1); await waitFor(() => expect(focus).toHaveBeenCalledTimes(1));
     expect(view.queryByRole("alert")).toBeNull();
   } finally {view.unmount(); session.dispose();}
 });

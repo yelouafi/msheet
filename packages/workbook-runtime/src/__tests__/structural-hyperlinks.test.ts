@@ -42,23 +42,28 @@ it("composes host relocation with target insertion without translating the targe
 
 it("preserves no-op identity and discards budget failures on sparse hosts", () => {
   const editor = new CellEditor<AuthoredCell>(null);
-  for (const row of [0, 100_000_000]) editor.set(row, 100_000_000, {content: literal, hyperlink: {kind: "range", sheetId: "s", range: range(1, 2)}});
+  for (const row of [0, 500_000]) editor.set(row, 16383, {content: literal, hyperlink: {kind: "range", sheetId: "s", range: range(1, 2)}});
   const cells = editor.finish().cells, splice = new AxisSplice("insert", 10, 0, 1);
   const unchanged = prepareStructuralHyperlinks(cells, "other", "row", splice, budget());
   expect(unchanged.cells).toBe(cells); expect(unchanged.changes).toEqual([]);
   for (const limits of [{maxCellReads: 1}, {maxMaterializedCells: 1}])
     expect(() => prepareStructuralHyperlinks(cells, "s", "row", splice, budget(limits))).toThrow("Calculation limit");
-  expect(readStoredCell(cells, 0, 100_000_000)).toMatchObject({value: {hyperlink: {range: range(1, 2)}}});
+  expect(readStoredCell(cells, 0, 16383)).toMatchObject({value: {hyperlink: {range: range(1, 2)}}});
 });
 
-it("invalidates overflowing link targets while preserving reversed surviving endpoints", () => {
+it("preserves beyond-grid reversed link targets and invalidates only true hard-limit overflow", () => {
   const editor = new CellEditor<AuthoredCell>(null);
   editor.set(0, 0, {content: literal, hyperlink: {kind: "range", sheetId: "s", range: range(100, 50)}});
   const cells = editor.finish().cells;
   const result = prepareStructuralHyperlinks(cells, "s", "row", new AxisSplice("insert", 10, 5, 2), budget());
   const removed = readStoredCell<AuthoredCell>(result.cells, 0, 0);
   expect(removed).toMatchObject({value: {content: literal}});
-  expect(removed.present && removed.value.hyperlink).toBeUndefined();
+  expect(removed).toMatchObject({value: {hyperlink: {range: range(102, 52)}}});
+  const hard = new CellEditor<AuthoredCell>(null);
+  hard.set(0, 0, {content: literal, hyperlink: {kind: "range", sheetId: "s", range: range(1048575, 1048575)}});
+  const overflow = prepareStructuralHyperlinks(hard.finish().cells, "s", "row", new AxisSplice("insert", 10, 5, 2), budget());
+  const lost = readStoredCell<AuthoredCell>(overflow.cells, 0, 0);
+  expect(lost.present && lost.value.hyperlink).toBeUndefined();
   const surviving = prepareStructuralHyperlinks(cells, "s", "row", new AxisSplice("insert", 110, 5, 2), budget());
   expect(readStoredCell(surviving.cells, 0, 0)).toMatchObject({value: {hyperlink: {range: range(102, 52)}}});
 });

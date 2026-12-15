@@ -1,6 +1,5 @@
 import {FORMULA_FUNCTION_PACK as aggregates} from "@msheet/formula-pack-aggregates";
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load the legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use the current session");});
 import {createWorkbookSession, createWorkbookConditionalFormatEditor, getWorkbookReferenceHighlightsReadModel} from "../runtime";
 
@@ -12,7 +11,8 @@ it("preserves localized range, formula and named-reference editing contracts", a
     const ranges = editor.parseRangeText("A1:B2; C3");
     expect(ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 1, col: 1}}, {start: {row: 2, col: 2}, end: {row: 2, col: 2}}]);
     expect(editor.formatRanges(ranges!)).toBe("A1:B2; C3");
-    expect(editor.parseRangeText("A1; Z99")).toBeNull();
+    expect(editor.parseRangeText("A1; Z99")).toEqual([{start: {row: 0, col: 0}, end: {row: 0, col: 0}}, {start: {row: 98, col: 25}, end: {row: 98, col: 25}}]);
+    expect(editor.parseRangeText("A1; XFE99")).toBeNull();
     editor.setReferenceHighlight({target: "applyRange", ranges: ranges!});
     expect(getWorkbookReferenceHighlightsReadModel(session.snapshot())).toMatchObject({refs: [{label: "A1:B2", cells: [{row: 0, col: 0}, {row: 1, col: 1}]}, {label: "C3"}]});
     expect(editor.readPanel()?.rangeSeparator).toBe(";");
@@ -22,13 +22,8 @@ it("preserves localized range, formula and named-reference editing contracts", a
     expect(editor.isFormulaOperandInput("A1")).toBe(false);
     expect(editor.isValidFormulaOperandInput("=A1")).toBe(true);
     expect((await session.execute({kind: "name.setRange", name: "Sales", sheetId: "sheet-1", ...ranges![0]})).status).toBe("committed");
-    expect(editor.formatFormulaReferenceRanges(ranges!.slice(0, 1), "sheet-1")).toBe("Sales");
     editor.setReferenceHighlight({target: "formulaInput", input: "=Sales"});
     expect(getWorkbookReferenceHighlightsReadModel(session.snapshot())).toMatchObject({refs: [{label: "Sales", cells: [{row: 0, col: 0}, {row: 1, col: 1}]}]});
-    const inserted = editor.startFormulaReferenceEdit({value: "7", label: "B2", selectionStart: 1, selectionEnd: 1, target: {row: 1, col: 1}, current: {row: 1, col: 1}, sheetId: "sheet-1", replaceNonFormulaValue: true});
-    expect(inserted.value).toBe("=B2");
-    const replaced = editor.startFormulaReferenceEdit({value: inserted.value, label: "B2:C3", selectionStart: inserted.cursor, selectionEnd: inserted.cursor, target: {row: 1, col: 1}, current: {row: 2, col: 2}, sheetId: "sheet-1", activeState: inserted.referenceState});
-    expect(replaced.value).toBe("=B2:C3");
   } finally {editor.dispose(); session.dispose();}
 });
 

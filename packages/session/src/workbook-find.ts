@@ -6,7 +6,7 @@ import {
 } from "@msheet/workbook-runtime";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
 
-export type WorkbookSessionFindOptions = Omit<WorkbookFindOptions, "sheetId">;
+export type WorkbookSessionFindOptions = Omit<WorkbookFindOptions, "sheetId" | "replaceableOnly">;
 export type WorkbookFindFailure = {readonly ok: false; readonly code: "empty" | "noMatch" | "calculationLimit"};
 export type WorkbookFindAllResult = {readonly ok: true; readonly matches: readonly WorkbookFindMatch[]} | WorkbookFindFailure;
 export type WorkbookFindNextResult = {readonly ok: true; readonly match: WorkbookFindMatch} | WorkbookFindFailure;

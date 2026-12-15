@@ -12,6 +12,8 @@ export enum TokenType {
   Slash,
   Caret,
   Percent,
+  Hash,
+  At,
   Ampersand,
   GT,
   LT,
@@ -36,12 +38,16 @@ export enum TokenType {
    */
   Semicolon,
   EOF,
+  /** Whole-column reference such as `A:A` or `$A:$C` (appended: enum ranges stay stable). */
+  ColumnRange,
+  /** Whole-row reference such as `1:1` or `$2:$5`. */
+  RowRange,
 }
 
 export interface Token {
   type: TokenType;
   value: string;
   position: number;
-  /** Source width when decoding quotes changes the identifier's value width. */
+  /** Source width, always present on strings and quoted identifiers. */
   sourceLength?: number;
 }

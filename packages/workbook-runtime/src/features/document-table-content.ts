@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { AuthoredTable as SpreadsheetTable } from "../model/workbook";
 import { prepareTableTotalCells } from "./table-totals";
 import { getSpreadsheetTableDataBodyBounds } from "@msheet/core/tables";
@@ -25,7 +26,7 @@ export function reconcileDocumentTableContent(tables: Readonly<Record<string, Im
   }
   const nextSheets = {...sheets}, nextTables = {...tables};
   for (const id of ids) {
-    const table = tables[id], sheet = nextSheets[table.sheetId], editor = new CellEditor<AuthoredCell>(sheet.cells);
+    const table = tables[id], sheet = nextSheets[table.sheetId], editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
     writeTableHeaderCells(editor, table, budget);
     const cells = editor.finish().cells, body = getSpreadsheetTableDataBodyBounds(table);
     const totalChanges = new Map(prepareTableTotalCells(table, cells, budget).changes.map(change => [change.col, change]));

@@ -1,18 +1,20 @@
 import type { RectBounds } from "@msheet/core/bounds";
-import type { GridLayoutMetrics } from "@msheet/grid-layout";
+import type { GridLayoutMetrics, GridWindow } from "@msheet/grid-layout";
 import type {
   CanvasCell,
   CanvasCellTextClipRect,
   CanvasCellWrapStyle,
 } from "./sheet-canvas-types";
 
+import {getSheetTextOverflowClipRect} from "./sheet-text-overflow-clip";
+
 export interface CanvasOverflowClipCellModel {
-  blocksOverflow?: boolean;
-  backgroundColor: string | null;
+  hasCheckbox?: boolean;
+  isRunFollower?: boolean;
+  hidden?: boolean;
   dataBar?: CanvasCell["dataBar"];
   iconSet?: CanvasCell["iconSet"];
-  displayText: string;
-  isBlank: boolean;
+  hasContent: boolean;
   isMerged: boolean;
 }
 
@@ -23,80 +25,34 @@ export interface CanvasOverflowTextClipRectInput {
   resolveCell: (row: number, col: number) => CanvasOverflowClipCellModel;
   textAlign: CanvasCell["textAlign"];
   wrapStyle: CanvasCellWrapStyle;
+  window?: GridWindow;
 }
 
 export interface CanvasOverflowTextClipRectForReaderInput<TReadModel>
   extends Omit<CanvasOverflowTextClipRectInput, "resolveCell"> {
-  resolveCellBackgroundColor: (model: TReadModel) => string | null;
   resolveCellDataBar?: (model: TReadModel) => CanvasCell["dataBar"] | undefined;
   resolveCellIconSet?: (model: TReadModel) => CanvasCell["iconSet"] | undefined;
-  resolveCellDisplayText: (model: TReadModel) => string;
-  resolveCellIsBlank: (model: TReadModel) => boolean;
+  resolveCellHasContent: (model: TReadModel) => boolean;
+  resolveCellIsRunFollower?: (model: TReadModel) => boolean;
+  resolveCellHidden?: (model: TReadModel) => boolean;
   resolveCellIsMerged: (model: TReadModel) => boolean;
-  resolveCellBlocksOverflow?: (model: TReadModel) => boolean;
+  resolveCellHasCheckbox?: (model: TReadModel) => boolean;
   resolveCellReadModel: (row: number, col: number) => TReadModel;
 }
 
-export function getCanvasOverflowTextClipRect({
-  bounds,
-  layout,
-  rect,
-  resolveCell,
-  textAlign,
-  wrapStyle,
-}: CanvasOverflowTextClipRectInput): CanvasCellTextClipRect {
-  if (wrapStyle !== "overflow") {
-    return {
-      left: rect.left,
-      width: rect.width,
-    };
-  }
-
-  const totalCols = Math.max(0, layout.columnBoundaries.length - 1);
-  let clipLeft = rect.left;
-  let clipRight = rect.left + rect.width;
-
-  const isBlocked = (col: number): boolean => {
-    if (col < 0 || col >= totalCols) return true;
-
-    const neighbor = resolveCell(bounds.topLeft.row, col);
-    if (neighbor.blocksOverflow) return true;
-    if (neighbor.isMerged) return true;
-    if (neighbor.backgroundColor !== null) return true;
-    if (neighbor.dataBar) return true;
-    if (neighbor.iconSet) return true;
-    if (neighbor.isBlank) return false;
-    return neighbor.displayText !== "";
-  };
-
-  if (textAlign !== "right") {
-    for (let col = bounds.bottomRight.col + 1; col < totalCols; col++) {
-      if (isBlocked(col)) break;
-      clipRight = layout.columnBoundaries[col + 1] ?? clipRight;
-    }
-  }
-
-  if (textAlign !== "left") {
-    for (let col = bounds.topLeft.col - 1; col >= 0; col--) {
-      if (isBlocked(col)) break;
-      clipLeft = layout.columnBoundaries[col] ?? clipLeft;
-    }
-  }
-
-  return {
-    left: clipLeft,
-    width: Math.max(rect.width, clipRight - clipLeft),
-  };
+export function getCanvasOverflowTextClipRect({layout, window, ...input}: CanvasOverflowTextClipRectInput): CanvasCellTextClipRect {
+  return getSheetTextOverflowClipRect({...input, columnBoundaries: layout.columnBoundaries,
+    scanColumns: window ? {start: window.colStart, end: window.colEnd} : undefined});
 }
 
 export function getCanvasOverflowTextClipRectForReader<TReadModel>({
-  resolveCellBackgroundColor,
   resolveCellDataBar,
   resolveCellIconSet,
-  resolveCellDisplayText,
-  resolveCellIsBlank,
+  resolveCellHasContent,
+  resolveCellHidden,
+  resolveCellIsRunFollower,
   resolveCellIsMerged,
-  resolveCellBlocksOverflow,
+  resolveCellHasCheckbox,
   resolveCellReadModel,
   ...input
 }: CanvasOverflowTextClipRectForReaderInput<TReadModel>): CanvasCellTextClipRect {
@@ -104,15 +60,14 @@ export function getCanvasOverflowTextClipRectForReader<TReadModel>({
     ...input,
     resolveCell: (row, col) => {
       const model = resolveCellReadModel(row, col);
-      const isBlank = resolveCellIsBlank(model);
 
       return {
-        blocksOverflow: resolveCellBlocksOverflow?.(model),
-        backgroundColor: resolveCellBackgroundColor(model),
+        hasCheckbox: resolveCellHasCheckbox?.(model),
+        hidden: resolveCellHidden?.(model),
+        isRunFollower: resolveCellIsRunFollower?.(model),
         dataBar: resolveCellDataBar?.(model),
         iconSet: resolveCellIconSet?.(model),
-        displayText: isBlank ? "" : resolveCellDisplayText(model),
-        isBlank,
+        hasContent: resolveCellHasContent(model),
         isMerged: resolveCellIsMerged(model),
       };
     },

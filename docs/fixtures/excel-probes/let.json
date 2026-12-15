@@ -1,0 +1,891 @@
+{
+  "cases": [
+    {
+      "id": "composition",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,2,x*3)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Baseline LET capability: the readiness expression must produce 6 before interpreting any other LET observations."
+    },
+    {
+      "id": "sequential",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,2,y,x+3,x*y)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "A later value uses a preceding binding; the result composes both."
+    },
+    {
+      "id": "nested-shadow",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,2,LET(x,x+1,x)+x)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "The inner value sees outer x before declaring its own x; the inner declaration must not escape."
+    },
+    {
+      "id": "case-insensitive",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(amount,2,AMOUNT+Amount)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Observe case-insensitive lookup of one local binding."
+    },
+    {
+      "id": "array-result",
+      "read": [
+        "A1",
+        "B1",
+        "A2",
+        "B2"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(values,{1,2;3,4},values*2)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Read all four spill cells; do not infer array support from the anchor alone."
+    },
+    {
+      "id": "reference-result",
+      "read": [
+        "A1",
+        "A2"
+      ],
+      "steps": [
+        {
+          "set": {
+            "Z1": 10,
+            "Z2": 20,
+            "A1": "=LET(values,Z1:Z2,values)"
+          }
+        },
+        {
+          "set": {
+            "Z1": 30
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Read both spill cells before and after changing the source range."
+    },
+    {
+      "id": "unused-div0",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,1/0,42)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Distinguish an unused error-valued binding from unconditional error propagation."
+    },
+    {
+      "id": "unused-missing",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,Missing,42)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Distinguish an unused unresolved name from unconditional name-error propagation."
+    },
+    {
+      "id": "unused-errors",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,#N/A,y,#DIV/0!,42)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Two unused error values: observe whether the result is still returned."
+    },
+    {
+      "id": "handled-error",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,1/0,IFERROR(x,7))"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Observe whether the result expression can handle a binding error with IFERROR."
+    },
+    {
+      "id": "error-precedence",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,#N/A,y,#DIV/0!,y+x)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Declaration order is opposite final-use order; compare with error-precedence-left."
+    },
+    {
+      "id": "duplicate-name",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,1,x,2,x)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Observe whether a repeated binding label is accepted, shadows, or rejects entry."
+    },
+    {
+      "id": "duplicate-case",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,1,X,2,x)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Observe whether duplicate-label validation is case-insensitive."
+    },
+    {
+      "id": "forward-reference",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,y,y,2,x)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "No outer y exists: an earlier value must not accidentally capture a later declaration."
+    },
+    {
+      "id": "self-reference",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,x+1,x)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "No outer x exists; distinguish an unresolved name from recursive binding."
+    },
+    {
+      "id": "name-c",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(c,2,c)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Probe the single-letter R1C1 column selector as a binding label."
+    },
+    {
+      "id": "name-r",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(r,2,r)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Probe the single-letter R1C1 row selector as a binding label."
+    },
+    {
+      "id": "name-a1",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(A1,2,A1)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Probe an A1-reference-shaped label; an Excel entry rejection is evidence, not a cell error."
+    },
+    {
+      "id": "name-r1c1",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(R1C1,2,R1C1)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Probe an R1C1-reference-shaped label."
+    },
+    {
+      "id": "name-dot",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(a.b,2,a.b)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "LET and LAMBDA may have different name rules: probe a period explicitly."
+    },
+    {
+      "id": "name-underscore",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(_x,2,_x)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Probe an underscore-prefixed label."
+    },
+    {
+      "id": "name-unicode",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(東京,2,東京)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Probe a Unicode label without transliterating it."
+    },
+    {
+      "id": "name-string",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(\"x\",2,3)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "A quoted string is not an identifier; preserve entry rejection versus evaluated error."
+    },
+    {
+      "id": "name-qualified",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(Sheet1!amount,2,3)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Probe a qualified binding label; worksheet availability must not be mistaken for label validity."
+    },
+    {
+      "id": "name-boolean",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(TRUE,2,3)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Probe a boolean-token label."
+    },
+    {
+      "id": "name-numeric",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(1,2,3)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Probe a numeric-token label."
+    },
+    {
+      "id": "arity-zero",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET()"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Observe entry rejection versus evaluated error for zero arguments."
+    },
+    {
+      "id": "arity-two",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,2)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Observe a missing final calculation."
+    },
+    {
+      "id": "arity-even",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,2,x,3)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Observe an even argument count with a trailing value and no result expression."
+    },
+    {
+      "id": "omitted-value",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,,x)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Observe a used omitted value separately from an omitted argument rejected at entry."
+    },
+    {
+      "id": "omitted-result",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,2,)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Observe an omitted final calculation."
+    },
+    {
+      "id": "rand-once",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,RAND(),x-x)"
+          }
+        },
+        {
+          "set": {
+            "Z10": 1
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Repeated reads of one RAND binding: compare the difference after initial calculation, an unrelated edit and rebuild. This observes reuse, not an exact call count."
+    },
+    {
+      "id": "rand-unused",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,RAND(),42)"
+          }
+        },
+        {
+          "set": {
+            "Z10": 1
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Record acceptance/result with an unused RAND. A constant result cannot establish whether RAND ran or whether Excel marked the formula volatile."
+    },
+    {
+      "id": "rand-sequential",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,RAND(),y,x,y-x)"
+          }
+        },
+        {
+          "set": {
+            "Z10": 1
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "A later binding reuses the same RAND value; compare against the first binding."
+    },
+    {
+      "id": "volatile-now",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,NOW(),x-x)"
+          }
+        },
+        {
+          "set": {
+            "Z10": 1
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "NOW result reuse only: NOW is calculation-scoped, so a zero difference alone does not prove one evaluation."
+    },
+    {
+      "id": "binding-count-126",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(_v0,0,_v1,1,_v2,2,_v3,3,_v4,4,_v5,5,_v6,6,_v7,7,_v8,8,_v9,9,_v10,10,_v11,11,_v12,12,_v13,13,_v14,14,_v15,15,_v16,16,_v17,17,_v18,18,_v19,19,_v20,20,_v21,21,_v22,22,_v23,23,_v24,24,_v25,25,_v26,26,_v27,27,_v28,28,_v29,29,_v30,30,_v31,31,_v32,32,_v33,33,_v34,34,_v35,35,_v36,36,_v37,37,_v38,38,_v39,39,_v40,40,_v41,41,_v42,42,_v43,43,_v44,44,_v45,45,_v46,46,_v47,47,_v48,48,_v49,49,_v50,50,_v51,51,_v52,52,_v53,53,_v54,54,_v55,55,_v56,56,_v57,57,_v58,58,_v59,59,_v60,60,_v61,61,_v62,62,_v63,63,_v64,64,_v65,65,_v66,66,_v67,67,_v68,68,_v69,69,_v70,70,_v71,71,_v72,72,_v73,73,_v74,74,_v75,75,_v76,76,_v77,77,_v78,78,_v79,79,_v80,80,_v81,81,_v82,82,_v83,83,_v84,84,_v85,85,_v86,86,_v87,87,_v88,88,_v89,89,_v90,90,_v91,91,_v92,92,_v93,93,_v94,94,_v95,95,_v96,96,_v97,97,_v98,98,_v99,99,_v100,100,_v101,101,_v102,102,_v103,103,_v104,104,_v105,105,_v106,106,_v107,107,_v108,108,_v109,109,_v110,110,_v111,111,_v112,112,_v113,113,_v114,114,_v115,115,_v116,116,_v117,117,_v118,118,_v119,119,_v120,120,_v121,121,_v122,122,_v123,123,_v124,124,_v125,125,_v125)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Probe the documented 126-binding boundary using distinct underscore-prefixed names."
+    },
+    {
+      "id": "binding-count-127",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(_v0,0,_v1,1,_v2,2,_v3,3,_v4,4,_v5,5,_v6,6,_v7,7,_v8,8,_v9,9,_v10,10,_v11,11,_v12,12,_v13,13,_v14,14,_v15,15,_v16,16,_v17,17,_v18,18,_v19,19,_v20,20,_v21,21,_v22,22,_v23,23,_v24,24,_v25,25,_v26,26,_v27,27,_v28,28,_v29,29,_v30,30,_v31,31,_v32,32,_v33,33,_v34,34,_v35,35,_v36,36,_v37,37,_v38,38,_v39,39,_v40,40,_v41,41,_v42,42,_v43,43,_v44,44,_v45,45,_v46,46,_v47,47,_v48,48,_v49,49,_v50,50,_v51,51,_v52,52,_v53,53,_v54,54,_v55,55,_v56,56,_v57,57,_v58,58,_v59,59,_v60,60,_v61,61,_v62,62,_v63,63,_v64,64,_v65,65,_v66,66,_v67,67,_v68,68,_v69,69,_v70,70,_v71,71,_v72,72,_v73,73,_v74,74,_v75,75,_v76,76,_v77,77,_v78,78,_v79,79,_v80,80,_v81,81,_v82,82,_v83,83,_v84,84,_v85,85,_v86,86,_v87,87,_v88,88,_v89,89,_v90,90,_v91,91,_v92,92,_v93,93,_v94,94,_v95,95,_v96,96,_v97,97,_v98,98,_v99,99,_v100,100,_v101,101,_v102,102,_v103,103,_v104,104,_v105,105,_v106,106,_v107,107,_v108,108,_v109,109,_v110,110,_v111,111,_v112,112,_v113,113,_v114,114,_v115,115,_v116,116,_v117,117,_v118,118,_v119,119,_v120,120,_v121,121,_v122,122,_v123,123,_v124,124,_v125,125,_v126,126,_v126)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ],
+      "note": "Probe one binding beyond the documented limit; preserve Excel entry rejection."
+    },
+    {
+      "id": "error-precedence-left",
+      "note": "Compare with error-precedence: same declarations, reversed final-use order.",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,#N/A,y,#DIV/0!,x+y)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    },
+    {
+      "id": "error-unused-later",
+      "note": "An unused later error must be distinguished from a used earlier value.",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,2,y,1/0,x)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    },
+    {
+      "id": "unused-binding-chain",
+      "note": "Observe an unused dependency chain, not only a single unused binding.",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,1/0,y,x+1,42)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    },
+    {
+      "id": "outer-forward-capture",
+      "note": "The earlier value should resolve in its preceding lexical context, not the later y scope.",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(y,10,LET(x,y,y,2,x))"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    },
+    {
+      "id": "outer-self-capture",
+      "note": "A new binding value can refer to a same-named outer binding before shadowing it.",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,10,LET(x,x+1,x))"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    },
+    {
+      "id": "scope-does-not-leak",
+      "note": "No workbook x is created; observe lookup outside the LET result.",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,2,x)+x"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    },
+    {
+      "id": "unused-omitted-value",
+      "note": "Compare with omitted-value to distinguish entry-time validation from value use.",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(x,,42)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    },
+    {
+      "id": "omitted-name",
+      "note": "Observe an omitted binding label.",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(,2,3)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    },
+    {
+      "id": "name-backslash",
+      "note": "Probe a backslash-prefixed defined-name-style identifier.",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(\\amount,2,\\amount)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    },
+    {
+      "id": "name-length-255",
+      "note": "Probe the defined-name length boundary without a reference-shaped identifier.",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx,2,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    },
+    {
+      "id": "name-length-256",
+      "note": "Probe one character beyond the defined-name length boundary.",
+      "read": [
+        "A1"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx,2,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    },
+    {
+      "id": "array-error-elements",
+      "note": "Read all spill elements, including the error element.",
+      "read": [
+        "A1",
+        "B1",
+        "A2",
+        "B2"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(values,{1,#N/A;3,4},values)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    },
+    {
+      "id": "array-repeated-use",
+      "note": "Observe composition and repeated use of an array binding.",
+      "read": [
+        "A1",
+        "B1",
+        "A2",
+        "B2"
+      ],
+      "steps": [
+        {
+          "set": {
+            "A1": "=LET(values,{1,2;3,4},values+values)"
+          }
+        },
+        {
+          "rebuild": true
+        }
+      ]
+    }
+  ]
+}

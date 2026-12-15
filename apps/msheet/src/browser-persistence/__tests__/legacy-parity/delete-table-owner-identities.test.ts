@@ -58,10 +58,10 @@ async function verify(mode: "delimiter" | "table-duplicate" | "column-duplicate"
   // original metadata through authored import and native persistence.
   const imported = importDocument(document);
   expect(imported.status, JSON.stringify(imported)).toBe("loaded"); if (imported.status !== "loaded") throw Error(JSON.stringify(imported));
-  let saved: string;
-  try {saved = new TextDecoder().decode((await new RuntimeMsheetFormatAdapter({}).export(imported.runtime.snapshot().document())).bytes);}
+  let saved: Uint8Array;
+  try {saved = (await new RuntimeMsheetFormatAdapter({}).export(imported.runtime.snapshot().document())).bytes;}
   finally {imported.runtime.dispose();}
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})}, onError = vi.fn();
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})}, onError = vi.fn();
   const owner = await openPersistedWorkbookSession({backend, runtime: {}, onError, onState: () => {}}), session = owner.session;
   try {
     const before = session.snapshot(), original = before.workbook.document(), listener = vi.fn(), unsubscribe = session.subscribe(listener);

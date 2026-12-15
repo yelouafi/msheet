@@ -57,8 +57,8 @@ it("detects relative lane membership even when the edited axis is absolute and p
 });
 
 it("keeps large caller grids bounded and rejects exhausted preparation without mutation", () => {
-  const large = {...sheets, data: {...sheets.data, gridRows: 1000000000}};
-  const next = prepareCellShiftNames({Relative: name}, large, "data", new CellShift("delete", "row", 1000000000, 2, 1, 1, 2), budget()).Relative;
+  const large = {...sheets, data: {...sheets.data, gridRows: 1000000}};
+  const next = prepareCellShiftNames({Relative: name}, large, "data", new CellShift("delete", "row", 1000000, 2, 1, 1, 2), budget()).Relative;
   expect(next.formulaBindings!.reduce((sum, owner) => sum + owner.bindings.length, 0)).toBeLessThan(20);
   expect(() => prepareCellShiftNames({Relative: name}, sheets, "data", new CellShift("insert", "row", 8, 0, 1, 1, 2),
     budget({maxMaterializedCells: 1}))).toThrow("Calculation limit");

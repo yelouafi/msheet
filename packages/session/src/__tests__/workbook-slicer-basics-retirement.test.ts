@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession, getWorkbookSlicerInsertionReadModel, getWorkbookSlicerReadModel, getWorkbookSlicerEditorReadModel, getWorkbookSelectedSlicerId, getWorkbookPivotEditorReadModel} from "../runtime";
 const definition = {rowFieldIds: ["product"], columnFieldIds: [], filters: [], measures: [{id: "sales-sum", sourceFieldId: "sales", caption: "Sum of Sales", summarizeBy: "sum" as const}]};
@@ -47,6 +46,7 @@ it("exposes the original insertion and member selection descriptors with exact h
     await s.redo(); expect(s.snapshot().workbook.document()).toEqual(selected.workbook.document());
     await s.undo(); await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());
     await s.redo(); await s.redo(); expect(s.snapshot().workbook.document()).toEqual(selected.workbook.document());
+    expect(initial.members).toHaveLength(2);
     expect(initial.members.every(member => member.selected)).toBe(true);
   } finally {s.dispose();}
 });

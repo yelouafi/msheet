@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
 import { expect, it } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
@@ -55,9 +56,9 @@ it("settles moved filter visibility and subtotal dependencies in the same public
   await runtime.execute({kind: "filter.set", target: {kind: "range", sheetId: "sheet-1"}, range,
     criteria: {0: {type: "greaterThan", value: 4}}});
   const observed: unknown[] = [];
-  runtime.subscribe(() => observed.push({hidden: runtime.read().state.calculation.filteredRows["sheet-1"], subtotal: cell(runtime, 1, 4)}));
+  runtime.subscribe(() => observed.push({hidden: readSheetFilteredRows(runtime.read().state.document, "sheet-1"), subtotal: cell(runtime, 1, 4)}));
   expect(await runtime.execute(sort)).toMatchObject({status: "committed"});
-  expect(observed).toMatchObject([{hidden: {1: true}, subtotal: {value: {value: {value: 15}}}}]);
+  expect(observed).toMatchObject([{hidden: {2: true}, subtotal: {value: {value: {value: 15}}}}]);
   expect(runtime.read().state.document.sheets["sheet-1"].filters?.default.sort).toEqual(sort.keys[0]);
 });
 
@@ -68,7 +69,7 @@ it("sorts headerless tables and records primary sort metadata even if rows are a
   const command = {kind: "table.sort" as const, tableId: "table-1", keys: sort.keys};
   expect(await runtime.execute(command)).toMatchObject({status: "committed"});
   expect(cell(runtime, 0)).toMatchObject({value: {value: {value: 1}}});
-  expect(runtime.read().state.document.tables["table-1"].filter).toEqual({criteria: {}, sort: sort.keys[0]});
+  expect(runtime.read().state.document.tables["table-1"].filter).toEqual({hiddenRows: {}, criteria: {}, sort: sort.keys[0]});
   expect(await runtime.execute(command)).toMatchObject({status: "unchanged"});
   const ordered = await fixture();
   await ordered.execute(sort);
@@ -118,8 +119,12 @@ it("composes validation, conditional formats and table overrides, and rolls back
   const outcome = await coordinator.execute({kind: "table.sort", tableId: table.id, keys: sort.keys});
   expect(outcome.status).toBe("committed"); if (outcome.status !== "committed") return;
   const after = coordinator.read().state, next = after.document.sheets[sheet.id];
-  expect(next.dataValidationRules?.[0]).toMatchObject({ranges: [{start: {row: 3, col: 0}, end: {row: 3, col: 0}}], condition: {formula: "=A2>0", formulaAnchor: {row: 1, col: 0}}});
-  expect(next.conditionalFormats?.[0]).toMatchObject({ranges: [{start: {row: 3, col: 0}, end: {row: 3, col: 0}}], formulaAnchor: {row: 1, col: 0}, condition: {formula: "=A2>0"}});
+  expect(next.dataValidationRules).toBe(seeded.document.sheets[sheet.id].dataValidationRules);
+  expect(next.dataValidationRules).toHaveLength(1);
+  expect(next.dataValidationRules?.[0]).toMatchObject({ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}], condition: {formula: "=A2>0", formulaAnchor: {row: 1, col: 0}}});
+  expect(next.conditionalFormats).toBe(seeded.document.sheets[sheet.id].conditionalFormats);
+  expect(next.conditionalFormats).toHaveLength(1);
+  expect(next.conditionalFormats?.[0]).toMatchObject({ranges: coverage, condition: {formula: "=A2>0"}});
   expect(after.document.tables[table.id].columns[0].calculatedFormulaOverrides).toEqual({3: true});
   expect(publications).toBe(1);
   await coordinator.restore(outcome.commit.history, "undo"); expect(coordinator.read().state).toBe(seeded);

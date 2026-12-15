@@ -16,7 +16,7 @@ export function prepareSlicerDeletion(...args: Parameters<typeof planSlicerDelet
 }
 
 export function* planSlicerDeletion(base: Immutable<WorkbookState>, state: Immutable<WorkbookState>, ids: readonly string[],
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
   try {
     if (!Array.isArray(ids)) throw new TypeError("Expected slicer IDs.");
     budget.charge("maxMaterializedCells", ids.length);
@@ -51,7 +51,7 @@ export function* planSlicerDeletion(base: Immutable<WorkbookState>, state: Immut
     const pivots = preparePivotRemoval(document.pivotTables, [], [...removed]);
     const candidate = ownData({...state, document: {...document, sheetObjects: objects, pivotTables: pivots.pivots}});
     return pivots.refreshPivotIds.length
-      ? yield* planPivotDefinitionCalculation(base, candidate, pivots.refreshPivotIds, registry, limits, now, budget)
+      ? yield* planPivotDefinitionCalculation(base, candidate, pivots.refreshPivotIds, registry, limits, budget)
       : {status: "prepared", state: candidate};
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};

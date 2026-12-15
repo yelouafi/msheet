@@ -1,15 +1,15 @@
 import {expect, it} from "vitest";
 import {createWorkbookSession} from "@msheet/session";
 import {createWorkbookGridFrame} from "../workbook-grid-frame";
-it.each(["range", "namedRange"] as const)("resolves %s validation choices into an executable current overlay", async kind => {
+it.each(["reference", "namedRange"] as const)("resolves %s validation choices into an executable current overlay", async kind => {
   const session = createWorkbookSession({rows: 4, cols: 5}, error => {throw error;}), sheetId = "sheet-1";
   try {
     await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 4, input: "Open"}, {row: 1, col: 4, input: "Closed"}]});
     await session.execute({kind: "name.setRange", name: "Statuses", sheetId, start: {row: 0, col: 4}, end: {row: 1, col: 4}});
-    const source = kind === "range" ? {kind, sheetId, range: {start: {row: 0, col: 4}, end: {row: 1, col: 4}}} : {kind, name: "Statuses"};
+    const source = kind === "reference" ? {kind, formula: "=$E$1:$E$2"} : {kind, name: "Statuses"};
     expect((await session.execute({kind: "dataValidation.create", sheetId, definition: {
       ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}], allowBlank: true, invalidBehavior: "reject",
-      condition: {kind: "list", source},
+      condition: {kind: "list", source, ...(kind === "reference" ? {formulaAnchor: {row: 0, col: 0}} : {})},
     }})).status).toBe("committed");
     const captured = session.snapshot(), viewport = {width: 600, height: 300, scrollLeft: 0, scrollTop: 0};
     const model = createWorkbookGridFrame(captured, viewport).validationControl!;

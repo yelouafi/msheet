@@ -17,7 +17,7 @@ function runCases(cases: NamedAuditCase[]) {
 
 describe("formatting runtime regression coverage", () => {
   runCases([
-    ["lifts TEXT over arrays and preserves per-cell errors", {
+    ["lifts TEXT over arrays and preserves nonnumeric text", {
       formula: "=TEXT(A1:A3,B1:B3)",
       cells: {
         "0,0": 1234.567,
@@ -27,7 +27,7 @@ describe("formatting runtime regression coverage", () => {
         "1,1": "0.00",
         "2,1": "0",
       },
-      expected: matrix([["1234.6"], ["-89.50"], [err(ErrorType.VALUE)]]),
+      expected: matrix([["1234.6"], ["-89.50"], ["oops"]]),
     }],
     ["lifts DOLLAR over arrays and preserves per-cell errors", {
       formula: "=DOLLAR(A1:A3,B1:B3)",

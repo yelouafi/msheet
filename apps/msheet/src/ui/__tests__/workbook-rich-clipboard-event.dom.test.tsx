@@ -24,10 +24,9 @@ it("round-trips captured formulas through browser events and uses plain text for
   expect(fireEvent.paste(view.getByTestId("grid"), {clipboardData})).toBe(false); await pending!;
   expect(session.snapshot().workbook.cell("sheet-1", {row: 3, col: 1})).toMatchObject({input: "=A4*2", value: {kind: "number", value: 6}});
   const marker = values.get(WORKBOOK_CAPTURE_MIME)!;
-  // Portable rich flavors are independent sources even when the local
-  // marker is foreign. Remove both to exercise the text-only fallback here.
+  // The portable rich flavor is an independent source even when the local
+  // marker is foreign. Remove it to exercise the text-only fallback here.
   values.delete(WORKBOOK_DOCUMENT_CLIPBOARD_MIME);
-  values.delete("application/x-msheet");
   values.set(WORKBOOK_CAPTURE_MIME, "external");
   await session.selectCell("sheet-1", {row: 5, col: 0});
   fireEvent.paste(view.getByTestId("grid"), {clipboardData}); await pending!;

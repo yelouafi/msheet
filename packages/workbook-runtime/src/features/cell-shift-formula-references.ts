@@ -5,9 +5,10 @@ import type { CalculationBudget } from "../model/calculation-limits";
 export function rewriteCellShiftFormulaReferences(input: string, hostSheetName: string,
   targetSheetName: string, shift: CellShift, budget: CalculationBudget): string {
   budget.charge("maxExpressionSteps", input.length + hostSheetName.length + targetSheetName.length);
-  return rewriteFormulaReferenceCoordinates(input, {hostSheetName, targetSheetName, mapRange(start, end) {
+  return rewriteFormulaReferenceCoordinates(input, {hostSheetName, targetSheetName, mapRange(start, end, anchors) {
     budget.charge("maxDependencyEdges", 1);
-    return shift.mapRange({start, end});
+    // Excel keeps A:A and 1:1 when cells shift inside or beside them.
+    return anchors.wholeColumns || anchors.wholeRows ? {start, end} : shift.mapRange({start, end});
   }});
 }
 
@@ -17,9 +18,10 @@ export function rewriteCellShiftFormulaReferences(input: string, hostSheetName: 
 export function validateCellShiftFormulaReferences(input: string, hostSheetName: string,
   targetSheetName: string, shift: CellShift, budget: CalculationBudget): void {
   budget.charge("maxExpressionSteps", input.length + hostSheetName.length + targetSheetName.length);
-  rewriteFormulaReferenceCoordinates(input, {hostSheetName, targetSheetName, mapRange(start, end) {
+  rewriteFormulaReferenceCoordinates(input, {hostSheetName, targetSheetName, mapRange(start, end, anchors) {
     budget.charge("maxDependencyEdges", 1);
     const range = {start, end};
+    if (anchors.wholeColumns || anchors.wholeRows) return range;
     if (shift.kind === "insert" && shift.mapRange(range) === null)
       throw new TypeError("Cell insertion would invalidate a formula reference at the worksheet boundary.");
     if (shift.kind === "delete" && shift.affects(range) && shift.laneRelation(range) === "partial")

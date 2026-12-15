@@ -52,6 +52,7 @@ it("rejects invalid member positions and protected filter edits without publicat
   expect(getWorkbookPivotItemFilterReadModel(session.snapshot(), "pivot-1", "missing")).toBeNull();
   const {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} = await import("@msheet/core/protection");
   await session.execute({kind: "sheet.protect", sheetId: "sheet-1", definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, pivotTables: false}}});
+  expect(read().members).toHaveLength(2);
   expect(read().members.every(item => !item.command)).toBe(true);
   expect((await session.execute({...command, expectedRevision: session.snapshot().workbook.revision})).status).toBe("rejected");
   session.dispose();

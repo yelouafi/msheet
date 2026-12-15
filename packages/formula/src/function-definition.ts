@@ -1,6 +1,6 @@
 import type { ASTNode } from "./ast";
 import type { EvalContext } from "./eval-context";
-import type { FormulaResult } from "./reference-value";
+import type { FormulaEvaluationResult, FormulaResult } from "./reference-value";
 
 export type FormulaFunctionParameterKind =
   | "scalar"
@@ -58,6 +58,21 @@ export type FormulaFunctionImplementation = (
   evaluate: (node: ASTNode, ctx: EvalContext) => FormulaResult,
 ) => FormulaResult;
 
+export type FormulaResultEvaluator = (node: ASTNode, ctx: EvalContext) => FormulaEvaluationResult;
+export type FormulaResultImplementation = (args: ASTNode[], ctx: EvalContext,
+  evaluate: FormulaResultEvaluator, reference?: FormulaResultEvaluator) => FormulaEvaluationResult;
+
+/** An executable argument is evaluated only when its function asks for it. */
+export interface FormulaCallArgument {
+  readonly omitted: boolean;
+  readonly evaluate: () => FormulaResult;
+}
+
+export type FormulaCompiledCallImplementation = (
+  args: readonly FormulaCallArgument[],
+  ctx: EvalContext,
+) => FormulaResult;
+
 export interface FormulaFunctionDefinition {
   readonly id: string;
   readonly canonicalName: string;
@@ -66,4 +81,16 @@ export interface FormulaFunctionDefinition {
   readonly parameters?: readonly FormulaFunctionParameter[];
   readonly signature?: FormulaFunctionSignature;
   readonly impl: FormulaFunctionImplementation;
+  /** Reference-result intent is opt-in and owned by this implementation. */
+  readonly referenceCall?: Readonly<{implementation: FormulaFunctionImplementation;
+    execute: (args: ASTNode[], ctx: EvalContext, evaluate: FormulaResultEvaluator,
+      reference: FormulaResultEvaluator) => FormulaEvaluationResult}>;
+  /** Result presentation is valid only for the implementation that owns it. */
+  readonly resultCall?: Readonly<{implementation:FormulaFunctionImplementation;execute:FormulaResultImplementation}>;
+  /** Executable call semantics for the captured implementation. The registry
+   * keeps this only when it belongs to the implementation being registered. */
+  readonly compiledCall?: Readonly<{
+    implementation: FormulaFunctionImplementation;
+    execute: FormulaCompiledCallImplementation;
+  }>;
 }

@@ -1,3 +1,5 @@
+import {unionRuleRanges} from "./internal/row-range-permutation";
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import { updatePivotRuleFormulas } from "./features/update-pivot-rule-formulas";
 import { updateRuleFormulaSlots } from "./features/update-rule-formula-slots";
 import { collectRuleFormulas } from "./features/document-rule-formula-slots";
@@ -41,7 +43,7 @@ export function prepareConditionalFormatEdit(state: Immutable<WorkbookState>,
     const input = existing?.formulaAnchor && command.definition && command.definition.formulaAnchor === undefined
       ? {...command.definition, formulaAnchor: existing.formulaAnchor} : command.definition;
     const definition = prepareConditionalFormatDefinition(input, {id, priority},
-      {rows: sheet.gridRows, cols: sheet.gridCols}, registry, budget,
+      input.scope ? {rows: sheet.gridRows, cols: sheet.gridCols} : {rows: MAX_ROWS, cols: MAX_COLS}, registry, budget,
       existing && equalData(existing.scope, input.scope) ? existing.formulaAnchor : undefined);
     if (definition.scope) {
       const pivot = document.pivotTables[definition.scope.pivotTableId];
@@ -61,7 +63,7 @@ export function prepareConditionalFormatEdit(state: Immutable<WorkbookState>,
         placement: {sheetId: sheet.id, sheetName: sheet.name, anchor: document.pivotTables[existing.scope.pivotTableId].anchor}},
         {definition: {scope: definition.scope, condition: definition.condition, formulaAnchor: definition.formulaAnchor},
           placement: {sheetId: sheet.id, sheetName: sheet.name, anchor: document.pivotTables[definition.scope.pivotTableId].anchor}}, budget) : undefined;
-    const updated = {...definition, ...(formulaBindings === undefined ? {} : {formulaBindings}), ...(pivotFormulas === undefined ? {} : {pivotFormulas})};
+    const updated = {...definition, ...(existing ? {ranges: unionRuleRanges(definition.ranges, budget)} : {}), ...(formulaBindings === undefined ? {} : {formulaBindings}), ...(pivotFormulas === undefined ? {} : {pivotFormulas})};
     // Derived scope coverage may already be present in the current version.
     const comparable = updated.scope && existing ? {...updated, ranges: existing.ranges} : updated;
     if (existing && equalData(existing, comparable)) return {status: "unchanged"};

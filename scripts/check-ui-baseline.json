@@ -1,0 +1,32 @@
+{
+  "apps/msheet/src/ui/ChartSheetObjectContentView.tsx": {
+    "arbitrary-type": 2,
+    "arbitrary-z": 2,
+    "raw-color": 2
+  },
+  "apps/msheet/src/ui/CommandFinder.tsx": {
+    "backdrop": 1,
+    "dialog-role": 2
+  },
+  "apps/msheet/src/ui/FindDialogView.tsx": {
+    "backdrop": 1,
+    "dialog-role": 2
+  },
+  "apps/msheet/src/ui/PrintPreviewView.tsx": {
+    "arbitrary-type": 5,
+    "arbitrary-z": 3,
+    "backdrop": 1,
+    "dialog-role": 2
+  },
+  "apps/msheet/src/ui/WorkbookFileWarnings.tsx": {
+    "details-menu": 1
+  },
+  "apps/msheet/src/ui/chart-editor-fields.tsx": {
+    "details-menu": 1
+  },
+  "apps/msheet/src/ui/chart-presentation-primitives.tsx": {
+    "arbitrary-type": 14,
+    "arbitrary-z": 4,
+    "raw-color": 8
+  }
+}

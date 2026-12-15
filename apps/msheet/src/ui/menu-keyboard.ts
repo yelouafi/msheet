@@ -80,18 +80,3 @@ export function containTabFocus(
     event.shiftKey ? focusable[focusable.length - 1] : focusable[0],
   );
 }
-
-export function focusRelativeMenuElement(
-  elements: HTMLElement[],
-  current: HTMLElement | null,
-  direction: -1 | 1,
-): boolean {
-  if (elements.length === 0) return false;
-
-  const currentIndex = current ? elements.indexOf(current) : -1;
-  const nextIndex = currentIndex === -1
-    ? direction === 1 ? 0 : elements.length - 1
-    : (currentIndex + direction + elements.length) % elements.length;
-
-  return focusMenuElement(elements[nextIndex]);
-}

@@ -10,7 +10,7 @@ import {
   writeOoxmlArchive,
   type OoxmlPackage,
 } from "@msheet/ooxml";
-import { describe, expect, it, vi, afterEach } from "vitest";
+import { describe, expect, it, afterEach } from "vitest";
 import {
   parseXlsxWorkbook,
   serializeXlsxWorkbook,
@@ -22,10 +22,9 @@ import {
 } from "@msheet/xlsx";
 import {loadWorkbookRuntime, type WorkbookCommand, type ChartDefinition} from "@msheet/workbook-runtime";
 import {parseRuntimeXlsxWorkbook, serializeRuntimeXlsxWorkbook} from "../runtime";
-vi.mock("@msheet/workbook", () => {throw Error("Pivot adapter tests must not load the old engine.");});
 const runtimes: Extract<ReturnType<typeof loadWorkbookRuntime>, {status: "loaded"}>["runtime"][] = [];
 async function loadFixture(bytes: Uint8Array) {
-  const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
   expect(loaded.status).toBe("loaded");
   if (loaded.status !== "loaded") throw Error(loaded.message);
@@ -41,6 +40,16 @@ const decoder = new TextDecoder();
 const MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const PACKAGE_REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships";
+
+async function expectFourFieldCacheTypes(bytes: Uint8Array) {
+  const pkg = await readOoxmlArchive(bytes);
+  const caches = [...pkg.parts].filter(([name]) => /^xl\/pivotCache\/pivotCacheDefinition\d+\.xml$/.test(name));
+  expect(caches).toHaveLength(1);
+  const attrs = [...tokenizeXml(caches[0]![1])].flatMap(t => t.type === "start-element" && t.name.localName === "sharedItems"
+    ? [Object.fromEntries(t.attributes.map(a => [a.name.localName, a.value]))] : []);
+  expect(attrs).toEqual([{count: "2"}, {count: "2"}, {count: "2"},
+    {count: "4", containsSemiMixedTypes: "0", containsString: "0", containsNumber: "1", containsInteger: "1"}]);
+}
 
 function replaceXml(
   parts: Map<string, Uint8Array>,
@@ -132,7 +141,6 @@ function pivotPackage(options: {
     `<Override PartName="/xl/pivotCache/pivotCacheDefinition1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml"/><Override PartName="/xl/pivotCache/pivotCacheRecords1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheRecords+xml"/><Override PartName="/xl/pivotTables/pivotTable1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml"/></Types>`,
   ));
   replaceXml(parts, "xl/workbook.xml", (xml) => xml
-    .replace("<workbook", `<workbook xmlns:r="${REL_NS}"`)
     .replace(
       "</workbook>",
       `<pivotCaches><pivotCache cacheId="1" r:id="rIdPivotCache1"/></pivotCaches></workbook>`,
@@ -156,6 +164,8 @@ function pivotPackage(options: {
   parts.set("xl/pivotCache/pivotCacheRecords1.xml", encoder.encode(
     `<pivotCacheRecords xmlns="${MAIN_NS}" count="4"><r><x v="0"/><x v="0"/><x v="0"/><n v="10"/></r><r><x v="0"/><x v="1"/><x v="1"/><n v="20"/></r><r><x v="1"/><x v="0"/><x v="0"/><n v="30"/></r><r><x v="1"/><x v="1"/><x v="1"/><n v="40"/></r></pivotCacheRecords>`,
   ));
+  // Reader-tolerance input: subtotal=0 with a default item is intentionally
+  // inconsistent. This legacy input is not an oracle for writer output.
   parts.set("xl/pivotTables/pivotTable1.xml", encoder.encode(
     `<pivotTableDefinition xmlns="${MAIN_NS}" name="Sales Pivot" cacheId="1" compact="0" outline="0" rowGrandTotals="1" colGrandTotals="1"><location ref="E3:H7"/><pivotFields count="4"><pivotField axis="axisRow" defaultSubtotal="0" showAll="0"><items count="3"><item x="0"/><item x="1"/><item t="default"/></items></pivotField><pivotField axis="axisCol" defaultSubtotal="0" showAll="0"><items count="3"><item x="0"/><item x="1"/><item t="default"/></items></pivotField><pivotField axis="axisPage" defaultSubtotal="0" showAll="0"><items count="3"><item x="0"/><item x="1"/><item t="default"/></items></pivotField><pivotField dataField="1" defaultSubtotal="0" showAll="0"/></pivotFields><rowFields count="1"><field x="0"/></rowFields><colFields count="1"><field x="1"/></colFields><pageFields count="1"><pageField fld="2" item="0"/></pageFields><dataFields count="1"><dataField name="Sum of Sales" fld="3" subtotal="${options.aggregation ?? "sum"}" showDataAs="normal" numFmtId="4"/></dataFields><pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="1" showColStripes="0"/></pivotTableDefinition>`,
   ));
@@ -205,6 +215,7 @@ describe("SpreadsheetML PivotTables", () => {
       await writeOoxmlArchive(pivotPackage()),
     );
     const serialized = await serializeXlsxWorkbook(imported.state);
+    await expectFourFieldCacheTypes(serialized.bytes);
     const pkg = await readOoxmlArchive(serialized.bytes);
     const graph = readOoxmlPackageGraph(pkg);
     const decoded = decodeXlsxCoreWorkbook(pkg);
@@ -438,6 +449,7 @@ describe("SpreadsheetML PivotTables", () => {
     expect(parsed.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition.rowFieldIds)
       .toEqual(["column_1"]);
     const exported = await serializeXlsxWorkbook(parsed.state);
+    await expectFourFieldCacheTypes(exported.bytes);
     await expectRuntimeAdapterParity("spreadsheetml-pivot-tables.test:440", exported.bytes);
     const reimported = await parseXlsxWorkbook(exported.bytes);
     expect(reimported.state.pivotSources?.["xlsx-pivot-source-1"]).toMatchObject({
@@ -458,6 +470,7 @@ describe("SpreadsheetML PivotTables", () => {
       anchor: { row: 10, col: 4 },
     };
     const first = await serializeXlsxWorkbook(imported.state);
+    await expectFourFieldCacheTypes(first.bytes);
     const second = await serializeXlsxWorkbook(imported.state);
     expect(first.bytes).toEqual(second.bytes);
     const pkg = await readOoxmlArchive(first.bytes);
@@ -553,6 +566,7 @@ describe("SpreadsheetML PivotTables", () => {
       },
     };
     const exported = await serializeXlsxWorkbook(imported.state);
+    await expectFourFieldCacheTypes(exported.bytes);
     await expectRuntimeAdapterParity("spreadsheetml-pivot-tables.test:555", exported.bytes);
     const reimported = await parseXlsxWorkbook(exported.bytes);
     const definition = reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition;

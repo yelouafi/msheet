@@ -50,6 +50,30 @@ it("authors label filters and drops a menu captured before an unrelated workbook
   await act(async () => {await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 10, col: 0, input: "unrelated"}]});});
   expect(view.queryByTestId("pivot-table-grid-field-menu")).toBeNull(); view.unmount(); session.dispose();
 });
+it("closes only a filter dialog on Escape, returning to the field menu with its draft", async () => {
+  const {session, view, trigger, onError} = await fixture(), before = session.snapshot().workbook.document();
+  fireEvent.click(trigger);
+  const menu = view.getByTestId("pivot-table-grid-field-menu");
+  await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("pivot-table-grid-sort-ascending")));
+  expect(menu.getAttribute("role")).toBe("dialog");
+  fireEvent.click(view.getByRole("checkbox", {name: "West"}));
+  fireEvent.change(view.getByTestId("pivot-table-grid-label-filter"), {target: {value: "beginsWith"}});
+  const dialog = view.getByRole("dialog", {name: "Label filter for Region"});
+  expect(dialog).toBe(view.getByTestId("pivot-table-label-filter-dialog"));
+  expect(menu.hidden).toBe(true);
+  await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("pivot-table-label-filter-value")));
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  expect(view.queryByTestId("pivot-table-label-filter-dialog")).toBeNull();
+  expect(view.getByTestId("pivot-table-grid-field-menu")).toBe(menu);
+  expect(menu.hidden).toBe(false);
+  await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("pivot-table-grid-sort-ascending")));
+  expect((view.getByRole("checkbox", {name: "West"}) as HTMLInputElement).checked).toBe(false);
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  await waitFor(() => expect(view.queryByTestId("pivot-table-grid-field-menu")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
+  expect(session.snapshot().workbook.document()).toEqual(before);
+  expect(onError).not.toHaveBeenCalled(); view.unmount(); session.dispose();
+});
 it("does not close a newly opened menu when an older submission settles", async () => {
   const existing = await fixture(), session = existing.session; existing.view.unmount();
   const snapshot = session.snapshot(), frame = createWorkbookGridFrame(snapshot, {width: 900, height: 400, scrollLeft: 0, scrollTop: 0});

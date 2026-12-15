@@ -1,15 +1,15 @@
+import {HYPERLINK_FUNCTION} from "./hyperlink";
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { CellValue } from "@msheet/core/types";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
-import { isTruthyCellValue } from "@msheet/formula/coercion";
+import { coerceScalarToLogical, coerceScalarToText } from "@msheet/formula/coercion";
 import { defineVectorizedFormulaFunction } from "@msheet/formula/function-runner";
 import { getCountArg } from "@msheet/formula/function-groups/shared";
 import {
   ArrayLikeResultData,
-  EXCEL_MAX_COL_INDEX,
-  EXCEL_MAX_ROW_INDEX,
   buildAddressResult,
   getAddressSheetPrefix,
   getCurrentCellIndex,
@@ -156,6 +156,7 @@ function chooseWithArrayIndex(
 }
 
 export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
+  HYPERLINK_FUNCTION,
   {
     id: "choose",
     canonicalName: "CHOOSE",
@@ -274,10 +275,8 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
       const endCol = startCol + nextWidth - 1;
 
       if (
-        startRow < 0
-        || startCol < 0
-        || endRow > EXCEL_MAX_ROW_INDEX
-        || endCol > EXCEL_MAX_COL_INDEX
+        !isCellCoordinate(startRow, startCol)
+        || !isCellCoordinate(endRow, endCol)
       ) {
         return new SpreadsheetError(ErrorType.REF);
       }
@@ -308,7 +307,7 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
         ? getArrayLikeScalarValue(refTextValue)
         : refTextValue;
       if (isError(refTextScalar)) return refTextScalar;
-      const refText = String(refTextScalar ?? "").trim();
+      const refText = coerceScalarToText(refTextScalar, ctx).trim();
 
       const a1Style = getLogicalValueArg(args[1], ctx, evaluate, true);
       if (isError(a1Style)) return a1Style;
@@ -398,12 +397,14 @@ export const REFERENCE_FUNCTIONS: FormulaFunctionDefinition[] = [
       const absNum = absNumValue as number;
       if (absNum < 1 || absNum > 4) return new SpreadsheetError(ErrorType.VALUE);
 
+      const a1Style = coerceScalarToLogical(a1StyleValue as CellValue);
+      if (isError(a1Style)) return a1Style;
       return buildAddressResult(
         rowNum,
         colNum,
         absNum,
-        isTruthyCellValue(a1StyleValue as CellValue, ctx.numeric),
-        sheetValue === null ? "" : getAddressSheetPrefix(sheetValue as CellValue),
+        a1Style,
+        sheetValue === null ? "" : getAddressSheetPrefix(coerceScalarToText(sheetValue as CellValue, ctx)),
       );
     },
   ),

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createWorkbookRuntime, CalculationLimitError, type WorkbookCommand, type WorkbookRuntime } from "@msheet/workbook-runtime";
+import { createWorkbookRuntime, type WorkbookCommand, type WorkbookRuntime } from "@msheet/workbook-runtime";
 
 async function commit(runtime: WorkbookRuntime, command: WorkbookCommand) {
   const result = await runtime.execute(command);
@@ -19,7 +19,7 @@ it("exports logical authored cells separately from error and spill results", asy
   expect(document.results.cells[sheetId].find(cell => cell.row === 0 && cell.col === 1)?.data)
     .toMatchObject({value: {kind: "number", value: 2}, spill: {kind: "child", anchor: {row: 0, col: 0}}});
   expect(document.results.cells[sheetId].find(cell => cell.row === 1)?.data.value).toMatchObject({kind: "error"});
-  expect(Object.keys(document.results).sort()).toEqual(["cells", "evaluation", "filteredRows", "formulaEvaluations", "pivots"]);
+  expect(Object.keys(document.results).sort()).toEqual(["cells", "evaluation", "formulaEvaluations", "pivots"]);
   expect(document).not.toHaveProperty("identities");
   expect(document).not.toHaveProperty("calculation");
   expect(JSON.parse(JSON.stringify(document))).toEqual(document);
@@ -54,18 +54,19 @@ it("preserves a manual Pivot's captured source and layout alongside newer author
 });
 
 it("exports sparse logical cells without traversing a huge blank worksheet grid", async () => {
-  const runtime = createWorkbookRuntime({rows: 1_000_000_000, cols: 1_000_000_000, calculationLimits: {maxCellReads: 5, maxMaterializedCells: 10, maxArrayCells: 1}}, () => {});
-  await commit(runtime, {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 999_999_999, col: 999_999_999, input: "7"}]});
+  const runtime = createWorkbookRuntime({rows: 1_000_000, cols: 16384, calculationLimits: {maxCellReads: 5, maxMaterializedCells: 10, maxArrayCells: 1}}, () => {});
+  await commit(runtime, {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 999_999, col: 16383, input: "7"}]});
   const document = runtime.snapshot().document();
   expect(document.sheets["sheet-1"].cells).toHaveLength(1);
-  expect(document.sheets["sheet-1"].cells[0]).toMatchObject({row: 999_999_999, col: 999_999_999});
+  expect(document.sheets["sheet-1"].cells[0]).toMatchObject({row: 999_999, col: 16383});
 });
 
-it("bounds export allocation and leaves retained reads and command processing usable after failure", async () => {
+it("exports regardless of calculation limits and leaves retained reads and command processing usable", async () => {
   const runtime = createWorkbookRuntime({calculationLimits: {maxMaterializedCells: 4}}, () => {});
   const initial = runtime.snapshot();
   for (let row = 0; row < 3; row++) await commit(runtime, {kind: "cells.write", sheetId: "sheet-1", writes: [{row, col: 0, input: "7"}]});
-  expect(() => runtime.snapshot().document()).toThrow(CalculationLimitError);
+  const exported = runtime.snapshot().document();
+  expect(exported.sheets["sheet-1"].cells.map(cell => [cell.row, cell.col])).toEqual([[0, 0], [1, 0], [2, 0]]);
   expect(initial.document().sheets["sheet-1"].cells).toEqual([]);
   expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 0})?.value).toEqual({kind: "number", value: 7});
   await commit(runtime, {kind: "sheet.setGridlines", sheetId: "sheet-1", visible: false});

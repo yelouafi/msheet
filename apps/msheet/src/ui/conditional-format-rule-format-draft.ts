@@ -1,4 +1,4 @@
-import type { CellFormat } from "./spreadsheet-ui-session";
+import type { ConcreteCellFormat as CellFormat } from "./spreadsheet-ui-session";
 import type { ConditionalFormatRuleDraftValues } from "./conditional-format-rule-draft-types";
 
 export function buildConditionalFormatRegularRuleFormat(
@@ -72,10 +72,8 @@ export function buildConditionalFormatRegularRuleFormat(
 
   if (displayFormat) {
     format.displayFormat = displayFormat;
-    delete format.displayFormatSource;
   } else {
     delete format.displayFormat;
-    delete format.displayFormatSource;
   }
 
   if (horizontalAlign) {

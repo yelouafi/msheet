@@ -8,6 +8,7 @@ import {
 
 describe("browser UI preference record", () => {
   beforeEach(() => {
+    vi.stubGlobal("navigator", {language: "en-US"});
     vi.stubGlobal("localStorage", {
       getItem: vi.fn(() => null),
       setItem: vi.fn(),
@@ -27,7 +28,7 @@ describe("browser UI preference record", () => {
       showFormulaBar: "false",
     }));
     expect(loadPersistedUiSettings().showFormulaBar).toBeUndefined();
-    expect(loadPersistedUiSettings()).toEqual({});
+    expect(loadPersistedUiSettings()).toEqual({defaultWorkbookSettings: {locale: "en-US", functionLanguage: "", dateOrderPreference: "browser", decimalSeparator: "", thousandsSeparator: "", currencySymbol: ""}});
 
     vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({
       showFormulaBar: false,
@@ -77,7 +78,7 @@ describe("browser UI preference record", () => {
       showHeadings: "false",
     }));
     expect(loadPersistedUiSettings().showHeadings).toBeUndefined();
-    expect(loadPersistedUiSettings()).toEqual({});
+    expect(loadPersistedUiSettings()).toEqual({defaultWorkbookSettings: {locale: "en-US", functionLanguage: "", dateOrderPreference: "browser", decimalSeparator: "", thousandsSeparator: "", currencySymbol: ""}});
 
     const values = new Map<string, string>();
     vi.mocked(localStorage.getItem).mockImplementation((key: string) => values.get(key) ?? null);
@@ -103,7 +104,7 @@ describe("browser UI preference record", () => {
       showFormulas: "true",
     }));
     expect(loadPersistedUiSettings().showFormulas).toBeUndefined();
-    expect(loadPersistedUiSettings()).toEqual({});
+    expect(loadPersistedUiSettings()).toEqual({defaultWorkbookSettings: {locale: "en-US", functionLanguage: "", dateOrderPreference: "browser", decimalSeparator: "", thousandsSeparator: "", currencySymbol: ""}});
 
     vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({
       showFormulas: true,
@@ -118,7 +119,7 @@ describe("browser UI preference record", () => {
       worksheetViewMode: "draft",
     }));
     expect(loadPersistedUiSettings().worksheetViewMode).toBeUndefined();
-    expect(loadPersistedUiSettings()).toEqual({});
+    expect(loadPersistedUiSettings()).toEqual({defaultWorkbookSettings: {locale: "en-US", functionLanguage: "", dateOrderPreference: "browser", decimalSeparator: "", thousandsSeparator: "", currencySymbol: ""}});
 
     const values = new Map<string, string>();
     vi.mocked(localStorage.getItem).mockImplementation((key: string) => values.get(key) ?? null);

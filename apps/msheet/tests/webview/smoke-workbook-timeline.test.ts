@@ -1,6 +1,7 @@
 import {test} from "bun:test";
 import {resolve} from "node:path";
 import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir, ROOT_DIR} from "./harness";
+import {openPanelSection} from "./workbook-test-controls";
 test("replacement timeline creation, range selection and interval persist", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
@@ -24,7 +25,7 @@ test("replacement timeline creation, range selection and interval persist", asyn
 
 
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-insert-slicer"]')`, "true");
-    await view.evaluate(`document.querySelector('[data-testid="workbook-insert-slicer"]').open = true`);
+    await openPanelSection(view, '[data-testid="workbook-insert-slicer"]');
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-insert-timeline-month"]')`, "true");
     await view.click('[data-testid="workbook-insert-timeline-month"]');
     const root = '[data-testid="workbook-slicer-object-1"]';

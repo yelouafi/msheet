@@ -1,5 +1,4 @@
 import {expect,it,vi} from "vitest";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import {createWorkbookSession,getWorkbookToolbarFormattingReadModel} from "../runtime";
 it("toggles original text styles through descriptors with exact history and outline dismissal",async()=>{

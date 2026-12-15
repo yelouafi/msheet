@@ -31,10 +31,10 @@ it("matches independent membership across reversed ranges, holes and overlap", (
   }
 });
 it("handles huge rectangles without enumerating their cells and rejects invalid coverage", () => {
-  const large = {rows: 1000000, cols: 1000000};
-  const all = {topLeft: {row: 0, col: 0}, bottomRight: {row: 999999, col: 999999}};
-  expect(getCopiedRuleRanges([range(0, 0, 999999, 999999)], large, large, all, {row: 0, col: 0},
-    createCalculationBudget(resolveCalculationLimits({maxCellReads: 1, maxMaterializedCells: 4})))).toEqual([range(0, 0, 999999, 999999)]);
+  const large = {rows: 1000000, cols: 16384};
+  const all = {topLeft: {row: 0, col: 0}, bottomRight: {row: 999999, col: 16383}};
+  expect(getCopiedRuleRanges([range(0, 0, 999999, 16383)], large, large, all, {row: 0, col: 0},
+    createCalculationBudget(resolveCalculationLimits({maxCellReads: 1, maxMaterializedCells: 4})))).toEqual([range(0, 0, 999999, 16383)]);
   expect(() => getRemainingRuleRanges([{...range(0, 0, 1, 1), sheet: "Other"}], grid, bounds, budget())).toThrow("local");
-  expect(() => getRemainingRuleRanges([range(0, 0, 21, 1)], grid, bounds, budget())).toThrow("inside");
+  expect(() => getRemainingRuleRanges([range(0, 0, 1048576, 1)], grid, bounds, budget())).toThrow("inside");
 });

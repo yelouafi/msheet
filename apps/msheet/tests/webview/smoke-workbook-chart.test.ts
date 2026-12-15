@@ -1,6 +1,7 @@
 import {test} from "bun:test";
 import {resolve} from "node:path";
 import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir, ROOT_DIR} from "./harness";
+import {runMenuCommand} from "./workbook-test-controls";
 test("replacement grid renders imported charts, selects/deletes and restores with undo", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
@@ -29,7 +30,7 @@ test("replacement grid renders imported charts, selects/deletes and restores wit
     await Bun.write(new URL('../../../../.tmp/workbook-chart-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Delete', bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `!document.querySelector('[data-testid="workbook-chart-object-1"]')`, "true");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+    await view.click('button[aria-label="Undo"]');
     await waitForExpression(view, `document.querySelector('[data-testid="chart-bar-object-1-0-2"]')?.getAttribute('data-value') === '35'`, "true");
   } catch (error) {await captureFailure(view, "workbook-chart"); throw error;}
 }, 30_000);
@@ -40,7 +41,7 @@ test("replacement toolbar inserts a focused chart and persists it", async () => 
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus(); const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', 'Month\\tSales\\nJan\\t10\\nFeb\\t20'); grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));})()`);
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Month'`, "true");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Insert chart').click()`);
+    await runMenuCommand(view, "insert-chart");
     await waitForExpression(view, `document.activeElement === document.querySelector('[data-testid="workbook-chart-object-1"]') && document.querySelector('[data-testid="chart-bar-object-1-0-1"]')?.getAttribute('data-value') === '20'`, "true");
     await waitForExpression(view, `!!document.querySelector('[data-testid="chart-editor-title-input"]')`, "true");
     await view.evaluate(`(() => {

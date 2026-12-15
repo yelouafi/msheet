@@ -1,3 +1,4 @@
+import {filterBody} from "./features/filter-snapshot-rows";
 import type { AuthoredTable } from "./model/workbook";
 import type { CellShift } from "./internal/cell-shift";
 import { ownData, type Immutable } from "./internal/owned-data";
@@ -16,6 +17,7 @@ export function prepareCellShiftTableOwners(current: Readonly<Record<string, Imm
   }
   const tables: Record<string, Immutable<AuthoredTable>> = Object.create(null);
   const projections: Record<string, ReturnType<typeof prepareCellShiftTable>> = Object.create(null);
+  const droppedBodies: {top: number; bottom: number}[] = [];
   const removed: {readonly table: Immutable<AuthoredTable>; readonly columns: readonly Immutable<AuthoredTable["columns"][number]>[]; readonly entireTable: boolean}[] = [];
   for (const [id, table] of Object.entries(current)) {
     budget.charge("maxCellReads", 1);
@@ -31,7 +33,8 @@ export function prepareCellShiftTableOwners(current: Readonly<Record<string, Imm
       if (used.has(id)) throw new TypeError("Reserved table column identity already exists.");
       used.add(id); return {id};
     });
-    const projection = prepareCellShiftTable(table, shift, columns, budget);
+    const projection = prepareCellShiftTable(table, shift, columns, budget, droppedBodies);
+    if (!projection.table && table.filter) droppedBodies.push(filterBody(table));
     budget.charge("maxMaterializedCells", 1);
     projections[id] = projection;
     if (projection.table) tables[id] = projection.table;
@@ -40,5 +43,5 @@ export function prepareCellShiftTableOwners(current: Readonly<Record<string, Imm
       removed.push({table, columns: projection.removedColumns, entireTable: !projection.table});
     }
   }
-  return ownData({tables, projections, removed, nextTableColumn});
+  return ownData({tables, projections, removed, nextTableColumn, droppedBodies});
 }

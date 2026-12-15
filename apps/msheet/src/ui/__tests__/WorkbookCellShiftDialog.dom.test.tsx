@@ -26,3 +26,12 @@ it.each(cases)("dispatches %s %s with exact undo and restored focus", async (mod
   await act(async () => {await session.undo();}); expect(session.snapshot().workbook.document()).toEqual(before);
   view.unmount(); session.dispose();
 });
+it.each([["insert", "en", "Applies to B2:C3"], ["delete", "fr", "S’applique à B2:C3"]] as const)("names the %s target range under the title (%s)", (mode, language, text) => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  session.goTo("B2:C3");
+  const view = render(<WorkbookCellShiftDialog session={session} mode={mode} displayLanguage={language} onClose={() => {}}
+    returnFocusToGrid={() => {}} onError={() => {}} onOutcome={() => {}} />);
+  expect(view.getByRole("dialog").getAttribute("aria-describedby")).toBeTruthy();
+  expect(document.getElementById(view.getByRole("dialog").getAttribute("aria-describedby")!)!.textContent).toBe(text);
+  view.unmount(); session.dispose();
+});

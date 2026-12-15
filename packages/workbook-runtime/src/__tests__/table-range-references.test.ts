@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { SpreadsheetTable } from "@msheet/core/types";
 import { ownData } from "../internal/owned-data";
 import { prepareTableRangeReferences } from "../features/table-range-references";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { translateFormulaReferences } from "@msheet/formula-language";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
@@ -16,7 +16,7 @@ import { isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
 const table = ownData<SpreadsheetTable>({id: "t", sheetId: "s", name: "Sales", hasHeaders: true, showTotals: true,
   range: {start: {row: 2, col: 1}, end: {row: 6, col: 3}},
   columns: [{id: "a", index: 0, name: "Amount"}, {id: "b", index: 1, name: "Tax"}, {id: "c", index: 2, name: "Result"}]});
-const budget = () => createCalculationBudget(resolveCalculationLimits());
+const budget = () => createCommandBudget(resolveCalculationLimits());
 
 it("binds every table area with escaped sheet names and keeps current-row copy semantics", () => {
   const formula = "=SUM([Amount])+[@Tax]+SUM(Sales[#All])+SUM(Sales[#Headers])+Sales[[#Totals],[Result]]";
@@ -39,7 +39,7 @@ it("preserves invalid reference errors and refuses to invent an anchor for conte
   const empty = ownData({...table, showTotals: false, range: {start: {row: 2, col: 1}, end: {row: 2, col: 3}}});
   expect(prepareTableRangeReferences("=SUM(Sales[Amount])+SUM(Sales[#Totals])", empty, "Data", {includeImplicit: false}, budget())).toBe("=SUM(#REF!)+SUM(#REF!)");
   expect(() => prepareTableRangeReferences("=Sales[Amount]+Sales[Tax]", table, "Data", {includeImplicit: false},
-    createCalculationBudget(resolveCalculationLimits({maxDependencyEdges: 1})))).toThrow("limit");
+    createCommandBudget(resolveCalculationLimits({maxDependencyEdges: 1})))).toThrow("limit");
 });
 
 it("retains values and live worksheet dependencies after the table owner is removed", async () => {
@@ -56,7 +56,7 @@ it("retains values and live worksheet dependencies after the table owner is remo
       {...owner, includeImplicit: owner.sheetId === sheet.id && owner.cell !== undefined && isCoordInBounds(normalizeBounds(source.range), owner.cell)}, budget())});
   const candidate = ownData({...before, document: {...before.document, tables: {}, sheets: rewritten.sheets, namedRanges: rewritten.names}});
   const registry = createFormulaEnvironment([aggregates]), limits = resolveCalculationLimits();
-  const converted = prepareCalculatedState(candidate, rewritten.changes, registry, limits, new Date(0), budget(), true);
+  const converted = prepareCalculatedState(candidate, rewritten.changes, registry, limits, budget(), true);
   expect(converted.status).toBe("prepared"); if (converted.status !== "prepared") return;
   for (const [row, col] of [[1, 1], [2, 1], [0, 4]])
     expect(readStoredCell(converted.state.calculation.cells[sheet.id], row, col)).toEqual(readStoredCell(before.calculation.cells[sheet.id], row, col));
@@ -66,7 +66,7 @@ it("retains values and live worksheet dependencies after the table owner is remo
   const edit = editor.finish();
   const updated = ownData({...converted.state, document: {...converted.state.document, sheets: {...converted.state.document.sheets,
     [sheet.id]: {...converted.state.document.sheets[sheet.id], cells: edit.cells}}}});
-  const recalculated = prepareCalculatedState(updated, {[sheet.id]: edit.changes}, registry, limits, new Date(0), budget(), true);
+  const recalculated = prepareCalculatedState(updated, {[sheet.id]: edit.changes}, registry, limits, budget(), true);
   expect(recalculated.status).toBe("prepared"); if (recalculated.status !== "prepared") return;
   expect(readStoredCell(recalculated.state.calculation.cells[sheet.id], 0, 4)).toMatchObject({value: {value: {value: 39}}});
   expect(readStoredCell(before.document.sheets[sheet.id].cells, 1, 1)).toMatchObject({value: {content: {formula: "=[@Amount]+SUM([Amount])"}}});

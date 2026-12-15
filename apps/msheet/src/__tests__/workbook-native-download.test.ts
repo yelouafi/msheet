@@ -7,7 +7,7 @@ it("downloads the captured committed version without changing workbook history o
   const session = createWorkbookSession({}, () => {}); await session.pasteText("42\t=1+2");
   session.beginEdit("unsaved draft"); const before = session.snapshot();
   let bytes!: Uint8Array;
-  const save = createWorkbookFileDownload(session, {}, (data, name, mime) => {bytes = data; expect(name).toBe("Workbook.msheet"); expect(mime).toBeTruthy();});
+  const save = createWorkbookFileDownload(session, {}, (data, name, mime) => {bytes = data; expect(name).toBe("Workbook.msheet"); expect(mime).toBe("application/vnd.msheet");});
   await save(); expect(session.snapshot()).toBe(before);
   const imported = await new RuntimeMsheetFormatAdapter({}).import(bytes);
   const loaded = loadWorkbookSession(imported.document, {}, () => {}); expect(loaded.status).toBe("loaded");

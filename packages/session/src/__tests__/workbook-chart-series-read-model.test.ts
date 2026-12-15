@@ -39,17 +39,19 @@ it("represents an implicit Bubble as one logical editable series with all raw ro
   expect(model.items[0]).toMatchObject({index: 1, target: {kind: "series", index: 1},
     valuesSource: {sheetId, range: range(1, 1, 3, 1)}, xValuesSource: {sheetId, range: range(1, 0, 3, 0)},
     bubbleSizeSource: {sheetId, range: range(1, 2, 3, 2)}, removeCommand: null, moveEarlierCommand: null, moveLaterCommand: null});
-  expect((await session.execute(model.items[0].resetPresentationCommand!)).status).toBe("committed"); session.dispose();
+  // Nothing to reset on an implicit Bubble: the session reports unchanged instead of materializing series.
+  expect((await session.execute(model.items[0].resetPresentationCommand!)).status).toBe("unchanged"); session.dispose();
 });
 it("keeps authored roles and source indexes separate after series reorder", async () => {
-  const session = await fixture({series: [{sourceIndex: 1, name: "Custom", color: "#abcdef", valuesSource: {sheetId, range: range(1, 1)}},
+  const session = await fixture({series: [{sourceLine: {sheetId, range: range(1, 2, 3, 2)}, name: "Custom", color: "#abcdef", valuesSource: {sheetId, range: range(1, 1)}},
     {valuesSource: {sheetId, areas: [range(1, 1), range(3, 1)]}}]});
   const model = getWorkbookChartSeriesReadModel(session.snapshot(), objectId)!;
-  expect(model.items[0]).toMatchObject({index: 0, name: "Custom", authored: {sourceIndex: 1}, valuesSource: {sheetId, areas: [range(1, 2), range(3, 2)]}});
+  expect(model.items[0]).toMatchObject({index: 0, name: "Custom", authored: {sourceLine: {sheetId, range: range(1, 2, 3, 2)}}, valuesSource: {sheetId, areas: [range(1, 2), range(3, 2)]}});
   expect(model.items[1].valuesSource).toEqual({sheetId, areas: [range(1, 1), range(3, 1)]});
   expect(model.items[1].authored.color).toBeUndefined();
   session.beginEdit("draft");
   expect(getWorkbookChartSeriesReadModel(session.snapshot(), objectId)).toMatchObject({enabled: false, canEditSources: false, canAddSeries: false});
+  expect(getWorkbookChartSeriesReadModel(session.snapshot(), objectId)!.items).toHaveLength(2);
   expect(getWorkbookChartSeriesReadModel(session.snapshot(), objectId)!.items.every(item => !item.target && !item.removeCommand && !item.resetPresentationCommand)).toBe(true);
   session.cancelEdit();
   await session.execute({kind: "sheet.protect", sheetId, definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, editObjects: false}}});
@@ -73,7 +75,11 @@ it("uses semantic Pivot targets and locks source and structural edits", async ()
   expect(model.items.every(item => item.target?.kind === "pivot" && !item.removeCommand && !item.moveEarlierCommand && !item.moveLaterCommand)).toBe(true);
   expect(model.items.map(item => item.color)[0]).not.toBe(model.items[1].color);
   expect(model.items[1]).toMatchObject({color: "#123456", style: {fill: {color: "#123456"}, line: {width: 3}}});
-  expect((await session.execute(model.items[1].resetPresentationCommand!)).status).toBe("committed"); session.dispose();
+  expect((await session.execute(model.items[1].resetPresentationCommand!)).status).toBe("committed");
+  // Reset clears the legacy style it showed.
+  expect(getWorkbookChartSeriesReadModel(session.snapshot(), objectId)!.items.map(item => [item.color, item.style]))
+    .toEqual([["#4285f4", {}], ["#34a853", {}]]);
+  session.dispose();
 });
 it("contains bounded read failures without publishing or losing object deletion", async () => {
   const session = createWorkbookSession({rows: 1000, cols: 10, calculationLimits: {maxCellReads: 50}}, () => {});

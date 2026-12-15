@@ -24,7 +24,7 @@ it("renames, duplicates, moves and hides/unhides through session commands", asyn
   await waitFor(() => expect(session.snapshot().activeSheetId).toBe("sheet-1"));
   await waitFor(() => expect(view.queryByRole("menu")).toBeNull()); open();
   fireEvent.click(view.getByRole("menuitem", {name: "Unhide sheet…"}));
-  fireEvent.change(view.getByRole("combobox", {name: "Hidden worksheet"}), {target: {value: "sheet-2"}});
+  fireEvent.change(view.getByRole("combobox", {name: "Hidden sheet"}), {target: {value: "sheet-2"}});
   fireEvent.click(view.getByRole("button", {name: "Unhide"}));
   await waitFor(() => expect(session.snapshot().workbook.sheets.find(sheet => sheet.id === "sheet-2")?.visibility).toBe("visible"));
   await waitFor(() => expect(onOutcome).toHaveBeenCalledTimes(5));

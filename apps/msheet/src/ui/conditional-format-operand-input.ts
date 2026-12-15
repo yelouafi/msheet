@@ -1,6 +1,6 @@
 import {
   buildDateSerial,
-  getSerialDateParts,
+  getSerialEntryDateParts,
   type ConditionalFormatFormulaOperand,
   type ConditionalFormatNumberOperand,
   type ConditionalFormatTextOperand,
@@ -16,7 +16,7 @@ export function dateInputValueFromDate(date: Date): string {
 }
 
 export function dateInputValueFromSerial(serial: number): string {
-  const { year, month, day } = getSerialDateParts(serial);
+  const { year, month, day } = getSerialEntryDateParts(serial);
   return `${year}-${padDatePart(month)}-${padDatePart(day)}`;
 }
 
@@ -27,8 +27,9 @@ export function parseDateInputValue(value: string): number | null {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
+  if (year < 100) return null;
   const serial = buildDateSerial(year, month, day);
-  const parts = getSerialDateParts(serial);
+  const parts = getSerialEntryDateParts(serial);
   return parts.year === year && parts.month === month && parts.day === day
     ? serial
     : null;

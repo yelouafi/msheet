@@ -76,10 +76,10 @@ it.each([
     if (scope === "cross") await commit(runtime, {kind: "sheet.create", name: "Target"});
     await commit(runtime, {kind: "cells.write", sheetId: sourceSheetId, writes: [{...origin, input: "Allowed"}]});
     await commit(runtime, {kind: "cells.write", sheetId: targetSheetId, writes: [{...target, input: "Allowed"}]});
-    await commit(runtime, {kind: "dataValidation.create", sheetId: sourceSheetId, definition: {ranges: [sourceRange], condition: {kind: "list", source: {kind: "range", sheetId: targetSheetId, range: targetRange}}, invalidBehavior: "allow", allowBlank: true}});
+    await commit(runtime, {kind: "dataValidation.create", sheetId: sourceSheetId, definition: {ranges: [sourceRange], condition: {kind: "list", source: {kind: "reference", formula: "=Target!$E$5:$E$5"}, formulaAnchor: {row: 0, col: 0}}, invalidBehavior: "allow", allowBlank: true}});
     const source = runtime.snapshot().captureRange(sourceSheetId, sourceRange);
     await place(runtime, source, targetSheetId, shift);
-    expect(runtime.snapshot().document().sheets[targetSheetId].dataValidationRules).toEqual(expect.arrayContaining([expect.objectContaining({condition: {kind: "list", source: {kind: "range", sheetId: targetSheetId, range: {start: nextSource, end: nextSource}}}})]));
+    expect(runtime.snapshot().document().sheets[targetSheetId].dataValidationRules).toEqual(expect.arrayContaining([expect.objectContaining({condition: {kind: "list", source: {kind: "reference", formula: shift === "down" ? "=Target!$E$6:$E$6" : "=Target!$F$5:$F$5"}, formulaAnchor: {row: 4, col: 4}}})]));
     expect(runtime.snapshot().cell(targetSheetId, nextSource)?.input).toBe("Allowed");
   } finally {runtime.dispose();}
 });

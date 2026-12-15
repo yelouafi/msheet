@@ -1,5 +1,5 @@
 import type {DeepReadonly} from "@msheet/core/readonly";
-import type {CellFormat, ConditionalFormatCondition, ConditionalFormatPivotScope, ConditionalFormatRule, SelectionRange} from "@msheet/core/types";
+import type {ConcreteCellFormat, ConditionalFormatCondition, ConditionalFormatPivotScope, ConditionalFormatRule, SelectionRange} from "@msheet/core/types";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 
 /** Shared semantic contracts for conditional-format commands and panel data. */
@@ -7,7 +7,7 @@ export type ConditionalFormatRuleCommand =
   | {
       kind: "addConditionalFormatRule";
       condition: ConditionalFormatCondition;
-      format: Partial<CellFormat>;
+      format: Partial<ConcreteCellFormat>;
       ranges?: SelectionRange[];
       scope?: ConditionalFormatPivotScope;
       stopIfTrue?: boolean;
@@ -15,14 +15,14 @@ export type ConditionalFormatRuleCommand =
   | {
       kind: "addCellValueConditionalFormatRule";
       condition: ConditionalFormatCondition;
-      format: Partial<CellFormat>;
+      format: Partial<ConcreteCellFormat>;
       ranges?: SelectionRange[];
       scope?: ConditionalFormatPivotScope;
       stopIfTrue?: boolean;
     }
   | {
       kind: "addGreaterThanConditionalFormatRule";
-      format: Partial<CellFormat>;
+      format: Partial<ConcreteCellFormat>;
       ranges?: SelectionRange[];
       scope?: ConditionalFormatPivotScope;
       stopIfTrue?: boolean;
@@ -31,7 +31,7 @@ export type ConditionalFormatRuleCommand =
   | {
       kind: "updateConditionalFormatRule";
       condition: ConditionalFormatCondition;
-      format: Partial<CellFormat>;
+      format: Partial<ConcreteCellFormat>;
       ranges?: SelectionRange[];
       ruleId: string;
       scope?: ConditionalFormatPivotScope;
@@ -40,7 +40,7 @@ export type ConditionalFormatRuleCommand =
   | {
       kind: "updateCellValueConditionalFormatRule";
       condition: ConditionalFormatCondition;
-      format: Partial<CellFormat>;
+      format: Partial<ConcreteCellFormat>;
       ranges?: SelectionRange[];
       ruleId: string;
       scope?: ConditionalFormatPivotScope;
@@ -48,7 +48,7 @@ export type ConditionalFormatRuleCommand =
     }
   | {
       kind: "updateGreaterThanConditionalFormatRule";
-      format: Partial<CellFormat>;
+      format: Partial<ConcreteCellFormat>;
       ranges?: SelectionRange[];
       ruleId: string;
       scope?: ConditionalFormatPivotScope;

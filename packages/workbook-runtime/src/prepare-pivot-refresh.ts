@@ -6,7 +6,7 @@ import { preparePivotCalculation } from "./features/pivot-calculation";
 import { preparePivotSource } from "./features/pivot-source";
 import { preparePivotPlacement } from "./features/pivot-placement";
 import { ownData, type Immutable } from "./internal/owned-data";
-import { CalculationLimitError, type CalculationBudget } from "./model/calculation-limits";
+import { CalculationLimitError, isolatedComputationBudget, type CalculationBudget } from "./model/calculation-limits";
 import type { CalculatedPivot, WorkbookState } from "./model/workbook";
 import type { CommandRejection } from "./command-rejection";
 import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
@@ -77,7 +77,7 @@ export function* planPivotRefreshAttempts(
         sources.set(pivot.sourceId, captured);
       }
       if ("status" in captured) { failures[id] = captured; continue; }
-      results[id] = yield {source: captured, definition: pivot.definition, locale: document.settings.locale, budget, numericBackend};
+      results[id] = yield {source: captured, definition: pivot.definition, locale: document.settings.locale, budget: isolatedComputationBudget(budget), numericBackend};
     } catch (error) {
       if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
       if (error instanceof PivotExecutorError) return {status: "rejected", code: "computation", message: error.message, pivotTableId: id, sourceId: pivot.sourceId};

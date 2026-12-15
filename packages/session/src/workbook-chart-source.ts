@@ -4,6 +4,8 @@ import type {SelectionRange} from "@msheet/core/types";
 import type {ChartDataSource, ChartRangeReference, ChartSheetObjectSpec} from "@msheet/workbook-runtime";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 
+import {classifyWorkbookReferenceArea} from "./workbook-reference-input";
+
 type Target = {readonly objectId: string; readonly sheetId: string; readonly expectedRevision: number};
 export type WorkbookChartSourceCommand = Target & (
   | {readonly kind: "session.setChartSource"; readonly source: Immutable<ChartDataSource> | null}
@@ -43,12 +45,20 @@ export function prepareWorkbookChartSource(workbook: WorkbookSessionSnapshot["wo
   let chart: Immutable<ChartSheetObjectSpec> = object.chart ?? {};
   const replaceSource = (source: Immutable<ChartDataSource> | null) => {
     const {source: _source, categorySource: _category, series: _series, seriesStyles: _seriesStyles, ...presentation} = chart;
+    // The runtime retires category styles that no longer style a category of the new source.
     chart = {...presentation, ...(source ? {source} : {})};
   };
   switch (command.kind) {
     case "session.setChartSource":
       if (command.source !== null && (!command.source || typeof command.source !== "object" || Array.isArray(command.source)))
         return rejected("Expected a chart source or an explicit reset.");
+      if (command.source?.kind === "namedRange") {
+        const named = workbook.staticNamedReference(object.sheetId, command.source.name, command.source.scope);
+        if (named.status === "resolved" && named.areas.some(area => {
+          const reference = classifyWorkbookReferenceArea(area.sheetId, area.range);
+          return reference.ok && reference.whole;
+        })) return {status: "rejected" as const, code: "wholeAxisUnsupported", message: "Entire rows or columns are not supported here yet."};
+      }
       replaceSource(command.source); break;
     case "session.setChartSourceRange": {
       if (!command.range?.start || !command.range.end

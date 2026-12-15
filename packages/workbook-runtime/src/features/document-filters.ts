@@ -30,9 +30,9 @@ function array(input: unknown, budget: CalculationBudget): unknown[] {
 }
 
 function criterion(input: unknown, budget: CalculationBudget, leafOnly = false): WorksheetFilterCriterion {
-  const record = readDocumentRecord(input, ["type", "value", "target", "color", "operator", "criteria", "values", "includeBlank"]);
+  const record = readDocumentRecord(input, ["type", "value", "target", "color", "operator", "criteria", "values", "includeBlank", "dateGroups"]);
   const type = record.type;
-  const allowed = type === "compound" ? ["type", "operator", "criteria"] : type === "oneOf" ? ["type", "values", "includeBlank"]
+  const allowed = type === "compound" ? ["type", "operator", "criteria"] : type === "oneOf" ? ["type", "values", "includeBlank", "dateGroups"]
     : type === "color" ? ["type", "target", "color"] : type === "blank" || type === "nonBlank" ? ["type"] : ["type", "value"];
   readDocumentRecord(record, allowed);
   if (type === "compound") {
@@ -43,7 +43,8 @@ function criterion(input: unknown, budget: CalculationBudget, leafOnly = false):
   }
   if (type === "oneOf") {
     if (leafOnly) throw new TypeError("Compound filters require leaf criteria.");
-    return {...record, values: array(record.values, budget)} as WorksheetFilterCriterion;
+    return {...record, values: array(record.values, budget),
+      ...(record.dateGroups === undefined ? {} : {dateGroups: array(record.dateGroups, budget)})} as WorksheetFilterCriterion;
   }
   // Scalar validation is shared with command preparation, after descriptor-safe capture.
   if (type === "color" && record.color !== undefined && typeof record.color !== "string") throw new TypeError("Invalid filter color.");
@@ -51,13 +52,13 @@ function criterion(input: unknown, budget: CalculationBudget, leafOnly = false):
 }
 
 /** Decode persisted range filters without normalizing away invalid boundaries or
- * dropping unknown variant fields. Visibility is reconstructed separately. */
+ * dropping unknown variant fields. Visibility snapshots are validated against the authored body. */
 export function decodeDocumentFilters(input: unknown, grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget) {
   if (![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid filter grid.");
   const filters: Record<string, AuthoredRangeFilter> = Object.create(null);
   for (const [id, value] of entries(input, budget)) {
     if (!id.length) throw new TypeError("Invalid filter identity.");
-    const filter = readDocumentRecord(value, ["range", "criteria", "sort", "hasHeaders", "hasTotals"]);
+    const filter = readDocumentRecord(value, ["range", "criteria", "sort", "hasHeaders", "hasTotals", "hiddenRows"]);
     if (typeof filter.hasHeaders !== "boolean" || typeof filter.hasTotals !== "boolean") throw new TypeError("Invalid filter header or totals flags.");
     const range = readDocumentRecord(filter.range, ["start", "end"]);
     const start = readDocumentRecord(range.start, ["row", "col"]), end = readDocumentRecord(range.end, ["row", "col"]);
@@ -87,7 +88,16 @@ export function decodeDocumentFilters(input: unknown, grid: {readonly rows: numb
         sort = {kind: "color", col: item.col, target: item.target, ...(color === undefined ? {} : {color})};
       } else throw new TypeError("Invalid filter sort kind.");
     }
-    filters[id] = {...prepared, hasHeaders: filter.hasHeaders, hasTotals: filter.hasTotals, ...(sort ? {sort} : {})} as AuthoredRangeFilter;
+    const hiddenRows: Record<number, true> = {};
+    if (filter.hiddenRows !== undefined) for (const [key, value] of entries(filter.hiddenRows, budget)) {
+      const row = Number(key);
+      if (!Number.isSafeInteger(row) || String(row) !== key || value !== true
+        || row < bounds.start.row + Number(filter.hasHeaders) || row > bounds.end.row - Number(filter.hasTotals)
+        || Object.keys(criteria).length === 0) throw new TypeError("Invalid filter visibility snapshot.");
+      hiddenRows[row] = true;
+    }
+    filters[id] = {...prepared, hasHeaders: filter.hasHeaders, hasTotals: filter.hasTotals, ...(sort ? {sort} : {}),
+      hiddenRows} as AuthoredRangeFilter;
   }
   return ownData(filters);
 }

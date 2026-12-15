@@ -1,3 +1,5 @@
+import {importNumberFormat, exportNumberFormat} from "./xlsx-codec-number-formats";
+import {recognizeFixedPivotStyle, fixedPivotStyleName} from "./xlsx-pivot-style";
 import { cellKey, parseKey } from "@msheet/core/cell-address";
 import { numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
@@ -153,6 +155,10 @@ export function corePivotsToState(
     const sheet = sheetId ? sheets[sheetId] : undefined;
     if (!sheetId || !sheet) return;
     (sourceSheet.pivotTables ?? []).forEach((pivot, pivotIndex) => {
+      if (!pivot.name.trim()) {
+        warnings.add("pivot-tables", `PivotTable ${JSON.stringify(pivot.name)} has an invalid decoded name and was not imported.`, sourceSheet.name);
+        return;
+      }
       const cache = cachesById.get(pivot.cacheId);
       const sourceId = `xlsx-pivot-source-${pivot.cacheId}`;
       const fieldIds = fieldIdsByCacheId.get(pivot.cacheId);
@@ -330,7 +336,7 @@ export function corePivotsToState(
         sourceFieldId: fieldIdAt(pivot, fieldIds, dataField.fieldIndex),
         caption: dataField.name,
         summarizeBy: dataField.aggregation,
-        ...(dataField.displayFormat ? { displayFormat: dataField.displayFormat } : {}),
+        ...(dataField.displayFormat ? { displayFormat: importNumberFormat(dataField.displayFormat, dataField.numberFormatId) } : {}),
         valueCalculation: { kind: dataField.valueCalculation ?? "normal" },
       }));
       if (measures.length === 0) {
@@ -438,6 +444,14 @@ export function corePivotsToState(
             };
       });
 
+      const {name: styleName, ...style} = pivot.style;
+      if (styleName && source.customTableStyles?.some(item => item.name === styleName)) {
+        const recognized = recognizeFixedPivotStyle(source, styleName);
+        if (recognized === undefined) {
+          style.styleId = styleName.startsWith("PivotStyleMedium") ? "mediumGreen" : "lightGreen";
+          warnings.add("pivot-tables", "An Excel PivotTable style was approximated with a supported-model style preset.", sourceSheet.name);
+        } else style.styleId = recognized;
+      }
       const definition = createPersistedPivotDefinition({
         rowFieldIds,
         columnFieldIds,
@@ -468,7 +482,7 @@ export function corePivotsToState(
               : { kind: "label" as const },
           },
         ])).values()],
-        style: pivot.style,
+        style,
       });
       pivotTables[pivotTableId] = {
         id: pivotTableId,
@@ -567,10 +581,8 @@ const CORE_PIVOT_NUMBER_FORMATS = new Set([
   "0.00E+00",
   "# ?/?",
   "# ??/??",
-  "mm-dd-yy",
   "h:mm",
   "h:mm:ss",
-  "m/d/yy h:mm",
   "@",
 ]);
 
@@ -1153,8 +1165,10 @@ export function statePivotsToCore(
         .map((filter) => fieldIndex(filter.fieldId)),
       filters,
       dataFields: definition.measures.map((measure) => {
-        const displayFormat = measure.displayFormat && CORE_PIVOT_NUMBER_FORMATS.has(measure.displayFormat)
-          ? measure.displayFormat
+        const numberFormat = exportNumberFormat(measure.displayFormat);
+        const displayFormat = numberFormat.numberFormatId !== undefined
+          || (measure.displayFormat && CORE_PIVOT_NUMBER_FORMATS.has(measure.displayFormat))
+          ? numberFormat.numberFormat
           : undefined;
         if (measure.displayFormat && !displayFormat) {
           warnings.add(
@@ -1167,7 +1181,7 @@ export function statePivotsToCore(
           fieldIndex: fieldIndex(measure.sourceFieldId),
           name: measure.caption,
           aggregation: measure.summarizeBy,
-          ...(displayFormat ? { displayFormat } : {}),
+          ...(displayFormat ? { displayFormat, ...(numberFormat.numberFormatId !== undefined ? {numberFormatId: numberFormat.numberFormatId} : {}) } : {}),
           valueCalculation: measure.valueCalculation?.kind === "percentOfGrandTotal"
             ? "percentOfGrandTotal"
             : measure.valueCalculation?.kind === "percentOfRowTotal"
@@ -1193,7 +1207,7 @@ export function statePivotsToCore(
             }
           : { kind: "label" as const },
       })),
-      style: { ...definition.style },
+      style: { ...definition.style, name: fixedPivotStyleName(definition.style.styleId) },
     });
     pivotTablesBySheet.set(candidate.pivotTable.sheetId, sheetPivotTables);
   }

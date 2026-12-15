@@ -1,3 +1,5 @@
+import {validationFormulaBasis} from "./features/validation-formula-basis";
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import { prepareDataValidationClear } from "./features/data-validation-clear";
 import {parse, type FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import {tokenize} from "@msheet/formula/tokenizer";
@@ -12,7 +14,6 @@ import type { WorkbookState } from "./model/workbook";
 import { CalculationLimitError, type CalculationBudget } from "./model/calculation-limits";
 import { readDocumentRecord } from "./model/document-record";
 import { decodeDocumentDataValidation } from "./features/document-data-validation";
-import { validateDocumentValidationSources } from "./features/document-validation-sources";
 
 /** Root owns rule identity and ordered publication. Feature validation receives
  * only complete rule data, target geometry and explicit source owners. */
@@ -33,7 +34,7 @@ export function prepareDataValidationEdit(state: Immutable<WorkbookState>,
       for (const range of command.ranges) {
         if (!range || range.sheet !== undefined || ![range.start, range.end].every(coord => coord
           && Number.isSafeInteger(coord.row) && Number.isSafeInteger(coord.col) && coord.row >= 0 && coord.col >= 0
-          && coord.row < sheet.gridRows && coord.col < sheet.gridCols))
+          && isCellCoordinate(coord.row, coord.col)))
           throw new TypeError("Clear ranges must be inside the worksheet.");
       }
       rules = prepareDataValidationClear(current, command.ranges, budget);
@@ -66,7 +67,8 @@ export function prepareDataValidationEdit(state: Immutable<WorkbookState>,
       const [rule] = decodeDocumentDataValidation([{...definition, id}], {rows: sheet.gridRows, cols: sheet.gridCols}, budget);
       if (rule.condition.kind === "list" && rule.condition.source.kind === "literal" && !rule.condition.source.values.length)
         throw new TypeError("A literal validation list requires at least one value.");
-      if (rule.condition.kind === "number" || rule.condition.kind === "customFormula") {
+      const basis = validationFormulaBasis(rule.condition);
+      if (basis.anchored) {
         for (const formula of collectRuleFormulas({family: "validation", value: rule.condition}, budget)) {
           // Authoring requires valid syntax, without evaluating the formula or
           // resolving its references. Imported document decoding stays lossless.
@@ -75,15 +77,13 @@ export function prepareDataValidationEdit(state: Immutable<WorkbookState>,
           catch {throw new TypeError("Invalid validation formula syntax.");}
         }
       }
-      validateDocumentValidationSources([rule], document.sheets, budget);
-      const anchor = (condition: typeof rule.condition, ranges: typeof rule.ranges) =>
-        (condition.kind === "number" || condition.kind === "customFormula" ? condition.formulaAnchor : undefined)
-          ?? normalizeBounds(ranges[0]).topLeft;
-      const nextAnchor = anchor(rule.condition, rule.ranges);
+      const nextAnchor = basis.anchor ?? normalizeBounds(rule.ranges[0]).topLeft;
       const bindingSource = existing ?? source;
       const formulaBindings = bindingSource?.formulaBindings
-        && ((bindingSource.condition.kind === "list" && rule.condition.kind === "list")
-          || equalData(anchor(bindingSource.condition, bindingSource.ranges), nextAnchor))
+        && ((bindingSource.condition.kind === "list" && bindingSource.condition.source.kind === "namedRange"
+          && rule.condition.kind === "list" && rule.condition.source.kind === "namedRange")
+          || equalData(validationFormulaBasis(bindingSource.condition).anchor
+            ?? normalizeBounds(bindingSource.ranges[0]).topLeft, nextAnchor))
         ? updateRuleFormulaSlots(bindingSource.formulaBindings, collectRuleFormulas({family: "validation", value: rule.condition}, budget),
           {id: sheet.id, name: sheet.name}, nextAnchor, rule.ranges, budget) : undefined;
       const updated = formulaBindings === undefined ? rule : {...rule, formulaBindings};

@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use the current workbook runtime");});
 vi.mock("@msheet/session", () => {throw Error("Use the current session runtime");});
 import {createWorkbookSession, getWorkbookTableFilterHeadersReadModel} from "@msheet/session/runtime";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
@@ -21,7 +20,7 @@ it("round-trips the original table sort/filter with formulas, notes, links, form
     expect(source.cell(sheetId, {row: 1, col: 0})?.input).toBe("Alpha");
     expect(source.cell(sheetId, {row: 1, col: 2})?.input).toBe("=B2*10");
     expect(source.cell(sheetId, {row: 1, col: 0})?.note).toEqual({author: "Lin", text: "Alpha row"});
-    expect(source.tables["table-1"].filter).toEqual({criteria: {0: {type: "notEquals", value: "Charlie"}}, sort: {kind: "value", col: 0, order: "asc"}});
+    expect(source.tables["table-1"].filter).toEqual({hiddenRows: {3: true}, criteria: {0: {type: "notEquals", value: "Charlie"}}, sort: {kind: "value", col: 0, order: "asc"}});
     expect(source.sheet(sheetId).filteredRows).toEqual({3: true});
     expect(sorted.history.undoDepth).toBe(before.history.undoDepth + 2);
     for (const expected of [filtered, before]) {await s.undo(); expect(s.snapshot().workbook.document()).toEqual(expected.workbook.document());}

@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { CellValue } from "@msheet/core/types";
 import type { EvalContext } from "@msheet/formula/eval-context";
@@ -35,6 +36,7 @@ function resolveReferenceData(
   ctx: EvalContext,
 ): FormulaReferenceValue | SpreadsheetError {
   if (arg.type === "cellRef") {
+    if (!isCellCoordinate(arg.ref.row, arg.ref.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = arg.ref.sheet ?? ctx.currentSheet;
     return createReferenceValue({
       sheet,
@@ -53,6 +55,7 @@ function resolveReferenceData(
   }
 
   if (arg.type === "range") {
+    if (!isCellCoordinate(arg.start.row, arg.start.col) || !isCellCoordinate(arg.end.row, arg.end.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = arg.start.sheet ?? ctx.currentSheet;
     const startRow = Math.min(arg.start.row, arg.end.row);
     const endRow = Math.max(arg.start.row, arg.end.row);
@@ -205,6 +208,7 @@ function parseNumericLiteral(text: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+// Database criteria intentionally retain their own engine; formula value coercion does not apply.
 function parseCriteriaCell(
   cell: CellValue,
   ctx: EvalContext,
@@ -239,7 +243,7 @@ function parseCriteriaCell(
     };
   }
 
-  const text = coerceScalarToText(cell, ctx.numeric);
+  const text = coerceScalarToText(cell, ctx);
   if (text.trim() === "") return null;
 
   // Extract leading comparator.
@@ -358,7 +362,7 @@ function buildCellPredicate(
       }
       case "string": {
         if (typeof cell === "boolean") return false;
-        const cellText = coerceScalarToText(cell, ctx.numeric);
+        const cellText = coerceScalarToText(cell, ctx);
         if (criteria.wildcard) {
           const matched = criteria.wildcard.test(cellText);
           return criteria.comparator === "=" ? matched : !matched;
@@ -379,7 +383,7 @@ function buildCellPredicate(
 
 function headerMatches(headerCell: CellValue, target: string, ctx: EvalContext): boolean {
   if (headerCell === null) return false;
-  const headerText = coerceScalarToText(headerCell, ctx.numeric);
+  const headerText = coerceScalarToText(headerCell, ctx);
   return headerText.trim().toLowerCase() === target.trim().toLowerCase();
 }
 
@@ -504,10 +508,7 @@ function shiftCellRefsByRowOffset(node: ASTNode, rowOffset: number): ASTNode {
     case "referenceRange":
       return {
         ...node,
-        start: {
-          ...node.start,
-          row: node.start.absRow ? node.start.row : node.start.row + rowOffset,
-        },
+        start: shiftCellRefsByRowOffset(node.start, rowOffset),
         end: shiftCellRefsByRowOffset(node.end, rowOffset),
       };
     case "binaryOp":
@@ -610,7 +611,7 @@ function buildCriteriaMatcher(
       columnMap.push({ kind: "formula", column: null });
       continue;
     }
-    const headerText = coerceScalarToText(header, ctx.numeric);
+    const headerText = coerceScalarToText(header, ctx);
     if (headerText.trim() === "") {
       columnMap.push({ kind: "formula", column: null });
       continue;

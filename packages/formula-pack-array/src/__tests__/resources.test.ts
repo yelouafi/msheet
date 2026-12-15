@@ -1,9 +1,11 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import { expect, it, vi } from "vitest";
 import { numberBackend } from "@msheet/core/numeric";
 import { SpreadsheetError } from "@msheet/core/errors";
 import { evaluate } from "@msheet/formula/evaluator";
 import { parse } from "@msheet/formula/parser";
-import { tokenize } from "@msheet/formula/tokenizer";
+import { tokenize } from "@msheet/formula/test-utils/conformity";
 import { createFormulaFunctionRegistry } from "@msheet/formula/function-registry";
 import { FORMULA_FUNCTION_PACK } from "../index";
 import { FORMULA_FUNCTION_PACK as LOGICAL_PACK } from "@msheet/formula-pack-logical";
@@ -14,7 +16,7 @@ it.each(["SEQUENCE(3,4)", "RANDARRAY(3,4)"])("reserves %s before generating valu
   const add = vi.fn(numberBackend.add), random = vi.spyOn(Math, "random");
   const reserveArray = vi.fn(() => {throw new Error("Allocation rejected");});
   try {
-    const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {
+    const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, {...numberBackend, add}),
       currentSheet: "S", numeric: {...numberBackend, add}, functionRegistry: registry,
       getCellValue: () => null, getRangeValues: () => [], resources: {reserveArray},
     });
@@ -27,7 +29,7 @@ it.each(["SEQUENCE(3,4)", "RANDARRAY(3,4)"])("reserves %s before generating valu
 it.each(["TOROW", "TOCOL"])("uses the numeric backend for blank-to-zero conversion in %s", fn => {
   const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]);
   const fromNumber = vi.fn(numberBackend.fromNumber);
-  const result = evaluate(parse(tokenize(`${fn}(A1:B1)`), {functionRegistry: registry}), {
+  const result = evaluate(parse(tokenize(`${fn}(A1:B1)`), {functionRegistry: registry}), {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, {...numberBackend, fromNumber}),
     currentSheet: "S", numeric: {...numberBackend, fromNumber}, functionRegistry: registry,
     getCellValue: () => null, getRangeValues: () => [[null, ""]],
   });
@@ -46,7 +48,7 @@ it.each([
   const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK, LOGICAL_PACK]);
   const reserveArray = vi.fn(() => { throw new Error("Allocation rejected"); });
   const add = vi.fn(numberBackend.add);
-  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {
+  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, {...numberBackend, add}),
     currentSheet: "S", numeric: {...numberBackend, add}, functionRegistry: registry,
     getCellValue: () => null, getRangeValues: () => [[null, null], [null, null]], resources: {reserveArray},
   });
@@ -62,7 +64,7 @@ it.each([
   const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK, LOGICAL_PACK]);
   const reserveArray = vi.fn().mockImplementationOnce(() => {}).mockImplementation(() => { throw new Error("Slice rejected"); });
   const add = vi.fn(numberBackend.add);
-  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {
+  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, {...numberBackend, add}),
     currentSheet: "S", numeric: {...numberBackend, add}, functionRegistry: registry,
     getCellValue: () => null, getRangeValues: () => [[null, null], [null, null]], resources: {reserveArray},
   });
@@ -74,7 +76,7 @@ it.each([
 it("does not reserve an output matrix for scalar REDUCE", () => {
   const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK, LOGICAL_PACK]);
   const reserveArray = vi.fn(() => { throw new Error("Unexpected allocation"); });
-  const result = evaluate(parse(tokenize("REDUCE(0,B1:C2,LAMBDA(a,x,a+1))"), {functionRegistry: registry}), {
+  const result = evaluate(parse(tokenize("REDUCE(0,B1:C2,LAMBDA(a,x,a+1))"), {functionRegistry: registry}), {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
     getCellValue: () => null, getRangeValues: () => [[null, null], [null, null]], resources: {reserveArray},
   });
@@ -92,7 +94,7 @@ it.each([
   const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK, LOGICAL_PACK]);
   const reserveArray = vi.fn(() => { throw new Error("Allocation rejected"); });
   const fromNumber = vi.fn(numberBackend.fromNumber);
-  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {
+  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, {...numberBackend, fromNumber}),
     currentSheet: "S", numeric: {...numberBackend, fromNumber}, functionRegistry: registry,
     getCellValue: () => null, getRangeValues: () => [[null]], resources: {reserveArray},
   });
@@ -116,7 +118,7 @@ it.each([
 ] as const)("reserves projected output for %s", (formula, height, width) => {
   const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]);
   const reserveArray = vi.fn(() => { throw new Error("Allocation rejected"); });
-  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {
+  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
     getCellValue: () => null,
     getRangeValues: (_sheet, startRow, startCol, endRow, endCol) =>
@@ -138,7 +140,7 @@ it.each([
 ] as const)("accounts for output and intermediate matrices of %s", (formula, reservations) => {
   const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]);
   const reserveArray = vi.fn();
-  evaluate(parse(tokenize(formula), {functionRegistry: registry}), {
+  evaluate(parse(tokenize(formula), {functionRegistry: registry}), {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
     getCellValue: () => null,
     getRangeValues: (_sheet, startRow, startCol, endRow, endCol) =>
@@ -154,7 +156,7 @@ it.each(["TOROW(B1:D1,1)", "TOCOL(B1:D1,1)"])("reserves only retained cells when
   const reserveArray = vi.fn((height: number, width: number) => {
     if (height * width > 1) throw new Error("Too large");
   });
-  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {
+  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
     getCellValue: () => null, getRangeValues: () => [[null, numberBackend.fromNumber(1), null]],
     resources: {reserveArray},

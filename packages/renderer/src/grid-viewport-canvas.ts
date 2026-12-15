@@ -1,3 +1,4 @@
+import { getCanvasOverflowHiddenGridBoundaries } from "./sheet-canvas-cell-paint";
 import type { GridLayoutMetrics, GridWindow, LayoutRect } from "@msheet/grid-layout";
 import {
   prepareGridCanvasContext,
@@ -556,6 +557,14 @@ function isGridViewportForegroundCacheScrollCompatible(
     return false;
   }
 
+  // A run can keep painting beyond its owner/window. When its owner enters or
+  // leaves the projected set, discard cached foreground (including suppression)
+  // instead of retaining pixels that the next full frame would not paint.
+  const runOwners = (panes: readonly GridViewportCellPanePaintModel[]) => panes.flatMap(({pane, cells}) =>
+    cells.filter(cell => cell.centerAcrossRun).map(cell => `${pane.id}:${getCanvasCellBoundsKey(cell)}`)).sort();
+  const previousRuns = runOwners(snapshot.cellPanes), nextRuns = runOwners(model.frameModel.cellPanes);
+  if (previousRuns.length !== nextRuns.length || previousRuns.some((key, index) => key !== nextRuns[index])) return false;
+
   const previous = snapshot.renderTransaction;
   const next = model.frameModel.renderTransaction;
   if (
@@ -652,6 +661,7 @@ function paintGridViewportForegroundCanvas({
           scrollTop: pane.sheetViewport.top,
           width: pane.viewportRect.width,
         },
+        paintCaches,
         pixelRatio,
         showGridlines,
       );
@@ -752,7 +762,7 @@ function paintGridViewportForegroundCanvasIncremental({
         cell,
       ]),
     );
-    const cellsToPaint = cells.filter((cell) => {
+    const backgroundCellsToPaint = cells.filter((cell) => {
       const previousCell = previousCellsByBounds.get(getCanvasCellBoundsKey(cell));
       return (
         !previousCell
@@ -764,7 +774,21 @@ function paintGridViewportForegroundCanvasIncremental({
         ))
       );
     });
-    if (cellsToPaint.length === 0) continue;
+    if (backgroundCellsToPaint.length === 0) continue;
+    // Clearing a neighbour's fill also erases overflow from other row cells.
+    // Repaint their foreground without clearing their backgrounds in turn.
+    const backgroundCells = new Set(backgroundCellsToPaint);
+    const dirtyRects = backgroundCellsToPaint.map(cell => ({
+      left: cell.rect.left - pane.sheetViewport.left + pane.viewportRect.left,
+      top: cell.rect.top - pane.sheetViewport.top + pane.viewportRect.top,
+      width: cell.rect.width, height: cell.rect.height,
+    }));
+    const foregroundCellsToPaint = cells.filter(cell => {
+      if (backgroundCells.has(cell)) return true;
+      if (cell.displayValue === "" || cell.wrapStyle !== "overflow" && !cell.centerAcrossRun) return false;
+      const foregroundRect = getCanvasCellForegroundViewportRect(cell, pane);
+      return dirtyRects.some(rect => doLayoutRectsIntersect(foregroundRect, rect));
+    });
 
     ctx.save();
     ctx.beginPath();
@@ -779,19 +803,33 @@ function paintGridViewportForegroundCanvasIncremental({
     paintSheetCanvasCellBackgroundsContext(
       ctx,
       layout,
-      cellsToPaint,
+      backgroundCellsToPaint,
       {
         height: pane.viewportRect.height,
         scrollLeft: pane.sheetViewport.left,
         scrollTop: pane.sheetViewport.top,
         width: pane.viewportRect.width,
       },
+      paintCaches,
       pixelRatio,
       showGridlines,
+      showGridlines ? getCanvasOverflowHiddenGridBoundaries(ctx, paintCaches, layout, cells) : new Map(),
     );
+    // Foreground outside the cleared cells is still on the cached canvas.
+    // Repainting it would darken antialiased text, so clip to the dirty union.
+    ctx.beginPath();
+    for (const rect of dirtyRects) {
+      ctx.rect(
+        rect.left - pane.viewportRect.left,
+        rect.top - pane.viewportRect.top,
+        rect.width,
+        rect.height,
+      );
+    }
+    ctx.clip();
     paintSheetCanvasForegroundContext(
       ctx,
-      cellsToPaint,
+      foregroundCellsToPaint,
       {
         height: pane.viewportRect.height,
         scrollLeft: pane.sheetViewport.left,
@@ -980,6 +1018,7 @@ export function paintGridViewportCanvasContext({
             scrollTop: pane.sheetViewport.top,
             width: pane.viewportRect.width,
           },
+          paintCaches,
           pixelRatio,
           showGridlines,
         );

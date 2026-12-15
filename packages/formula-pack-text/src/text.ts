@@ -10,7 +10,7 @@ import {
   liftUnary,
   resolveArrayLiftShape,
 } from "@msheet/formula/array-lifting";
-import { coerceScalarToNumeric, coerceScalarToText, coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
+import { formatNumberAsFormulaText, coerceToLogical, coerceScalarToNumeric, coerceScalarToText, coerceToNumeric, coerceToText } from "@msheet/formula/coercion";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import {
   getArrayLikeScalarValue,
@@ -323,8 +323,8 @@ function scalarToValueText(value: CellValue, strict: boolean, ctx: EvalContext):
     return `"${value.replace(/"/g, '""')}"`;
   }
   // number or NumericValue
-  return ctx.numeric.toCanonicalString(
-    typeof value === "number" ? ctx.numeric.fromNumber(value) : value,
+  return formatNumberAsFormulaText(
+    typeof value === "number" ? ctx.numeric.fromNumber(value) : value, ctx,
   );
 }
 
@@ -341,12 +341,12 @@ function getLiftedCountArg(
   value: CellValue,
   ctx: EvalContext,
 ): number | SpreadsheetError {
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  const numeric = coerceScalarToNumeric(value, ctx);
   if (isError(numeric)) return numeric;
   return Math.trunc(ctx.numeric.toApproxNumber(numeric));
 }
 
-type TextFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
+type TextFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters" | "compiledCall">;
 
 function defineVectorizedTextFunction(
   definition: TextFunctionBase & {
@@ -370,7 +370,7 @@ function defineUnaryTextFunction(
       ...definition,
       parameters: [{ kind: "scalar", signatureId: "text" }],
     },
-    ([value], ctx) => implementation(coerceScalarToText(value as CellValue, ctx.numeric), ctx),
+    ([value], ctx) => implementation(coerceScalarToText(value as CellValue, ctx), ctx),
   );
 }
 
@@ -395,7 +395,7 @@ function defineTextWithCountFunction(
       ],
     },
     ([text, count], ctx) => implementation(
-      coerceScalarToText(text as CellValue, ctx.numeric),
+      coerceScalarToText(text as CellValue, ctx),
       count as number,
       ctx,
     ),
@@ -421,7 +421,7 @@ function defineTextWithTwoCountsFunction(
       ],
     },
     ([text, firstCount, secondCount], ctx) => implementation(
-      coerceScalarToText(text as CellValue, ctx.numeric),
+      coerceScalarToText(text as CellValue, ctx),
       firstCount as number,
       secondCount as number,
       ctx,
@@ -448,7 +448,7 @@ function flattenTextResult(
     for (const row of value.values) {
       for (const cell of row) {
         if (isError(cell)) return cell;
-        const lengthError = pushText(coerceScalarToText(cell, ctx.numeric));
+        const lengthError = pushText(coerceScalarToText(cell, ctx));
         if (lengthError) return lengthError;
       }
     }
@@ -456,7 +456,7 @@ function flattenTextResult(
   }
 
   if (isError(value)) return value;
-  const lengthError = pushText(coerceScalarToText(value, ctx.numeric));
+  const lengthError = pushText(coerceScalarToText(value, ctx));
   if (lengthError) return lengthError;
   return parts.join("");
 }
@@ -492,7 +492,7 @@ function appendTextJoinValue(
         if (isError(cell)) return cell;
         const lengthError = pushTextJoinPart(
           parts,
-          coerceScalarToText(cell, ctx.numeric),
+          coerceScalarToText(cell, ctx),
           delimiter,
           ignoreEmpty,
         );
@@ -503,7 +503,7 @@ function appendTextJoinValue(
   }
 
   if (isError(value)) return value;
-  return pushTextJoinPart(parts, coerceScalarToText(value, ctx.numeric), delimiter, ignoreEmpty);
+  return pushTextJoinPart(parts, coerceScalarToText(value, ctx), delimiter, ignoreEmpty);
 }
 
 function validateTextBoundaryFlag(
@@ -647,14 +647,14 @@ function getTextSplitDelimiters(
   ctx: EvalContext,
 ): string[] | SpreadsheetError {
   if (!isArrayLikeValue(value)) {
-    return [coerceToText(value, ctx.numeric)];
+    return [coerceToText(value, ctx)];
   }
 
   const delimiters: string[] = [];
   for (const row of value.values) {
     for (const cell of row) {
       if (isError(cell)) return cell;
-      delimiters.push(coerceScalarToText(cell, ctx.numeric));
+      delimiters.push(coerceScalarToText(cell, ctx));
     }
   }
   return delimiters;
@@ -689,8 +689,8 @@ function liftTextBoundary(
     const matchEndValue = validateTextBoundaryFlag(matchEndCell, ctx);
     if (isError(matchEndValue)) return matchEndValue;
     return resolveTextBoundary(
-      coerceScalarToText(textCell, ctx.numeric),
-      coerceScalarToText(delimiterCell, ctx.numeric),
+      coerceScalarToText(textCell, ctx),
+      coerceScalarToText(delimiterCell, ctx),
       instanceValue,
       matchModeValue === 1,
       matchEndValue === 1,
@@ -742,9 +742,9 @@ function liftTextBoundary(
 const substituteAllImplementation = createVectorizedFunctionImplementation({
   parameters: [{ kind: "scalar" }, { kind: "scalar" }, { kind: "scalar" }],
   implementation: ([text, oldText, newText], ctx) => {
-    const sourceText = coerceScalarToText(text as CellValue, ctx.numeric);
-    const searchText = coerceScalarToText(oldText as CellValue, ctx.numeric);
-    const replacementText = coerceScalarToText(newText as CellValue, ctx.numeric);
+    const sourceText = coerceScalarToText(text as CellValue, ctx);
+    const searchText = coerceScalarToText(oldText as CellValue, ctx);
+    const replacementText = coerceScalarToText(newText as CellValue, ctx);
     if (searchText === "") return sourceText;
     return sourceText.split(searchText).join(replacementText);
   },
@@ -758,9 +758,9 @@ const substituteOccurrenceImplementation = createVectorizedFunctionImplementatio
     { kind: "count" },
   ],
   implementation: ([text, oldText, newText, occurrence], ctx) => {
-    const sourceText = coerceScalarToText(text as CellValue, ctx.numeric);
-    const searchText = coerceScalarToText(oldText as CellValue, ctx.numeric);
-    const replacementText = coerceScalarToText(newText as CellValue, ctx.numeric);
+    const sourceText = coerceScalarToText(text as CellValue, ctx);
+    const searchText = coerceScalarToText(oldText as CellValue, ctx);
+    const replacementText = coerceScalarToText(newText as CellValue, ctx);
     if (searchText === "") return sourceText;
     const occurrenceNumber = occurrence as number;
     if (occurrenceNumber < 1) return new SpreadsheetError(ErrorType.VALUE);
@@ -789,7 +789,7 @@ function resolveRegexCaseSensitivity(
   }
   if (isError(value)) return value;
   if (value === null) return true;
-  const numeric = coerceScalarToNumeric(value, ctx.numeric);
+  const numeric = coerceScalarToNumeric(value, ctx);
   if (isError(numeric)) return numeric;
   // 0 → case-sensitive (true). Non-zero → case-insensitive (false).
   return ctx.numeric.isZero(numeric);
@@ -947,7 +947,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       parameters: [{ kind: "scalar" }],
     },
     ([value], ctx) => {
-      const numeric = coerceScalarToNumeric(value as CellValue, ctx.numeric);
+      const numeric = coerceScalarToNumeric(value as CellValue, ctx);
       if (isError(numeric)) {
         return numeric.type === ErrorType.VALUE
           ? new SpreadsheetError(ErrorType.NA)
@@ -971,7 +971,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       parameters: [{ kind: "scalar" }],
     },
     ([value], ctx) => {
-      const text = coerceScalarToText(value as CellValue, ctx.numeric);
+      const text = coerceScalarToText(value as CellValue, ctx);
       if (text === "") return new SpreadsheetError(ErrorType.VALUE);
       const firstCodeUnit = text.charCodeAt(0);
       if (firstCodeUnit >= 0xDC00 && firstCodeUnit <= 0xDFFF) {
@@ -1010,7 +1010,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       parameters: [{ kind: "scalar" }],
     },
     ([value], ctx) => {
-      const text = coerceScalarToText(value as CellValue, ctx.numeric);
+      const text = coerceScalarToText(value as CellValue, ctx);
       if (text === "") return new SpreadsheetError(ErrorType.VALUE);
       return ctx.numeric.fromNumber(text.charCodeAt(0));
     },
@@ -1042,12 +1042,11 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length < 3) return new SpreadsheetError(ErrorType.VALUE);
       const delimiter = evaluate(args[0], ctx);
       if (isError(delimiter)) return delimiter;
-      const delimiterText = coerceToText(delimiter, ctx.numeric);
+      const delimiterText = coerceToText(delimiter, ctx);
 
       const ignoreEmptyValue = evaluate(args[1], ctx);
-      const ignoreEmptyNumeric = coerceToNumeric(ignoreEmptyValue, ctx.numeric);
-      if (isError(ignoreEmptyNumeric)) return ignoreEmptyNumeric;
-      const ignoreEmpty = !ctx.numeric.isZero(ignoreEmptyNumeric);
+      const ignoreEmpty = coerceToLogical(ignoreEmptyValue);
+      if (isError(ignoreEmpty)) return ignoreEmpty;
 
       const parts: string[] = [];
       for (let index = 2; index < args.length; index += 1) {
@@ -1195,13 +1194,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     ([left, right], ctx) => {
       const leftCell = left as CellValue;
       const rightCell = right as CellValue;
-      // Excel EXACT compares text strings literally. When one argument is a
-      // number and the other is a text string (even one that looks like that
-      // number), Excel returns FALSE — it does not coerce numbers to text.
-      const leftIsText = typeof leftCell === "string";
-      const rightIsText = typeof rightCell === "string";
-      if (leftIsText !== rightIsText) return false;
-      return coerceScalarToText(leftCell, ctx.numeric) === coerceScalarToText(rightCell, ctx.numeric);
+      return coerceScalarToText(leftCell, ctx) === coerceScalarToText(rightCell, ctx);
     },
   ),
   {
@@ -1230,8 +1223,8 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       const startIndex = start as number;
       const length = len as number;
       if (startIndex < 1 || length < 0) return new SpreadsheetError(ErrorType.VALUE);
-      const sourceText = coerceScalarToText(text as CellValue, ctx.numeric);
-      const replacementText = coerceScalarToText(newText as CellValue, ctx.numeric);
+      const sourceText = coerceScalarToText(text as CellValue, ctx);
+      const replacementText = coerceScalarToText(newText as CellValue, ctx);
       const sourceChars = splitExcelChars(sourceText);
       const sourceStartIndex = Math.min(sourceChars.length, startIndex - 1);
       return sourceChars.slice(0, sourceStartIndex).join("") +
@@ -1252,8 +1245,8 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     ([needle, haystack, startIndex], ctx) => {
       const position = findTextPosition(
-        coerceScalarToText(needle as CellValue, ctx.numeric),
-        coerceScalarToText(haystack as CellValue, ctx.numeric),
+        coerceScalarToText(needle as CellValue, ctx),
+        coerceScalarToText(haystack as CellValue, ctx),
         startIndex as number,
         true,
       );
@@ -1274,8 +1267,8 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
     ([needle, haystack, startIndex], ctx) => {
       const position = findTextPositionSearch(
-        coerceScalarToText(needle as CellValue, ctx.numeric),
-        coerceScalarToText(haystack as CellValue, ctx.numeric),
+        coerceScalarToText(needle as CellValue, ctx),
+        coerceScalarToText(haystack as CellValue, ctx),
         startIndex as number,
       );
       if (isError(position)) return position;
@@ -1298,7 +1291,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       parameters: [{ kind: "scalar" }, { kind: "count" }],
     },
     ([value, repeatCount], ctx) => {
-      const text = coerceScalarToText(value as CellValue, ctx.numeric);
+      const text = coerceScalarToText(value as CellValue, ctx);
       const count = repeatCount as number;
       if (count < 0) return new SpreadsheetError(ErrorType.VALUE);
       if (text.length * count > MAX_CONCAT_RESULT_LENGTH) {
@@ -1364,7 +1357,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
         ? evaluate(args[2], ctx)
         : null;
       if (isError(rowDelimiterValue)) return rowDelimiterValue;
-      const text = coerceToText(textValue, ctx.numeric);
+      const text = coerceToText(textValue, ctx);
       const colDelimiter = getTextSplitDelimiters(colDelimiterValue, ctx);
       if (isError(colDelimiter)) return colDelimiter;
       const rowDelimiter = rowDelimiterValue === null ? null : getTextSplitDelimiters(rowDelimiterValue, ctx);
@@ -1372,7 +1365,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       const ignoreEmpty = args.length >= 4 && args[3]?.type !== "omitted" && (() => {
         const flag = evaluate(args[3], ctx);
         if (isError(flag)) return flag;
-        const numeric = coerceToNumeric(flag, ctx.numeric);
+        const numeric = coerceToNumeric(flag, ctx);
         if (isError(numeric)) return numeric;
         return !ctx.numeric.isZero(numeric);
       })();
@@ -1380,7 +1373,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       const matchMode = args.length >= 5 && args[4]?.type !== "omitted" && (() => {
         const flag = evaluate(args[4], ctx);
         if (isError(flag)) return flag;
-        const numeric = coerceToNumeric(flag, ctx.numeric);
+        const numeric = coerceToNumeric(flag, ctx);
         if (isError(numeric)) return numeric;
         const mode = Math.trunc(ctx.numeric.toApproxNumber(numeric));
         if (mode !== 0 && mode !== 1) {
@@ -1469,7 +1462,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
         // Strict mode: rows separated by ";", values within a row separated by ","
         // wrapped in curly braces
         const rowStrings = rows.map((row) =>
-          row.map((cell) => scalarToValueText(cell, true, ctx)).join(","),
+          row.map((cell) => scalarToValueText(cell, true, ctx)).join(ctx.conversion.decimalSeparator === "," ? "\\" : ","),
         );
         return `{${rowStrings.join(";")}}`;
       }
@@ -1480,7 +1473,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
           parts.push(scalarToValueText(cell, false, ctx));
         }
       }
-      return parts.join(", ");
+      return parts.join(ctx.conversion.decimalSeparator === "," ? "; " : ", ");
     },
   },
   {
@@ -1505,7 +1498,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
         ? getArrayLikeScalarValue(patternValue)
         : patternValue;
       if (isError(patternScalar)) return patternScalar;
-      const patternText = coerceScalarToText(patternScalar, ctx.numeric);
+      const patternText = coerceScalarToText(patternScalar, ctx);
 
       const returnModeScalar = isArrayLikeValue(returnModeRaw)
         ? getArrayLikeScalarValue(returnModeRaw)
@@ -1572,7 +1565,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
         return liftUnary(
           textValue,
           (cell) => {
-            const result = extractFromCell(coerceScalarToText(cell, ctx.numeric));
+            const result = extractFromCell(coerceScalarToText(cell, ctx));
             // For scalar lift path we can only place scalar cells back in
             // the array; REGEXEXTRACT in mode 0 always returns a scalar.
             return isArrayLikeValue(result)
@@ -1586,10 +1579,10 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isArrayLikeValue(textValue)) {
         const scalar = getArrayLikeScalarValue(textValue);
         if (isError(scalar)) return scalar;
-        return extractFromCell(coerceScalarToText(scalar, ctx.numeric));
+        return extractFromCell(coerceScalarToText(scalar, ctx));
       }
       if (isError(textValue)) return textValue;
-      return extractFromCell(coerceScalarToText(textValue as CellValue, ctx.numeric));
+      return extractFromCell(coerceScalarToText(textValue as CellValue, ctx));
     },
   },
   {
@@ -1616,13 +1609,13 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
         ? getArrayLikeScalarValue(patternValue)
         : patternValue;
       if (isError(patternScalar)) return patternScalar;
-      const patternText = coerceScalarToText(patternScalar, ctx.numeric);
+      const patternText = coerceScalarToText(patternScalar, ctx);
 
       const replacementScalar = isArrayLikeValue(replacementValue)
         ? getArrayLikeScalarValue(replacementValue)
         : replacementValue;
       if (isError(replacementScalar)) return replacementScalar;
-      const replacementText = coerceScalarToText(replacementScalar, ctx.numeric);
+      const replacementText = coerceScalarToText(replacementScalar, ctx);
 
       const occurrenceScalar = isArrayLikeValue(occurrenceRaw)
         ? getArrayLikeScalarValue(occurrenceRaw)
@@ -1672,7 +1665,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       };
 
       return liftUnary(textValue, (cell) => (
-        replaceForCell(coerceScalarToText(cell, ctx.numeric))
+        replaceForCell(coerceScalarToText(cell, ctx))
       ), { resources: ctx.resources });
     },
   },
@@ -1694,7 +1687,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
         ? getArrayLikeScalarValue(patternValue)
         : patternValue;
       if (isError(patternScalar)) return patternScalar;
-      const patternText = coerceScalarToText(patternScalar, ctx.numeric);
+      const patternText = coerceScalarToText(patternScalar, ctx);
 
       const caseSensitive = resolveRegexCaseSensitivity(caseArg, ctx);
       if (isError(caseSensitive)) return caseSensitive;
@@ -1703,7 +1696,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(regex)) return regex;
 
       return liftUnary(textValue, (cell) => (
-        regex.test(coerceScalarToText(cell, ctx.numeric))
+        regex.test(coerceScalarToText(cell, ctx))
       ), { resources: ctx.resources });
     },
   },
@@ -1721,13 +1714,13 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
         ? getArrayLikeScalarValue(patternValue)
         : patternValue;
       if (isError(patternScalar)) return patternScalar;
-      const patternText = coerceScalarToText(patternScalar, ctx.numeric);
+      const patternText = coerceScalarToText(patternScalar, ctx);
 
       const regex = compileRegexPattern(patternText, true, false);
       if (isError(regex)) return regex;
 
       return liftUnary(textValue, (cell) => (
-        regex.test(coerceScalarToText(cell, ctx.numeric))
+        regex.test(coerceScalarToText(cell, ctx))
       ), { resources: ctx.resources });
     },
   },
@@ -1741,7 +1734,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
     ([value], ctx) => {
       // Excel BAHTTEXT rejects non-numeric text with #VALUE!; coerce only
       // the values that the shared numeric coercion already accepts.
-      const numeric = coerceScalarToNumeric(value as CellValue, ctx.numeric);
+      const numeric = coerceScalarToNumeric(value as CellValue, ctx);
       if (isError(numeric)) return numeric;
       const approx = ctx.numeric.toApproxNumber(numeric);
       if (!Number.isFinite(approx)) return new SpreadsheetError(ErrorType.VALUE);

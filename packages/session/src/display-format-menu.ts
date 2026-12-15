@@ -3,6 +3,7 @@ import type { DeepReadonly } from "@msheet/core/readonly";
 import type { CellData } from "@msheet/core/types";
 import {
   buildCurrencyDisplayFormat,
+  isRegionalDateDisplayFormat,
   DISPLAY_FORMAT_DATE,
   DISPLAY_FORMAT_DATE_TIME,
   DISPLAY_FORMAT_DURATION,
@@ -193,7 +194,6 @@ export function getBuiltinDisplayFormatValues(
     DISPLAY_FORMAT_DATE,
     DISPLAY_FORMAT_TIME,
     DISPLAY_FORMAT_DATE_TIME,
-    getDateDisplayFormat(locale, dateOrderPreference),
     getTimeDisplayFormat(locale),
     getDateTimeDisplayFormat(locale, dateOrderPreference),
     DISPLAY_FORMAT_DURATION,
@@ -239,7 +239,7 @@ export function getDisplayFormatMenuSections({
       {
         id: "date",
         labelKey: "toolbar.displayFormat.date",
-        displayFormat: getDateDisplayFormat(locale, dateOrderPreference),
+        displayFormat: DISPLAY_FORMAT_DATE,
         previewKind: "date",
       },
       {
@@ -376,6 +376,9 @@ export function getDisplayFormatUiLabel(
     return t("toolbar.displayFormat.percent");
   }
 
+  const regional = isRegionalDateDisplayFormat(displayFormat);
+  if (regional) return t(regional === DISPLAY_FORMAT_DATE ? "toolbar.displayFormat.date" : "toolbar.displayFormat.dateTime");
+
   switch (displayFormat) {
     case undefined:
       return t("toolbar.displayFormat.automatic");
@@ -390,7 +393,6 @@ export function getDisplayFormatUiLabel(
     case buildCurrencyDisplayFormat(currencySymbol, true):
       return t("toolbar.displayFormat.currencyRounded");
     case DISPLAY_FORMAT_DATE:
-    case getDateDisplayFormat(locale, dateOrderPreference):
       return t("toolbar.displayFormat.date");
     case DISPLAY_FORMAT_TIME:
     case getTimeDisplayFormat(locale):
@@ -427,7 +429,6 @@ export function getPreviewCellForDisplayFormat(
 
   switch (displayFormat) {
     case DISPLAY_FORMAT_DATE:
-    case getDateDisplayFormat(locale, dateOrderPreference):
       return DISPLAY_FORMAT_DATE_PREVIEW_CELL;
     case DISPLAY_FORMAT_TIME:
     case getTimeDisplayFormat(locale):

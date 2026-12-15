@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession} from "../runtime";
 const sheetId = "sheet-1", objectId = "object-1";
@@ -10,7 +9,7 @@ it.each(["authored", "implicit"] as const)("converts the original first visible 
   const visibility = (hidden: boolean) => s.execute({kind: "sheet.setAxisVisibility", sheetId, axis: "column", writes: [{index: 1, hidden}]});
   try {
     await s.pasteText("Category\tHidden\tVisible\nA\t10\t100\nB\t20\t200");
-    const series = [{name: "Hidden", sourceIndex: 0, style: {fill: {color: "#aa0000"}}}, {name: "Visible", sourceIndex: 1, style: {fill: {color: "#0000aa"}}}];
+    const series = [{name: "Hidden", sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}}, style: {fill: {color: "#aa0000"}}}, {name: "Visible", sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}}, style: {fill: {color: "#0000aa"}}}];
     expect(await s.execute({kind: "chart.create", definition: {sheetId, name: "Chart", zIndex: 0,
       anchor: {cell: {row: 0, col: 5}, offsetX: 12, offsetY: 12, width: 420, height: 260},
       chart: {type: "line", dataOptions: {includeHiddenColumns: false}, ...(mode === "authored" ? {series} : {}),
@@ -20,7 +19,7 @@ it.each(["authored", "implicit"] as const)("converts the original first visible 
     expect(names()).toEqual(["Visible"]);
     const before = s.snapshot().workbook.document();
     expect(await setType("pie")).toMatchObject({status: "committed"});
-    expect(s.snapshot().workbook.object(objectId)?.chart).toMatchObject({type: "pie", series: mode === "authored" ? [series[1], series[0]] : [{sourceIndex: 1}, {sourceIndex: 0}]});
+    expect(s.snapshot().workbook.object(objectId)?.chart).toMatchObject({type: "pie", series: mode === "authored" ? [series[1], series[0]] : [{sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}}}, {sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}}}]});
     expect(names()).toEqual(["Visible"]);
     const pie = s.snapshot().workbook.document();
     await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before);

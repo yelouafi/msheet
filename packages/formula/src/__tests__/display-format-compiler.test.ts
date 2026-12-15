@@ -67,3 +67,9 @@ describe("display format compiler", () => {
     });
   });
 });
+
+it("compiles date-name locale tags per section and keeps untagged names English", () => {
+  const compiled = compileDisplayFormat('[$-fr-FR]mmmm;[$-de-DE]dddd;mmmmm');
+  expect(compiled.sections).toHaveLength(3);
+  expect(compiled.sections.map(section => section.dateNameLocale)).toEqual(['fr-FR', 'de-DE', undefined]);
+});

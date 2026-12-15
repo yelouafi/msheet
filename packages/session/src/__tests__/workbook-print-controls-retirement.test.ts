@@ -1,5 +1,4 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Print contracts must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Print contracts must use the current session");});
 import type {CellCoord} from "@msheet/core/types";
 import {createWorkbookSession, createWorkbookPrintSettingsCommand, getWorkbookPrintSettings,

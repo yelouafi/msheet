@@ -1,9 +1,10 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { CellValue } from "@msheet/core/types";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
-import { coerceScalarToNumeric } from "@msheet/formula/coercion";
+import { compareLookupValues } from "@msheet/formula/lookup-runtime";
 import {
   getArrayLikeScalarValue,
   isArrayLikeValue,
@@ -27,6 +28,7 @@ function toArrayLike(
   evaluate: (n: ASTNode, c: EvalContext) => FormulaResult,
 ): ArrayLikeSnapshot | SpreadsheetError {
   if (node.type === "range") {
+    if (!isCellCoordinate(node.start.row, node.start.col) || !isCellCoordinate(node.end.row, node.end.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = node.start.sheet ?? ctx.currentSheet;
     const startRow = Math.min(node.start.row, node.end.row);
     const endRow = Math.max(node.start.row, node.end.row);
@@ -39,6 +41,7 @@ function toArrayLike(
     };
   }
   if (node.type === "cellRef") {
+    if (!isCellCoordinate(node.ref.row, node.ref.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = node.ref.sheet ?? ctx.currentSheet;
     return {
       height: 1,
@@ -85,6 +88,7 @@ function resolveReference(
   evaluate: (n: ASTNode, c: EvalContext) => FormulaResult,
 ): FormulaReferenceValue | SpreadsheetError {
   if (node.type === "cellRef") {
+    if (!isCellCoordinate(node.ref.row, node.ref.col)) return new SpreadsheetError(ErrorType.REF);
     return {
       kind: "reference",
       sheet: node.ref.sheet ?? ctx.currentSheet,
@@ -96,6 +100,7 @@ function resolveReference(
     };
   }
   if (node.type === "range") {
+    if (!isCellCoordinate(node.start.row, node.start.col) || !isCellCoordinate(node.end.row, node.end.col)) return new SpreadsheetError(ErrorType.REF);
     const startRow = Math.min(node.start.row, node.end.row);
     const endRow = Math.max(node.start.row, node.end.row);
     const startCol = Math.min(node.start.col, node.end.col);
@@ -116,39 +121,6 @@ function resolveReference(
   return isReferenceValue(result)
     ? result
     : new SpreadsheetError(ErrorType.VALUE);
-}
-
-function compareLookup(
-  lookupValue: CellValue,
-  candidate: CellValue,
-  ctx: LookupCtx,
-): number | null {
-  if (candidate === null || candidate === "") return null;
-  if (isError(candidate)) return null;
-
-  if (
-    typeof lookupValue === "number"
-    || (lookupValue !== null
-      && typeof lookupValue === "object"
-      && !isError(lookupValue))
-  ) {
-    const l = coerceScalarToNumeric(lookupValue, ctx.numeric);
-    const c = coerceScalarToNumeric(candidate, ctx.numeric);
-    if (isError(l) || isError(c)) return null;
-    return ctx.numeric.toApproxNumber(l) - ctx.numeric.toApproxNumber(c);
-  }
-
-  if (typeof lookupValue === "string" && typeof candidate === "string") {
-    const lv = lookupValue.toLowerCase();
-    const cv = candidate.toLowerCase();
-    return lv < cv ? -1 : lv > cv ? 1 : 0;
-  }
-
-  if (typeof lookupValue === "boolean" && typeof candidate === "boolean") {
-    return (lookupValue ? 1 : 0) - (candidate ? 1 : 0);
-  }
-
-  return null;
 }
 
 function extractVector(
@@ -176,7 +148,9 @@ function findLookupIndex(
 ): number {
   let matchedIndex = -1;
   for (let i = 0; i < vector.length; i++) {
-    const cmp = compareLookup(lookupValue, vector[i] ?? null, ctx);
+    const candidate = vector[i] ?? null;
+    if (candidate === null || candidate === "") continue;
+    const cmp = compareLookupValues(lookupValue, candidate, ctx);
     if (cmp === null) continue;
     if (cmp >= 0) {
       matchedIndex = i;
@@ -194,6 +168,8 @@ export const REFERENCE_EXTRAS_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const node = args[0]!;
       if (node.type === "cellRef" || node.type === "range") {
+        if (node.type === "cellRef" ? !isCellCoordinate(node.ref.row, node.ref.col)
+          : !isCellCoordinate(node.start.row, node.start.col) || !isCellCoordinate(node.end.row, node.end.col)) return new SpreadsheetError(ErrorType.REF);
         return ctx.numeric.fromNumber(1);
       }
       const value = evaluate(node, ctx);
@@ -343,6 +319,7 @@ export const REFERENCE_EXTRAS_FUNCTIONS: FormulaFunctionDefinition[] = [
       const node = args[0];
       let reference: FormulaReferenceValue | null = null;
       if (node.type === "cellRef") {
+        if (!isCellCoordinate(node.ref.row, node.ref.col)) return new SpreadsheetError(ErrorType.REF);
         reference = {
           kind: "reference",
           sheet: node.ref.sheet ?? ctx.currentSheet,
@@ -353,6 +330,7 @@ export const REFERENCE_EXTRAS_FUNCTIONS: FormulaFunctionDefinition[] = [
           values: [[null]],
         };
       } else if (node.type === "range") {
+        if (!isCellCoordinate(node.start.row, node.start.col) || !isCellCoordinate(node.end.row, node.end.col)) return new SpreadsheetError(ErrorType.REF);
         reference = {
           kind: "reference",
           sheet: node.start.sheet ?? ctx.currentSheet,

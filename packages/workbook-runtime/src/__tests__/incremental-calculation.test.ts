@@ -6,7 +6,7 @@ import { FORMULA_FUNCTION_PACK as logical } from "@msheet/formula-pack-logical";
 import { FORMULA_FUNCTION_PACK as reference } from "@msheet/formula-pack-reference";
 import { prepareCalculation } from "../features/calculation";
 import { createFormulaEnvironment } from "../formula-environment";
-import { createCalculationBudget, DEFAULT_CALCULATION_LIMITS } from "../model/calculation-limits";
+import { createCommandBudget, DEFAULT_CALCULATION_LIMITS } from "../model/calculation-limits";
 const write = (runtime: WorkbookRuntime, row: number, col: number, input: string) => runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row, col, input}]});
 function value(runtime: WorkbookRuntime, row = 0, col = 0) {
   const cell = readStoredCell<CalculatedCell>(runtime.read().state.calculation.cells["sheet-1"], row, col);
@@ -47,7 +47,7 @@ it("retries blocked spills and invalidates readers of newly projected cells", as
   expect(value(runtime, 1)).toEqual({kind: "number", value: 7});
   await write(runtime, 0, 0, "4");
   expect(value(runtime, 0, 1)).toBeNull();
-  expect(value(runtime, 1)).toBeNull();
+  expect(value(runtime, 1)).toEqual({kind: "number", value: 0});
 });
 
 it("matches forced full derivation through a seeded dynamic-reference and spill timeline", async () => {
@@ -69,22 +69,26 @@ it("matches forced full derivation through a seeded dynamic-reference and spill 
     const state = runtime.read().state;
     const full = prepareCalculation({sheets: state.document.sheets, names: state.document.namedRanges,
       previousVolatileFormulas: state.calculation.volatileFormulas, previousSpillAnchors: state.calculation.spillAnchors, previousReadIndex: state.calculation.readIndex, previousCells: state.calculation.cells, previousPrograms: state.calculation.programs, previousDependencies: state.calculation.dependencies,
-      changes: {}, settings: state.document.settings, registry, now: new Date(0), limits: DEFAULT_CALCULATION_LIMITS,
-      budget: createCalculationBudget(DEFAULT_CALCULATION_LIMITS), full: true});
+      changes: {}, settings: state.document.settings, registry, limits: DEFAULT_CALCULATION_LIMITS,
+      budget: createCommandBudget(DEFAULT_CALCULATION_LIMITS), full: true});
     expect([...storedCells(state.calculation.cells["sheet-1"])]).toEqual([...storedCells(full.cells["sheet-1"])]);
   }
 });
 
-it("reconsiders clean spill owners when a new crossing projection changes collision order", async () => {
+it("keeps the cells of a clean spill owner against a crossing projection that is entered later", async () => {
+  // A2 ={1,2,3} shows A2:C2 and holds B2; B1 becomes ={4;5;6}, which would cover B2 (Excel 16.113.3 2026-10-10: the spill that
+  // was showing keeps its cells and the newcomer is #SPILL!). Entering B1 as a plain value again releases nothing.
   const runtime = new WorkbookRuntime({}, () => {});
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
     {row: 1, col: 0, input: "={1,2,3}"}, {row: 0, col: 1, input: "=5"},
   ]});
   await write(runtime, 0, 1, "={4;5;6}");
-  expect(value(runtime, 0, 1)).toEqual({kind: "number", value: 4});
-  expect(value(runtime, 1, 0)).toMatchObject({kind: "error", type: "#SPILL!"});
-  expect(value(runtime, 1, 1)).toEqual({kind: "number", value: 5});
+  expect(value(runtime, 0, 1)).toMatchObject({kind: "error", type: "#SPILL!"});
+  expect(value(runtime, 1, 0)).toEqual({kind: "number", value: 1});
+  expect(value(runtime, 1, 1)).toEqual({kind: "number", value: 2});
+  expect(value(runtime, 2, 1)).toBeNull();
   await write(runtime, 0, 1, "=7");
+  expect(value(runtime, 0, 1)).toEqual({kind: "number", value: 7});
   expect(value(runtime, 1, 0)).toEqual({kind: "number", value: 1});
   expect(value(runtime, 1, 1)).toEqual({kind: "number", value: 2});
   expect(value(runtime, 2, 1)).toBeNull();

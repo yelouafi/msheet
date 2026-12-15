@@ -1,3 +1,4 @@
+import {expectedThemeExport} from "./fixtures/runtime-adapter-parity";
 import {RuntimeWorkbookXlsxAdapter, serializeRuntimeXlsxWorkbook, parseRuntimeXlsxWorkbook} from "../runtime";
 import oracle from "./fixtures/public-workbook-oracle.json";
 import {decodeBase64} from "../binary-base64";
@@ -8,12 +9,11 @@ import {
   readOoxmlArchive,
   writeOoxmlArchive,
 } from "@msheet/ooxml";
-import { describe, expect, it, vi, afterEach } from "vitest";
+import { describe, expect, it, afterEach } from "vitest";
 import {
   parseXlsxWorkbook,
 } from "../index";
 import { XlsxWorkbookFormatError } from "@msheet/xlsx";
-vi.mock("@msheet/workbook", () => {throw Error("Public workbook tests must not load the old engine.");});
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
 const runtimes: ReturnType<typeof createWorkbookRuntime>[] = [];
 function create() {const runtime = createWorkbookRuntime(options, error => {throw error;}); runtimes.push(runtime); return runtime;}
@@ -30,7 +30,7 @@ async function compareReference(bytes: Uint8Array, index: number) {
   expect(imported.diagnostics).toEqual(original.warnings.map(warning => ({severity: "warning", ...warning})));
   expect(exported.diagnostics).toEqual(expected.warnings.map(warning => ({severity: "warning", ...warning})));
   const actual = await parseXlsxWorkbook(exported.bytes);
-  expect(actual.document).toEqual(reference.document);
+  expect(actual.document).toEqual(expectedThemeExport(reference.document, true));
   expect(actual.warnings).toEqual(reference.warnings);
   expect(bytes).toEqual(originalBytes);
   expect(JSON.stringify(imported.document)).toBe(before);
@@ -64,7 +64,7 @@ describe("public XLSX workbook interchange", () => {
     const exported = await serializeRuntimeXlsxWorkbook(workbook.snapshot().document(), options);
     await compareReference(exported.bytes, 0);
     const parsed = await parseXlsxWorkbook(exported.bytes);
-    const current = await parseRuntimeXlsxWorkbook(exported.bytes, options, {time: 1000, randomSeed: 42});
+    const current = await parseRuntimeXlsxWorkbook(exported.bytes, options, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     const loaded = loadWorkbookRuntime(current.document, options, error => {throw error;});
     expect(loaded.status).toBe("loaded");
     if (loaded.status !== "loaded") throw Error(loaded.message);

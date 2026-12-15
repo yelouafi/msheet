@@ -97,7 +97,7 @@ function parseComplex(
     return { re: 0, im: 0, suffix: "i" };
   }
 
-  const raw = coerceScalarToText(input, ctx.numeric);
+  const raw = coerceScalarToText(input, ctx);
   const text = raw.trim();
   if (text === "") {
     return new SpreadsheetError(ErrorType.NUM);
@@ -338,9 +338,9 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const realNumeric = coerceScalarToNumeric(realScalar, ctx.numeric);
+      const realNumeric = coerceScalarToNumeric(realScalar, ctx);
       if (isError(realNumeric)) return realNumeric;
-      const imagNumeric = coerceScalarToNumeric(imagScalar, ctx.numeric);
+      const imagNumeric = coerceScalarToNumeric(imagScalar, ctx);
       if (isError(imagNumeric)) return imagNumeric;
 
       let suffix: Suffix = "i";
@@ -577,7 +577,7 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
         if (typeof nCell === "boolean") {
           return new SpreadsheetError(ErrorType.VALUE);
         }
-        const nNumeric = coerceScalarToNumeric(nCell, ctx.numeric);
+        const nNumeric = coerceScalarToNumeric(nCell, ctx);
         if (isError(nNumeric)) return nNumeric;
         const n = ctx.numeric.toApproxNumber(nNumeric);
         if (!Number.isFinite(n)) return new SpreadsheetError(ErrorType.NUM);

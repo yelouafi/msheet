@@ -1,10 +1,11 @@
+import {pivotNameKey} from "@msheet/core";
+import {getWorkbookNumberFormatSettings} from "./workbook-format-options";
 import {
   readWorkbookPivotSourceSettings,
   prepareWorkbookPivotSourceEdit,
   type WorkbookPivotSourceEdit,
 } from "./workbook-pivot-source-edit";
 import {coordToLabel} from "@msheet/core/cell-address";
-import {resolveCurrencySymbol} from "@msheet/core/locale-settings";
 import {resolveWorkbookReferenceInput} from "./workbook-reference-input";
 import {
   prepareWorkbookPivotManualGrouping,
@@ -105,9 +106,12 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId?: string) {
   const captions = new Map(report.definition.measures.map(measure => [measure.id, measure.caption]));
   const axisIds = new Set([...report.definition.rowFieldIds, ...report.definition.columnFieldIds]);
   const filterIds = new Set(getWorkbookPivotFieldItems(report.definition, "filters").map(item => item.fieldId));
-  const fields = (data.retained?.sourceFields ?? []).map(field => ({...field,
-    addCommands: areaNames.map(area => ({area, addsAnotherMeasure: area === "values" && report.definition.measures.some(measure => measure.sourceFieldId === field.id), command: canAddWorkbookPivotField(report.definition, field.id, area)
-      ? fieldCommand({kind: "add", fieldId: field.id, area}) : null}))}));
+  const fields = (data.retained?.sourceFields ?? []).map(field => {
+    const placedIn = areaNames.filter(area => getWorkbookPivotFieldItems(report.definition, area).some(item => item.fieldId === field.id)), checked = placedIn.length > 0;
+    return {...field, checked, placedIn, checkCommand: fieldCommand({kind: checked ? "uncheck" : "check", fieldId: field.id}),
+      addCommands: areaNames.map(area => ({area, addsAnotherMeasure: area === "values" && report.definition.measures.some(measure => measure.sourceFieldId === field.id), command: canAddWorkbookPivotField(report.definition, field.id, area)
+        ? fieldCommand({kind: "add", fieldId: field.id, area}) : null}))};
+  });
   const areas = areaNames.map(area => {
     const items = getWorkbookPivotFieldItems(report.definition, area);
     return {area, items: items.map((item, index) => ({...item,
@@ -144,9 +148,9 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId?: string) {
     const protection = workbook.sheet(sibling.sheetId).protection;
     return !protection || protection.permissions.pivotTables;
   });
-  const usedNames = new Set(reports.map(report => report.name.toUpperCase()));
-  let duplicateNumber = 1; while (usedNames.has(`PIVOTTABLE ${duplicateNumber}`)) duplicateNumber++;
-  const duplicateName = `PivotTable ${duplicateNumber}`;
+  const usedNames = new Set(reports.map(report => pivotNameKey(report.name)));
+  let duplicateNumber = 1; while (usedNames.has(`PIVOTTABLE${duplicateNumber}`)) duplicateNumber++;
+  const duplicateName = `PivotTable${duplicateNumber}`;
   const extent = data.retained?.range, sheet = workbook.sheet(report.sheetId);
   const duplicateAnchor = extent ? [{row: extent.end.row + 2, col: extent.start.col}, {row: extent.start.row, col: extent.end.col + 2}]
     .find(anchor => anchor.row + extent.end.row - extent.start.row < sheet.rows
@@ -171,10 +175,7 @@ function derive(snapshot: WorkbookSessionSnapshot, pivotId?: string) {
       ? {...target, kind: "session.patchPivotMeasure" as const, measureId: measure.id, patch: {summarizeBy}} : null})),
   }));
   return ownData({...target, enabled, ...data, fields, areas, presentation, measures, axisFields: getWorkbookPivotAxisFields(data),
-    numberFormatSettings: {locale: workbook.settings.locale, functionLanguage: workbook.settings.functionLanguage,
-      dateOrderPreference: workbook.settings.dateOrderPreference,
-      currencySymbol: resolveCurrencySymbol(workbook.settings.locale, workbook.settings.currencySymbol),
-      ...resolveNumericSeparators(workbook.settings)},
+    numberFormatSettings: getWorkbookNumberFormatSettings(workbook.settings),
     sourceSettings: readWorkbookPivotSourceSettings(snapshot, data, enabled),
     duplicateTarget: enabled ? {...target, kind: "session.duplicatePivotReport" as const} : null, duplicateName, duplicateAnchor: duplicateAnchor ? coordToLabel(duplicateAnchor) : "",
     placement: {sheetId: report.sheetId, anchor: coordToLabel(report.anchor),
@@ -227,6 +228,7 @@ export function prepareWorkbookPivotEditor(snapshot: WorkbookSessionSnapshot, co
   if (command.kind === "session.movePivotReport" || command.kind === "session.duplicatePivotReport") {
     const destination = model.placement.destinations.find(sheet => sheet.id === command.destinationSheetId && sheet.enabled);
     const resolved = destination ? resolveWorkbookReferenceInput(snapshot.workbook, destination.id, command.anchor) : null;
+    if (resolved?.ok && resolved.whole) return {status: "rejected" as const, code: "wholeAxisUnsupported", message: "Entire rows or columns are not supported here yet."};
     if (!resolved?.ok || resolved.sheetId !== destination?.id || resolved.range.start.row !== resolved.range.end.row || resolved.range.start.col !== resolved.range.end.col)
       return {status: "rejected" as const, code: "invalidPivotDestination", message: "Choose one cell in a visible, editable destination worksheet."};
     if (command.kind === "session.duplicatePivotReport") return {status: "prepared" as const,

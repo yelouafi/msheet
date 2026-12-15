@@ -1,6 +1,7 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableTotalRowIndex } from "@msheet/core/tables";
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { CellEditor, storedCellsInRange, type CellStore } from "../internal/cell-store";
 import { equalData } from "../internal/equal-data";
 import type { Immutable } from "../internal/owned-data";
@@ -22,7 +23,7 @@ export function prepareTableColumnResizeCells(previous: Immutable<SpreadsheetTab
     || previous.columns.slice(0, next.columns.length).some((column, index) => !equalData(column, next.columns[index]))
     || next.columns.some((column, index) => column.index !== index))
     throw new TypeError("Column resizing must retain row geometry and surviving column definitions.");
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   const totalRow = getSpreadsheetTableTotalRowIndex(previous);
   const clearTotal = (col: number, cell: Immutable<AuthoredCell>) => {
     budget.charge("maxMaterializedCells", 1);

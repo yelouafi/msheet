@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
+import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session";
 import {WorkbookFormattingToolbar} from "../WorkbookFormattingToolbar";
@@ -23,7 +23,7 @@ it("formats the selected range and updates pressed state across undo", async () 
   fireEvent.click(view.getByRole("button", {name: "Bold (Ctrl+B)"}));
   await waitFor(() => expect(view.getByRole("button", {name: "Bold (Ctrl+B)"}).getAttribute("aria-pressed")).toBe("true"));
   expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format?.bold).toBe(true);
-  fireEvent.click(view.getByRole("button", {name: "Align Center"}));
+  fireEvent.click(view.getByRole("button", {name: "Align center"}));
   await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format?.align).toBe("center"));
   fireEvent.click(view.getByRole("button", {name: "Text wrapping"}));
   fireEvent.click(view.getByRole("menuitemradio", {name: "Wrap"}));
@@ -45,6 +45,28 @@ it("disables formatting during editing and applies numeric shortcuts without cha
   view.unmount(); session.dispose();
 });
 
+it("keeps arrow keys inside an open toolbar menu instead of moving toolbar focus", () => {
+  const session = createWorkbookSession({}, () => {});
+  const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
+  // Closed menus stay mounted (their checked items remain queryable) but are themselves hidden.
+  expect(view.container.querySelectorAll('[role="menu"]:not([hidden])')).toHaveLength(0);
+  expect(view.container.querySelectorAll('[role="menu"][hidden]')).toHaveLength(3);
+  const wrapping = view.getByRole("button", {name: "Text wrapping"});
+  wrapping.focus(); fireEvent.keyDown(wrapping, {key: "ArrowDown"});
+  const menu = view.getByRole("menu", {name: "Text wrapping"});
+  const items = within(menu).getAllByRole("menuitemradio");
+  expect(items.map(item => item.textContent)).toEqual(["Overflow", "Wrap", "Clip"]);
+  expect(document.activeElement).toBe(items[0]);
+  const press = (key: string) => fireEvent.keyDown(document.activeElement!, {key});
+  press("End"); expect(document.activeElement).toBe(items[2]);
+  press("ArrowRight"); expect(document.activeElement).toBe(items[2]);
+  press("ArrowLeft"); expect(document.activeElement).toBe(items[2]);
+  press("Home"); expect(document.activeElement).toBe(items[0]);
+  press("ArrowUp"); expect(document.activeElement).toBe(items[2]);
+  press("ArrowDown"); expect(document.activeElement).toBe(items[0]);
+  expect(wrapping.getAttribute("aria-expanded")).toBe("true");
+  view.unmount(); session.dispose();
+});
 it("applies and clears borders on the selected range with undo", async () => {
   const session = createWorkbookSession({}, () => {}); session.goTo("A1:B2");
   const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
@@ -52,32 +74,31 @@ it("applies and clears borders on the selected range with undo", async () => {
   borders.focus();
   fireEvent.keyDown(borders, {key: "ArrowDown"});
   expect(document.activeElement).toBe(view.getAllByRole("menuitem")[0]);
-  fireEvent.click(view.getByRole("menuitem", {name: "Outside Borders"}));
+  fireEvent.click(view.getByRole("menuitem", {name: "Outside borders"}));
   await waitFor(() => expect(Object.keys(session.snapshot().workbook.sheet("sheet-1").borderEdges ?? {}).length).toBeGreaterThan(0));
   const edges = session.snapshot().workbook.sheet("sheet-1").borderEdges;
   fireEvent.click(borders);
   fireEvent.keyDown(borders, {key: "ArrowUp"});
-  expect(document.activeElement).toBe(view.getByRole("menuitem", {name: "No Borders"}));
-  fireEvent.click(view.getByRole("menuitem", {name: "No Borders"}));
+  expect(document.activeElement).toBe(view.getByRole("menuitem", {name: "No borders"}));
+  fireEvent.click(view.getByRole("menuitem", {name: "No borders"}));
   await waitFor(() => expect(Object.keys(session.snapshot().workbook.sheet("sheet-1").borderEdges ?? {})).toHaveLength(0));
   await act(async () => {await session.undo();}); expect(session.snapshot().workbook.sheet("sheet-1").borderEdges).toEqual(edges);
-  expect(borders.closest("details")?.open).toBe(false); view.unmount(); session.dispose();
+  expect(borders.getAttribute("aria-expanded")).toBe("false"); view.unmount(); session.dispose();
 });
-it("clears content and formatting independently and restores both through undo", async () => {
-  const session = createWorkbookSession({}, () => {}); await session.pasteText("1\t2");
-  await session.formatSelection({bold: true, bgColor: "#ffff00"});
+it("opens the AutoSum options on the last option with ArrowUp and the first with ArrowDown", async () => {
+  const session = createWorkbookSession({}, () => {}); await session.pasteText("10\n20"); session.goTo("A3");
   const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
-  fireEvent.click(view.getByRole("button", {name: "More tools"}));
-  const clear = view.getByRole("combobox", {name: "Clear options"});
-  fireEvent.change(clear, {target: {value: "content"}});
-  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.input).toBe(""));
-  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format?.bold).toBe(true);
-  await act(async () => {await session.undo();});
-  fireEvent.change(clear, {target: {value: "formatting"}});
-  await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format).toBeUndefined());
-  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.input).toBe("2");
-  await act(async () => {await session.undo();});
-  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.format?.bgColor).toBe("#ffff00");
+  const trigger = view.getByRole("button", {name: "AutoSum options"});
+  act(() => trigger.focus()); fireEvent.keyDown(trigger, {key: "ArrowUp"});
+  const menu = view.getByRole("menu", {name: "AutoSum options"});
+  expect(within(menu).getAllByRole("menuitem")).toHaveLength(5);
+  expect(document.activeElement).toBe(within(menu).getByRole("menuitem", {name: "Max"}));
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  expect(view.queryByRole("menu")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
+  fireEvent.keyDown(trigger, {key: "ArrowDown"});
+  expect(document.activeElement).toBe(within(view.getByRole("menu")).getByRole("menuitem", {name: "AutoSum"}));
+  expect(session.snapshot().editing).toBeNull();
   view.unmount(); session.dispose();
 });
 it("starts a menu-selected formula preview without publishing workbook changes", async () => {
@@ -114,6 +135,20 @@ it("applies custom number formats across a selection, cancels drafts and restore
   await act(async () => {await session.redo();}); expect(session.snapshot().workbook.document()).toEqual(formatted);
   view.unmount(); session.dispose();
 });
+it("preserves visible whitespace and color in the custom number-format preview", async () => {
+  const session = createWorkbookSession({settings: {locale: 'en-US'}}, () => {});
+  await session.pasteText('-296.49');
+  const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
+  fireEvent.click(view.getByTestId('workbook-number-format'));
+  fireEvent.click(view.getByRole('menuitem', {name: /Custom/}));
+  fireEvent.change(view.getByTestId('workbook-number-format-pattern'), {target: {value: '#,##0.00_ ;[Red]\\-#,##0.00\\ '}});
+  const preview = view.getByTestId('workbook-number-format-preview');
+  expect(preview.textContent).toBe('-296.49 ');
+  expect(getComputedStyle(preview).whiteSpace).toBe('pre');
+  expect(getComputedStyle(preview).color).toBe('rgb(255, 0, 0)');
+  view.unmount(); session.dispose();
+});
+
 it("applies number-format presets and clears them with Automatic", async () => {
   const session = createWorkbookSession({}, () => {}); await session.pasteText("10");
   const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
@@ -123,5 +158,21 @@ it("applies number-format presets and clears them with Automatic", async () => {
   fireEvent.click(view.getByTestId("workbook-number-format"));
   fireEvent.click(Array.from(view.getByRole("menu", {name: "Number format options"}).querySelectorAll("button")).find(button => button.querySelector("span.min-w-0")?.textContent === "Automatic")!);
   await waitFor(() => expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format?.displayFormat).toBeUndefined());
+  view.unmount(); session.dispose();
+});
+
+it("opens the custom number format dialog from the picker with focus in its pattern, and Escape returns focus to the picker", async () => {
+  const session = createWorkbookSession({}, () => {}); await session.pasteText("10");
+  const view = render(<WorkbookFormattingToolbar session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} returnFocusToGrid={() => {}} />);
+  const picker = view.getByTestId("workbook-number-format");
+  fireEvent.click(picker);
+  fireEvent.click(view.getByRole("menuitem", {name: /Custom/}));
+  expect(view.queryByRole("menu", {name: "Number format options"})).toBeNull();
+  const dialog = view.getByRole("dialog", {name: "Custom format"});
+  await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByTestId("workbook-number-format-pattern")));
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  expect(view.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(picker));
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.format).toBeUndefined();
   view.unmount(); session.dispose();
 });

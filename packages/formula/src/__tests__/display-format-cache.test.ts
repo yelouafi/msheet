@@ -15,15 +15,22 @@ async function fixture() {
   return {compile, format};
 }
 
-it("reuses trimmed patterns and preserves text and color after eviction", async () => {
+it("keeps exact patterns distinct and preserves text and color after eviction", async () => {
   const {compile, format} = await fixture();
   const first = '[Blue]0.00" first"';
   expect(format(first)).toEqual({text: "12.50 first", color: "#0000ff"});
-  expect(format(`  ${first}  `)).toEqual({text: "12.50 first", color: "#0000ff"});
-  expect(compile).toHaveBeenCalledTimes(1);
+  expect(format(`${first}  `)).toEqual({text: "12.50 first  ", color: "#0000ff"});
+  expect(compile).toHaveBeenCalledTimes(2);
   for (let index = 0; index < 128; index++) expect(format(`0.0"${"x".repeat(index + 1)}"`).text).toBe(`12.5${"x".repeat(index + 1)}`);
   expect(format(first)).toEqual({text: "12.50 first", color: "#0000ff"});
-  expect(compile).toHaveBeenCalledTimes(130);
+  expect(compile).toHaveBeenCalledTimes(131);
+});
+
+it.each([false, true])("distinguishes literal whitespace in either cache call order (%s)", async reverse => {
+  const {format} = await fixture();
+  const cases = [['0.0', '12.5'], ['0.0 ', '12.5 '], [' 0.0 ', ' 12.5 '], ['0.0\\ ', '12.5 ']];
+  if (reverse) cases.reverse();
+  for (const [pattern, expected] of cases) expect(format(pattern).text).toBe(expected);
 });
 
 it("renders oversized patterns without retaining them or evicting ordinary formats", async () => {

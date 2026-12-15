@@ -1,3 +1,5 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import { describe, expect, it } from "vitest";
 import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
@@ -11,7 +13,7 @@ import {
   materializeFormulaResult,
   type FormulaResult,
 } from "@msheet/formula/reference-value";
-import { tokenize } from "@msheet/formula/tokenizer";
+import { tokenize } from "@msheet/formula/test-utils/conformity";
 import { FORMULA_FUNCTION_PACK as ARRAY_FORMULA_FUNCTION_PACK } from "@msheet/formula-pack-array";
 import { FORMULA_FUNCTION_PACK } from "../../index";
 import { ErrorType, err, matrix, runAuditCase, type AuditFormulaCase } from "../harness";
@@ -39,7 +41,7 @@ function makeContext(
   cells: Record<string, InputScalar> = {},
   registry = referenceRegistry,
 ): EvalContext {
-  return {
+  return {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "Sheet1",
     currentCell: { row: 0, col: 0 },
     functionRegistry: registry,

@@ -1,4 +1,4 @@
-import {encodeLegacyWorkbookClipboard, LEGACY_WORKBOOK_CLIPBOARD_MIME, encodeWorkbookClipboardDocument, WORKBOOK_DOCUMENT_CLIPBOARD_MIME} from "@msheet/msheet-format/clipboard";
+import {encodeWorkbookClipboardDocument, WORKBOOK_DOCUMENT_CLIPBOARD_MIME} from "@msheet/msheet-format/clipboard";
 import type { WorkbookInteractionController } from "@msheet/interaction";
 import {rememberWorkbookClipboardTransfer, WORKBOOK_CAPTURE_MIME} from "./workbook-clipboard-transfer";
 
@@ -27,11 +27,8 @@ function handleWorkbookClipboardWriteEvent(event: TextCopyEvent, controller: Wor
   if (result?.status === "copied" || result?.status === "cut") {
     event.clipboardData.setData("text/plain", result.text);
     event.clipboardData.setData(WORKBOOK_CAPTURE_MIME, rememberWorkbookClipboardTransfer(controller, result.clipboard, result.text));
-    const documents = controller.exportClipboardDocuments();
-    const portable = encodeWorkbookClipboardDocument(documents, result.text);
+    const portable = encodeWorkbookClipboardDocument(controller.exportClipboardDocuments(), result.text);
     if (portable) event.clipboardData.setData(WORKBOOK_DOCUMENT_CLIPBOARD_MIME, portable);
-    const legacy = encodeLegacyWorkbookClipboard(documents, result.text);
-    if (legacy) event.clipboardData.setData(LEGACY_WORKBOOK_CLIPBOARD_MIME, legacy);
     event.preventDefault();
   }
   return result;

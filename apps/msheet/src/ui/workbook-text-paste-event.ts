@@ -1,4 +1,4 @@
-import {decodeLegacyWorkbookClipboard, LEGACY_WORKBOOK_CLIPBOARD_MIME, decodeWorkbookClipboardDocument, WORKBOOK_DOCUMENT_CLIPBOARD_MIME} from "@msheet/msheet-format/clipboard";
+import {decodeWorkbookClipboardDocument, WORKBOOK_DOCUMENT_CLIPBOARD_MIME} from "@msheet/msheet-format/clipboard";
 import type { WorkbookInteractionController, WorkbookInteractionResult } from "@msheet/interaction";
 import {readWorkbookClipboardTransfer, WORKBOOK_CAPTURE_MIME} from "./workbook-clipboard-transfer";
 
@@ -18,10 +18,8 @@ export function handleWorkbookTextPasteEvent(event: TextPasteEvent, controller: 
     ? readWorkbookClipboardTransfer(controller, event.clipboardData.getData(WORKBOOK_CAPTURE_MIME), text) : undefined;
   const portable = event.clipboardData.types.includes(WORKBOOK_DOCUMENT_CLIPBOARD_MIME)
     ? decodeWorkbookClipboardDocument(event.clipboardData.getData(WORKBOOK_DOCUMENT_CLIPBOARD_MIME), text) : null;
-  const legacy = !portable && event.clipboardData.types.includes(LEGACY_WORKBOOK_CLIPBOARD_MIME)
-    ? decodeLegacyWorkbookClipboard(event.clipboardData.getData(LEGACY_WORKBOOK_CLIPBOARD_MIME), text) : null;
   const operation = (captured ? controller.handlePasteCaptured(surface, captured) : null)
-    ?? (portable || legacy ? controller.handlePasteDocuments(portable ?? legacy, surface) : null)
+    ?? (portable ? controller.handlePasteDocuments(portable, surface) : null)
     ?? controller.handlePasteText(text, surface);
   if (operation) event.preventDefault();
   return operation;

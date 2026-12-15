@@ -1,5 +1,6 @@
 import {expect} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {clickButtonOrMenuCommand, runMenuCommand} from "./workbook-test-controls";
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 
 export function createChartBrowserControls(view: Bun.WebView, ui: Browser) {
@@ -8,6 +9,7 @@ export function createChartBrowserControls(view: Bun.WebView, ui: Browser) {
     return `${letters}${row + 1}`;
   };
   const clickButtonByLabel = async (_view: Bun.WebView, label: string) => {
+    if (await clickButtonOrMenuCommand(view, label)) return;
     await view.evaluate(`(() => {const button = Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === ${JSON.stringify(label)} || button.textContent.trim() === ${JSON.stringify(label)});
       if (!button || button.disabled) throw Error('Missing enabled button ' + ${JSON.stringify(label)}); button.click();})()`);
   };
@@ -27,11 +29,17 @@ export function createChartBrowserControls(view: Bun.WebView, ui: Browser) {
     catch (error) {if (error instanceof SyntaxError) expect(actual).toBe(expected); else throw error;}
   };
   const visibility = async (axis: "row" | "column", operation: "hide" | "show", start: number, count: number) => {
-    await ui.goTo(axis === "row" ? `A${start + 1}:Z${start + count}` : `${ref(0, start)}:${ref(99, start + count - 1)}`);
-    await view.evaluate(`(() => {const select = document.querySelector('[data-testid="workbook-structure-${axis}"]');
-      const option = Array.from(select.options).find(option => option.value === '${operation}');
-      if (!option || option.disabled) throw Error('Unavailable ${axis} ${operation}');
-      select.value = '${operation}'; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+    // Whole rows/columns come from the gesture (RC-S4g1): an axis reference, not a cell block that spans the grid.
+    // The name box then shows the full block (A2:Z4, B1:B100), so ui.goTo's echo check does not apply.
+    const letters = (col: number) => ref(0, col).slice(0, -1), first = letters(start), last = letters(start + count - 1);
+    const reference = axis === "row" ? `${start + 1}:${start + count}` : `${first}:${last}`;
+    const label = axis === "row" ? `^A${start + 1}:[A-Z]+${start + count}$` : `^${first}1:${last}[0-9]+$`;
+    await view.evaluate(`(() => {const input = document.querySelector('[data-testid="active-cell-label"]'); input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(reference)});
+      input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));})()`);
+    await ui.wait(`String(new RegExp(${JSON.stringify(label)}).test(document.querySelector('[data-testid="active-cell-label"]')?.value ?? ''))`);
+    // Format > Hide and unhide; runMenuCommand waits for the command to be enabled.
+    await runMenuCommand(view, `${operation}-${axis === "row" ? "rows" : "columns"}`);
     await ui.saved();
   };
 async function revealChartEditorControl(view: Bun.WebView, testId: string): Promise<void> {
@@ -58,10 +66,12 @@ async function clickByTestId(view: Bun.WebView, testId: string): Promise<void> {
   await view.click(`[data-testid="${testId}"]`);
 }
 
+/** With `commit`, presses Enter afterwards: live panel fields commit on Enter or blur, not on each keystroke. */
 async function setTextInputByTestId(
   view: Bun.WebView,
   testId: string,
   value: string,
+  {commit = false}: {commit?: boolean} = {},
 ): Promise<void> {
   await revealChartEditorControl(view, testId);
   await view.evaluate(`(() => {
@@ -76,9 +86,11 @@ async function setTextInputByTestId(
     const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
     descriptor?.set?.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    if (${JSON.stringify(commit)}) input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   })()`);
 }
 
+/** Sets a slider as a drag would and releases it: sliders commit once on release. */
 async function setRangeInputByTestId(
   view: Bun.WebView,
   testId: string,
@@ -97,6 +109,7 @@ async function setRangeInputByTestId(
     const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
     descriptor?.set?.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
   })()`);
 }
 

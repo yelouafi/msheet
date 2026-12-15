@@ -18,7 +18,7 @@ it("retains disambiguated table chart labels through conversion and XLSX bytes",
     await commit({kind: "table.convertToRange", tableId: table.id, hiddenHeaderPolicy: "reveal"});
     const before = runtime.snapshot().document(), exported = await serializeRuntimeXlsxWorkbook(before);
     expect(exported.warnings).toEqual([]);
-    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     expect(imported.warnings).toEqual([]);
     const loaded = loadWorkbookRuntime(imported.document, {}, () => {});
     if (loaded.status !== "loaded") throw Error(loaded.message);

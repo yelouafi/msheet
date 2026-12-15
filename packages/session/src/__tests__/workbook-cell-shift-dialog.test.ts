@@ -17,6 +17,7 @@ it("selects shape-based defaults after preparation and describes the effective d
   await session.requestCellShiftAvailability();
   expect(getWorkbookCellShiftDialogReadModel(session.snapshot(), "delete")).toMatchObject({rangeLabel: "E6", defaultOptionId: "left"});
   session.beginEdit("draft");
+  expect(getWorkbookCellShiftDialogReadModel(session.snapshot(), "insert").options).toHaveLength(4);
   expect(getWorkbookCellShiftDialogReadModel(session.snapshot(), "insert").options.every(option => !option.enabled)).toBe(true);
   expect(before.preparation.status).toBe("unchecked"); session.dispose();
 });
@@ -48,6 +49,7 @@ it("keeps all cell-dialog options disabled inside a generated PivotTable and res
       session.select(report.sheetId, {activeCell: range.start, ranges: [range]});
       for (const mode of ["insert", "delete"] as const) {
         const model = getWorkbookCellShiftDialogReadModel(session.snapshot(), mode);
+        expect(model.options).toHaveLength(4);
         expect(model.enabled).toBe(false); expect(model.options.every(option => !option.enabled)).toBe(true);
         expect(model.preparation.canCheck).toBe(false);
       }
@@ -55,7 +57,10 @@ it("keeps all cell-dialog options disabled inside a generated PivotTable and res
       expect(getWorkbookCellShiftDialogReadModel(session.snapshot(), "insert").enabled).toBe(false);
     }
     session.goTo("E10"); await session.requestCellShiftAvailability();
-    for (const mode of ["insert", "delete"] as const) expect(getWorkbookCellShiftDialogReadModel(session.snapshot(), mode).options.every(option => option.enabled)).toBe(true);
+    for (const mode of ["insert", "delete"] as const) {
+      expect(getWorkbookCellShiftDialogReadModel(session.snapshot(), mode).options).toHaveLength(4);
+      expect(getWorkbookCellShiftDialogReadModel(session.snapshot(), mode).options.every(option => option.enabled)).toBe(true);
+    }
     // Disjoint operations use the active cell, not another selected report area.
     session.select(report.sheetId, {activeCell: {row: 9, col: 4}, ranges: [{start: {row: 0, col: 0}, end: {row: 1, col: 1}}, {start: {row: 9, col: 4}, end: {row: 9, col: 4}}]});
     await session.requestCellShiftAvailability(); expect(getWorkbookCellShiftDialogReadModel(session.snapshot(), "delete").enabled).toBe(true);
@@ -71,6 +76,7 @@ it("disables cell-dialog choices if report-range inspection exhausts its read bu
     for (const mode of ["insert", "delete"] as const) {
       const model = getWorkbookCellShiftDialogReadModel(limited, mode);
       expect(model.enabled).toBe(false); expect(model.preparation.canCheck).toBe(false);
+      expect(model.options).toHaveLength(4);
       expect(model.options.every(option => !option.enabled)).toBe(true);
     }
     expect(session.snapshot()).toBe(snapshot);

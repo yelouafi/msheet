@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import { exportWorkbookDocument } from "../export-workbook-document";
 import { loadWorkbookRuntime } from "../index";
 import { expect, it } from "vitest";
@@ -13,11 +14,11 @@ import { prepareStructuralNameBindings } from "../features/structural-name-bindi
 import { AxisSplice } from "../internal/axis-splice";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { CellEditor, readStoredCell } from "../internal/cell-store";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import type { AuthoredCell, WorkbookState } from "../model/workbook";
 
 const limits = resolveCalculationLimits();
-const budget = () => createCalculationBudget(limits);
+const budget = () => createCommandBudget(limits);
 const registry = createFormulaEnvironment([]);
 async function fixture(local: boolean) {
   const runtime = new WorkbookRuntime({rows: 30, cols: 10}, () => {});
@@ -45,7 +46,7 @@ async function fixture(local: boolean) {
   return {runtime, original, candidate, key};
 }
 function settle(candidate: Immutable<WorkbookState>) {
-  const result = prepareCalculatedState(candidate, {}, registry, limits, new Date(0), budget());
+  const result = prepareCalculatedState(candidate, {}, registry, limits, budget());
   if (result.status !== "prepared") throw Error(result.status);
   return ownData(result.state);
 }
@@ -68,7 +69,7 @@ it("invalidates a bound caller when its actual historical target changes", async
   const edit = editor.finish();
   const next = ownData({...settled, document: {...settled.document, sheets: {...settled.document.sheets,
     [sheet.id]: {...sheet, cells: edit.cells}}}});
-  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, new Date(0), budget(), true);
+  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, budget(), true);
   if (result.status !== "prepared") throw Error(result.status);
   expect(value(result.state)).toMatchObject({present: true, value: {value: {kind: "number", value: 12}}});
 });
@@ -80,7 +81,7 @@ it("rejects missing caller coverage instead of publishing a formula error", asyn
   expect(runtime.read()).toBe(original);
 });
 
-it("retains a blank named result when the historical target is empty", async () => {
+it("publishes zero for a named cell formula when the historical target is empty", async () => {
   const {candidate} = await fixture(true);
   const sheet = candidate.document.sheets["sheet-2"];
   const editor = new CellEditor<AuthoredCell>(sheet.cells);
@@ -88,9 +89,9 @@ it("retains a blank named result when the historical target is empty", async () 
   const edit = editor.finish();
   const next = ownData({...candidate, document: {...candidate.document, sheets: {...candidate.document.sheets,
     [sheet.id]: {...sheet, cells: edit.cells}}}});
-  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, new Date(0), budget());
+  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, budget());
   if (result.status !== "prepared") throw Error(result.status);
-  expect(value(result.state)).toMatchObject({present: true, value: {value: null}});
+  expect(value(result.state)).toMatchObject({present: true, value: {value: {kind: "number", value: 0}}});
 });
 
 it("orders bound dependencies using the nested name's evaluation sheet as its caller", async () => {
@@ -116,7 +117,7 @@ it("orders bound dependencies using the nested name's evaluation sheet as its ca
   const edit = editor.finish();
   const next = ownData({...candidate, document: {...candidate.document, namedRanges: names,
     sheets: {...candidate.document.sheets, [sheet.id]: {...sheet, cells: edit.cells}}}});
-  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, new Date(0), budget());
+  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, budget());
   if (result.status !== "prepared") throw Error(result.status);
   expect(value(result.state)).toMatchObject({present: true, value: {value: {kind: "number", value: 99}}});
 });
@@ -129,7 +130,7 @@ it("settles a formula at the historical target before reading its bound name", a
   const edit = editor.finish();
   const next = ownData({...candidate, document: {...candidate.document,
     sheets: {...candidate.document.sheets, [sheet.id]: {...sheet, cells: edit.cells}}}});
-  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, new Date(0), budget());
+  const result = prepareCalculatedState(next, {[sheet.id]: edit.changes}, registry, limits, budget());
   if (result.status !== "prepared") throw Error(result.status);
   expect(value(result.state)).toMatchObject({present: true, value: {value: {kind: "number", value: 5}}});
 });
@@ -139,7 +140,7 @@ it("grows bound caller coverage before evaluating a batched write beyond the gri
   const result = prepareWorkbookCommand({...original, state: candidate}, {kind: "workbook.batch", commands: [
     {kind: "cells.write", sheetId: "sheet-2", writes: [{row: 39, col: 1, input: "12"}]},
     {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 35, col: 0, input: "=Data!Relative"}]},
-  ]}, registry, limits, new Date(0), budget());
+  ]}, registry, limits, captureEvaluationClock(new Date(0)), budget());
   if (result.status !== "prepared") throw Error(result.status);
   expect(readStoredCell(result.state.calculation.cells["sheet-1"], 35, 0))
     .toMatchObject({present: true, value: {value: {kind: "number", value: 12}}});
@@ -153,7 +154,7 @@ it.each(["format", "spill"] as const)("settles complete name coverage after %s g
   const command = kind === "format"
     ? {kind: "cells.format" as const, sheetId: "sheet-1", writes: [{row: 35, col: 12, format: {bold: true}}]}
     : {kind: "cells.write" as const, sheetId: "sheet-1", writes: [{row: 29, col: 2, input: "=Data!B1:B4"}]};
-  const result = prepareWorkbookCommand({...original, state: candidate}, command, registry, limits, new Date(0), budget());
+  const result = prepareWorkbookCommand({...original, state: candidate}, command, registry, limits, captureEvaluationClock(new Date(0)), budget());
   if (result.status !== "prepared") throw Error(result.status);
   expect(result.state.document.sheets["sheet-1"].gridRows).toBe(kind === "format" ? 36 : 33);
   const name = result.state.document.namedRanges[key];
@@ -168,7 +169,7 @@ it.each([true, false])("authors new-sheet caller bindings from the current defin
     {kind: "cells.write", sheetId: "sheet-3", writes: [
       {row: 16, col: 1, input: "64"}, {row: 11, col: 0, input: local ? "=Archive!Relative" : "=Relative"},
     ]},
-  ]}, registry, limits, new Date(0), budget());
+  ]}, registry, limits, captureEvaluationClock(new Date(0)), budget());
   if (result.status !== "prepared") throw Error(JSON.stringify(result));
   expect(readStoredCell(result.state.calculation.cells["sheet-3"], 11, 0))
     .toMatchObject({present: true, value: {value: {kind: "number", value: local ? 99 : 64}}});
@@ -236,4 +237,21 @@ it("formats cells using historical named values after public load and reload", a
   const reloaded = loadWorkbookRuntime(runtime.snapshot().document(), {}, () => {});
   if (reloaded.status !== "loaded") throw Error(JSON.stringify(reloaded));
   expect(reloaded.runtime.snapshot().format("sheet-1", {row: 11, col: 0})).toMatchObject({format: {bold: true}});
+});
+
+it("charges the binding reader's construction to every resolution of a name, not only the first", async () => {
+  const {candidate, key} = await fixture(true);
+  const defined = candidate.document.namedRanges[key];
+  const spent = () => {
+    const real = budget(), totals: Record<string, number> = {};
+    return {totals, budget: {remaining: real.remaining, charge(limit: Parameters<typeof real.charge>[0], amount: number) { totals[limit] = (totals[limit] ?? 0) + amount; real.charge(limit, amount); }}};
+  };
+  const meter = spent(), reader = createNameFormulaReader(meter.budget, registry);
+  const caller = {sheetId: "sheet-1", cell: {row: 11, col: 0}};
+  reader.resolve(defined, caller);
+  const first = {...meter.totals};
+  reader.resolve(defined, caller);
+  const second = Object.fromEntries(Object.entries(meter.totals).map(([limit, total]) => [limit, total - (first[limit] ?? 0)]));
+  expect(second).toEqual(first);
+  expect(Object.keys(first).length).toBeGreaterThan(1);
 });

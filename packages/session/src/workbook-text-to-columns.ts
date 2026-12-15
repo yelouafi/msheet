@@ -1,6 +1,9 @@
+import {toRuntimeCellRange} from "./workbook-selection-axes";
 import {normalizeBounds, doBoundsIntersect} from "@msheet/core/bounds";
-import {coordToLabel, labelToCoord} from "@msheet/core/cell-address";
+import {coordToLabel, labelToCoord, packCellKey, type CellKey} from "@msheet/core/cell-address";
 import {ownData} from "@msheet/core/owned-data";
+import {isNumericValue} from "@msheet/core/numeric";
+import {sniffDelimiter} from "@msheet/core/delimited-text";
 import {parseTextToColumnsRow, SpreadsheetTextToColumnsParseError, TextToColumnsLimitError, type SpreadsheetTextToColumnsQuote} from "@msheet/core/text-to-columns";
 import {CalculationLimitError, type WorkbookCellSnapshot} from "@msheet/workbook-runtime";
 import type {CellRange, CellCoord} from "@msheet/core/types";
@@ -33,14 +36,22 @@ const inside = (coord: CellCoord, range: CellRange) => {
 };
 const validCoord = (value: CellCoord | undefined) => !!value && [value.row, value.col].every(n => Number.isSafeInteger(n) && n >= 0);
 
-export function getWorkbookTextToColumnsAvailability(snapshot: WorkbookSessionSnapshot): boolean {
-  if (snapshot.editing || snapshot.selection.ranges.length !== 1) return false;
+/** Why Text to Columns cannot start from the selection, with the codes its dialog reports; null when it can. */
+export function getWorkbookTextToColumnsDisabledReason(snapshot: WorkbookSessionSnapshot):
+  Extract<WorkbookTextToColumnsError, "editing" | "invalidSelection" | "multipleColumns" | "sourceTooLarge" | "mergedCells" | "emptySource"> | null {
+  if (snapshot.editing) return "editing";
+  if (snapshot.selection.ranges.length !== 1) return "invalidSelection";
   const range = snapshot.selection.ranges[0], bounds = normalizeBounds(range);
-  if (bounds.topLeft.col !== bounds.bottomRight.col || bounds.bottomRight.row - bounds.topLeft.row + 1 > MAX_ROWS) return false;
+  if (bounds.topLeft.col !== bounds.bottomRight.col) return "multipleColumns";
+  if (bounds.bottomRight.row - bounds.topLeft.row + 1 > MAX_ROWS) return "sourceTooLarge";
   const sheet = snapshot.workbook.sheet(snapshot.activeSheetId);
-  if (Object.values(sheet.merges).some(merge => doBoundsIntersect(bounds, normalizeBounds(merge)))) return false;
-  try {return snapshot.workbook.cells(sheet.id, range).some(entry => hasContent(entry.cell));}
-  catch (error) {if (error instanceof CalculationLimitError) return false; throw error;}
+  if (Object.values(sheet.merges).some(merge => doBoundsIntersect(bounds, normalizeBounds(merge)))) return "mergedCells";
+  try {return snapshot.workbook.cells(sheet.id, toRuntimeCellRange(range)).some(entry => hasContent(entry.cell)) ? null : "emptySource";}
+  catch (error) {if (error instanceof CalculationLimitError) return "sourceTooLarge"; throw error;}
+}
+
+export function getWorkbookTextToColumnsAvailability(snapshot: WorkbookSessionSnapshot): boolean {
+  return getWorkbookTextToColumnsDisabledReason(snapshot) === null;
 }
 
 function plan(snapshot: WorkbookSessionSnapshot, source: WorkbookTextToColumnsCommand["source"], input: WorkbookTextToColumnsInput) {
@@ -66,13 +77,10 @@ function plan(snapshot: WorkbookSessionSnapshot, source: WorkbookTextToColumnsCo
   if (merged(source.sheetId, source.range)) return finish("mergedCells");
   try {
     let textLength = 0, content = false;
-    const entries = workbook.referenceCells([{sheetId: source.sheetId, range: source.range}])[0].cells;
+    const entries = workbook.referenceCells([{sheetId: source.sheetId, range: toRuntimeCellRange(source.range)}])[0].cells;
     for (const entry of entries) {
       content ||= hasContent(entry.cell);
-      const cell = entry.cell, value = cell?.value;
-      // Preserve the existing conversion contract: text/boolean results use
-      // their value; other values retain their authored input syntax.
-      const text = typeof value === "string" || typeof value === "boolean" ? String(value) : cell?.input ?? "";
+      const text = splitText(snapshot, source.sheetId, entry, entry.cell);
       try {
         const fields = parseTextToColumnsRow(text, {...input, maxFields: Math.floor(MAX_CELLS / count), maxLength: MAX_TEXT - textLength});
         textLength += text.length; rows.push(fields); width = Math.max(width, fields.length);
@@ -88,16 +96,16 @@ function plan(snapshot: WorkbookSessionSnapshot, source: WorkbookTextToColumnsCo
     destinationRange = {start: anchor!, end};
     if (end.row >= 1_048_576 || end.col >= 16_384 || !validCoord(end)) return finish("destinationTooLarge");
     if (merged(target.id, destinationRange)) return finish("mergedCells");
-    const existing = new Map<string, WorkbookCellSnapshot>();
+    const existing = new Map<CellKey, WorkbookCellSnapshot>();
     if (anchor!.row < target.rows && anchor!.col < target.columns) {
       const clipped = {start: anchor!, end: {row: Math.min(end.row, target.rows - 1), col: Math.min(end.col, target.columns - 1)}};
-      for (const entry of workbook.cells(target.id, clipped)) existing.set(`${entry.row}:${entry.col}`, entry.cell);
+      for (const entry of workbook.cells(target.id, clipped)) existing.set(packCellKey(entry.row, entry.col), entry.cell);
     }
     const pivots = workbook.pivotReports().filter(report => report.sheetId === target.id && report.range);
     let blankSpill = false;
     for (let row = 0; row < count; row++) for (let col = 0; col < width; col++) {
       const coord = {row: anchor!.row + row, col: anchor!.col + col}, value = rows[row][col] ?? "";
-      const cell = existing.get(`${coord.row}:${coord.col}`);
+      const cell = existing.get(packCellKey(coord.row, coord.col));
       blankSpill ||= value === "" && cell?.spill?.kind === "child";
       if (hasContent(cell) && !(source.sheetId === target.id && inside(coord, source.range))) {
         overwriteCount++; overwriteFirstCellLabel ??= coordToLabel(coord);
@@ -113,9 +121,25 @@ function plan(snapshot: WorkbookSessionSnapshot, source: WorkbookTextToColumnsCo
   }
 }
 
+// The text a cell splits (see plan()).
+const splitText = (snapshot: WorkbookSessionSnapshot, sheetId: string, coord: CellCoord, cell: WorkbookCellSnapshot | null | undefined) =>
+  // Captured numbers have no authored input syntax. Use the editor's localized
+  // text so committing a field cannot reinterpret a numeric value as text.
+  cell && !cell.source && isNumericValue(cell.value) ? snapshot.workbook.cellEditorInput(sheetId, coord)
+    : typeof cell?.value === "string" || typeof cell?.value === "boolean" ? String(cell.value) : cell?.input ?? "";
+/** The delimiter sniffed from the first 20 source cells, or a comma. */
+function sniffSourceDelimiter(snapshot: WorkbookSessionSnapshot, range: CellRange) {
+  const {topLeft, bottomRight} = normalizeBounds(range);
+  try {
+    const sample = snapshot.workbook.cells(snapshot.activeSheetId, {start: topLeft, end: {row: Math.min(bottomRight.row, topLeft.row + 19), col: topLeft.col}});
+    return sniffDelimiter(sample.map(entry => splitText(snapshot, snapshot.activeSheetId, entry, entry.cell)).join("\n")) ?? ",";
+  } catch (error) {if (error instanceof CalculationLimitError) return ","; throw error;}
+}
+
+/** Without a draft delimiter the delimiter is sniffed from the source (comma, semicolon, tab or pipe). */
 export function getWorkbookTextToColumnsReadModel(snapshot: WorkbookSessionSnapshot, draft?: Partial<WorkbookTextToColumnsInput>) {
-  const source = {sheetId: snapshot.activeSheetId, range: snapshot.selection.ranges[0] ?? {start: snapshot.selection.activeCell, end: snapshot.selection.activeCell}};
-  const input: WorkbookTextToColumnsInput = {delimiter: draft?.delimiter ?? ",", quote: draft?.quote ?? "double", allowOverwrite: draft?.allowOverwrite ?? false,
+  const source = {sheetId: snapshot.activeSheetId, range: toRuntimeCellRange(snapshot.selection.ranges[0] ?? {start: snapshot.selection.activeCell, end: snapshot.selection.activeCell})};
+  const input: WorkbookTextToColumnsInput = {delimiter: draft?.delimiter ?? sniffSourceDelimiter(snapshot, source.range), quote: draft?.quote ?? "double", allowOverwrite: draft?.allowOverwrite ?? false,
     destination: draft?.destination ?? {sheetId: source.sheetId, anchor: coordToLabel(normalizeBounds(source.range).topLeft)}};
   const prepared = plan(snapshot, source, input), errorCode = snapshot.selection.ranges.length !== 1 ? "invalidSelection" : prepared.errorCode;
   const destinationSheet = snapshot.workbook.sheets.find(sheet => sheet.id === input.destination.sheetId);

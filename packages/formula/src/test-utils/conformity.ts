@@ -1,6 +1,7 @@
+import {resolveValueConversion} from "../coercion";
 import { expect } from "vitest";
 import type { FormulaDialectOptions } from "../dialect";
-import { tokenize } from "../tokenizer";
+import { tokenize as tokenizeWithDialect } from "../tokenizer";
 import { parse } from "../parser";
 import { evaluate } from "../evaluator";
 import type { CellValue } from "@msheet/core/types";
@@ -14,6 +15,8 @@ import {
   buildDateSerial,
   buildTimeSerial,
   type DateOrderPreference,
+  type EvaluationClock,
+  captureEvaluationClock,
 } from "@msheet/core/temporal";
 import type { FormulaFunctionPack } from "../function-pack";
 import {
@@ -38,9 +41,11 @@ export interface AuditContextOptions {
   dateOrderPreference?: DateOrderPreference;
   decimalSeparator?: string;
   thousandsSeparator?: string;
-  now?: Date;
+  currencySymbol?: string;
+  clock?: EvaluationClock;
   cellInputs?: Record<string, string>;
   filteredRows?: Iterable<number>;
+  filterMode?: boolean;
   hiddenRows?: Iterable<number>;
   currentCell?: {
     row: number;
@@ -104,6 +109,25 @@ const DEFAULT_AUDIT_CONTEXT = {
   thousandsSeparator: ",",
 };
 
+// Audit cases are written in the en-US formula grammar. Without an explicit
+// locale or separator the tokenizer would follow the host locale, so pin it.
+function resolveAuditDialect(
+  dialect: FormulaDialectOptions | undefined,
+): FormulaDialectOptions {
+  if (dialect?.locale !== undefined || dialect?.decimalSeparator !== undefined) {
+    return dialect;
+  }
+  return { ...dialect, decimalSeparator: "." };
+}
+
+/** Tokenizes in the en-US formula grammar unless the dialect names another. */
+export function tokenize(
+  source: string,
+  dialect?: FormulaDialectOptions,
+): ReturnType<typeof tokenizeWithDialect> {
+  return tokenizeWithDialect(source, resolveAuditDialect(dialect));
+}
+
 function toCellValue(value: InputScalar): CellValue {
   return typeof value === "number" ? numberBackend.fromNumber(value) : value;
 }
@@ -139,14 +163,8 @@ function makeContext(
     currentCell: options.currentCell ?? { row: 0, col: 0 },
     numeric: numberBackend,
     functionRegistry: registry,
-    locale: options.locale ?? DEFAULT_AUDIT_CONTEXT.locale,
-    dateOrderPreference:
-      options.dateOrderPreference ?? DEFAULT_AUDIT_CONTEXT.dateOrderPreference,
-    decimalSeparator:
-      options.decimalSeparator ?? DEFAULT_AUDIT_CONTEXT.decimalSeparator,
-    thousandsSeparator:
-      options.thousandsSeparator ?? DEFAULT_AUDIT_CONTEXT.thousandsSeparator,
-    now: options.now,
+    conversion: resolveValueConversion({...DEFAULT_AUDIT_CONTEXT, ...options}, numberBackend),
+    clock: options.clock ?? captureEvaluationClock(new Date("2026-11-05T12:00:00Z")),
     resolvePivotData: options.resolvePivotData,
     getCellValue(_sheet: string, row: number, col: number): CellValue {
       const key = `${row},${col}`;
@@ -156,6 +174,7 @@ function makeContext(
       const key = `${row},${col}`;
       return options.cellInputs?.[key] ?? null;
     },
+    isSheetFilterMode() {return options.filterMode ?? false;},
     isRowFiltered(_sheet: string, row: number): boolean {
       return filteredRows.has(row);
     },

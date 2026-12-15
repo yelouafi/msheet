@@ -27,16 +27,20 @@ it("accepts omitted border sides through range import and rejects malformed cont
   for (const invalid of [{...edge, end: null}, {...edge, extra: true}, {...edge, start: {...edge.start, style: {...edge.start.style, width: "2"}}}])
     expect(() => importWorkbookRangeDocument({...raw, sheet: {...raw.sheet, borderEdges: {"v:1:0": invalid}}})).toThrow();
 });
-it("classifies every authored sheet and document field and derives all five transferable stores", () => {
+it("classifies every authored sheet and document field and derives finite and axis-only transferable stores", () => {
   expectTypeOf<keyof typeof RANGE_TRANSFER_SHEET_FIELD_POLICY>().toEqualTypeOf<keyof AuthoredSheet>();
   expectTypeOf<keyof typeof RANGE_TRANSFER_DOCUMENT_FIELD_POLICY>().toEqualTypeOf<keyof AuthoredWorkbook>();
   expectTypeOf<keyof typeof RANGE_OPERATION_POLICY>().toEqualTypeOf<"transfer" | "referenceMove" | "history">();
-  expectTypeOf<RangeTransferField>().toEqualTypeOf<"cells" | "borderEdges" | "conditionalFormats" | "dataValidationRules" | "columnWidths">();
+  expectTypeOf<RangeTransferField>().toEqualTypeOf<"cells" | "borderEdges" | "conditionalFormats" | "dataValidationRules" | "columnWidths" | "rowHeights" | "hiddenRows" | "hiddenColumns">();
+  expectTypeOf<CapturedRangeCopySource["axisOutlines"]>().toEqualTypeOf<import("../features/whole-axis-outlines").CapturedAxisOutlines | undefined>();
+  expectTypeOf<WorkbookRangeDocument["axisOutlines"]>().toEqualTypeOf<import("../features/whole-axis-outlines").CapturedAxisOutlines | undefined>();
   expectTypeOf<keyof RangeTransferSheetStores>().toEqualTypeOf<RangeTransferField>();
   expectTypeOf<Exclude<keyof CapturedRangeCopySource["sheet"], "id" | "name" | "gridRows" | "gridCols" | "merges">>().toEqualTypeOf<RangeTransferField>();
   expectTypeOf<Exclude<keyof WorkbookRangeDocument["sheet"], "id" | "name" | "gridRows" | "gridCols">>().toEqualTypeOf<RangeTransferField>();
   expect(Object.entries(RANGE_TRANSFER_SHEET_FIELD_POLICY).filter(([, policy]) => policy === "include").map(([field]) => field).sort())
     .toEqual(["borderEdges", "cells", "columnWidths", "conditionalFormats", "dataValidationRules"]);
+  expect(Object.entries(RANGE_TRANSFER_SHEET_FIELD_POLICY).filter(([, policy]) => policy === "axis-only").map(([field]) => field).sort())
+    .toEqual(["hiddenColumns", "hiddenRows", "rowHeights"]);
   expect(RANGE_OPERATION_POLICY.history).toBe("complete-version");
 });
 it("guards merged captures and separates spill values from transferable authored records", async () => {
@@ -99,4 +103,15 @@ it("restores complete versions and rejects fabricated history rather than trusti
   expect(f.runtime.snapshot().document()).toEqual(before.document());
   expect((await f.runtime.restore(result.commit.history, "redo")).status).toBe("committed");
   expect(f.runtime.snapshot().document()).toEqual(after.document());
+});
+
+it("keeps outlines in the portable top-level axis contract without transferring sheet group ids", async () => {
+  const {runtime, commit} = await fixture();
+  try {
+    await commit({kind: "outline.create", sheetId, axis: "row", start: 2, end: 3, collapsed: true});
+    const document = exportWorkbookRangeDocument(runtime.snapshot().captureRange(sheetId, {start: {row: 1, col: 0}, end: {row: 4, col: 16383}}));
+    expect(document.axisOutlines).toEqual({rows: [{start: 2, end: 3, collapsed: true}]});
+    expect(document.sheet).not.toHaveProperty("rowGroups");
+    expect(exportWorkbookRangeDocument(importWorkbookRangeDocument(document)).axisOutlines).toEqual({rows: [{start: 2, end: 3, collapsed: true}]});
+  } finally {runtime.dispose();}
 });

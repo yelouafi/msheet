@@ -17,7 +17,7 @@ async function fixture() {
       condition: {kind: "boolean"}, allowBlank: true, invalidBehavior: "reject"}})).status).toBe("committed");
   }
   expect((await runtime.execute({kind: "dataValidation.create", sheetId: "sheet-3", definition: {ranges: [range(9)],
-    condition: {kind: "list", source: {kind: "range", sheetId: "sheet-1", range: range(0)}},
+    condition: {kind: "list", source: {kind: "reference", formula: "=Sheet1!$A$1:$A$1"}, formulaAnchor: {row: 9, col: 0}},
     allowBlank: true, invalidBehavior: "reject"}})).status).toBe("committed");
   return runtime;
 }
@@ -33,7 +33,7 @@ it("shares split identities across rule families and updates third-sheet list de
   expect(target.dataValidationRules[0].ranges).toEqual([range(5, 5, 2)]);
   expect(target.conditionalFormats[0].id).not.toBe(target.dataValidationRules[0].id);
   expect(result.nextRule).toBe(state.identities.nextRule + 2);
-  expect(refs.dataValidationRules[0].condition).toEqual({kind: "list", source: {kind: "range", sheetId: "sheet-2", range: range(5, 5, 2)}});
+  expect(refs.dataValidationRules[0].condition).toEqual({kind: "list", source: {kind: "reference", formula: "=Target!$C$6:$C$6"}, formulaAnchor: {row: 9, col: 0}});
   expect(runtime.read().state).toBe(state);
 });
 it("rejects the complete preparation on work exhaustion without consuming identities", async () => {

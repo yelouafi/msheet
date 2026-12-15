@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
 import { rewriteStructuralGeneratedFormulaReferences } from "./structural-generated-formula-references";
 import { CellEditor, storedCells, type CellStore } from "../internal/cell-store";
@@ -11,7 +12,7 @@ import { rewriteStructuralFormulaReferences } from "./structural-formula-referen
 export function* planStructuralCellFormulas(cells: CellStore<AuthoredCell>, hostSheetName: string, targetSheetName: string,
   axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget, generatedRegions?: readonly GeneratedReferenceRegion[]) {
   let work = 0;
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   for (const [row, col, cell] of storedCells<AuthoredCell>(cells)) {
     if (++work % 128 === 0) yield;
     budget.charge("maxCellReads", 1);

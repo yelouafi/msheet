@@ -22,7 +22,7 @@ function flattenToNumbers(
       if (isError(cell)) return cell;
       if (cell === null || cell === "") continue;
       if (typeof cell === "string") continue; // silently skip text
-      const numeric = coerceScalarToNumeric(cell, ctx.numeric);
+      const numeric = coerceScalarToNumeric(cell, ctx);
       if (isError(numeric)) return numeric;
       nums.push(ctx.numeric.toApproxNumber(numeric));
     }
@@ -55,7 +55,7 @@ function collectPairedNumbers(
     if (v1 === null || v1 === "") {
       nums1 = [];
     } else {
-      const n = coerceScalarToNumeric(v1, ctx.numeric);
+      const n = coerceScalarToNumeric(v1, ctx);
       if (isError(n)) return n;
       nums1 = [ctx.numeric.toApproxNumber(n)];
     }
@@ -68,7 +68,7 @@ function collectPairedNumbers(
     if (v2 === null || v2 === "") {
       nums2 = [];
     } else {
-      const n = coerceScalarToNumeric(v2, ctx.numeric);
+      const n = coerceScalarToNumeric(v2, ctx);
       if (isError(n)) return n;
       nums2 = [ctx.numeric.toApproxNumber(n)];
     }

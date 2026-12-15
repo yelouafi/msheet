@@ -1,7 +1,8 @@
-import type { NumericBackend } from "@msheet/core/numeric";
+import type {EvaluationClock} from "@msheet/core/temporal";
+import type {ResolvedValueConversion} from "@msheet/formula/coercion";
 import type { DeepReadonly } from "@msheet/core/readonly";
 import type {
-  CellFormat,
+  ConcreteCellFormat,
   CellData,
   CellCoord,
   CellRange,
@@ -9,7 +10,6 @@ import type {
   NamedRange,
   Worksheet,
 } from "@msheet/core/types";
-import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula/function-registry";
 import type { StructuredReferenceNode } from "@msheet/formula/ast";
 import type { SpreadsheetError } from "@msheet/core/errors";
@@ -23,7 +23,7 @@ export interface ConditionalFormatRuleInput {
   stopIfTrue?: boolean;
   scope?: ConditionalFormatRule["scope"];
   condition: ConditionalFormatRule["condition"];
-  format: Partial<CellFormat>;
+  format: Partial<ConcreteCellFormat>;
 }
 
 export interface ConditionalFormatEvaluationOptions {
@@ -52,6 +52,11 @@ export interface ConditionalFormatEvaluationOptions {
   /** Reserve a rectangular formula range before allocating or reading it.
    * Does not cover arrays allocated internally by formula functions. */
   reserveFormulaRange?: (height: number, width: number) => void;
+  /** Filter-mode query for any referenced worksheet ID. */
+  isSheetFilterMode?: (sheetId: string) => boolean;
+  /** The last row of a range a host cannot read cell by cell (A:A) that can hold a value;
+   * every row below it is blank. The host charges the rows it stands for. */
+  rangeExtent?: (sheetId: string, top: number, left: number, bottom: number, right: number) => number;
   /** Reserve statistical working sets before scanning any covered cells.
    * Invoked only when the snapshot's rule statistics are not cached. */
   reserveStatistics?: (ranges: readonly DeepReadonly<CellRange>[]) => void;
@@ -59,12 +64,12 @@ export interface ConditionalFormatEvaluationOptions {
   sheetOrder?: readonly string[];
   namedRanges?: DeepReadonly<Record<string, NamedRange>>;
   cache?: ConditionalFormatEvaluationCache;
-  numeric?: NumericBackend;
-  locale?: string;
-  dateOrderPreference?: DateOrderPreference;
-  decimalSeparator?: string;
-  thousandsSeparator?: string;
-  now?: Date;
+  /** Starts recording what the host charges while a statistic is built; the returned function stops recording and
+   * returns a function that charges the same again. A cached statistic replays it, so what a read costs never depends
+   * on which read built the statistic. */
+  recordCharges?: () => () => () => void;
+  conversion: ResolvedValueConversion;
+  clock: EvaluationClock;
   /** Host-owned stream per formula evaluation. Stable owner coordinates let a
    * snapshot host replay entropy independently of cell/rule traversal order. */
   createRandomSource?: (owner: {readonly sheetId: string; readonly cell: Readonly<CellCoord>;
@@ -80,6 +85,8 @@ export interface ConditionalFormatEvaluationCache {
   iconSetStats: WeakMap<ConditionalFormatRule, ConditionalFormatIconSetStats | null>;
   rankedValueCutoffs: WeakMap<ConditionalFormatRule, number | null>;
   averageValues: WeakMap<ConditionalFormatRule, number | null>;
+  /** What building the statistic of a rule charged, to charge again when it is reused. */
+  replays: WeakMap<ConditionalFormatRule, () => void>;
 }
 
 export interface ConditionalFormatNormalizationOptions {

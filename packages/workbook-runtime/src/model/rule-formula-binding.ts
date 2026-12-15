@@ -55,6 +55,8 @@ type StructuralFormulaTransform = NameReferenceRename | TableRangeConversion | {
   readonly newName: string;
 } | {
   readonly kind: "translate";
+  /** Packed capture coordinates are provisional; paste composes this displacement before replay. */
+  readonly deferred?: true;
   readonly axis: "row" | "col";
   readonly sourceStart: number;
   readonly destinationStart: number;

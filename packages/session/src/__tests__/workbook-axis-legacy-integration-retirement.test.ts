@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession} from "../runtime";
 const sheetId = "sheet-1";
@@ -9,7 +8,7 @@ it("hides the original row, selects the next visible row and shows its adjacent 
   await s.selectHeader(sheetId, {kind: "row", index: 2}); const before = s.snapshot();
   expect(await s.execute({kind: "session.setSelectedAxisVisibility", axis: "row", operation: "hide"})).toMatchObject({status: "committed"});
   const hidden = s.snapshot(); expect(hidden.workbook.sheet(sheetId).hiddenRows).toEqual({2: true});
-  expect(hidden.selection.ranges).toEqual([{start: {row: 3, col: 0}, end: {row: 3, col: 9}}]);
+  expect(hidden.selection.ranges).toEqual([{whole: "rows", start: {row: 3, col: 0}, end: {row: 3, col: 9}}]);
   expect(hidden.history.undoDepth).toBe(before.history.undoDepth + 1);
   await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document()); expect(s.snapshot().selection).toEqual(before.selection);
   await s.redo(); expect(s.snapshot().workbook.document()).toEqual(hidden.workbook.document()); expect(s.snapshot().selection).toEqual(hidden.selection);
@@ -19,7 +18,7 @@ it("hides the original row, selects the next visible row and shows its adjacent 
   await s.redo(); expect(s.snapshot().workbook.document()).toEqual(shown.workbook.document());
  } finally {s.dispose();}
 });
-it("keeps the original filter-hidden rows separate from manual visibility during navigation", async () => {
+it("navigates filter-hidden rows and shows adjacent snapshot rows", async () => {
  const s = create(); try {
   await s.pasteText("Status\nkeep\nhide\nkeep\nhide");
   expect(await s.execute({kind: "filter.set", target: {kind: "range", sheetId}, range: {start: {row: 0, col: 0}, end: {row: 4, col: 0}}, criteria: {0: {type: "equals", value: "keep"}}})).toMatchObject({status: "committed"});
@@ -29,11 +28,12 @@ it("keeps the original filter-hidden rows separate from manual visibility during
   s.navigate("up"); expect(s.snapshot().selection.activeCell).toEqual({row: 1, col: 0});
   s.navigate("down"); expect(s.snapshot().selection.activeCell).toEqual({row: 3, col: 0});
   await s.selectHeader(sheetId, {kind: "row", index: 3}); const before = s.snapshot();
-  expect(await s.execute({kind: "session.setSelectedAxisVisibility", axis: "row", operation: "show"})).toMatchObject({status: "unchanged"});
-  expect(s.snapshot().workbook).toBe(before.workbook); expect(s.snapshot().history).toEqual(before.history);
+  expect(await s.execute({kind: "session.setSelectedAxisVisibility", axis: "row", operation: "show"})).toMatchObject({status: "committed"});
+  const shown = s.snapshot(); expect(shown.workbook.sheet(sheetId).filteredRows).toEqual({});
+  expect(shown.history.undoDepth).toBe(before.history.undoDepth + 1);
   expect(await s.execute({kind: "filter.remove", target: {kind: "range", sheetId}})).toMatchObject({status: "committed"});
   const after = s.snapshot(); expect(after.workbook.sheet(sheetId).filteredRows).toEqual({}); expect(after.workbook.sheet(sheetId).hiddenRows).toEqual({});
-  await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());
+  await s.undo(); expect(s.snapshot().workbook.document()).toEqual(shown.workbook.document());
   await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after.workbook.document());
  } finally {s.dispose();}
 });

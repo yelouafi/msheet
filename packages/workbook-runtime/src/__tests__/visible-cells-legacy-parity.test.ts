@@ -40,6 +40,9 @@ it("finds visible cells within a bounded range", async () => {
       await commit({kind: "cells.write", sheetId, writes: [{row, col: 4, input}]});
     await commit({kind: "filter.set", target: {kind: "range", sheetId},
       range: {start: {row: 0, col: 4}, end: {row: 3, col: 4}}, criteria: {4: {type: "oneOf", values: ["keep"]}}});
-    expect(runtime.snapshot().visibleRanges(sheetId, [range])).toEqual(expected);
+    expect(runtime.snapshot().visibleRanges(sheetId, [range])).toEqual([
+      {start: {row: 0, col: 0}, end: {row: 2, col: 1}},
+      {start: {row: 0, col: 3}, end: {row: 2, col: 3}},
+    ]);
   } finally {runtime.dispose();}
 });

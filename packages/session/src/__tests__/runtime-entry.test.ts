@@ -1,5 +1,4 @@
-import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw new Error("Replacement session must not initialize the legacy workbook.");});
+import {expect, it} from "vitest";
 import {createWorkbookSession, getWorkbookCellReadModel, getWorkbookObjectDuplicationReadModel, normalizeSpreadsheetPasteSpecialOptions} from "@msheet/session/runtime";
 
 it("loads the replacement and shared presentation without the legacy workbook", async () => {

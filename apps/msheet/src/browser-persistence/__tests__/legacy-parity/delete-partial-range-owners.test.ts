@@ -5,8 +5,8 @@ import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
 
 const owners = ["cell formula", "conditional-format range", "data-validation range", "data-validation list source", "named range", "range hyperlink", "print area", "chart range"] as const;
 it.each((["row", "column"] as const).flatMap(axis => owners.map(kind => ({axis, kind}))))("preserves exact $kind membership or rejects partial $axis deletion", async ({axis, kind}) => {
-  let saved: string | null = null;
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})}, onError = vi.fn();
+  let saved: Uint8Array | null = null;
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})}, onError = vi.fn();
   const owner = await openPersistedWorkbookSession({backend, runtime: {rows: 8, cols: 8}, onError, onState: () => {}}), session = owner.session, sheetId = "sheet-1";
   const partial = {start: {row: 0, col: 0}, end: {row: 2, col: 1}}, target = {row: 0, col: 4};
   const commit = async (command: WorkbookSessionCommand) => {const result = await session.execute(command); expect(result.status, JSON.stringify(result)).toBe("committed");};
@@ -16,7 +16,7 @@ it.each((["row", "column"] as const).flatMap(axis => owners.map(kind => ({axis, 
     else if (kind === "conditional-format range") await commit({kind: "conditionalFormat.create", sheetId, definition: {ranges: [partial], condition: {type: "text", operator: "contains", value: "x"}, format: {bold: true}}});
     else if (kind === "data-validation range" || kind === "data-validation list source") await commit({kind: "dataValidation.create", sheetId, definition: {
       ranges: kind === "data-validation range" ? [partial] : [{start: target, end: target}],
-      condition: {kind: "list", source: kind === "data-validation range" ? {kind: "literal", values: ["x"]} : {kind: "range", sheetId, range: partial}}, allowBlank: true, invalidBehavior: "reject"}});
+      condition: {kind: "list", source: kind === "data-validation range" ? {kind: "literal", values: ["x"]} : {kind: "reference", formula: "=$A$1:$B$3"}, formulaAnchor: target}, allowBlank: true, invalidBehavior: "reject"}});
     else if (kind === "named range") await commit({kind: "name.setRange", name: "Partial", sheetId, ...partial});
     else if (kind === "range hyperlink") {
       await commit({kind: "cells.write", sheetId, writes: [{...target, input: "link"}]});

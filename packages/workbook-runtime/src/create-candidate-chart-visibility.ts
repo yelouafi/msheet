@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "./read-sheet-filtered-rows";
 import { isWorksheetOutlineIndexHidden } from "@msheet/core/worksheet-outline";
 import type { WorkbookState } from "./model/workbook";
 import type { CalculationBudget } from "./model/calculation-limits";
@@ -11,7 +12,7 @@ export function createCandidateChartVisibility(input: Immutable<WorkbookState>, 
     return sheets[id];
   };
   return {
-      isRowFiltered(id, row) {sheet(id); return state.calculation.filteredRows[id]?.[row] === true;},
+      isRowFiltered(id, row) {sheet(id); return readSheetFilteredRows(state.document, id)?.[row] === true;},
       isRowHidden(id, row) {
         const source = sheet(id);
         if (source.hiddenRows?.[row] === true) return true;

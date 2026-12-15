@@ -44,7 +44,7 @@ it("moves the original report, range source and dependent formula through safe r
     expect(columns.snapshot().pivotEditor(pivotId)?.report.anchor).toEqual({row: 5, col: 4}); reload(columns);
   } finally {columns.dispose();}
 });
-it("rejects the original structural splits, report deletion and off-grid movement atomically", async () => {
+it("rejects the original structural splits, report deletion and true hard-limit movement atomically", async () => {
   const runtime = await fixture();
   try {
     for (const command of [splice("row", "insert", 6), splice("row", "delete", 5), splice("column", "insert", 1), splice("column", "delete", 0)]) {
@@ -53,8 +53,13 @@ it("rejects the original structural splits, report deletion and off-grid movemen
     expect(runtime.snapshot().pivotEditor(pivotId)).toMatchObject({report: {anchor: {row: 5, col: 0}}, retained: {resultRevision: 1, range: {start: {row: 5, col: 0}, end: {row: 8, col: 1}}}});
     expect(runtime.snapshot().cell(sheetId, {row: 5, col: 0})?.value).toBe("Region"); expect(total(runtime)).toEqual({kind: "number", value: 30}); expect(runtime.snapshot().cell(sheetId, {row: 1, col: 0})?.input).toBe("North");
     await commit(runtime, {kind: "pivot.setPlacements", updates: [{pivotId, sheetId, anchor: {row: 26, col: 0}}]});
+    await commit(runtime, splice("row", "insert", 0));
+    expect(runtime.snapshot().sheet(sheetId).rows).toBe(31);
+    expect(runtime.snapshot().pivotEditor(pivotId)).toMatchObject({report: {anchor: {row: 27, col: 0}}, retained: {range: {end: {row: 30, col: 1}}}});
+    await commit(runtime, {kind: "sheet.ensureGrid", sheetId, rows: 1048576, cols: 10});
+    await commit(runtime, {kind: "pivot.setPlacements", updates: [{pivotId, sheetId, anchor: {row: 1048572, col: 0}}]});
     const before = runtime.snapshot(); expect((await runtime.execute(splice("row", "insert", 0))).status).toBe("rejected"); expect(runtime.snapshot()).toBe(before);
-    expect(runtime.snapshot().pivotEditor(pivotId)).toMatchObject({report: {anchor: {row: 26, col: 0}}, retained: {range: {end: {row: 29, col: 1}}}});
+    expect(runtime.snapshot().pivotEditor(pivotId)).toMatchObject({report: {anchor: {row: 1048572, col: 0}}, retained: {range: {end: {row: 1048575, col: 1}}}});
   } finally {runtime.dispose();}
 });
 it("protects the original live source while allowing partial row removal and report-sheet deletion", async () => {

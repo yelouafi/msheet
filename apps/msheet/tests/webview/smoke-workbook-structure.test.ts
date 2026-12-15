@@ -1,13 +1,21 @@
 import {expect, test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
+import {runMenuCommand} from "./workbook-test-controls";
+
+/** Row and column commands are menu commands (Insert > Rows/Columns, Edit > Delete, Format > Hide and unhide, Data > Group and outline). */
+const structureCommand = (axis: string, operation: string) => {
+  const noun = axis === "row" ? "rows" : "columns";
+  if (operation === "insertBefore") return axis === "row" ? "insert-rows-above" : "insert-columns-left";
+  if (operation === "insertAfter") return axis === "row" ? "insert-rows-below" : "insert-columns-right";
+  return `${operation}-${noun}`;
+};
 
 test("replacement row and column commands move formulas, undo and persist", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({width: 1200, height: 850, dataStore: "ephemeral"});
   const formula = `document.querySelector('textarea[aria-label="Formula bar"]')?.value`;
   const selectCommand = async (axis: string, operation: string) => {
-    await view.evaluate(`(() => {const select = document.querySelector('[data-testid="workbook-structure-${axis}"]'); select.focus();
-      select.value = ${JSON.stringify(operation)}; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+    await runMenuCommand(view, structureCommand(axis, operation));
     await waitForExpression(view, `document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
   };
   const goTo = async (reference: string) => {
@@ -55,8 +63,7 @@ test("replacement hidden axes persist, skip during navigation and can be shown a
     await view.evaluate(`document.querySelector(${JSON.stringify(nameBox)}).dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}))`);
   };
   const operation = async (axis: string, value: string) => {
-    await view.evaluate(`(() => {const select = document.querySelector('[data-testid="workbook-structure-${axis}"]'); select.focus();
-      select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+    await runMenuCommand(view, structureCommand(axis, value));
     await waitForExpression(view, `document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
   };
   const navigate = async (key: string, label: string) => {
@@ -93,14 +100,14 @@ test("replacement outline controls collapse, persist and expand row and column g
     await view.evaluate(`document.querySelector(${JSON.stringify(nameBox)}).dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}))`);
   };
   const operation = async (axis: string, value: string) => {
-    await view.evaluate(`(() => {const select = document.querySelector('[data-testid="workbook-structure-${axis}"]'); select.focus();
-      select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+    await runMenuCommand(view, structureCommand(axis, value));
     await waitForExpression(view, `document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
   };
   const toggle = async (axis: string, expected: string) => {
     await waitForExpression(view, `document.querySelector('[data-testid^="workbook-outline-${axis}-"]')?.disabled === false`, "true");
-    await view.evaluate(`(() => {const button = document.querySelector('[data-testid^="workbook-outline-${axis}-"]');
-      button.closest('details').open = true; button.focus(); button.click();})()`);
+    if (!await view.evaluate(`!!document.querySelector('[data-testid="workbook-outline-popover-${axis}-panel"][role="dialog"]')`))
+      await runMenuCommand(view, axis === "row" ? "outline-rows" : "outline-columns");
+    await view.evaluate(`(() => {const button = document.querySelector('[data-testid^="workbook-outline-${axis}-"]'); button.focus(); button.click();})()`);
     await waitForExpression(view, `document.querySelector('[data-testid^="workbook-outline-${axis}-"]')?.textContent`, expected);
   };
   try {
@@ -115,7 +122,8 @@ test("replacement outline controls collapse, persist and expand row and column g
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await waitForExpression(view, `document.querySelector('[data-testid^="workbook-outline-row-"]')?.textContent`, "Expand rows 2–2");
     await toggle("row", "Collapse rows 2–2"); await toggle("column", "Collapse columns B–B");
-    await view.evaluate(`document.querySelectorAll('details[name="workbook-outline-controls"]').forEach(details => details.open = false)`);
+    // Applying an outline group closed its popover.
+    await waitForExpression(view, `!document.querySelector('[data-testid^="workbook-outline-popover-"][role="dialog"]')`, "true");
     await goTo("A2");
     await view.click('[data-testid^="workbook-outline-control-row-"]');
     await waitForExpression(view, `document.querySelector('[data-testid^="workbook-outline-control-row-"]')?.getAttribute('aria-expanded')`, "false");

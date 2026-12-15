@@ -1,6 +1,7 @@
 import { isNumericValue, type NumericBackend } from "@msheet/core/numeric";
 import {
-  formatTemporalInput,
+  formatTemporalDisplay,
+  resolveTemporalLocale,
   type DateOrderPreference,
 } from "@msheet/core/temporal";
 import type { CellValue } from "@msheet/core/types";
@@ -32,6 +33,8 @@ export function formatPivotMemberValue(
       options.locale,
       options.decimalSeparator,
       options.thousandsSeparator,
+      "cell",
+      options.dateOrderPreference,
     );
   }
   if (isNumericValue(displayValue)) {
@@ -43,6 +46,8 @@ export function formatPivotMemberValue(
         options.locale,
         options.decimalSeparator,
         options.thousandsSeparator,
+        "cell",
+        options.dateOrderPreference,
       );
     }
     if (
@@ -50,11 +55,13 @@ export function formatPivotMemberValue(
       || field?.kind === "date-time"
       || field?.kind === "time"
     ) {
-      return formatTemporalInput(
+      // Member labels use display fields, preserving their canonical spelling.
+      const preference = options.dateOrderPreference ?? "browser";
+      return formatTemporalDisplay(
         approximate,
         field.kind,
         options.locale,
-        options.dateOrderPreference,
+        preference === "browser" ? resolveTemporalLocale(options.locale).dateOrder : preference,
       );
     }
     return formatCellScalarValue(
@@ -63,6 +70,8 @@ export function formatPivotMemberValue(
       options.locale,
       options.decimalSeparator,
       options.thousandsSeparator,
+      "cell",
+      options.dateOrderPreference,
     );
   }
   return displayValue.toString();

@@ -1,0 +1,273 @@
+{
+  "calculationSemantics": 5,
+  "limits": {},
+  "sheets": {
+    "sheet-1": {
+      "name": "Sheet1",
+      "cells": {
+        "A1": {
+          "input": "Status",
+          "value": "Status",
+          "spill": null,
+          "intent": "Value-filter header."
+        },
+        "B1": {
+          "input": "Amount",
+          "value": "Amount",
+          "spill": null,
+          "intent": "Custom-filter measure header."
+        },
+        "C1": {
+          "input": "Score",
+          "value": "Score",
+          "spill": null,
+          "intent": "Conditional-colour filter header."
+        },
+        "E1": {
+          "input": "=SUBTOTAL(9,B2:B6)",
+          "value": {
+            "kind": "number",
+            "value": 55
+          },
+          "spill": null,
+          "time": 1735690080000,
+          "randomSeed": 1073741824,
+          "intent": "SUBTOTAL excludes rows hidden by table filters."
+        },
+        "A2": {
+          "input": "Keep",
+          "value": "Keep",
+          "spill": null,
+          "intent": "Passes value filter; rejected by colour."
+        },
+        "B2": {
+          "input": "10",
+          "value": {
+            "kind": "number",
+            "value": 10
+          },
+          "spill": null,
+          "intent": "Colour-excluded amount."
+        },
+        "C2": {
+          "input": "1",
+          "value": {
+            "kind": "number",
+            "value": 1
+          },
+          "spill": null,
+          "intent": "Below cross-sheet colour threshold."
+        },
+        "E2": {
+          "input": "=AGGREGATE(9,5,B2:B6)",
+          "value": {
+            "kind": "number",
+            "value": 55
+          },
+          "spill": null,
+          "time": 1735690080000,
+          "randomSeed": 1073741824,
+          "intent": "AGGREGATE excludes the same filtered rows."
+        },
+        "A3": {
+          "input": "Drop",
+          "value": "Drop",
+          "spill": null,
+          "intent": "Rejected by value filter."
+        },
+        "B3": {
+          "input": "20",
+          "value": {
+            "kind": "number",
+            "value": 20
+          },
+          "spill": null,
+          "intent": "Value-excluded amount."
+        },
+        "C3": {
+          "input": "5",
+          "value": {
+            "kind": "number",
+            "value": 5
+          },
+          "spill": null,
+          "intent": "Would pass colour filter."
+        },
+        "E3": {
+          "input": "=SUBTOTAL(9,B2:B7)",
+          "value": {
+            "kind": "number",
+            "value": 55
+          },
+          "spill": null,
+          "time": 1735690080000,
+          "randomSeed": 1073741824,
+          "intent": "SUBTOTAL includes the added row but excludes it by conditional colour."
+        },
+        "A4": {
+          "input": "Keep",
+          "value": "Keep",
+          "spill": null,
+          "intent": "First visible table row."
+        },
+        "B4": {
+          "input": "30",
+          "value": {
+            "kind": "number",
+            "value": 30
+          },
+          "spill": null,
+          "intent": "Visible amount at custom upper bound."
+        },
+        "C4": {
+          "input": "5",
+          "value": {
+            "kind": "number",
+            "value": 5
+          },
+          "spill": null,
+          "intent": "Above cross-sheet threshold."
+        },
+        "E4": {
+          "input": "=AGGREGATE(9,5,B2:B7)",
+          "value": {
+            "kind": "number",
+            "value": 55
+          },
+          "spill": null,
+          "time": 1735690080000,
+          "randomSeed": 1073741824,
+          "intent": "AGGREGATE includes the added row but excludes it by conditional colour."
+        },
+        "A5": {
+          "input": "Keep",
+          "value": "Keep",
+          "spill": null,
+          "intent": "Passes value and colour, fails custom filter."
+        },
+        "B5": {
+          "input": "40",
+          "value": {
+            "kind": "number",
+            "value": 40
+          },
+          "spill": null,
+          "intent": "Amount above custom upper bound."
+        },
+        "C5": {
+          "input": "5",
+          "value": {
+            "kind": "number",
+            "value": 5
+          },
+          "spill": null,
+          "intent": "Custom-excluded row has conditional colour."
+        },
+        "A6": {
+          "input": "Keep",
+          "value": "Keep",
+          "spill": null,
+          "intent": "Second visible table row."
+        },
+        "B6": {
+          "input": "25",
+          "value": {
+            "kind": "number",
+            "value": 25
+          },
+          "spill": null,
+          "intent": "Second visible amount."
+        },
+        "C6": {
+          "input": "6",
+          "value": {
+            "kind": "number",
+            "value": 6
+          },
+          "spill": null,
+          "intent": "Above cross-sheet threshold."
+        },
+        "A7": {
+          "input": "Keep",
+          "value": "Keep",
+          "spill": null,
+          "intent": "Passes value and numeric filters; rejected only by conditional colour."
+        },
+        "B7": {
+          "input": "20",
+          "value": {
+            "kind": "number",
+            "value": 20
+          },
+          "spill": null,
+          "intent": "Colour-only excluded amount at custom lower bound."
+        },
+        "C7": {
+          "input": "1",
+          "value": {
+            "kind": "number",
+            "value": 1
+          },
+          "spill": null,
+          "intent": "Below cross-sheet conditional colour threshold."
+        }
+      },
+      "filteredRows": {
+        "1": true,
+        "2": true,
+        "4": true,
+        "6": true
+      }
+    },
+    "sheet-2": {
+      "name": "Threshold",
+      "cells": {
+        "A1": {
+          "input": "4",
+          "value": {
+            "kind": "number",
+            "value": 4
+          },
+          "spill": null,
+          "intent": "Cross-sheet conditional colour threshold."
+        }
+      },
+      "filteredRows": {}
+    },
+    "sheet-3": {
+      "name": "Settled",
+      "cells": {
+        "A1": {
+          "input": "Settled total",
+          "value": "Settled total",
+          "spill": null,
+          "intent": "Second filter header."
+        },
+        "A2": {
+          "input": "=Sheet1!E1+Sheet1!E2",
+          "value": {
+            "kind": "number",
+            "value": 110
+          },
+          "spill": null,
+          "time": 1735690080000,
+          "randomSeed": 1073741824,
+          "intent": "Filtered aggregates are read when the second filter snapshot is applied."
+        },
+        "A3": {
+          "input": "=A2+50",
+          "value": {
+            "kind": "number",
+            "value": 160
+          },
+          "spill": null,
+          "time": 1735690080000,
+          "randomSeed": 1073741824,
+          "intent": "Second-filter survivor after the first filter settles."
+        }
+      },
+      "filteredRows": {}
+    }
+  },
+  "pivots": {}
+}

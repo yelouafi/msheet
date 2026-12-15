@@ -20,7 +20,7 @@ it("requires AutoFilter permission for existing range and table criteria changes
     const outcome = await runtime.execute({kind: "filter.set", target, criteria: {0: {type: "equals", value: 2}}});
     expect(outcome.status).toBe(allowed ? "committed" : "rejected");
     if (!allowed) {expect(runtime.snapshot()).toBe(before); continue;}
-    expect(runtime.snapshot().document().results.filteredRows[sheetId]).toEqual({1: true});
+    expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1: true});
     if (outcome.status !== "committed") throw new Error("Expected commit");
     await runtime.restore(outcome.commit.history, "undo"); expect(runtime.snapshot().document()).toEqual(before.document());
   }
@@ -46,4 +46,25 @@ it("rolls back accepted criteria when a later batch member attempts filter remov
     {kind: "filter.set", target, criteria: {0: {type: "equals", value: 2}}}, {kind: "filter.remove", target},
   ]})).status).toBe("rejected");
   expect(runtime.snapshot()).toBe(before); expect(publications).toBe(0);
+});
+
+it("recognizes empty visible table AutoFilters without retained criteria, while rejecting genuinely absent filters", async () => {
+  for (const shown of [true, false]) {
+    const original = createWorkbookRuntime({rows:10,cols:2},()=>{});
+    await original.execute({kind:"cells.write",sheetId,writes:[{row:0,col:0,input:"Kind"},{row:1,col:0,input:"B"},{row:2,col:0,input:"A"}]});
+    await original.execute({kind:"table.create",sheetId,start:range.start,end:range.end});
+    const doc = JSON.parse(JSON.stringify(original.snapshot().document()));
+    expect(doc.tables["table-1"].filter).toBeUndefined();
+    doc.tables["table-1"].style = {...doc.tables["table-1"].style,showFilterButtons:shown};
+    doc.sheets[sheetId].protection = {permissions:{...defaults,autoFilter:true}};
+    const loaded=loadWorkbookRuntime(doc,{},()=>{}); if(loaded.status!=="loaded")throw Error("Expected load");
+    const runtime=loaded.runtime,before=runtime.snapshot(),target={kind:"table" as const,sheetId,tableId:"table-1"};
+    expect((await runtime.execute({kind:"filter.set",target,criteria:{0:{type:"equals",value:"A"}}})).status).toBe(shown?"committed":"rejected");
+    if(shown){
+      expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({1:true});
+      expect((await runtime.execute({kind:"filter.set",target,criteria:{}})).status).toBe("committed");
+      expect(runtime.snapshot().sheet(sheetId).filteredRows).toEqual({});
+    }else expect(runtime.snapshot()).toBe(before);
+    expect((await runtime.execute({kind:"filter.remove",target})).status).toBe(shown?"rejected":"unchanged");
+  }
 });

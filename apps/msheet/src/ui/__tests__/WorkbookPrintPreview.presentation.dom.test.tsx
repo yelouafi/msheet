@@ -3,7 +3,6 @@
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Print preview must not load the legacy workbook engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Print preview must not load the legacy store.");});
 import {createWorkbookSession, createWorkbookPivotInsertion, type WorkbookSession} from "@msheet/session/runtime";
 import type {WorkbookCommand} from "@msheet/workbook-runtime";
@@ -37,7 +36,7 @@ describe("print preview", () => {
 
   it("renders renderer-owned pages and updates durable page setup", async () => {
     const user = userEvent.setup();
-    const { container } = render(<WorkbookPrintPreview session={session} displayLanguage="en" onClose={() => {}} />);
+    const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
 
     expect(within(container).getByRole("dialog", { name: "Print preview" })).toBeTruthy();
     expect(within(container).getAllByTestId("print-preview-page")).toHaveLength(1);
@@ -57,7 +56,7 @@ describe("print preview", () => {
   it("switches print scope and hands prepared pages to browser printing", async () => {
     const print = vi.spyOn(window, "print").mockImplementation(() => {});
     const user = userEvent.setup();
-    const { container } = render(<WorkbookPrintPreview session={session} displayLanguage="en" onClose={() => {}} />);
+    const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
 
     act(() => {
       select(
@@ -81,7 +80,7 @@ describe("print preview", () => {
       );
     });
     const user = userEvent.setup();
-    const { container } = render(<WorkbookPrintPreview session={session} displayLanguage="en" onClose={() => {}} />);
+    const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
 
     await user.click(within(container).getByTestId("print-area-set"));
     expect(within(container).getByTestId("print-area-reference").textContent).toBe("A2:B2");
@@ -105,7 +104,7 @@ describe("print preview", () => {
       );
     });
     const user = userEvent.setup();
-    const { container } = render(<WorkbookPrintPreview session={session} displayLanguage="en" onClose={() => {}} />);
+    const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
 
     await user.click(within(container).getByTestId("manual-row-break-insert"));
     await user.click(within(container).getByTestId("manual-column-break-insert"));
@@ -140,7 +139,7 @@ describe("print preview", () => {
       );
     });
     const user = userEvent.setup();
-    const { container } = render(<WorkbookPrintPreview session={session} displayLanguage="en" onClose={() => {}} />);
+    const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
 
     await user.click(within(container).getByTestId("repeat-title-rows-set"));
     await user.click(within(container).getByTestId("repeat-title-columns-set"));
@@ -162,7 +161,7 @@ describe("print preview", () => {
 
   it("edits, previews, and clears header and footer fields", async () => {
     const user = userEvent.setup();
-    const { container } = render(<WorkbookPrintPreview session={session} displayLanguage="en" onClose={() => {}} />);
+    const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
 
     await user.selectOptions(
       within(container).getByTestId("header-left-field-kind"),
@@ -204,17 +203,13 @@ describe("print preview", () => {
       condition: {type: "cellValue", operator: "greaterThan", value: 150},
       format: {bgColor: "#fef3c7", textColor: "#92400e", bold: true}}});
 
-    const { container } = render(<WorkbookPrintPreview session={session} displayLanguage="en" onClose={() => {}} />);
+    const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
     const preview = within(container);
     const mergedCell = preview.getByText("Revenue");
     const conditionallyFormattedCell = preview.getByText("200");
     const mergedCellModel = mergedCell.closest('[data-testid="print-cell"]');
-    const conditionallyFormattedCellModel = conditionallyFormattedCell.closest(
-      '[data-testid="print-cell"]',
-    );
-    const conditionallyFormattedText = within(
-      conditionallyFormattedCellModel as HTMLElement,
-    ).getByTestId("print-cell-text");
+    const conditionallyFormattedCellModel = container.querySelector('[data-testid="print-cell"][data-row="1"][data-col="1"]');
+    const conditionallyFormattedText = conditionallyFormattedCell.parentElement!;
 
     expect(mergedCellModel?.getAttribute("data-merged")).toBe("true");
     expect(preview.getAllByTestId("print-border").length).toBeGreaterThan(0);
@@ -224,7 +219,7 @@ describe("print preview", () => {
     expect(conditionallyFormattedText.getAttribute("style")).toContain(
       "color: rgb(146, 64, 14)",
     );
-    expect(conditionallyFormattedText.getAttribute("style")).toContain("font-weight: bold");
+    expect(conditionallyFormattedText.style.fontWeight).toBe("bold");
   });
 
   it("renders renderer-owned positive and negative data bars with axes", async () => {
@@ -232,7 +227,7 @@ describe("print preview", () => {
     await execute({kind: "conditionalFormat.create", sheetId, definition: {ranges: [range(1, 0, 1, 1)],
       condition: {type: "dataBar", color: "#2563eb", negativeColor: "#dc2626", axisColor: "#111827", showValue: false}, format: {}}});
 
-    const { container } = render(<WorkbookPrintPreview session={session} displayLanguage="en" onClose={() => {}} />);
+    const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
     const preview = within(container);
     const bars = preview.getAllByTestId("print-data-bar");
     const axes = preview.getAllByTestId("print-data-bar-axis");
@@ -256,7 +251,7 @@ describe("print preview", () => {
     await execute({kind: "conditionalFormat.create", sheetId, definition: {ranges: [range(1, 0, 1, 1)],
       condition: {type: "iconSet", iconSet: "3TrafficLights2", thresholds: [{type: "number", value: 33}, {type: "number", value: 67}], showValue: false}, format: {}}});
 
-    const { container } = render(<WorkbookPrintPreview session={session} displayLanguage="en" onClose={() => {}} />);
+    const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
     const preview = within(container);
     const icons = preview.getAllByTestId("print-icon-set");
 
@@ -274,16 +269,13 @@ describe("print preview", () => {
     await execute({kind: "table.create", sheetId, name: "PrintTable", ...range(0, 0, 1, 1)});
     await execute({kind: "cells.format", sheetId, writes: [{row: 4, col: 0, format: {wrapStyle: "clip"}}, {row: 5, col: 0, format: {wrapStyle: "wrap"}}]});
 
-    const { container } = render(<WorkbookPrintPreview session={session} displayLanguage="en" onClose={() => {}} />);
+    const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
     const preview = within(container);
-    const tableHeader = preview.getByText("Revenue").closest('[data-testid="print-cell"]');
-    const overflowCell = preview.getByText("A long value that overflows")
-      .closest('[data-testid="print-cell"]')!;
-    const overflowClip = within(overflowCell as HTMLElement).getByTestId("print-cell-text-clip");
-    const clippedCell = preview.getByText("A long clipped value")
-      .closest('[data-testid="print-cell"]')!;
-    const wrappedCell = preview.getByText("A long wrapped value")
-      .closest('[data-testid="print-cell"]')!;
+    const tableHeader = container.querySelector('[data-testid="print-cell"][data-row="0"][data-col="0"]');
+    const overflowCell = container.querySelector('[data-testid="print-cell"][data-row="3"][data-col="0"]')!;
+    const overflowClip = preview.getByText("A long value that overflows").closest('[data-testid="print-cell-text-clip"]') as HTMLElement;
+    const clippedCell = container.querySelector('[data-testid="print-cell"][data-row="4"][data-col="0"]')!;
+    const wrappedCell = container.querySelector('[data-testid="print-cell"][data-row="5"][data-col="0"]')!;
 
     expect(tableHeader?.getAttribute("data-structured-style")).toBe("table");
     expect(tableHeader?.getAttribute("style")).toContain("background-color: rgb(31, 95, 122)");
@@ -301,9 +293,9 @@ describe("print preview", () => {
     expect((await insertion.submit({name: "Report", destination: {kind: "newSheet", name: "Report"}, initialFieldPlacement: "automatic"})).status).toBe("committed");
     insertion.dispose();
 
-    const { container } = render(<WorkbookPrintPreview session={session} displayLanguage="en" onClose={() => {}} />);
-    const pivotHeader = within(container).getByText("Sum of Units")
-      .closest('[data-testid="print-cell"]');
+    const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
+    const pivotText = within(container).getByText("Sum of Units").closest('[data-testid="print-cell-text-clip"]')!;
+    const pivotHeader = container.querySelector(`[data-testid="print-cell"][data-row="${pivotText.getAttribute("data-row")}"][data-col="${pivotText.getAttribute("data-col")}"]`);
 
     expect(within(container).getByText("East")).toBeTruthy();
     expect(pivotHeader?.getAttribute("data-structured-style")).toBe("pivot-table");
@@ -325,7 +317,7 @@ describe("print preview", () => {
       anchor: {cell: {row: 8, col: 3}, offsetX: 0, offsetY: 0, width: 180, height: 120},
       slicer: {sourceId: "pivot-source-1", fieldId: "x", pivotTableIds: ["pivot-1"], presentation: "list"}}});
 
-    const { container } = render(<WorkbookPrintPreview session={session} displayLanguage="en" onClose={() => {}} />);
+    const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
     const preview = within(container);
     const chartObject = container.querySelector(
       `[data-testid="print-sheet-object"][data-object-id="${chartId}"]`,
@@ -348,7 +340,7 @@ describe("print preview", () => {
       anchor: {cell: {row: 1, col: 1}, offsetX: 0, offsetY: 0, width: 120, height: 80},
       image: {contentType: "image/png", data: "iVBORw0KGgo=", description: "Company logo"}}});
 
-    const { container } = render(<WorkbookPrintPreview session={session} displayLanguage="en" onClose={() => {}} />);
+    const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
     const imageObject = container.querySelector(
       '[data-testid="print-sheet-object"][data-object-id="object-1"]',
     );

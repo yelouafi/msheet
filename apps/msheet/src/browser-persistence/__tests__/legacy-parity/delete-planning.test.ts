@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("@msheet/session", () => {throw Error("Use current session entry");});
 vi.mock("@msheet/workbook-runtime", async importOriginal => {
   const actual = await importOriginal<typeof import("@msheet/workbook-runtime")>();
@@ -11,7 +10,7 @@ vi.mock("@msheet/workbook-runtime", async importOriginal => {
 import {getWorkbookCellShiftReadModel} from "@msheet/session/runtime";
 import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
 it("does not save the original 8x8 workbook when deletion planning is unavailable", async () => {
-  const save = vi.fn(async (_raw: string) => {}), report = vi.fn();
+  const save = vi.fn(async (_raw: Uint8Array) => {}), report = vi.fn();
   const owner = await openPersistedWorkbookSession({backend: {load: async () => null, save}, runtime: {rows: 8, cols: 8}, onError: report, onState: () => {}});
   try {
     const session = owner.session;
@@ -19,6 +18,7 @@ it("does not save the original 8x8 workbook when deletion planning is unavailabl
     await owner.flush(); save.mockClear();
     const before = session.snapshot();
     await session.requestCellShiftAvailability(); await owner.flush();
+    expect(getWorkbookCellShiftReadModel(session.snapshot()).options.filter(option => option.operation === "delete")).toHaveLength(2);
     expect(getWorkbookCellShiftReadModel(session.snapshot()).options.filter(option => option.operation === "delete").every(option => !option.enabled)).toBe(true);
     expect(session.snapshot().workbook).toBe(before.workbook);
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());

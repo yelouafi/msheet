@@ -2,7 +2,6 @@ import { readConditionalFormatCell, runConditionalFormatRead } from "./cell-read
 import { normalizeBounds } from "@msheet/core/bounds";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import {
-  numberBackend,
   numericToApproxNumber,
 } from "@msheet/core/numeric";
 import {
@@ -27,16 +26,16 @@ import type { ASTNode } from "@msheet/formula/ast";
 import {
   coerceScalarToNumeric,
   coerceScalarToText,
-  isTruthyValue,
+  isRuleFormulaResultTruthy,
 } from "@msheet/formula/coercion";
-import { evaluate } from "@msheet/formula/evaluator";
+import { evaluate, evaluateReferenceResult } from "@msheet/formula/evaluator";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula/function-registry";
 import { resolveNamedRangeFormulaResult } from "@msheet/formula/grid-runtime";
 import { parse } from "@msheet/formula/parser";
 import {
   getArrayLikeTopLeftValue,
-  createReferenceValue,
+  createReferenceValue, createDeferredReferenceValue, markBlankTail, type FormulaReferenceBounds,
   isArrayLikeValue,
   materializeFormulaResult,
   type FormulaResult,
@@ -89,7 +88,7 @@ function shiftFormulaAst(node: ASTNode, rowOffset: number, colOffset: number): A
     case "referenceRange":
       return {
         ...node,
-        start: shiftFormulaRef(node.start, rowOffset, colOffset),
+        start: shiftFormulaAst(node.start, rowOffset, colOffset),
         end: shiftFormulaAst(node.end, rowOffset, colOffset),
       };
     case "binaryOp":
@@ -176,9 +175,9 @@ function buildConditionalFormulaEvalContext(
 ): EvalContext {
   const { sheets, sheetIdToName, sheetNameToId } = buildFormulaSheetMaps(sheet, options);
   const namedRanges = (options.namedRanges ?? {}) as Record<string, NamedRange>;
-  const numeric = options.numeric ?? numberBackend;
+  const numeric = options.conversion.numeric;
   const currentSheetName = sheetIdToName[sheet.id] ?? sheet.name;
-  const evaluationNow = options.now ?? new Date();
+  const clock = options.clock;
   const resolvingDefinedNames = new Set<string>();
   // Formula text addresses display names. Internal IDs are deliberately not
   // aliases: a legitimate display name may equal another sheet's ID.
@@ -187,21 +186,24 @@ function buildConditionalFormulaEvalContext(
     return id === undefined ? undefined : sheets[id];
   };
 
+  function referenceFromBounds(bounds: FormulaReferenceBounds, deferred = false) {
+    const read = (target: FormulaReferenceBounds) => ctx.getRangeValues(target.sheet, target.startRow, target.startCol,
+      target.startRow + target.height - 1, target.startCol + target.width - 1);
+    return deferred ? createDeferredReferenceValue(bounds, read) : createReferenceValue({...bounds, values: read(bounds)});
+  }
+
   const ctx: EvalContext = {
     currentSheet: currentSheetName,
     currentCell: coord,
     numeric,
-    locale: options.locale,
-    dateOrderPreference: options.dateOrderPreference ?? "browser",
-    decimalSeparator: options.decimalSeparator,
-    thousandsSeparator: options.thousandsSeparator,
-    now: evaluationNow,
+    conversion: options.conversion,
+    clock,
     functionRegistry: options.functionRegistry,
     resources: options.resources && {
       step: () => runConditionalFormatRead(options, () => options.resources?.step?.()),
       reserveArray: (height, width) => runConditionalFormatRead(options, () => options.resources?.reserveArray?.(height, width)),
     },
-    resolveStructuredReference(reference) {
+    resolveStructuredReference(reference, referenceIntent = false) {
       if (!options.resolveTableReference) return undefined;
       const resolved = runConditionalFormatRead(options, () => options.resolveTableReference!(reference,
         {sheetId: sheetNameToId[ctx.currentSheet.toUpperCase()] ?? sheet.id, cell: ctx.currentCell ?? coord}));
@@ -209,11 +211,10 @@ function buildConditionalFormulaEvalContext(
       const target = sheets[resolved.sheetId];
       if (!target) return new SpreadsheetError(ErrorType.REF);
       const {topLeft, bottomRight} = normalizeBounds(resolved.range);
-      return createReferenceValue({sheet: target.name, startRow: topLeft.row, startCol: topLeft.col,
-        height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1,
-        values: ctx.getRangeValues(target.name, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)});
+      return referenceFromBounds({sheet: target.name, startRow: topLeft.row, startCol: topLeft.col,
+        height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1}, referenceIntent);
     },
-    resolveDefinedName(name: string, qualifier?: string) {
+    resolveDefinedName(name: string, qualifier?: string, referenceIntent = false) {
       const currentSheetId = sheetNameToId[ctx.currentSheet.toUpperCase()] ?? sheet.id;
       const namedRange = qualifier
         ? resolveQualifiedNamedRange(
@@ -254,7 +255,7 @@ function buildConditionalFormulaEvalContext(
           ctx.currentSheet = sheetIdToName[evaluationSheetId] ?? evaluationSheetId;
           resolvingDefinedNames.add(storageKey);
           try {
-            return evaluate(definedNameAst, ctx);
+            return referenceIntent ? evaluateReferenceResult(definedNameAst, ctx).value : evaluate(definedNameAst, ctx);
           } finally {
             resolvingDefinedNames.delete(storageKey);
             ctx.currentSheet = previousSheet;
@@ -268,7 +269,17 @@ function buildConditionalFormulaEvalContext(
         sheets,
         (sheetName, startRow, startCol, endRow, endCol) =>
           ctx.getRangeValues(sheetName, startRow, startCol, endRow, endCol),
+        referenceIntent,
       );
+    },
+    resolveSpillReference(sheetName, row, col, referenceIntent = false) {
+      const target = findSheet(sheetName);
+      if (!target) return new SpreadsheetError(ErrorType.REF);
+      const cell = readConditionalFormatCell(target, row, col, options);
+      if (!cell || (cell.source && cell.source.kind !== "formula") || cell.spill?.kind === "child" || getFormulaExpression(cell.input) === null)
+        return new SpreadsheetError(ErrorType.REF);
+      const spill = cell.spill?.kind === "anchor" ? cell.spill : {height: 1, width: 1};
+      return referenceFromBounds({sheet: target.name, startRow: row, startCol: col, height: spill.height, width: spill.width}, referenceIntent);
     },
     getCellValue(sheetName: string, row: number, col: number) {
       const targetSheet = findSheet(sheetName);
@@ -282,6 +293,10 @@ function buildConditionalFormulaEvalContext(
       const cell = readConditionalFormatCell(targetSheet, row, col, options);
       return cell?.input ?? null;
     },
+    isSheetFilterMode(sheetName: string) {
+      const targetSheet = findSheet(sheetName);
+      return targetSheet ? runConditionalFormatRead(options, () => options.isSheetFilterMode?.(targetSheet.id) ?? false) : false;
+    },
     isRowFiltered(sheetName: string, row: number) {
       return !!findSheet(sheetName)?.filteredRows?.[row];
     },
@@ -290,20 +305,32 @@ function buildConditionalFormulaEvalContext(
       return !!targetSheet?.hiddenRows?.[row]
         || isWorksheetOutlineIndexHidden(targetSheet?.rowGroups, row);
     },
+    getRangeExtent: options.rangeExtent ? (sheetName: string, startRow: number, startCol: number, endRow: number, endCol: number) => {
+      const targetSheet = findSheet(sheetName);
+      return targetSheet ? runConditionalFormatRead(options, () => options.rangeExtent!(targetSheet.id, startRow, startCol, endRow, endCol)) : endRow;
+    } : undefined,
     getRangeValues(sheetName: string, startRow: number, startCol: number, endRow: number, endCol: number) {
       const targetSheet = findSheet(sheetName);
       if (!targetSheet || startRow < 0 || startCol < 0 || endRow < 0 || endCol < 0) return [];
       const height = endRow - startRow + 1, width = endCol - startCol + 1;
       if (height < 1 || width < 1) return [];
-      if (options.reserveFormulaRange) runConditionalFormatRead(options, () => options.reserveFormulaRange!(height, width));
+      const last = ctx.getRangeExtent?.(sheetName, startRow, startCol, endRow, endCol) ?? endRow;
+      if (options.reserveFormulaRange && last >= startRow) runConditionalFormatRead(options, () => options.reserveFormulaRange!(last - startRow + 1, width));
       const result: CellData["value"][][] = [];
-      for (let row = startRow; row <= endRow; row++) {
+      for (let row = startRow; row <= last; row++) {
         const values: CellData["value"][] = [];
         for (let col = startCol; col <= endCol; col++) {
           const cell = readConditionalFormatCell(targetSheet, row, col, options);
           values.push(cell?.value ?? null);
         }
         result.push(values);
+      }
+      if (last < endRow) {
+        // One shared blank row stands for every row past the extent.
+        const start = result.length;
+        result.length = height;
+        result.fill(Object.freeze(Array.from({ length: width }, () => null)) as CellData["value"][], start);
+        markBlankTail(result, start);
       }
       return result;
     },
@@ -381,7 +408,7 @@ export function evaluateFormulaCondition(
     options,
   );
   if (result === null || isError(result)) return false;
-  return isTruthyValue(result, options.numeric ?? numberBackend);
+  return isRuleFormulaResultTruthy(result, options.conversion.numeric);
 }
 
 function evaluateFormulaOperandScalar(
@@ -411,7 +438,7 @@ export function evaluateNumberOperand(
   if (typeof operand === "number") return Number.isFinite(operand) ? operand : null;
   const scalar = evaluateFormulaOperandScalar(operand, rule, sheet, coord, options, evaluation);
   if (scalar === undefined) return null;
-  const numeric = coerceScalarToNumeric(scalar, options.numeric ?? numberBackend);
+  const numeric = coerceScalarToNumeric(scalar, options);
   return isError(numeric) ? null : numericToApproxNumber(numeric);
 }
 
@@ -425,5 +452,5 @@ export function evaluateTextOperand(
   if (typeof operand === "string") return operand;
   const scalar = evaluateFormulaOperandScalar(operand, rule, sheet, coord, options);
   if (scalar === undefined) return null;
-  return coerceScalarToText(scalar, options.numeric ?? numberBackend);
+  return coerceScalarToText(scalar, options);
 }

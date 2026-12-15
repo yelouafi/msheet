@@ -9,4 +9,6 @@ export interface KeyInput {
   meta?: boolean;
   ctrl?: boolean;
   alt?: boolean;
+  /** An IME composition is in progress: no shortcut matches. */
+  composing?: boolean;
 }

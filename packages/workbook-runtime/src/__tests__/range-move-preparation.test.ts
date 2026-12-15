@@ -4,9 +4,9 @@ import {prepareRangeMove} from "../prepare-range-move";
 import {prepareWorkbookCandidate} from "../prepare-workbook-candidate";
 import {createFormulaEnvironment} from "../formula-environment";
 import {readStoredCell} from "../internal/cell-store";
-import {createCalculationBudget, resolveCalculationLimits} from "../model/calculation-limits";
+import {createCommandBudget, resolveCalculationLimits} from "../model/calculation-limits";
 const limits = resolveCalculationLimits(), registry = createFormulaEnvironment([]);
-const budget = () => createCalculationBudget(limits);
+const budget = () => createCommandBudget(limits);
 const command = {sourceSheetId: "sheet-1", targetSheetId: "sheet-2", sourceRange: {start: {row: 0, col: 0}, end: {row: 0, col: 0}}, targetStart: {row: 5, col: 2}};
 async function fixture() {
   const runtime = new WorkbookRuntime({rows: 4, cols: 4}, () => {});
@@ -20,10 +20,10 @@ async function fixture() {
 }
 it("prepares moved cells, dependent formulas, direct names and destination growth together", async () => {
   const runtime = await fixture(), state = runtime.read().state;
-  const work = budget(), result = prepareRangeMove(state, command, registry, limits, new Date(0), work);
+  const work = budget(), result = prepareRangeMove(state, command, registry, limits, work);
   expect(result.status).toBe("prepared");
   if (result.status !== "prepared") throw new Error(JSON.stringify(result));
-  const settled = prepareWorkbookCandidate(state, result.state, registry, limits, new Date(0), work);
+  const settled = prepareWorkbookCandidate(state, result.state, registry, limits, work);
   expect(settled.status).toBe("prepared");
   if (settled.status !== "prepared") throw new Error(JSON.stringify(settled));
   const next = settled.state;
@@ -38,21 +38,21 @@ it("prepares moved cells, dependent formulas, direct names and destination growt
 });
 it("uses one captured source for overlapping moves and leaves exact self moves unchanged", async () => {
   const runtime = await fixture(), state = runtime.read().state;
-  const result = prepareRangeMove(state, {...command, targetSheetId: "sheet-1", sourceRange: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, targetStart: {row: 1, col: 0}}, registry, limits, new Date(0), budget());
+  const result = prepareRangeMove(state, {...command, targetSheetId: "sheet-1", sourceRange: {start: {row: 0, col: 0}, end: {row: 1, col: 0}}, targetStart: {row: 1, col: 0}}, registry, limits, budget());
   expect(result.status).toBe("prepared");
   if (result.status !== "prepared") throw new Error(JSON.stringify(result));
   const cells = result.state.document.sheets["sheet-1"].cells;
   expect(readStoredCell(cells, 0, 0).present).toBe(false);
   expect(readStoredCell(cells, 1, 0)).toMatchObject({value: {content: {input: "7"}}});
   expect(readStoredCell(cells, 2, 0)).toMatchObject({value: {content: {input: "9"}}});
-  expect(prepareRangeMove(state, {...command, targetSheetId: "sheet-1", targetStart: {row: 0, col: 0}}, registry, limits, new Date(0), budget())).toEqual({status: "unchanged"});
+  expect(prepareRangeMove(state, {...command, targetSheetId: "sheet-1", targetStart: {row: 0, col: 0}}, registry, limits, budget())).toEqual({status: "unchanged"});
 });
 it("rejects partial dependencies and work exhaustion without changing the workbook", async () => {
   const runtime = await fixture();
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 2, col: 1, input: "=SUM(A1:A2)"}]});
   const state = runtime.read().state;
-  expect(prepareRangeMove(state, command, registry, limits, new Date(0), budget())).toMatchObject({status: "rejected", code: "invalidRangeMove"});
-  expect(prepareRangeMove(state, command, registry, limits, new Date(0), createCalculationBudget(resolveCalculationLimits({maxCellReads: 1})))).toMatchObject({status: "rejected", code: "calculationLimit"});
+  expect(prepareRangeMove(state, command, registry, limits, budget())).toMatchObject({status: "rejected", code: "invalidRangeMove"});
+  expect(prepareRangeMove(state, command, registry, limits, createCommandBudget(resolveCalculationLimits({maxCellReads: 1})))).toMatchObject({status: "rejected", code: "calculationLimit"});
   expect(runtime.read().state).toBe(state);
 });
 
@@ -64,7 +64,7 @@ it("normalizes a moved table header and rewrites dependent structured references
   await runtime.execute({kind: "cells.write", sheetId: "sheet-2", writes: [{row: 5, col: 2, input: "Amount"}, {row: 6, col: 2, input: "10"}]});
   expect((await runtime.execute({kind: "table.create", sheetId: "sheet-2", name: "Sales", start: {row: 5, col: 2}, end: {row: 6, col: 2}})).status).toBe("committed");
   const state = runtime.read().state;
-  const result = prepareRangeMove(state, command, createFormulaEnvironment([aggregates]), limits, new Date(0), budget());
+  const result = prepareRangeMove(state, command, createFormulaEnvironment([aggregates]), limits, budget());
   expect(result.status).toBe("prepared");
   if (result.status !== "prepared") throw new Error(JSON.stringify(result));
   expect(result.state.document.tables["table-1"].columns[0].name).toBe("Revenue");
@@ -82,14 +82,14 @@ it("updates configured total references without turning automatic rewrites into 
     total: {kind: "formula", formula: `='${source}'!A1`}})).status).toBe("committed");
   const state = runtime.read().state;
   expect(state.document.tables["table-1"].columns[0].totalOverride).toBeUndefined();
-  const result = prepareRangeMove(state, command, registry, limits, new Date(0), budget());
+  const result = prepareRangeMove(state, command, registry, limits, budget());
   expect(result.status).toBe("prepared");
   if (result.status !== "prepared") throw new Error(JSON.stringify(result));
   const column = result.state.document.tables["table-1"].columns[0];
   expect(column.total?.customFormula).toBe("=Target!C6");
   expect(column.totalOverride).toBeUndefined();
   expect(readStoredCell(result.state.calculation.cells["sheet-3"], 3, 1)).toMatchObject({value: {value: {kind: "number", value: 7}}});
-  const direct = prepareRangeMove(state, {...command, targetSheetId: "sheet-3", targetStart: {row: 3, col: 1}}, registry, limits, new Date(0), budget());
+  const direct = prepareRangeMove(state, {...command, targetSheetId: "sheet-3", targetStart: {row: 3, col: 1}}, registry, limits, budget());
   expect(direct.status).toBe("prepared");
   if (direct.status !== "prepared") throw new Error(JSON.stringify(direct));
   expect(direct.state.document.tables["table-1"].columns[0].totalOverride).toMatchObject({kind: "literal", input: "7"});
@@ -111,10 +111,10 @@ it.each(["manual", "onSourceChange"] as const)("settles moved Pivot sources unde
     definition: {rowFieldIds: ["group"], columnFieldIds: [], filters: [], measures: [{id: "sum", sourceFieldId: "amount", caption: "Sum", summarizeBy: "sum"}]}})).status).toBe("committed");
   const state = runtime.read().state, previous = state.calculation.pivots["pivot-1"], work = budget();
   const result = prepareRangeMove(state, {...command, targetSheetId: "sheet-3",
-    sourceRange: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}}, registry, limits, new Date(0), work);
+    sourceRange: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}}, registry, limits, work);
   expect(result.status).toBe("prepared");
   if (result.status !== "prepared") throw new Error(JSON.stringify(result));
-  const settled = prepareWorkbookCandidate(state, result.state, registry, limits, new Date(0), work);
+  const settled = prepareWorkbookCandidate(state, result.state, registry, limits, work);
   expect(settled.status).toBe("prepared");
   if (settled.status !== "prepared") throw new Error(JSON.stringify(settled));
   const next = settled.state, source = next.document.pivotSources["pivot-source-1"], current = next.calculation.pivots["pivot-1"];

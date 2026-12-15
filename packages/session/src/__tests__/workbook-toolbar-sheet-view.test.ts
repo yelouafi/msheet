@@ -1,6 +1,5 @@
 import { expect, it, vi } from "vitest";
 import { createSelection } from "@msheet/core/selection";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import { createWorkbookSession, getWorkbookToolbarSheetViewReadModel } from "../runtime";
 
@@ -40,6 +39,7 @@ it("reflects gridlines, one-axis presets and edit availability without mutating 
   session.beginEdit("draft");
   const editing = getWorkbookToolbarSheetViewReadModel(session.snapshot());
   expect(editing.gridlines.enabled).toBe(false);
+  expect(editing.freeze.options).toHaveLength(4);
   expect(editing.freeze.options.every(option => !option.enabled)).toBe(true);
   session.dispose();
 });

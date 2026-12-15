@@ -1,3 +1,6 @@
+import {equalData} from "./internal/equal-data";
+import {readSheetRowVisibility} from "./read-sheet-filtered-rows";
+import type {DocumentFormulaFeed} from "./internal/document-formula-feed";
 import { prepareNameGridGrowth } from "./features/name-grid-growth";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { planCalculation, prepareCalculation } from "./features/calculation";
@@ -18,12 +21,17 @@ export function* planCalculatedState(
   changes: Readonly<Record<string, Iterable<CellChange<AuthoredCell>>>>,
   registry: FormulaFunctionRegistryReadView,
   limits: CalculationLimits,
-  now: Date,
   budget: CalculationBudget,
   incremental = false,
-  options: {readonly pivotDataChanged?: boolean; readonly includeVolatile?: boolean; readonly visibilityChanged?: boolean; readonly replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>; readonly initialLiteralProjectionSheets?: readonly string[]} = {},
+  options: {readonly documentFormulaFeed?: DocumentFormulaFeed; readonly pivotDataChanged?: boolean; readonly includeVolatile?: boolean; readonly visibilityChanged?: boolean; readonly replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>; readonly initialLiteralProjectionSheets?: readonly string[];
+    /** Spills that hold their cells where the candidate's anchors moved (structural edits); default: the candidate's own. */
+    readonly claims?: Readonly<Record<string, CellStore<{readonly height: number; readonly width: number}>>>;
+    /** The cells a placement command (paste, fill, move target) wrote: an anchor among them whose formula changed is a newcomer and holds nothing. */
+    readonly placed?: Readonly<Record<string, Iterable<CellChange<AuthoredCell>>>>} = {},
 ): PivotCalculationPlan<Preparation<WorkbookState>> {
   let document = candidate.document;
+  const visibility = Object.fromEntries(Object.keys(document.sheets).map(id => [id, readSheetRowVisibility(document, id)]));
+  const visibilityChanged = !equalData(visibility, candidate.calculation.visibility);
   let calculation: ReturnType<typeof prepareCalculation>;
   let generated: ReturnType<typeof preparePivotProjection>;
   try {
@@ -39,13 +47,15 @@ export function* planCalculatedState(
       pivots: document.pivotTables, pivotResults: candidate.calculation.pivots, pivotDataChanged: options.pivotDataChanged,
       replayEvaluations: options.replayEvaluations, evaluation: candidate.evaluation, previousEvaluations: candidate.calculation.formulaEvaluations,
       tables: document.tables, previousTables: candidate.calculation.tableDefinitions,
-      filteredRows: candidate.calculation.filteredRows, visibilityChanged: options.visibilityChanged,
+      filteredRows: Object.fromEntries(Object.entries(visibility).map(([id, value]) => [id, value.filteredRows])),
+      filterMode: Object.fromEntries(Object.entries(visibility).map(([id, value]) => [id, value.filterMode])), visibilityChanged: options.visibilityChanged || visibilityChanged,
       sheets: document.sheets, names: document.namedRanges, previousCells: candidate.calculation.cells,
       previousVolatileFormulas: candidate.calculation.volatileFormulas, previousSpillAnchors: candidate.calculation.spillAnchors,
+      claims: options.claims, placed: options.placed,
       previousReadIndex: candidate.calculation.readIndex, previousPrograms: candidate.calculation.programs, previousDependencies: candidate.calculation.dependencies, changes,
-      initialLiteralProjectionSheets: options.initialLiteralProjectionSheets,
+      initialLiteralProjectionSheets: options.initialLiteralProjectionSheets, documentFormulaFeed: options.documentFormulaFeed,
       generated, previousGenerated: candidate.calculation.generated,
-      settings: document.settings, registry, now, limits, budget, full: !incremental || namesChanged, includeVolatile: options.includeVolatile,
+      settings: document.settings, registry, limits, budget, full: !incremental || namesChanged, includeVolatile: options.includeVolatile,
       createRandomSource: (sheetId, row, col) => createEvaluationRandom(candidate.evaluation.randomSeed, ["cell", sheetId, row, col]),
     });
   } catch (error) {
@@ -67,7 +77,7 @@ export function* planCalculatedState(
   }
   return { status: "prepared", state: {
     ...candidate, document: { ...document, sheets, namedRanges },
-    calculation: { ...candidate.calculation, formulaEvaluations: calculation.formulaEvaluations, tableDefinitions: document.tables, generated, cells: calculation.cells, programs: calculation.programs, dependencies: calculation.dependencies, readIndex: calculation.readIndex, volatileFormulas: calculation.volatileFormulas, spillAnchors: calculation.spillAnchors },
+    calculation: { ...candidate.calculation, visibility, formulaEvaluations: calculation.formulaEvaluations, tableDefinitions: document.tables, generated, cells: calculation.cells, programs: calculation.programs, dependencies: calculation.dependencies, readIndex: calculation.readIndex, volatileFormulas: calculation.volatileFormulas, spillAnchors: calculation.spillAnchors },
   } };
 }
 

@@ -1,108 +1,131 @@
+import {workbookNoticeReason} from "./workbook-open-error";
 import {getUiStrings} from "./ui/ui-messages";
-import {loadPersistedDisplayLanguage, savePersistedDisplayLanguage} from "./store/display-language-persistence";
-import type {WorkbookFileFormat} from "./workbook-file-formats";
+import {loadPersistedDisplayLanguage, loadPersistedUiSettings, savePersistedDefaultWorkbookSettings, savePersistedDisplayLanguage} from "./store/display-language-persistence";
+import {createWorkbookFileFormats, type WorkbookFileFormat} from "./workbook-file-formats";
 import type {WorkbookFileNotice} from "./ui/WorkbookFileWarnings";
-import {createWorkbookFileOpen} from "./workbook-file-open";
-import {createWorkbookFileDownload} from "./workbook-file-download";
-import {getWorkbookIdentity, reloadWorkbookIdentity, resetWorkbookIdentity, setWorkbookDisplayName, setOpenedWorkbookIdentity} from "./workbook-identity";
+import {downloadBytes} from "./workbook-file-download";
 import {StrictMode} from "react";
 import type {Root} from "react-dom/client";
+import {flushSync} from "react-dom";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
+import {WorkbookWorkspaceFrame} from "./ui/WorkbookWorkspaceFrame";
 import {WorkbookWorkspace} from "./ui/WorkbookWorkspace";
-import {IndexedDbPersistenceBackend, LocalStoragePersistenceBackend} from "./browser-persistence/backend";
-import {openPersistedWorkbookSession, type WorkbookPersistenceState} from "./browser-persistence/workbook-session-persistence";
+import {IndexedDbWorkbookLibrary} from "./browser-persistence/workbook-library";
+import {openWorkbookLibraryHost} from "./browser-persistence/workbook-library-host";
 import {createPivotComputationWorkerExecutor} from "./workers/pivot-computation-worker-executor";
 import {createNativeWorkbookExporter} from "./workers/native-export-worker";
+import {createWorkbookPreparationScheduler} from "./browser-persistence/preparation-scheduler";
 
-/** Own the current native autosave and replace complete runtime sessions. */
+/** Own the browser library and replace complete runtime sessions when opening a workbook. */
 export async function mountWorkbookWorkspace(root: Root): Promise<() => void> {
   const report = (error: unknown) => console.error(error);
-  const key = "workbook-runtime-v2-autosave";
-  const backend = typeof indexedDB !== "undefined"
-    ? new IndexedDbPersistenceBackend(indexedDB, key)
-    : new LocalStoragePersistenceBackend(localStorage, key);
   let displayLanguage = loadPersistedDisplayLanguage();
-  let state: WorkbookPersistenceState = "idle";
-  let render = () => {};
-  let disposed = false, generation = 0, openGeneration = 0, opening = false;
-  reloadWorkbookIdentity();
-  let workbookName = getWorkbookIdentity().name ?? undefined;
+  const storageUnavailable = (catalog = false) => {
+    const {t} = getUiStrings(displayLanguage);
+    root.render(<StrictMode><div className="flex h-screen items-center justify-center bg-surface p-6" role="alert">
+      <div className="max-w-lg space-y-3">
+        <h1 className="text-lg font-semibold">{t(catalog ? "startup.libraryUnavailableTitle" : "startup.storageUnavailableTitle")}</h1>
+        <p className="text-sm text-fg-secondary">{t(catalog ? "startup.libraryUnavailable" : "startup.storageUnavailable")}</p>
+        <button type="button" className="rounded bg-accent px-3 py-1.5 text-sm text-accent-fg hover:bg-accent-hover" onClick={() => window.location.reload()}>{t("startup.reload")}</button>
+      </div>
+    </div></StrictMode>);
+    return () => root.unmount();
+  };
+  if (typeof indexedDB === "undefined") return storageUnavailable();
+  const repository = new IndexedDbWorkbookLibrary(indexedDB);
+  let disposed = false, generation = 0;
   let fileNotice: WorkbookFileNotice | undefined;
   const exporter = typeof Worker === "undefined" ? undefined : createNativeWorkbookExporter();
   if (import.meta.env.DEV) performance.mark("msheet:persistence-open-start");
-  const persistence = await openPersistedWorkbookSession({backend,
+  const host = await openWorkbookLibraryHost(repository, {
+    newWorkbookSettings: () => loadPersistedUiSettings().defaultWorkbookSettings,
     exportDocument: exporter?.exportDocument,
     createPivotExecutor: () => createPivotComputationWorkerExecutor(),
     createPreparationScheduler: createWorkbookPreparationScheduler,
     scheduleDocumentPreparation: createWorkbookPreparationScheduler(),
     runtime: {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, onError: report,
-    onState: next => {state = next; queueMicrotask(() => {if (!disposed && !opening) render();});}})
-    .catch(error => {exporter?.dispose(); throw error;});
+  }).catch(error => {exporter?.dispose(); report(error); return null;});
+  if (!host) return storageUnavailable(true);
   if (import.meta.env.DEV) performance.mark("msheet:persistence-open-end");
-  let session = persistence.session;
-  const watchName = () => {
-    let previous = session.snapshot().workbook.settings.workbookName;
-    if (previous) {workbookName = previous; setWorkbookDisplayName(previous);}
-    return session.subscribe(() => {
-      const next = session.snapshot().workbook.settings.workbookName;
-      if (next === previous) return;
-      previous = next; workbookName = next ?? undefined; setWorkbookDisplayName(next);
-      if (!disposed && !opening) render();
-    });
-  };
-  let stopWatchingName = watchName();
+  let session = host.session;
   let controller = new WorkbookInteractionController(session, report);
-  const files = createWorkbookFileOpen(persistence, {formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
-  const adoptSession = (replacement: typeof session, name: string | undefined) => {
-    stopWatchingName(); controller.dispose(); session = replacement; workbookName = name;
-    controller = new WorkbookInteractionController(session, report);
-    stopWatchingName = watchName();
-    generation++;
-  };
-  const createNewWorkbook = () => {
-    if (disposed) return;
-    const replacement = persistence.createNewWorkbook();
-    try {localStorage.removeItem("msheet-split-pane-preferences");} catch { /* Browser preferences are best effort. */ }
-    files.cancelPending(); openGeneration++; opening = false;
-    resetWorkbookIdentity();
-    adoptSession(replacement, undefined);
-    fileNotice = undefined;
-    render();
+  const formats = createWorkbookFileFormats({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
+  const name = () => session.snapshot().workbook.settings.workbookName
+    ?? host.entry.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? getUiStrings(displayLanguage).t("workbook.untitled");
+  const download = async (format: WorkbookFileFormat, id = host.entry.id) => {
+    if (format === "msheet") {
+      const bytes = await host.bytes(id);
+      const entry = id === host.entry.id ? host.entry : (await host.list()).find(entry => entry.id === id);
+      const fileName = (id === host.entry.id ? session.snapshot().workbook.settings.workbookName : entry?.name)
+        ?? entry?.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? getUiStrings(displayLanguage).t("workbook.untitled");
+      const adapter = await formats(format);
+      downloadBytes(bytes, `${fileName}.msheet`, adapter.format.mimeType);
+      if (disposed || host.entry.id !== id) return;
+      fileNotice = {fileName: `${fileName}.msheet`, operation: "save", diagnostics: []}; render();
+      return;
+    }
+    const document = await host.document(id);
+    const entry = id === host.entry.id ? host.entry : (await host.list()).find(entry => entry.id === id);
+    const fileName = document.settings.workbookName ?? entry?.fileName?.replace(/\.(msheet|xlsx)$/i, "")
+      ?? getUiStrings(displayLanguage).t("workbook.untitled");
+    const adapter = await formats(format), {bytes, diagnostics} = await adapter.export(document);
+    downloadBytes(bytes, `${fileName}.${format}`, adapter.format.mimeType);
+    if (disposed || host.entry.id !== id) return;
+    fileNotice = {fileName: `${fileName}.${format}`, operation: "save", diagnostics}; render();
   };
   const openFile = async (file: File) => {
-    const request = ++openGeneration;
-    opening = true;
-    try {
-      const replacement = await files.open(file);
-      if (!replacement || disposed) return;
-      setOpenedWorkbookIdentity(file.name);
-      adoptSession(replacement, getWorkbookIdentity().name ?? undefined);
-      fileNotice = {fileName: file.name, operation: "open", diagnostics: files.diagnostics};
-    } finally {if (request === openGeneration) {opening = false; if (!disposed) render();}}
+    const diagnostics = await host.import(file);
+    if (disposed) return;
+    if (diagnostics === null) {fileNotice = {fileName: file.name, operation: "cancel", diagnostics: []}; render(); return;}
+    fileNotice = {fileName: file.name, operation: "open", diagnostics}; render();
   };
-  const download = async (format: WorkbookFileFormat) => {
-    const before = generation;
-    const name = workbookName ?? getUiStrings(displayLanguage).t("workbook.untitled");
-    const diagnostics = await createWorkbookFileDownload(session, {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, undefined, name)(format);
-    if (disposed || before !== generation) return;
-    fileNotice = {fileName: `${name}.${format}`, operation: "save", diagnostics};
-    render();
+  const render = () => {
+    if (disposed) return;
+    if (session !== host.session) {
+      controller.dispose(); session = host.session;
+      controller = new WorkbookInteractionController(session, report);
+      generation++; fileNotice = undefined;
+    }
+    root.render(<StrictMode><WorkbookWorkspaceFrame busy={host.busy} progress={host.progress} onCancel={host.cancelOpen} displayLanguage={displayLanguage}>
+      <WorkbookWorkspace position={host.position} workbookName={name()} workbookId={host.entry.id} onNewWorkbook={() => host.create()}
+        library={{activeId: host.entry.id, list: host.list, open: id => host.open(id), rename: host.rename,
+          duplicate: host.duplicate, remove: host.remove, download: id => download("msheet", id), reloadSaved: host.reloadSaved, saveAsNew: host.saveAsNew}}
+        displayLanguage={displayLanguage} onDisplayLanguageChange={language => {displayLanguage = language; savePersistedDisplayLanguage(language); render();}}
+        onSaveDefaultWorkbookSettings={savePersistedDefaultWorkbookSettings}
+        key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={host.busy && !host.opening ? "saving" : host.state}
+        onRetrySave={() => host.retry()} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice}
+        unopenableNotice={host.unopenable ? {
+          name: host.unopenable.entry.name ?? host.unopenable.entry.fileName?.replace(/\.(msheet|xlsx)$/i, ""),
+          reason: workbookNoticeReason(host.unopenable.error, getUiStrings(displayLanguage).t), onDismiss: () => host.dismissUnopenable(), onDownload: host.unopenableBytes() ? () => {
+          const stored = host.unopenable;
+          if (stored) void download("msheet", stored.entry.id).catch(report);
+        } : undefined} : undefined} onError={report} />
+    </WorkbookWorkspaceFrame></StrictMode>);
   };
-  render = () => root.render(<StrictMode><div className="h-screen overflow-hidden print:h-auto print:overflow-visible">
-    <WorkbookWorkspace workbookName={workbookName} onNewWorkbook={createNewWorkbook} displayLanguage={displayLanguage} onDisplayLanguageChange={language => {displayLanguage = language; savePersistedDisplayLanguage(language); render();}} key={generation} onOpenFile={openFile} session={session} controller={controller} persistenceState={state} onRetrySave={persistence.retry} onSaveCopy={() => download("msheet")} onDownloadXlsx={() => download("xlsx")} fileNotice={fileNotice} onError={report} />
-  </div></StrictMode>);
+  // Leave React event/effect stacks before rendering. Lock transitions must
+  // commit in this microtask, before the host can resume into file I/O.
+  let wasBusy = host.busy;
+  const stop = host.subscribe(() => {
+    const lockChanged = wasBusy !== host.busy; wasBusy = host.busy;
+    queueMicrotask(() => {if (lockChanged) flushSync(render); else render();});
+  });
   const beforeUnload = (event: BeforeUnloadEvent) => {
-    if (state === "saving" || state === "error" || session.snapshot().pendingCommandCount > 0) {event.preventDefault(); event.returnValue = "";}
+    host.flushPosition();
+    if (host.busy || host.state === "saving" || host.state === "error" || session.snapshot().pendingCommandCount > 0) {event.preventDefault(); event.returnValue = "";}
   };
   window.addEventListener("beforeunload", beforeUnload);
+  const flushPosition = () => host.flushPosition();
+  const visibility = () => {if (document.visibilityState === "hidden") flushPosition();};
+  window.addEventListener("pagehide", flushPosition);
+  document.addEventListener("visibilitychange", visibility);
   if (import.meta.env.DEV) performance.mark("msheet:initial-render-requested");
   render();
   return () => {
     if (disposed) return;
     disposed = true; window.removeEventListener("beforeunload", beforeUnload);
-    stopWatchingName(); files.dispose(); root.unmount(); controller.dispose(); persistence.dispose();
-    void persistence.flush().finally(() => exporter?.dispose()).catch(report);
+    window.removeEventListener("pagehide", flushPosition); document.removeEventListener("visibilitychange", visibility);
+    stop(); root.unmount(); controller.dispose(); host.dispose();
+    void host.flush().finally(() => exporter?.dispose()).catch(report);
   };
 }
-import {createWorkbookPreparationScheduler} from "./browser-persistence/preparation-scheduler";

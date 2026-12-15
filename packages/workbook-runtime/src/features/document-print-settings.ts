@@ -1,3 +1,4 @@
+import {WHOLE_AXIS_END, spansWholeAxis} from "@msheet/core/cell-address";
 import type { PrintMargins, PrintPaperSize, PrintScaling, WorksheetHeaderFooterField, WorksheetHeaderFooterSections, WorksheetPrintSettings } from "@msheet/core/types";
 import { ownData } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -84,11 +85,18 @@ export function decodeDocumentPrintSettings(input: unknown, grid: {readonly rows
   };
   const coord = (input: unknown) => {
     const value = record(input, ["row", "col"]);
-    return {row: index(value.row, grid.rows), col: index(value.col, grid.cols)};
+    return {row: index(value.row, Math.max(grid.rows, WHOLE_AXIS_END.row + 1)), col: index(value.col, Math.max(grid.cols, WHOLE_AXIS_END.col + 1))};
   };
   if (value.printArea !== undefined) result.printArea = list(value.printArea).map(input => {
     const value = record(input, ["start", "end"]);
-    return {start: coord(value.start), end: coord(value.end)};
+    const range = {start: coord(value.start), end: coord(value.end)};
+    for (const axis of ["row", "col"] as const) {
+      if (!spansWholeAxis(range, axis)) {
+        const count = axis === "row" ? grid.rows : grid.cols;
+        index(range.start[axis], count); index(range.end[axis], count);
+      }
+    }
+    return range;
   });
   for (const [key, count] of [["manualRowBreaks", grid.rows], ["manualColumnBreaks", grid.cols]] as const) if (value[key] !== undefined) {
     const seen = new Set<number>();

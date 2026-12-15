@@ -1,3 +1,5 @@
+import {isNumericValue} from "@msheet/core/numeric";
+import {DISPLAY_FORMAT_DATE, getCellTemporalKind} from "@msheet/formula";
 import type {
   CellCoord,
   CellRange,
@@ -291,7 +293,7 @@ function computeNormalizedPivotTabularLayout(
             renderedColumnExpansionMemberIds,
             "column",
           ),
-          ...getPivotMemberCellSource(fieldById.get(member.fieldId)),
+          ...getPivotMemberCellFormat(fieldById.get(member.fieldId), member.value),
         });
       });
     }
@@ -336,7 +338,7 @@ function computeNormalizedPivotTabularLayout(
             renderedRowExpansionMemberIds,
             "row",
           ),
-          ...getPivotMemberCellSource(fieldById.get(member.fieldId)),
+          ...getPivotMemberCellFormat(fieldById.get(member.fieldId), member.value),
         });
       }
     } else if (reportLayout === "outline") {
@@ -362,7 +364,7 @@ function computeNormalizedPivotTabularLayout(
             renderedRowExpansionMemberIds,
             "row",
           ),
-          ...getPivotMemberCellSource(fieldById.get(member.fieldId)),
+          ...getPivotMemberCellFormat(fieldById.get(member.fieldId), member.value),
         });
       }
     } else {
@@ -396,7 +398,7 @@ function computeNormalizedPivotTabularLayout(
             renderedRowExpansionMemberIds,
             "row",
           ),
-          ...getPivotMemberCellSource(fieldById.get(member.fieldId)),
+          ...getPivotMemberCellFormat(fieldById.get(member.fieldId), member.value),
         });
       });
     }
@@ -492,25 +494,20 @@ export function clonePivotTabularLayoutCell(
   };
 }
 
-function getPivotMemberCellSource(
+function getPivotMemberCellFormat(
   field: PivotSourceField | undefined,
-): Pick<PivotTabularLayoutCell, "source" | "displayFormat"> {
-  const format = field?.displayFormat && !field.dateGrouping && !field.manualGrouping
-    ? {displayFormat: field.displayFormat} : {};
-  if (
-    field?.kind !== "date"
-    && field?.kind !== "date-time"
-    && field?.kind !== "time"
-  ) {
-    return format;
+  value: CellValue,
+): Pick<PivotTabularLayoutCell, "displayFormat"> {
+  if (!field?.dateGrouping && !field?.manualGrouping) {
+    return field?.displayFormat ? {displayFormat: field.displayFormat} : {};
   }
-  return {
-    ...format,
-    source: {
-      kind: "temporal",
-      temporalKind: field.kind,
-    },
-  };
+  // Group labels keep their own spelling. Manual groups retain the source
+  // field's temporal format, including custom dates and date-time components.
+  if (!isNumericValue(value)) return {};
+  const kind = getCellTemporalKind({value, format: {displayFormat: field.displayFormat}}, {elapsed: "number"})
+    ?? (field.displayFormat === undefined && (field.kind === "date" || field.kind === "date-time" || field.kind === "time") ? field.kind : undefined);
+  return kind ? {displayFormat: field.manualGrouping ? field.displayFormat ?? DISPLAY_FORMAT_DATE
+    : kind === "time" ? field.displayFormat : DISPLAY_FORMAT_DATE} : {};
 }
 
 export function clonePivotGeneratedRegion(

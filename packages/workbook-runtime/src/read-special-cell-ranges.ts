@@ -15,7 +15,8 @@ export interface WorkbookSpecialCellOptions {readonly valueTypes?: readonly Work
  * content even when their result is empty; spill children remain formulas. */
 export function readSpecialCellRanges(source: Parameters<typeof readCandidateCell>[0],
   rules: readonly Immutable<DataValidationRule>[], ranges: readonly Immutable<CellRange>[],
-  kind: WorkbookSpecialCellKind, options: WorkbookSpecialCellOptions | undefined, budget: CalculationBudget): readonly Immutable<CellRange>[] {
+  kind: WorkbookSpecialCellKind, options: WorkbookSpecialCellOptions | undefined, budget: CalculationBudget,
+  grid: {readonly rows: number; readonly cols: number}): readonly Immutable<CellRange>[] {
   if (!["blanks", "constants", "formulas", "errors", "dataValidation"].includes(kind)) throw new TypeError("Unknown special cell kind.");
   if (Array.isArray(options?.valueTypes)) budget.charge("maxExpressionSteps", options.valueTypes.length);
   if (options?.valueTypes !== undefined && (!Array.isArray(options.valueTypes)
@@ -34,7 +35,7 @@ export function readSpecialCellRanges(source: Parameters<typeof readCandidateCel
     if (kind === "dataValidation") {
       for (const rule of rules) {step(); for (const area of rule.ranges) {
         step(); push(Math.max(top, Math.min(area.start.row, area.end.row)), Math.max(left, Math.min(area.start.col, area.end.col)),
-          Math.min(bottom, Math.max(area.start.row, area.end.row)), Math.min(right, Math.max(area.start.col, area.end.col)));
+          Math.min(bottom, grid.rows - 1, Math.max(area.start.row, area.end.row)), Math.min(right, grid.cols - 1, Math.max(area.start.col, area.end.col)));
       }}
       continue;
     }

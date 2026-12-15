@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
 import { rewriteConditionalFormatConditionFormulas } from "@msheet/core/conditional-format-formulas";
 import type { ConditionalFormatCondition, ConditionalFormatPivotScope } from "@msheet/core/types";
 import { detachData } from "../internal/detach-data";
@@ -30,16 +31,12 @@ export function copySheetValidationRule(rule: Immutable<AuthoredDataValidationRu
   owners: SheetCopyBindingOwners, budget: CalculationBudget): Immutable<AuthoredDataValidationRule> {
   const rewrite = preparation(id, rule.id, owners, budget);
   let condition = rule.condition;
-  if (condition.kind === "list" && condition.source.kind === "range" && condition.source.sheetId === owners.source.id)
-    condition = {...condition, source: {...condition.source, sheetId: owners.target.id}};
+  const basis = validationFormulaBasis(condition);
   if (!rule.formulaBindings) {
-    if (condition.kind === "customFormula") condition = {...condition, formula: rewrite.formula(condition.formula)};
-    else if (condition.kind === "number") condition = {...condition,
-      operand: condition.operand.kind === "formula" ? {...condition.operand, formula: rewrite.formula(condition.operand.formula)} : condition.operand,
-      ...(condition.operand2?.kind === "formula" ? {operand2: {...condition.operand2, formula: rewrite.formula(condition.operand2.formula)}} : {})};
+    condition = basis.rebuild(slot => rewrite.formula(slot.formula));
   }
   const slots = rule.formulaBindings && rewrite.slots(rule.formulaBindings);
-  const projected = slots && (condition.kind === "customFormula" || condition.kind === "number")
+  const projected = slots && basis.anchored
     ? projectValidationSlots(condition, slots, slot => rewrite.formula(slot.formula), budget) : undefined;
   return ownData({...rule, id, condition,
     ...(slots ? {formulaBindings: slots} : {}), ...projected});

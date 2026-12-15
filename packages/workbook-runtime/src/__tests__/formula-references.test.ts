@@ -6,13 +6,13 @@ it("captures compact cross-sheet named areas and qualified worksheet scope", asy
   const runtime = createWorkbookRuntime({}, () => {});
   await runtime.execute({kind: "sheet.create", name: "Other"});
   expect((await runtime.execute({kind: "name.setFormula", sheetId, name: "Areas", baseCell: cell,
-    refersTo: "=(Sheet1!$A$1:$A$1000000000,Other!$C$3)"})).status).toBe("committed");
+    refersTo: "=(Sheet1!$A$1:$A$1000000,Other!$C$3)"})).status).toBe("committed");
   await runtime.execute({kind: "name.setRange", sheetId: "sheet-2", name: "Local", start: {row: 4, col: 2},
     scope: {kind: "worksheet", sheetId: "sheet-2"}});
   const before = runtime.snapshot();
   const refs = before.formulaReferences(sheetId, cell, "=Areas+Other!Local");
   expect(refs.map(ref => ref.sheet)).toEqual(["Sheet1", "Other", "Other"]);
-  expect(refs[0].cells).toEqual([cell, {row: 999999999, col: 0}]);
+  expect(refs[0].cells).toEqual([cell, {row: 999999, col: 0}]);
   expect(refs[0].color).toBe(refs[1].color);
   expect(refs[2].cells[0]).toEqual({row: 4, col: 2});
   expect(Object.isFrozen(refs[0].cells[0])).toBe(true);

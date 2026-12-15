@@ -1,11 +1,12 @@
-import {expect, it, vi} from "vitest";
+import {gzipNativeTestFile, readNativeTestFile} from "./helpers/native-test-file";
+import {decodeNativeDocumentV5, encodeNativeDocumentV5} from "../native-document-v5";
+import {expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runtime";
 import {DEFAULT_WORKSHEET_PRINT_SETTINGS} from "@msheet/core/print-settings";
 import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
 import {RuntimeMsheetFormatAdapter, NativeWorkbookFormatError, RUNTIME_NATIVE_WORKBOOK_VERSION} from "../index";
 import {createRichWorkbook} from "./rich-workbook.fixture";
 
-vi.mock("@msheet/workbook", () => {throw Error("Native format must use the current workbook.");});
 type Runtime = ReturnType<typeof createWorkbookRuntime>;
 const adapter = new RuntimeMsheetFormatAdapter({});
 async function commit(runtime: Runtime, command: WorkbookCommand) {
@@ -14,7 +15,7 @@ async function commit(runtime: Runtime, command: WorkbookCommand) {
 }
 async function roundTrip(runtime: Runtime) {
   const source = runtime.snapshot().document(), exported = await adapter.export(source);
-  const envelope = JSON.parse(new TextDecoder().decode(exported.bytes));
+  const envelope = JSON.parse(await readNativeTestFile(exported.bytes));
   expect(envelope.format).toBe("msheet"); expect(envelope.version).toBe(RUNTIME_NATIVE_WORKBOOK_VERSION);
   const imported = await adapter.import(exported.bytes);
   expect(exported.diagnostics).toEqual([]); expect(imported.diagnostics).toEqual([]);
@@ -22,7 +23,7 @@ async function roundTrip(runtime: Runtime) {
   const loaded = loadWorkbookRuntime(imported.document, {}, error => {throw error;});
   expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
   try {
-    expect((await adapter.export(loaded.runtime.snapshot().document())).bytes).toEqual(exported.bytes);
+    expect(JSON.parse(await readNativeTestFile((await adapter.export(loaded.runtime.snapshot().document())).bytes))).toEqual(JSON.parse(await readNativeTestFile(exported.bytes)));
     for (const object of Object.values(source.sheetObjects)) if (object.kind === "chart") {
       expect(loaded.runtime.snapshot().chartData(object.id)).toEqual(runtime.snapshot().chartData(object.id));
     }
@@ -95,9 +96,9 @@ it("keeps caller mutations isolated from the source workbook", async () => {
   try {
     await commit(runtime, {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Original"}]});
     const bytes = (await adapter.export(runtime.snapshot().document())).bytes;
-    const caller = JSON.parse(new TextDecoder().decode(bytes));
-    caller.document.sheets["sheet-1"].cells[0].data.content.input = "Changed outside";
-    caller.document.sheetOrder.push("not-a-sheet");
+    const caller = JSON.parse(JSON.stringify({document: decodeNativeDocumentV5(JSON.parse(await readNativeTestFile(bytes)).document)}));
+    caller.document.authored.sheets["sheet-1"].cells.pages[0][4][0].content.input = "Changed outside";
+    caller.document.authored.sheetOrder.push("not-a-sheet");
     expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 0})?.input).toBe("Original");
     expect(runtime.snapshot().document().sheetOrder).toEqual(["sheet-1"]);
     expect((await adapter.import(bytes)).document).toEqual(runtime.snapshot().document());
@@ -105,12 +106,12 @@ it("keeps caller mutations isolated from the source workbook", async () => {
 });
 it.each([
   ["invalid-json", "{"],
-  ["invalid-envelope", JSON.stringify({version: 2, document: {}})],
+  ["invalid-envelope", JSON.stringify({version: 5, document: {}})],
   ["unsupported-version", JSON.stringify({format: "msheet", version: 99, document: {}})],
-  ["invalid-document", JSON.stringify({format: "msheet", version: 2, document: {}})],
+  ["invalid-document", JSON.stringify({format: "msheet", version: 5, document: {}})],
 ])("rejects %s files with a typed error", async (code, text) => {
-  await expect(adapter.import(new TextEncoder().encode(text))).rejects.toBeInstanceOf(NativeWorkbookFormatError);
-  await expect(adapter.import(new TextEncoder().encode(text))).rejects.toMatchObject({code});
+  await expect(adapter.import(await gzipNativeTestFile(text))).rejects.toBeInstanceOf(NativeWorkbookFormatError);
+  await expect(adapter.import(await gzipNativeTestFile(text))).rejects.toMatchObject({code});
 });
 it("round-trips canonical gridline visibility, tab colors and visible sheets", async () => {
   const runtime = createWorkbookRuntime({}, error => {throw error;});
@@ -149,7 +150,7 @@ it.each(["sheet-order", "visibility", "all-hidden", "gridlines", "tab-color", "c
       }
       const before = JSON.stringify(malformed);
       await expect(adapter.export(malformed)).rejects.toMatchObject({code: "invalid-document"});
-      await expect(adapter.import(new TextEncoder().encode(JSON.stringify({format: "msheet", version: 2, document: malformed}))))
+      await expect(adapter.import(await gzipNativeTestFile(JSON.stringify({format: "msheet", version: 5, document: encodeNativeDocumentV5(malformed)}))))
         .rejects.toMatchObject({code: "invalid-document"});
       expect(JSON.stringify(malformed)).toBe(before); expect(runtime.snapshot().document()).toEqual(source);
     } finally {runtime.dispose();}

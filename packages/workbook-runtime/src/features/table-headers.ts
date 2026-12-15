@@ -1,4 +1,5 @@
-import type { SpreadsheetTable } from "@msheet/core/types";
+import {PackedCellCodec} from "../internal/packed-cell-codec";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { createSpreadsheetTableColumnNames } from "@msheet/core/tables";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { CellEditor, readStoredCell, type CellChange, type CellStore } from "../internal/cell-store";
@@ -26,7 +27,7 @@ export function writeTableHeaderCells(editor: CellEditor<AuthoredCell>, table: I
 export function prepareTableHeaders(tables: Readonly<Record<string, Immutable<SpreadsheetTable>>>, sheetId: string,
   cells: CellStore<AuthoredCell>, changes: readonly CellChange<AuthoredCell>[], budget: CalculationBudget) {
   const next = {...tables};
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   const renamed: {table: Immutable<SpreadsheetTable>; renames: {oldColumnName: string; newColumnName: string}[]}[] = [];
   for (const table of Object.values(tables)) {
     budget.charge("maxCellReads", 1);

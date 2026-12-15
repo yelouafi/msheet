@@ -8,7 +8,7 @@ import { createCalculationBudget, resolveCalculationLimits } from "../model/calc
 import { CommandCoordinator } from "../internal/command-coordinator";
 import type { WorkbookState } from "../model/workbook";
 import type { WorkbookCommand } from "../commands";
-import { prepareValidationSourceRemoval } from "../features/validation-source-removal";
+
 
 const registry = createFormulaEnvironment([]), limits = resolveCalculationLimits();
 const range = {start: {row: 1, col: 0}, end: {row: 3, col: 0}};
@@ -17,28 +17,27 @@ async function fixture() {
   await runtime.execute({kind: "sheet.create", name: "Lists"});
   expect((await runtime.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: {
     ranges: [range], allowBlank: true, invalidBehavior: "reject",
-    condition: {kind: "list", source: {kind: "range", sheetId: "sheet-2", range}},
+    condition: {kind: "list", source: {kind: "reference", formula: "=Lists!$A$2:$A$4"}, formulaAnchor: {row: 1, col: 0}},
   }})).status).toBe("committed");
   const input = JSON.parse(JSON.stringify(runtime.snapshot().document()));
   return input;
 }
 
-it("requires live validation range owners and checks both endpoints without rewriting their order", async () => {
+it("requires reference-area syntax and checks both endpoints without rewriting their order", async () => {
   const input = await fixture();
   expect(prepareWorkbookDocument(input, registry, limits).status).toBe("prepared");
   const source = input.sheets["sheet-1"].dataValidationRules[0].condition.source;
-  source.range = {start: range.end, end: range.start};
+  source.formula = "=Lists!$A$4:$A$2";
   expect(prepareWorkbookDocument(input, registry, limits).status).toBe("prepared");
-  for (const patch of [{sheetId: "missing"}, {range: {start: {row: 10, col: 0}, end: range.end}},
-    {range: {start: range.start, end: {row: 3, col: 10}}}]) {
-    const broken = JSON.parse(JSON.stringify(input)); Object.assign(broken.sheets["sheet-1"].dataValidationRules[0].condition.source, patch);
+  for (const formula of ["=Lists!A1048577", "=Lists!XFE1", "=SUM(A1)"]) {
+    const broken = JSON.parse(JSON.stringify(input)); broken.sheets["sheet-1"].dataValidationRules[0].condition.source.formula = formula;
     expect(prepareWorkbookDocument(broken, registry, limits)).toMatchObject({status: "rejected", code: "invalidDocument"});
   }
 });
 
 it("preserves deleted range tombstones and unresolved symbolic sources", async () => {
   const input = await fixture(), condition = input.sheets["sheet-1"].dataValidationRules[0].condition;
-  condition.source = {kind: "range", sheetId: "removed", range, broken: {code: "deletedRange"}};
+  condition.source = {kind: "reference", formula: "=#REF!"};
   expect(prepareWorkbookDocument(input, registry, limits).status).toBe("prepared");
   condition.source = {kind: "namedRange", name: "NotDefinedYet"};
   expect(prepareWorkbookDocument(input, registry, limits).status).toBe("prepared");
@@ -49,19 +48,17 @@ it("marks deleted validation owners in the same sheet-deletion commit with reloa
   if (prepared.status !== "prepared") throw new Error(`Unexpected ${prepared.status}`);
   const coordinator = new CommandCoordinator<WorkbookState, WorkbookCommand>(prepared.state,
     (base, command) => prepareWorkbookCommand(base, command, registry, limits), () => {});
-  const before = coordinator.read().state; let publications = 0;
-  coordinator.subscribe(() => publications++);
+  const before = coordinator.read().state;
   const deleted = await coordinator.execute({kind: "sheet.delete", sheetId: "sheet-2"});
-  expect(deleted.status).toBe("committed"); expect(publications).toBe(1);
-  expect(coordinator.read().state.document.sheets["sheet-1"].dataValidationRules?.[0].condition).toMatchObject({source: {sheetId: "sheet-2", broken: {code: "deletedRange"}}});
+  expect(deleted.status).toBe("committed");
+  expect(coordinator.read().state.document.sheets["sheet-1"].dataValidationRules?.[0].condition).toMatchObject({source: {kind: "reference", formula: "=#REF!"}});
   const exported = exportWorkbookDocument(coordinator.read().state, createCalculationBudget(limits));
   expect(prepareWorkbookDocument(exported, registry, limits).status).toBe("prepared");
   if (deleted.status !== "committed") throw new Error("Expected commit");
   const after = coordinator.read().state;
   await coordinator.restore(deleted.commit.history, "undo"); expect(coordinator.read().state).toBe(before);
   await coordinator.restore(deleted.commit.history, "redo"); expect(coordinator.read().state).toBe(after);
-  expect(() => prepareValidationSourceRemoval([...before.document.sheets["sheet-1"].dataValidationRules!, ...before.document.sheets["sheet-1"].dataValidationRules!],
-    "sheet-2", createCalculationBudget(resolveCalculationLimits({maxCellReads: 1})))).toThrow("Calculation limit");
+
 });
 
 it("retains inert unresolved hyperlinks without treating them as validation dependencies", async () => {

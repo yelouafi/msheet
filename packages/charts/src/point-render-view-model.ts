@@ -1,11 +1,13 @@
-import type { ChartAxisGroup, ChartType, ChartSheetObjectSpec, ChartSeriesSpec, ResolvedChartSeries } from "@msheet/core/types";
+import type { ChartAxisGroup, ChartCategoryStyle, ChartType, ChartSheetObjectSpec, ChartSeriesSpec, ResolvedChartSeries } from "@msheet/core/types";
+import { positionChartCategoryStyles } from "@msheet/core/charts";
 import { createChartRenderViewModel, type ChartRenderViewModelInput } from "./render-read-model";
 
 /** Structural read port: workbook samples may carry additional value/provenance
  * metadata. The renderer only consumes numeric samples and logical identity. */
 export interface ChartPointRenderData {
   readonly chartType: ChartType;
-  readonly categories: readonly {readonly index: number; readonly text: string}[];
+  /** `presentationIndex` names the `categoryStyles` entry the workbook resolved for the category. */
+  readonly categories: readonly {readonly index: number; readonly text: string; readonly presentationIndex?: number}[];
   readonly series: readonly {
     readonly name: string;
     readonly chartType: ChartType;
@@ -23,8 +25,9 @@ type MutableData<T> = T extends object ? {-readonly [K in keyof T]: MutableData<
 
 /** Presentation only: reference resolution is exclusively the workbook's job. */
 export type ChartPointPresentation = ReadonlyData<
-  Omit<ChartSheetObjectSpec, "source" | "categorySource" | "series" | "pivotChart"> & {
-    series?: Omit<ChartSeriesSpec, "valuesSource" | "xValuesSource" | "bubbleSizeSource" | "nameSource">[];
+  Omit<ChartSheetObjectSpec, "source" | "categorySource" | "categoryStyles" | "series" | "pivotChart"> & {
+    categoryStyles?: Omit<ChartCategoryStyle, "sourceLine">[];
+    series?: Omit<ChartSeriesSpec, "sourceLine" | "valuesSource" | "xValuesSource" | "bubbleSizeSource" | "nameSource">[];
   }
 >;
 export interface ChartPointRenderViewModelInput extends Omit<ChartRenderViewModelInput, "data" | "chart"> {
@@ -40,17 +43,22 @@ function copyPresentationData<T>(value: T): MutableData<T> {
   return value as MutableData<T>;
 }
 
-function presentationSpec(chart: ChartPointPresentation | undefined): ChartSheetObjectSpec | undefined {
+function presentationSpec(chart: ChartPointPresentation | undefined, data: ChartPointRenderData | null): ChartSheetObjectSpec | undefined {
   if (!chart) return undefined;
+  // Category styles are keyed by the workbook's resolution, never by authored position.
+  const categoryStyles = positionChartCategoryStyles(chart.categoryStyles, (data?.categories ?? []).flatMap(category =>
+    category.presentationIndex === undefined ? [] : [[category.index, category.presentationIndex] as const]));
   // Select fields explicitly: structural callers may carry workbook references
   // beyond this port. Never traverse or normalize those extra properties.
   return copyPresentationData({
-    axes: chart.axes, categoryStyles: chart.categoryStyles,
+    axes: chart.axes, categoryStyles,
     dataLabelOptions: chart.dataLabelOptions, dataLabels: chart.dataLabels,
     dataOptions: chart.dataOptions, legend: chart.legend,
-    series: chart.series?.map(series => ({axisGroup: series.axisGroup,
+    series: chart.series?.map((series, index) => ({axisGroup: series.axisGroup,
       chartType: series.chartType, color: series.color, name: series.name,
-      semanticKey: series.semanticKey, sourceIndex: series.sourceIndex, style: series.style})),
+      // The legacy renderer normalizes series with an ordinal. This local slot only
+      // transports presentation; workbook data already supplies the resolved identity.
+      semanticKey: series.semanticKey, sourceIndex: series.sourceIndex ?? index, style: series.style})),
     seriesStyles: chart.seriesStyles, showCategoryAxis: chart.showCategoryAxis,
     showGridlines: chart.showGridlines, showLegend: chart.showLegend,
     showTitle: chart.showTitle, showValueAxis: chart.showValueAxis,
@@ -62,7 +70,7 @@ function presentationSpec(chart: ChartPointPresentation | undefined): ChartSheet
  * bubble samples retain their own positions, so independently filtered series
  * cannot be shifted by another series' category list. Never mutate the read port. */
 export function createChartPointRenderViewModel({data, chart, ...options}: ChartPointRenderViewModelInput) {
-  const presentation = presentationSpec(chart);
+  const presentation = presentationSpec(chart, data);
   if (!data) return createChartRenderViewModel({...options, chart: presentation, data: null});
   const categoryIndexes = data.categories.map(category => category.index);
   if (new Set(categoryIndexes).size !== categoryIndexes.length || categoryIndexes.some(index => !Number.isSafeInteger(index) || index < 0))

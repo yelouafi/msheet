@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it} from "vitest";
 import type {
   ChartCellReference,
   ChartRangeReference,
@@ -6,7 +6,6 @@ import type {
 } from "@msheet/core/types";
 import {createWorkbookRuntime, loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {serializeRuntimeXlsxWorkbook, parseRuntimeXlsxWorkbook} from "../runtime";
-vi.mock("@msheet/workbook", () => {throw Error("Structural XLSX tests must use the current runtime.");});
 import { parseXlsxWorkbook } from "../index";
 
 const STRUCTURAL_SEEDS = [0x1a2b3c4d, 0x8badf00d] as const;
@@ -190,7 +189,7 @@ describe("XLSX structural chart-reference compatibility", () => {
           transformed.axes!.primaryValue!.title!.source!,
           importedDataSheetId!,
         );
-        const current = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+        const current = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
         expect(current.warnings).toEqual([]);
         const loaded = loadWorkbookRuntime(current.document, {}, error => {throw error;});
         expect(loaded.status).toBe("loaded");

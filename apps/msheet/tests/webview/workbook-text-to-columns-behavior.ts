@@ -10,7 +10,7 @@ export async function exerciseTextToColumnsDestination(view: Bun.WebView, origin
   await view.click('[role="menuitem"][aria-controls="app-menu-data"]');
   await ui.wait(`!!document.querySelector('[data-menu-category="data"] [data-command-id="text-to-columns"]')`);
   await view.click('[data-menu-category="data"] [data-command-id="text-to-columns"]');
-  await ui.wait(`document.querySelector('[data-testid="text-to-columns-dialog"] h2')?.textContent.trim()`, "Text to Columns");
+  await ui.wait(`document.querySelector('[data-testid="text-to-columns-dialog"] h2')?.textContent.trim()`, "Text to columns");
   await ui.wait(`document.querySelector('[data-testid="text-to-columns-preview"]')?.textContent.includes('Rabat, Morocco')`);
   await view.evaluate(`(() => {const input = document.querySelector('[data-testid="text-to-columns-destination-anchor"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'D3'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);

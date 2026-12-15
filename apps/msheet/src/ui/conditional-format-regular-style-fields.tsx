@@ -8,7 +8,7 @@ import {
 } from "./spreadsheet-ui-session";
 import { ConditionalFormatRegularStylePreview } from "./conditional-format-regular-style-preview";
 import { ConditionalFormatRegularStyleToolbar } from "./conditional-format-regular-style-toolbar";
-import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
+import {useUiStrings} from "./kit/ui-language";
 
 interface ConditionalFormatRegularStyleFieldsProps {
   currencySymbol: string;
@@ -83,7 +83,7 @@ export function ConditionalFormatRegularStyleFields({
   toggleHorizontalAlign,
   toggleVerticalAlign,
 }: ConditionalFormatRegularStyleFieldsProps) {
-  const { t } = useConditionalFormatUiStrings();
+  const { t } = useUiStrings();
   const previewDisplay = displayFormat
     ? formatDisplayFormatPreview(
         getPreviewCellForDisplayFormat(

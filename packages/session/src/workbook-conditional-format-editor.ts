@@ -1,9 +1,6 @@
-import {reconcileWorkbookSessionSelection} from "./workbook-session-selection";
-import {
-  buildFormulaRangeReferenceLabel,
-  buildFormulaReferenceLabel,
-  isFormulaReferenceInput,
-} from "@msheet/formula-language";
+import {getWorkbookConditionalFormatPivotScopeReadModel} from "./workbook-conditional-format";
+import {reconcileWorkbookSessionSelection, sameWorkbookSessionSelection, type WorkbookSessionSelection} from "./workbook-session-selection";
+import {isFormulaReferenceInput} from "@msheet/formula-language";
 import type {WorkbookCommand} from "@msheet/workbook-runtime";
 import type {CellRange, SelectionRange, ConditionalFormatPivotScope} from "@msheet/core/types";
 import {
@@ -15,19 +12,44 @@ import {
   conditionalFormatRulesIntersectRanges,
   formatConditionalFormatRanges,
 } from "./conditional-format-ranges";
-import {startConditionalFormulaReferenceEdit} from "./conditional-format-formulas";
 import type {ConditionalFormatRuleCommand, ConditionalFormatPanelReadModel} from "./conditional-format-types";
 import type {WorkbookConditionalFormatReferenceDraft} from "./workbook-reference-highlights";
 import type {WorkbookSession, WorkbookSessionSnapshot} from "./workbook-session";
+import {toWholeAxisCommandRanges} from "./workbook-selection-axes";
+
+/** The selection the panel works from: while a field picks a reference from the grid, the one captured when the pick
+ * began (the pick restores it when it ends), so the panel's scope and new-rule range do not follow the picking. */
+function panelSelection(snapshot: WorkbookSessionSnapshot): WorkbookSessionSelection {
+  return snapshot.referencePick?.prior ?? snapshot;
+}
+
+/** The worksheet and selection a conditional-format panel works on, captured when the command opening it runs. */
+export interface WorkbookConditionalFormatCapture {
+  readonly sheetId: string;
+  readonly selection: WorkbookSessionSelection["selection"];
+}
+
+/** Captures the panel's worksheet and selection now (the one a reference pick began from while a field picks). */
+export function captureWorkbookConditionalFormatTarget(snapshot: WorkbookSessionSnapshot): WorkbookConditionalFormatCapture {
+  const current = panelSelection(snapshot);
+  return {sheetId: current.activeSheetId, selection: current.selection};
+}
 
 /** A panel retains its rule-owning worksheet while selection visits other sheets
- * for formula-reference picking. Lifetime is controlled by its app host. */
-export function createWorkbookConditionalFormatEditor(session: WorkbookSession) {
-  const sheetId = session.snapshot().activeSheetId;
-  let selection = session.snapshot().selection, disposed = false;
+ * for formula-reference picking. Lifetime is controlled by its app host.
+ *
+ * With `capture` (taken when the opening command ran, which can be earlier than creation when the panel's code loads
+ * lazily or its opening waited for another panel's draft), the captured sheet owns the rules. The starting selection
+ * is the live one when the panel's live sheet is still that sheet (a click there while the panel loaded counts), the
+ * captured one otherwise; both are reconciled with the sheet's bounds when read. Without `capture`, the active sheet
+ * and selection at creation. */
+export function createWorkbookConditionalFormatEditor(session: WorkbookSession, capture?: WorkbookConditionalFormatCapture) {
+  const live = panelSelection(session.snapshot());
+  const sheetId = capture?.sheetId ?? session.snapshot().activeSheetId;
+  let selection = !capture ? session.snapshot().selection : live.activeSheetId === capture.sheetId ? live.selection : capture.selection, disposed = false;
   const unsubscribe = session.subscribe(() => {
-    const snapshot = session.snapshot();
-    if (snapshot.activeSheetId === sheetId) selection = snapshot.selection;
+    const current = panelSelection(session.snapshot());
+    if (current.activeSheetId === sheetId) selection = current.selection;
   });
   const captured = (): WorkbookSessionSnapshot => {
     if (disposed) throw new Error("Conditional-format editor is disposed.");
@@ -51,41 +73,37 @@ export function createWorkbookConditionalFormatEditor(session: WorkbookSession) 
   return {
     sheetId,
     read,
-    readPanel: (): (ConditionalFormatPanelReadModel & {enabled: boolean}) | null => {const model = read(); return model ? {
+    readPanel: (): (ConditionalFormatPanelReadModel & {enabled: boolean; sheetName: string}) | null => {const model = read(); return model ? {
+      sheetName: captured().workbook.sheets.find(sheet => sheet.id === sheetId)?.name ?? sheetId,
       enabled: model.enabled, allRules: model.rules.map(row => row.rule), customColors: model.customColors,
       formatSettings: model.formatSettings, pivotScopeOption: model.pivotScopeOption, rangeSeparator: model.rangeSeparator,
     } : null;},
     snapshot: captured,
     dispose: () => {if (disposed) return; disposed = true; unsubscribe(); try {session.setConditionalFormatReference(null);} catch {/* The host may already have disposed its session. */}},
-    getActiveSheetId: () => session.snapshot().activeSheetId,
-    getCurrentSelectionRanges: () => mutableRanges(session.snapshot().selection.ranges),
+    getActiveSheetId: () => panelSelection(session.snapshot()).activeSheetId,
+    // The owner sheet's selection (the live one while the panel's sheet is the owner, kept by the subscription above;
+    // the captured one while another sheet is active), so the ranges shown and the ranges a command uses agree.
+    getCurrentSelectionRanges: () => mutableRanges(read()?.ranges ?? []),
     getCurrentSelectionRangeText: () => read()?.selectionRangeText ?? "",
     getRulesMenuAvailability: () => {const model = read(); return {clearAll: model?.clearAll.enabled ?? false, clearSelected: model?.clearSelected.enabled ?? false};},
     subscribeSelectionRanges: (listener: (ranges: SelectionRange[], sheetId: string) => void) => {
-      let previous = session.snapshot();
+      let previous = panelSelection(session.snapshot());
       return session.subscribe(() => {
-        const next = session.snapshot();
-        if (next.selection.ranges === previous.selection.ranges && next.activeSheetId === previous.activeSheetId) return;
-        previous = next; listener(mutableRanges(next.selection.ranges), next.activeSheetId);
+        const next = panelSelection(session.snapshot());
+        // By value: ending a pick restores an equal selection, which is no change for the panel.
+        if (next.selection.ranges === previous.selection.ranges && next.activeSheetId === previous.activeSheetId
+          || sameWorkbookSessionSelection(next, previous)) return;
+        previous = next; listener(toWholeAxisCommandRanges(next.selection.ranges), next.activeSheetId);
       });
     },
     formatRanges: (ranges: readonly Readonly<CellRange>[], separator: string = read()?.rangeSeparator ?? ",") => formatConditionalFormatRanges(ranges, separator),
-    parseRangeText: (text: string) => {const ranges = parseWorkbookConditionalFormatRanges(captured(), text); return ranges ? mutableRanges(ranges) : null;},
+    parseRangeText: (text: string) => parseWorkbookConditionalFormatRanges(captured(), text),
     rulesIntersectRanges: conditionalFormatRulesIntersectRanges,
-    getPivotScopeReadModel: (scope: ConditionalFormatPivotScope) => captured().workbook.conditionalFormatPivotScope(scope),
+    getPivotScopeReadModel: (scope: ConditionalFormatPivotScope) => getWorkbookConditionalFormatPivotScopeReadModel(captured(), scope),
     isFormulaOperandInput: isFormulaReferenceInput,
     isValidFormulaOperandInput: (value: string) => isFormulaReferenceInput(value) && captured().workbook.conditionalFormatFormulaInput(value).canonical !== null,
     normalizeFormulaInputForUi: (value: string) => captured().workbook.conditionalFormatFormulaInput(value).canonical,
     localizeFormulaForUi: (value: string) => captured().workbook.conditionalFormatFormulaInput(value, "authored").localized,
-    startFormulaReferenceEdit: startConditionalFormulaReferenceEdit,
-    formatFormulaReferenceRanges: (ranges: readonly Readonly<CellRange>[], refSheetId: string,
-      separator: string = read()?.rangeSeparator ?? ",", _editingSheetId: string | null = sheetId) => {
-      const workbook = captured().workbook, context = {sheets: Object.fromEntries(workbook.sheets.map(sheet => [sheet.id, {name: sheet.name}])),
-        namedRanges: workbook.namedRanges, editingSheetId: sheetId};
-      return ranges.map(range => range.start.row === range.end.row && range.start.col === range.end.col
-        ? buildFormulaReferenceLabel(range.start, refSheetId, context)
-        : buildFormulaRangeReferenceLabel(range.start, range.end, refSheetId, context)).join(separator + " ");
-    },
     setReferenceHighlight: (draft: WorkbookConditionalFormatReferenceDraft | null) => {
       if (disposed) return;
       if (draft === null) {session.setConditionalFormatReference(null); return;}

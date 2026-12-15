@@ -1,11 +1,13 @@
+import {readActiveLibraryBytes} from "./workbook-library-storage";
+import {runMenuCommand, waitForSurface} from "./workbook-test-controls";
 import {expect} from "bun:test";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 
 export async function openWorkbookBrowser(view: Bun.WebView, origin: string) {
-  const wait = async (expression: string, expected = "true") => {
-    const deadline = Date.now() + 6000; let actual = "";
+  const wait = async (expression: string, expected = "true", timeout = 6000) => {
+    const deadline = Date.now() + timeout; let actual = "";
     do {actual = String(await view.evaluate(expression) ?? ""); if (actual === expected) return; await Bun.sleep(50);} while (Date.now() < deadline);
     expect(actual).toBe(expected);
   };
@@ -24,12 +26,12 @@ export async function openWorkbookBrowser(view: Bun.WebView, origin: string) {
     grid.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));})()`); await saved();};
   const settings = async (values: Record<string, string>) => {
     if (await view.evaluate(`document.querySelector('[data-testid="workbook-formatting-toolbar"]').dataset.layoutMode !== 'full' && document.querySelector('[data-testid="workbook-command-toolbar-more"]').getAttribute('aria-expanded') !== 'true'`)) await view.click('[data-testid="workbook-command-toolbar-more"]');
-    await view.click('button[aria-label="Settings"]');
-    await wait(`!!document.querySelector('[role="dialog"][aria-label="Global settings"]')`);
+    await runMenuCommand(view, "settings");
+    await waitForSurface(view, '[role="dialog"][aria-label="Global settings"]');
     for (const [label, value] of Object.entries(values)) {
       await view.evaluate(`(() => {const dialog = document.querySelector('[role="dialog"]');
         const label = Array.from(dialog.querySelectorAll('label')).find(label => label.textContent.includes(${JSON.stringify(label)}));
-        const input = label?.querySelector('select, input'); if (!input) throw Error('Missing setting ' + ${JSON.stringify(label)});
+        const input = label?.control ?? label?.querySelector('select, input'); if (!input) throw Error('Missing setting ' + ${JSON.stringify(label)});
         if (input instanceof HTMLSelectElement) {input.value = ${JSON.stringify(value)}; input.dispatchEvent(new Event('change', {bubbles: true}));}
         else {Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', {bubbles: true}));}})()`);
     }
@@ -39,18 +41,18 @@ export async function openWorkbookBrowser(view: Bun.WebView, origin: string) {
   };
   const document = async () => {
     await saved();
-    const raw = await view.evaluate(`new Promise((resolve, reject) => {const open = indexedDB.open('msheet-persistence', 1);
-      open.onerror = () => reject(open.error); open.onsuccess = () => {const db = open.result, tx = db.transaction('workbooks', 'readonly');
-        const request = tx.objectStore('workbooks').get('workbook-runtime-v2-autosave'); request.onsuccess = () => resolve(request.result ?? null);
-        request.onerror = () => reject(request.error); tx.oncomplete = () => db.close();};})`);
-    expect(typeof raw).toBe("string");
-    return (await new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}).import(new TextEncoder().encode(String(raw)))).document;
+    const raw = await view.evaluate(readActiveLibraryBytes);
+    expect(Array.isArray(raw)).toBe(true);
+    // Plain data for assertions: Bun's toMatchObject trips on the private ownership brand of owned arrays.
+    return JSON.parse(JSON.stringify((await new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}).import(new Uint8Array(raw as number[]))).document));
   };
   const cell = async (row: number, col: number) => {
     const doc = await document(), loaded = loadWorkbookRuntime(doc, {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, error => {throw error;});
     expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
-    try {return loaded.runtime.snapshot().cell(doc.sheetOrder[0]!, {row, col});} finally {loaded.runtime.dispose();}
+    try {const value = loaded.runtime.snapshot().cell(doc.sheetOrder[0]!, {row, col}); return value === undefined ? undefined : JSON.parse(JSON.stringify(value));} finally {loaded.runtime.dispose();}
   };
-  await view.navigate(origin); await wait(`!!document.querySelector('${grid}') && !!document.querySelector('${formula}')`);
+  // The first page of a file's dev server transforms the whole app module graph on request (measured at 6.5 s under a
+  // loaded runner); every later step keeps the 6 s interaction budget.
+  await view.navigate(origin); await wait(`!!document.querySelector('${grid}') && !!document.querySelector('${formula}')`, "true", 20_000);
   return {wait, formula, grid, value, saved, key, goTo, paste, settings, document, cell};
 }

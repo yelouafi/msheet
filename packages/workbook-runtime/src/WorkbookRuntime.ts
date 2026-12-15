@@ -1,3 +1,5 @@
+import {runWorkbookOpenPlan} from "./internal/pivot-calculation-plan";
+import type {WorkbookOpenCheckpoints} from "./preparation-scheduler";
 import {prepareResolvedRowHeights} from "./prepare-resolved-row-heights";
 import type {WorkbookRowHeightResolver} from "./row-height-resolver";
 import {WorksheetCopyOriginStore} from "./internal/worksheet-copy-origins";
@@ -21,9 +23,14 @@ import { prepareWorkbookCommand } from "./prepare-command";
 import type { PivotComputationExecutor } from "@msheet/pivot";
 import { createFormulaEnvironment, sameFormulaEnvironment, readEnvironmentNumeric, bindFormulaEnvironmentNumeric } from "./formula-environment";
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
-import { prepareWorkbookImport } from "./prepare-workbook-import";
-import { prepareWorkbookDocument } from "./prepare-workbook-document";
+import { prepareWorkbookImport, planWorkbookImport } from "./prepare-workbook-import";
+import { prepareWorkbookDocument, planWorkbookDocument, startWorkbookDocumentPreparation } from "./prepare-workbook-document";
 import {ownData, type Immutable} from "./internal/owned-data";
+import {exportWorkbookDocument} from "./export-workbook-document";
+import {createWorkbookDocumentReader} from "./workbook-document-reader";
+import {createUnmeteredBudget} from "./model/calculation-limits";
+import type {WorkbookLoadReport} from "./load-report";
+import type {WorkbookResultAgreement} from "./load-report";
 import type { WorkbookCommandFeedback } from "./command-feedback";
 import {prepareFormulaEnvironment} from "./prepare-formula-environment";
 import {createWorkbookFormulaEnvironment, resolveCapturedFormulaFunctionPacks, type WorkbookFormulaFunctionPacks} from "./captured-formula-function-packs";
@@ -47,11 +54,33 @@ export type WorkbookRuntimeOptions = NonNullable<Parameters<typeof createEmptyWo
   readonly pivotComputationExecutor?: PivotComputationExecutor;
   readonly preparationScheduler?: WorkbookPreparationScheduler;
 };
-export type WorkbookLoadOptions = Pick<WorkbookRuntimeOptions, "numericBackend" | "calculationLimits" | "formulaFunctionPacks" | "capturedFormulaFunctionPacks" | "pivotComputationExecutor" | "preparationScheduler">;
+export type WorkbookLoadOptions = Pick<WorkbookRuntimeOptions, "numericBackend" | "calculationLimits" | "formulaFunctionPacks" | "capturedFormulaFunctionPacks" | "pivotComputationExecutor" | "preparationScheduler"> & {
+  /** "strict" (default) refuses a document whose saved results differ from recalculation; "recompute" opens the recalculated
+   * workbook and reports the differences. A host choice, never read from the document. */
+  readonly resultAgreement?: WorkbookResultAgreement;
+};
 interface PreparedRuntime {
   readonly state: Immutable<WorkbookState>;
   readonly limits: CalculationLimits;
   readonly registry: ReturnType<typeof createFormulaEnvironment>;
+}
+declare const preparedLoadBrand: unique symbol;
+/** A complete load, captured under one host environment. Only a new runtime
+ * may consume it; it grants no authority over an existing workbook. */
+export interface PreparedWorkbookLoad {readonly [preparedLoadBrand]: true}
+const preparedLoads = new WeakMap<PreparedWorkbookLoad, PreparedRuntime & {readonly report: WorkbookLoadReport}>();
+export type WorkbookLoadPreparationOutcome = {
+  readonly status: "prepared";
+  readonly prepared: PreparedWorkbookLoad;
+  readonly settings: Immutable<WorkbookState["document"]["settings"]>;
+  readonly report: WorkbookLoadReport;
+} | CommandRejection;
+export type WorkbookLoadMechanics = Pick<WorkbookLoadOptions, "pivotComputationExecutor" | "preparationScheduler">;
+
+function requirePreparedLoad(prepared: PreparedWorkbookLoad) {
+  const load = prepared && preparedLoads.get(prepared);
+  if (!load) throw new TypeError("Expected an unused prepared workbook load.");
+  return load;
 }
 export interface WorkbookCommandSubmission {
   readonly identity: CommandIdentity;
@@ -154,21 +183,79 @@ export class WorkbookRuntime {
   }
 
   static fromDocument(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
-    const limits = resolveCalculationLimits(options.calculationLimits);
-    const registry = createWorkbookFormulaEnvironment(options);
-    const prepared = prepareWorkbookDocument(input, registry, limits);
-    if (prepared.status === "rejected") return prepared;
-    if (prepared.status !== "prepared") throw new Error("Document loading did not produce a complete state.");
-    return {status: "loaded" as const, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
+    const prepared = WorkbookRuntime.prepareLoad(input, options);
+    return prepared.status === "rejected" ? prepared : WorkbookRuntime.fromPreparedLoad(prepared.prepared, options, onListenerError);
   }
 
-  static fromImport(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
+  static prepareLoad(input: unknown, options: WorkbookLoadOptions): WorkbookLoadPreparationOutcome {
+    const limits = resolveCalculationLimits(options.calculationLimits);
+    const registry = createWorkbookFormulaEnvironment(options);
+    const prepared = prepareWorkbookDocument(input, registry, limits, readResultAgreement(options), true);
+    return WorkbookRuntime.sealPreparedLoad(prepared, registry, limits);
+  }
+
+  private static sealPreparedLoad(prepared: ReturnType<typeof prepareWorkbookDocument>, registry: ReturnType<typeof createWorkbookFormulaEnvironment>, limits: CalculationLimits): WorkbookLoadPreparationOutcome {
+    if (prepared.status === "rejected") return prepared;
+    if (prepared.status !== "prepared") throw new Error("Document loading did not produce a complete state.");
+    const handle = Object.freeze({}) as PreparedWorkbookLoad;
+    preparedLoads.set(handle, {state: prepared.state, registry, limits, report: prepared.report});
+    return Object.freeze({status: "prepared", prepared: handle, settings: prepared.state.document.settings, report: prepared.report});
+  }
+
+  static preparedLoadDocument(prepared: PreparedWorkbookLoad) {
+    return exportWorkbookDocument(requirePreparedLoad(prepared).state, createUnmeteredBudget());
+  }
+
+  static preparedLoadReader(prepared: PreparedWorkbookLoad) {
+    return createWorkbookDocumentReader(requirePreparedLoad(prepared).state);
+  }
+
+  static fromPreparedLoad(prepared: PreparedWorkbookLoad, mechanics: WorkbookLoadMechanics, onListenerError: (error: unknown) => void) {
+    const load = requirePreparedLoad(prepared);
+    // Transfer before constructor work: a failed construction cannot leave a
+    // capability available for a second owner. Only mechanics may be supplied.
+    preparedLoads.delete(prepared);
+    return {status: "loaded" as const, report: load.report, runtime: new WorkbookRuntime({pivotComputationExecutor: mechanics.pivotComputationExecutor,
+      preparationScheduler: mechanics.preparationScheduler}, onListenerError, load)};
+  }
+
+  /** Cooperative load: the host scheduler runs between bounded steps. Cancelling
+   * (or any failure) creates no runtime and publishes nothing. */
+  static startFromDocument(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
+    const limits = resolveCalculationLimits(options.calculationLimits);
+    const registry = createWorkbookFormulaEnvironment(options);
+    const preparation = startWorkbookDocumentPreparation(input, registry, limits, options.preparationScheduler, readResultAgreement(options), true);
+    let cancelled = false;
+    const result = preparation.result.then(prepared => {
+      if (cancelled) return {status: "rejected" as const, code: "loadCancelled", message: "Workbook loading was cancelled."};
+      if (prepared.status === "rejected") return prepared;
+      if (prepared.status !== "prepared") throw new Error("Document loading did not produce a complete state.");
+      return {status: "loaded" as const, report: prepared.report, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
+    }, error => {
+      if (cancelled) return {status: "rejected" as const, code: "loadCancelled", message: "Workbook loading was cancelled."};
+      throw error;
+    });
+    return Object.freeze({result, cancel() {cancelled = true; preparation.cancel();}});
+  }
+
+  static prepareImportLoad(input: unknown, options: WorkbookLoadOptions): WorkbookLoadPreparationOutcome {
     const limits = resolveCalculationLimits(options.calculationLimits);
     const registry = createWorkbookFormulaEnvironment(options);
     const prepared = prepareWorkbookImport(input, registry, limits);
-    if (prepared.status === "rejected") return prepared;
-    if (prepared.status !== "prepared") throw new Error("Document import did not produce a complete state.");
-    return {status: "loaded" as const, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
+    return WorkbookRuntime.sealPreparedLoad(prepared, registry, limits);
+  }
+
+  static async prepareOpenLoad(input: unknown, options: WorkbookLoadOptions, checkpoints: WorkbookOpenCheckpoints, imported: boolean): Promise<WorkbookLoadPreparationOutcome> {
+    const limits = resolveCalculationLimits(options.calculationLimits);
+    const registry = createWorkbookFormulaEnvironment(options);
+    const prepared = await runWorkbookOpenPlan(progress => imported ? planWorkbookImport(input, registry, limits, progress)
+      : planWorkbookDocument(input, registry, limits, readResultAgreement(options), true, progress), checkpoints);
+    return WorkbookRuntime.sealPreparedLoad(prepared, registry, limits);
+  }
+
+  static fromImport(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
+    const prepared = WorkbookRuntime.prepareImportLoad(input, options);
+    return prepared.status === "rejected" ? prepared : WorkbookRuntime.fromPreparedLoad(prepared.prepared, options, onListenerError);
   }
 
   /** Internal development inspection; excluded from the eventual public facade. */
@@ -306,6 +393,12 @@ export class WorkbookRuntime {
       ? Object.freeze({status: "committed", commit: this.#commit(outcome.commit), ...feedback})
       : Object.freeze({status: "unchanged", snapshot: this.#snapshot(outcome.version), ...feedback});
   }
+}
+
+function readResultAgreement(options: WorkbookLoadOptions): WorkbookResultAgreement {
+  const agreement = options.resultAgreement ?? "strict";
+  if (agreement !== "strict" && agreement !== "recompute") throw new TypeError("Expected strict or recompute result agreement.");
+  return agreement;
 }
 
 // Keep a retained host cancellation probe outside any workbook lexical scope.

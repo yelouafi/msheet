@@ -1,4 +1,5 @@
-import type { SpreadsheetTable } from "@msheet/core/types";
+import {PackedCellCodec} from "../internal/packed-cell-codec";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { getSpreadsheetTableDataBodyBounds } from "@msheet/core/tables";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { translateFormulaReferences } from "@msheet/formula-language";
@@ -28,7 +29,7 @@ export function prepareTableColumnFormula(table: Immutable<SpreadsheetTable>, ce
   const {calculatedFormula: _previous, calculatedFormulaOverrides: previousOverrides, ...base} = column;
   const nextColumn = canonical === null ? base : {...base, calculatedFormula: canonical,
     ...(overridePolicy === "preserve" && previousOverrides ? {calculatedFormulaOverrides: previousOverrides} : {})};
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   const body = getSpreadsheetTableDataBodyBounds(table);
   if (canonical !== null && body) {
     const col = body.topLeft.col + column.index;

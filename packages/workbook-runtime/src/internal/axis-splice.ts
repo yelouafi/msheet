@@ -1,3 +1,5 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
+
 /** Coordinate-only capability for one contained rectangular owner. */
 export interface AxisProjection {
   readonly kind: "insert" | "delete";
@@ -66,4 +68,10 @@ export class AxisSplice implements AxisProjection {
     if (!Number.isSafeInteger(value) || value < 0 || value >= this.size)
       throw new TypeError("Coordinate outside the original worksheet axis.");
   }
+}
+
+/** Whole-axis references occupy worksheet space, independently of the sparse
+ * materialized grid. Physical owners and partial-cell shifts keep their bounds. */
+export function referenceAxisSplice(splice: AxisSplice, axis: "row" | "col"): AxisSplice {
+  return new AxisSplice(splice.kind, axis === "row" ? MAX_ROWS : MAX_COLS, splice.index, splice.count);
 }

@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import { describe, it } from "vitest";
 import {
   ErrorType,
@@ -81,7 +82,7 @@ describe("conformity audit: batch 2 conversion (conversion)", () => {
         ["parses a numeric date string", { formula: '=DATEVALUE("8/22/2011")', context: usContext, expected: dateSerial(2011, 8, 22) }],
         ["parses a month-name date string", { formula: '=DATEVALUE("22-MAY-2011")', context: usContext, expected: dateSerial(2011, 5, 22) }],
         ["parses a slash-separated year-first date string", { formula: '=DATEVALUE("2011/02/23")', context: usContext, expected: dateSerial(2011, 2, 23) }],
-        ["uses the current year for a month-day text string", { formula: '=DATEVALUE("5-JUL")', context: { ...usContext, now: new Date(2011, 0, 1, 12, 0, 0) }, expected: dateSerial(2011, 7, 5) }],
+        ["uses the current year for a month-day text string", { formula: '=DATEVALUE("5-JUL")', context: { ...usContext, clock: captureEvaluationClock(new Date(2011, 0, 1, 12, 0, 0)) }, expected: dateSerial(2011, 7, 5) }],
         ["builds a date string from worksheet cells", { formula: '=DATEVALUE(A2&"/"&A3&"/"&A4)', grid: dateValuePartsGrid, context: usContext, expected: dateSerial(2011, 11, 3) }],
         ["returns value error for a day-first date on an mdy system", { formula: '=DATEVALUE("22/6/2000")', context: usContext, expected: err(ErrorType.VALUE) }],
         ["returns value error for numeric input per MS docs (text-only)", { formula: "=DATEVALUE(1)", context: usContext, expected: err(ErrorType.VALUE) }],

@@ -1,6 +1,7 @@
 import {ownData} from "@msheet/core/owned-data";
 import {normalizeDocumentColor} from "@msheet/core/document-colors";
 import {getChartCategoryColor} from "@msheet/charts";
+import {chartCategoryLineOrientation} from "@msheet/workbook-runtime";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 export interface WorkbookChartCategoryColorCommand {
   readonly kind: "session.setChartCategoryColor";
@@ -21,10 +22,11 @@ function derive(snapshot: WorkbookSessionSnapshot, objectId: string) {
   try {
     const data = circular ? workbook.chartData(objectId, "unfiltered") : null;
     const canEdit = enabled && Boolean(data?.categories.length);
-    const styles = chart.categoryStyles ? [...chart.categoryStyles] : undefined;
+    // Positions follow the workbook's resolution of each category's style entry.
+    const styles = (data?.categories ?? []).map(category => category.presentationIndex === undefined ? undefined : chart.categoryStyles?.[category.presentationIndex]);
     const palette = chart.style?.palette ? [...chart.style.palette] : undefined;
-    const items = (data?.categories ?? []).map(category => ({index: category.index, name: category.text,
-      color: getChartCategoryColor(styles, category.index, palette),
+    const items = (data?.categories ?? []).map((category, position) => ({index: category.index, name: category.text,
+      color: styles[position]?.color ?? styles[position]?.fill?.color ?? getChartCategoryColor(undefined, category.index, palette),
       resetColorCommand: canEdit ? {...target, kind: "session.setChartCategoryColor" as const, categoryIndex: category.index, color: null} : null}));
     return ownData({...target, enabled: canEdit, items, readError: null});
   } catch (error) {
@@ -50,12 +52,24 @@ export function prepareWorkbookChartCategoryColor(workbook: WorkbookSessionSnaps
   if (chart.type !== "pie" && chart.type !== "doughnut") return rejected("Category colors require a Pie or Doughnut chart.");
   if (!Number.isSafeInteger(command.categoryIndex) || command.categoryIndex < 0 || command.color !== null && !color)
     return rejected("Expected a valid category index and color.");
-  if (!workbook.chartData(object.id, "unfiltered")?.categories.some(category => category.index === command.categoryIndex))
-    return rejected("The chart category is no longer available.");
-  const categoryStyles = Array.from({length: Math.max(chart.categoryStyles?.length ?? 0, command.categoryIndex + 1)}, (_, index) => ({...chart.categoryStyles?.[index]}));
-  const {color: _color, ...rest} = categoryStyles[command.categoryIndex];
-  categoryStyles[command.categoryIndex] = {...rest, ...(color ? {color} : {})};
-  while (categoryStyles.length && Object.keys(categoryStyles[categoryStyles.length - 1]).length === 0) categoryStyles.pop();
+  const data = workbook.chartData(object.id, "unfiltered"), category = data?.categories.find(category => category.index === command.categoryIndex);
+  if (!data || !category) return rejected("The chart category is no longer available.");
+  let categoryStyles: Record<string, unknown>[];
+  if (chartCategoryLineOrientation(chart)) {
+    // Line-keyed charts edit the resolved entry, or add one on the category's line.
+    const sourceLine = category.presentationIndex === undefined ? category.sourceLine : undefined;
+    if (category.presentationIndex === undefined && !sourceLine) return rejected("The chart category has no cells to style.");
+    categoryStyles = (chart.categoryStyles ?? []).map(style => ({...style}));
+    const index = category.presentationIndex ?? categoryStyles.push({sourceLine}) - 1;
+    const {color: _color, ...rest} = categoryStyles[index];
+    categoryStyles[index] = {...rest, ...(color ? {color} : {})};
+    categoryStyles = categoryStyles.filter(style => Object.keys(style).some(key => key !== "sourceLine"));
+  } else {
+    categoryStyles = Array.from({length: Math.max(chart.categoryStyles?.length ?? 0, command.categoryIndex + 1)}, (_, index) => ({...chart.categoryStyles?.[index]}));
+    const {color: _color, ...rest} = categoryStyles[command.categoryIndex];
+    categoryStyles[command.categoryIndex] = {...rest, ...(color ? {color} : {})};
+    while (categoryStyles.length && Object.keys(categoryStyles[categoryStyles.length - 1]).length === 0) categoryStyles.pop();
+  }
   const {categoryStyles: _old, ...spec} = chart;
   return ownData({status: "prepared" as const, command: {kind: "chart.update" as const, objectId: object.id,
     definition: {sheetId: object.sheetId, name: object.name, zIndex: object.zIndex, anchor: object.anchor, chart: {...spec, ...(categoryStyles.length ? {categoryStyles} : {})}}}});

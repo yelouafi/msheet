@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import type {CellRange, CellCoord} from "@msheet/core/types";
 import type {RectBounds} from "@msheet/core/bounds";
 import {ownData, type Immutable} from "../internal/owned-data";
@@ -8,7 +9,7 @@ type Grid = {readonly rows: number; readonly cols: number};
 
 /** Rectangle-level coverage only. Rule identity, priority and formula anchors
  * belong to the rule participant and must never be inferred from clipped ranges. */
-function partition(ranges: readonly Immutable<CellRange>[], bounds: Immutable<RectBounds>, grid: Grid, budget: CalculationBudget) {
+function partition(ranges: readonly Immutable<CellRange>[], bounds: Immutable<RectBounds>, _grid: Grid, budget: CalculationBudget) {
   const inside: CellRange[] = [], outside: CellRange[] = [];
   const add = (target: CellRange[], top: number, left: number, bottom: number, right: number) => {
     if (top > bottom || left > right) return;
@@ -18,7 +19,7 @@ function partition(ranges: readonly Immutable<CellRange>[], bounds: Immutable<Re
   for (const range of ranges) {
     budget.charge("maxCellReads", 1);
     if (range.sheet !== undefined || ![range.start.row, range.start.col, range.end.row, range.end.col].every(value => Number.isSafeInteger(value) && value >= 0)
-      || Math.max(range.start.row, range.end.row) >= grid.rows || Math.max(range.start.col, range.end.col) >= grid.cols)
+      || Math.max(range.start.row, range.end.row) >= MAX_ROWS || Math.max(range.start.col, range.end.col) >= MAX_COLS)
       throw new TypeError("Rule coverage must be local and inside its worksheet.");
     const top = Math.min(range.start.row, range.end.row), bottom = Math.max(range.start.row, range.end.row);
     const left = Math.min(range.start.col, range.end.col), right = Math.max(range.start.col, range.end.col);

@@ -38,8 +38,9 @@ export async function exercisePivotCellShiftGuards(view: Bun.WebView, origin: st
     await ui.wait(`document.querySelector('[role="option"][data-command-id="${command}"]')?.disabled`); await ui.key("Escape");
   }
   await cellMenu(view, 1, 1);
-  for (const operation of ["insert", "delete"]) for (const axis of ["row", "column"])
-    await ui.wait(`document.querySelector('[data-testid="workbook-context-cellShift.${operation}.${axis}"]')?.disabled`);
+  // Every Insert and Delete option is guarded here, so both cell-menu submenus are disabled.
+  for (const operation of ["insert", "delete"])
+    await ui.wait(`document.querySelector('[data-testid="workbook-context-${operation}-trigger"]')?.disabled`);
   await ui.key("Escape"); expect(await ui.document()).toEqual(before);
   await view.navigate(origin); await ui.wait(`!!document.querySelector('${ui.grid}')`); expect(await ui.document()).toEqual(before);
 }

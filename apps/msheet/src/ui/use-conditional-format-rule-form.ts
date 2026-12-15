@@ -39,8 +39,14 @@ export function useConditionalFormatRuleForm({
       rangeText: getCurrentSelectionRangeText(),
     })
   ));
+  // The values the open form started from: the form holds a draft once its values differ from them.
+  const [pristineValues, setPristineValues] = useState(formFieldValues);
   const [formMode, setFormMode] = useState<ConditionalFormatFormMode>(null);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  // The rule being edited disappeared (deleted, or removed by undo) while the form held a draft.
+  const [lostDraft, setLostDraft] = useState(false);
+  const dirty = formMode !== null && (Object.keys(formFieldValues) as (keyof ConditionalFormatRuleFormFieldValues)[])
+    .some(key => !Object.is(formFieldValues[key], pristineValues[key]));
   const {
     dateValue,
     formulaValue,
@@ -106,8 +112,19 @@ export function useConditionalFormatRuleForm({
     ],
   );
 
+  // A structural edit (rows or columns inserted or deleted) moves the edited rule's ranges: an Applies-to the user has
+  // not changed follows the rule's current ranges, so Save never writes back the coordinates the form was opened with.
+  const currentRangeText = formMode === "edit" && editingRule && !editingRule.scope
+    ? conditionalFormatSession.formatRanges(editingRule.ranges, rangeSeparator) : null;
+  if (currentRangeText !== null && currentRangeText !== pristineValues.rangeText) {
+    const rebased = {...pristineValues, rangeText: currentRangeText};
+    setPristineValues(rebased);
+    if (formFieldValues.rangeText === pristineValues.rangeText) setFormFieldValues({...formFieldValues, rangeText: currentRangeText});
+  }
+
   useEffect(() => {
     if (formMode === "edit" && editingRuleId && !editingRule) {
+      setLostDraft(dirty);
       setFormMode(null);
       setEditingRuleId(null);
     }
@@ -124,9 +141,14 @@ export function useConditionalFormatRuleForm({
     values: formFieldValues,
   });
 
+  const startFrom = (values: ConditionalFormatRuleFormFieldValues) => {
+    setLostDraft(false);
+    setFormFieldValues(values);
+    setPristineValues(values);
+  };
   const resetFormFields = () => {
     setEditingRuleId(null);
-    setFormFieldValues(createDefaultConditionalFormatRuleFormValues({
+    startFrom(createDefaultConditionalFormatRuleFormValues({
       dateValue: dateInputValueFromDate(new Date()),
       rangeText: getCurrentSelectionRangeText(),
     }));
@@ -135,7 +157,7 @@ export function useConditionalFormatRuleForm({
   const beginEdit = (rule: ConditionalFormatRuleReadView) => {
     setFormMode("edit");
     setEditingRuleId(rule.id);
-    setFormFieldValues(hydrateConditionalFormatRuleForm({
+    startFrom(hydrateConditionalFormatRuleForm({
       fallbackDateValue: dateInputValueFromDate(new Date()),
       rangeSeparator,
       rule,
@@ -154,7 +176,9 @@ export function useConditionalFormatRuleForm({
     beginEdit,
     buildRuleDraft,
     canApply,
+    dirty,
     editingRuleId,
+    lostDraft,
     formFields: {
       actions: formFieldActions,
       derived: formFieldDerived,

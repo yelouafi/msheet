@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from "react";
 import type {DisplayLanguageSetting} from "./display-language";
 import type {
-  CellFormat,
+  ConcreteCellFormat as CellFormat,
   ConditionalFormatCondition,
   ConditionalFormatPivotScope,
   ConditionalFormatRuleReadView,
@@ -28,6 +28,8 @@ interface UseConditionalFormatRuleEditorArgs {
     scope?: ConditionalFormatPivotScope,
   ) => boolean | Promise<boolean>;
   clearReferenceTarget: () => void;
+  /** The form starts over: an active grid pick into one of its fields ends without a reference. */
+  cancelReferencePick: () => void;
   closeRulesMenu: () => void;
   customColorCommands: {
     createRememberCustomColorCommand: (color: string) => SpreadsheetCustomColorCommand;
@@ -51,6 +53,7 @@ export function useConditionalFormatRuleEditor({
   displayLanguage,
   addConditionalFormatRule,
   clearReferenceTarget,
+  cancelReferencePick,
   closeRulesMenu,
   customColorCommands,
   resolveRuleFamilyOperator,
@@ -70,7 +73,7 @@ export function useConditionalFormatRuleEditor({
   function resetFormFields() {
     epoch.current++; setSubmitFailed(false);
     ruleForm.resetFormFields();
-    clearReferenceTarget();
+    cancelReferencePick();
     closeRulesMenu();
   }
 
@@ -119,7 +122,7 @@ export function useConditionalFormatRuleEditor({
 
   const beginEdit = (rule: ConditionalFormatRuleReadView) => {
     epoch.current++; setSubmitFailed(false);
-    clearReferenceTarget();
+    cancelReferencePick();
     ruleForm.beginEdit(rule);
   };
 

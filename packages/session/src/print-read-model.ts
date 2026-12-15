@@ -2,7 +2,7 @@ import type {Immutable} from "@msheet/core/owned-data";
 import type { ChartPointRenderData, ChartPointPresentation } from "@msheet/charts";
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
-  BorderEdge, CellFormat, SelectionRange, SheetObject, SpreadsheetTable,
+  BorderEdge, ResolvedBorder, ConcreteCellFormat, SelectionRange, SheetObject, SpreadsheetTable,
   WorksheetHeaderFooterField, WorksheetPrintSettings, WorksheetPrintTitleRange,
 } from "@msheet/core/types";
 import type { PivotTableCellStyleReadModel } from "./pivot-table-style-read-model";
@@ -18,9 +18,14 @@ export interface SpreadsheetPrintCellReadModel {
   row: number;
   col: number;
   text: string;
+  hasContent: boolean;
+  hidden?: boolean;
+  isNumeric?: boolean;
   textAlign: "left" | "center" | "right";
+  centerAcrossSelection?: true;
   hyperlink?: boolean;
-  format?: CellFormat;
+  format?: ConcreteCellFormat;
+  defaultTextColor?: string;
   pivotTableStyle?: PivotTableCellStyleReadModel;
 }
 
@@ -42,19 +47,24 @@ export interface SpreadsheetPrintSheetReadModel {
   sheetId: string;
   sheetName: string;
   settings: WorksheetPrintSettings;
+  /** The only printable geometry; settings.printArea may retain whole-axis bounds. */
   regions: RectBounds[];
   columnWidths: Record<number, number>;
+  defaultRowHeight: number;
   rowHeights: Record<number, number>;
   hiddenColumns: Record<number, boolean>;
   hiddenRows: Record<number, boolean>;
   filteredRows: Record<number, boolean>;
   rowLimit: number;
   columnLimit: number;
-  borderEdges: Record<string, BorderEdge>;
+  borderEdges: Record<string, BorderEdge | ResolvedBorder>;
   merges: Record<string, SpreadsheetPrintMergeReadModel>;
   tables: SpreadsheetTable[];
   sheetObjects: SpreadsheetPrintSheetObjectReadModel[];
   cells: SpreadsheetPrintCellReadModel[];
+  fillRuns: {row: number; startCol: number; endCol: number; backgroundColor: string}[];
+  /** Text owners and blockers outside the printed blocks; never cell presentation. */
+  contextCells: SpreadsheetPrintCellReadModel[];
 }
 
 export type SpreadsheetPageLayoutReadModel = Pick<
@@ -63,6 +73,7 @@ export type SpreadsheetPageLayoutReadModel = Pick<
   | "settings"
   | "regions"
   | "columnWidths"
+  | "defaultRowHeight"
   | "rowHeights"
   | "hiddenColumns"
   | "hiddenRows"
@@ -224,4 +235,3 @@ export type SpreadsheetPrintCommand =
       alignment: SpreadsheetPrintHeaderFooterAlignment;
     }
   | { kind: "clearHeaderFooter" };
-

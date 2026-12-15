@@ -1,9 +1,10 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { CellValue } from "@msheet/core/types";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import { coerceScalarToNumeric } from "@msheet/formula/coercion";
+import { coerceScalarToNumeric, coerceToLogical } from "@msheet/formula/coercion";
 import {
   createArrayValue,
   isArrayLikeValue,
@@ -55,6 +56,7 @@ function resolveMatrix(
   evaluate: EvaluateFn,
 ): ResolvedMatrix | SpreadsheetError {
   if (node.type === "range") {
+    if (!isCellCoordinate(node.start.row, node.start.col) || !isCellCoordinate(node.end.row, node.end.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = node.start.sheet ?? ctx.currentSheet;
     const startRow = Math.min(node.start.row, node.end.row);
     const endRow = Math.max(node.start.row, node.end.row);
@@ -67,6 +69,7 @@ function resolveMatrix(
     };
   }
   if (node.type === "cellRef") {
+    if (!isCellCoordinate(node.ref.row, node.ref.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = node.ref.sheet ?? ctx.currentSheet;
     return {
       height: 1,
@@ -109,7 +112,7 @@ function toNumericMatrix(
       if (typeof cell === "string" || typeof cell === "boolean") {
         return new SpreadsheetError(ErrorType.VALUE);
       }
-      const numeric = coerceScalarToNumeric(cell, ctx.numeric);
+      const numeric = coerceScalarToNumeric(cell, ctx);
       if (isError(numeric)) return numeric;
       const approx = ctx.numeric.toApproxNumber(numeric);
       if (!Number.isFinite(approx)) {
@@ -435,23 +438,7 @@ function resolveBooleanFlag(
   defaultValue: boolean,
 ): boolean | SpreadsheetError {
   if (!node || node.type === "omitted") return defaultValue;
-  const v = evaluate(node, ctx);
-  if (isError(v)) return v;
-  if (v === null || v === "") return defaultValue;
-  if (typeof v === "boolean") return v;
-  if (typeof v === "number") return v !== 0;
-  if (typeof v === "string") {
-    const upper = v.toUpperCase();
-    if (upper === "TRUE") return true;
-    if (upper === "FALSE") return false;
-    return new SpreadsheetError(ErrorType.VALUE);
-  }
-  if (isArrayLikeValue(v)) {
-    const cell = v.values[0]?.[0] ?? null;
-    if (typeof cell === "boolean") return cell;
-    if (typeof cell === "number") return cell !== 0;
-  }
-  return new SpreadsheetError(ErrorType.VALUE);
+  return coerceToLogical(evaluate(node, ctx));
 }
 
 /**
@@ -783,7 +770,7 @@ function runForecast(
     return new SpreadsheetError(ErrorType.VALUE);
   }
   if (isError(xScalar)) return xScalar;
-  const xNumeric = coerceScalarToNumeric(xScalar, ctx.numeric);
+  const xNumeric = coerceScalarToNumeric(xScalar, ctx);
   if (isError(xNumeric)) return xNumeric;
   const x = ctx.numeric.toApproxNumber(xNumeric);
 
@@ -903,7 +890,7 @@ function resolveScalarApproxNumber(
     return new SpreadsheetError(ErrorType.VALUE);
   }
   if (isError(scalar)) return scalar;
-  const numeric = coerceScalarToNumeric(scalar, ctx.numeric);
+  const numeric = coerceScalarToNumeric(scalar, ctx);
   if (isError(numeric)) return numeric;
   const approx = ctx.numeric.toApproxNumber(numeric);
   if (!Number.isFinite(approx)) return new SpreadsheetError(ErrorType.NUM);

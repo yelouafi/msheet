@@ -4,9 +4,7 @@ import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library
 import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
-import {MIN_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current selection tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current selection tests must not load the legacy store.");});
 describe("current workspace header resizing", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;
@@ -17,10 +15,8 @@ describe("current workspace header resizing", () => {
   const pointer = {pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1};
   for (const axis of ["column", "row"] as const) it(`resizes all selected ${axis === "column" ? "columns" : "rows"} when dragging a selected ${axis} handle`, async () => {
     const sheetId = session.snapshot().activeSheetId;
-    session.select(sheetId, {activeCell: axis === "column" ? {row: 0, col: 1} : {row: 1, col: 0}, ranges: axis === "column" ? [
-      {start: {row: 0, col: 1}, end: {row: 19, col: 1}},
-      {start: {row: 0, col: 3}, end: {row: 19, col: 3}},
-    ] : [{start: {row: 1, col: 0}, end: {row: 3, col: 9}}]});
+    await session.selectHeader(sheetId, {kind: axis, index: 1});
+    await session.selectHeader(sheetId, {kind: axis, index: 3}, axis === "row", axis === "column");
     const {container} = mount(), grid = within(container).getByTestId("workbook-grid");
     const start = axis === "column" ? {clientX: 450, clientY: 12} : {clientX: 25, clientY: 120};
     const end = axis === "column" ? {clientX: 470, clientY: 12} : {clientX: 25, clientY: 138};
@@ -61,10 +57,11 @@ describe("current workspace header resizing", () => {
     const {container} = mount(), grid = within(container).getByTestId("workbook-grid");
     fireEvent.pointerDown(grid, {...pointer, clientX: 25, clientY: 48});
     fireEvent.pointerMove(grid, {...pointer, clientX: 25, clientY: -100});
-    expect(within(container).getByTestId("workbook-resize-size").textContent).toBe(`${MIN_ROW_HEIGHT}px`);
-    expect(within(container).getByTestId("workbook-resize-preview").style.top).toBe(`${24 + MIN_ROW_HEIGHT}px`);
+    expect(within(container).getByTestId("workbook-resize-size").textContent).toBe("4px");
+    expect(within(container).getByTestId("workbook-resize-preview").style.top).toBe("28px");
     await act(async () => {fireEvent.pointerUp(grid, {...pointer, clientX: 25, clientY: -100, buttons: 0});});
-    expect(session.snapshot().workbook.sheet("sheet-1").rowHeights[0]).toBe(MIN_ROW_HEIGHT);
+    await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").rowHeights).toEqual({0: 4}));
+    expect(session.snapshot().history.undoDepth).toBe(1);
   });
   it("clears both resize indicators on Escape, pointer cancellation and window blur without a write", () => {
     const {container} = mount(), grid = within(container).getByTestId("workbook-grid");
@@ -102,7 +99,7 @@ describe("current workspace header resizing", () => {
   it("double-click auto-fits all selected columns", async () => {
     await write(0, 1, "ABCDEFGHIJKLM"); await write(0, 2, "ABCDEFGHIJKLMNOPQRST");
     await dimension("column", 1, 260); await dimension("column", 2, 260);
-    session.select("sheet-1", {activeCell: {row: 0, col: 1}, ranges: [{start: {row: 0, col: 1}, end: {row: 19, col: 2}}]});
+    session.goTo("B:C");
     const {container} = mount(); await fit(container, 410, 12);
     expect(session.snapshot().workbook.sheet("sheet-1").columnWidths).toMatchObject({1: 112, 2: 168});
   });
@@ -114,7 +111,7 @@ describe("current workspace header resizing", () => {
   it("double-click auto-fits all selected rows", async () => {
     await write(1, 0, "Row content"); await write(2, 0, "line1\nline2");
     await dimension("row", 1, 60); await dimension("row", 2, 60);
-    session.select("sheet-1", {activeCell: {row: 1, col: 0}, ranges: [{start: {row: 1, col: 0}, end: {row: 2, col: 9}}]});
+    session.goTo("2:3");
     const {container} = mount(); await fit(container, 25, 108);
     expect(session.snapshot().workbook.sheet("sheet-1").rowHeights).toMatchObject({1: 24, 2: 44});
   });

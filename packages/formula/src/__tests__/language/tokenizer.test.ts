@@ -43,7 +43,7 @@ describe("tokenizer", () => {
 
   it("tokenizes string literals", () => {
     const tokens = tokenizeFormula('"hello world"');
-    expect(tokens[0]).toEqual({ type: TokenType.String, value: "hello world", position: 0 });
+    expect(tokens[0]).toEqual({ type: TokenType.String, value: "hello world", position: 0, sourceLength: 13 });
   });
 
   it("tokenizes boolean TRUE", () => {
@@ -250,7 +250,7 @@ describe("tokenizer", () => {
   });
 
   it("throws on unexpected characters", () => {
-    expect(() => tokenizeFormula("@")).toThrow("Unexpected character");
+    expect(() => tokenizeFormula("~")).toThrow("Unexpected character");
   });
 
   it("throws on unterminated strings", () => {
@@ -265,4 +265,47 @@ describe("tokenizer", () => {
     const tokens = tokenizeFormula("  1  +  2  ");
     expect(tokens.length).toBe(4); // Number, Plus, Number, EOF
   });
+});
+
+it("distinguishes spill postfix from errors and quoted/structured hashes", () => {
+  expect(tokenizeFormula(`A1#+#REF!+"A1#"+Table1[Cost'#]`).map(token => [TokenType[token.type], token.value]))
+    .toEqual([["CellRef", "A1"], ["Hash", "#"], ["Plus", "+"], ["Error", "#REF!"], ["Plus", "+"], ["String", "A1#"], ["Plus", "+"], ["Identifier", "Table1"], ["StructuredReference", "[Cost'#]"], ["EOF", ""]]);
+});
+
+it("tokenizes whole-column references, also sheet-qualified, and leaves look-alikes alone", () => {
+  const kinds = (input: string) => tokenizeFormula(input).map(token => [TokenType[token.type], token.value]);
+  expect(kinds("a:a+$A:$B")).toEqual([["ColumnRange", "a:a"], ["Plus", "+"], ["ColumnRange", "$A:$B"], ["EOF", ""]]);
+  expect(kinds("'Balance N Retraitée'!A:A,S!XFD:XFD")).toEqual([["Identifier", "Balance N Retraitée"], ["Exclamation", "!"],
+    ["ColumnRange", "A:A"], ["Comma", ","], ["Identifier", "S"], ["Exclamation", "!"], ["ColumnRange", "XFD:XFD"], ["EOF", ""]]);
+  for (const [input, first] of [["XFE:XFE", "Identifier"], ["A:A1", "Identifier"], ["Jan:Dec!A1", "Identifier"], ['"A:A"', "String"],
+    ["Table1[[A]:[B]]", "Identifier"], ["A:B(1)", "Identifier"], ["A:$B$1", "Identifier"]] as const) {
+    expect(tokenizeFormula(input).some(token => token.type === TokenType.ColumnRange), input).toBe(false);
+    expect(TokenType[tokenizeFormula(input)[0].type], input).toBe(first);
+  }
+});
+
+it("tokenizes whole-row references, also sheet-qualified, and leaves numbers alone", () => {
+  const kinds = (input: string) => tokenizeFormula(input).map(token => [TokenType[token.type], token.value]);
+  expect(kinds("1:1+$2:$5")).toEqual([["RowRange", "1:1"], ["Plus", "+"], ["RowRange", "$2:$5"], ["EOF", ""]]);
+  expect(kinds("'2024'!3:3,S!1048576:1")).toEqual([["Identifier", "2024"], ["Exclamation", "!"], ["RowRange", "3:3"],
+    ["Comma", ","], ["Identifier", "S"], ["Exclamation", "!"], ["RowRange", "1048576:1"], ["EOF", ""]]);
+  for (const input of ["1:1.5", "0:0", "01:1", "1048577:1", '"1:1"', "A1:1", "2.5:3"])
+    expect(tokenizeFormula(input).some(token => token.type === TokenType.RowRange), input).toBe(false);
+});
+
+it("decodes Excel doubled quotes, preserves backslashes, and records source widths", () => {
+  expect(tokenize('"a""b"')).toEqual([
+    {type: TokenType.String, value: 'a"b', position: 0, sourceLength: 6},
+    {type: TokenType.EOF, value: "", position: 6},
+  ]);
+  expect(tokenize('"a\\b"')).toEqual([
+    {type: TokenType.String, value: 'a\\b', position: 0, sourceLength: 5},
+    {type: TokenType.EOF, value: "", position: 5},
+  ]);
+  expect(tokenize('"\\"')).toEqual([
+    {type: TokenType.String, value: "\\", position: 0, sourceLength: 3},
+    {type: TokenType.EOF, value: "", position: 3},
+  ]);
+  expect(() => tokenize('"a""b')).toThrow("Unterminated string at position 0");
+  expect(tokenize('\\amount')[0]).toEqual({type: TokenType.Identifier, value: '\\amount', position: 0});
 });

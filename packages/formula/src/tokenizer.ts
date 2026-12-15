@@ -3,8 +3,12 @@ import { isStructuredReferenceEscape } from "./structured-reference-syntax";
 import { resolveFormulaDialect, type FormulaDialectOptions } from "./dialect";
 import { resolveBooleanLiteral } from "./localization";
 import {CURRENT_WORKBOOK_NAME_QUALIFIER} from "@msheet/core/named-ranges";
+import {letterToCol, MAX_COLS, MAX_ROWS} from "@msheet/core/cell-address";
 
 const CELL_REF_RE = /^(\$?)([A-Z]+)(\$?)(\d+)/i;
+// Excel reads `A:A` as columns even where a name could match; XFD is the last column.
+const COLUMN_RANGE_RE = /^\$?([A-Z]{1,3}):\$?([A-Z]{1,3})(?![\w.(!\[$])/i;
+const ROW_RANGE_RE = /^\$?([1-9][0-9]{0,6}):\$?([1-9][0-9]{0,6})(?![\w.(!\[$:])/;
 const ERROR_LITERAL_RE = /^(#REF!|#DIV\/0!|#NUM!|#VALUE!|#CALC!|#SPILL!|#N\/A|#NAME\?|#NULL!|#CYCLE!)/i;
 
 export function tokenize(
@@ -32,20 +36,24 @@ export function tokenize(
       const start = pos;
       pos++;
       let value = "";
-      while (pos < input.length && input[pos] !== '"') {
-        if (input[pos] === "\\" && pos + 1 < input.length) {
+      let closed = false;
+      while (pos < input.length) {
+        if (input[pos] === '"') {
+          if (input[pos + 1] === '"') {
+            value += '"';
+            pos += 2;
+            continue;
+          }
           pos++;
-          value += input[pos];
-        } else {
-          value += input[pos];
+          closed = true;
+          break;
         }
-        pos++;
+        value += input[pos++];
       }
-      if (pos >= input.length) {
+      if (!closed) {
         throw new Error(`Unterminated string at position ${start}`);
       }
-      pos++; // closing quote
-      tokens.push({ type: TokenType.String, value, position: start });
+      tokens.push({ type: TokenType.String, value, position: start, sourceLength: pos - start });
       continue;
     }
 
@@ -75,6 +83,15 @@ export function tokenize(
         throw new Error(`Unterminated sheet name at position ${start}`);
       }
       continue;
+    }
+
+    if (ch === "$" || isDigit(ch)) {
+      const rows = input.slice(pos).match(ROW_RANGE_RE);
+      if (rows && Number(rows[1]) <= MAX_ROWS && Number(rows[2]) <= MAX_ROWS) {
+        tokens.push({ type: TokenType.RowRange, value: rows[0], position: pos });
+        pos += rows[0].length;
+        continue;
+      }
     }
 
     // Number literal
@@ -119,7 +136,8 @@ export function tokenize(
         pos += errorMatch[0].length;
         continue;
       }
-      throw new Error(`Unexpected character '#' at position ${pos}`);
+      tokens.push({type: TokenType.Hash, value: "#", position: pos++});
+      continue;
     }
 
     // Excel structured references, e.g. Table1[Amount], [@Amount], [[#Data],[Amount]].
@@ -157,6 +175,15 @@ export function tokenize(
         position: start,
       });
       continue;
+    }
+
+    if (ch === "$" || isAlpha(ch)) {
+      const columns = input.slice(pos).match(COLUMN_RANGE_RE);
+      if (columns && letterToCol(columns[1].toUpperCase()) < MAX_COLS && letterToCol(columns[2].toUpperCase()) < MAX_COLS) {
+        tokens.push({ type: TokenType.ColumnRange, value: columns[0], position: pos });
+        pos += columns[0].length;
+        continue;
+      }
     }
 
     // Cell reference (starting with $) or identifier/cellref (starting with letter)
@@ -250,6 +277,7 @@ export function tokenize(
         }
         throw new Error(`Unexpected character '${ch}' at position ${pos}`);
       case ":": tokens.push({ type: TokenType.Colon, value: ":", position: start }); pos++; break;
+      case "@": tokens.push({type: TokenType.At, value: "@", position: start}); pos++; break;
       case "!": tokens.push({ type: TokenType.Exclamation, value: "!", position: start }); pos++; break;
       case ">":
         if (pos + 1 < input.length && input[pos + 1] === "=") {

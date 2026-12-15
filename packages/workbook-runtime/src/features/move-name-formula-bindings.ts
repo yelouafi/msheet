@@ -22,7 +22,7 @@ const coverage = (caller: Caller) => [{start: {row: 0, col: 0}, end: {row: calle
  * moved caller programs replace that destination coverage from the source history.
  * Root must settle grid growth before supplying complete caller histories. */
 export function moveNameFormulaBindings(name: Immutable<AuthoredName>, callers: readonly Caller[],
-  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope},
+  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope; readonly formulaBounds?: Immutable<RectBounds>},
   budget: CalculationBudget, registry: FormulaFunctionRegistryReadView) {
   if (name.refersTo === undefined || name.referenceError || name.source) throw new TypeError("Expected a valid formula-defined name.");
   const byId = new Map<string, Caller>();

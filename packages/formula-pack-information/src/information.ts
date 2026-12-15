@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { CellRef, CellValue } from "@msheet/core/types";
 import type {
@@ -21,7 +22,7 @@ import {
 } from "@msheet/formula/reference-value";
 
 type InformationEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
-type InformationFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters">;
+type InformationFunctionBase = Omit<FormulaFunctionDefinition, "impl" | "parameters" | "compiledCall">;
 
 function defineVectorizedInformationFunction(
   definition: InformationFunctionBase & {
@@ -58,14 +59,9 @@ function defineUnaryInformationPredicate(
   );
 }
 
-const EXCEL_MAX_COL_INDEX = 16383; // XFD
-const EXCEL_MAX_ROW_INDEX = 1048575; // 1,048,576 rows
 
 function isGridBoundReference(ref: CellRef): boolean {
-  return ref.row >= 0
-    && ref.col >= 0
-    && ref.row <= EXCEL_MAX_ROW_INDEX
-    && ref.col <= EXCEL_MAX_COL_INDEX;
+  return isCellCoordinate(ref.row, ref.col);
 }
 
 function getStrictParityCountArg(
@@ -329,7 +325,10 @@ export const INFORMATION_FUNCTIONS: FormulaFunctionDefinition[] = [
     category: "information",
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
-      if (args[0].type === "range") return ctx.numeric.fromNumber(64);
+      if (args[0].type === "range") {
+        const {start, end} = args[0];
+        return ctx.numeric.fromNumber(isCellCoordinate(start.row, start.col) && isCellCoordinate(end.row, end.col) ? 64 : 16);
+      }
       const value = evaluate(args[0], ctx);
       if (isArrayLikeValue(value)) return ctx.numeric.fromNumber(64);
       if (isError(value)) return ctx.numeric.fromNumber(16);

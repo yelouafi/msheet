@@ -5,13 +5,17 @@ import type { CalculationBudget } from "../model/calculation-limits";
 import { validateDocumentDerivedData } from "../model/document-derived-data";
 import { decodeDocumentCalculatedPivot } from "./document-calculated-pivot";
 
-/** Join decoded owners and sources with their complete retained calculations.
+/** With `disagreeing`, a saved result that differs from its recomputation from the
+ * retained snapshot is recomputed and its id added there, not rejected.
+ *
+ * Join decoded owners and sources with their complete retained calculations.
  * Placement and source-record agreement with reconstructed cells are separate;
  * this participant has no worksheet reads or publication authority. */
 export function decodeDocumentPivotCalculations(input: unknown,
   owners: Readonly<Record<string, Immutable<AuthoredPivot>>>,
   sources: Readonly<Record<string, Immutable<PivotSource>>>,
-  locale: string, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend) {
+  locale: string, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend,
+  disagreeing?: Set<string>, inputsOnly = false) {
   if (!input || typeof input !== "object" || Array.isArray(input)
     || ![null, Object.prototype].includes(Object.getPrototypeOf(input))) throw new TypeError("Invalid Pivot calculation catalog.");
   const entries = Object.getOwnPropertyDescriptors(input), keys = Reflect.ownKeys(entries), ownerIds = Object.keys(owners);
@@ -25,7 +29,8 @@ export function decodeDocumentPivotCalculations(input: unknown,
     const owner = owners[id];
     if (!Object.hasOwn(sources, owner.sourceId)) throw new TypeError("Missing Pivot calculation source.");
     const source = sources[owner.sourceId];
-    const calculation = decodeDocumentCalculatedPivot(entries[id].value, source, budget, numericBackend);
+    const calculation = decodeDocumentCalculatedPivot(entries[id].value, source, budget, numericBackend,
+      disagreeing && (() => { disagreeing.add(id); }), inputsOnly);
     validateDocumentDerivedData(calculation.definitionSnapshot, owner.definition, budget);
     if (source.refreshPolicy === "onSourceChange"
       && (calculation.sourceRevision !== source.revision || calculation.locale !== locale)) {

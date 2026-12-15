@@ -48,17 +48,17 @@ function ValidationList({model, displayLanguage, dispatchCommand, onError, retur
     if (event.key === "Escape") {event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus();}
   }}>
     {read.kind === "list" ? <div style={{...model.paneRect, position: "absolute", overflow: "hidden", pointerEvents: "none", zIndex: 3}}>
-      <button ref={trigger} type="button" aria-label={t("dataValidation.openDropdown")} aria-haspopup="menu" aria-expanded={open}
+      <button ref={trigger} type="button" aria-label={t("dataValidation.openDropdown")} title={t("dataValidation.openDropdown")} aria-haspopup="menu" aria-expanded={open}
         disabled={!read.enabled || pending} data-testid="workbook-validation-dropdown"
         style={{...model.buttonRect, position: "absolute", pointerEvents: "auto"}}
-        className="flex items-center justify-center rounded-sm border border-slate-400 bg-white text-slate-700 disabled:opacity-50"
+        className="flex items-center justify-center rounded-sm border border-fg-muted bg-surface text-fg-secondary disabled:opacity-50"
         onClick={() => {setOpen(!open); setError(undefined);}} onKeyDown={event => {
           if (event.key === "ArrowDown") {event.preventDefault(); setOpen(true);}
         }}><ChevronDownIcon /></button>
     </div> : null}
     {open ? <div role="menu" aria-label={t("dataValidation.dropdownLabel")} aria-busy={pending}
       data-testid="workbook-validation-menu" style={{...model.menuRect, position: "absolute", pointerEvents: "auto", overflowY: "auto", zIndex: 6}}
-      className="rounded-md border border-gray-300 bg-white py-1 text-xs text-gray-800 shadow-lg"
+      className="rounded-md border border-border-strong bg-surface py-1 text-xs text-fg shadow-popover"
       onKeyDown={event => {
         const current = options.current.indexOf(document.activeElement as HTMLButtonElement);
         const next = event.key === "ArrowDown" ? Math.min(read.options.length - 1, current + 1)
@@ -66,15 +66,15 @@ function ValidationList({model, displayLanguage, dispatchCommand, onError, retur
         if (next !== null) {event.preventDefault(); options.current[next]?.focus();}
         if (event.key === "Tab") {event.preventDefault(); setOpen(false); returnFocusToGrid();}
       }}>
-      {error ? <p role="alert" className="px-2 py-1 text-red-700">{error}</p> : null}
+      {error ? <p role="alert" className="px-2 py-1 text-danger">{error}</p> : null}
       {read.options.map((option, index) => <button key={option.value} ref={element => {options.current[index] = element;}}
         type="button" role="menuitemradio" aria-checked={option.selected} disabled={pending || !read.enabled}
-        className="flex h-7 w-full items-center gap-2 whitespace-nowrap px-2 text-left hover:bg-green-50 focus:bg-green-50 focus:outline-none disabled:opacity-50"
+        className="flex h-7 w-full items-center gap-2 whitespace-nowrap px-2 text-left hover:bg-accent-subtle focus:bg-accent-subtle focus:outline-none disabled:opacity-50"
         onClick={() => {void choose(index);}}><span className="h-4 w-4 shrink-0">{option.selected ? <CheckIcon /> : null}</span>{option.label}</button>)}
     </div> : null}
     {(!open && error || sourceError || !open && read.inputMessage) ? <div role={error || sourceError ? "alert" : "note"} data-testid="workbook-validation-input-help"
       style={{...model.messageRect, position: "absolute", pointerEvents: "none", overflow: "hidden", zIndex: 7}}
-      className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-900 shadow-sm">
+      className="rounded border border-warning/30 bg-warning-subtle px-2 py-1 text-xs text-warning shadow-sm">
       {error || sourceError || <>{read.inputMessage?.title && <strong className="block">{read.inputMessage.title}</strong>}{read.inputMessage?.message}</>}
     </div> : null}
   </div>;

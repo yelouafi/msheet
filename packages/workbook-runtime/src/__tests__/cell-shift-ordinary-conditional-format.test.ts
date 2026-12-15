@@ -10,8 +10,8 @@ import { createFormulaEnvironment } from "../formula-environment";
 import { exportWorkbookDocument } from "../export-workbook-document";
 import { loadWorkbookRuntime } from "../index";
 import type { AuthoredConditionalFormatRule } from "../model/workbook";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
-const limits = resolveCalculationLimits(), budget = () => createCalculationBudget(limits), registry = createFormulaEnvironment([]);
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
+const limits = resolveCalculationLimits(), budget = () => createCommandBudget(limits), registry = createFormulaEnvironment([]);
 
 it("evaluates moved formulas without admitting adjacent cells and retains one owner through public reload", async () => {
   const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {});
@@ -26,9 +26,9 @@ it("evaluates moved formulas without admitting adjacent cells and retains one ow
   const local = prepareCellShiftSheetBase(sheet, shift, budget());
   const candidate = ownData({...state, document: {...state.document, sheets: {...state.document.sheets,
     [sheet.id]: {...local.sheet, conditionalFormats: [moved]}}}});
-  const calculated = prepareCalculatedState(candidate, {[sheet.id]: local.changes}, registry, limits, new Date(0), budget());
+  const calculated = prepareCalculatedState(candidate, {[sheet.id]: local.changes}, registry, limits, budget());
   if (calculated.status !== "prepared") throw new Error(JSON.stringify(calculated));
-  const reader = createCandidateFormatReader(ownData(calculated.state), registry, new Date(0), budget());
+  const reader = createCandidateFormatReader(ownData(calculated.state), registry, budget());
   expect(reader.read(sheet.id, {row: 6, col: 1}).format).toMatchObject({bold: true});
   expect(reader.read(sheet.id, {row: 6, col: 0}).format?.bold).not.toBe(true);
   expect(reader.read(sheet.id, {row: 1, col: 1}).format?.bold).not.toBe(true);
@@ -48,6 +48,6 @@ it("retains a single threshold population, selects a surviving anchor and remove
   expect(moved.id).toBe("r"); expect(moved.formulaAnchor).toEqual(moved.ranges[0].start);
   // The surviving anchor is A2, one column left of the original B2 basis.
   expect(moved.condition).toEqual({...rule.condition, min: {type: "formula", value: {kind: "formula", formula: "=A7"}}});
-  expect(moved.formulaBindings).toHaveLength(1);
+  expect(moved.formulaBindings).toBeUndefined();
   expect(prepareCellShiftOrdinaryConditionalFormat(moved, host, host, new CellShift("delete", "row", 10, 0, 10, 0, 9), budget())).toBeNull();
 });

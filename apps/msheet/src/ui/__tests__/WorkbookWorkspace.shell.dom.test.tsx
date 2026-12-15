@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {mockToolbarLayout, runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -10,7 +10,6 @@ import {DEFAULT_WORKSHEET_PRINT_SETTINGS, type CellCoord, type CellFormat} from 
 import {unwrapCellValue} from "../../test-utils/cell-values";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout, getSelectionCanvasFillRects, getGridCanvas, getCurrentCanvasTextOperations, createCanvasOperationView, findLastCanvasTextOperation} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current shell tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current shell tests must not load the legacy store.");});
 describe("current workspace shell and status summaries", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;
@@ -32,10 +31,8 @@ describe("current workspace shell and status summaries", () => {
     const grid = within(container).getByTestId("workbook-grid"), point = {pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, clientX, clientY};
     fireEvent.pointerDown(grid, {...point, buttons: 1}); fireEvent.pointerUp(grid, {...point, buttons: 0});
   };
-  it("toggles localized worksheet gridlines from the View menu and toolbar", async () => {
+  it("toggles localized worksheet gridlines from the View menu", async () => {
     const user = userEvent.setup(), view = mount(), {container} = view;
-    const toolbar = toolbarTools(container).getByRole("checkbox", {name: "Gridlines"}) as HTMLInputElement;
-    expect(toolbar.checked).toBe(true);
     const before = session.snapshot().workbook.document(), history = session.snapshot().history;
     let menu = openAppSubmenu(container, "View", "Show");
     const toggle = within(menu).getByRole("menuitemcheckbox", {name: "Gridlines"});
@@ -43,24 +40,24 @@ describe("current workspace shell and status summaries", () => {
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     await user.click(toggle);
     await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").showGridlines).toBe(false));
-    expect(toolbar.checked).toBe(false);
     menu = openAppSubmenu(container, "View", "Show");
     expect(within(menu).getByRole("menuitemcheckbox", {name: "Gridlines"}).getAttribute("aria-checked")).toBe("false");
     fireEvent.click(within(container).getByRole("menuitem", {name: "View"}));
     act(() => {session.beginEdit("draft");});
-    expect(toolbar.disabled).toBe(true);
     menu = openAppSubmenu(container, "View", "Show");
     expect((within(menu).getByRole("menuitemcheckbox", {name: "Gridlines"}) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(container).getByRole("menuitem", {name: "View"}));
     act(() => {session.cancelEdit();});
     view.rerender(element("fr"));
-    const localized = within(container).getByRole("checkbox", {name: "Quadrillage"}) as HTMLInputElement;
-    expect(localized.disabled).toBe(false);
     menu = openAppSubmenu(container, "Affichage", "Afficher");
-    expect((within(menu).getByRole("menuitemcheckbox", {name: "Quadrillage"}) as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(within(container).getByRole("menuitem", {name: "Affichage"}));
+    const localized = within(menu).getByRole("menuitemcheckbox", {name: "Quadrillage"}) as HTMLButtonElement;
+    expect(localized.disabled).toBe(false);
+    expect(localized.getAttribute("aria-checked")).toBe("false");
     await user.click(localized);
-    await waitFor(() => expect(localized.checked).toBe(true));
+    await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").showGridlines).toBe(true));
+    menu = openAppSubmenu(container, "Affichage", "Afficher");
+    expect(within(menu).getByRole("menuitemcheckbox", {name: "Quadrillage"}).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(container).getByRole("menuitem", {name: "Affichage"}));
     const after = session.snapshot().workbook.document();
     // Each committed command captures a fresh evaluation context; this fixture has no formulas.
     expect({...after, results: {...after.results, evaluation: before.results.evaluation}}).toEqual(before);
@@ -78,15 +75,17 @@ describe("current workspace shell and status summaries", () => {
     let menu = openAppSubmenu(container, "View", "View mode");
     expect(within(menu).getAllByRole("menuitemradio")).toHaveLength(3);
     expect(within(menu).getByRole("menuitemradio", {name: "Normal"}).getAttribute("aria-checked")).toBe("true");
-    await user.click(within(menu).getByRole("menuitemradio", {name: "Page Layout"}));
-    const controls = within(container).getByTestId("workbook-view-controls");
-    expect((within(controls).getByRole("radio", {name: "Page Layout", hidden: true}) as HTMLInputElement).checked).toBe(true);
+    await user.click(within(menu).getByRole("menuitemradio", {name: "Page layout"}));
+    // The View menu shows the selected mode when reopened.
+    menu = openAppSubmenu(container, "View", "View mode");
+    expect(within(menu).getByRole("menuitemradio", {name: "Page layout"}).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(container).getByRole("menuitem", {name: "View"}));
     expect(JSON.parse(localStorage.getItem("msheet-ui-settings") ?? "null")).toMatchObject({worksheetViewMode: "page-layout"});
     act(() => {session.beginEdit("unsaved page draft");});
     const editor = within(container).getByRole("textbox", {name: "Cell editor"});
     editor.focus();
     menu = openAppSubmenu(container, "View", "View mode");
-    await user.click(within(menu).getByRole("menuitemradio", {name: "Page Break Preview"}));
+    await user.click(within(menu).getByRole("menuitemradio", {name: "Page break preview"}));
     await waitFor(() => expect(document.activeElement).toBe(editor));
     expect((editor as HTMLTextAreaElement).value).toBe("unsaved page draft");
     expect(session.snapshot().editing?.cell).toEqual({row: 0, col: 0});
@@ -347,7 +346,7 @@ it("uses the renderer viewport instead of DOM scroll/header shell elements", () 
 
     const statusBar = within(container).getByTestId("status-bar");
     await waitFor(() => {
-      expect(statusBar.textContent).toContain("Count Nonblank: 3");
+      expect(statusBar.textContent).toContain("Count nonblank: 3");
       expect(statusBar.textContent).toContain("Average: 15");
       expect(statusBar.textContent).toContain("Sum: 30");
     });
@@ -434,7 +433,7 @@ it("uses the renderer viewport instead of DOM scroll/header shell elements", () 
       expect(within(statusBar).getByTestId("status-primary-summary").textContent)
         .toBe("Sum: 50.00%");
       expect(statusBar.textContent).toContain("Average: 25.00%");
-      expect(statusBar.textContent).toContain("Count Nonblank: 2");
+      expect(statusBar.textContent).toContain("Count nonblank: 2");
     });
   });
 
@@ -483,60 +482,19 @@ it("uses the renderer viewport instead of DOM scroll/header shell elements", () 
   });
 
   it("progressively condenses the toolbar from measured content width", async () => {
-    const resizeCallbacks = new Set<() => void>();
-    const notifyResize = () => {for (const callback of [...resizeCallbacks]) callback();};
-    class ToolbarResizeObserver {
-      private readonly notify: () => void;
-
-      constructor(callback: ResizeObserverCallback) {
-        this.notify = () => callback([], this as unknown as ResizeObserver);
-        resizeCallbacks.add(this.notify);
-      }
-
-      observe() {}
-      unobserve() {}
-      disconnect() {resizeCallbacks.delete(this.notify);}
-    }
-    vi.stubGlobal("ResizeObserver", ToolbarResizeObserver);
-
+    // 300px of fixed controls and nine 100px groups: 1200px in all.
+    const layout = mockToolbarLayout({width: 1_400});
     const { container } = mount();
     const toolbar = within(container).getByRole("toolbar", { name: "Spreadsheet toolbar" });
-    const content = within(toolbar).getByTestId("workbook-command-toolbar-content");
-    let availableWidth = 1_400;
-
-    Object.defineProperties(content, {
-      clientWidth: {
-        configurable: true,
-        get: () => availableWidth,
-      },
-      scrollWidth: {
-        configurable: true,
-        get: () => {
-          switch (toolbar.getAttribute("data-layout-mode")) {
-            case "full":
-              return 1_900;
-            case "compact":
-              return 980;
-            default:
-              return 700;
-          }
-        },
-      },
-    });
-
-    act(() => notifyResize());
+    expect(toolbar.getAttribute("data-layout-mode")).toBe("full");
+    layout.resize(1_000);
     await waitFor(() => expect(toolbar.getAttribute("data-layout-mode")).toBe("compact"));
-    expect(within(toolbar).getByRole("button", { name: "Search commands" }))
-      .toBeTruthy();
-
-    availableWidth = 760;
-    act(() => notifyResize());
+    expect(within(toolbar).getByRole("button", { name: "Search commands" })).toBeTruthy();
+    expect(within(toolbar).getByRole("button", { name: "More tools" })).toBeTruthy();
+    layout.resize(300);
     await waitFor(() => expect(toolbar.getAttribute("data-layout-mode")).toBe("condensed"));
     expect(within(toolbar).queryByRole("button", { name: /Current font/ })).toBeNull();
-    expect(within(toolbar).getByRole("button", { name: "More tools" })).toBeTruthy();
-
-    availableWidth = 2_000;
-    act(() => notifyResize());
+    layout.resize(2_000);
     await waitFor(() => expect(toolbar.getAttribute("data-layout-mode")).toBe("full"));
   });
 
@@ -605,13 +563,13 @@ it("uses the renderer viewport instead of DOM scroll/header shell elements", () 
     await waitFor(() => expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 0})?.format?.fontSize).toBe(18));
 
     const alignmentMenu = openAppSubmenu(container, "Format", "Alignment");
-    await user.click(within(alignmentMenu).getByRole("menuitemcheckbox", {
-      name: "Align Center",
+    await user.click(within(alignmentMenu).getByRole("menuitemradio", {
+      name: "Align center",
     }));
     await waitFor(() => expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 0})?.format?.align).toBe("center"));
 
     const wrappingMenu = openAppSubmenu(container, "Format", "Text wrapping");
-    await user.click(within(wrappingMenu).getByRole("menuitemcheckbox", { name: "Wrap" }));
+    await user.click(within(wrappingMenu).getByRole("menuitemradio", { name: "Wrap" }));
     await waitFor(() => expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 0})?.format?.wrapStyle).toBe("wrap"));
   });
 
@@ -775,7 +733,7 @@ it("uses the renderer viewport instead of DOM scroll/header shell elements", () 
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
     const before = session.snapshot();
     const setup = within(panel).getByRole("tab", { name: "Setup" });

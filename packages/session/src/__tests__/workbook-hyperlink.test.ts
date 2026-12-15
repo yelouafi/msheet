@@ -70,7 +70,7 @@ it("validates destinations and keeps multiple range areas exact", async () => {
   for (const targetText of ["javascript:alert(1)", "file:///tmp/a", "data:text/plain,x", "https://exa\nmple.com"])
     expect(getWorkbookHyperlinkReadModel(session.snapshot(), {...draft, targetText}).command).toBeNull();
   expect(getWorkbookHyperlinkReadModel(session.snapshot(), {...draft, targetKind: "email", targetText: "bad"}).errorCode).toBe("invalidEmail");
-  expect(getWorkbookHyperlinkReadModel(session.snapshot(), {...draft, targetKind: "range", targetText: "A:A"}).errorCode).toBe("invalidReference");
+  expect(getWorkbookHyperlinkReadModel(session.snapshot(), {...draft, targetKind: "range", targetText: "A:A"}).errorCode).toBe("wholeAxisUnsupported");
   expect(getWorkbookHyperlinkReadModel(session.snapshot(), {...draft, targetKind: "namedRange", targetText: "Missing"}).errorCode).toBe("unknownName");
   await session.execute(getWorkbookHyperlinkReadModel(session.snapshot(), {...draft, targetKind: "range", targetText: "B2,C4:D5"}).command!);
   const destination = getWorkbookHyperlinkDestination(session.snapshot());

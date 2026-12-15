@@ -4,7 +4,6 @@ import type { AuthoredDataValidationRule } from "../model/workbook";
 import { CellShift } from "../internal/cell-shift";
 import { prepareCellShiftRuleRanges } from "../features/cell-shift-rule-ranges";
 import { prepareCellShiftValidationRules } from "../features/cell-shift-validation-rules";
-import { readStructuralFormulaBinding } from "../features/structural-formula-bindings";
 import { ownData } from "../internal/owned-data";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
 const budget = (limits = {}) => createCalculationBudget(resolveCalculationLimits(limits));
@@ -53,16 +52,16 @@ it("matches a cell-by-cell ownership oracle for both axes and all small-grid ins
 it("keeps historical operands, foreign coverage and deleted list-source tombstones", () => {
   const shift = new CellShift("delete", "row", 10, 2, 1, 1, 2);
   const rules = prepareCellShiftValidationRules(ownData([base]), host, host, shift, budget())!;
-  const cell = {row: 5, col: 1}, slot = rules[0].formulaBindings![0];
-  const binding = slot.bindings.find(binding => contains([binding.range], cell.row, cell.col))!;
-  expect(readStructuralFormulaBinding(binding, cell, budget())).toBe("=$B$4>0");
+  expect(rules).toHaveLength(1);
+  expect(rules[0].formulaBindings).toBeUndefined();
+  expect(rules[0].condition).toEqual({kind: "customFormula", formula: "=$B$4>0", formulaAnchor: {row: 1, col: 1}});
   const outside = prepareCellShiftValidationRules(ownData([base]), foreign, host, shift, budget())!;
-  expect(outside[0].ranges).toEqual(base.ranges);
-  expect(readStructuralFormulaBinding(outside[0].formulaBindings![0].bindings[0], {row: 1, col: 1}, budget())).toBe("=$B$5>0");
-  const list: AuthoredDataValidationRule = {...base, condition: {kind: "list", source: {kind: "range", sheetId: host.id,
-    range: {start: {row: 2, col: 1}, end: {row: 2, col: 2}}}}};
+  expect(outside).toHaveLength(1); expect(outside[0].ranges).toEqual(base.ranges);
+  expect(outside[0].formulaBindings).toBeUndefined();
+  expect(outside[0].condition).toEqual(base.condition);
+  const list: AuthoredDataValidationRule = {...base, condition: {kind: "list", source: {kind: "reference", formula: "=Data!$B$3:$C$3"}, formulaAnchor: {row: 0, col: 0}}};
   const deleted = prepareCellShiftValidationRules(ownData([list]), foreign, host, shift, budget())!;
-  expect(deleted[0].condition).toMatchObject({source: {broken: {code: "deletedRange"}}});
+  expect(deleted[0].condition).toMatchObject({source: {kind: "reference", formula: "=#REF!"}});
   const again = prepareCellShiftValidationRules(deleted, foreign, host, new CellShift("insert", "row", 10, 2, 1, 1, 2), budget())!;
   expect(again[0].condition).toEqual(deleted[0].condition);
   expect(again[0].ranges).toEqual(base.ranges);

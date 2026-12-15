@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession, createWorkbookChartEditor, getWorkbookChartInsertionReadModel} from "../runtime";
 it("preserves the original range chart selection, live data, presentation and source editing flow", async () => {
@@ -44,7 +43,7 @@ it("preserves the original range chart selection, live data, presentation and so
       await edit(() => editor.commands.setSeriesStyle(id, 1, style));
       const normalizedStyle = {...style, fill: {...style.fill, color: "#ff8800"}, line: {...style.line, color: "#7c3aed"}, marker: {...style.marker, fill: {...style.marker.fill, color: "#fbbc04"}}};
       expect(editor.read()).toMatchObject({chartType: "bar", title: "Sales Mix", showLegend: false, series: [{color: "#4285f4", index: 0, name: "Jan"}, {color: "#aabbcc", index: 1, name: "Feb", style: normalizedStyle}]});
-      expect(s.snapshot().workbook.object(id)?.chart).toMatchObject({type: "bar", title: "Sales Mix", showLegend: false, series: [{sourceIndex: 0}, {sourceIndex: 1, color: "#aabbcc", style: normalizedStyle}]});
+      expect(s.snapshot().workbook.object(id)?.chart).toMatchObject({type: "bar", title: "Sales Mix", showLegend: false, series: [{sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 1, col: 2}}}}, {sourceLine: {sheetId, range: {start: {row: 2, col: 1}, end: {row: 2, col: 2}}}, color: "#aabbcc", style: normalizedStyle}]});
       expect(s.snapshot().workbook.object(id)?.chart?.seriesStyles).toBeUndefined();
       await edit(() => editor.commands.setSeriesColor(id, 1, undefined));
       await edit(() => editor.commands.setSeriesStyle(id, 1, undefined));

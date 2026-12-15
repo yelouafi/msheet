@@ -24,9 +24,9 @@ it("rejects noncanonical border keys and perimeter owners outside the grid", asy
     expect(loadWorkbookRuntime(document, {}, () => {})).toMatchObject({status: "rejected", code: "invalidDocument"});
   }
 });
-it("rejects both original out-of-grid rule targets at construction", async () => {
+it("rejects both out-of-worksheet rule targets at construction", async () => {
   for (const field of ["conditionalFormats", "dataValidationRules"]) {
-    const document = await fixture(); document.sheets[sheetId][field][0].ranges[0].end.row = 60;
+    const document = await fixture(); document.sheets[sheetId][field][0].ranges[0].end.row = 1048576;
     expect(loadWorkbookRuntime(document, {}, () => {})).toMatchObject({status: "rejected", code: "invalidDocument"});
   }
 });

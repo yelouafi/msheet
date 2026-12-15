@@ -7,12 +7,12 @@ import {
   type WorkbookSnapshot,
 } from "@msheet/workbook-runtime";
 import type {SelectionRange} from "@msheet/core/types";
-import {resolveWorkbookReferenceInput} from "./workbook-reference-input";
+import {resolveWorkbookReferenceInput, resolveWorkbookReferenceArea} from "./workbook-reference-input";
 import {formatCellRange} from "./conditional-format-ranges";
 
 export type WorkbookChartReferenceInputResult =
   | {readonly ok: true; readonly reference: Immutable<ChartRangeReference>}
-  | {readonly ok: false; readonly code: "empty" | "invalidReference" | "unknownName" | "unknownSheet" | "calculationLimit" | "multipleSheets" | "expectedVector" | "expectedCell"};
+  | {readonly ok: false; readonly code: "empty" | "invalidReference" | "unknownName" | "unknownSheet" | "calculationLimit" | "multipleSheets" | "expectedVector" | "expectedCell" | "wholeAxisUnsupported"};
 
 /** Chart roles retain ordered areas on one worksheet; source names may separately span worksheets. */
 export function resolveWorkbookChartReferenceInput(workbook: WorkbookSnapshot, sheetId: string, input: string,
@@ -42,10 +42,16 @@ export function resolveWorkbookChartReferenceInput(workbook: WorkbookSnapshot, s
       if (isName) {
         const result = workbook.staticNamedReference(sheetId, part);
         if (result.status !== "resolved") return invalid();
-        for (const area of result.areas) areas.push(area);
+        for (const area of result.areas) {
+          const resolved = resolveWorkbookReferenceArea(workbook, area.sheetId, area.range);
+          if (!resolved.ok) return resolved;
+          if (resolved.whole) return {ok: false, code: "wholeAxisUnsupported"};
+          areas.push({sheetId: resolved.sheetId, range: resolved.range});
+        }
       } else {
         const result = resolveWorkbookReferenceInput(workbook, sheetId, part);
         if (!result.ok) return result;
+        if (result.whole) return {ok: false, code: "wholeAxisUnsupported"};
         areas.push({sheetId: result.sheetId, range: result.range});
       }
     }

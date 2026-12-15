@@ -28,7 +28,7 @@ it("caps a connected source before expanding it into a column-choice draft", asy
   } finally {session.dispose();}
 });
 it("does not allocate column drafts for an oversized source when another eligibility error takes precedence", async () => {
-  const session = createWorkbookSession({rows: 10, cols: 1_000_000_000}, () => {});
+  const session = createWorkbookSession({rows: 10, cols: 16384}, () => {});
   try {
     await session.selectHeader(sheetId, {kind: "all"});
     session.beginEdit();

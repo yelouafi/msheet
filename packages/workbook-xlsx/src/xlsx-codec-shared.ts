@@ -1,3 +1,7 @@
+import type {CellCoord, CellRange} from "@msheet/core/types";
+import {isCellCoordinate, labelToCoord} from "@msheet/core/cell-address";
+import {parse} from "@msheet/formula-language";
+import {tokenize} from "@msheet/formula/tokenizer";
 import type {
   XlsxCompatibilityWarning,
   XlsxCompatibilityWarningCode,
@@ -18,6 +22,27 @@ export const MAX_XLSX_DATA_VALIDATION_LITERAL_LIST_LENGTH = 255;
 export const MAX_XLSX_DATA_VALIDATION_TITLE_LENGTH = 32;
 export const MAX_XLSX_DATA_VALIDATION_PROMPT_LENGTH = 255;
 export const MAX_XLSX_DATA_VALIDATION_ERROR_LENGTH = 225;
+
+/** A repaired name must be distinct at both boundaries. Neither case fold is
+ * sufficient alone (for example, uppercasing merges ß/SS; NFC merges é/é).
+ */
+export class XlsxNameSet {
+  private readonly runtimeNames = new Set<string>();
+  private readonly exportNames = new Set<string>();
+
+  constructor(names: Iterable<string> = [], private readonly runtimeKey = (name: string) => name.trim().toUpperCase()) {
+    for (const name of names) this.add(name);
+  }
+
+  has(name: string): boolean {
+    return this.runtimeNames.has(this.runtimeKey(name)) || this.exportNames.has(name.normalize("NFC").toLowerCase());
+  }
+
+  add(name: string): void {
+    this.runtimeNames.add(this.runtimeKey(name));
+    this.exportNames.add(name.normalize("NFC").toLowerCase());
+  }
+}
 
 export class WarningBag {
   private readonly warnings = new Map<string, XlsxCompatibilityWarning>();
@@ -45,7 +70,28 @@ export class WarningBag {
 }
 
 export function quoteExcelSheetName(name: string): string {
-  return /^[_\p{L}][_\p{L}\p{N}.]*$/u.test(name)
-    ? name
-    : "'" + name.replace(/'/g, "''") + "'";
+  const cell = /^[A-Z]{1,3}[1-9]\d*$/i.test(name) ? labelToCoord(name) : null;
+  if (/^[_\p{L}][_\p{L}\p{N}]*$/u.test(name)
+    && !/^(?:TRUE|FALSE|R|C|R\d*C\d*)$/i.test(name)
+    && !(cell && isCellCoordinate(cell.row, cell.col))) {
+    // Qualifiers have different tokenization from standalone names: Sheet2
+    // is safe here, while localized booleans still need quotes.
+    try {
+      const ast = parse(tokenize(`${name}!A1`, {decimalSeparator: "."}));
+      if (ast.type === "cellRef" && ast.ref.sheet === name) return name;
+    } catch { /* Quote names the parser cannot read back exactly. */ }
+  }
+  return "'" + name.replace(/'/g, "''") + "'";
+}
+
+/** Excel interprets CF and DV formulas at the sqref bounding-box top-left,
+ * which can lie outside every covered area. Area ordering has no meaning. */
+export function xlsxRuleFormulaAnchor(ranges: readonly CellRange[]): CellCoord | undefined {
+  if (!ranges.length) return undefined;
+  let row = Infinity, col = Infinity;
+  for (const range of ranges) {
+    row = Math.min(row, range.start.row, range.end.row);
+    col = Math.min(col, range.start.col, range.end.col);
+  }
+  return {row, col};
 }

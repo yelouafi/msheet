@@ -6,12 +6,11 @@ import {useConditionalFormatRuleForm} from "../use-conditional-format-rule-form"
 import {useConditionalFormatRuleEditor} from "../use-conditional-format-rule-editor";
 import type {ConditionalFormatSessionBridge} from "../conditional-format-session-bridge";
 const service: ConditionalFormatSessionBridge = {
-  getPivotScopeReadModel: () => null, formatFormulaReferenceRanges: () => "A1", formatRanges: () => "A1",
+  getPivotScopeReadModel: () => null, formatRanges: () => "A1",
   parseRangeText: () => [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}],
   rulesIntersectRanges: () => true, isFormulaOperandInput: value => value.startsWith("="),
   isValidFormulaOperandInput: () => true, localizeFormulaForUi: value => value, normalizeFormulaInputForUi: value => value,
   setReferenceHighlight: () => {},
-  startFormulaReferenceEdit: () => {throw new Error("No reference picking in this test.");},
 };
 afterEach(cleanup);
 function show(add: () => boolean | Promise<boolean>) {
@@ -19,7 +18,7 @@ function show(add: () => boolean | Promise<boolean>) {
     const form = useConditionalFormatRuleForm({allRules: [], conditionalFormatSession: service,
       getCurrentSelectionRangeText: () => "A1", rangeSeparator: ",", pivotScopeOption: null});
     const editor = useConditionalFormatRuleEditor({displayLanguage: "en", ruleForm: form,
-      addConditionalFormatRule: add, updateConditionalFormatRule: add, clearReferenceTarget: () => {}, closeRulesMenu: () => {},
+      addConditionalFormatRule: add, updateConditionalFormatRule: add, clearReferenceTarget: () => {}, cancelReferencePick: () => {}, closeRulesMenu: () => {},
       customColorCommands: {createRememberCustomColorCommand: color => ({kind: "rememberCustomColor", color}), dispatchCommand: () => true},
       resolveRuleFamilyOperator: () => null});
     return {form, editor};

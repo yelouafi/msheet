@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import {afterEach, expect, it, vi} from "vitest";
+import {installIndexedDb} from "../browser-persistence/__tests__/indexeddb-test-storage";
+import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import type {ReactElement} from "react";
 import type {Root} from "react-dom/client";
 import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
@@ -8,10 +9,12 @@ import {createPivotComputationWorkerExecutor} from "../workers/pivot-computation
 import {createWorkbookPreparationScheduler} from "../browser-persistence/preparation-scheduler";
 import {mountWorkbookWorkspace} from "../mount-workbook-workspace";
 
+beforeEach(() => {const encoder = new TextEncoder(); vi.stubGlobal("TextEncoder", class {encode(value?: string) {return new Uint8Array(encoder.encode(value));}});});
+
 afterEach(() => {vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear();});
 
 it("routes current host session and interaction subscriber failures to its error reporter", async () => {
-  vi.stubGlobal("indexedDB", undefined); vi.stubGlobal("Worker", undefined);
+  installIndexedDb(); vi.stubGlobal("Worker", undefined);
   const report = vi.spyOn(console, "error").mockImplementation(() => {});
   const render = vi.fn(), root = {render, unmount: vi.fn()} as unknown as Root;
   const unmount = await mountWorkbookWorkspace(root);

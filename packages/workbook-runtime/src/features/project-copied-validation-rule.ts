@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
 import type {AuthoredDataValidationRule} from "../model/workbook";
 import type {CalculationBudget} from "../model/calculation-limits";
@@ -8,9 +9,9 @@ import {projectValidationFormulaLabels} from "./project-validation-formula-label
  * Retained destination rules keep their original coordinate basis. */
 export function projectCopiedValidationRule(rule: Immutable<AuthoredDataValidationRule>, budget: CalculationBudget,
   registry?: FormulaFunctionRegistryReadView): Immutable<AuthoredDataValidationRule> {
-  const condition = rule.condition;
-  if (!rule.formulaBindings?.length || condition.kind !== "number" && condition.kind !== "customFormula") return rule;
-  const anchor = condition.formulaAnchor;
+  const condition = rule.condition, basis = validationFormulaBasis(condition);
+  if (!rule.formulaBindings?.length || !basis.anchored) return rule;
+  const anchor = basis.anchor;
   budget.charge("maxCellReads", rule.ranges.length);
   const covered = anchor && rule.ranges.some(range => anchor.row >= range.start.row && anchor.row <= range.end.row
     && anchor.col >= range.start.col && anchor.col <= range.end.col);

@@ -4,11 +4,12 @@ import type {WorkbookCommandOutcome} from "@msheet/workbook-runtime";
 import type {DisplayLanguageSetting} from "./display-language";
 import {FillSeriesDialogView} from "./FillSeriesDialogView";
 
-/** Browser drafts/pending/error presentation only. The host restores focus after close. */
-export function WorkbookFillSeriesDialog({session, onClose, onOutcome, onError, displayLanguage}: {
+/** Browser drafts/pending/error presentation only. */
+export function WorkbookFillSeriesDialog({session, onClose, returnFocusToGrid, onOutcome, onError, displayLanguage}: {
   session: WorkbookSession;
   displayLanguage?: DisplayLanguageSetting;
   onClose: () => void;
+  returnFocusToGrid?: () => void;
   onOutcome: (outcome: WorkbookCommandOutcome) => void;
   onError: (error: unknown) => void;
 }) {
@@ -16,7 +17,7 @@ export function WorkbookFillSeriesDialog({session, onClose, onOutcome, onError, 
   const snapshot = useSyncExternalStore(subscribe, session.snapshot, session.snapshot);
   const model = getWorkbookToolbarFillReadModel(snapshot);
   const [error, setError] = useState<string>();
-  return <FillSeriesDialogView displayLanguage={displayLanguage} viewModel={model.series} error={error} onClose={onClose} onSubmit={async options => {
+  return <FillSeriesDialogView displayLanguage={displayLanguage} viewModel={model.series} error={error} onClose={onClose} returnFocusToGrid={returnFocusToGrid} onSubmit={async options => {
     setError(undefined);
     try {
       const result = await session.fillSelection(options);

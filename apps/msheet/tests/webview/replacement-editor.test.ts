@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { captureFailure, ensureWebviewTmpDir, origin, pressKey, waitForExpression } from "./harness";
+import { openWorkbookBrowser } from "./workbook-browser";
+import { runMenuCommand } from "./workbook-test-controls";
 
 test("replacement canvas and editor grow, shrink and align at zoom in a real browser", async () => {
   await ensureWebviewTmpDir();
@@ -96,7 +98,7 @@ test("replacement grid routes cell hits, typing, commit and keyboard navigation"
   await view.evaluate(`(() => {
     const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect();
     const clientX = rect.left + 160, clientY = rect.top + 65;
-    document.elementFromPoint(clientX, clientY).dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,cancelable:true,button:0,clientX,clientY}));
+    document.elementFromPoint(clientX, clientY).dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,cancelable:true,isPrimary:true,button:0,clientX,clientY}));
   })()`);
   await waitForExpression(view, `document.querySelector('[data-testid="active-cell"]').textContent`, "1,1");
   await pressKey(view, "h");
@@ -121,7 +123,7 @@ test("replacement grid retains released drag ranges across edit commit and formu
     await view.evaluate(`(() => {
       const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
       for (const [type, point] of [['pointerdown', ${JSON.stringify(from)}], ['pointermove', ${JSON.stringify(to)}], ['pointerup', ${JSON.stringify(to)}]]) {
-        root.dispatchEvent(new PointerEvent(type, {bubbles:true, cancelable:true, pointerId:${pointerId}, button:0, clientX:rect.left+point.x, clientY:rect.top+point.y}));
+        root.dispatchEvent(new PointerEvent(type, {bubbles:true, cancelable:true, isPrimary:true, pointerId:${pointerId}, button:0, clientX:rect.left+point.x, clientY:rect.top+point.y}));
       }
     })()`);
   };
@@ -146,7 +148,7 @@ test("replacement wheel scrolling keeps painted cells, hit testing and editor pl
   await view.evaluate(`document.querySelector('[data-testid="workbook-grid"]').dispatchEvent(new WheelEvent('wheel', {bubbles:true,cancelable:true,deltaY:240}))`);
   await view.evaluate(`(() => {
     const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect();
-    const init = {bubbles:true,cancelable:true,pointerId:1,button:0,clientX:rect.left+160,clientY:rect.top+65};
+    const init = {bubbles:true,cancelable:true,isPrimary:true,pointerId:1,button:0,clientX:rect.left+160,clientY:rect.top+65};
     grid.dispatchEvent(new PointerEvent('pointerdown', init)); grid.dispatchEvent(new PointerEvent('pointerup', init));
   })()`);
   await waitForExpression(view, `document.querySelector('[data-testid="active-cell"]').textContent`, "11,1");
@@ -220,7 +222,7 @@ test("replacement growing editor leaves scrollbar tracks available for pointer i
   await pressKey(view, "Escape");
   await view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    const init = {bubbles:true,cancelable:true,pointerId:1,button:0,clientX:rect.left+900,clientY:rect.top+445};
+    const init = {bubbles:true,cancelable:true,isPrimary:true,pointerId:1,button:0,clientX:rect.left+900,clientY:rect.top+445};
     root.dispatchEvent(new PointerEvent('pointerdown', init)); root.dispatchEvent(new PointerEvent('pointerup', init));
   })()`);
   await pressKey(view, "x");
@@ -245,7 +247,7 @@ test("replacement selection and formula drags autoscroll until pointer release",
   await pressKey(view, "Escape");
   const pointer = async (type: string, x: number, y: number) => view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    root.dispatchEvent(new PointerEvent('${type}', {bubbles:true,cancelable:true,pointerId:5,button:0,clientX:rect.left+${x},clientY:rect.top+${y}}));
+    root.dispatchEvent(new PointerEvent('${type}', {bubbles:true,cancelable:true,isPrimary:true,pointerId:5,button:0,clientX:rect.left+${x},clientY:rect.top+${y}}));
   })()`);
   await pointer("pointerdown", 160, 65); await pointer("pointermove", 160, 600);
   await waitForExpression(view, `String(JSON.parse(document.querySelector('[data-testid="selection"]').textContent)[0].end.row >= 25)`, "true");
@@ -271,7 +273,7 @@ test("replacement formula header drags insert whole columns and rows", async () 
   await pressKey(view, "Escape"); await pressKey(view, "=");
   const pointer = async (type: string, x: number, y: number) => view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    root.dispatchEvent(new PointerEvent('${type}', {bubbles:true,cancelable:true,pointerId:7,button:0,clientX:rect.left+${x},clientY:rect.top+${y}}));
+    root.dispatchEvent(new PointerEvent('${type}', {bubbles:true,cancelable:true,isPrimary:true,pointerId:7,button:0,clientX:rect.left+${x},clientY:rect.top+${y}}));
   })()`);
   await pointer("pointerdown", 200, 10); await pointer("pointermove", 400, 10); await pointer("pointerup", 400, 10);
   await waitForExpression(view, `document.querySelector('textarea')?.value`, "=B1:D100");
@@ -300,8 +302,9 @@ test("replacement table filter menu applies and clears value choices", async () 
   await waitForExpression(view, `document.querySelector('[data-testid="filtered-rows"]').textContent`, "{}");
   await view.click('[data-testid="workbook-table-filter-1"]');
   await pressKey(view, "Escape");
-  expect(await view.evaluate(`document.activeElement?.getAttribute('data-testid')`)).toBe("workbook-table-filter-1");
   expect(await view.evaluate(`document.querySelector('[data-testid="workbook-table-filter-menu"]') === null`)).toBe(true);
+  // The kit popover returns focus to its header button on the next frame.
+  await waitForExpression(view, `document.activeElement?.getAttribute('data-testid')`, "workbook-table-filter-1");
   expect(await view.evaluate(`document.querySelector('[data-testid="error"]').textContent`)).toBe("");
 }, 30_000);
 
@@ -327,7 +330,7 @@ test("replacement header resize previews and commits a column width", async () =
   await pressKey(view, "Escape");
   const pointer = async (type: string, x: number) => view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    root.dispatchEvent(new PointerEvent('${type}', {bubbles:true,cancelable:true,pointerId:2,button:0,clientX:rect.left+${x},clientY:rect.top+10}));
+    root.dispatchEvent(new PointerEvent('${type}', {bubbles:true,cancelable:true,isPrimary:true,pointerId:2,button:0,clientX:rect.left+${x},clientY:rect.top+10}));
   })()`);
   await pointer("pointermove", 150);
   await waitForExpression(view, `getComputedStyle(document.querySelector('canvas')).cursor`, "col-resize");
@@ -349,13 +352,13 @@ test("replacement grid header hits select complete rows and columns", async () =
   await pressKey(view, "Escape");
   const click = async (x: number, y: number) => view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    document.elementFromPoint(rect.left+${x},rect.top+${y}).dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,cancelable:true,pointerId:1,button:0,clientX:rect.left+${x},clientY:rect.top+${y}}));
+    document.elementFromPoint(rect.left+${x},rect.top+${y}).dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,cancelable:true,isPrimary:true,pointerId:1,button:0,clientX:rect.left+${x},clientY:rect.top+${y}}));
   })()`);
   await click(20, 65);
   await waitForExpression(view, `document.querySelector('[data-testid="selection"]').textContent`, JSON.stringify([{start:{row:1,col:0},end:{row:1,col:29}}]));
   await view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    const init = {bubbles:true,cancelable:true,pointerId:1,clientX:rect.left+20,clientY:rect.top+115};
+    const init = {bubbles:true,cancelable:true,isPrimary:true,pointerId:1,clientX:rect.left+20,clientY:rect.top+115};
     root.dispatchEvent(new PointerEvent('pointermove', init)); root.dispatchEvent(new PointerEvent('pointerup', init));
   })()`);
   await waitForExpression(view, `document.querySelector('[data-testid="selection"]').textContent`, JSON.stringify([{start:{row:1,col:0},end:{row:3,col:29}}]));
@@ -454,7 +457,7 @@ test("replacement table handle previews, commits and cancels resizing", async ()
   await waitForExpression(view, readRange, original);
   const pointer = (type: string, x: number, y: number) => view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    root.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {bubbles: true, button: 0, pointerId: 31, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));
+    root.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {bubbles: true, isPrimary: true, button: 0, pointerId: 31, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));
   })()`);
   await pointer("pointerdown", 250, 96); await pointer("pointermove", 350, 144);
   expect(await view.evaluate(readRange)).toBe(original);
@@ -476,7 +479,7 @@ test("replacement table resize autoscrolls while the pointer stays beyond the gr
   const depth = Number(await view.evaluate(`document.querySelector('[data-testid="undo-depth"]').textContent`));
   const pointer = (type: string, x: number, y: number) => view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    root.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {bubbles: true, button: 0, pointerId: 41, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));
+    root.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {bubbles: true, isPrimary: true, button: 0, pointerId: 41, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));
   })()`);
   await pointer("pointerdown", 250, 96); await pointer("pointermove", 1100, 580);
   await view.evaluate(`new Promise(resolve => {let remaining = 45; const tick = () => --remaining ? requestAnimationFrame(tick) : resolve(true); requestAnimationFrame(tick);})`);
@@ -534,7 +537,7 @@ test("replacement autofill previews a series, commits once and cancels Escape", 
   const depth = Number(await view.evaluate(`document.querySelector('[data-testid="undo-depth"]').textContent`));
   const pointer = (type: string, x: number, y: number) => view.evaluate(`(() => {
     const root = document.querySelector('[data-testid="workbook-grid"]'), rect = root.getBoundingClientRect();
-    root.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {bubbles: true, button: 0, pointerId: 51, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));
+    root.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {bubbles: true, isPrimary: true, button: 0, pointerId: 51, clientX: rect.left + ${x}, clientY: rect.top + ${y}}));
   })()`);
   await pointer("pointerdown", 150, 72); await pointer("pointermove", 100, 130);
   expect(await view.evaluate(`document.querySelector('[data-testid="cell-a5"]').textContent`)).toBe("");
@@ -580,27 +583,6 @@ test("replacement portable clipboard preserves multi-area formulas across page r
   await waitForExpression(view, `JSON.parse(document.querySelector('[data-testid="clipboard-multi-result"]').textContent)?.input`, "=C6*2");
   expect(await view.evaluate(`JSON.parse(document.querySelector('[data-testid="clipboard-result"]').textContent).value.value`)).toBe(6);
   expect(await view.evaluate(`JSON.parse(document.querySelector('[data-testid="clipboard-multi-result"]').textContent).value.value`)).toBe(14);
-  expect(await view.evaluate(`document.querySelector('[data-testid="error"]').textContent`)).toBe("");
-}, 30_000);
-
-test("replacement browser paste accepts the legacy rich clipboard envelope", async () => {
-  await using view = new Bun.WebView({width: 1100, height: 750, dataStore: "ephemeral"});
-  await view.navigate(`${origin}/tests/webview/fixtures/replacement-editor.html`);
-  await waitForExpression(view, `document.querySelector('textarea')?.value`, "short");
-  await view.click('[data-testid="clipboard-setup"]'); await view.click('[data-testid="clipboard-target"]');
-  await waitForExpression(view, `document.querySelector('[data-testid="active-cell"]')?.textContent`, "3,2");
-  await view.evaluate(`(() => {
-    const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
-    const data = new DataTransfer(); data.setData('text/plain', '3\\t6');
-    data.setData('application/x-msheet', JSON.stringify({clipboardMode: 'copy', clipboard: {
-      sourceSheetId: 'legacy', sourceSheetName: 'Source', bounds: {topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 1}},
-      cells: {'0,0': {input: '3', calculatedValue: {kind: 'number', value: 3}, valueText: '3'},
-        '0,1': {input: '=A1*2', calculatedValue: {kind: 'number', value: 6}, valueText: '6'}}
-    }}));
-    grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));
-  })()`);
-  await waitForExpression(view, `JSON.parse(document.querySelector('[data-testid="clipboard-result"]').textContent)?.input`, "=C4*2");
-  expect(await view.evaluate(`JSON.parse(document.querySelector('[data-testid="clipboard-result"]').textContent).value.value`)).toBe(6);
   expect(await view.evaluate(`document.querySelector('[data-testid="error"]').textContent`)).toBe("");
 }, 30_000);
 
@@ -656,26 +638,18 @@ test("replacement imported clipboard enables Paste Special without a local captu
   expect(await view.evaluate(`document.querySelector('[data-testid="error"]').textContent`)).toBe("");
 }, 30_000);
 
+// Quick paste special variants are Edit > Paste special menu commands in the app (no dialog).
 test("replacement quick Paste Special pastes values and formulas without a dialog", async () => {
   await using view = new Bun.WebView({width: 1100, height: 800, dataStore: "ephemeral"});
-  await view.navigate(`${origin}/tests/webview/fixtures/replacement-editor.html?pasteSpecial=1`);
-  await waitForExpression(view, `document.querySelector('textarea')?.value`, "short");
-  await view.click('[data-testid="clipboard-setup"]');
-  await waitForExpression(view, `document.querySelector('[data-testid="undo-depth"]')?.textContent`, "1");
-  await view.evaluate(`(() => {
-    const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
-    grid.dispatchEvent(new ClipboardEvent('copy', {bubbles: true, cancelable: true, clipboardData: new DataTransfer()}));
-  })()`);
-  await view.click('[data-testid="clipboard-target"]');
-  for (const [mode, input] of [["values", "6"], ["formula", "=C4*2"]]) {
-    await view.evaluate(`(() => {
-      const select = document.querySelector('[data-testid="workbook-paste-special-quick"]');
-      select.focus(); select.value = ${JSON.stringify(mode)}; select.dispatchEvent(new Event('change', {bubbles: true}));
-    })()`);
-    await waitForExpression(view, `JSON.parse(document.querySelector('[data-testid="clipboard-result"]').textContent)?.input`, input);
-    await waitForExpression(view, `document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
-    expect(await view.evaluate(`document.querySelector('[data-testid="workbook-paste-special-quick"]').value`)).toBe("");
+  const ui = await openWorkbookBrowser(view, origin + "/");
+  await ui.paste("3\t=A1*2"); await ui.goTo("B1");
+  await view.evaluate(`document.querySelector('[data-testid="workbook-grid"]').dispatchEvent(new ClipboardEvent('copy', {bubbles: true, cancelable: true, clipboardData: new DataTransfer()}))`);
+  for (const [mode, input] of [["values", "6"], ["formula", "=C4*2"]] as const) {
+    await ui.goTo("D4");
+    await runMenuCommand(view, mode === "values" ? "paste-special-values" : "paste-special-formula");
+    await ui.value(input);
+    await ui.wait(`document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
     expect(await view.evaluate(`document.querySelector('[role="dialog"]') === null`)).toBe(true);
   }
-  expect(await view.evaluate(`document.querySelector('[data-testid="error"]').textContent`)).toBe("");
+  expect(await view.evaluate(`document.querySelector('[role="alert"]') === null`)).toBe(true);
 }, 30_000);

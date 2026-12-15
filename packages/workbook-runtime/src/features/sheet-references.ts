@@ -1,3 +1,5 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { transformPivotFormulaReferences } from "./pivot-formula-program";
 import {projectValidationSlots} from "./project-validation-formula-labels";
 import { projectConditionalFormatSlots } from "./project-conditional-format-slots";
@@ -12,7 +14,7 @@ import { detachData } from "../internal/detach-data";
 import { equalData } from "../internal/equal-data";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { AuthoredCell, AuthoredSheet } from "../model/workbook";
-import type { FormulaProgram } from "../model/formula-program";
+import type {StoredFormulaProgram} from "../internal/stored-program-root";
 import type { CalculationBudget } from "../model/calculation-limits";
 import {structuredFormulaCells} from "./structured-formula-cells";
 
@@ -29,7 +31,7 @@ type FormulaRewriteInput = {
    * are rebuilt. In that case the authored store is the source of truth. */
   readonly cellTraversal?: "compiled" | "authored" | "structured";
   readonly sheets: Readonly<Record<string, Immutable<AuthoredSheet>>>;
-  readonly programs: Readonly<Record<string, CellStore<FormulaProgram>>>;
+  readonly programs: Readonly<Record<string, CellStore<StoredFormulaProgram>>>;
   readonly names: Readonly<Record<string, Immutable<NamedRange>>>;
   readonly tables: Readonly<Record<string, Immutable<SpreadsheetTable>>>;
 };
@@ -53,7 +55,7 @@ export function prepareFormulaRewrite(input: FormulaRewriteInput) {
   const sheets = { ...input.sheets };
   const changes: Record<string, readonly CellChange<AuthoredCell>[]> = {};
   for (const [id, sheet] of Object.entries(sheets)) {
-    const editor = new CellEditor<AuthoredCell>(sheet.cells);
+    const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
     const coordinates = new Map<string, CellCoord>();
     const addCoordinate = (row: number, col: number) => {
       const key = `${row}:${col}`;
@@ -89,20 +91,15 @@ export function prepareFormulaRewrite(input: FormulaRewriteInput) {
     if (edited.changes.length) changes[id] = edited.changes;
     const dataValidationRules = sheet.dataValidationRules?.map(rule => {
       input.budget?.charge("maxMaterializedCells", 1);
-      const condition = rule.condition;
+      const condition = rule.condition, basis = validationFormulaBasis(condition);
       if (rule.formulaBindings) {
         const slots = rewriteBindings(rule.formulaBindings, id);
-        if (condition.kind !== "number" && condition.kind !== "customFormula") return {...rule, formulaBindings: slots};
+        if (!basis.anchored) return {...rule, formulaBindings: slots};
         return {...rule, ...projectValidationSlots(condition, slots,
-          slot => rewrite(slot.formula, {sheetId: id, cell: condition.formulaAnchor ?? rule.ranges[0]?.start}), input.budget!)};
+          slot => rewrite(slot.formula, {sheetId: id, cell: basis.anchor ?? rule.ranges[0]?.start}), input.budget!)};
       }
-      const owner = {sheetId: id, cell: (condition.kind === "customFormula" || condition.kind === "number" ? condition.formulaAnchor : undefined) ?? rule.ranges[0]?.start};
-      if (condition.kind === "customFormula") return { ...rule, condition: { ...condition, formula: rewrite(condition.formula, owner) } };
-      if (condition.kind !== "number") return rule;
-      return { ...rule, condition: { ...condition,
-        operand: condition.operand.kind === "formula" ? { ...condition.operand, formula: rewrite(condition.operand.formula, owner) } : condition.operand,
-        ...(condition.operand2?.kind === "formula" ? { operand2: { ...condition.operand2, formula: rewrite(condition.operand2.formula, owner) } } : {}),
-      } };
+      const owner = {sheetId: id, cell: basis.anchor ?? rule.ranges[0]?.start};
+      return basis.anchored ? {...rule, condition: basis.rebuild(slot => rewrite(slot.formula, owner))} : rule;
     });
     const conditionalFormats = sheet.conditionalFormats?.map(rule => {
       input.budget?.charge("maxMaterializedCells", 1);

@@ -43,3 +43,12 @@ it("rejects duplicate names, nested accessors and late definition budget exhaust
   expect(() => decodeDocumentPivots({p: pivot(), q: {...pivot(), id: "q", name: "Other", definition: {...pivot().definition, collapsedRowMemberIds: new Array(1000)}}},
     sheets, sources, budget({maxMaterializedCells: 10}))).toThrow("maxMaterializedCells");
 });
+
+it.each(["sales", " Sales ", "SALES"])("rejects a same-sheet native duplicate %s", name => {
+  expect(() => decode({p: pivot(), q: {...pivot(), id: "q", name}})).toThrow("Invalid Pivot identity, source or destination.");
+});
+
+it("decodes same-named native pivots on distinct sheets", () => {
+  const input = {p: pivot(), q: {...pivot(), id: "q", sheetId: "other"}};
+  expect(decodeDocumentPivots(input, {...sheets, other: {gridRows: 10, gridCols: 10}}, sources, budget())).toEqual(input);
+});

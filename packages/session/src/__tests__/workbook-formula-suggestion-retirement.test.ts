@@ -1,5 +1,4 @@
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Formula suggestions must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Formula suggestions must use the current session");});
 import {FORMULA_FUNCTION_PACK as aggregates} from "@msheet/formula-pack-aggregates";
 import {createWorkbookSession, loadWorkbookSession, getWorkbookFormulaSuggestionsReadModel as model, type WorkbookSession} from "../runtime";

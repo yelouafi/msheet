@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {FULL_PRESET_FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookSession, getWorkbookToolbarTableReadModel} from "../runtime";
@@ -103,6 +102,7 @@ it("applies multi-column edits and disables ambiguous or whole-table column dele
       {start: {row: 1, col: 0}, end: {row: 1, col: 0}},
       {start: {row: 2, col: 1}, end: {row: 2, col: 1}},
     ]}});
+    expect([...multiple.columnEdits, ...multiple.rowEdits]).toHaveLength(6);
     expect([...multiple.columnEdits, ...multiple.rowEdits].every(option => !option.enabled)).toBe(true);
   } finally {s.dispose();}
 });

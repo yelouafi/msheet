@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<recoveryLog xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><logFileName>Repair Result to current-1e74632f-unrepaired0.xml</logFileName><summary>Errors were detected in file '/Users/yelouafi/cod/demos/msheet/.tmp/pivot-xlsx-repair/current-1e74632f-unrepaired.xlsx'</summary><repairedRecords summary="Following is a list of repairs:"><repairedRecord>Repaired Records: PivotTable report from /xl/pivotCache/pivotCacheDefinition1.xml part (PivotTable cache)</repairedRecord></repairedRecords></recoveryLog>

@@ -234,6 +234,27 @@ export function translateXlsxFormulaReferences(
       result += input.slice(start, index);
       continue;
     }
+    const axes = /[$A-Za-z0-9]/.test(char) && !/[A-Za-z0-9_.]/.test(input[index - 1] ?? "")
+      ? input.slice(index).match(/^(?:(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})|(\$?)([1-9]\d{0,6}):(\$?)([1-9]\d{0,6}))(?![A-Za-z0-9_.(!$:])/)
+      : null;
+    const inside = axes && (axes[2] !== undefined
+      ? Math.max(letterToCol(axes[2].toUpperCase()), letterToCol(axes[4]!.toUpperCase())) < MAX_XLSX_COLUMNS
+      : Math.max(Number(axes[6]), Number(axes[8])) <= MAX_XLSX_ROWS);
+    if (axes && inside) {
+      // Whole columns (A:A) and whole rows (1:1) shift along their own axis only.
+      const columns = axes[2] !== undefined;
+      const shift = (absolute: string, value: string) => {
+        const position = columns ? letterToCol(value.toUpperCase()) : Number.parseInt(value, 10) - 1;
+        const next = absolute ? position : position + (columns ? colOffset : rowOffset);
+        return next < 0 || next >= (columns ? MAX_XLSX_COLUMNS : MAX_XLSX_ROWS) ? null
+          : `${absolute}${columns ? colToLetter(next) : next + 1}`;
+      };
+      const start = columns ? shift(axes[1]!, axes[2]!) : shift(axes[5]!, axes[6]!);
+      const end = columns ? shift(axes[3]!, axes[4]!) : shift(axes[7]!, axes[8]!);
+      result += start === null || end === null ? "#REF!" : `${start}:${end}`;
+      index += axes[0].length;
+      continue;
+    }
     const reference = (char === "$" || /[A-Za-z]/.test(char))
       ? parseFormulaReference(input, index)
       : null;

@@ -101,3 +101,34 @@ describe("selection", () => {
     });
   });
 });
+
+it("coalesces common whole intent and makes mixed finite contributors finite", () => {
+  expect(coalesceSelectionRanges([
+    {start: {row: 0, col: 2}, end: {row: 19, col: 2}, whole: "columns"},
+    {start: {row: 0, col: 3}, end: {row: 19, col: 3}, whole: "columns"},
+  ])).toEqual([{start: {row: 0, col: 2}, end: {row: 19, col: 3}, whole: "columns"}]);
+  expect(coalesceSelectionRanges([
+    {start: {row: 0, col: 0}, end: {row: 3, col: 25}, whole: "rows"},
+    {start: {row: 4, col: 0}, end: {row: 5, col: 25}, whole: "rows"},
+  ])).toEqual([{start: {row: 0, col: 0}, end: {row: 5, col: 25}, whole: "rows"}]);
+  expect(coalesceSelectionRanges([
+    {start: {row: 0, col: 2}, end: {row: 19, col: 2}, whole: "columns"},
+    {start: {row: 4, col: 2}, end: {row: 4, col: 2}},
+  ])).toEqual([{start: {row: 0, col: 2}, end: {row: 19, col: 2}}]);
+  expect(coalesceSelectionRanges([
+    {start: {row: 0, col: 0}, end: {row: 19, col: 25}, whole: "sheet"},
+    {start: {row: 0, col: 2}, end: {row: 19, col: 2}, whole: "columns"},
+  ])).toEqual([{start: {row: 0, col: 0}, end: {row: 19, col: 25}, whole: "columns"}]);
+});
+
+
+it("drops whole flags from partial column pieces in a cross-shaped union", () => {
+  expect(coalesceSelectionRanges([
+    {start: {row: 0, col: 2}, end: {row: 19, col: 2}, whole: "columns"},
+    {start: {row: 4, col: 0}, end: {row: 4, col: 9}, whole: "rows"},
+  ])).toEqual([
+    {start: {row: 0, col: 2}, end: {row: 3, col: 2}},
+    {start: {row: 4, col: 0}, end: {row: 4, col: 9}},
+    {start: {row: 5, col: 2}, end: {row: 19, col: 2}},
+  ]);
+});

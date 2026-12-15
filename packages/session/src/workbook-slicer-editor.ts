@@ -61,6 +61,11 @@ export function prepareWorkbookSlicerEditor(snapshot: WorkbookSessionSnapshot, c
   if (edit?.kind !== "rename" || typeof edit.name !== "string" || !edit.name.trim() || edit.name.trim().length > 255)
     return reject("invalidSlicerName", "Enter a slicer name between 1 and 255 characters.");
   const object = model.object;
+  // The current name is a no-op: never publish the definition's normalization (an absent presentation written as
+  // "list") as if it were the edit.
+  if (edit.name.trim() === object.name) return {status: "unchanged" as const};
+  // `slicer.setPresentation` requires a presentation; an absent one is read as "list" everywhere, so the effective
+  // presentation is kept.
   return ownData({status: "prepared" as const, command: {kind: "slicer.setPresentation" as const, objectId: object.id,
     definition: {sheetId: object.sheetId, name: edit.name.trim(), anchor: object.anchor, zIndex: object.zIndex,
       ...(object.slicer.presentation === "timeline" ? {presentation: "timeline" as const, ...(object.slicer.timelineLevel ? {timelineLevel: object.slicer.timelineLevel} : {})} : {presentation: "list" as const})}}});

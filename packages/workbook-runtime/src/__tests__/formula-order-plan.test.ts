@@ -1,11 +1,13 @@
+import {LocationCodec} from "../internal/location-codec";
 import {expect, it} from "vitest";
 import {planFormulaOrder, type FormulaLocation} from "../features/formula-order";
 
 it("pauses inside a deep dependency traversal without replaying references or charges", () => {
+  const locationCodec = new LocationCodec(["s"]);
   const locations = Array.from({length: 4000}, (_, row) => ({sheetId: "s", row, col: 0}));
   const visited = new Set<number>();
   let edges = 0, pausesDuringTraversal = 0;
-  const plan = planFormulaOrder({locations, aliases: new Map(), resolveSheet: () => undefined,
+  const plan = planFormulaOrder({locationCodec, locations, aliases: new Map(), resolveSheet: () => undefined,
     references: location => {
       expect(visited.has(location.row)).toBe(false);
       visited.add(location.row);
@@ -24,10 +26,11 @@ it("pauses inside a deep dependency traversal without replaying references or ch
 });
 
 it("pauses while scanning one sparse range and can abandon the scan", () => {
+  const locationCodec = new LocationCodec(["s"]);
   const locations = Array.from({length: 1000}, (_, row) => ({sheetId: "s", row, col: 0}));
   const reader: FormulaLocation = {sheetId: "s", row: 1001, col: 0};
   let edges = 0;
-  const input = {locations: [reader, ...locations], aliases: new Map(), resolveSheet: () => undefined,
+  const input = {locationCodec, locations: [reader, ...locations], aliases: new Map(), resolveSheet: () => undefined,
     references: (location: FormulaLocation) => location === reader
       ? [{sheet: null, top: 0, bottom: 999, left: 0, right: 0}] : [],
     chargeEdge: () => {edges++;},
@@ -51,10 +54,11 @@ it("pauses while scanning one sparse range and can abandon the scan", () => {
 });
 
 it("preserves the exact edge-budget failure after suspension", () => {
+  const locationCodec = new LocationCodec(["s"]);
   const locations = Array.from({length: 1000}, (_, row) => ({sheetId: "s", row, col: 0}));
   const failure = new Error("dependency budget");
   let edges = 0, pauses = 0;
-  const plan = planFormulaOrder({locations, aliases: new Map(), resolveSheet: () => undefined,
+  const plan = planFormulaOrder({locationCodec, locations, aliases: new Map(), resolveSheet: () => undefined,
     references: location => [{sheet: null, top: location.row, bottom: location.row, left: 0, right: 0}],
     chargeEdge: () => {if (++edges === 300) throw failure;},
   });
@@ -65,9 +69,10 @@ it("preserves the exact edge-budget failure after suspension", () => {
 });
 
 it("prunes disjoint columns in range ordering instead of scanning all formula rows for every reference", () => {
+  const locationCodec = new LocationCodec(["s"]);
   const locations = Array.from({length: 1000}, (_, row) => ({sheetId: "s", row, col: 0}));
   let edges = 0, pauses = 0;
-  const plan = planFormulaOrder({locations, aliases: new Map(), resolveSheet: () => undefined,
+  const plan = planFormulaOrder({locationCodec, locations, aliases: new Map(), resolveSheet: () => undefined,
     references: () => [{sheet: null, top: 0, bottom: 999, left: 99, right: 100}],
     chargeEdge: () => {edges++;},
   });
@@ -81,15 +86,16 @@ it("prunes disjoint columns in range ordering instead of scanning all formula ro
 });
 
 it("orders a narrow-column range with spill aliases, overridden aliases and large coordinates", () => {
-  const source = {sheetId: "s", row: 2 ** 34, col: 2 ** 35};
+  const locationCodec = new LocationCodec(["s"]);
+  const source = {sheetId: "s", row: 2 ** 19, col: 16383};
   const reader = {sheetId: "s", row: 1, col: 1};
-  const override = {sheetId: "s", row: 2 ** 34 + 1, col: 2 ** 35};
-  const unrelated = Array.from({length: 100}, (_, row) => ({sheetId: "s", row: row * 2 ** 29, col: 0}));
+  const override = {sheetId: "s", row: 2 ** 19 + 1, col: 16383};
+  const unrelated = Array.from({length: 100}, (_, row) => ({sheetId: "s", row: row * 1024, col: 0}));
   let edges = 0;
-  const plan = planFormulaOrder({locations: [reader, ...unrelated, source, override],
-    aliases: new Map([[JSON.stringify(["s", 2 ** 34 + 2, 2 ** 35]), source],
-      [JSON.stringify(["s", override.row, override.col]), source]]), resolveSheet: () => undefined,
-    references: location => location === reader ? [{sheet: null, top: 0, bottom: 2 ** 36, left: 2 ** 35, right: 2 ** 35}] : [],
+  const plan = planFormulaOrder({locationCodec, locations: [reader, ...unrelated, source, override],
+    aliases: new Map([[locationCodec.key({sheetId: "s", row: 2 ** 19 + 2, col: 16383}), source],
+      [locationCodec.key(override), source]]), resolveSheet: () => undefined,
+    references: location => location === reader ? [{sheet: null, top: 0, bottom: 1048575, left: 16383, right: 16383}] : [],
     chargeEdge: () => {edges++;},
   });
   let step = plan.next(); while (!step.done) step = plan.next();

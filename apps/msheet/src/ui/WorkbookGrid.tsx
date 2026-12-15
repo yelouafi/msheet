@@ -1,3 +1,10 @@
+import {LazySurfaceBoundary} from "./kit/lazy-surface";
+import {workspaceSurfaces} from "./workspace-surfaces";
+import {announceReferencePickGesture} from "./controls/use-reference-pick-field";
+import {PICK_ONLY_ATTRIBUTE, PICK_TARGET_ATTRIBUTE} from "./kit/ModalDialog";
+const PICK_ONLY_SELECTOR = `[${PICK_ONLY_ATTRIBUTE}]`;
+import {useSurfaceModalHost} from "./surface-modal-host";
+import {getWorkbookNoteReadModel} from "./spreadsheet-ui-session";
 import {hitTestWorkbookTableSelection, getWorkbookHeaderResizeTarget} from "@msheet/renderer";
 import {createWorkbookBrowserRowHeightResolver, createWorkbookBrowserHeaderAutoFitResolver} from "./workbook-row-height-measurement";
 import {WorkbookPivotReportFilterOverlay} from "./WorkbookPivotReportFilterOverlay";
@@ -5,11 +12,10 @@ import {WorkbookPivotMemberOverlay} from "./WorkbookPivotMemberOverlay";
 import {WorkbookPivotFieldOverlay} from "./WorkbookPivotFieldOverlay";
 import {getUiStrings} from "./ui-messages";
 import type {WorkbookGridView} from "./spreadsheet-ui-renderer";
-import {WorkbookPasteSpecialDialog} from "./WorkbookPasteSpecialControls";
-import {WorkbookRemoveDuplicatesDialog} from "./WorkbookRemoveDuplicatesDialog";
 import {WorkbookHyperlinkDialog} from "./WorkbookHyperlinkDialog";
 import {openSafeHyperlinkUrl} from "./hyperlink-browser";
 import {WorkbookContextMenu} from "./WorkbookContextMenu";
+import {POPUP_SURFACE_SELECTOR} from "./kit/Popover";
 import {runWorkbookContextClipboard} from "./workbook-context-clipboard";
 import {getWorkbookContextMenuTarget} from "./spreadsheet-ui-renderer";
 import {WorkbookOutlineOverlay} from "./WorkbookOutlineOverlay";
@@ -30,8 +36,10 @@ import { WorkbookCellEditor } from "./WorkbookCellEditor";
 import { handleWorkbookTextPasteEvent } from "./workbook-text-paste-event";
 import { handleWorkbookTextCopyEvent, handleWorkbookTextCutEvent } from "./workbook-text-copy-event";
 import { useDocumentFontVersion } from "./use-document-font-version";
+import type {WorkbookPositionBinding} from "../browser-persistence/workbook-position";
 
 interface WorkbookGridProps {
+  position?: WorkbookPositionBinding;
   view?: WorkbookGridView;
   editorFocus?: boolean;
   session: WorkbookSession;
@@ -41,10 +49,12 @@ interface WorkbookGridProps {
   displayLanguage?: DisplayLanguageSetting;
   onOutcome(outcome: WorkbookInteractionResult): void;
   onError(error: unknown): void;
+  /** The context menu's "Data validation…": opens the workspace's data validation panel (absent outside a workspace). */
+  onOpenDataValidation?(): void;
 }
 
 /** DOM host for replacement frames. Session/controller ownership stays with the caller. */
-export function WorkbookGrid({view, session, controller, viewport, options, displayLanguage, onOutcome, onError, editorFocus = true}: WorkbookGridProps) {
+export function WorkbookGrid({view, session, controller, viewport, options, displayLanguage, onOutcome, onError, editorFocus = true, position, onOpenDataValidation}: WorkbookGridProps) {
   const {t} = getUiStrings(displayLanguage);
   useEffect(() => {const cancel = () => {view?.cancelSplitDrag();}; window.addEventListener("blur", cancel); return () => {window.removeEventListener("blur", cancel); cancel();};}, [view]);
   useLayoutEffect(() => session.attachRowHeightResolver(createWorkbookBrowserRowHeightResolver(document)), [session]);
@@ -61,7 +71,7 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
     }, error => {if (active) errorHandler.current(error);});
     return () => {active = false; refresh.cancel();};
   }, [session, fontVersion]);
-  const scroll = useMemo(() => createWorkbookGridViewport(viewport, error => errorHandler.current(error)), [session]);
+  const scroll = useMemo(() => createWorkbookGridViewport(viewport, error => errorHandler.current(error), position?.initialPositions), [session, position]);
   const currentViewport = useSyncExternalStore(scroll.subscribe, scroll.snapshot);
   const resize = useMemo(() => createWorkbookHeaderResize(error => errorHandler.current(error)), [session]);
   const tableResize = useMemo(() => createWorkbookTableResize(error => errorHandler.current(error)), [session]);
@@ -74,6 +84,13 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
   useLayoutEffect(() => {scroll.syncViewport(viewport);}, [scroll, viewport.width, viewport.height, viewport.scrollLeft, viewport.scrollTop]);
   const model = useMemo(() => scroll.createFrame(snapshot, options, tablePreview, fillPreview), [scroll, snapshot, currentViewport, options, fontVersion, tablePreview, fillPreview]);
   useLayoutEffect(() => {scroll.reconcile(model);}, [scroll, model]);
+  useLayoutEffect(() => {
+    if (!position) return;
+    const detach = position.attachViewport(scroll.capturePositions);
+    const stop = scroll.subscribe(position.viewportChanged);
+    if (scroll.capturePositions()) position.viewportChanged();
+    return () => {stop(); detach();};
+  }, [scroll, position]);
   useLayoutEffect(() => {resize.reconcile(model);}, [resize, model]);
   useLayoutEffect(() => {tableResize.reconcile(model);}, [tableResize, model]);
   useEffect(() => {const cancel = () => tableResize.cancel(); window.addEventListener("blur", cancel); return () => {window.removeEventListener("blur", cancel); tableResize.cancel();};}, [tableResize]);
@@ -144,7 +161,7 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
     const host = root.current;
     if (!host) return;
     const wheel = (event: WheelEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.target instanceof Element && event.target.closest('[role="menu"], [role="listbox"], [role="dialog"]')) return;
+      if (event.defaultPrevented || event.ctrlKey || event.target instanceof Element && event.target.closest(`${POPUP_SURFACE_SELECTOR}, [role="listbox"]`)) return;
       event.preventDefault();
       const rect = host.getBoundingClientRect();
       scroll.activatePane({x: event.clientX - rect.left, y: event.clientY - rect.top});
@@ -153,8 +170,12 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
     host.addEventListener("wheel", wheel, {passive: false});
     return () => {host.removeEventListener("wheel", wheel);};
   }, [scroll]);
-  const [dialog, setDialog] = useState<"openHyperlinkDialog" | "openPasteSpecialDialog" | "openRemoveDuplicatesDialog">();
-  const Dialog = dialog === "openPasteSpecialDialog" ? WorkbookPasteSpecialDialog : dialog === "openHyperlinkDialog" ? WorkbookHyperlinkDialog : WorkbookRemoveDuplicatesDialog;
+  // Note, Paste special, Hyperlink and Remove duplicates use the surface modal slot (rendered by the workspace, or here
+  // outside one, where a session switch clears them as the workspace's reset does).
+  const modalHost = useSurfaceModalHost(), standaloneModal = modalHost.standalone ? modalHost.modal : undefined;
+  useEffect(() => () => {
+    if (modalHost.standalone) for (const id of ["note", "pasteSpecial", "hyperlink", "removeDuplicates"] as const) modalHost.close(id);
+  }, [session]);
   const [contextMenu, setContextMenu] = useState<{id: number; prepared: Extract<Awaited<ReturnType<WorkbookSession["prepareContextMenu"]>>, {status: "ready"}>; anchor: {x: number; y: number}} | null>(null);
   const contextRequest = useRef(0);
   const closeContextMenu = useCallback((restoreFocus: boolean) => {contextRequest.current++; setContextMenu(null); if (restoreFocus) root.current?.focus({preventScroll: true});}, []);
@@ -177,7 +198,7 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
   const sheet = model.frame.renderTransaction.sheetSurfaceRect;
   const focusGrid = () => root.current?.focus({preventScroll: true});
   const observe = (operation: Promise<WorkbookInteractionResult>) => {void operation.then(onOutcome).catch(onError);};
-  return <div ref={root} data-testid="workbook-grid" tabIndex={0} aria-label="Spreadsheet grid"
+  return <div ref={root} data-testid="workbook-grid" {...{[PICK_TARGET_ATTRIBUTE]: ""}} tabIndex={0} aria-label="Spreadsheet grid" aria-description={getWorkbookNoteReadModel(snapshot).note?t("note.indicator"):undefined}
     style={{position: "relative", width: currentViewport.width, height: currentViewport.height, outline: "none",
       cursor: tablePreview || hoverPoint && hitTestWorkbookTableResize(model, hoverPoint) ? "nwse-resize" : fillPreview || hoverPoint && hitTestWorkbookAutofill(model, hoverPoint) ? "crosshair" : resizePreview?.cursor ?? getWorkbookHeaderResizeCursor(model, hoverPoint) ?? hitTestWorkbookTableSelection(model, hoverPoint)?.cursor ?? model.selectionCursor}}
     onContextMenu={event => {
@@ -193,31 +214,34 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
       if (autofill.snapshot()) return;
       const rect = event.currentTarget.getBoundingClientRect();
       const point = {x: event.clientX - rect.left, y: event.clientY - rect.top};
-      if (view?.beginSplitDrag(model, event.pointerId, point)) {
+      // Shown through a modal range field's backdrop, the grid only takes selection gestures: no split, scrollbar,
+      // resize or fill handles, and no hyperlinks.
+      const pickOnly = event.currentTarget.closest(PICK_ONLY_SELECTOR) !== null;
+      if (!pickOnly && view?.beginSplitDrag(model, event.pointerId, point)) {
         stopDrag(); controller.cancelPointers(); scroll.cancelPointer(); resize.cancel(); tableResize.cancel(); event.preventDefault();
         if (event.isTrusted) event.currentTarget.setPointerCapture?.(event.pointerId);
         return;
       }
       scroll.activatePane(point);
-      if (scroll.beginScrollbarPointer(event.pointerId, point)) {
+      if (!pickOnly && scroll.beginScrollbarPointer(event.pointerId, point)) {
         stopDrag(); controller.cancelPointers(); resize.cancel(); tableResize.cancel(); event.preventDefault();
         if (event.isTrusted) event.currentTarget.setPointerCapture?.(event.pointerId);
         return;
       }
-      if (tableResize.begin(model, event.pointerId, point)) {
+      if (!pickOnly && tableResize.begin(model, event.pointerId, point)) {
         stopDrag(); dragPoint.current = {kind: "table", id: event.pointerId, point}; scheduleDrag();
         pointerEpoch.current++; controller.cancelPointers(); scroll.cancelPointer(); resize.cancel(); event.preventDefault(); focusGrid();
         if (event.isTrusted) event.currentTarget.setPointerCapture?.(event.pointerId);
         return;
       }
       tableResize.cancel();
-      if (autofill.begin(model, event.pointerId, point)) {
+      if (!pickOnly && autofill.begin(model, event.pointerId, point)) {
         stopDrag(); dragPoint.current = {kind: "fill", id: event.pointerId, point}; scheduleDrag();
         pointerEpoch.current++; controller.cancelPointers(); scroll.cancelPointer(); resize.cancel(); event.preventDefault(); focusGrid();
         if (event.isTrusted) event.currentTarget.setPointerCapture?.(event.pointerId);
         return;
       }
-      if (resize.begin(model, event.pointerId, point)) {
+      if (!pickOnly && resize.begin(model, event.pointerId, point)) {
         stopDrag(); pointerEpoch.current++; controller.cancelPointers(); scroll.cancelPointer(); event.preventDefault(); focusGrid();
         if (event.isTrusted) event.currentTarget.setPointerCapture?.(event.pointerId);
         return;
@@ -225,20 +249,23 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
       resize.cancel();
       const tableSelection = hitTestWorkbookTableSelection(model, point);
       if (tableSelection) {
-        stopDrag(); pointerEpoch.current++; controller.cancelPointers(); scroll.cancelPointer(); event.preventDefault(); focusGrid();
+        stopDrag(); pointerEpoch.current++; controller.cancelPointers(); scroll.cancelPointer(); event.preventDefault();
+        announceReferencePickGesture(event.currentTarget); focusGrid();
         observe(controller.dispatch({kind: "selectTable", ...tableSelection, detail: event.detail, add: event.ctrlKey || event.metaKey}));
         return;
       }
       const header = hitTestWorkbookGridHeader(model, point);
       const cell = header ? null : hitTestWorkbookGridCell(model, point);
-      if (!header && !cell) return;
-      const hyperlink = cell ? controller.handleHyperlinkPointer(snapshot.activeSheetId, cell, event.ctrlKey || event.metaKey, event.shiftKey) : null;
+      if (!header && !cell) {if (pickOnly) event.preventDefault(); return;}
+      const hyperlink = cell && !pickOnly ? controller.handleHyperlinkPointer(snapshot.activeSheetId, cell, event.ctrlKey || event.metaKey, event.shiftKey) : null;
       if (hyperlink) {
         stopDrag(); pointerEpoch.current++; event.preventDefault();
         if (hyperlink.ok && hyperlink.kind === "external") openSafeHyperlinkUrl(hyperlink.url);
         focusGrid(); return;
       }
       event.preventDefault();
+      // A cell or header selection begins: a focused reference field starts picking before the selection moves.
+      announceReferencePickGesture(event.currentTarget);
       const epoch = ++pointerEpoch.current, priorFocus = document.activeElement;
       const operation = header ? controller.beginHeaderPointer(event.pointerId, snapshot.activeSheetId, header, event.shiftKey, event.ctrlKey || event.metaKey)
         : controller.beginCellPointer(event.pointerId, snapshot.activeSheetId, cell!, event.shiftKey, event.ctrlKey || event.metaKey);
@@ -347,20 +374,33 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
     {view ? model.frame.renderTransaction.splitPane?.bars.map(bar => <div key={bar.axis} data-testid={bar.testId}
       role="separator" tabIndex={0} aria-orientation={bar.axis} aria-label={t(bar.axis === "horizontal" ? "view.splitHorizontally" : "view.splitVertically")}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((model.frame.renderTransaction.splitPane![bar.axis === "horizontal" ? "horizontalRatio" : "verticalRatio"] ?? 0) * 100)}
-      style={{position: "absolute", left: bar.rect.left, top: bar.rect.top, width: bar.rect.width, height: bar.rect.height, cursor: bar.cursor, zIndex: 30, background: "#d1d5db"}}
+      style={{position: "absolute", left: bar.rect.left, top: bar.rect.top, width: bar.rect.width, height: bar.rect.height, cursor: bar.cursor, zIndex: 30, background: "var(--color-border-strong)"}}
       onKeyDown={event => {
         const negative = bar.axis === "horizontal" ? "ArrowUp" : "ArrowLeft", positive = bar.axis === "horizontal" ? "ArrowDown" : "ArrowRight";
         if (event.key === negative || event.key === positive) {event.preventDefault(); event.stopPropagation(); view.stepSplitDivider(model, bar.axis, event.key === negative ? -1 : 1);}
         if (event.key === "Escape") {event.preventDefault(); event.stopPropagation(); view.cancelSplitDrag(); focusGrid();}
         if (event.key === "Delete" || event.key === "Backspace") {event.preventDefault(); event.stopPropagation(); view.setSplitRatio(model.sheetId, bar.axis, null); focusGrid();}
       }} />) : null}
-    {dialog && <Dialog session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError}
-      onClose={() => setDialog(undefined)} returnFocusToGrid={focusGrid} />}
+    {standaloneModal?.id === "note" ? <LazySurfaceBoundary kind="modal" title={t(standaloneModal.args.mode === "view" ? "note.view" : getWorkbookNoteReadModel(snapshot).note ? "note.edit" : "note.add")}
+      onClose={() => modalHost.close("note")} onReturnFocus={focusGrid}><workspaceSurfaces.WorkbookNoteDialog.Component session={session}
+      mode={standaloneModal.args.mode} displayLanguage={displayLanguage} onClose={() => modalHost.close("note")} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}
+    {standaloneModal?.id === "hyperlink" ? <WorkbookHyperlinkDialog session={session} displayLanguage={displayLanguage}
+      onClose={() => modalHost.close("hyperlink")} returnFocusToGrid={focusGrid} /> : null}
+    {standaloneModal?.id === "removeDuplicates" ? <LazySurfaceBoundary kind="modal" title={t("toolbar.removeDuplicates.title")}
+      onClose={() => modalHost.close("removeDuplicates")} onReturnFocus={focusGrid}><workspaceSurfaces.WorkbookRemoveDuplicatesDialog.Component session={session}
+      displayLanguage={displayLanguage} onClose={() => modalHost.close("removeDuplicates")} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}
+    {standaloneModal?.id === "pasteSpecial" ? <LazySurfaceBoundary kind="modal" title={t("pasteSpecial.title")}
+      onClose={() => modalHost.close("pasteSpecial")} onReturnFocus={focusGrid}><workspaceSurfaces.WorkbookPasteSpecialDialog.Component session={session}
+      displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} onClose={() => modalHost.close("pasteSpecial")} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}
     {contextMenu && <WorkbookContextMenu key={contextMenu.id} frame={model} model={contextMenu.prepared.readModel} anchor={contextMenu.anchor} displayLanguage={displayLanguage}
       close={closeContextMenu} run={async item => {
         const isCurrent = () => session.snapshot() === contextMenu.prepared.snapshot;
         if (!isCurrent()) throw new Error("The context menu selection changed.");
-        if (item.effect && item.effect.kind !== "openHyperlink") {setDialog(item.effect.kind); return false;}
+        if (item.effect?.kind === "openNoteDialog") {modalHost.open({id: "note", args: {mode: item.effect.mode}}); return false;}
+        if (item.effect?.kind === "openPasteSpecialDialog") {modalHost.open({id: "pasteSpecial"}); return false;}
+        if (item.effect?.kind === "openHyperlinkDialog") {modalHost.open({id: "hyperlink"}); return false;}
+        if (item.effect?.kind === "openRemoveDuplicatesDialog") {modalHost.open({id: "removeDuplicates"}); return false;}
+        if (item.effect?.kind === "openDataValidationPanel") {onOpenDataValidation?.(); return false;}
         if (item.effect?.kind === "openHyperlink") {
           const destination = item.effect.destination;
           if (destination.kind === "external") openSafeHyperlinkUrl(destination.url);
@@ -376,10 +416,10 @@ export function WorkbookGrid({view, session, controller, viewport, options, disp
       dispatchCommand={command => session.execute(command).then(result => {onOutcome(result); return result;})}
       onError={onError} returnFocusToGrid={focusGrid} />
     {resizePreview && <>
-      <div data-testid="workbook-resize-preview" style={{position: "absolute", ...resizePreview.line, background: "#16845a", pointerEvents: "none", zIndex: 4}} />
+      <div data-testid="workbook-resize-preview" style={{position: "absolute", ...resizePreview.line, background: "var(--color-accent)", pointerEvents: "none", zIndex: 4}} />
       <div data-testid="workbook-resize-size" style={{position: "absolute", left: resizePreview.badge.left, top: resizePreview.badge.top,
         width: resizePreview.badge.width, height: resizePreview.badge.height, display: "flex", alignItems: "center", justifyContent: "center",
-        background: "#16845a", color: "white", borderRadius: 3, font: "12px monospace", overflow: "hidden", pointerEvents: "none", zIndex: 4}}>{resizePreview.badge.text}</div>
+        background: "var(--color-accent)", color: "var(--color-accent-fg)", borderRadius: 3, font: "12px monospace", overflow: "hidden", pointerEvents: "none", zIndex: 4}}>{resizePreview.badge.text}</div>
     </>}
     <div style={{position: "absolute", left: sheet.left, top: sheet.top, width: sheet.width, height: sheet.height, pointerEvents: "none", overflow: "hidden"}}>
       <div data-testid="workbook-sheet-object-layer" style={{position: "absolute", inset: 0, pointerEvents: "none", zIndex: 2}}>

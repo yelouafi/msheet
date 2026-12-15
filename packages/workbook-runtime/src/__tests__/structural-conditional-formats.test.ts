@@ -32,7 +32,7 @@ it("carries one conditional-format rule through structural preparation into actu
   expect(rules).toHaveLength(1); expect(rules[0]).toMatchObject({id: "r", priority: 7, stopIfTrue: true});
   expect(rules[0].ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 15, col: 0}}]);
   const candidate = ownData({...state, document: prepared.document});
-  expect(createCandidateFormatReader(candidate, registry, new Date(0), budget()).read(source.id, {row: 11, col: 0})).toMatchObject({format: {bold: true}});
+  expect(createCandidateFormatReader(candidate, registry, budget()).read(source.id, {row: 11, col: 0})).toMatchObject({format: {bold: true}});
   expect(runtime.read()).toBe(before);
 });
 
@@ -48,7 +48,7 @@ it("moves a deleted visual-threshold anchor to surviving coverage without splitt
   const rules = prepared.document.sheets[source.id].conditionalFormats!;
   expect(rules).toHaveLength(1); expect(rules[0].formulaAnchor).toEqual({row: 1, col: 0});
   const candidate = ownData({...state, document: prepared.document});
-  expect(createCandidateFormatReader(candidate, registry, new Date(0), budget()).read(source.id, {row: 1, col: 0}).format?.dataBar).toBeDefined();
+  expect(createCandidateFormatReader(candidate, registry, budget()).read(source.id, {row: 1, col: 0}).format?.dataBar).toBeDefined();
   const deleted = prepareStructuralWorkbookBase(prepared.document, source.id, "row", "delete", 1, 2, budget());
   expect(deleted.document.sheets[source.id].conditionalFormats).toEqual([]);
 });

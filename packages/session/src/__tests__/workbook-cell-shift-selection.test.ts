@@ -35,6 +35,7 @@ it("rejects stale targets and editing and leaves failed shifts out of history", 
   const before = session.snapshot();
   expect((await session.execute({kind: "session.shiftSelectionCells", axis: "row", operation: "insert"})).status).toBe("rejected");
   expect(session.snapshot()).toBe(before);
+  expect(getWorkbookCellShiftReadModel(session.snapshot()).options).toHaveLength(4);
   session.beginEdit(); expect(getWorkbookCellShiftReadModel(session.snapshot()).options.every(option => !option.enabled)).toBe(true);
   expect((await session.execute({kind: "session.shiftSelectionCells", axis: "row", operation: "delete"})).status).toBe("rejected");
   session.cancelEdit();

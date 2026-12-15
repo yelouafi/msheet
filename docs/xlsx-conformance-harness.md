@@ -20,6 +20,24 @@ corpus assertions. The workbook-XLSX suite owns only msheet mapping,
 approximation/loss diagnostics, and a small external-fixture integration smoke
 set. Both are offline and part of the normal repository test command.
 
+### Cached-value parity check
+
+Run `bun packages/workbook-xlsx/scripts/xlsx-cached-diff.ts <file.xlsx> [--json] [--samples N]`
+(or the workbook-XLSX package's `diff:xlsx-cached` script) by hand to compare
+ordinary, expanded shared and classic array formula cells' Excel caches with
+msheet's freshly recalculated results. XLSX caches are untrusted at import;
+this diagnostic never substitutes them for runtime results. It is for local,
+private-file use only: the tool reads the given path, performs no uploads or
+file writes, and prints only the report to stdout. Samples include workbook
+text and values (default five per category; use `--samples 0` for counts only).
+Date caches retain the decoder's ISO string and `date` kind rather than being
+converted to serials; numeric date caches remain numbers. Two integer results
+must match exactly; other numeric pairs use a relative tolerance of 1e-9.
+Error-vs-value categories include the msheet error text in the key, such as
+`error-vs-value:#DIV/0!`; remaining boolean or error-text differences fall under
+`type-mismatch`. Unsupported formula kinds and missing expressions are counted
+as skipped with reasons.
+
 ### Pinned corpus
 
 ```sh
@@ -80,6 +98,16 @@ four x14 list validations remain, a locale-qualified date display format is
 rewritten equivalently, and a hidden column's stored width is normalized. All
 three remain lossless through `writeXlsx`/`readXlsx` without LibreOffice in the
 middle.
+
+## Excel acceptance
+
+The orchestrator-run real-Excel open check (`scripts/excel-probe.mjs` style)
+on Excel 16.113.3 for Mac, 2026-10-12, caught repair prompts that the Open XML SDK
+did not: relationship namespaces declared on child sheet elements, incompatible
+dynamic-array metadata, and non-classic cached formula errors. The bisection
+opened cleanly after root namespace placement, Excel-form metadata, and omission
+of those error caches. Schema validation alone does not establish Excel acceptance;
+a real-Excel open check complements the automated lanes.
 
 ## Fixture policy
 

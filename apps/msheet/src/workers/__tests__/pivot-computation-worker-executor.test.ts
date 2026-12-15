@@ -142,6 +142,7 @@ describe("pivotComputationWorkerExecutor", () => {
     expect(Number.isSafeInteger(computation.allocatedCells)).toBe(true);
     expect(computation.allocatedCells).toBeGreaterThanOrEqual(0);
     expect(computation.allocatedCells).toBeLessThanOrEqual(10000);
+    expect(FakeWorker.instances).toHaveLength(1);
     expect(FakeWorker.instances.every(worker => worker.terminated)).toBe(true);
   });
 

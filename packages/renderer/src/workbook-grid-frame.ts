@@ -66,7 +66,7 @@ export function createWorkbookGridFrame(snapshot: WorkbookSessionSnapshot, viewp
     pageLayout: pageLayout(snapshot, input.layout, options.pageViewMode),
     showGridlines: sheet.showGridlines, headerSelection: selection,
     cellModel: {sourceProvider: cellSource, tables},
-    borderState: {borderEdges: sheet.borderEdges ?? {}, merges: sheet.merges ?? {},
+    borderState: {borderEdges: snapshot.workbook.resolvedBorders(snapshot.activeSheetId), merges: sheet.merges ?? {},
       hiddenRows: {}, hiddenColumns: {}, visibilityFromLayout: true},
     fillModel: {autofillEnabled: !!autofill, selection, editingCell, spillAnchor: getWorkbookSelectionSpillReadModel(snapshot)},
     tableModel: {activeCell: selection.activeCell, activeSheetId: sheet.id, editingCell, tables: tableResize ? tables : []},

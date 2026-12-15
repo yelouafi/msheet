@@ -1,6 +1,3 @@
-import {readStructuralFormulaBinding} from "../features/structural-formula-bindings";
-import {createCalculationBudget, resolveCalculationLimits} from "../model/calculation-limits";
-import {createFormulaFunctionRegistry} from "@msheet/formula-language";
 import {expect, it, vi} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookRuntime, type WorkbookCommand} from "../index";
 import {FORMULA_FUNCTION_PACK as aggregates} from "@msheet/formula-pack-aggregates";
@@ -77,12 +74,10 @@ it("transforms detached cell, range hyperlink, CF, and DV references before plac
     const formats = runtime.snapshot().document().sheets[sheetId].conditionalFormats!;
     const validation = runtime.snapshot().document().sheets[sheetId].dataValidationRules!;
     for (const rules of [formats, validation]) {
-      const rule = rules.find(rule => rule.ranges.some(range => range.start.row === 4 && range.start.col === 4));
-      expect(rule).toMatchObject({ranges: [range(4, 4)]});
-      const binding = rule?.formulaBindings?.[0]?.bindings[0];
-      expect(binding).toBeDefined(); if (!binding) throw Error("Expected moved formula binding");
-      expect(readStructuralFormulaBinding(binding, {row: 4, col: 4}, createCalculationBudget(resolveCalculationLimits()),
-        createFormulaFunctionRegistry([aggregates], {includeDefaultPacks: false}))).toBe("=E5+E6>0");
+      expect(rules).toHaveLength(1);
+      const rule = rules[0];
+      expect(rule).toMatchObject({ranges: [range(4, 4)], condition: {formula: "=E5+E6>0"}});
+      expect(rule.formulaBindings).toBeUndefined();
     }
   } finally {runtime.dispose();}
 });
@@ -94,14 +89,13 @@ it("validates a moved range-list rule against the populated final target batch",
     const values = [["Allowed", "Allowed"], ["Allowed", "Invalid"], ["Other", "Other"]];
     for (const [row, entries] of values.entries()) for (const [col, input] of entries.entries()) await edit(runtime, sheetId, row, col, input);
     await commit(runtime, {kind: "dataValidation.create", sheetId, definition: {ranges: [range(0, 0, 2, 1)], allowBlank: true, invalidBehavior: "warn",
-      condition: {kind: "list", source: {kind: "range", sheetId, range: range(1, 0, 2, 0)}}}});
+      condition: {kind: "list", source: {kind: "reference", formula: "=$A$2:$A$3"}, formulaAnchor: {row: 0, col: 0}}}});
     const result = await commit(runtime, insertMove(sheetId, targetSheetId, "down", range(0, 0, 2, 1)));
     const rules = runtime.snapshot().sheet(targetSheetId).dataValidationRules!;
     expect(rules).toHaveLength(1);
     expect(result.validation).toEqual([{sheetId: targetSheetId, row: 5, col: 5, ruleId: rules[0].id,
       behavior: "warn", constraint: "list", allowedValues: ["Allowed", "Other"]}]);
-    expect(rules).toEqual(expect.arrayContaining([expect.objectContaining({condition: {kind: "list", source: {
-      kind: "range", sheetId: targetSheetId, range: range(5, 4, 6, 4)}}})]));
+    expect(rules).toEqual(expect.arrayContaining([expect.objectContaining({condition: {kind: "list", source: {kind: "reference", formula: "=$E$6:$E$7"}, formulaAnchor: {row: 4, col: 4}}})]));
   } finally {runtime.dispose();}
 });
 it("rejects invalid placement, a same-sheet source in the full lane, and a target table split", async () => {

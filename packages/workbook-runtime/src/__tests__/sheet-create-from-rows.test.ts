@@ -7,7 +7,7 @@ it("creates input rows with one publication, exact history, and reload", async (
     const before = runtime.snapshot();
     let publications = 0;
     const unsubscribe = runtime.subscribe(() => publications++);
-    const result = await runtime.execute({kind: "sheet.createFromRows", name: "Imported", rows: [
+    const result = await runtime.execute({kind: "sheet.createFromRows", name: "Imported", options: {importFormulas: true}, rows: [
       ["10", "=A1*2", "hello, \"world\""], ["line 1\nline 2"], ["", "", ""],
     ]});
     expect(result.status).toBe("committed");

@@ -1,5 +1,4 @@
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Find clipboard contracts must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Find clipboard contracts must use the current session");});
 import {createWorkbookSession, executeWorkbookFindCommand, type WorkbookSession, type WorkbookFindCommand} from "../runtime";
 const sheetId = "sheet-1", sessions: WorkbookSession[] = [];

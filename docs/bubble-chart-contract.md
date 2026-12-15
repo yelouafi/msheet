@@ -2,7 +2,7 @@
 
 Updated: 2026-08-21
 
-Status: bounded contract for the Bubble resolution refactor
+Status: contract implemented; this is the standing behavior specification
 
 This document is the rubric for stabilizing the existing Bubble chart
 implementation. It does not add another chart milestone. The refactor is done
@@ -267,153 +267,12 @@ inference are equivalent under transpose; visibility never changes inferred
 durable ranges; role values align by logical point position; and only complete,
 valid, positive-size points render.
 
-## Canonical workbook-owned pipeline
+## Implementation status
 
-Add one format-neutral Bubble resolver in `packages/workbook`, adjacent to the
-existing chart data resolver. It should accept a normalized
-`ChartSheetObjectSpec`, host-sheet context, cell/source resolution callbacks,
-and effective data options. Its internal result should separate definitions
-from presentation:
-
-```ts
-type BubbleRoleOrigin =
-  | { kind: "range"; reference: ChartRangeReference }
-  | { kind: "sourceSeries"; sourceIndex: number };
-
-interface ResolvedBubbleSeriesDefinition {
-  specIndex: number;
-  sourceIndex?: number;
-  name: /* literal, cell, source-label, or fallback origin */;
-  roles: {
-    x?: /* origin plus unfiltered cells and values */;
-    y?: /* origin plus unfiltered cells and values */;
-    size?: /* origin plus unfiltered cells and values */;
-  };
-  presentation: /* normalized series presentation only */;
-}
-
-interface ResolvedBubbleChart {
-  durable: {
-    categories: /* unfiltered inferred/explicit label definition */;
-    series: ResolvedBubbleSeriesDefinition[];
-  };
-  visible: {
-    categories: ResolvedChartLabel[];
-    series: ResolvedChartSeries[];
-  };
-  provenance?: ChartDataSource;
-}
-```
-
-The exact internal type names may differ, but the separation may not. Missing
-roles must be represented as missing fields, not dropped series.
-
-The pipeline order is fixed:
-
-1. Normalize the chart and classify implicit versus explicit authoring.
-2. Resolve the configured source without exclusions only if inference or a
-   source-index role needs it.
-3. Materialize internal durable role origins and labels without mutating the
-   persisted chart.
-4. Resolve every series' X/Y/size roles independently and retain incomplete
-   definitions.
-5. Build per-series logical visibility indexes from each role's own sheet and
-   the shared category-label mask.
-6. Project complete visible series to the existing `ResolvedChartData` shape.
-7. Apply presentation after the data projection.
-
-`SpreadsheetEngine.getResolvedChartData` delegates Bubble charts to this
-pipeline. The session receives the durable definitions through a narrow
-workbook API and stops reconstructing them from visible data. The XLSX bridge
-uses the same format-neutral definitions for role formula selection and cache
-generation. `packages/charts`, `packages/renderer`, and React consume outputs
-mechanically and do not resolve spreadsheet roles.
-
-This removes the current duplicate `deriveExplicitBubbleSource` helpers and
-the session-side inferred-range recovery as sources of truth. A synthetic
-range may remain only as compatibility provenance in `ResolvedChartData`; it
-must not drive resolution.
-
-## Sequential implementation plan
-
-Implement these stages in order. Each stage must preserve unrelated worktree
-changes and keep its focused validation green before the next begins.
-
-### Stage 1: Freeze workbook behavior with invariant tests
-
-- Add workbook regressions for the six required invariants.
-- Include the known case where a configured source is fully hidden while a
-  complete explicit series on another sheet remains visible.
-- Cover column and row inference, same- and cross-sheet explicit roles,
-  incomplete roles, mismatched lengths, fixed-axis hiding, varying-axis
-  hiding/filtering, and independent multi-series visibility.
-- Do not change production behavior in this stage except to make test fixtures
-  reusable.
-
-### Stage 2: Introduce the canonical workbook resolver
-
-- Add the internal durable/visible Bubble result and mode classifier.
-- Route Bubble `getResolvedChartData` through it before generic source
-  resolution can return `null`.
-- Preserve the existing public `ResolvedChartData` result and presentation.
-- Delete Bubble-only source derivation, inference, and visibility branches from
-  `applyChartConfiguration` only after equivalent tests pass.
-- Keep non-Bubble and PivotChart paths untouched.
-
-### Stage 3: Make session editing consume durable definitions
-
-- Expose a narrow workbook query for durable Bubble series definitions.
-- Replace `getUnfilteredBubbleDataOptions`,
-  `getInferredBubbleSeriesContext`, and cell-list-to-range reconstruction with
-  that query.
-- Keep implicit presentation edits on the Y source series.
-- Keep clearing/re-adding roles, hidden-all-data editing, cross-sheet sheet IDs,
-  name preservation, and undo/redo behavior unchanged.
-
-### Stage 4: Make XLSX export consume the canonical definitions
-
-- Use the workbook resolver's durable role origins for implicit and explicit
-  Bubble formula generation.
-- Remove the workbook-XLSX copy of explicit-source derivation and any duplicate
-  implicit role selection.
-- Keep standalone SpreadsheetML parsing/writing in `packages/xlsx`.
-- Preserve every existing warning and round-trip policy in this document.
-
-### Stage 5: Verify rendering and app integration
-
-- Confirm `packages/charts` still receives complete visible role arrays and
-  performs only numeric-axis, positive-size, radius, label, and style work.
-- Change renderer or app code only if the canonical output exposes a confirmed
-  integration regression; do not move resolution into either layer.
-- Run the two existing Bubble DOM/WebView flows, including live size changes,
-  inferred editor ranges, and hidden-row behavior.
-
-### Stage 6: Remove compatibility scaffolding and validate broadly
-
-- Remove unused duplicate helpers and obsolete Bubble branches.
-- Run boundary checks and focused builds.
-- Review the final diff against this document; unrelated chart cleanup and new
-  Bubble features are explicitly deferred.
-
-## Validation matrix
-
-| Layer | Required coverage | Command |
-| --- | --- | --- |
-| Workbook | canonical resolution, invariants, visibility, role alignment | `npm --workspace @msheet/workbook run test` |
-| Session | durable editor ranges, incomplete states, materialization, undo/redo | `npm --workspace @msheet/session run test` |
-| Charts | positive-size rendering, numeric axes, radius, Y-source style | `npm --workspace @msheet/charts run test` |
-| Native format | lossless durable role references | `npm --workspace @msheet/msheet-format run test` |
-| XLSX bridge | implicit/explicit/cross-sheet/headerless/incomplete diagnostics | `npm --workspace @msheet/workbook-xlsx run test` |
-| Standalone XLSX | Bubble XML formulas and normalization warnings | `npm --workspace @msheet/xlsx run test` |
-| App DOM | editor authoring and live-update integration | `npm --workspace @msheet/app run test -- Spreadsheet.charts.dom.test.tsx` |
-| Real browser | Bubble creation and inferred-role UI flows | `cd apps/msheet && bun test ./tests/webview/smoke-charts.test.ts` |
-| Boundaries | package ownership and omitted-argument audit | `npm run check` |
-| Builds | all touched package type boundaries | `npm run build` |
-
-The final implementation gate is all required commands passing plus
-`git diff --check`. External XLSX/LibreOffice lanes are required only if the
-standalone SpreadsheetML representation changes; reusing the existing record
-shape in the workbook bridge does not require broadening to that lane.
+The canonical workbook-owned resolution pipeline described by this contract is
+implemented (staged migration plan and validation matrix removed; see git history
+and the `bubble-*-legacy-parity` / `*-bubble-*` tests in
+`packages/workbook-runtime/src/__tests__`).
 
 ## Deliberately unresolved outside this refactor
 

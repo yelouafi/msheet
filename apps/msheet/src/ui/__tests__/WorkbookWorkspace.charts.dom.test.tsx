@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,7 +10,6 @@ import type {WorkbookCommand} from "@msheet/workbook-runtime";
 import type {CellCoord, CellFormat} from "@msheet/core";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout, getGridCanvas, findLastCanvasFillRectIndex, findLastCanvasTextOperation} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current chart tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current chart tests must not load the legacy store.");});
 describe("current workspace chart and color interactions", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController, displayLanguage: "en" | "fr";
@@ -71,7 +71,7 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     await waitFor(() => {
       expect(cell(0, 0)?.format?.textColor).toBeUndefined();
-      expect(findLastCanvasTextOperation(canvas, "Hello")?.fillStyle).toBe("#000");
+      expect(findLastCanvasTextOperation(canvas, "Hello")?.fillStyle).toBe("#000000");
     });
 
     await user.click(within(container).getByRole("button", { name: "Background color" }));
@@ -128,7 +128,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
 
     const panel = await within(container).findByTestId("chart-editor-panel");
     expect(within(panel).getByTestId("chart-editor-series-row-0").textContent).toContain("Revenue");
@@ -140,8 +140,8 @@ it("applies preset text and background colors from the toolbar and can reset the
     await waitFor(() => {
       const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(chart?.series).toEqual([
-        { sourceIndex: 0 },
-        { color: "#ea4335", sourceIndex: 1 },
+        { sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
+        { color: "#ea4335", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
       ]);
       expect(within(container).getByTestId("chart-bar-object-1-1-0").style.backgroundColor)
         .toBe("rgb(234, 67, 53)");
@@ -154,8 +154,8 @@ it("applies preset text and background colors from the toolbar and can reset the
       const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(chart?.seriesStyles).toBeUndefined();
       expect(chart?.series).toEqual([
-        { sourceIndex: 0 },
-        { sourceIndex: 1 },
+        { sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
+        { sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
       ]);
       expect(within(container).getByTestId("chart-bar-object-1-1-0").style.backgroundColor)
         .toBe("rgb(52, 168, 83)");
@@ -176,7 +176,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
     await user.click(within(panel).getByTestId("chart-editor-series-toggle-0"));
 
@@ -193,6 +193,8 @@ it("applies preset text and background colors from the toolbar and can reset the
     fireEvent.change(fillTransparency, {
       target: { value: "35" },
     });
+    // Sliders commit once on release; numeric style fields on blur or Enter.
+    fireEvent.pointerUp(fillTransparency);
     await user.click(within(panel).getByRole("button", { name: "Sales line color" }));
     fireEvent.change(within(container).getByTestId("chart-series-line-color-more-input-0"), {
       target: { value: "#7c3aed" },
@@ -200,6 +202,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     fireEvent.change(within(panel).getByTestId("chart-editor-series-line-width-0"), {
       target: { value: "4" },
     });
+    fireEvent.blur(within(panel).getByTestId("chart-editor-series-line-width-0"));
     await user.selectOptions(
       within(panel).getByTestId("chart-editor-series-line-dash-0"),
       "dashDot",
@@ -210,6 +213,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     fireEvent.change(lineTransparency, {
       target: { value: "25" },
     });
+    fireEvent.pointerUp(lineTransparency);
     await user.selectOptions(
       within(panel).getByTestId("chart-editor-series-marker-shape-0"),
       "diamond",
@@ -217,6 +221,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     fireEvent.change(within(panel).getByTestId("chart-editor-series-marker-size-0"), {
       target: { value: "14" },
     });
+    fireEvent.blur(within(panel).getByTestId("chart-editor-series-marker-size-0"));
     await user.click(within(panel).getByRole("button", { name: "Sales marker fill color" }));
     fireEvent.change(within(container).getByTestId("chart-series-marker-fill-color-more-input-0"), {
       target: { value: "#fbbc04" },
@@ -313,7 +318,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
     await user.selectOptions(
       within(panel).getByTestId("chart-editor-type-select"),
@@ -335,6 +340,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       within(panel).getByTestId("chart-editor-series-line-width-1"),
       { target: { value: "3" } },
     );
+    fireEvent.keyDown(within(panel).getByTestId("chart-editor-series-line-width-1"), {key: "Enter"});
 
     await waitFor(() => {
       expect(
@@ -396,7 +402,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
     const typeSelect = within(panel).getByTestId("chart-editor-type-select") as HTMLSelectElement;
     expect(Array.from(typeSelect.options, (option) => option.text)).toEqual([
@@ -468,7 +474,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
     await user.click(within(panel).getByTestId("chart-editor-series-toggle-0"));
     expect(within(panel).queryByTestId("chart-editor-series-bubble-sizes-0")).toBeNull();
@@ -546,7 +552,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 3, col: 3 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
     await user.selectOptions(within(panel).getByTestId("chart-editor-type-select"), "bubble");
 
@@ -587,7 +593,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
 
     expect(within(panel).queryByTestId("chart-editor-category-color-row-0")).toBeNull();
@@ -608,9 +614,9 @@ it("applies preset text and background colors from the toolbar and can reset the
 
     await waitFor(() => {
       const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
+      // The Feb style is keyed by Feb's label and value cells, not by its position.
       expect(chart?.categoryStyles).toEqual([
-        {},
-        { color: "#ea4335" },
+        { sourceLine: { sheetId: "sheet-1", range: { start: { row: 2, col: 0 }, end: { row: 2, col: 1 } } }, color: "#ea4335" },
       ]);
       expect(within(container).getByTestId("chart-slice-object-1-1").getAttribute("fill"))
         .toBe("#ea4335");
@@ -646,7 +652,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
 
     // Renaming a series applies immediately on Enter.
@@ -658,8 +664,8 @@ it("applies preset text and background colors from the toolbar and can reset the
     await waitFor(() => {
       expect(documentSnapshot().sheetObjects["object-1"]?.chart?.series)
         .toEqual([
-          { color: "#4285f4", sourceIndex: 0 },
-          { color: "#34a853", name: "Expenses", sourceIndex: 1 },
+          { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
+          { color: "#34a853", name: "Expenses", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
         ]);
       expect(within(panel).getByTestId("chart-editor-series-row-1").textContent)
         .toContain("Expenses");
@@ -670,8 +676,8 @@ it("applies preset text and background colors from the toolbar and can reset the
     await waitFor(() => {
       expect(documentSnapshot().sheetObjects["object-1"]?.chart?.series)
         .toEqual([
-          { color: "#34a853", name: "Expenses", sourceIndex: 1 },
-          { color: "#4285f4", sourceIndex: 0 },
+          { color: "#34a853", name: "Expenses", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
+          { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
         ]);
       expect(within(panel).getByTestId("chart-editor-series-row-0").textContent)
         .toContain("Expenses");
@@ -715,7 +721,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.click(within(panel).getByTestId("chart-editor-series-remove-1"));
     await waitFor(() => {
       expect(documentSnapshot().sheetObjects["object-1"]?.chart?.series)
-        .toEqual([{ color: "#34a853", name: "Expenses", sourceIndex: 1 }]);
+        .toEqual([{ color: "#34a853", name: "Expenses", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} }]);
       expect(within(panel).queryByTestId("chart-editor-series-row-1")).toBeNull();
     });
   });
@@ -746,7 +752,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({row: 0, col: 0}, {row: 2, col: 2});
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
     const sourceInput = within(panel).getByTestId("chart-editor-source-range-input") as HTMLInputElement;
     expect(sourceInput.value).toBe("A1:C3");
@@ -780,7 +786,7 @@ it("applies preset text and background colors from the toolbar and can reset the
     });
     await waitFor(() => {
       expect((within(panel).getByTestId("chart-editor-source-range-input") as HTMLInputElement).value)
-        .toBe("A1:C2");
+        .toBe("Sheet2!A1:C2"); // Picked off the chart's sheet: sheet-qualified.
     });
     fireEvent.mouseUp(document.body);
     expect(within(panel).getByTestId("chart-editor-source-range-input").getAttribute("data-picking"))
@@ -824,7 +830,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
 
     // Idle: category labels grey, each series' header and values in its color.
@@ -855,11 +861,19 @@ it("applies preset text and background colors from the toolbar and can reset the
       });
     });
 
-    // Escape returns to the full colored overview.
-    fireEvent.keyDown(document, { key: "Escape" });
+    // Escape belongs to the picker while the grid has keyboard focus.
+    const beforeCancel = documentSnapshot(), grid = within(container).getByTestId("workbook-grid");
+    act(() => grid.focus());
+    fireEvent.keyDown(grid, { key: "Escape" });
+    // Focus returns to the field (Excel's RefEdit), which keeps its own range highlighted until it is left.
+    const valuesField = within(panel).getByTestId("chart-editor-series-values-1");
     await waitFor(() => {
-      expect(getActiveReferenceHighlights()).toHaveLength(5);
+      expect(document.activeElement).toBe(valuesField);
+      expect(getActiveReferenceHighlights().map(highlight => highlight.label)).toEqual(["C2:C3"]);
+      expect(documentSnapshot()).toEqual(beforeCancel);
     });
+    fireEvent.blur(valuesField);
+    await waitFor(() => expect(getActiveReferenceHighlights()).toHaveLength(5));
   });
 
   it("arms data-range picking when inserting a chart with no data around the selection", async () => {
@@ -876,14 +890,15 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 9, col: 6 }, { row: 9, col: 6 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
 
     // The chart starts without a source and the panel opens ready to pick one.
     expect(documentSnapshot().sheetObjects["object-1"]?.chart?.source)
       .toBeUndefined();
     const sourceInput = within(panel).getByTestId("chart-editor-source-range-input");
-    expect(sourceInput.getAttribute("data-picking")).toBe("true");
+    // The menu command runs asynchronously; picking arms once the inserted chart's panel settles.
+    await waitFor(() => expect(sourceInput.getAttribute("data-picking")).toBe("true"));
 
     await act(async () => {
       setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
@@ -919,7 +934,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
 
     // Defaults: gridlines, category labels, and value-axis labels are visible;
@@ -983,7 +998,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
     const layout = within(container).getByTestId("chart-legend-layout-object-1");
     const plot = within(container).getByTestId("chart-plot-layout-object-1");
@@ -1072,7 +1087,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
     await user.click(within(panel).getByTestId("chart-editor-data-labels-toggle"));
     await user.click(within(panel).getByText("Legend & labels"));
@@ -1087,6 +1102,10 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.clear(separator);
     await user.type(separator, "\\n");
     fireEvent.blur(separator);
+    // Number format is the shared picker; "Custom format" opens the code entry.
+    expect(within(panel).queryByTestId("chart-editor-label-number-format")).toBeNull();
+    await user.click(within(panel).getByTestId("chart-editor-label-number-format-picker"));
+    await user.click(within(document.body).getByRole("menuitem", { name: /^Custom format/ }));
     const numberFormat = within(panel).getByTestId("chart-editor-label-number-format");
     await user.type(numberFormat, "$0.0");
     fireEvent.blur(numberFormat);
@@ -1178,7 +1197,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
     const sourceKind = within(panel).getByTestId("chart-editor-source-kind-select");
     const table = Object.values(documentSnapshot().tables)[0]!;
@@ -1461,7 +1480,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
     await user.click(within(panel).getByText("Axis options"));
 
@@ -1590,7 +1609,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
 
     await user.click(within(panel).getByTestId("chart-editor-series-add"));
@@ -1636,7 +1655,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
     });
 
-    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    runAppMenuCommand(container, "insert-chart");
     const panel = await within(container).findByTestId("chart-editor-panel");
 
     // Adding a series immediately arms values picking for the pending series.
@@ -1655,8 +1674,8 @@ it("applies preset text and background colors from the toolbar and can reset the
     await waitFor(() => {
       const chart = documentSnapshot().sheetObjects["object-1"]?.chart;
       expect(chart?.series).toEqual([
-        { color: "#4285f4", sourceIndex: 0 },
-        { color: "#34a853", sourceIndex: 1 },
+        { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
+        { color: "#34a853", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
         {
           color: "#fbbc04",
           name: "Series 3",

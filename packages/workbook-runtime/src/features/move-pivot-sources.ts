@@ -20,7 +20,6 @@ export function movePivotSources(current: Readonly<Record<string, Immutable<Pivo
       case "range": case "region": break;
       default: {const unexpected: never = source; throw new TypeError(`Unknown moved Pivot source: ${String(unexpected)}`);}
     }
-    if (source.sheetId !== move.sourceSheetId) continue;
     if (source.kind === "range") {
       const next = moveDirectRangeReference(source, move, budget);
       if (!equalData(next, source)) {

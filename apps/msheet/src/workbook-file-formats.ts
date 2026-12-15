@@ -12,7 +12,8 @@ export function createWorkbookFileFormats(options: RuntimeMsheetAdapterOptions) 
   const captured = {...options, formulaFunctionPacks: undefined, numericBackend: options.numericBackend === undefined ? undefined : captureWorkbookNumericBackend(options.numericBackend),
     calculationLimits: options.calculationLimits === undefined ? undefined : {...options.calculationLimits},
     capturedFormulaFunctionPacks: options.capturedFormulaFunctionPacks ?? (options.formulaFunctionPacks === undefined ? undefined : captureWorkbookFormulaFunctionPacks(options.formulaFunctionPacks))};
-  const native = new RuntimeMsheetFormatAdapter(captured);
+  // Opening a native file recomputes silently; the adapter applies this to import only, never export.
+  const native = new RuntimeMsheetFormatAdapter({...captured, resultAgreement: "recompute"});
   let xlsx: Promise<import("@msheet/workbook-xlsx/runtime").RuntimeWorkbookXlsxAdapter> | undefined;
   return async (format: WorkbookFileFormat) => {
     if (format === "msheet") return native;

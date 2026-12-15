@@ -1,6 +1,7 @@
 import {expect, it} from "vitest";
 import {createWorkbookSession} from "../workbook-session";
 import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
+import {contextMenuItem, contextMenuItems} from "./helpers/context-menu-items";
 const id = "sheet-1";
 it("retains multi-area selection inside it and selects targets outside it", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
@@ -46,6 +47,7 @@ it("disables protected structural operations and rejects invalid targets", async
   await session.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
   const result = await session.prepareContextMenu(id, {kind: "row", index: 2});
   if (result.status !== "ready") throw new Error("Expected menu");
+  expect(result.readModel.sections.find(section => section.id === "structure")!.items).toHaveLength(7);
   expect(result.readModel.sections.find(section => section.id === "structure")!.items.every(item => !item.enabled)).toBe(true);
   const before = session.snapshot();
   await expect(session.prepareContextMenu(id, {kind: "cell", row: -1, col: 0})).rejects.toThrow();
@@ -121,7 +123,7 @@ it("prepares cell-shift commands and preserves formula references through histor
     await session.pasteText("10\t=A1\n20"); session.goTo("A1"); const before = session.snapshot().workbook.document();
     let menu = await session.prepareContextMenu(id, {kind: "cell", row: 0, col: 0});
     if (menu.status !== "ready") throw Error("Expected cell menu");
-    const options = menu.readModel.sections.find(section => section.id === "cellShift")!.items;
+    const options = contextMenuItems(menu.readModel, ["cellShift.insert.row", "cellShift.insert.column", "cellShift.delete.row", "cellShift.delete.column"]);
     expect(options.map(item => [item.id, item.enabled])).toEqual([
       ["cellShift.insert.row", true], ["cellShift.insert.column", true],
       ["cellShift.delete.row", true], ["cellShift.delete.column", true],
@@ -131,7 +133,7 @@ it("prepares cell-shift commands and preserves formula references through histor
     expect(session.snapshot().workbook.cell(id, {row: 0, col: 1})).toMatchObject({input: "=A2", value: {kind: "number", value: 10}});
     menu = await session.prepareContextMenu(id, {kind: "cell", row: 0, col: 0});
     if (menu.status !== "ready") throw Error("Expected cell menu");
-    await session.execute(menu.readModel.sections.find(section => section.id === "cellShift")!.items.find(item => item.id === "cellShift.delete.row")!.command!);
+    await session.execute(contextMenuItem(menu.readModel, "cellShift.delete.row").command!);
     expect(session.snapshot().workbook.cell(id, {row: 0, col: 0})).toMatchObject({input: "10"});
     expect(session.snapshot().workbook.cell(id, {row: 1, col: 0})).toMatchObject({input: "20"});
     expect(session.snapshot().workbook.cell(id, {row: 0, col: 1})).toMatchObject({input: "=A1", value: {kind: "number", value: 10}});
@@ -144,12 +146,14 @@ it("disables overflowing and protected cell shifts in the context menu", async (
     session.goTo("A3"); await session.pasteText("Keep");
     let menu = await session.prepareContextMenu(id, {kind: "cell", row: 0, col: 0});
     if (menu.status !== "ready") throw Error("Expected cell menu");
-    expect(menu.readModel.sections.find(section => section.id === "cellShift")!.items.find(item => item.id === "cellShift.insert.row")!.enabled).toBe(false);
+    expect(contextMenuItem(menu.readModel, "cellShift.insert.row").enabled).toBe(false);
     await session.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
     menu = await session.prepareContextMenu(id, {kind: "cell", row: 0, col: 0});
     if (menu.status !== "ready") throw Error("Expected protected cell menu");
-    const shifts = menu.readModel.sections.find(section => section.id === "cellShift")!.items;
-    expect(shifts.filter(item => item.id.includes(".delete.")).every(item => !item.enabled)).toBe(true);
+    const shifts = contextMenuItems(menu.readModel, ["cellShift.insert.row", "cellShift.insert.column", "cellShift.delete.row", "cellShift.delete.column"]);
+    // Every delete-shift entry the model emits, wherever it is grouped.
+    const deleteShifts = menu.readModel.sections.flatMap(section => section.items).filter(item => item.id.startsWith("cellShift.delete."));
+    expect(deleteShifts.map(item => [item.id, item.enabled])).toEqual([["cellShift.delete.row", false], ["cellShift.delete.column", false]]);
     expect(shifts.find(item => item.id === "cellShift.insert.row")!.enabled).toBe(false);
     // Local insertion is permitted by the workbook; whole-axis permissions
     // must not suppress a non-overflowing partial-cell shift.
@@ -176,10 +180,10 @@ it("exposes the full paste dialog only when session paste-special data is availa
       if (menu.status !== "ready") throw Error("Expected a context menu");
       return menu.readModel.sections.flatMap(section => section.items).find(item => item.id === "pasteSpecial.dialog");
     };
-    expect(await dialogItem()).toMatchObject({enabled: false, command: null, effect: {kind: "openPasteSpecialDialog"}});
+    expect(await dialogItem()).toMatchObject({enabled: false, disabledReason: "emptyClipboard", command: null, effect: {kind: "openPasteSpecialDialog"}});
     session.goTo("A1"); await session.pasteText("2"); session.copySelection();
     const before = session.snapshot();
-    expect(await dialogItem()).toMatchObject({enabled: true, command: null, effect: {kind: "openPasteSpecialDialog"}});
+    expect(await dialogItem()).toMatchObject({enabled: true, disabledReason: null, command: null, effect: {kind: "openPasteSpecialDialog"}});
     expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
     expect(session.snapshot().history).toEqual(before.history);
     expect(session.snapshot().clipboard).toEqual(before.clipboard);
@@ -225,6 +229,7 @@ it("exposes table context commands only within visible bounds and guards capture
   expect((await session.execute(insert.command!)).status).toBe("rejected");
   expect(session.snapshot().workbook.document()).toEqual(changed);
   await session.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
+  expect((await menu(1))!.items).toHaveLength(6);
   expect((await menu(1))!.items.every(item => !item.enabled)).toBe(true);
   session.dispose();
 });

@@ -7,7 +7,6 @@ import {
 } from "../sheet-canvas";
 import { drawCellIconSet } from "../sheet-canvas-cell-paint";
 import {
-  TABLE_ACTIVE_BORDER,
   TABLE_HEADER_FILL,
   type CanvasCell,
   type CanvasTableRegion,
@@ -93,7 +92,7 @@ describe("sheet canvas renderer", () => {
       operation.type === "fillRect" && operation.fillStyle === "#e5e7eb"
     )).toBe(false);
     expect(ctx.operations.some((operation) =>
-      operation.type === "fillRect" && operation.fillStyle === TABLE_ACTIVE_BORDER
+      operation.type === "fillRect" && operation.fillStyle === "#155dfc"
     )).toBe(true);
   });
 
@@ -125,6 +124,7 @@ describe("sheet canvas renderer", () => {
       layout,
       [cell],
       { height: 40, scrollLeft: 0, scrollTop: 0, width: 200 },
+      createSheetCanvasPaintCaches(),
       2,
     );
 
@@ -251,7 +251,7 @@ describe("sheet canvas renderer", () => {
       y: 16,
     });
     expect(ctx.operations.some((operation) =>
-      operation.type === "fillRect" && operation.fillStyle === TABLE_ACTIVE_BORDER
+      operation.type === "fillRect" && operation.fillStyle === "#155dfc"
     )).toBe(true);
   });
 

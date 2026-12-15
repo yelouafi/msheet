@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Session frames must not load the retired workbook engine");});
 vi.mock("@msheet/session", () => {throw Error("Session frames must use the current session entry");});
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {createWorkbookGridViewport} from "../workbook-grid-viewport";
@@ -51,7 +50,7 @@ it("refreshes session-derived renderer models from session invalidation", async 
     const header = hitTestWorkbookGridHeader(current, {x: 100, y: 8});
     expect(header).toEqual({kind: "column", index: 0});
     await session.selectHeader("sheet-1", header!);
-    expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 19, col: 0}}]);
+    expect(session.snapshot().selection.ranges).toEqual([{whole: "columns", start: {row: 0, col: 0}, end: {row: 19, col: 0}}]);
     detach(); refresh.mockClear();
     await session.selectCell("sheet-1", {row: 1, col: 1});
     expect(refresh).not.toHaveBeenCalled();

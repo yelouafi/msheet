@@ -41,11 +41,11 @@ it("rejects insertion overflow even for format-only records and never changes th
 
 it("bounds sparse work independently of the shifted span and preserves state on exhaustion", () => {
   const editor = new CellEditor<AuthoredCell>(null);
-  editor.set(100_000_000, 1, {content: {kind: "literal", input: "", value: null}, note: {author: "A", text: "far"}});
-  const source = editor.finish().cells, shift = new CellShift("insert", "row", 1_000_000_000, 0, 1, 1, 1);
+  editor.set(500_000, 1, {content: {kind: "literal", input: "", value: null}, note: {author: "A", text: "far"}});
+  const source = editor.finish().cells, shift = new CellShift("insert", "row", 1_000_000, 0, 1, 1, 1);
   const next = prepareCellShiftPositions(source, shift, budget({maxCellReads: 2, maxMaterializedCells: 2}));
-  expect(readStoredCell(next.cells, 100_000_001, 1)).toEqual(readStoredCell(source, 100_000_000, 1));
+  expect(readStoredCell(next.cells, 500_001, 1)).toEqual(readStoredCell(source, 500_000, 1));
   for (const limits of [{maxCellReads: 1}, {maxMaterializedCells: 1}])
     expect(() => prepareCellShiftPositions(source, shift, budget(limits))).toThrow("Calculation limit");
-  expect(readStoredCell(source, 100_000_000, 1).present).toBe(true);
+  expect(readStoredCell(source, 500_000, 1).present).toBe(true);
 });

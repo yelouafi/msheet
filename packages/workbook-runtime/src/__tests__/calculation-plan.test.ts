@@ -1,8 +1,10 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
+import {logicalStorageData} from "./helpers/logical-storage-data";
 import {expect, it} from "vitest";
 import {WorkbookRuntime} from "../WorkbookRuntime";
 import {planCalculation, prepareCalculation} from "../features/calculation";
 import {createFormulaEnvironment} from "../formula-environment";
-import {createCalculationBudget, DEFAULT_CALCULATION_LIMITS} from "../model/calculation-limits";
+import {createCommandBudget, DEFAULT_CALCULATION_LIMITS} from "../model/calculation-limits";
 import {storedCells} from "../internal/cell-store";
 import type {CellChange} from "../internal/cell-store";
 import type {AuthoredCell} from "../model/workbook";
@@ -22,7 +24,7 @@ async function fixture() {
     previousReadIndex: state.calculation.readIndex, previousCells: state.calculation.cells,
     previousPrograms: state.calculation.programs, previousDependencies: state.calculation.dependencies,
     changes: {}, settings: state.document.settings, registry: createFormulaEnvironment(packs),
-    now: new Date(0), limits: DEFAULT_CALCULATION_LIMITS, budget: createCalculationBudget(DEFAULT_CALCULATION_LIMITS), full: true});
+    clock: captureEvaluationClock(new Date(0)), limits: DEFAULT_CALCULATION_LIMITS, budget: createCommandBudget(DEFAULT_CALCULATION_LIMITS), full: true});
   return {runtime, calls, input};
 }
 
@@ -46,9 +48,9 @@ it("pauses and resumes calculation without replaying completed formulas or chang
   for (const [, , cell] of storedCells(result.cells["sheet-1"])) expect(cell.value).toEqual({kind: "number", value: 8});
   const full = prepareCalculation(input());
   expect([...storedCells(result.cells["sheet-1"])]).toEqual([...storedCells(full.cells["sheet-1"])]);
-  expect(result.dependencies).toEqual(full.dependencies);
-  expect(result.programs).toEqual(full.programs);
-  expect(result.spillAnchors).toEqual(full.spillAnchors);
+  expect(logicalStorageData(result.dependencies)).toEqual(logicalStorageData(full.dependencies));
+  expect(logicalStorageData(result.programs)).toEqual(logicalStorageData(full.programs));
+  expect(logicalStorageData(result.spillAnchors)).toEqual(logicalStorageData(full.spillAnchors));
   runtime.dispose();
 });
 

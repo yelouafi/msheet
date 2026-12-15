@@ -40,7 +40,7 @@ it("navigates the targeted menu and operates palette, hide/unhide and confirmed 
   fireEvent.keyDown(document.activeElement!, {key: "End"});
   expect(document.activeElement).toBe(view.getByRole("menuitem", {name: "Delete sheet"}));
   fireEvent.click(view.getByRole("menuitem", {name: "Tab color…"}));
-  const palette = within(view.getByRole("dialog", {name: "Worksheet tab color"}));
+  const palette = within(view.getByRole("dialog", {name: "Sheet tab color"}));
   const none = palette.getByRole("radio", {name: "No tab color"});
   await waitFor(() => expect(document.activeElement).toBe(none));
   fireEvent.keyDown(none, {key: "ArrowRight"});
@@ -55,7 +55,7 @@ it("navigates the targeted menu and operates palette, hide/unhide and confirmed 
   fireEvent.contextMenu(view.getByRole("tab", {name: "Sheet2"}));
   expect(view.getByRole("menuitem", {name: "Hide sheet"}).hasAttribute("disabled")).toBe(true);
   fireEvent.click(view.getByRole("menuitem", {name: "Unhide sheet…"}));
-  const unhide = within(view.getByRole("dialog", {name: "Unhide worksheet"}));
+  const unhide = within(view.getByRole("dialog", {name: "Unhide sheet"}));
   await waitFor(() => expect(document.activeElement).toBe(unhide.getByRole("combobox")));
   fireEvent.click(unhide.getByRole("button", {name: "Unhide"}));
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
@@ -68,4 +68,27 @@ it("navigates the targeted menu and operates palette, hide/unhide and confirmed 
   await waitFor(() => expect(view.queryByRole("tab", {name: "Sheet1"})).toBeNull());
   expect(session.snapshot().activeSheetId).toBe("sheet-2"); expect(onError).not.toHaveBeenCalled();
   view.unmount(); session.dispose();
+});
+
+it("keeps menu keys from the tabs, supports typeahead, places above a point near the bottom and returns focus on Escape", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.createSheet("Sheet2"); session.activateSheet("sheet-1");
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function(this: HTMLElement) {return this.getAttribute("role") === "menu" ? 224 : 0;});
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function(this: HTMLElement) {return this.getAttribute("role") === "menu" ? 300 : 0;});
+  const view = render(<WorkbookSheetTabs session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} />);
+  try {
+    const tab = view.getByRole("tab", {name: "Sheet1"});
+    // jsdom's viewport is 1024x768: a menu opened at y=700 has no room below, so it sits above the point.
+    fireEvent.contextMenu(tab, {clientX: 100, clientY: 700});
+    const menu = view.getByRole("menu", {name: "Sheet actions"});
+    expect([menu.style.left, menu.style.top]).toEqual(["100px", "400px"]);
+    expect(document.activeElement).toBe(within(menu).getByRole("menuitem", {name: "Move or copy…"}));
+    fireEvent.keyDown(document.activeElement!, {key: "ArrowRight"});
+    expect(session.snapshot().activeSheetId).toBe("sheet-1");
+    fireEvent.keyDown(document.activeElement!, {key: "h"});
+    expect(document.activeElement).toBe(within(menu).getByRole("menuitem", {name: "Hide sheet"}));
+    fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+    expect(view.queryByRole("menu")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(tab));
+  } finally {view.unmount(); session.dispose(); vi.restoreAllMocks();}
 });

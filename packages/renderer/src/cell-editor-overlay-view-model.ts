@@ -1,4 +1,5 @@
-import { isNumericValue } from "@msheet/core/numeric";
+import {presentationColor} from "./presentation-color";
+import {getCellDisplayTextAlign} from "@msheet/session/runtime";
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
   CellCoord,
@@ -25,8 +26,6 @@ import {
 } from "./transaction";
 import type { GridOverlayViewModelBase } from "./grid-overlay-view-model";
 import { getSheetOverlayHostLocalRect } from "./sheet-overlay-view-model";
-
-const DISPLAY_FORMAT_PLAIN_TEXT = "@";
 
 export const GRID_CELL_EDITOR_BORDER_WIDTH = 2;
 export const GRID_CELL_EDITOR_PADDING_X = 4;
@@ -142,6 +141,7 @@ export interface GridCellEditorFormulaAssistViewModel {
 }
 
 export interface GridCellEditorOverlaySource {
+  defaultTextColor?: string;
   bounds: RectBounds;
   cell: CanvasCellPaintData | undefined;
   editingCell: CellCoord;
@@ -222,7 +222,7 @@ export function createGridCellEditorOverlayViewModel({
     lineHeight,
     rect,
     sheetId: source.sheetId,
-    textColor: source.cell?.format?.textColor ?? "#000",
+    textColor: presentationColor(source.cell?.format?.textColor) ?? source.defaultTextColor ?? "#000",
     verticalAlign,
   };
 }
@@ -397,7 +397,5 @@ export function getGridCellVerticalInsets(
 export function getGridCellEditorTextAlign(
   cell: CanvasCellPaintData | undefined,
 ): GridCellEditorTextAlign {
-  if (cell?.format?.align) return cell.format.align;
-  if (cell?.format?.displayFormat === DISPLAY_FORMAT_PLAIN_TEXT) return "left";
-  return isNumericValue(cell?.value) ? "right" : "left";
+  return getCellDisplayTextAlign(cell);
 }

@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession, getWorkbookRangeFilterHeadersReadModel, getWorkbookTableFilterHeadersReadModel, getWorkbookFilterMenuReadModel, createWorkbookTableFilterConditionCommand} from "../runtime";
 it("builds and applies the original French numeric filter draft with exact history", async () => {
@@ -19,6 +18,7 @@ it("builds and applies the original French numeric filter draft with exact histo
       {operator: "blank", needsValue: false}, {operator: "nonBlank", needsValue: false},
     ]);
     expect(model.conditions.operators[0].operator).toBe("equals"); expect(model.conditions.initialMode).toBe("values");
+    expect(model.options).toHaveLength(3);
     expect(model.options.every(option => option.selected)).toBe(true);
     const command = createWorkbookTableFilterConditionCommand(model, {firstCondition: {operator: "greaterThan", value: "2,5"}, secondCondition: {operator: "chooseOne", value: ""}, relation: "and"});
     expect(command).toMatchObject({kind: "session.setRangeColumnFilter", criterion: {type: "greaterThan", value: 2.5}});

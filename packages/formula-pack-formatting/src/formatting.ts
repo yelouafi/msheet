@@ -1,47 +1,33 @@
+import {ErrorType, SpreadsheetError, isError} from "@msheet/core/errors";
 import type { CellValue } from "@msheet/core/types";
 import type {
   FormulaFunctionDefinition,
   FormulaFunctionParameter,
 } from "@msheet/formula/function-definition";
-import { coerceScalarToText, isTruthyCellValue } from "@msheet/formula/coercion";
+import { coerceScalarToText, coerceScalarToLogical, parseFormulaValueText } from "@msheet/formula/coercion";
+import {translateTextFormat} from "@msheet/formula/text-format-translation";
+import {getCompiledDisplayFormat} from "@msheet/formula/display-format";
 import { formatCellScalarValue } from "@msheet/formula/display-format";
-import { numberBackend } from "@msheet/core/numeric";
+import { formatNumericForDisplay, formatRoundedNumber, numberBackend } from "@msheet/core/numeric";
 import {
   defineVectorizedFormulaFunction,
   type VectorizedFormulaFunctionArgument,
 } from "@msheet/formula/function-runner";
 
-function roundHalfAwayFromZero(value: number, decimals: number): number {
-  if (decimals >= 0) {
-    const factor = Math.pow(10, decimals);
-    return Math.sign(value) * Math.round(Math.abs(value) * factor) / factor;
-  }
-  const factor = Math.pow(10, -decimals);
-  return Math.sign(value) * Math.round(Math.abs(value) / factor) * factor;
+function formatFixed(value: number, decimals: number, noCommas: boolean, ctx: FormattingEvalContext): string | SpreadsheetError {
+  if (decimals > 127) return new SpreadsheetError(ErrorType.VALUE);
+  // Negative places round the decimal to the left before rendering a standard
+  // integer format. Positive places go directly through the same cell renderer.
+  const rounded = decimals < 0
+    ? Math.sign(value) * Number(formatRoundedNumber(Math.abs(value), decimals, 1))
+    : value;
+  const pattern = (noCommas || !ctx.conversion.thousandsSeparator ? "0" : "#,##0")
+    + (decimals > 0 ? "." + "0".repeat(decimals) : "");
+  return formatNumericForDisplay(numberBackend.fromNumber(rounded), pattern, ctx.conversion);
 }
 
-function addThousandsSeparators(intPart: string): string {
-  let result = "";
-  const start = intPart.startsWith("-") ? 1 : 0;
-  const digits = intPart.slice(start);
-  const mod = digits.length % 3;
-  for (let i = 0; i < digits.length; i++) {
-    if (i > 0 && (i - mod + 3) % 3 === 0) result += ",";
-    result += digits[i];
-  }
-  return intPart.slice(0, start) + result;
-}
-
-function formatFixed(value: number, decimals: number, noCommas: boolean): string {
-  const rounded = roundHalfAwayFromZero(value, decimals);
-  const clampedDecimals = Math.max(0, decimals);
-  const raw = Math.abs(rounded).toFixed(clampedDecimals);
-  const [intPart, fracPart] = raw.split(".");
-  const sign = rounded < 0 ? "-" : "";
-  const formattedInt = noCommas ? intPart! : addThousandsSeparators(intPart!);
-  return fracPart !== undefined
-    ? `${sign}${formattedInt}.${fracPart}`
-    : `${sign}${formattedInt}`;
+function capFormattedText(text: string): string | SpreadsheetError {
+  return text.length > 255 ? new SpreadsheetError(ErrorType.VALUE) : text;
 }
 
 type FormattingEvalContext = Parameters<FormulaFunctionDefinition["impl"]>[1];
@@ -66,15 +52,26 @@ export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [
       id: "TEXT",
       canonicalName: "TEXT",
       category: "text",
-      parameters: [{ kind: "approx-number" }, { kind: "scalar" }],
-      propagateErrors: false,
+      parameters: [{ kind: "scalar" }, { kind: "scalar" }],
     },
     ([value, format], ctx) => {
-      const formatText = coerceScalarToText(format as CellValue, ctx.numeric);
-      return formatCellScalarValue(
-        numberBackend.fromNumber(value as number),
-        { displayFormat: formatText },
-      );
+      const formatText = coerceScalarToText(format as CellValue, ctx);
+      if (!formatText) return "";
+      const translated = translateTextFormat(formatText, ctx.conversion);
+      if (!translated.valid) return new SpreadsheetError(ErrorType.VALUE);
+      const compiled = getCompiledDisplayFormat(translated.format);
+      if (compiled?.sections.some(section => section.invalid)) return new SpreadsheetError(ErrorType.VALUE);
+      let scalar = value as CellValue;
+      if (typeof scalar === "boolean") return scalar ? "TRUE" : "FALSE";
+      if (scalar === "") return "";
+      if (typeof scalar === "string") scalar = parseFormulaValueText(scalar, ctx) ?? scalar;
+      if (scalar === null) scalar = numberBackend.fromNumber(0);
+      return capFormattedText(formatCellScalarValue(
+        scalar,
+        {displayFormat: translated.format},
+        ctx.conversion.locale, ctx.conversion.decimalSeparator, ctx.conversion.thousandsSeparator,
+        "text",
+      ));
     },
   ),
   defineVectorizedFormattingFunction(
@@ -87,9 +84,11 @@ export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [
         { kind: "count", optional: true, defaultValue: 2 },
       ],
     },
-    ([value, decimals]) => {
-      const formatted = formatFixed(value as number, decimals as number, false);
-      return formatted.startsWith("-") ? "($" + formatted.slice(1) + ")" : "$" + formatted;
+    ([value, decimals], ctx) => {
+      const formatted = formatFixed(Math.abs(value as number), decimals as number, false, ctx);
+      if (isError(formatted)) return formatted;
+      const currencyText = ctx.conversion.currencySymbol + formatted;
+      return capFormattedText((value as number) < 0 ? "(" + currencyText + ")" : currencyText);
     },
   ),
   defineVectorizedFormattingFunction(
@@ -104,10 +103,11 @@ export const FORMATTING_FUNCTIONS: FormulaFunctionDefinition[] = [
       ],
       propagateErrors: false,
     },
-    ([value, decimals, noCommas], ctx) => formatFixed(
-      value as number,
-      decimals as number,
-      isTruthyCellValue(noCommas as CellValue, ctx.numeric),
-    ),
+    ([value, decimals, noCommas], ctx) => {
+      const logical = coerceScalarToLogical(noCommas as CellValue);
+      if (isError(logical)) return logical;
+      const formatted = formatFixed(value as number, decimals as number, logical, ctx);
+      return isError(formatted) ? formatted : capFormattedText(formatted);
+    },
   ),
 ];

@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { CellValue } from "@msheet/core/types";
 import type {
@@ -33,6 +34,7 @@ function collectNumbersA(
 ): NumericValue[] | SpreadsheetError {
   const numbers: NumericValue[] = [];
   for (const arg of args) {
+    if (arg.type === "range" && (!isCellCoordinate(arg.start.row, arg.start.col) || !isCellCoordinate(arg.end.row, arg.end.col))) return new SpreadsheetError(ErrorType.REF);
     const values =
       arg.type === "range"
         ? ctx.getRangeValues(
@@ -60,7 +62,7 @@ function collectNumbersA(
             numbers.push(ctx.numeric.fromNumber(value ? 1 : 0));
             continue;
           }
-          const numeric = coerceScalarToNumeric(value, ctx.numeric);
+          const numeric = coerceScalarToNumeric(value, ctx);
           if (isError(numeric)) return numeric;
           numbers.push(numeric);
         }
@@ -86,7 +88,7 @@ function collectNumbersA(
             numbers.push(ctx.numeric.fromNumber(cell ? 1 : 0));
             continue;
           }
-          const numeric = coerceScalarToNumeric(cell, ctx.numeric);
+          const numeric = coerceScalarToNumeric(cell, ctx);
           if (isError(numeric)) return numeric;
           numbers.push(numeric);
         }
@@ -96,7 +98,7 @@ function collectNumbersA(
 
     if (value === null || value === "") continue;
     // Scalar: coerce normally (booleans → 1/0, text strings → #VALUE!)
-    const numeric = coerceToNumeric(value, ctx.numeric);
+    const numeric = coerceToNumeric(value, ctx);
     if (isError(numeric)) return numeric;
     numbers.push(numeric);
   }

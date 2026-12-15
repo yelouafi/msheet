@@ -1,9 +1,8 @@
 import {expect, it} from "vitest";
 import {createWorkbookRuntime} from "../index";
 const sheetId = "sheet-1", tableId = "table-1";
-async function fixture(maxFormulaEvaluations?: number) {
-  const runtime = createWorkbookRuntime({rows: 30, cols: 10,
-    ...(maxFormulaEvaluations === undefined ? {} : {calculationLimits: {maxFormulaEvaluations}})}, () => {});
+async function fixture(calculationLimits?: {maxMaterializedCells?: number}) {
+  const runtime = createWorkbookRuntime({rows: 30, cols: 10, ...(calculationLimits === undefined ? {} : {calculationLimits})}, () => {});
   await runtime.execute({kind: "cells.write", sheetId, writes: [
     {row: 0, col: 0, input: "Item"}, {row: 0, col: 1, input: "Derived"},
     {row: 1, col: 0, input: "2"}, {row: 2, col: 0, input: "3"},
@@ -45,8 +44,9 @@ it("validates explicit targets after the final column template replaces earlier 
     expect(runtime.snapshot()).toBe(before); expect(publications).toBe(0);
   } finally {runtime.dispose();}
 });
+// Command-level resource: the cumulative maxMaterializedCells of the table growth and write work of one grouped edit.
 it("rejects exhausted grouped preparation without publishing values or growth", async () => {
-  const runtime = await fixture(3);
+  const runtime = await fixture({maxMaterializedCells: 10});
   try {
     const before = runtime.snapshot(); let publications = 0; runtime.subscribe(() => publications++);
     expect(await runtime.execute({kind: "cells.editMany", sheetId, writes: [{row: 3, col: 0, input: "4"}, {row: 3, col: 1, input: "=A4*2"}, {row: 4, col: 0, input: "5"}]}))

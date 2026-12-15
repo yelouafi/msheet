@@ -1,6 +1,7 @@
+import {readXstringAttribute, readXstringText} from "./spreadsheetml-xstring";
+import {tokenizeXml} from "./spreadsheetml-xml";
 import { colToLetter, labelToCoord } from "./spreadsheet-primitives";
 import {
-  tokenizeXml,
   type XmlElementNode,
   type XmlStartElementToken,
   type XmlWriteAttribute,
@@ -138,9 +139,7 @@ function isParent(frame: ElementFrame | undefined, localName: string): boolean {
 }
 
 function attribute(token: XmlStartElementToken, localName: string): string | undefined {
-  return token.attributes.find((candidate) => (
-    candidate.name.localName === localName && candidate.name.namespaceUri === null
-  ))?.value;
+  return readXstringAttribute(token, localName);
 }
 
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
@@ -208,7 +207,11 @@ function parseColor(token: XmlStartElementToken): SpreadsheetMlColorSpec {
 }
 
 function parseRange(reference: string): XlsxCoreMergeRecord {
-  const [startText, endText = startText, extra] = reference.split(":");
+  const columns = /^(\$?[A-Z]{1,3}):(\$?[A-Z]{1,3})$/i.exec(reference);
+  const rows = /^(\$?[1-9]\d*):(\$?[1-9]\d*)$/.exec(reference);
+  const explicit = columns ? `${columns[1]}1:${columns[2]}${MAX_XLSX_ROWS}`
+    : rows ? `A${rows[1]}:XFD${rows[2]}` : reference;
+  const [startText, endText = startText, extra] = explicit.split(":");
   if (
     extra !== undefined
     || !startText
@@ -761,7 +764,7 @@ function parseX14DataBarExtensions(
         && ended.namespaceUri === XM_NAMESPACE
       ) {
         if (!currentValue) invalidFile("An x14 data-bar formula is outside a value object.");
-        currentValue.value = captureText;
+        currentValue.value = readXstringText(ended, captureText);
         capture = null;
         captureText = "";
       } else if (
@@ -1004,7 +1007,7 @@ export function parseSpreadsheetMlConditionalFormats(
     if (token.type === "end-element") {
       const ended = stack.pop();
       if (isParent(ended, "formula") && formulaText !== null && currentRule) {
-        currentRule.formulas.push(formulaText);
+        currentRule.formulas.push(readXstringText(ended, formulaText));
         formulaText = null;
       } else if (
         ended?.localName === "id"

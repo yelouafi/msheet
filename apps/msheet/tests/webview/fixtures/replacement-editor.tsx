@@ -1,4 +1,5 @@
-import {WorkbookPasteSpecialControls} from "../../../src/ui/WorkbookPasteSpecialControls";
+import {WorkbookPasteSpecialDialog} from "../../../src/ui/WorkbookPasteSpecialControls";
+import {getWorkbookPasteSpecialReadModel, type WorkbookSession} from "@msheet/session";
 import { StrictMode, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { createWorkbookSession } from "@msheet/session";
@@ -91,12 +92,21 @@ function Fixture() {
       <output data-testid="zoom">{zoom}</output>
       <output data-testid="error">{error}</output>
     </div>
-    {new URLSearchParams(location.search).has("pasteSpecial") ? <WorkbookPasteSpecialControls session={session} displayLanguage="en"
-      onOutcome={outcome => {if (outcome?.status === "rejected") setError(outcome.code);}} onError={value => setError(String(value))}
-      returnFocusToGrid={() => document.querySelector<HTMLElement>('[data-testid="workbook-grid"]')?.focus()} /> : null}
+    {new URLSearchParams(location.search).has("pasteSpecial") ? <PasteSpecialLauncher session={session}
+      onOutcome={outcome => {if (outcome?.status === "rejected") setError(outcome.code);}} onError={value => setError(String(value))} /> : null}
     <WorkbookGrid session={session} controller={controller} viewport={{width: 1000, height: 480, scrollLeft: 0, scrollTop: 0}} options={{zoom}}
       onOutcome={outcome => {if (outcome?.status === "rejected") setError(outcome.code);}}
       onError={value => setError(String(value))} />
   </main>;
+}
+/** Opens the Paste special dialog, as Edit > Paste special > More paste options does in the app. */
+function PasteSpecialLauncher({session, onOutcome, onError}: {session: WorkbookSession;
+  onOutcome: (outcome: Awaited<ReturnType<WorkbookSession["execute"]>>) => void; onError: (error: unknown) => void}) {
+  const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), [open, setOpen] = useState(false);
+  return <>
+    <button type="button" data-testid="workbook-paste-special-open" disabled={!getWorkbookPasteSpecialReadModel(snapshot).enabled} onClick={() => setOpen(true)}>Paste special</button>
+    {open ? <WorkbookPasteSpecialDialog session={session} displayLanguage="en" onOutcome={onOutcome} onError={onError} onClose={() => setOpen(false)}
+      returnFocusToGrid={() => document.querySelector<HTMLElement>('[data-testid="workbook-grid"]')?.focus()} /> : null}
+  </>;
 }
 createRoot(document.getElementById("root")!).render(<StrictMode><Fixture /></StrictMode>);

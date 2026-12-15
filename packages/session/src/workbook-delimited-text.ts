@@ -28,7 +28,7 @@ export function getWorkbookDelimitedTextExportReadModel(snapshot: WorkbookSessio
       if (length > WORKBOOK_DELIMITED_TEXT_MAX_LENGTH) return unavailable("textLimit");
       rows[model.coord.row - start.row][model.coord.col - start.col] = model.display.text;
     }
-    const text = serializeDelimitedText(rows, {delimiter});
+    const text = serializeDelimitedText(rows, {delimiter, preserveFieldLineEndings: true});
     if (text.length > WORKBOOK_DELIMITED_TEXT_MAX_LENGTH) return unavailable("textLimit");
     return {status: "available" as const, sheetId, sheetName, text};
   } catch (error) {

@@ -1,5 +1,5 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {buildDateSerial} from "@msheet/core/temporal";
@@ -9,7 +9,7 @@ const sessions: WorkbookSession[] = [];
 afterEach(() => {for (const session of sessions.splice(0)) session.dispose();});
 function createFixture() {const session = createWorkbookSession({rows: 20, cols: 10, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, error => {throw error;}); sessions.push(session); return {session};}
 function activeSheetId(session: WorkbookSession) {return session.snapshot().activeSheetId;}
-function effectiveFormat(session: WorkbookSession, row: number, col: number) {return session.snapshot().workbook.format(activeSheetId(session), {row, col}).format;}
+function effectiveFormat(session: WorkbookSession, row: number, col: number) {return presentCellFormat(session.snapshot().workbook.format(activeSheetId(session), {row, col}).format);}
 
 
   it("applies text style fields from conditional format rules", async () => {
@@ -237,7 +237,7 @@ function effectiveFormat(session: WorkbookSession, row: number, col: number) {re
     expect(effectiveFormat(session, 0, 0)).toMatchObject({
       bgColor: "#fce8e6",
     });
-    expect(effectiveFormat(session, 0, 0)?.textColor).toBeUndefined();
+    expect(effectiveFormat(session, 0, 0)?.textColor).toBe("#000000");
     expect(effectiveFormat(session, 1, 0)?.bgColor).toBeUndefined();
   });
 
@@ -395,9 +395,9 @@ function effectiveFormat(session: WorkbookSession, row: number, col: number) {re
 
     expect((await session.execute(createWorkbookConditionalFormatCommand(session.snapshot(), {condition: { type: "duplicateValues", operator: "unique" }, format: { textColor: "#0b8043" }}))).status === "committed").toBe(true);
 
-    expect(effectiveFormat(session, 0, 0)?.textColor).toBeUndefined();
+    expect(effectiveFormat(session, 0, 0)?.textColor).toBe("#000000");
     expect(effectiveFormat(session, 2, 0)?.textColor).toBe("#0b8043");
-    expect(effectiveFormat(session, 5, 0)?.textColor).toBeUndefined();
+    expect(effectiveFormat(session, 5, 0)?.textColor).toBe("#000000");
   });
 
 
@@ -868,8 +868,8 @@ function effectiveFormat(session: WorkbookSession, row: number, col: number) {re
     expect(effectiveFormat(session, 0, 0)?.textColor).toBe("#0b8043");
     expect(effectiveFormat(session, 1, 0)?.textColor).toBe("#0b8043");
     expect(effectiveFormat(session, 2, 0)?.textColor).toBe("#0b8043");
-    expect(effectiveFormat(session, 3, 0)?.textColor).toBeUndefined();
-    expect(effectiveFormat(session, 4, 0)?.textColor).toBeUndefined();
+    expect(effectiveFormat(session, 3, 0)?.textColor).toBe("#000000");
+    expect(effectiveFormat(session, 4, 0)?.textColor).toBe("#000000");
   });
 
 

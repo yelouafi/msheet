@@ -30,3 +30,16 @@ it("rejects accessor slots without invoking them", () => {
   expect(() => decodeDocumentRuleFormulaSlots(input, ["=A1"], host.id, [range], grid, budget())).toThrow("entry");
   expect(calls).toBe(0);
 });
+
+it("charges both operand texts before deduplication and preserves charge order on failure", () => {
+  const condition = {kind: "number" as const, mode: "decimal" as const, operator: "between" as const,
+    operand: {kind: "formula" as const, formula: "=A1"}, operand2: {kind: "formula" as const, formula: "=A1"}};
+  const exact = createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 8, maxMaterializedCells: 1}));
+  expect(collectRuleFormulas({family: "validation", value: condition}, exact)).toEqual(["=A1"]);
+  expect(exact.remaining("maxExpressionSteps")).toBe(0);
+  expect(exact.remaining("maxMaterializedCells")).toBe(0);
+  const short = createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 7, maxMaterializedCells: 2}));
+  expect(() => collectRuleFormulas({family: "validation", value: condition}, short)).toThrow("Calculation limit exceeded: maxExpressionSteps");
+  expect(short.remaining("maxExpressionSteps")).toBe(3);
+  expect(short.remaining("maxMaterializedCells")).toBe(1);
+});

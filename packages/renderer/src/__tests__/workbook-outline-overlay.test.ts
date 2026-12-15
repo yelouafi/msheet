@@ -52,7 +52,9 @@ it("omits hidden headings and disables editing/protected outline controls", asyn
   expect(hidden.outlines).toEqual({brackets: [], controls: [], levelControls: []});
   expect(hidden.frame.renderTransaction.sheetSurfaceRect).toMatchObject({left: 0, top: 0});
   session.beginEdit(); const editing = createWorkbookGridFrame(session.snapshot(), viewport);
+  expect(editing.outlines.controls).toHaveLength(1);
   expect(editing.outlines.controls.every(control => !control.enabled)).toBe(true); session.cancelEdit();
   await session.execute({kind: "sheet.protect", sheetId, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
+  expect(createWorkbookGridFrame(session.snapshot(), viewport).outlines.levelControls).toHaveLength(2);
   expect(createWorkbookGridFrame(session.snapshot(), viewport).outlines.levelControls.every(control => !control.enabled)).toBe(true); session.dispose();
 });

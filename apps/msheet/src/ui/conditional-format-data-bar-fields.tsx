@@ -1,14 +1,11 @@
-import type { FocusEvent } from "react";
 import {
   MAX_COLOR_SCALE_STOP_OPTIONS,
   MIN_COLOR_SCALE_STOP_OPTIONS,
   type ColorScaleStopType,
 } from "./conditional-format-visual-model";
-import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
 import { ConditionalFormatStopControl } from "./conditional-format-stop-control";
-import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
-
-type ReferenceInputTarget = ConditionalFormatReferenceTarget;
+import type { ConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
+import {useUiStrings} from "./kit/ui-language";
 
 interface ConditionalFormatDataBarFieldsProps {
   dataBarAxisColor: string;
@@ -22,25 +19,7 @@ interface ConditionalFormatDataBarFieldsProps {
   minStopType: ColorScaleStopType;
   minStopValue: string;
   clearReferenceTarget: () => void;
-  focusReferenceTarget: (
-    target: ReferenceInputTarget,
-    event: FocusEvent<HTMLInputElement>,
-  ) => void;
-  getReferenceInputClass: (
-    target: ReferenceInputTarget,
-    baseClassName: string,
-    options?: { invalid?: boolean },
-  ) => string;
-  handleReferenceInputActivity: (
-    target: ReferenceInputTarget,
-  ) => (event: { currentTarget: HTMLInputElement }) => void;
-  handleReferenceInputChange: (
-    target: ReferenceInputTarget,
-    setter: (value: string) => void,
-  ) => (event: { currentTarget: HTMLInputElement }) => void;
-  registerReferenceInput: (
-    target: ReferenceInputTarget,
-  ) => (node: HTMLInputElement | null) => void;
+  referenceEditing: ConditionalFormatReferenceEditing;
   selectColorScaleStopType: (
     target: "min" | "mid" | "max",
     stopType: ColorScaleStopType,
@@ -65,11 +44,7 @@ export function ConditionalFormatDataBarFields({
   minStopType,
   minStopValue,
   clearReferenceTarget,
-  focusReferenceTarget,
-  getReferenceInputClass,
-  handleReferenceInputActivity,
-  handleReferenceInputChange,
-  registerReferenceInput,
+  referenceEditing,
   selectColorScaleStopType,
   setDataBarAxisColor,
   setDataBarColor,
@@ -78,7 +53,7 @@ export function ConditionalFormatDataBarFields({
   setMaxStopValue,
   setMinStopValue,
 }: ConditionalFormatDataBarFieldsProps) {
-  const { t } = useConditionalFormatUiStrings();
+  const { t } = useUiStrings();
 
   return (
     <>
@@ -93,11 +68,7 @@ export function ConditionalFormatDataBarFields({
           options={MIN_COLOR_SCALE_STOP_OPTIONS}
           setValue={setMinStopValue}
           clearReferenceTarget={clearReferenceTarget}
-          focusReferenceTarget={focusReferenceTarget}
-          getReferenceInputClass={getReferenceInputClass}
-          handleReferenceInputActivity={handleReferenceInputActivity}
-          handleReferenceInputChange={handleReferenceInputChange}
-          registerReferenceInput={registerReferenceInput}
+          referenceEditing={referenceEditing}
           selectColorScaleStopType={selectColorScaleStopType}
         />
         <ConditionalFormatStopControl
@@ -110,22 +81,18 @@ export function ConditionalFormatDataBarFields({
           options={MAX_COLOR_SCALE_STOP_OPTIONS}
           setValue={setMaxStopValue}
           clearReferenceTarget={clearReferenceTarget}
-          focusReferenceTarget={focusReferenceTarget}
-          getReferenceInputClass={getReferenceInputClass}
-          handleReferenceInputActivity={handleReferenceInputActivity}
-          handleReferenceInputChange={handleReferenceInputChange}
-          registerReferenceInput={registerReferenceInput}
+          referenceEditing={referenceEditing}
           selectColorScaleStopType={selectColorScaleStopType}
         />
       </div>
       <div className="grid grid-cols-3 gap-2">
         <label className="block">
-          <span className="mb-1 block text-[13px] font-medium text-gray-700">
+          <span className="mb-1 block text-body font-medium text-fg-secondary">
             {t("conditionalFormat.barColor")}
           </span>
           <input
             type="color"
-            className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-1 py-1"
+            className="h-[32px] w-full rounded-md border border-border-strong bg-surface px-1 py-1"
             value={dataBarColor}
             onFocus={clearReferenceTarget}
             onChange={(event) => setDataBarColor(event.target.value)}
@@ -133,12 +100,12 @@ export function ConditionalFormatDataBarFields({
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[13px] font-medium text-gray-700">
+          <span className="mb-1 block text-body font-medium text-fg-secondary">
             {t("conditionalFormat.negativeBarColor")}
           </span>
           <input
             type="color"
-            className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-1 py-1"
+            className="h-[32px] w-full rounded-md border border-border-strong bg-surface px-1 py-1"
             value={dataBarNegativeColor}
             onFocus={clearReferenceTarget}
             onChange={(event) => setDataBarNegativeColor(event.target.value)}
@@ -146,12 +113,12 @@ export function ConditionalFormatDataBarFields({
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[13px] font-medium text-gray-700">
+          <span className="mb-1 block text-body font-medium text-fg-secondary">
             {t("conditionalFormat.axisColor")}
           </span>
           <input
             type="color"
-            className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-1 py-1"
+            className="h-[32px] w-full rounded-md border border-border-strong bg-surface px-1 py-1"
             value={dataBarAxisColor}
             onFocus={clearReferenceTarget}
             onChange={(event) => setDataBarAxisColor(event.target.value)}
@@ -159,18 +126,18 @@ export function ConditionalFormatDataBarFields({
           />
         </label>
       </div>
-      <label className="flex items-center gap-2 text-[13px] font-medium text-gray-700">
+      <label className="flex items-center gap-2 text-body font-medium text-fg-secondary">
         <input
           type="checkbox"
-          className="h-4 w-4 rounded border-gray-300 text-blue-600"
+          className="h-4 w-4 rounded border-border-strong text-accent"
           checked={dataBarShowValue}
           onFocus={clearReferenceTarget}
           onChange={(event) => setDataBarShowValue(event.target.checked)}
         />
         <span>{t("conditionalFormat.showValue")}</span>
       </label>
-      <div className="rounded-md border border-gray-200 bg-white px-2 py-2">
-        <div className="relative h-6 overflow-hidden rounded-sm border border-gray-200 bg-white">
+      <div className="rounded-md border border-border bg-surface px-2 py-2">
+        <div className="relative h-6 overflow-hidden rounded-sm border border-border bg-surface">
           <div
             className="absolute left-0 top-0 h-full"
             style={{ width: "36%", backgroundColor: dataBarNegativeColor }}
@@ -184,7 +151,7 @@ export function ConditionalFormatDataBarFields({
             style={{ width: "42%", backgroundColor: dataBarColor }}
           />
           {dataBarShowValue ? (
-            <div className="relative z-[1] flex h-full items-center px-2 text-[13px] font-medium text-gray-900">
+            <div className="relative flex h-full items-center px-2 text-body font-medium text-fg">
               {t("conditionalFormat.preview")}
             </div>
           ) : null}

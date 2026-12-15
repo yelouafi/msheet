@@ -3,8 +3,8 @@ import {createWorkbookSession} from "@msheet/session/runtime";
 import {openPersistedWorkbookSession} from "../workbook-session-persistence";
 
 it("saves original bulk validation replacement once and reloads all three rules", async () => {
-  let saved: string | null = null;
-  const backend = {load: async () => saved, save: vi.fn(async (raw: string) => {saved = raw;})};
+  let saved: Uint8Array | null = null;
+  const backend = {load: async () => saved, save: vi.fn(async (raw: Uint8Array) => {saved = raw;})};
   const onError = vi.fn(), open = () => openPersistedWorkbookSession({backend, runtime: {}, onError, onState: () => {}});
   const owner = await open(), seed = createWorkbookSession({rows: 20, cols: 8}, onError);
   const sheetId = "sheet-1", range = (row: number, end = row) => ({start: {row, col: 0}, end: {row: end, col: 0}});

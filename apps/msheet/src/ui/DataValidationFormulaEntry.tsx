@@ -2,22 +2,21 @@ import {
   forwardRef,
   type InputHTMLAttributes,
 } from "react";
-import { ReferenceSelector } from "./ReferenceSelector";
+import { ReferenceField } from "./controls/ReferenceField";
+import type { ReferencePickField } from "./controls/use-reference-pick-field";
 
 interface DataValidationFormulaEntryProps {
+  /** The field's grid pick (formula mode: the reference is inserted at the caret). */
+  pick: ReferencePickField;
   cancelLabel: string;
   id: string;
   label: string;
   value: string;
   onValueChange: (value: string) => void;
-  onSelectionActivity: (input: HTMLInputElement) => void;
-  onCancelPicking: () => void;
-  onTogglePicking: () => void;
   pickLabel: string;
   testId: string;
   invalid?: boolean;
   formulaOnly?: boolean;
-  picking?: boolean;
   placeholder?: string;
   inputMode?: InputHTMLAttributes<HTMLInputElement>["inputMode"];
 }
@@ -26,25 +25,23 @@ export const DataValidationFormulaEntry = forwardRef<
   HTMLInputElement,
   DataValidationFormulaEntryProps
 >(function DataValidationFormulaEntry({
+  pick,
   cancelLabel,
   id,
   label,
   value,
   onValueChange,
-  onSelectionActivity,
-  onCancelPicking,
-  onTogglePicking,
   pickLabel,
   testId,
   invalid = false,
   formulaOnly = false,
-  picking = false,
   placeholder,
   inputMode = "text",
 }, ref) {
   return (
-    <ReferenceSelector
-      ref={ref}
+    <ReferenceField
+      pick={pick}
+      inputRef={ref}
       autoCapitalize="off"
       autoCorrect="off"
       cancelLabel={cancelLabel}
@@ -58,21 +55,13 @@ export const DataValidationFormulaEntry = forwardRef<
       monospace={formulaOnly || value.trimStart().startsWith("=")}
       pickLabel={pickLabel}
       pickTestId={`${testId}-pick`}
-      picking={picking}
       placeholder={placeholder}
+      // The collapsed dialog's strip is for picking; typing resumes once the pick ends.
+      readOnly={pick.picking}
       size="md"
       spellCheck={false}
-      tone="green"
       value={value}
-      onCancelPicking={onCancelPicking}
-      onKeyUp={(event) => onSelectionActivity(event.currentTarget)}
-      onMouseUp={(event) => onSelectionActivity(event.currentTarget)}
-      onPick={onTogglePicking}
-      onSelect={(event) => onSelectionActivity(event.currentTarget)}
-      onValueChange={(nextValue, input) => {
-        onValueChange(nextValue);
-        onSelectionActivity(input);
-      }}
+      onValueChange={(nextValue) => onValueChange(nextValue)}
     />
   );
 });

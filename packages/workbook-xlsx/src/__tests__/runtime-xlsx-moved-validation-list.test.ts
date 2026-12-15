@@ -28,7 +28,7 @@ it.each(["Choices", "VRAI"])("preserves moved list scope for %s through XLSX and
     expect(before.dataValidation(target, destination)?.list).toEqual({values: ["Original"]});
     expect(before.dataValidation(source, {row: 1, col: 0})?.list).toEqual({values: ["Original"]});
     const exported = await serializeRuntimeXlsxWorkbook(document);
-    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     expect(runtime.snapshot()).toBe(before);
     expect(runtime.snapshot().document()).toEqual(document);
     const loaded = loadWorkbookRuntime(imported.document, {}, () => {});
@@ -83,7 +83,7 @@ it.each(["unresolved", "deleted"] as const)("does not capture a destination name
     }
     expect(runtime.snapshot().dataValidation(target, destination)?.list?.values).toEqual([]);
     const exported = await serializeRuntimeXlsxWorkbook(runtime.snapshot().document());
-    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {time: 1000, randomSeed: 42});
+    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, {}, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     const loaded = loadWorkbookRuntime(imported.document, {}, () => {});
     if (loaded.status !== "loaded") throw Error(loaded.message);
     try {

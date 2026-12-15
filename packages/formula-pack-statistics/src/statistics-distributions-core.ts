@@ -1,12 +1,10 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { CellValue } from "@msheet/core/types";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import {
-  defineVectorizedFormulaFunction,
-  type VectorizedFormulaFunctionArgument,
-} from "@msheet/formula/function-runner";
+import { defineVectorizedFormulaFunction } from "@msheet/formula/function-runner";
 import { collectNumbers } from "@msheet/formula/function-groups/shared";
-import { coerceScalarToNumeric, coerceToNumeric } from "@msheet/formula/coercion";
+import { coerceScalarToNumeric, coerceToNumeric, coerceScalarToLogical } from "@msheet/formula/coercion";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import { isArrayLikeValue, type FormulaResult } from "@msheet/formula/reference-value";
@@ -210,14 +208,6 @@ function poissonCdf(k: number, mean: number): number {
 
 // --- Argument helpers -------------------------------------------------------
 
-function isCumulativeTrue(flag: VectorizedFormulaFunctionArgument): boolean {
-  if (typeof flag === "boolean") return flag;
-  if (typeof flag === "number") return flag !== 0;
-  // NumericValue: treat any non-zero numeric as TRUE.
-  const n = Number(flag);
-  return Number.isFinite(n) ? n !== 0 : false;
-}
-
 function ensureFinite(...values: number[]): SpreadsheetError | null {
   for (const v of values) {
     if (!Number.isFinite(v)) return new SpreadsheetError(ErrorType.NUM);
@@ -241,14 +231,15 @@ const BINOM_DIST = defineVectorizedFormulaFunction(
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
-      { kind: "approx-number" },
+      { kind: "scalar" },
     ],
   },
   (args, ctx): CellValue => {
     const k = Math.trunc(args[0] as number);
     const n = Math.trunc(args[1] as number);
     const p = args[2] as number;
-    const cumulative = isCumulativeTrue(args[3]);
+    const cumulative = coerceScalarToLogical(args[3] as CellValue);
+    if (isError(cumulative)) return cumulative;
     const finiteErr = ensureFinite(k, n, p);
     if (finiteErr) return finiteErr;
     if (n < 0 || n > BINOM_MAX_TRIALS) return new SpreadsheetError(ErrorType.NUM);
@@ -358,13 +349,14 @@ const EXPON_DIST = defineVectorizedFormulaFunction(
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
-      { kind: "approx-number" },
+      { kind: "scalar" },
     ],
   },
   (args, ctx): CellValue => {
     const x = args[0] as number;
     const lambda = args[1] as number;
-    const cumulative = isCumulativeTrue(args[2]);
+    const cumulative = coerceScalarToLogical(args[2] as CellValue);
+    if (isError(cumulative)) return cumulative;
     const finiteErr = ensureFinite(x, lambda);
     if (finiteErr) return finiteErr;
     if (x < 0) return new SpreadsheetError(ErrorType.NUM);
@@ -384,12 +376,13 @@ const NORM_S_DIST = defineVectorizedFormulaFunction(
     category: "statistics",
     parameters: [
       { kind: "strict-approx-number" },
-      { kind: "approx-number" },
+      { kind: "scalar" },
     ],
   },
   (args, ctx): CellValue => {
     const z = args[0] as number;
-    const cumulative = isCumulativeTrue(args[1]);
+    const cumulative = coerceScalarToLogical(args[1] as CellValue);
+    if (isError(cumulative)) return cumulative;
     const finiteErr = ensureFinite(z);
     if (finiteErr) return finiteErr;
     const result = cumulative ? normCdf(z) : normPdf(z);
@@ -439,14 +432,15 @@ const NORM_DIST = defineVectorizedFormulaFunction(
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
-      { kind: "approx-number" },
+      { kind: "scalar" },
     ],
   },
   (args, ctx): CellValue => {
     const x = args[0] as number;
     const mean = args[1] as number;
     const sd = args[2] as number;
-    const cumulative = isCumulativeTrue(args[3]);
+    const cumulative = coerceScalarToLogical(args[3] as CellValue);
+    if (isError(cumulative)) return cumulative;
     const finiteErr = ensureFinite(x, mean, sd);
     if (finiteErr) return finiteErr;
     if (sd <= 0) return new SpreadsheetError(ErrorType.NUM);
@@ -601,7 +595,7 @@ function zTestImpl(
   // Evaluate the hypothesized mean x (scalar).
   const xValue = evaluate(args[1], ctx);
   if (isError(xValue)) return xValue;
-  const xNumeric = coerceToNumeric(xValue, ctx.numeric);
+  const xNumeric = coerceToNumeric(xValue, ctx);
   if (isError(xNumeric)) return xNumeric;
   const x = ctx.numeric.toApproxNumber(xNumeric);
   if (!Number.isFinite(x)) return new SpreadsheetError(ErrorType.NUM);
@@ -619,7 +613,7 @@ function zTestImpl(
   } else {
     const sigmaValue = evaluate(sigmaArg, ctx);
     if (isError(sigmaValue)) return sigmaValue;
-    const sigmaNumeric = coerceToNumeric(sigmaValue, ctx.numeric);
+    const sigmaNumeric = coerceToNumeric(sigmaValue, ctx);
     if (isError(sigmaNumeric)) return sigmaNumeric;
     sigma = ctx.numeric.toApproxNumber(sigmaNumeric);
     if (!Number.isFinite(sigma)) return new SpreadsheetError(ErrorType.NUM);
@@ -647,13 +641,14 @@ const POISSON_DIST = defineVectorizedFormulaFunction(
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
-      { kind: "approx-number" },
+      { kind: "scalar" },
     ],
   },
   (args, ctx): CellValue => {
     const kRaw = args[0] as number;
     const mean = args[1] as number;
-    const cumulative = isCumulativeTrue(args[2]);
+    const cumulative = coerceScalarToLogical(args[2] as CellValue);
+    if (isError(cumulative)) return cumulative;
     const finiteErr = ensureFinite(kRaw, mean);
     if (finiteErr) return finiteErr;
     if (mean < 0) return new SpreadsheetError(ErrorType.NUM);
@@ -739,14 +734,15 @@ const GAMMA_DIST = defineVectorizedFormulaFunction(
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
-      { kind: "approx-number" },
+      { kind: "scalar" },
     ],
   },
   (args, ctx): CellValue => {
     const x = args[0] as number;
     const alpha = args[1] as number;
     const beta = args[2] as number;
-    const cumulative = isCumulativeTrue(args[3]);
+    const cumulative = coerceScalarToLogical(args[3] as CellValue);
+    if (isError(cumulative)) return cumulative;
     const result = gammaDistCompute(x, alpha, beta, cumulative);
     if (result instanceof SpreadsheetError) return result;
     return ctx.numeric.fromNumber(result);
@@ -853,7 +849,7 @@ const BETA_DIST = defineVectorizedFormulaFunction(
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
-      { kind: "approx-number" },
+      { kind: "scalar" },
       { kind: "approx-number", optional: true, defaultValue: 0 },
       { kind: "approx-number", optional: true, defaultValue: 1 },
     ],
@@ -862,7 +858,8 @@ const BETA_DIST = defineVectorizedFormulaFunction(
     const x = args[0] as number;
     const alpha = args[1] as number;
     const beta = args[2] as number;
-    const cumulative = isCumulativeTrue(args[3]);
+    const cumulative = coerceScalarToLogical(args[3] as CellValue);
+    if (isError(cumulative)) return cumulative;
     const A = args[4] as number;
     const B = args[5] as number;
     const result = betaDistCompute(x, alpha, beta, cumulative, A, B);
@@ -997,13 +994,14 @@ const CHISQ_DIST = defineVectorizedFormulaFunction(
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
-      { kind: "approx-number" },
+      { kind: "scalar" },
     ],
   },
   (args, ctx): CellValue => {
     const x = args[0] as number;
     const df = args[1] as number;
-    const cumulative = isCumulativeTrue(args[2]);
+    const cumulative = coerceScalarToLogical(args[2] as CellValue);
+    if (isError(cumulative)) return cumulative;
     const result = chiSquareDistCompute(x, df, cumulative);
     if (result instanceof SpreadsheetError) return result;
     return ctx.numeric.fromNumber(result);
@@ -1110,6 +1108,7 @@ function collectRangeGrid(
 ): Collected | SpreadsheetError {
   // Direct range node — read grid straight from the context.
   if (arg.type === "range") {
+    if (!isCellCoordinate(arg.start.row, arg.start.col) || !isCellCoordinate(arg.end.row, arg.end.col)) return new SpreadsheetError(ErrorType.REF);
     const minRow = Math.min(arg.start.row, arg.end.row);
     const maxRow = Math.max(arg.start.row, arg.end.row);
     const minCol = Math.min(arg.start.col, arg.end.col);
@@ -1146,7 +1145,7 @@ function gridToNumbers(
       if (isError(cell)) return cell;
       if (cell === null || cell === "") continue;
       if (typeof cell === "string") continue;
-      const numeric = coerceScalarToNumeric(cell, ctx.numeric);
+      const numeric = coerceScalarToNumeric(cell, ctx);
       if (isError(numeric)) return numeric;
       nums.push(ctx.numeric.toApproxNumber(numeric));
     }
@@ -1183,9 +1182,9 @@ function chiSquareTestImpl(
       const aBlank = ao === null || ao === "" || typeof ao === "string";
       const bBlank = bo === null || bo === "" || typeof bo === "string";
       if (aBlank || bBlank) continue;
-      const an = coerceScalarToNumeric(ao, ctx.numeric);
+      const an = coerceScalarToNumeric(ao, ctx);
       if (isError(an)) return an;
-      const bn = coerceScalarToNumeric(bo, ctx.numeric);
+      const bn = coerceScalarToNumeric(bo, ctx);
       if (isError(bn)) return bn;
       const av = ctx.numeric.toApproxNumber(an);
       const bv = ctx.numeric.toApproxNumber(bn);
@@ -1274,14 +1273,15 @@ const F_DIST = defineVectorizedFormulaFunction(
       { kind: "strict-approx-number" },
       { kind: "count" },
       { kind: "count" },
-      { kind: "approx-number" },
+      { kind: "scalar" },
     ],
   },
   (args, ctx): CellValue => {
     const x = args[0] as number;
     const d1 = args[1] as number;
     const d2 = args[2] as number;
-    const cumulative = isCumulativeTrue(args[3]);
+    const cumulative = coerceScalarToLogical(args[3] as CellValue);
+    if (isError(cumulative)) return cumulative;
     const result = fDistCompute(x, d1, d2, cumulative);
     if (result instanceof SpreadsheetError) return result;
     return ctx.numeric.fromNumber(result);
@@ -1513,13 +1513,14 @@ const T_DIST = defineVectorizedFormulaFunction(
     parameters: [
       { kind: "strict-approx-number" },
       { kind: "count" },
-      { kind: "approx-number" },
+      { kind: "scalar" },
     ],
   },
   (args, ctx): CellValue => {
     const x = args[0] as number;
     const df = args[1] as number;
-    const cumulative = isCumulativeTrue(args[2]);
+    const cumulative = coerceScalarToLogical(args[2] as CellValue);
+    if (isError(cumulative)) return cumulative;
     const result = tDistCompute(x, df, cumulative);
     if (result instanceof SpreadsheetError) return result;
     return ctx.numeric.fromNumber(result);
@@ -1681,14 +1682,14 @@ function tTestImpl(
 
   const tailsVal = evaluate(args[2], ctx);
   if (isError(tailsVal)) return tailsVal;
-  const tailsNum = coerceToNumeric(tailsVal, ctx.numeric);
+  const tailsNum = coerceToNumeric(tailsVal, ctx);
   if (isError(tailsNum)) return tailsNum;
   const tails = Math.trunc(ctx.numeric.toApproxNumber(tailsNum));
   if (tails !== 1 && tails !== 2) return new SpreadsheetError(ErrorType.NUM);
 
   const typeVal = evaluate(args[3], ctx);
   if (isError(typeVal)) return typeVal;
-  const typeNum = coerceToNumeric(typeVal, ctx.numeric);
+  const typeNum = coerceToNumeric(typeVal, ctx);
   if (isError(typeNum)) return typeNum;
   const type = Math.trunc(ctx.numeric.toApproxNumber(typeNum));
   if (type !== 1 && type !== 2 && type !== 3) {
@@ -1710,9 +1711,9 @@ function tTestImpl(
         const aBlank = ao === null || ao === "" || typeof ao === "string";
         const bBlank = bo === null || bo === "" || typeof bo === "string";
         if (aBlank || bBlank) continue;
-        const an = coerceScalarToNumeric(ao, ctx.numeric);
+        const an = coerceScalarToNumeric(ao, ctx);
         if (isError(an)) return an;
-        const bn = coerceScalarToNumeric(bo, ctx.numeric);
+        const bn = coerceScalarToNumeric(bo, ctx);
         if (isError(bn)) return bn;
         diffs.push(
           ctx.numeric.toApproxNumber(an) - ctx.numeric.toApproxNumber(bn),
@@ -1813,14 +1814,15 @@ const LOGNORM_DIST = defineVectorizedFormulaFunction(
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
-      { kind: "approx-number" },
+      { kind: "scalar" },
     ],
   },
   (args, ctx): CellValue => {
     const x = args[0] as number;
     const mean = args[1] as number;
     const sd = args[2] as number;
-    const cumulative = isCumulativeTrue(args[3]);
+    const cumulative = coerceScalarToLogical(args[3] as CellValue);
+    if (isError(cumulative)) return cumulative;
     const result = lognormDistCompute(x, mean, sd, cumulative);
     if (result instanceof SpreadsheetError) return result;
     return ctx.numeric.fromNumber(result);
@@ -1952,7 +1954,7 @@ const HYPGEOM_DIST = defineVectorizedFormulaFunction(
       { kind: "count" },
       { kind: "count" },
       { kind: "count" },
-      { kind: "approx-number" },
+      { kind: "scalar" },
     ],
   },
   (args, ctx): CellValue => {
@@ -1960,7 +1962,8 @@ const HYPGEOM_DIST = defineVectorizedFormulaFunction(
     const numSample = args[1] as number;
     const popS = args[2] as number;
     const numPop = args[3] as number;
-    const cumulative = isCumulativeTrue(args[4]);
+    const cumulative = coerceScalarToLogical(args[4] as CellValue);
+    if (isError(cumulative)) return cumulative;
     const result = hypgeomDistCompute(sampleS, numSample, popS, numPop, cumulative);
     if (result instanceof SpreadsheetError) return result;
     return ctx.numeric.fromNumber(result);
@@ -2028,14 +2031,15 @@ const NEGBINOM_DIST = defineVectorizedFormulaFunction(
       { kind: "count" },
       { kind: "count" },
       { kind: "strict-approx-number" },
-      { kind: "approx-number" },
+      { kind: "scalar" },
     ],
   },
   (args, ctx): CellValue => {
     const f = args[0] as number;
     const s = args[1] as number;
     const p = args[2] as number;
-    const cumulative = isCumulativeTrue(args[3]);
+    const cumulative = coerceScalarToLogical(args[3] as CellValue);
+    if (isError(cumulative)) return cumulative;
     const result = negBinomDistCompute(f, s, p, cumulative);
     if (result instanceof SpreadsheetError) return result;
     return ctx.numeric.fromNumber(result);
@@ -2096,14 +2100,15 @@ const WEIBULL_DIST = defineVectorizedFormulaFunction(
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
       { kind: "strict-approx-number" },
-      { kind: "approx-number" },
+      { kind: "scalar" },
     ],
   },
   (args, ctx): CellValue => {
     const x = args[0] as number;
     const alpha = args[1] as number;
     const beta = args[2] as number;
-    const cumulative = isCumulativeTrue(args[3]);
+    const cumulative = coerceScalarToLogical(args[3] as CellValue);
+    if (isError(cumulative)) return cumulative;
     const result = weibullCompute(x, alpha, beta, cumulative);
     if (result instanceof SpreadsheetError) return result;
     return ctx.numeric.fromNumber(result);
@@ -2151,9 +2156,9 @@ function probImpl(
     const pBlank = pCell === null || pCell === "" || typeof pCell === "string";
     if (xBlank || pBlank) continue;
 
-    const xNumeric = coerceScalarToNumeric(xCell, ctx.numeric);
+    const xNumeric = coerceScalarToNumeric(xCell, ctx);
     if (isError(xNumeric)) return xNumeric;
-    const pNumeric = coerceScalarToNumeric(pCell, ctx.numeric);
+    const pNumeric = coerceScalarToNumeric(pCell, ctx);
     if (isError(pNumeric)) return pNumeric;
     xNums.push(ctx.numeric.toApproxNumber(xNumeric));
     pNums.push(ctx.numeric.toApproxNumber(pNumeric));
@@ -2174,7 +2179,7 @@ function probImpl(
 
   const lowerVal = evaluate(args[2], ctx);
   if (isError(lowerVal)) return lowerVal;
-  const lowerNum = coerceToNumeric(lowerVal, ctx.numeric);
+  const lowerNum = coerceToNumeric(lowerVal, ctx);
   if (isError(lowerNum)) return lowerNum;
   const lower = ctx.numeric.toApproxNumber(lowerNum);
   if (!Number.isFinite(lower)) return new SpreadsheetError(ErrorType.NUM);
@@ -2183,7 +2188,7 @@ function probImpl(
   if (args.length === 4 && args[3] && args[3].type !== "omitted") {
     const upperVal = evaluate(args[3], ctx);
     if (isError(upperVal)) return upperVal;
-    const upperNum = coerceToNumeric(upperVal, ctx.numeric);
+    const upperNum = coerceToNumeric(upperVal, ctx);
     if (isError(upperNum)) return upperNum;
     upper = ctx.numeric.toApproxNumber(upperNum);
     if (!Number.isFinite(upper)) return new SpreadsheetError(ErrorType.NUM);

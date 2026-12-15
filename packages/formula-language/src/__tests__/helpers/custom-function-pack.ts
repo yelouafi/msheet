@@ -21,7 +21,7 @@ const TEST_DOUBLEUP_FUNCTION: FormulaFunctionDefinition = {
     const value = evaluate(valueNode, ctx);
     if (isError(value)) return value;
 
-    const numericValue = coerceToNumeric(value, ctx.numeric);
+    const numericValue = coerceToNumeric(value, ctx);
     if (isError(numericValue)) return numericValue;
 
     return ctx.numeric.mul(numericValue, ctx.numeric.fromNumber(2));

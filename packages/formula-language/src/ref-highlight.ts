@@ -3,6 +3,7 @@ import type { ASTNode, StructuredReferenceNode } from "@msheet/formula/ast";
 import type { FormulaDialectOptions } from "@msheet/formula/dialect";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { parse } from "./parser";
+import { parseAxisRange } from "@msheet/formula/parser";
 import { TokenType, Token } from "@msheet/formula/tokens";
 import { letterToCol } from "@msheet/core/cell-address";
 import type { FormulaFunctionResolutionOptions } from "./function-registry";
@@ -147,12 +148,7 @@ function collectRefsFromAST(
       });
       break;
     case "referenceRange":
-      out.push({
-        start: node.span.start,
-        end: node.span.end,
-        cells: [{ row: node.start.row, col: node.start.col }],
-        sheet: node.start.sheet,
-      });
+      collectRefsFromAST(node.start, out, options, scopedNames);
       collectRefsFromAST(node.end, out, options, scopedNames);
       break;
     case "binaryOp":
@@ -166,6 +162,16 @@ function collectRefsFromAST(
       collectRefsFromAST(node.operand, out, options, scopedNames);
       break;
     case "functionCall":
+      if (node.functionId === "let" && node.args.length >= 3 && node.args.length % 2 === 1) {
+        const local = new Set(scopedNames);
+        for (let index = 0; index < node.args.length - 1; index += 2) {
+          collectRefsFromAST(node.args[index + 1]!, out, options, local);
+          const label = node.args[index]!;
+          if (label.type === "name" && !label.qualifier) local.add(label.name.toUpperCase());
+        }
+        collectRefsFromAST(node.args[node.args.length - 1]!, out, options, local);
+        break;
+      }
       if (node.functionId === "lambda" && node.args.length > 0) {
         const lambdaScope = new Set(scopedNames);
         for (const param of node.args.slice(0, -1)) {
@@ -222,6 +228,23 @@ function collectRefsFromAST(
 
 // --- Token-based extraction (fallback for incomplete formulas) ---
 
+function incompleteFormulaAst(tokens: Token[], options: FormulaRefExtractionOptions): ASTNode {
+  const pending: TokenType[] = [];
+  for (const token of tokens) {
+    if (token.type === TokenType.LParen) pending.push(TokenType.RParen);
+    else if (token.type === TokenType.LBrace) pending.push(TokenType.RBrace);
+    else if (token.type === pending[pending.length - 1]) pending.pop();
+  }
+  const eof = tokens[tokens.length - 1]!, last = tokens[tokens.length - 2];
+  const operands = new Set([TokenType.Plus, TokenType.Minus, TokenType.Star, TokenType.Slash,
+    TokenType.Caret, TokenType.Ampersand, TokenType.GT, TokenType.LT, TokenType.GTE,
+    TokenType.LTE, TokenType.EQ, TokenType.NEQ, TokenType.Comma, TokenType.LParen, TokenType.LBrace, TokenType.Semicolon]);
+  const completed = tokens.slice(0, -1);
+  if (last && operands.has(last.type)) completed.push({type: TokenType.Number, value: "0", position: eof.position});
+  for (const type of pending.reverse()) completed.push({type, value: type === TokenType.RParen ? ")" : "}", position: eof.position});
+  return parse([...completed, eof], options);
+}
+
 function parseStructuredReferenceTokens(
   structuredToken: Token,
   tableToken?: Token,
@@ -253,6 +276,17 @@ function collectRefsFromTokens(
   let i = 0;
   while (i < tokens.length) {
     const tok = tokens[i];
+
+    const isAxis = (token: Token | undefined) => token?.type === TokenType.ColumnRange || token?.type === TokenType.RowRange;
+    const qualifiedColumns = tok.type === TokenType.Identifier && tokens[i + 1]?.type === TokenType.Exclamation && isAxis(tokens[i + 2]);
+    if (qualifiedColumns || isAxis(tok)) {
+      const columns = qualifiedColumns ? tokens[i + 2] : tok;
+      const range = parseAxisRange(columns.value);
+      out.push({start: tok.position, end: columns.position + columns.value.length,
+        cells: cellsForRange(range.start, range.end, options.compactRanges), ...(qualifiedColumns ? {sheet: tok.value} : {})});
+      i += qualifiedColumns ? 3 : 1;
+      continue;
+    }
 
     // Check for sheet-qualified ref: Identifier ! CellRef
     if (
@@ -373,8 +407,15 @@ export function extractFormulaRefs(
       raw = [];
       collectRefsFromAST(ast, raw, options, new Set());
     } catch {
-      // Parse failed (incomplete formula) — use tokens directly
-      raw = collectRefsFromTokens(tokens, options);
+      try {
+        // Complete only missing operands/delimiters for highlighting. Reuse the
+        // AST scope rules; synthesized number/closing tokens add no references.
+        const ast = incompleteFormulaAst(tokens, options);
+        raw = [];
+        collectRefsFromAST(ast, raw, options, new Set());
+      } catch {
+        raw = collectRefsFromTokens(tokens, options);
+      }
     }
   } catch {
     // Tokenizer failed — nothing to extract

@@ -12,7 +12,7 @@ it("translates relative endpoints while preserving anchors, qualifiers, text and
 it("invalidates complete ranges when an endpoint translates outside valid coordinates", () => {
   const result = copyCellContent({kind: "formula", formula: "=A1:B2+$C$3+D4"}, {row: 2, col: 2}, {row: 0, col: 0}, "Source", budget());
   expect(result).toEqual({kind: "formula", formula: "=#REF!+$C$3+B2"});
-  expect(copy("=B1", 0, Number.MAX_SAFE_INTEGER - 1)).toEqual({kind: "formula", formula: "=#REF!"});
+  expect(copy("=B1", 0, 16383)).toEqual({kind: "formula", formula: "=#REF!"});
 });
 it("retains literal source metadata and never interprets formula-looking literal text", () => {
   const content = {kind: "literal" as const, input: "'=A1", value: "=A1"};

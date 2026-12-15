@@ -6,7 +6,7 @@ import {moveDirectRangeReference, type DirectRangeMove} from "./move-direct-refe
 
 export function moveCellHyperlink(link: Immutable<CellHyperlink> | undefined, move: DirectRangeMove,
   budget: CalculationBudget): Immutable<CellHyperlink> | undefined {
-  if (link?.kind !== "range" || link.sheetId !== move.sourceSheetId) return link;
+  if (link?.kind !== "range") return link;
   if (link.range !== undefined) {
     const projected = moveDirectRangeReference(link, move, budget);
     return projected === link ? link : ownData({...link, ...projected});

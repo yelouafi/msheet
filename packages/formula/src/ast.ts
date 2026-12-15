@@ -59,7 +59,7 @@ export interface RangeNode {
 
 export interface ReferenceRangeNode {
   type: "referenceRange";
-  start: CellRef;
+  start: ASTNode;
   end: ASTNode;
   span: Span;
 }
@@ -84,14 +84,14 @@ export interface BinaryOpNode {
 
 export interface UnaryOpNode {
   type: "unaryOp";
-  op: "+" | "-";
+  op: "+" | "-" | "@";
   operand: ASTNode;
   span: Span;
 }
 
 export interface PostfixOpNode {
   type: "postfixOp";
-  op: "%";
+  op: "%" | "#";
   operand: ASTNode;
   span: Span;
 }

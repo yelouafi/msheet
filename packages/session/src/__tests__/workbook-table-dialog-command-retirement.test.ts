@@ -1,5 +1,4 @@
 import {expect,it,vi} from "vitest";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import {createWorkbookSession} from "../runtime";
 async function setup(){const s=createWorkbookSession({},error=>{throw error;});await s.pasteText("Product\tQty\tPrice\nTea\t2\t5\nCoffee\t3\t7\nTea\t2\t9\nMint\t4\t11");await s.execute({kind:"table.create",sheetId:"sheet-1",start:{row:0,col:0},end:{row:4,col:2},name:"SalesData"});return s;}

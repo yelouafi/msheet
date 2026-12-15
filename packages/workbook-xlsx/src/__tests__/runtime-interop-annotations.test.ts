@@ -1,7 +1,6 @@
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 import {parseXlsxWorkbook} from "../index";
 import {createInteropAnnotationWorkbook, INTEROP_COMMENT_THREAD} from "./fixtures/runtime-interop-annotations";
-vi.mock("@msheet/workbook", () => {throw Error("Current annotation fixtures must not load the old engine.");});
 it("preserves both external-consumer notes including the note-only cell", async () => {
   const exported = await createInteropAnnotationWorkbook("notes"), parsed = await parseXlsxWorkbook(exported.bytes);
   expect(exported.warnings).toEqual([]); expect(parsed.warnings).toEqual([]);

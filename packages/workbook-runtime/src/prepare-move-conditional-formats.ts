@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import type {CellCoord} from "@msheet/core/types";
 import type {RectBounds} from "@msheet/core/bounds";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
@@ -14,12 +15,13 @@ type Rule = Immutable<AuthoredConditionalFormatRule>;
  * must already be reflected in its grid. Scoped owners bypass rectangle clipping
  * entirely, including rules with no current generated cells. */
 export function prepareMoveConditionalFormats(state: Immutable<WorkbookState>,
-  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope},
+  move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope; readonly formulaBounds?: Immutable<RectBounds>; readonly sourceGeometry?: {readonly rows: number; readonly cols: number}},
   nextRule: number, budget: CalculationBudget, registry: FormulaFunctionRegistryReadView) {
   const sheets = state.document.sheetOrder.map(id => {
     budget.charge("maxCellReads", 1);
     const sheet = state.document.sheets[id];
-    return {...sheet, rows: sheet.gridRows, cols: sheet.gridCols};
+    return {...sheet, rows: Math.max(sheet.gridRows, id === move.nameScope.sourceSheetId ? move.sourceGeometry?.rows ?? 0 : 0),
+      cols: Math.max(sheet.gridCols, id === move.nameScope.sourceSheetId ? move.sourceGeometry?.cols ?? 0 : 0)};
   });
   const source = sheets.find(sheet => sheet.id === move.nameScope.sourceSheetId);
   const target = sheets.find(sheet => sheet.id === move.nameScope.targetSheetId);
@@ -31,8 +33,8 @@ export function prepareMoveConditionalFormats(state: Immutable<WorkbookState>,
       for (const rule of sheet.dataValidationRules ?? []) yield rule.id;
     }
   }
-  const placed = moveRangeRulePlacements(ordinary.get(source.id)!, ordinary.get(target.id)!, source, target,
-    move.bounds, move.start, nextRule, occupied(), budget);
+  const placed = moveRangeRulePlacements(ordinary.get(source.id)!, ordinary.get(target.id)!, {...source, rows: MAX_ROWS, cols: MAX_COLS}, {...target, rows: MAX_ROWS, cols: MAX_COLS},
+    move.formulaBounds ?? move.bounds, move.start, nextRule, occupied(), budget);
   const placements: MoveRulePlacement<Rule>[] = [...placed.placements];
   for (const sheet of sheets) if (sheet.id !== source.id && sheet.id !== target.id) {
     for (const rule of ordinary.get(sheet.id)!) {
@@ -60,7 +62,7 @@ export function prepareMoveConditionalFormats(state: Immutable<WorkbookState>,
       retained.push(movePivotConditionalFormatRule(original, {report: {id: pivot.id, sheetId: sheet.id, sheetName: sheet.name,
         anchor: pivot.anchor, measureIds: measures.map(measure => measure.id), cells: result?.layout.cells ?? []},
         grid: {rows: sheet.rows, cols: sheet.cols}}, {kind: "move", relocate: false,
-        sourceRange: {start: move.bounds.topLeft, end: move.bounds.bottomRight}, targetStart: move.start, nameScope: move.nameScope}, budget, registry));
+        sourceRange: {start: (move.formulaBounds ?? move.bounds).topLeft, end: (move.formulaBounds ?? move.bounds).bottomRight}, targetStart: move.start, nameScope: move.nameScope}, budget, registry));
     }
     // Incoming source rules follow existing destination precedence. Preserve the
     // original order/priority representation on sheets receiving no new owners.

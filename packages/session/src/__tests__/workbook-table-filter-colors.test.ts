@@ -59,7 +59,8 @@ it("retains absent active colors, offers no-color choices and resolves captured 
   session.beginEdit("draft");
   const disabled = getWorkbookTableFilterColorsReadModel(session.snapshot(), header.tableId, header.columnId);
   if (disabled.status !== "available") throw new Error("Missing colors");
-  expect(disabled.options.every(option => !option.enabled)).toBe(true);
+  expect(disabled.options).toHaveLength(4);
+  expect(disabled.options.every(option => !option.filterEnabled && !option.sortEnabled)).toBe(true);
   session.dispose();
 });
 

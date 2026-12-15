@@ -82,10 +82,8 @@ it("cancels stale geometry and editing, ignores invalid hits, and preserves frac
 
 it("resizes disjoint selected columns once and restores all dimensions in one undo", async () => {
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), resize = createWorkbookHeaderResize(() => {});
-  session.select(sheetId, {activeCell: {row: 0, col: 1}, ranges: [
-    {start: {row: 0, col: 1}, end: {row: 19, col: 1}},
-    {start: {row: 19, col: 3}, end: {row: 0, col: 3}},
-  ]});
+  await session.selectHeader(sheetId, {kind: "column", index: 1});
+  await session.selectHeader(sheetId, {kind: "column", index: 3}, false, true);
   const frame = createWorkbookGridFrame(session.snapshot(), viewport);
   resize.begin(frame, 1, {x: 450, y: 10}); resize.move(frame, 1, {x: 470, y: 10});
   const command = resize.end(frame, 1)!;
@@ -99,9 +97,10 @@ it("resizes disjoint selected columns once and restores all dimensions in one un
   session.dispose();
 });
 
-it("resizes selected rows together but an unselected handle independently", () => {
+it("resizes selected rows together but an unselected handle independently", async () => {
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), resize = createWorkbookHeaderResize(() => {});
-  session.select(sheetId, {activeCell: {row: 1, col: 0}, ranges: [{start: {row: 3, col: 9}, end: {row: 1, col: 0}}]});
+  await session.selectHeader(sheetId, {kind: "row", index: 3});
+  await session.selectHeader(sheetId, {kind: "row", index: 1}, true);
   const frame = createWorkbookGridFrame(session.snapshot(), viewport);
   resize.begin(frame, 1, {x: 20, y: 120}); resize.move(frame, 1, {x: 20, y: 138});
   expect(resize.end(frame, 1)).toMatchObject({writes: [{index: 1, size: 42}, {index: 2, size: 42}, {index: 3, size: 42}]});

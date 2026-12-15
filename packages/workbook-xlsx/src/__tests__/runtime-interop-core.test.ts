@@ -1,18 +1,17 @@
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {getCellBorderStyle} from "@msheet/core/borders";
 import {parseRuntimeXlsxWorkbook} from "../runtime";
 import {parseXlsxWorkbook} from "../index";
 import {createInteropCoreWorkbook, INTEROP_CORE_OPTIONS, INTEROP_CORE_RULES} from "./fixtures/runtime-interop-core";
-vi.mock("@msheet/workbook", () => {throw Error("Core interoperability fixture must use the current runtime.");});
 it("preserves the external core fixture's formulas, table, filters, outlines and formatting", async () => {
   const exported = await createInteropCoreWorkbook();
   expect(exported.warnings.map(warning => warning.code)).toEqual(["dimensions-approximated"]);
   const parsed = await parseXlsxWorkbook(exported.bytes), sheet = parsed.document.sheets["sheet-1"];
   expect(sheet.cells["3,0"]).toMatchObject({input: "=SUM(A2:A3)", value: {kind: "number", value: 20}});
   expect(["8,0", "8,1", "9,0", "9,1"].map(key => sheet.cells[key]?.value)).toEqual([10, 15, 20, 25].map(value => ({kind: "number", value})));
-  expect(sheet.cells["1,1"]?.input).toBe("Coffee");
-  expect(sheet.cells["2,1"]?.input).toBe("Tea");
+  expect(sheet.cells["1,1"]?.input).toBe("Tea");
+  expect(sheet.cells["2,1"]?.input).toBe("Coffee");
   expect(sheet.tabColor).toBe("#7c3aed");
   expect(parsed.document.customColors).toEqual(expect.arrayContaining(["#123456", "#abcdef"]));
   expect(sheet.filters).toMatchObject({range: {start: {row: 0, col: 4}, end: {row: 2, col: 5}}, criteria: {4: {type: "equals", value: "East"}}});
@@ -29,7 +28,7 @@ it("preserves the external core fixture's formulas, table, filters, outlines and
   }));
   expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({color: "#ff0000", width: 3, lineStyle: "solid"});
   expect(parsed.document.sheets["sheet-2"].visibility).toBe("hidden");
-  const imported = await parseRuntimeXlsxWorkbook(exported.bytes, INTEROP_CORE_OPTIONS, {time: 1000, randomSeed: 42});
+  const imported = await parseRuntimeXlsxWorkbook(exported.bytes, INTEROP_CORE_OPTIONS, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
   const loaded = loadWorkbookRuntime(imported.document, INTEROP_CORE_OPTIONS, error => {throw error;});
   expect(loaded.status).toBe("loaded");
   if (loaded.status !== "loaded") throw Error(loaded.message);

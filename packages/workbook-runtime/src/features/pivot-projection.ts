@@ -1,7 +1,8 @@
+import { isCellCoordinate, MAX_ROWS, MAX_COLS } from "@msheet/core/cell-address";
 import { doBoundsIntersect, normalizeBounds } from "@msheet/core/bounds";
 import type { CellCoord } from "@msheet/core/types";
 import { createPivotGeneratedRegion, type PivotTabularLayout } from "@msheet/pivot";
-import { CellEditor } from "../internal/cell-store";
+import { CellEditor, equalStoredCells } from "../internal/cell-store";
 import { equalData } from "../internal/equal-data";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -26,7 +27,7 @@ export function preparePivotProjection(
   for (const pivot of pivots) {
     const {width, height, cells} = pivot.layout;
     if (![pivot.anchor.row, pivot.anchor.col, width, height].every(n => Number.isSafeInteger(n) && n >= 0)
-      || !Number.isSafeInteger(pivot.anchor.row + height) || !Number.isSafeInteger(pivot.anchor.col + width)) throw new TypeError("Invalid Pivot projection extent.");
+      || !isCellCoordinate(pivot.anchor.row, pivot.anchor.col) || pivot.anchor.row + height > MAX_ROWS || pivot.anchor.col + width > MAX_COLS) throw new TypeError("Invalid Pivot projection extent.");
     if (!width || !height) {
       if (cells.length) throw new TypeError("Empty Pivot projection contains cells.");
       continue;
@@ -50,6 +51,8 @@ export function preparePivotProjection(
   }
   return ownData(Object.fromEntries([...sheets].map(([id, sheet]) => {
     const result = ownData({cells: sheet.editor.finish().cells, regions: sheet.regions});
-    return [id, previous[id] && equalData(previous[id], result) ? previous[id] : result];
+    const before = previous[id];
+    return [id, before && equalData(before.regions, result.regions)
+      && equalStoredCells<GeneratedCell>(before.cells, result.cells, equalData) ? before : result];
   })));
 }

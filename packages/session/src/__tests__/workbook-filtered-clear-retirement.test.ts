@@ -1,6 +1,5 @@
 import {expect,it,vi} from "vitest";
 import {getCellBorderStyle} from "@msheet/core/borders";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import {createWorkbookSession} from "../runtime";
 import {RANGE_MUTATION_CASE_SEEDS,ReplayableRangeMutationCase} from "./helpers/range-mutation-metamorphic";
@@ -16,7 +15,7 @@ it.each(RANGE_MUTATION_CASE_SEEDS.slice(0,4))("clears hidden and filtered rows w
   expect(s.snapshot().workbook.sheet(sheetId).filteredRows).toEqual({2:true,4:true});s.clearHistory();const before=s.snapshot();
   expect(await s.clearSelection(all?"all":"content")).toMatchObject({status:"committed"});const after=s.snapshot(),sheet=after.workbook.sheet(sheetId);
   expect(Array.from({length:4},(_,i)=>after.workbook.cell(sheetId,{row:i+1,col:0})?.input??"")).toEqual(["","","",""]);
-  expect(sheet.hiddenRows).toEqual({2:true});expect(sheet.filteredRows).toEqual({1:true,2:true,3:true,4:true});
+  expect(sheet.hiddenRows).toEqual({});expect(sheet.filteredRows).toEqual({2:true,4:true});
   expect(after.workbook.cell(sheetId,{row:0,col:0})?.input).toBe("Status");
   if(all){expect(after.workbook.cell(sheetId,{row:1,col:0})?.format).toBeUndefined();expect(getCellBorderStyle(sheet.borderEdges,2,0,"left")).toBeUndefined();}
   else{expect(after.workbook.cell(sheetId,{row:1,col:0})?.format).toMatchObject({bgColor:"#dcfce7",bold:true});expect(getCellBorderStyle(sheet.borderEdges,2,0,"left")).toMatchObject({color:"#16a34a",width:2});}

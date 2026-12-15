@@ -49,6 +49,7 @@ it("rejects unsupported settings and edits under protection without publication"
   }
   const {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} = await import("@msheet/core/protection");
   await session.execute({kind: "sheet.protect", sheetId: "sheet-1", definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, pivotTables: false}}});
+  expect(read().presentation.style.presets).toHaveLength(3);
   expect(read().presentation.style.presets.every(preset => preset.command === null)).toBe(true);
   expect((await patch({reportLayout: "compact"})).status).toBe("rejected");
   session.dispose();

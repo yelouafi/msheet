@@ -1,3 +1,4 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
 import {expect, it, vi} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {createWorkbookRuntime, loadWorkbookRuntime} from "../create-workbook-runtime";
@@ -14,7 +15,7 @@ it("recalculates import formulas and produces a strictly loadable native documen
     {row: 0, col: 0, input: "=RAND()"}, {row: 1, col: 0, input: "=A1+1"}, {row: 2, col: 0, input: "=SEQUENCE(1,2)"},
   ]});
   const before = runtime.snapshot(), {results, ...authored} = before.document();
-  const input = {authored, retainedPivots: results.pivots, evaluation: {time: 1000, randomSeed: 42}};
+  const input = {authored, retainedPivots: results.pivots, evaluation: {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42}};
   const first = prepareWorkbookImport(input, registry, limits), second = prepareWorkbookImport(input, registry, limits);
   if (first.status !== "prepared" || second.status !== "prepared") throw new Error("Expected prepared import");
   const document = exportWorkbookDocument(ownData(first.state), createCalculationBudget(limits));
@@ -37,7 +38,7 @@ it("retains a manually refreshed Pivot capture after its source cells change", a
   if (prepared.status !== "prepared") throw new Error(prepared.status === "rejected" ? prepared.message : "Unexpected import result");
   expect(prepared.state.calculation.pivots).toEqual(results.pivots);
 });
-it("rejects invalid owners, missing Pivot captures, accessors and exhausted work budgets", async () => {
+it("rejects invalid owners, missing Pivot captures and accessors", async () => {
   const runtime = createWorkbookRuntime({}, () => {}), {results, ...authored} = runtime.snapshot().document();
   const input = {authored, retainedPivots: {}, evaluation: results.evaluation};
   expect(prepareWorkbookImport({...input, cachedCells: {}}, registry, limits)).toMatchObject({status: "rejected", code: "invalidDocument"});
@@ -45,7 +46,8 @@ it("rejects invalid owners, missing Pivot captures, accessors and exhausted work
   expect(prepareWorkbookImport({...input, retainedPivots: {unknown: {}}}, registry, limits)).toMatchObject({status: "rejected", code: "invalidDocument"});
   const getter = vi.fn(); expect(prepareWorkbookImport({get authored() {return getter();}}, registry, limits)).toMatchObject({status: "rejected", code: "invalidDocument"});
   expect(getter).not.toHaveBeenCalled();
-  expect(prepareWorkbookImport(input, registry, resolveCalculationLimits({maxMaterializedCells: 1}))).toMatchObject({status: "rejected", code: "calculationLimit"});
+  // Import work is proportional to the file (like a load); only a formula or a Pivot calculation is metered, each alone.
+  expect(prepareWorkbookImport(input, registry, resolveCalculationLimits({maxMaterializedCells: 1})).status).toBe("prepared");
 });
 
 it("settles imported filters and visibility-dependent formulas before strict verification", async () => {
@@ -58,6 +60,6 @@ it("settles imported filters and visibility-dependent formulas before strict ver
   const prepared = prepareWorkbookImport({authored, retainedPivots: {}, evaluation: results.evaluation}, registry, limits);
   if (prepared.status !== "prepared") throw new Error(prepared.status === "rejected" ? prepared.message : "Unexpected import result");
   const document = exportWorkbookDocument(ownData(prepared.state), createCalculationBudget(limits));
-  expect(document.results.filteredRows).toEqual({"sheet-1": {1: true}});
+  expect(readSheetFilteredRows(document, "sheet-1")).toEqual({1: true});
   expect(document.results.cells["sheet-1"].find(cell => cell.row === 4)?.data.value).toEqual({kind: "number", value: 9});
 });

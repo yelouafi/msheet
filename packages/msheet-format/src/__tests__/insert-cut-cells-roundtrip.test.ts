@@ -1,9 +1,8 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it} from "vitest";
 import type {Immutable} from "@msheet/core/owned-data";
 import {createPivotRangeSource} from "@msheet/pivot";
 import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookCommand, type WorkbookDocument} from "@msheet/workbook-runtime";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 type InsertShift = "down" | "right";
 
 const INSERT_SHIFTS = ["down", "right"] as const;
@@ -67,8 +66,7 @@ async function createInsertCutDocument(shift: InsertShift) {
     await commit(runtime, {kind: "conditionalFormat.create", sheetId: inputSheetId, definition: {ranges: [SOURCE_RANGE],
       condition: {type: "formula", formula: "=A2<>Report!E5"}, format: {bold: true, textColor: "#123456"}}});
     await commit(runtime, {kind: "dataValidation.create", sheetId: inputSheetId, definition: {
-      ranges: [SOURCE_RANGE], allowBlank: true, invalidBehavior: "warn", condition: {kind: "list", source: {
-        kind: "range", sheetId: inputSheetId, range: {start: {row: 1, col: 0}, end: {row: 2, col: 0}}}}}});
+      ranges: [SOURCE_RANGE], allowBlank: true, invalidBehavior: "warn", condition: {kind: "list", source: {kind: "reference", formula: "=$A$2:$A$3"}, formulaAnchor: {row: 0, col: 0}}}});
     const document = JSON.parse(JSON.stringify(runtime.snapshot().document()));
     document.pivotSources[pivotSourceId] = createPivotRangeSource({id: pivotSourceId, sheetId: inputSheetId, range: SOURCE_RANGE});
     const loaded = loadWorkbookRuntime(document, {}, error => {throw error;});
@@ -182,11 +180,7 @@ describe("native insert-cut-cells compatibility", () => {
         ranges: [TARGET_RANGE],
         condition: {
           kind: "list",
-          source: {
-            kind: "range",
-            sheetId: fixture.reportSheetId,
-            range: { start: { row: 5, col: 4 }, end: { row: 6, col: 4 } },
-          },
+          source: {kind: "reference", formula: "=$E$6:$E$7"}, formulaAnchor: {row: 4, col: 4},
         },
       }));
 

@@ -49,6 +49,7 @@ it("rejects malformed settings, unknown measures and protection without publicat
   const target = read().measures[0]!.target!;
   const {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} = await import("@msheet/core/protection");
   await session.execute({kind: "sheet.protect", sheetId: "sheet-1", definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, pivotTables: false}}});
+  expect(read().measures).toHaveLength(2);
   expect(read().measures.every(measure => !measure.target && measure.aggregations.every(option => !option.command))).toBe(true);
   expect((await session.execute({...target, expectedRevision: session.snapshot().workbook.revision, patch: {caption: "Forged"}})).status).toBe("rejected");
   session.dispose();

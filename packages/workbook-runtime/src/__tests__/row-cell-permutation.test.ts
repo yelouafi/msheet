@@ -17,7 +17,7 @@ it("applies a captured sort order without overwriting sources and translates mov
     {row: 1, col: 2, input: "Only here"}, {row: 1, col: 3, input: "Outside"},
   ]});
   const state = runtime.read().state, cells = state.document.sheets["sheet-1"].cells;
-  const plan = prepareRowSortPlan({range: {start: bounds.topLeft, end: bounds.bottomRight}, grid: {rows: 10, cols: 10}, keys: [{kind: "value", col: 0, order: "asc"}], locale: "en",
+  const plan = prepareRowSortPlan({range: {start: bounds.topLeft, end: bounds.bottomRight}, grid: {rows: 10, cols: 10}, keys: [{kind: "value", col: 0, order: "asc"}], visibleRows: [1, 2, 3], locale: "en",
     cells, calculated: state.calculation.cells["sheet-1"]}, budget());
   const moved = prepareRowCellPermutation(cells, plan.bounds, plan.sourceRows, budget());
   const at = (row: number, col: number) => readStoredCell<AuthoredCell>(moved.cells, row, col);
@@ -46,11 +46,11 @@ it("preserves formatting, links, notes and comment threads as owned cell data", 
 
 it("does not enumerate empty columns in very wide sparse ranges", () => {
   const editor = new CellEditor<AuthoredCell>(null);
-  editor.set(0, 100_000_000, {content: {kind: "literal", input: "Far", value: "Far"}});
+  editor.set(0, 16383, {content: {kind: "literal", input: "Far", value: "Far"}});
   const cells = editor.finish().cells;
-  const moved = prepareRowCellPermutation(cells, {topLeft: {row: 0, col: 0}, bottomRight: {row: 1, col: 100_000_000}}, [1, 0],
+  const moved = prepareRowCellPermutation(cells, {topLeft: {row: 0, col: 0}, bottomRight: {row: 1, col: 16384}}, [1, 0],
     createCalculationBudget(resolveCalculationLimits({maxCellReads: 2, maxMaterializedCells: 3})));
-  expect(readStoredCell(moved.cells, 1, 100_000_000)).toMatchObject({value: {content: {input: "Far"}}});
+  expect(readStoredCell(moved.cells, 1, 16383)).toMatchObject({value: {content: {input: "Far"}}});
 });
 
 it("validates permutations and discards budget failures without mutating source cells", () => {

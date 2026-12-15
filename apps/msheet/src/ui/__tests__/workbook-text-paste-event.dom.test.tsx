@@ -54,7 +54,7 @@ it("uses captured formulas only when both clipboard marker and copied text match
     controller.dispose(); session.dispose();
   }
 });
-it("falls back to a compatible rich flavor before text for unsupported native envelopes", async () => {
+it("falls back to text for unsupported or stale native envelopes", async () => {
   const {handleWorkbookTextCopyEvent} = await import("../workbook-text-copy-event");
   const {WORKBOOK_DOCUMENT_CLIPBOARD_MIME} = await import("@msheet/msheet-format/clipboard");
   const source = createWorkbookSession({}, () => {}), sourceController = new WorkbookInteractionController(source, () => {});
@@ -70,25 +70,10 @@ it("falls back to a compatible rich flavor before text for unsupported native en
   const original = data.get(WORKBOOK_DOCUMENT_CLIPBOARD_MIME)!;
   data.set(WORKBOOK_DOCUMENT_CLIPBOARD_MIME, JSON.stringify({...JSON.parse(original), version: 999}));
   expect((await handleWorkbookTextPasteEvent(event, targetController, "grid"))?.status).toBe("committed");
-  expect(target.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})?.input).toBe("=1+2");
-  const compatible = data.get("application/x-msheet")!;
-  data.delete("application/x-msheet");
-  target.selectCell("sheet-1", {row: 3, col: 0});
-  await handleWorkbookTextPasteEvent(event, targetController, "grid");
-  expect(target.snapshot().workbook.cell("sheet-1", {row: 3, col: 0})?.input).toBe("3");
-  data.set("application/x-msheet", compatible);
+  expect(target.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})?.input).toBe("3");
   data.set(WORKBOOK_DOCUMENT_CLIPBOARD_MIME, original); data.set("text/plain", "changed");
   target.selectCell("sheet-1", {row: 2, col: 0});
   await handleWorkbookTextPasteEvent(event, targetController, "grid");
   expect(target.snapshot().workbook.cell("sheet-1", {row: 2, col: 0})?.input).toBe("changed");
   sourceController.dispose(); targetController.dispose(); source.dispose(); target.dispose();
-});
-it("routes the legacy browser MIME through validated range import", async () => {
-  const session = createWorkbookSession({}, () => {}), controller = new WorkbookInteractionController(session, () => {});
-  const encoded = JSON.stringify({clipboardMode: "copy", clipboard: {sourceSheetId: "legacy", sourceSheetName: "Source",
-    bounds: {topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 0}}, cells: {"0,0": {input: "=1+2", calculatedValue: {kind: "number", value: 3}, valueText: "3"}}}});
-  const event = {defaultPrevented: false, clipboardData: {types: ["text/plain", "application/x-msheet"], getData: (type: string) => type === "text/plain" ? "3" : encoded}, preventDefault: vi.fn()};
-  expect((await handleWorkbookTextPasteEvent(event, controller, "grid"))?.status).toBe("committed");
-  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("=1+2");
-  expect(event.preventDefault).toHaveBeenCalled(); controller.dispose(); session.dispose();
 });

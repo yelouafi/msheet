@@ -1,12 +1,12 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, loadWorkbookSession, createWorkbookConditionalFormatCommand, type WorkbookSession} from "../runtime";
 const sessions: WorkbookSession[] = [];
 afterEach(() => {for (const session of sessions.splice(0)) session.dispose();});
 function createFixture() {const session = createWorkbookSession({rows: 20, cols: 10}, error => {throw error;}); sessions.push(session); return {session};}
 function activeSheetId(session: WorkbookSession) {return session.snapshot().activeSheetId;}
-function effectiveFormat(session: WorkbookSession, row: number, col: number) {return session.snapshot().workbook.format(activeSheetId(session), {row, col}).format;}
+function effectiveFormat(session: WorkbookSession, row: number, col: number) {return presentCellFormat(session.snapshot().workbook.format(activeSheetId(session), {row, col}).format);}
 
 
   it("rewrites custom conditional formulas during structural row inserts", async () => {
@@ -54,7 +54,7 @@ function effectiveFormat(session: WorkbookSession, row: number, col: number) {re
       }, format: { textColor: "#123456" }}))).status === "committed").toBe(true);
 
     expect(effectiveFormat(session, 0, 0)?.textColor).toBe("#123456");
-    expect(effectiveFormat(session, 1, 0)?.textColor).toBeUndefined();
+    expect(effectiveFormat(session, 1, 0)?.textColor).toBe("#000000");
 
     expect((await session.execute({kind: "sheet.spliceAxis", sheetId: sheetId, axis: "row", operation: "insert", index: 0, count: 1})).status === "committed").toBe(true);
 
@@ -68,7 +68,7 @@ function effectiveFormat(session: WorkbookSession, row: number, col: number) {re
       value: { kind: "formula", formula: "=B2-1" },
     });
     expect(effectiveFormat(session, 1, 0)?.textColor).toBe("#123456");
-    expect(effectiveFormat(session, 2, 0)?.textColor).toBeUndefined();
+    expect(effectiveFormat(session, 2, 0)?.textColor).toBe("#000000");
   });
 
 

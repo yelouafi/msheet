@@ -68,3 +68,13 @@ export interface NamedRangeItemReadModel {
   valueUnavailable: boolean;
 }
 
+
+/** Which names the manager list shows. */
+export type NamedRangeListFilter = "all" | "errors" | "noErrors" | "worksheet" | "workbook" | "defined" | "tables";
+/** The manager list's sort column. */
+export type NamedRangeListSort = "name" | "value" | "scope" | "reference" | "comment";
+export interface NamedRangeListView {
+  readonly filter?: NamedRangeListFilter;
+  readonly sort?: NamedRangeListSort;
+  readonly descending?: boolean;
+}

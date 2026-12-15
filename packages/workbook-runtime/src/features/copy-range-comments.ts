@@ -1,3 +1,4 @@
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type {CellCommentThread} from "@msheet/core/types";
 import type {RectBounds} from "@msheet/core/bounds";
 import type {AuthoredCell} from "../model/workbook";
@@ -17,7 +18,7 @@ export function prepareCopyRangeComments(source: CellStore<AuthoredCell>, bounds
     budget.charge("maxMaterializedCells", 1); entries.push({row, col, cell, thread: cell.commentThread});
   }
   if (!entries.length) return source;
-  const rebase = createCopiedCommentIdentities(resident, entries.map(entry => entry.thread), budget), editor = new CellEditor<AuthoredCell>(source);
+  const rebase = createCopiedCommentIdentities(resident, entries.map(entry => entry.thread), budget), editor = new CellEditor<AuthoredCell>(source, new PackedCellCodec<AuthoredCell>());
   for (const entry of entries) editor.set(entry.row, entry.col, {...entry.cell, commentThread: rebase(entry.thread)});
   return editor.finish().cells;
 }

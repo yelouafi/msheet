@@ -1,3 +1,6 @@
+import {normalizeBounds} from "@msheet/core/bounds";
+import {getRemainingRuleRanges} from "./range-transfer-coverage";
+import {isCellCoordinate, MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import {prepareTableRangeReferences} from "./table-range-references";
 import { rewriteStructuralFormulaReferences } from "./structural-formula-references";
 import { rewriteStructuralGeneratedFormulaReferences } from "./structural-generated-formula-references";
@@ -10,6 +13,7 @@ import { decodeDocumentGeneratedReferenceRegions } from "./document-generated-re
 import type { CellCoord, CellRange, SelectionRange } from "@msheet/core/types";
 import { renameNamedRangeQualifierRefsInFormula, type FormulaFunctionRegistryReadView, renameTableColumnsRefsInFormula, renameTableRefsInFormula, invalidateTableColumnRefsInFormula, invalidateSheetRefsInFormula, renameSheetRefsInFormula, translateFormulaReferences } from "@msheet/formula-language";
 import { AxisSplice } from "../internal/axis-splice";
+import {projectWorksheetRuleInterval} from "../internal/structural-range";
 import { CellShift } from "../internal/cell-shift";
 import { rewriteCellShiftFormulaReferences, validateCellShiftFormulaReferences } from "./cell-shift-formula-references";
 import { ownData, type Immutable } from "../internal/owned-data";
@@ -30,8 +34,7 @@ export function prepareStructuralFormulaBindings(basis: Basis, ranges: readonly 
   const coverage: SelectionRange[] = [];
   for (const range of ranges) {
     budget.charge("maxMaterializedCells", 1);
-    if (range.sheet !== undefined || ![range.start.row, range.start.col, range.end.row, range.end.col]
-      .every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER)) throw new TypeError("Invalid formula binding coverage.");
+    if (range.sheet !== undefined || ![range.start, range.end].every(point => isCellCoordinate(point.row, point.col))) throw new TypeError("Invalid formula binding coverage.");
     coverage.push({start: {row: Math.min(range.start.row, range.end.row), col: Math.min(range.start.col, range.end.col)},
       end: {row: Math.max(range.start.row, range.end.row), col: Math.max(range.start.col, range.end.col)}});
   }
@@ -83,20 +86,44 @@ export function extendStructuralFormulaBindings(current: readonly Immutable<Stru
   return inheritInsertedFormulaBindings(result, current.map(binding => binding.range), target, axis, splice, budget);
 }
 
-/** Expand only interior rule coverage. Leading/trailing insertion boundaries
- * do not acquire coverage. Formula partitions remain part of one logical rule. */
+/** Fill inherited gaps: interior insertions, leading whole-axis insertions and
+ * pinned deletion tails. Partitions remain part of one logical rule. */
 export function inheritInsertedFormulaBindings(projected: readonly StructuralFormulaBinding[], coverage: readonly Immutable<SelectionRange>[],
   target: Basis["target"], axis: "row" | "col", splice: Pick<AxisSplice, "kind" | "index" | "count" | "size">, budget: CalculationBudget, includeVacatedTail = false) {
-  if (splice.kind !== "insert" || !projected.some(binding => { budget.charge("maxCellReads", 1); return binding.basis.host.id === target.id; })) return ownData(projected);
+  if (!projected.some(binding => { budget.charge("maxCellReads", 1); return binding.basis.host.id === target.id; })) return ownData(projected);
   const other = axis === "row" ? "col" : "row";
-  const bands = insertedRuleCoverage(coverage, axis, splice, budget, includeVacatedTail);
+  // Pin the union once per logical rule, never individual historical partitions.
+  // Subtract surviving programs to find exactly the uncovered inserted/edge bands.
+  const worksheetSize = axis === "row" ? MAX_ROWS : MAX_COLS;
+  let bands: readonly Immutable<SelectionRange>[];
+  if (splice.size === worksheetSize) {
+    const projection = new AxisSplice(splice.kind, splice.size, splice.index, splice.count);
+    const logical = unionRuleRanges(coverage, budget);
+    bands = logical.flatMap(range => {
+      budget.charge("maxCellReads", 1);
+      const mapped = projectWorksheetRuleInterval(range, axis, projection);
+      if (!mapped) return [];
+      budget.charge("maxMaterializedCells", 1);
+      return [{start: {...range.start, [axis]: mapped[0]}, end: {...range.end, [axis]: mapped[1]}}];
+    });
+    // Adjacent logical areas can share an insertion cross-section without
+    // coalescing into one rectangle; preserve that existing inheritance too.
+    if (splice.kind === "insert") bands = unionRuleRanges([...bands,
+      ...insertedRuleCoverage(logical, axis, splice, budget, includeVacatedTail)], budget);
+    for (const binding of projected) {
+      budget.charge("maxCellReads", 1);
+      bands = getRemainingRuleRanges(bands, {rows: MAX_ROWS, cols: MAX_COLS}, normalizeBounds(binding.range), budget);
+    }
+  } else bands = insertedRuleCoverage(coverage, axis, splice, budget, includeVacatedTail);
   const inherited: Immutable<StructuralFormulaBinding>[] = [];
   for (const range of bands) {
     budget.charge("maxCellReads", 1);
+    const sourceIndex = splice.kind === "delete" ? range.start[axis] - 1
+      : splice.index === 0 ? splice.count : splice.index - 1;
     const donors: {binding: StructuralFormulaBinding; start: number; end: number}[] = [];
     for (const binding of projected) {
       budget.charge("maxCellReads", 1);
-      if (binding.basis.host.id !== target.id || binding.range.start[axis] > splice.index - 1 || binding.range.end[axis] < splice.index - 1) continue;
+      if (binding.basis.host.id !== target.id || binding.range.start[axis] > sourceIndex || binding.range.end[axis] < sourceIndex) continue;
       const start = Math.max(range.start[other], binding.range.start[other]);
       const end = Math.min(range.end[other], binding.range.end[other]);
       if (start > end) continue;
@@ -108,8 +135,8 @@ export function inheritInsertedFormulaBindings(projected: readonly StructuralFor
     for (const donor of donors) {
       if (donor.start !== cursor) throw new TypeError("Inconsistent inserted formula donor coverage.");
       inherited.push(copyStructuralFormulaBinding(donor.binding,
-        {start: {...range.start, [axis]: splice.index, [other]: donor.start},
-          end: {...range.end, [axis]: splice.index + splice.count - 1, [other]: donor.end}}, axis, splice.index - 1, budget));
+        {start: {...range.start, [other]: donor.start},
+          end: {...range.end, [other]: donor.end}}, axis, sourceIndex, budget));
       cursor = donor.end + 1;
     }
     if (cursor !== range.end[other] + 1) throw new TypeError("Incomplete inserted formula donor coverage.");
@@ -121,9 +148,22 @@ export function inheritInsertedFormulaBindings(projected: readonly StructuralFor
 /** Interior insertion coverage is shared by formula and nonformula rules. */
 export function insertedRuleCoverage(coverage: readonly Immutable<SelectionRange>[], axis: "row" | "col",
   splice: Pick<AxisSplice, "kind" | "index" | "count" | "size">, budget: CalculationBudget, includeVacatedTail = false) {
-  // Local cell shifts explicitly inherit inserted cells through their vacated
-  // tail. Whole-axis range owners retain the bounds of surviving members.
-  if (splice.kind !== "insert" || !includeVacatedTail && splice.index >= splice.size - splice.count) return [];
+  // Finite cell-shift insertion retains its existing interior inheritance.
+  // Worksheet-sized owners also fill gaps introduced by the shared pins.
+  const worksheetSize = axis === "row" ? MAX_ROWS : MAX_COLS;
+  if (splice.kind === "delete") {
+    if (splice.size !== worksheetSize) return [];
+    const projection = new AxisSplice(splice.kind, splice.size, splice.index, splice.count);
+    return unionRuleRanges(coverage.flatMap(range => {
+      budget.charge("maxCellReads", 1);
+      const mapped = projectWorksheetRuleInterval(range, axis, projection);
+      // The shared interval projection is the authority for sheet-edge pins.
+      const surviving = projection.mapReferenceInterval(range.start[axis], range.end[axis]);
+      return mapped && surviving && mapped[1] > surviving[1]
+        ? [{start: {...range.start, [axis]: surviving[1] + 1}, end: {...range.end, [axis]: mapped[1]}}] : [];
+    }), budget);
+  }
+  if (!includeVacatedTail && splice.index >= splice.size - splice.count) return [];
   const other = axis === "row" ? "col" : "row";
   // Intersect the two cross-sections of logical coverage. Arbitrary formula
   // partition boundaries must not change whether a cell inherits the rule.
@@ -131,7 +171,10 @@ export function insertedRuleCoverage(coverage: readonly Immutable<SelectionRange
     const ranges: SelectionRange[] = [];
     for (const range of coverage) {
       budget.charge("maxCellReads", 1);
-      if (range.start[axis] > index || range.end[axis] < index) continue;
+      const mapped = splice.size === worksheetSize
+        ? projectWorksheetRuleInterval(range, axis, new AxisSplice(splice.kind, splice.size, splice.index, splice.count)) : undefined;
+      const leadingPin = index === -1 && mapped?.[0] === 0;
+      if (!leadingPin && (range.start[axis] > index || range.end[axis] < index)) continue;
       budget.charge("maxMaterializedCells", 1);
       ranges.push({start: {...range.start, [axis]: splice.index}, end: {...range.end, [axis]: splice.index + splice.count - 1}});
     }
@@ -155,8 +198,8 @@ export function copyStructuralFormulaBinding(binding: Immutable<StructuralFormul
   axis: "row" | "col", sourceIndex: number, budget: CalculationBudget) {
   if (axis !== "row" && axis !== "col") throw new TypeError("Invalid worksheet axis.");
   const other = axis === "row" ? "col" : "row";
-  if (![range.start.row, range.start.col, range.end.row, range.end.col, sourceIndex]
-    .every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER)
+  if ((![range.start, range.end].every(point => isCellCoordinate(point.row, point.col))
+    || !Number.isInteger(sourceIndex) || sourceIndex < 0 || sourceIndex >= (axis === "row" ? MAX_ROWS : MAX_COLS))
     || range.start.row > range.end.row || range.start.col > range.end.col
     || sourceIndex < binding.range.start[axis] || sourceIndex > binding.range.end[axis]
     || range.start[other] < binding.range.start[other] || range.end[other] > binding.range.end[other])
@@ -248,6 +291,11 @@ export function renameStructuralFormulaBindingWorkbook(current: readonly Immutab
 
 /** Resolve a binding at a destination cell; no calculation or state authority. */
 export function readStructuralFormulaBinding(binding: Immutable<StructuralFormulaBinding>, cell: Immutable<CellCoord>, budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView) {
+  return resolveStructuralFormulaBindingState(binding, cell, budget, registry).formula;
+}
+
+/** Replay once for formula consumers and canonical rebasing, including current hosts. */
+export function resolveStructuralFormulaBindingState(binding: Immutable<StructuralFormulaBinding>, cell: Immutable<CellCoord>, budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView) {
   const {range} = binding;
   if (![cell.row, cell.col].every(Number.isSafeInteger) || cell.row < range.start.row || cell.row > range.end.row
     || cell.col < range.start.col || cell.col > range.end.col) throw new TypeError("Cell outside formula binding coverage.");
@@ -280,7 +328,7 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
       point = {...point, [step.axis]: step.sourceIndex};
     } else point = {...point, [step.axis]: step.sourceStart + (point[step.axis] - step.destinationStart)};
   }
-  for (const coord of [point, binding.basis.anchor]) if (![coord.row, coord.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER))
+  for (const coord of [point, binding.basis.anchor]) if (!isCellCoordinate(coord.row, coord.col))
     throw new TypeError("Invalid formula binding basis coordinate.");
   budget.charge("maxExpressionSteps", binding.basis.formula.length);
   let formula = translateFormulaReferences(binding.basis.formula, point.row - binding.basis.anchor.row, point.col - binding.basis.anchor.col);
@@ -383,6 +431,7 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
       budget.charge("maxExpressionSteps", formula.length + step.oldName.length + step.newName.length);
       formula = renameSheetRefsInFormula(formula, step.oldName, step.newName, {decimalSeparator: "."});
       if (host.id === step.sheetId) host = {...host, name: step.newName};
+      if (cellHost.id === step.sheetId) cellHost = {...cellHost, name: step.newName};
       continue;
     }
     if (step.kind === "copy") {
@@ -411,7 +460,7 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
       const shift = new CellShift(splice.kind, step.axis, splice.size, splice.index, splice.count, step.lane.start, step.lane.end);
       const destination = step.relocate !== false && cellHost.id === step.target.id ? shift.mapCoordinate(point) : point;
       if (!destination) throw new TypeError("Deleted formula binding instance.");
-      if (step.relocate === false) validateCellShiftFormulaReferences(formula, host.name, step.target.name, shift, budget);
+      if (step.relocate === false && shift.kind === "delete") validateCellShiftFormulaReferences(formula, host.name, step.target.name, shift, budget);
       formula = rewriteCellShiftFormulaReferences(formula, host.name, step.target.name, shift, budget);
       point = {...destination};
       continue;
@@ -422,7 +471,7 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
     point = {...projected.cell}; formula = projected.formula;
   }
   if (point.row !== cell.row || point.col !== cell.col) throw new TypeError("Inconsistent formula binding displacement.");
-  return formula;
+  return {formula, host, cellHost};
 }
 
 export function renameStructuralFormulaBindingName(current: readonly Immutable<StructuralFormulaBinding>[],

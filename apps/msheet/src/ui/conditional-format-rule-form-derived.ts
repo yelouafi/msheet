@@ -1,4 +1,4 @@
-import type { CellFormat, SelectionRange } from "./spreadsheet-ui-session";
+import type { ConcreteCellFormat as CellFormat, SelectionRange } from "./spreadsheet-ui-session";
 import type { ConditionalFormatFormulaInputService } from "./conditional-format-session-bridge";
 import {
   hasExplicitFalseTextStyle,

@@ -80,8 +80,10 @@ export async function chooseConditionalFormatFontFamily(
   panel: HTMLElement,
   label: string,
 ) {
-  await user.click(within(panel).getByRole("button", { name: /^Font family:/ }));
-  await user.click(within(panel).getByRole("menuitemradio", { name: `Font family option: ${label}` }));
+  const picker = within(panel).getByRole("combobox", { name: "Font family" }) as HTMLSelectElement;
+  const option = Array.from(picker.options).find((candidate) => candidate.textContent === label);
+  expect(option).toBeTruthy();
+  await user.selectOptions(picker, option!.value);
 }
 
 export async function chooseConditionalFormatTextWrapping(

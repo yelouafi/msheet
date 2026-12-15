@@ -14,33 +14,59 @@ async function fixture(kind: "conditionalFormat" | "dataValidation", formula: st
   return runtime;
 }
 
-it("checks constant rule references without enumerating a billion covered cells", () => {
+it("projects constant rule references in worksheet space without enumerating covered cells", () => {
   const host = {id: "report", name: "Report"}, target = {id: "data", name: "Data"};
-  const range = {start: {row: 0, col: 0}, end: {row: 999_999_999, col: 0}};
+  const range = {start: {row: 0, col: 0}, end: {row: 999_999, col: 0}};
   const shift = new CellShift("insert", "row", 20, 4, 2, 4, 4);
   const budget = () => createCalculationBudget(resolveCalculationLimits({maxCellReads: 1000, maxMaterializedCells: 1000}));
   const safe = prepareCellShiftRuleBindings({ranges: [range]}, ["=Data!$E$5>0"], range.start, host, target, shift, budget());
   expect(safe.ranges).toEqual([range]);
   expect(safe.slots[0].bindings).toHaveLength(1);
-  expect(() => prepareCellShiftRuleBindings({ranges: [range]}, ["=Data!$E$20>0"], range.start, host, target, shift, budget()))
-    .toThrow("worksheet boundary");
+  const beyondGrid = prepareCellShiftRuleBindings({ranges: [range]}, ["=Data!$E$20>0"], range.start, host, target, shift, budget());
+  expect(beyondGrid.slots).toHaveLength(1);
+  expect(beyondGrid.slots[0].bindings).toHaveLength(1);
+  expect(beyondGrid.slots[0].bindings[0].basis.formula).toBe("=Data!$E$22>0");
 });
 for (const kind of ["conditionalFormat", "dataValidation"] as const) {
-  it.each([
-    {operation: "insert" as const, formula: "=$E$19+$E$20>0"},
-    {operation: "delete" as const, formula: "=SUM($D$5:$F$7)>0"},
-  ])(`rejects unsafe $operation references in ${kind} before and after binding history`, async ({operation, formula}) => {
+  it(`rejects partial-lane constant deletion in ${kind} before and after binding history`, async () => {
     for (const history of [false, true]) {
-      const runtime = await fixture(kind, formula);
+      const runtime = await fixture(kind, "=SUM($D$5:$F$7)>0");
       try {
-        if (history) expect((await runtime.execute({kind: "range.shiftCells", sheetId, axis: "row", operation: "insert",
-          range: {start: {row: 10, col: 8}, end: {row: 10, col: 8}}})).status).toBe("committed");
-        const before = runtime.snapshot(); let publications = 0; runtime.subscribe(() => publications++);
-        expect(await runtime.execute({kind: "range.shiftCells", sheetId, axis: "row", operation,
-          range: {start: {row: 4, col: 4}, end: {row: 5, col: 4}}})).toMatchObject({status: "rejected", code: "invalidCellShift"});
-        expect(runtime.snapshot()).toBe(before); expect(publications).toBe(0);
+        if (history) {
+          expect((await runtime.execute({kind: "range.copy", sourceSheetId: sheetId,
+            sourceRange: {start: {row: 0, col: 0}, end: {row: 0, col: 0}}, targetSheetId: sheetId,
+            targetStart: {row: 1, col: 0}})).status).toBe("committed");
+          expect((await runtime.execute({kind: kind === "conditionalFormat" ? "conditionalFormat.clearRanges" : "dataValidation.clearRanges",
+            sheetId, ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 0}}]})).status).toBe("committed");
+        }
+        const sheet = runtime.snapshot().document().sheets[sheetId];
+        const rules = kind === "conditionalFormat" ? sheet.conditionalFormats! : sheet.dataValidationRules!;
+        expect(rules).toHaveLength(1);
+        expect(rules[0].ranges).toEqual([{start: {row: history ? 1 : 0, col: 0}, end: {row: history ? 1 : 0, col: 0}}]);
+        if (history) {
+          expect(rules[0].formulaBindings).toHaveLength(1);
+          expect(rules[0].formulaBindings![0].bindings).toHaveLength(1);
+          expect(rules[0].formulaBindings![0].bindings[0].transforms)
+            .toEqual([{kind: "translate", axis: "row", sourceStart: 0, destinationStart: 1}]);
+        } else expect(rules[0].formulaBindings).toBeUndefined();
+        const before = runtime.snapshot();
+        expect(await runtime.execute({kind: "range.shiftCells", sheetId, axis: "row", operation: "delete",
+          range: {start: {row: 4, col: 4}, end: {row: 5, col: 4}}})).toMatchObject({status: "rejected", code: "invalidCellShift",
+            message: "Cell deletion would partially affect a formula reference range."});
+        expect(runtime.snapshot()).toBe(before); expect(runtime.snapshot().document()).toEqual(before.document());
       } finally {runtime.dispose();}
     }
+  });
+  it(`accepts constant insertion references beyond the grid in ${kind}`, async () => {
+    const runtime = await fixture(kind, "=$E$19+$E$20>0");
+    try {
+      expect((await runtime.execute({kind: "range.shiftCells", sheetId, axis: "row", operation: "insert",
+        range: {start: {row: 4, col: 4}, end: {row: 5, col: 4}}})).status).toBe("committed");
+      const sheet = runtime.snapshot().document().sheets[sheetId];
+      const rules = kind === "conditionalFormat" ? sheet.conditionalFormats! : sheet.dataValidationRules!;
+      expect(rules).toHaveLength(1); expect(rules[0].formulaBindings).toBeUndefined();
+      expect(rules[0].condition).toMatchObject({formula: "=$E$21+$E$22>0"});
+    } finally {runtime.dispose();}
   });
   it(`allows deletion of the complete ${kind} owner with an unsafe reference`, async () => {
     const runtime = await fixture(kind, "=SUM($D$5:$F$7)>0", {row: 4, col: 4});

@@ -21,7 +21,7 @@ export function preparePivotDefinitionEdit(...args: Parameters<typeof planPivotD
 
 export function* planPivotDefinitionEdit(commandBase: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>,
   command: Immutable<Extract<WorkbookCommand, {kind: "pivot.setDefinitions"}>>, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
+  limits: CalculationLimits, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
   if (!Array.isArray(command.updates) || command.updates.some(update => !update || typeof update.pivotId !== "string")
     || new Set(command.updates.map(update => update.pivotId)).size !== command.updates.length)
     return {status: "rejected", code: "invalidPivotUpdates", message: "Expected unique PivotTable definition updates."};
@@ -45,7 +45,7 @@ export function* planPivotDefinitionEdit(commandBase: Immutable<WorkbookState>, 
     }
     if (!changed.length) return {status: "unchanged"};
     return yield* planPivotDefinitionCalculation(commandBase, ownData({...candidate, document: {...candidate.document, pivotTables: pivots}}),
-      changed, registry, limits, now, budget);
+      changed, registry, limits, budget);
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof PivotSourceResolutionError) return {status: "rejected", code: error.code, message: error.message};

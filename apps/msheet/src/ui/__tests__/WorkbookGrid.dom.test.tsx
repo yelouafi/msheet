@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-import {contextSubmenu} from "./workbook-toolbar-test-helpers";
+import {contextSubmenu, findCellContextItem} from "./workbook-toolbar-test-helpers";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { createWorkbookSession } from "@msheet/session";
 import { WorkbookInteractionController } from "@msheet/interaction";
 import { WorkbookGrid } from "../WorkbookGrid";
+import { useState } from "react";
+import { ReferenceField } from "../controls/ReferenceField";
+import { useReferencePickField } from "../controls/use-reference-pick-field";
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals();});
 function fixture(rows = 10, options?: Parameters<typeof WorkbookGrid>[0]["options"]) {
   vi.stubGlobal("PointerEvent", class extends MouseEvent {
@@ -208,13 +211,13 @@ it("selects row, column and corner headers through renderer hits", async () => {
   expect(f.root.style.cursor).toBe("col-resize");
   fireEvent.pointerLeave(f.root); expect(f.root.style.cursor).toBe("");
   fireEvent.pointerDown(f.root, {button: 0, clientX: 20, clientY: 65});
-  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 1, col: 0}, end: {row: 1, col: 9}}]));
+  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{whole: "rows", start: {row: 1, col: 0}, end: {row: 1, col: 9}}]));
   fireEvent.pointerDown(f.root, {button: 0, clientX: 20, clientY: 115, shiftKey: true});
   await waitFor(() => expect(f.session.snapshot().selection.ranges[0].end.row).toBe(3));
   fireEvent.pointerDown(f.root, {button: 0, clientX: 260, clientY: 10});
-  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 2}, end: {row: 9, col: 2}}]));
+  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{whole: "columns", start: {row: 0, col: 2}, end: {row: 9, col: 2}}]));
   fireEvent.pointerDown(f.root, {button: 0, clientX: 20, clientY: 10});
-  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 9, col: 9}}]));
+  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{whole: "sheet", start: {row: 0, col: 0}, end: {row: 9, col: 9}}]));
   expect(f.session.snapshot().history.undoDepth).toBe(0);
   expect(f.onError).not.toHaveBeenCalled(); f.dispose();
 });
@@ -223,7 +226,7 @@ it("extends header drags through header and body hits until cancellation", async
   const f = fixture();
   fireEvent.pointerDown(f.root, {pointerId: 7, button: 0, clientX: 20, clientY: 65});
   fireEvent.pointerMove(f.root, {pointerId: 7, clientX: 20, clientY: 115});
-  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 1, col: 0}, end: {row: 3, col: 9}}]));
+  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{whole: "rows", start: {row: 1, col: 0}, end: {row: 3, col: 9}}]));
   fireEvent.pointerMove(f.root, {pointerId: 7, clientX: 260, clientY: 140});
   await waitFor(() => expect(f.session.snapshot().selection.ranges[0].end.row).toBe(4));
   fireEvent.pointerCancel(f.root, {pointerId: 7});
@@ -298,7 +301,7 @@ it("picks whole-column references through header dragging while preserving edito
   fireEvent.pointerDown(f.root, {pointerId: 6, button: 0, clientX: 200, clientY: 10});
   fireEvent.pointerMove(f.root, {pointerId: 6, clientX: 400, clientY: 10});
   fireEvent.pointerUp(f.root, {pointerId: 6, clientX: 400, clientY: 10});
-  await waitFor(() => expect(f.session.snapshot().editing?.input).toBe("=B1:D10"));
+  await waitFor(() => expect(f.session.snapshot().editing?.input).toBe("=B:D"));
   expect(document.activeElement).toBe(f.view.getByLabelText("Cell editor"));
   expect(f.session.snapshot().history.undoDepth).toBe(0);
   expect(f.onError).not.toHaveBeenCalled(); f.dispose();
@@ -334,7 +337,7 @@ for (const target of ["range", "table"] as const) it(`automatically applies repe
   fireEvent.click(f.view.getByTestId("workbook-table-filter-0"));
   const automatic = f.view.getByTestId("workbook-table-filter-auto-apply") as HTMLInputElement;
   expect(automatic.checked).toBe(true);
-  expect(f.view.getByRole("checkbox", {name: "Auto Apply"})).toBe(automatic);
+  expect(f.view.getByRole("checkbox", {name: "Auto apply"})).toBe(automatic);
   fireEvent.click(f.view.getByTestId("workbook-table-filter-mode-values"));
   await waitFor(() => expect(f.view.getByTestId("workbook-table-filter-menu").getAttribute("aria-busy")).toBe("false"));
   expect(f.session.snapshot().history.undoDepth).toBe(initial.history.undoDepth);
@@ -450,7 +453,7 @@ it("navigates filter controls with arrows and Enter while preserving native inpu
   fireEvent.click(f.view.getByTestId("workbook-table-filter-mode-conditions"));
   const operator = f.view.getByTestId("workbook-table-filter-condition-0-operator"); operator.focus();
   expect(fireEvent.keyDown(operator, {key: "ArrowDown"})).toBe(true); expect(document.activeElement).toBe(operator);
-  fireEvent.keyDown(operator, {key: "Escape"}); expect(document.activeElement).toBe(trigger);
+  fireEvent.keyDown(operator, {key: "Escape"}); await waitFor(() => expect(document.activeElement).toBe(trigger));
   expect(f.view.queryByTestId("workbook-table-filter-menu")).toBeNull();
   expect(f.session.snapshot().workbook.sheet("sheet-1").filteredRows).toEqual({});
   expect(f.onError).not.toHaveBeenCalled(); f.dispose();
@@ -490,7 +493,7 @@ it("applies table value choices, clears the filter, and restores focus on menu d
   expect(trigger.innerHTML).toBe(unfilteredIcon);
   fireEvent.click(trigger); fireEvent.click(f.view.getByTestId("workbook-table-filter-auto-apply"));
   fireEvent.keyDown(f.view.getByTestId("workbook-table-filter-search"), {key: "Escape"});
-  expect(document.activeElement).toBe(trigger);
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
   expect(f.view.queryByTestId("workbook-table-filter-menu")).toBeNull();
   fireEvent.click(trigger); fireEvent.click(f.view.getByTestId("workbook-table-filter-auto-apply"));
   await act(async () => {await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 4, col: 4, input: "changed"}]});});
@@ -498,6 +501,51 @@ it("applies table value choices, clears the filter, and restores focus on menu d
   expect(f.onError).not.toHaveBeenCalled(); f.dispose();
 });
 
+
+it("keeps keys typed in the filter search box from the grid, and Escape closes only the filter", async () => {
+  const f = fixture(), user = userEvent.setup();
+  try {
+    await act(async () => {
+      await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: ["Status", "Closed", "Open"].map((input, row) => ({row, col: 0, input}))});
+      await f.session.execute({kind: "filter.set", target: {kind: "range", sheetId: "sheet-1"}, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, hasHeaders: true, criteria: {}});
+      f.session.goTo("A2"); f.session.copySelection();
+    });
+    const before = f.session.snapshot(), trigger = f.view.getByTestId("workbook-table-filter-0");
+    expect(before.clipboard?.mode).toBe("copy");
+    fireEvent.click(trigger);
+    const search = f.view.getByTestId("workbook-table-filter-search") as HTMLInputElement;
+    expect(document.activeElement).toBe(search);
+    await user.keyboard("cx{Backspace}l{Delete}{ArrowLeft}{ArrowRight}{F2}");
+    expect(search.value).toBe("cl");
+    expect(f.view.getAllByTestId(/^workbook-table-filter-value-/).map(option => option.textContent)).toEqual(["Closed1"]);
+    expect(f.session.snapshot().editing).toBeNull();
+    expect(f.session.snapshot().selection).toEqual(before.selection);
+    expect(f.session.snapshot().workbook).toBe(before.workbook);
+    await user.keyboard("{Escape}");
+    expect(f.view.queryByTestId("workbook-table-filter-menu")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(f.session.snapshot().clipboard?.mode).toBe("copy");
+    expect(f.session.snapshot().selection).toEqual(before.selection);
+    expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.dispose();}
+});
+
+it("closes the column filter on a grid wheel but not on a wheel or scroll inside it", async () => {
+  const f = fixture();
+  try {
+    await act(async () => {
+      await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: ["Status", "Closed", "Open"].map((input, row) => ({row, col: 0, input}))});
+      await f.session.execute({kind: "filter.set", target: {kind: "range", sheetId: "sheet-1"}, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, hasHeaders: true, criteria: {}});
+    });
+    fireEvent.click(f.view.getByTestId("workbook-table-filter-0"));
+    const option = f.view.getByTestId("workbook-table-filter-value-0");
+    fireEvent.wheel(option, {deltaY: 40}); fireEvent.scroll(option.parentElement!);
+    expect(f.view.getByTestId("workbook-table-filter-menu")).toBeTruthy();
+    fireEvent.wheel(f.root, {deltaY: 40});
+    expect(f.view.queryByTestId("workbook-table-filter-menu")).toBeNull();
+    expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.dispose();}
+});
 
 it("validates, applies and reopens compound table filter conditions", async () => {
   const f = fixture();
@@ -731,6 +779,49 @@ it("supports keyboard context menus, arrow focus, escape and dismissal on naviga
   await waitFor(() => expect(f.view.queryByRole("menu")).toBeNull());
   expect(f.session.snapshot().selection.activeCell).toEqual({row: 5, col: 5}); f.dispose();
 });
+it("opens the context menu at the pointer, clamped by its measured size inside the grid", async () => {
+  const original = Element.prototype.getBoundingClientRect;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function(this: Element) {
+    return (this.getAttribute("data-testid") === "workbook-context-menu" ? {left: 0, top: 0, right: 240, bottom: 200, width: 240, height: 200} : original.call(this)) as DOMRect;
+  });
+  const f = fixture();
+  try {
+    const position = (menu: HTMLElement) => [menu.style.left, menu.style.top, menu.style.width, menu.style.maxHeight];
+    fireEvent.contextMenu(f.root, {clientX: 160, clientY: 65});
+    expect(position(await f.view.findByTestId("workbook-context-menu"))).toEqual(["160px", "65px", "240px", "292px"]);
+    fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+    fireEvent.contextMenu(f.root, {clientX: 500, clientY: 250});
+    expect(position(await f.view.findByTestId("workbook-context-menu"))).toEqual(["356px", "96px", "240px", "292px"]);
+  } finally {f.dispose();}
+});
+it("keeps typed letters in the open context menu: typeahead moves focus and no cell changes", async () => {
+  const f = fixture(), user = userEvent.setup();
+  try {
+    await act(async () => {await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Keep"}]});});
+    const before = f.session.snapshot().workbook.document();
+    f.root.focus(); fireEvent.keyDown(f.root, {key: "ContextMenu"});
+    const menu = await f.view.findByTestId("workbook-context-menu");
+    expect(document.activeElement).toBe(within(menu).getByRole("menuitem", {name: "Cut"}));
+    await user.keyboard("d");
+    expect(document.activeElement).toBe(within(menu).getByRole("menuitem", {name: "Delete"}));
+    expect(f.session.snapshot().editing).toBeNull();
+    expect(f.session.snapshot().workbook.document()).toEqual(before);
+    expect(f.view.getByTestId("workbook-context-menu")).toBe(menu);
+  } finally {f.dispose();}
+});
+it("closes the context menu with Escape and keeps the copy marquee", async () => {
+  const f = fixture();
+  try {
+    await act(async () => {await f.session.pasteText("42"); f.session.copySelection();});
+    expect(f.session.snapshot().clipboard?.mode).toBe("copy");
+    f.root.focus(); fireEvent.keyDown(f.root, {key: "ContextMenu"});
+    await f.view.findByTestId("workbook-context-menu");
+    fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+    expect(f.view.queryByTestId("workbook-context-menu")).toBeNull();
+    expect(document.activeElement).toBe(f.root);
+    expect(f.session.snapshot().clipboard?.mode).toBe("copy");
+  } finally {f.dispose();}
+});
 it("returns from a context submenu with Escape and dismisses on an outside pointer", async () => {
   const f = fixture();
   await act(async () => {await f.session.pasteText("42"); f.session.copySelection();});
@@ -755,7 +846,7 @@ it("clears the existing cell selection through a right-click menu and undoes exa
   await act(async () => {await f.session.pasteText("1\t2\n3\t4"); f.session.goTo("A1:B2"); f.session.clearHistory();});
   const before = f.session.snapshot().workbook.document();
   fireEvent.contextMenu(f.root, {clientX: 160, clientY: 65});
-  fireEvent.click(await f.view.findByRole("menuitem", {name: "Clear content"}));
+  fireEvent.click(await findCellContextItem("clear.content"));
   await waitFor(() => expect(f.session.snapshot().history.undoDepth).toBe(1));
   expect(f.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})).toBeUndefined();
   fireEvent.keyDown(f.root, {key: "z", ctrlKey: true});
@@ -776,7 +867,8 @@ it("edits, follows and removes hyperlinks through the cell menu", async () => {
   fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
   fireEvent.click(await f.view.findByTestId("workbook-context-hyperlink.insert"));
   const dialog = await f.view.findByTestId("hyperlink-dialog");
-  expect(dialog.contains(document.activeElement)).toBe(true);
+  // The kit ModalDialog moves initial focus on the next frame.
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   const wheel = new WheelEvent("wheel", {deltaY: 100, bubbles: true, cancelable: true});
   dialog.dispatchEvent(wheel); expect(wheel.defaultPrevented).toBe(false);
   fireEvent.change(f.view.getByTestId("hyperlink-target-kind"), {target: {value: "range"}});
@@ -792,10 +884,93 @@ it("edits, follows and removes hyperlinks through the cell menu", async () => {
   await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.hyperlink).toBeUndefined());
   expect(f.onError).not.toHaveBeenCalled(); f.dispose();
 });
+const openContextItem = async (f: ReturnType<typeof fixture>, testId: string) => {
+  fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
+  fireEvent.click(await findCellContextItem(testId.replace(/^workbook-context-/, "")));
+};
+const contextDialogs = [["Hyperlink", "workbook-context-hyperlink.insert", "Insert link"],
+  ["Remove duplicates", "workbook-context-removeDuplicates", "Remove duplicates"], ["Note", "workbook-context-note.add", "Add note · A1"]] as const;
+it("ends context-menu items that open a dialog with an ellipsis and says why Paste Special is unavailable", async () => {
+  const f = fixture();
+  await act(async () => {await f.session.pasteText("a\nb");});
+  fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
+  const label = async (itemId: string) => (await findCellContextItem(itemId)).querySelector("span.flex-1")!.textContent;
+  expect(await label("removeDuplicates")).toBe("Remove duplicates…");
+  expect(await label("note.add")).toBe("Add note…");
+  expect(await label("hyperlink.insert")).toBe("Link…");
+  expect(await label("trimWhitespace")).toBe("Trim whitespace");
+  expect(await label("clear.content")).toBe("Clear content");
+  const pasteSpecial = f.view.getByTestId("workbook-context-pasteSpecial-trigger") as HTMLButtonElement;
+  expect([pasteSpecial.disabled, pasteSpecial.title]).toEqual([true, "Copy cells in this workbook first."]);
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  act(() => {f.session.copySelection();});
+  fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
+  const enabled = await f.view.findByTestId("workbook-context-pasteSpecial-trigger") as HTMLButtonElement;
+  expect([enabled.disabled, enabled.title]).toEqual([false, ""]);
+  f.dispose();
+});
+it.each(contextDialogs)("returns focus to the grid when the context-menu %s dialog is cancelled", async (_name, testId, dialogName) => {
+  const f = fixture();
+  await act(async () => {await f.session.pasteText("a\nb");});
+  await openContextItem(f, testId);
+  const dialog = await f.view.findByRole("dialog", {name: dialogName});
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  fireEvent.click(within(dialog).getByRole("button", {name: "Cancel"}));
+  expect(f.view.queryAllByRole("dialog")).toHaveLength(0);
+  await waitFor(() => expect(document.activeElement).toBe(f.root));
+  expect(f.session.snapshot().history.undoDepth).toBe(1); f.dispose();
+});
+it("keeps one context-menu dialog open at a time", async () => {
+  const f = fixture();
+  await act(async () => {await f.session.pasteText("a\nb");});
+  await openContextItem(f, "workbook-context-hyperlink.insert");
+  await f.view.findByRole("dialog", {name: "Insert link"});
+  await openContextItem(f, "workbook-context-removeDuplicates");
+  expect(f.view.getAllByRole("dialog").map(dialog => dialog.getAttribute("data-testid"))).toEqual(["hyperlink-dialog"]);
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  expect(f.view.queryAllByRole("dialog")).toHaveLength(0);
+  await openContextItem(f, "workbook-context-removeDuplicates");
+  expect(f.view.getAllByRole("dialog").map(dialog => dialog.getAttribute("data-testid"))).toEqual(["workbook-remove-duplicates-dialog"]);
+  await openContextItem(f, "workbook-context-note.add");
+  expect(f.view.getAllByRole("dialog").map(dialog => dialog.getAttribute("data-testid"))).toEqual(["workbook-remove-duplicates-dialog"]);
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  await openContextItem(f, "workbook-context-note.add");
+  expect(f.view.getAllByRole("dialog").map(dialog => dialog.getAttribute("data-testid"))).toEqual(["note-dialog"]);
+  await openContextItem(f, "workbook-context-hyperlink.insert");
+  expect(f.view.getAllByRole("dialog").map(dialog => dialog.getAttribute("data-testid"))).toEqual(["note-dialog"]);
+  f.dispose();
+});
+it.each(contextDialogs)("drops an open context-menu %s dialog when the grid switches to another session", async (_name, testId, dialogName) => {
+  const f = fixture();
+  await act(async () => {await f.session.pasteText("a\nb");});
+  await openContextItem(f, testId);
+  await f.view.findByRole("dialog", {name: dialogName});
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {}), controller = new WorkbookInteractionController(session, () => {});
+  try {
+    f.view.rerender(<WorkbookGrid session={session} controller={controller} viewport={{width: 600, height: 300, scrollLeft: 0, scrollTop: 0}}
+      onError={f.onError} onOutcome={f.onOutcome} />);
+    expect(f.view.queryAllByRole("dialog")).toHaveLength(0);
+  } finally {f.view.unmount(); controller.dispose(); session.dispose(); f.dispose();}
+});
+it("drops an open context-menu Paste special dialog when the grid switches to another session", async () => {
+  const f = fixture();
+  await act(async () => {await f.session.pasteText("42"); f.session.copySelection();});
+  fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
+  const menu = await f.view.findByTestId("workbook-context-menu");
+  fireEvent.click(within(contextSubmenu(menu, "Paste special")).getByTestId("workbook-context-pasteSpecial.dialog"));
+  expect(f.view.getAllByRole("dialog")).toHaveLength(1);
+  expect(f.view.getByRole("dialog", {name: "Paste special"})).toBeTruthy();
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {}), controller = new WorkbookInteractionController(session, () => {});
+  try {
+    f.view.rerender(<WorkbookGrid session={session} controller={controller} viewport={{width: 600, height: 300, scrollLeft: 0, scrollTop: 0}}
+      onError={f.onError} onOutcome={f.onOutcome} />);
+    expect(f.view.queryAllByRole("dialog")).toHaveLength(0);
+  } finally {f.view.unmount(); controller.dispose(); session.dispose(); f.dispose();}
+});
 it("trims selected literal whitespace from the context menu", async () => {
   const f = fixture(); await act(async () => {await f.session.pasteText("  tea   house  ");});
   fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
-  fireEvent.click(await f.view.findByTestId("workbook-context-trimWhitespace"));
+  fireEvent.click(await findCellContextItem("trimWhitespace"));
   await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.value).toBe("tea house"));
   expect(document.activeElement).toBe(f.root); f.dispose();
 });
@@ -885,7 +1060,7 @@ it.each(["Enter", " "])("activates a context command once with %j and restores g
   try {
     await act(async () => {await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Erase"}]});});
     fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
-    const clear = await f.view.findByRole("menuitem", {name: "Clear content"}); clear.focus(); f.onOutcome.mockClear();
+    const clear = await findCellContextItem("clear.content"); clear.focus(); f.onOutcome.mockClear();
     await user.keyboard(key === "Enter" ? "{Enter}" : " ");
     await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})).toBeUndefined());
     expect(f.onOutcome).toHaveBeenCalledTimes(1); expect(f.session.snapshot().history.undoDepth).toBe(2);
@@ -1112,7 +1287,7 @@ it("converts client coordinates relative to an offset grid for cells and headers
   fireEvent.pointerUp(f.root, {pointerId: 71, clientX: 272, clientY: 254});
   fireEvent.pointerDown(f.root, {button: 0, pointerId: 72, clientX: 372, clientY: 230});
   await act(async () => {});
-  expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 2}, end: {row: 9, col: 2}}]);
+  expect(f.session.snapshot().selection.ranges).toEqual([{whole: "columns", start: {row: 0, col: 2}, end: {row: 9, col: 2}}]);
   fireEvent.pointerUp(f.root, {pointerId: 72, clientX: 372, clientY: 230});
   f.view.unmount();
   const before = f.session.snapshot();
@@ -1172,4 +1347,121 @@ it("opens the clicked cell text after a complete double-click pointer sequence",
     expect(f.session.snapshot().history).toEqual(before.history);
     expect(f.onError).not.toHaveBeenCalled();
   } finally {f.view.unmount(); f.dispose();}
+});
+
+it("keeps note text context clicks inside the modal without changing the sheet selection", async () => {
+  const f=fixture();
+  try {
+    await act(async()=>{await f.session.execute({kind:"cells.annotate",sheetId:"sheet-1",writes:[{row:0,col:0,note:{author:"Ada",text:"Read and copy this note"}}]});});
+    f.root.focus();fireEvent.keyDown(f.root,{key:"ContextMenu"});
+    fireEvent.click(await f.view.findByTestId("workbook-context-note.view"));
+    const text=await f.view.findByTestId("note-text");
+    await waitFor(()=>expect(f.view.queryByTestId("workbook-context-menu")).toBeNull());
+    const before=f.session.snapshot();
+    await act(async()=>{fireEvent.contextMenu(text,{clientX:560,clientY:240});});
+    expect(f.session.snapshot().selection).toEqual(before.selection);
+    expect(f.view.queryByTestId("workbook-context-menu")).toBeNull();
+    expect(f.view.getByTestId("note-dialog")).toBeTruthy();
+  }finally{f.dispose();}
+});
+
+it("separates protected header filtering from value/color sorting and prevents sort-only menu auto-apply", async () => {
+  const {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS: defaults} = await import("@msheet/core/protection");
+  for (const autoFilter of [false,true]) {
+    const f = fixture();
+    await act(async () => {
+      await f.session.execute({kind:"cells.write",sheetId:"sheet-1",writes:[{row:1,col:0,input:"B"},{row:2,col:0,input:"A"}]});
+      await f.session.execute({kind:"cells.formatRanges",sheetId:"sheet-1",ranges:[{start:{row:1,col:0},end:{row:2,col:0}}],format:{locked:false,bgColor:"#ff0000"}});
+      await f.session.execute({kind:"table.create",sheetId:"sheet-1",start:{row:0,col:0},end:{row:2,col:0}});
+      await f.session.execute({kind:"sheet.protect",sheetId:"sheet-1",definition:{permissions:{...defaults,autoFilter,sort:!autoFilter}}});
+    });
+    const before=f.session.snapshot(),trigger=f.view.getByTestId("workbook-table-filter-0");
+    expect((trigger as HTMLButtonElement).disabled).toBe(false);fireEvent.click(trigger);
+    const disabled=(id:string)=>(f.view.getByTestId(id) as HTMLInputElement).disabled;
+    expect(disabled("workbook-table-sort-asc")).toBe(autoFilter);
+    expect(disabled("workbook-table-filter-all")).toBe(!autoFilter);
+    expect(disabled("workbook-table-filter-auto-apply")).toBe(!autoFilter);
+    expect(disabled("workbook-table-filter-clear")).toBe(!autoFilter);
+    fireEvent.change(f.view.getByTestId("workbook-table-filter-search"),{target:{value:"A"}});
+    fireEvent.click(f.view.getByTestId("workbook-table-filter-mode-conditions"));
+    expect(disabled("workbook-table-filter-condition-0-operator")).toBe(!autoFilter);
+    if(!autoFilter){
+      f.view.getByTestId("workbook-table-filter-mode-color").focus();
+      fireEvent.keyDown(document.activeElement!,{key:"ArrowDown"});
+      expect(document.activeElement?.textContent).toBe("Cancel");
+    }
+    expect((f.view.getByTestId("workbook-table-filter-condition-0-operator") as HTMLSelectElement).closest("fieldset")?.disabled).toBe(!autoFilter);
+    fireEvent.click(f.view.getByTestId("workbook-table-filter-mode-color"));
+    expect(disabled("workbook-table-sort-color-bgColor-0")).toBe(autoFilter);
+    expect(disabled("workbook-table-filter-color-bgColor-0")).toBe(!autoFilter);
+    if(!autoFilter){
+      expect(f.session.snapshot().workbook).toBe(before.workbook);
+      expect(f.session.snapshot().history).toEqual(before.history);
+      expect(disabled("workbook-table-filter-apply")).toBe(true);
+      fireEvent.click(f.view.getByTestId("workbook-table-sort-asc"));
+      await waitFor(()=>expect(f.session.snapshot().workbook.cell("sheet-1",{row:1,col:0})?.value).toBe("A"));
+    }else{
+      fireEvent.keyDown(f.view.getByTestId("workbook-table-filter-menu"),{key:"Escape"});
+      fireEvent.click(trigger);
+      fireEvent.click(f.view.getByTestId("workbook-table-filter-all"));
+      await waitFor(()=>expect(f.session.snapshot().workbook.sheet("sheet-1").filteredRows).toEqual({1:true,2:true}));
+    }
+    f.view.unmount();f.dispose();
+  }
+});
+
+// A focused reference field picks only from cell-selection gestures: the grid's own controls keep working.
+function PickField({session}: {session: ReturnType<typeof createWorkbookSession>}) {
+  const [value, setValue] = useState("A1");
+  const pick = useReferencePickField({picker: session, targetId: "field", mode: "range", allowMultiple: false, sheetPolicy: "any",
+    ownerSheetId: "sheet-1", onCommit: result => setValue(result.value)});
+  return <ReferenceField pick={pick} value={value} onValueChange={setValue} inputTestId="pick-field" pickLabel="Pick" doneLabel="Done" />;
+}
+it("starts a focused field's pick from a cell click, not from a table filter button or a scrollbar drag", async () => {
+  const f = fixture(100);
+  await act(async () => {
+    await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: ["Status", "Closed", "Open"].map((input, row) => ({row, col: 0, input}))});
+    await f.session.execute({kind: "table.create", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 2, col: 0}});
+  });
+  const field = render(<PickField session={f.session} />).getByTestId("pick-field") as HTMLInputElement;
+  const prior = f.session.snapshot().selection;
+  field.focus();
+  const filter = f.view.getByTestId("workbook-table-filter-0");
+  fireEvent.pointerDown(filter, {pointerId: 1, button: 0});
+  fireEvent.click(filter);
+  expect(f.session.snapshot().referencePick).toBeNull();
+  expect(f.view.getByTestId("workbook-table-filter-menu")).toBeTruthy();
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  field.focus();
+  // Clicking the vertical track below the thumb pages down instead of picking.
+  fireEvent.pointerDown(f.root, {pointerId: 2, button: 0, clientX: 594, clientY: 250});
+  fireEvent.pointerUp(f.root, {pointerId: 2});
+  expect(f.session.snapshot().referencePick).toBeNull();
+  expect(field.value).toBe("A1");
+  fireEvent.pointerDown(f.root, {pointerId: 3, button: 0, clientX: 160, clientY: 65});
+  fireEvent.pointerUp(f.root, {pointerId: 3, clientX: 160, clientY: 65});
+  await waitFor(() => expect(f.session.snapshot().selection.activeCell.row).toBeGreaterThan(1));
+  expect(f.session.snapshot().referencePick).toMatchObject({targetId: "field", prior: {activeSheetId: "sheet-1", selection: prior}});
+  expect(field.value).toBe(`B${f.session.snapshot().selection.activeCell.row + 1}`);
+  f.dispose();
+});
+
+// While a modal range field shows the grid through its backdrop (`data-pick-only`), only selection gestures act.
+it("in pick-only mode a scrollbar press stands down while a cell press still selects", async () => {
+  const f = fixture(100);
+  f.root.parentElement!.setAttribute("data-pick-only", "");
+  expect(f.root.hasAttribute("data-pick-target")).toBe(true);
+  fireEvent.pointerDown(f.root, {pointerId: 1, button: 0, clientX: 594, clientY: 250});
+  fireEvent.pointerUp(f.root, {pointerId: 1});
+  fireEvent.pointerDown(f.root, {pointerId: 2, button: 0, clientX: 160, clientY: 65});
+  fireEvent.pointerUp(f.root, {pointerId: 2, clientX: 160, clientY: 65});
+  // Unscrolled: the press on row 2 selects B2.
+  await waitFor(() => expect(f.session.snapshot().selection.activeCell).toEqual({row: 1, col: 1}));
+  f.root.parentElement!.removeAttribute("data-pick-only");
+  fireEvent.pointerDown(f.root, {pointerId: 3, button: 0, clientX: 594, clientY: 250});
+  fireEvent.pointerUp(f.root, {pointerId: 3});
+  fireEvent.pointerDown(f.root, {pointerId: 4, button: 0, clientX: 160, clientY: 65});
+  fireEvent.pointerUp(f.root, {pointerId: 4, clientX: 160, clientY: 65});
+  await waitFor(() => expect(f.session.snapshot().selection.activeCell.row).toBeGreaterThan(1));
+  f.dispose();
 });

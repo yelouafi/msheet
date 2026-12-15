@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession, getWorkbookRangeFilterHeadersReadModel, getWorkbookFilterMenuReadModel, getWorkbookFilterColorsReadModel} from "../runtime";
 it("serves the original worksheet filter labels, counts, types and effective colors", async () => {
@@ -26,9 +25,10 @@ it("serves the original worksheet filter labels, counts, types and effective col
     ]);
     const colors = getWorkbookFilterColorsReadModel(before, headers[0].target);
     if (colors.status !== "available") throw Error("Expected colors");
-    expect(colors.options.filter(option => option.color !== null).map(({target, color}) => ({target, color})))
-      .toEqual([{target: "bgColor", color: "#34a853"}]);
-    expect(colors.options.find(option => option.target === "bgColor" && option.color === null)?.count).toBe(2);
+    expect(colors.options.map(({target, color, count}) => ({target, color, count}))).toEqual([
+      {target: "bgColor", color: null, count: 2}, {target: "bgColor", color: "#34a853", count: 1},
+      {target: "textColor", color: null, count: 3},
+    ]);
     expect(getWorkbookFilterMenuReadModel(before, headers[1].target)).toMatchObject({status: "available", columnValueType: "number"});
     expect(listener).not.toHaveBeenCalled(); expect(s.snapshot()).toBe(before); off();
     await s.execute({kind: "filter.set", target: {kind: "range", sheetId}, range: {...range, end: {row: 4, col: 1}}, criteria: {}});

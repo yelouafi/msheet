@@ -1,4 +1,4 @@
-import type { CellFormat, SelectionRange } from "./spreadsheet-ui-session";
+import type { ConcreteCellFormat as CellFormat, SelectionRange } from "./spreadsheet-ui-session";
 import type { ConditionalFormatFormulaInputService } from "./conditional-format-session-bridge";
 import { buildConditionalFormatRuleCondition } from "./conditional-format-rule-condition-draft";
 import { buildConditionalFormatRegularRuleFormat } from "./conditional-format-rule-format-draft";

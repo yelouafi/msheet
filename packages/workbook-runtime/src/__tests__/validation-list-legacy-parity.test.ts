@@ -113,7 +113,7 @@ it("resolves the original range list live with formatted ordered nonblank unique
     ]});
     await commit(runtime, {kind: "cells.format", sheetId, writes: [{row: 3, col: 3, format: {displayFormat: "0%"}}]});
     await commit(runtime, {kind: "dataValidation.create", sheetId, definition: {ranges: [range(0)], allowBlank: true, invalidBehavior: "reject",
-      condition: {kind: "list", source: {kind: "range", sheetId, range: range(0, 4, 3)}},
+      condition: {kind: "list", source: {kind: "reference", formula: "=$D$1:$D$5"}, formulaAnchor: {row: 0, col: 0}},
     }});
     expect(read(runtime, 0)?.rule.id).toBe("rule-1");
     const before = runtime.snapshot();
@@ -130,7 +130,7 @@ it("keeps original empty and missing-name list rules durable with source errors"
   const runtime = create();
   try {
     await commit(runtime, {kind: "dataValidation.create", sheetId, definition: {ranges: [range(0)], allowBlank: true, invalidBehavior: "reject",
-      condition: {kind: "list", source: {kind: "range", sheetId, range: range(10, 12, 3)}},
+      condition: {kind: "list", source: {kind: "reference", formula: "=$D$11:$D$13"}, formulaAnchor: {row: 0, col: 0}},
     }});
     expect(read(runtime, 0)?.rule.id).toBe("rule-1");
     expect(read(runtime, 0)?.list).toEqual({values: [], error: "empty"});
@@ -156,10 +156,10 @@ it("tracks the original local range and named list through structural edits resi
   try {
     await commit(runtime, {kind: "cells.write", sheetId, writes: [{row: 0, col: 3, input: "One"}, {row: 1, col: 3, input: "Two"}]});
     await commit(runtime, {kind: "dataValidation.create", sheetId, definition: {ranges: [range(5)], allowBlank: true, invalidBehavior: "reject",
-      condition: {kind: "list", source: {kind: "range", sheetId, range: range(0, 1, 3)}},
+      condition: {kind: "list", source: {kind: "reference", formula: "=$D$1:$D$2"}, formulaAnchor: {row: 5, col: 0}},
     }});
     await commit(runtime, {kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "insert", index: 0, count: 1});
-    expect(read(runtime, 6)?.rule.condition).toEqual({kind: "list", source: {kind: "range", sheetId, range: range(1, 2, 3)}});
+    expect(read(runtime, 6)?.rule.condition).toEqual({kind: "list", source: {kind: "reference", formula: "=$D$2:$D$3"}, formulaAnchor: {row: 6, col: 0}});
     await commit(runtime, {kind: "name.setRange", name: "Choices", sheetId, start: {row: 1, col: 3}, end: {row: 2, col: 3}});
     await commit(runtime, {kind: "dataValidation.create", sheetId, definition: {ranges: [range(7)], allowBlank: true, invalidBehavior: "reject",
       condition: {kind: "list", source: {kind: "namedRange", name: "Choices"}},
@@ -170,7 +170,7 @@ it("tracks the original local range and named list through structural edits resi
     expect(read(runtime, 7)?.list).toEqual({values: ["One", "Two"]});
     const restored = reload(runtime);
     try {expect(restored.snapshot().document().sheets[sheetId].dataValidationRules).toMatchObject([
-      {condition: {source: {kind: "range", sheetId}}}, {condition: {source: {kind: "namedRange", name: "RenamedChoices"}}},
+      {condition: {source: {kind: "reference", formula: "=$D$2:$D$3"}}}, {condition: {source: {kind: "namedRange", name: "RenamedChoices"}}},
     ]);} finally {restored.dispose();}
   } finally {runtime.dispose();}
 });
@@ -181,10 +181,10 @@ it("tracks the original other-sheet range list through row insertion", async () 
     await commit(runtime, {kind: "sheet.create", name: "Sheet2"});
     await commit(runtime, {kind: "cells.write", sheetId: "sheet-2", writes: [{row: 0, col: 0, input: "One"}, {row: 1, col: 0, input: "Two"}]});
     await commit(runtime, {kind: "dataValidation.create", sheetId, definition: {ranges: [range(0)], allowBlank: true, invalidBehavior: "reject",
-      condition: {kind: "list", source: {kind: "range", sheetId: "sheet-2", range: range(0, 1)}},
+      condition: {kind: "list", source: {kind: "reference", formula: "=Sheet2!$A$1:$A$2"}, formulaAnchor: {row: 0, col: 0}},
     }});
     await commit(runtime, {kind: "sheet.spliceAxis", sheetId: "sheet-2", axis: "row", operation: "insert", index: 0, count: 1});
-    expect(read(runtime, 0)?.rule.condition).toEqual({kind: "list", source: {kind: "range", sheetId: "sheet-2", range: range(1, 2)}});
+    expect(read(runtime, 0)?.rule.condition).toEqual({kind: "list", source: {kind: "reference", formula: "=Sheet2!$A$2:$A$3"}, formulaAnchor: {row: 0, col: 0}});
     expect(read(runtime, 0)?.list).toEqual({values: ["One", "Two"]});
   } finally {runtime.dispose();}
 });
@@ -195,10 +195,10 @@ it("keeps the original deleted list source broken through validation and JSON lo
     await commit(runtime, {kind: "sheet.create", name: "Sheet2"});
     await commit(runtime, {kind: "cells.write", sheetId: "sheet-2", writes: [{row: 0, col: 0, input: "One"}, {row: 1, col: 0, input: "Two"}]});
     await commit(runtime, {kind: "dataValidation.create", sheetId, definition: {ranges: [range(0)], allowBlank: true, invalidBehavior: "reject",
-      condition: {kind: "list", source: {kind: "range", sheetId: "sheet-2", range: range(0, 1)}},
+      condition: {kind: "list", source: {kind: "reference", formula: "=Sheet2!$A$1:$A$2"}, formulaAnchor: {row: 0, col: 0}},
     }});
     await commit(runtime, {kind: "sheet.spliceAxis", sheetId: "sheet-2", axis: "row", operation: "delete", index: 0, count: 2});
-    const condition = {kind: "list", source: {kind: "range", sheetId: "sheet-2", range: range(0, 1), broken: {code: "deletedRange"}}};
+    const condition = {kind: "list", source: {kind: "reference", formula: "=#REF!"}, formulaAnchor: {row: 0, col: 0}};
     expect(read(runtime, 0)?.rule.condition).toEqual(condition);
     expect(read(runtime, 0)?.list).toEqual({values: [], error: "deletedRange"});
     expect(await runtime.execute(write(0, "One"))).toMatchObject({status: "rejected", code: "dataValidation", validation: [{sourceError: "deletedRange"}]});

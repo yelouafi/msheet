@@ -16,14 +16,14 @@ it("owns formatting patches, preserves content and clears explicit properties wi
   if (result.status !== "committed") return;
   const after = runtime.read().state;
   const cell = readStoredCell<AuthoredCell>(after.document.sheets["sheet-1"].cells, 0, 0);
-  expect(cell).toMatchObject({value: {content: {input: "50%", value: {kind: "number", value: 0.5}}, format: {bold: true, textColor: "#ff0000", displayFormat: "0.00"}}});
-  if (cell.present) expect(cell.value.format?.displayFormatSource).toBeUndefined();
+  expect(cell).toMatchObject({value: {content: {input: "50%", value: {kind: "number", value: 0.5}}, format: {bold: true, textColor: "#ff0000", displayFormat: " 0.00 "}}});
+  if (cell.present) expect(cell.value.format).toEqual({bold: true, textColor: "#ff0000", displayFormat: " 0.00 "});
   expect(after.calculation).toBe(before.calculation);
   await runtime.restore(result.commit.history, "undo"); expect(runtime.read().state).toBe(before);
   await runtime.restore(result.commit.history, "redo"); expect(runtime.read().state).toBe(after);
   expect(await runtime.execute({kind: "cells.format", sheetId: "sheet-1", writes: [{row: 0, col: 0, format: {bold: null}}]})).toMatchObject({status: "committed"});
   const cleared = readStoredCell<AuthoredCell>(runtime.read().state.document.sheets["sheet-1"].cells, 0, 0);
-  if (cleared.present) expect(cleared.value.format).toEqual({textColor: "#ff0000", displayFormat: "0.00"});
+  if (cleared.present) expect(cleared.value.format).toEqual({textColor: "#ff0000", displayFormat: " 0.00 "});
 });
 
 it("creates and removes sparse blank formatting with net-zero patches and bounded grid growth", async () => {

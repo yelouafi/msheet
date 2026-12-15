@@ -261,7 +261,7 @@ export function formatCellDisplay(
   const localeKey = locale ?? "";
   const functionLanguageKey = functionLanguage ?? "";
   const displayFormat = cell.format?.displayFormat ?? "";
-  const valueToken = `${cell.source?.kind === "temporal" ? cell.source.temporalKind : "scalar"}:${getCellValueCacheToken(cell.value)}`;
+  const valueToken = getCellValueCacheToken(cell.value);
   const cached = getCachedDisplayEntry(
     localeKey,
     functionLanguageKey,
@@ -301,12 +301,19 @@ export function isCellErrorValue(cell: DeepReadonly<CellData> | undefined): bool
   return !!cell?.value && isError(cell.value);
 }
 
-export function getCellDisplayTextAlign(
-  cell: DeepReadonly<Pick<CellData, "input" | "value" | "format">> | undefined,
-): "left" | "center" | "right" {
-  if (cell?.format?.align) return cell.format.align;
-  if (cell?.format?.displayFormat === DISPLAY_FORMAT_PLAIN_TEXT) return "left";
-  return isNumericValue(cell?.value) ? "right" : "left";
+type CellDisplayAlignmentInput = {readonly input?: string; readonly value: unknown; readonly format?: DeepReadonly<CellData["format"]>};
+
+/** Spreadsheet alignment facts; consumers that only support textAlign centre within the cell. */
+export function getCellDisplayAlignment(cell: CellDisplayAlignmentInput | undefined): {
+  textAlign: "left" | "center" | "right"; centerAcrossSelection: boolean;
+} {
+  const align = cell?.format?.align, centerAcrossSelection = align === "centerAcrossSelection";
+  return {centerAcrossSelection, textAlign: align === "centerAcrossSelection" ? "center" : align
+    ?? (cell?.format?.displayFormat === DISPLAY_FORMAT_PLAIN_TEXT ? "left" : isNumericValue(cell?.value) ? "right" : "left")};
+}
+
+export function getCellDisplayTextAlign(cell: CellDisplayAlignmentInput | undefined): "left" | "center" | "right" {
+  return getCellDisplayAlignment(cell).textAlign;
 }
 
 export function getCellDisplayTextColor(
@@ -315,7 +322,9 @@ export function getCellDisplayTextColor(
   fallback = "inherit",
 ): string {
   if (isCellErrorValue(cell)) return "#cc0000";
-  return display.color ?? cell?.format?.textColor ?? fallback;
+  const color = display.color ?? cell?.format?.textColor ?? fallback;
+  if (typeof color !== "string") throw new TypeError("Display colors require an effective concrete format.");
+  return color;
 }
 
 export function formatCellValue(

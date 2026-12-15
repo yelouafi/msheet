@@ -1,3 +1,5 @@
+import {isNumericValue} from "@msheet/core/numeric";
+import {presentationColor} from "./presentation-color";
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
   PivotTableCellStyleReadModel,
@@ -36,7 +38,9 @@ export interface CanvasCellModelSource {
   checkbox?: CanvasCheckboxReadModel;
   dataBar?: CanvasCell["dataBar"];
   iconSet?: CanvasCell["iconSet"];
+  hasNote?: boolean;
   displayText: string;
+  isNumeric?: boolean;
   explicitBackgroundColor: string | null;
   font: string;
   fontSize: number;
@@ -52,7 +56,10 @@ export interface CanvasCellModelSource {
   strikethrough: boolean;
   textAlign: CanvasCell["textAlign"];
   textClipRect: CanvasCellTextClipRect;
+  textLayoutRect?: LayoutRect;
+  centerAcrossRun?: CanvasCellTextClipRect;
   textColorOverride: string | null;
+  defaultTextColor?: string;
   underline: boolean;
   verticalAlign: CanvasCellVerticalAlign;
   wrapStyle: CanvasCellWrapStyle;
@@ -66,7 +73,7 @@ export interface BuildCanvasCellModelsInput {
 
 export interface CanvasCellSourceProvider<TReadModel extends { bounds: RectBounds }> {
   cacheScope?: object;
-  createSource: (model: TReadModel, rect: LayoutRect) => CanvasCellModelSource | null;
+  createSource: (model: TReadModel, rect: LayoutRect, window?: GridWindow) => CanvasCellModelSource | null;
   getReadModels: (bounds: RectBounds) => readonly TReadModel[];
   renderKey?: unknown;
 }
@@ -93,9 +100,11 @@ export interface CreateCanvasCellModelSourceInput {
   textAlign: CanvasCell["textAlign"];
   textClipRect: CanvasCellTextClipRect;
   textColorOverride: string | null;
+  defaultTextColor?: string;
 }
 
 export interface CanvasCellSourceReadModel<TCell = GridReadCell, TCheckbox = WorkbookCheckboxReadModel> {
+  defaultTextColor?: string;
   bounds: RectBounds;
   checkbox?: TCheckbox;
   cell: TCell | undefined;
@@ -128,6 +137,7 @@ export interface CanvasCellSourceProviderTextClipInput<
   context: TReadContext;
   model: TReadModel;
   rect: LayoutRect;
+  window?: GridWindow;
   resolveCellReadModel: (row: number, col: number) => TReadModel;
 }
 
@@ -162,16 +172,19 @@ export function createCanvasCellModelSource({
   textAlign,
   textClipRect,
   textColorOverride,
+  defaultTextColor,
 }: CreateCanvasCellModelSourceInput): CanvasCellModelSource {
   const textDecorations = getCanvasCellTextDecorations(cell);
 
   return {
     bounds,
     ...(checkbox ? { checkbox } : {}),
+    ...(cell?.note ? {hasNote:true} : {}),
     dataBar: cell?.format?.dataBar,
     iconSet: cell?.format?.iconSet,
     displayText,
-    explicitBackgroundColor: cell?.format?.bgColor ?? null,
+    isNumeric: isNumericValue(cell?.value),
+    explicitBackgroundColor: presentationColor(cell?.format?.bgColor) ?? null,
     font: getCanvasCellFont(cell, false, scale),
     fontSize: getCanvasCellTextSize(cell) * scale,
     forcedBoldFont: getCanvasCellFont(cell, true, scale),
@@ -187,6 +200,7 @@ export function createCanvasCellModelSource({
     textAlign,
     textClipRect,
     textColorOverride,
+    ...(defaultTextColor ? {defaultTextColor} : {}),
     underline: textDecorations.underline,
     verticalAlign: getCanvasCellVerticalAlign(cell),
     wrapStyle: getCanvasCellWrapStyle(cell),
@@ -212,7 +226,7 @@ export function createCanvasCellSourceProvider<
 
   return {
     ...(cacheScope ? { cacheScope } : {}),
-    createSource: (model, rect) => {
+    createSource: (model, rect, window) => {
       const displayText = resolveDisplayText(model);
       return createCanvasCellModelSource({
         bounds: model.bounds,
@@ -232,9 +246,11 @@ export function createCanvasCellSourceProvider<
             context,
             model,
             rect,
+            window,
             resolveCellReadModel,
           }),
         textColorOverride: resolveTextColorOverride(model),
+        defaultTextColor: model.defaultTextColor,
       });
     },
     getReadModels: (bounds) => reader.getCellReadModels(bounds, { context }),
@@ -259,7 +275,7 @@ export function buildCanvasCellModelsForWindow<TReadModel extends { bounds: Rect
     const rect = getBoundsLayoutRect(layout, bounds);
     if (!rect || rect.width <= 0 || rect.height <= 0) continue;
 
-    const source = createSource(model, rect);
+    const source = createSource(model, rect, window);
     if (source) sources.push(source);
   }
 
@@ -293,12 +309,6 @@ export function createCanvasCellModel(
   const structuredStyle = pivotTableStyle ?? tableStyle;
   const hiddenByTable = !!structuredStyle?.hidden;
   const explicitBackgroundColor = hiddenByTable ? null : source.explicitBackgroundColor;
-  const selectionBackgroundBlocked = Boolean(
-    (structuredStyle && !hiddenByTable) || explicitBackgroundColor,
-  );
-  const selectionBackgroundColor = selectionBackgroundBlocked
-    ? null
-    : getCanvasSelectionBackground(source.isActive, source.isSelected);
   const backgroundColor =
     explicitBackgroundColor
     ?? (hiddenByTable ? null : structuredStyle?.backgroundColor)
@@ -310,6 +320,7 @@ export function createCanvasCellModel(
       ? "over-grid"
       : "under-grid",
     bounds: source.bounds,
+    ...(source.hasNote ? {hasNote:true} : {}),
     ...(source.checkbox && !source.isEditing && !hiddenByTable ? { checkbox: source.checkbox } : {}),
     ...(source.dataBar && !hiddenByTable ? { dataBar: source.dataBar } : {}),
     ...(source.iconSet && !hiddenByTable ? { iconSet: source.iconSet } : {}),
@@ -319,6 +330,7 @@ export function createCanvasCellModel(
       || source.iconSet?.showValue === false
       ? ""
       : source.displayText,
+    isNumeric: source.isNumeric,
     font: hiddenByTable
       ? source.hiddenFont
       : structuredStyle?.bold
@@ -330,24 +342,16 @@ export function createCanvasCellModel(
       : {}),
     lineHeight: source.lineHeight,
     rect: source.rect,
-    ...(selectionBackgroundColor && !source.isActive
-      ? { selectionBackgroundColor }
-      : {}),
-    ...(selectionBackgroundBlocked ? { selectionBackgroundBlocked: true } : {}),
     strikethrough: source.strikethrough,
     textAlign: source.textAlign,
     textClipRect: source.textClipRect,
+    ...(source.textLayoutRect ? {textLayoutRect: source.textLayoutRect} : {}),
+    ...(source.centerAcrossRun ? {centerAcrossRun: source.centerAcrossRun} : {}),
     textColor: hiddenByTable
       ? "#000"
-      : source.textColorOverride ?? structuredStyle?.textColor ?? "#000",
+      : source.textColorOverride ?? structuredStyle?.textColor ?? source.defaultTextColor ?? "#000",
     underline: source.underline,
     verticalAlign: source.verticalAlign,
     wrapStyle: source.wrapStyle,
   };
-}
-
-function getCanvasSelectionBackground(isActive: boolean, isSelected: boolean): string | null {
-  if (isActive) return "#fff";
-  if (isSelected) return "#e8f0fe";
-  return null;
 }

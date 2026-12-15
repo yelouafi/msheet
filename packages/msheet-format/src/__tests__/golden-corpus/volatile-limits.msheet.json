@@ -1,0 +1,205 @@
+{
+  "format": "msheet",
+  "version": 5,
+  "document": {
+    "workbook": {
+      "customColors": [],
+      "defaultGrid": {
+        "cols": 16,
+        "rows": 40
+      },
+      "defaultTextColor": {
+        "kind": "theme",
+        "slot": "dk1"
+      },
+      "namedRanges": {},
+      "pivotSources": {},
+      "pivotTables": {},
+      "settings": {
+        "currencySymbol": "",
+        "dateOrderPreference": "browser",
+        "decimalSeparator": "",
+        "functionLanguage": "",
+        "locale": "en-US",
+        "thousandsSeparator": "",
+        "workbookName": null
+      },
+      "sheetObjects": {},
+      "sheetOrder": [
+        "sheet-1"
+      ],
+      "tables": {}
+    },
+    "sheets": {
+      "sheet-1": {
+        "borderEdges": {},
+        "columnWidths": {},
+        "gridCols": 16,
+        "gridRows": 40,
+        "id": "sheet-1",
+        "merges": {},
+        "name": "Sheet1",
+        "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
+        "cells": {
+          "version": 1,
+          "templates": [],
+          "pages": [
+            [
+              0,
+              0,
+              27,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=RAND()",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=RANDBETWEEN(10,20)",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=NOW()",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=TODAY()",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              2,
+              0,
+              1,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=RANDARRAY(2,2)",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              5,
+              0,
+              1,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=SEQUENCE(4)",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              7,
+              0,
+              1,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=SEQUENCE(5)",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ]
+          ]
+        }
+      }
+    },
+    "results": {
+      "evaluation": {
+        "calculationSemantics": 5,
+        "randomSeed": 1879048192,
+        "time": 1735689960000,
+        "timeZoneOffsetMinutes": 0
+      },
+      "spillClaims": {
+        "sheet-1": [
+          {
+            "row": 0,
+            "col": 2,
+            "data": {
+              "height": 2,
+              "width": 2
+            }
+          },
+          {
+            "row": 0,
+            "col": 5,
+            "data": {
+              "height": 4,
+              "width": 1
+            }
+          }
+        ]
+      },
+      "pivots": {},
+      "formulaEvaluations": {
+        "sheet-1": {
+          "runs": [
+            0,
+            0,
+            1,
+            0,
+            2,
+            1,
+            0,
+            5,
+            1,
+            0,
+            7,
+            1,
+            1,
+            0,
+            1,
+            3,
+            0,
+            1,
+            4,
+            0,
+            1
+          ],
+          "pairs": [
+            {
+              "time": 1735689960000,
+              "timeZoneOffsetMinutes": 0,
+              "randomSeed": 1879048192
+            },
+            {
+              "time": 1735689900000,
+              "timeZoneOffsetMinutes": 0,
+              "randomSeed": 1610612736
+            }
+          ],
+          "indices": [
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

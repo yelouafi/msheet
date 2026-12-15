@@ -1,3 +1,4 @@
+import {canonicalizeRuleFormulaBindings, canCollapseRuleFormulaBindings} from "./canonical-rule-formula-bindings";
 import { projectStructuralPivotFormulaCoordinate } from "./structural-pivot-formula-coordinate";
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -12,10 +13,10 @@ import type { SelectionRange } from "@msheet/core/types";
 import { normalizeBounds } from "@msheet/core/bounds";
 import type { AuthoredConditionalFormatRule } from "../model/workbook";
 import type { RuleFormulaBindingSlot } from "../model/rule-formula-binding";
-import type { AxisSplice } from "../internal/axis-splice";
+import { referenceAxisSplice, type AxisSplice } from "../internal/axis-splice";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { unionRuleRanges } from "../internal/row-range-permutation";
-import { projectStructuralRange } from "../internal/structural-range";
+import { projectStructuralRange, projectWorksheetRuleAnchor } from "../internal/structural-range";
 import type { CalculationBudget } from "../model/calculation-limits";
 import { collectRuleFormulas } from "./document-rule-formula-slots";
 import { extendStructuralFormulaBindings, prepareStructuralFormulaBindings } from "./structural-formula-bindings";
@@ -29,6 +30,7 @@ export function prepareStructuralConditionalFormats(current: readonly Immutable<
     readonly generatedRegions: readonly GeneratedReferenceRegion[];
   }, registry?: FormulaFunctionRegistryReadView) {
   if (!current) return current;
+  splice = referenceAxisSplice(splice, axis);
   const result: Immutable<AuthoredConditionalFormatRule>[] = [];
   for (const rule of current) {
     budget.charge("maxCellReads", 1);
@@ -70,7 +72,7 @@ export function prepareStructuralConditionalFormats(current: readonly Immutable<
       const bindings = previous ? extendStructuralFormulaBindings(previous.bindings, target, axis, splice, budget, pivotContext?.generatedRegions)
         : prepareStructuralFormulaBindings({formula, anchor, host, target}, rule.ranges, axis, splice, budget, pivotContext?.generatedRegions);
       budget.charge("maxMaterializedCells", 1);
-      slots.push({formula, bindings});
+      slots.push({formula, bindings: canonicalizeRuleFormulaBindings(bindings, host, axis, budget, registry)});
     }
     const coverage: SelectionRange[] = [];
     if (slots.length) {
@@ -80,7 +82,7 @@ export function prepareStructuralConditionalFormats(current: readonly Immutable<
       }
     } else for (const range of rule.ranges) {
       budget.charge("maxCellReads", 1);
-      const moved = host.id === target.id ? projectStructuralRange(range, axis, splice) : range;
+      const moved = host.id === target.id ? projectStructuralRange(range, axis, splice, "worksheet") : range;
       if (!moved) continue;
       budget.charge("maxMaterializedCells", 1);
       coverage.push({start: {...moved.start}, end: {...moved.end}});
@@ -90,14 +92,15 @@ export function prepareStructuralConditionalFormats(current: readonly Immutable<
     budget.charge("maxMaterializedCells", 1);
     // Per-cell programs retain historical anchors. Rule-wide visual thresholds
     // evaluate at the surviving mapped anchor, or first covered cell if removed.
-    const mapped = slots.length && host.id === target.id ? splice.mapIndex(anchor[axis]) : anchor[axis];
-    const projected = mapped === null ? undefined : {...anchor, [axis]: mapped};
+    const projected = slots.length && host.id === target.id ? projectWorksheetRuleAnchor(anchor, rule.ranges, axis, splice) : anchor;
     const covered = projected && ranges.some(range => projected.row >= range.start.row && projected.row <= range.end.row
       && projected.col >= range.start.col && projected.col <= range.end.col);
     budget.charge("maxCellReads", ranges.length);
     const formulaAnchor = covered ? projected : ranges[0].start;
-    result.push(ownData({...rule, ranges, ...(slots.length ? {
-      ...projectConditionalFormatFormulaLabels(rule.condition, slots, formulaAnchor, budget, registry), formulaAnchor} : {})}));
+    const projectedLabels = slots.length ? projectConditionalFormatFormulaLabels(rule.condition, slots, formulaAnchor, budget, registry) : undefined;
+    result.push(ownData({...rule, ranges, ...(projectedLabels ? {...projectedLabels, formulaAnchor,
+      formulaBindings: canCollapseRuleFormulaBindings(projectedLabels.formulaBindings, host, formulaAnchor, budget)
+        ? undefined : projectedLabels.formulaBindings} : {})}));
   }
   return ownData(result);
 }

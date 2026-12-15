@@ -12,7 +12,9 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run src/__tests__"
+    "test": "vitest run src/__tests__ --exclude '**/*.large.test.ts'",
+    "corpus:regenerate": "MSHEET_CORPUS_REGENERATE=1 vitest run src/__tests__/golden-corpus.test.ts --maxWorkers=4",
+    "test:large": "vitest run src/__tests__/native-capacity.large.test.ts --logHeapUsage --disableConsoleIntercept"
   },
   "dependencies": {
     "@msheet/core": "1.0.0",

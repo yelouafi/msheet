@@ -13,9 +13,27 @@ it("copies validation list owners and formulas without changing coverage", () =>
     condition: {kind: "customFormula", formula: "=Data!A1>SUM(Sales[Amount])", formulaAnchor: origin}});
   expect(copySheetValidationRule(rule, "new-r", owners, budget())).toMatchObject({id: "new-r", ranges,
     condition: {formula: "=Copied!A1>SUM(Sales_2[Amount])"}});
-  const list = ownData<Immutable<AuthoredDataValidationRule>>({...rule, condition: {kind: "list", source: {kind: "range", sheetId: "s", range: ranges[0]!}}});
-  expect(copySheetValidationRule(list, "new-r", owners, budget())).toMatchObject({condition: {source: {sheetId: "copy", range: ranges[0]}}});
-  expect(list.condition).toMatchObject({source: {sheetId: "s"}});
+  const list = ownData<Immutable<AuthoredDataValidationRule>>({...rule, condition: {kind: "list", source: {kind: "reference", formula: "=Data!$A$1:$A$11"}, formulaAnchor: {row: 0, col: 0}}});
+  expect(copySheetValidationRule(list, "new-r", owners, budget())).toMatchObject({condition: {source: {kind: "reference", formula: "=Copied!$A$1:$A$11"}}});
+  expect(list.condition).toMatchObject({source: {kind: "reference", formula: "=Data!$A$1:$A$11"}});
+});
+
+it("copies a Choices named list at the exact 13 expression-step budget boundary", () => {
+  const rule = ownData<AuthoredDataValidationRule>({id: "r", ranges, allowBlank: true, invalidBehavior: "reject",
+    condition: {kind: "list", source: {kind: "namedRange", name: "Choices"}}});
+  const short = createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 12}));
+  expect(() => copySheetValidationRule(rule, "new-r", owners, short))
+    .toThrow("Calculation limit exceeded: maxExpressionSteps");
+  // The existing Sales -> Sales_2 owner mapping costs 1 + 5 + 7 steps.
+  // A synthetic named-list slot must not incur expression rewriting charges.
+  const exact = createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 13}));
+  expect(copySheetValidationRule(rule, "new-r", owners, exact)).toEqual({
+    id: "new-r", ranges: [{start: {row: 0, col: 0}, end: {row: 10, col: 0}}],
+    allowBlank: true, invalidBehavior: "reject", condition: {kind: "list", source: {kind: "namedRange", name: "Choices"}},
+  });
+  expect(exact.remaining("maxExpressionSteps")).toBe(0);
+  expect(rule).toEqual({id: "r", ranges: [{start: {row: 0, col: 0}, end: {row: 10, col: 0}}],
+    allowBlank: true, invalidBehavior: "reject", condition: {kind: "list", source: {kind: "namedRange", name: "Choices"}}});
 });
 
 it("rewrites bound condition labels while moving structural binding owners", () => {

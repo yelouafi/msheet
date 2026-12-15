@@ -12,6 +12,30 @@ The package uses `Uint8Array`, `ArrayBuffer`, and plain TypeScript records. It
 has no React, DOM, canvas, state-management, or formula-engine dependency. Its
 only package-format dependency is the schema-neutral `@msheet/ooxml` layer.
 
+## Escaped SpreadsheetML strings
+
+`spreadsheetml-xstring.ts` owns the shared read/write ST_Xstring field registry,
+checked against ECMA-376 `sml.xsd` and `dml-chart.xsd`, and the
+[MS-XLSX validation](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/89029dfc-1ca8-4ff9-afe0-46f9454d09c6)
+and [formula](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/8e937c5e-8b74-4f10-bdf8-1d75faf211b9)
+extensions. Each text element is decoded after joining its text, CDATA and
+entities, before concatenating rich-text runs. Encoding preserves CR, controls,
+lone surrogates and literal escape spellings. Raw forbidden XML input retains
+the parser's U+FFFD tolerance.
+
+The registry classifies schema fields; supported feature records still determine
+what metadata is retained. For example, even/first-page headers, named cell
+styles and presentation-only Pivot captions retain their existing import losses.
+DrawingML text, threaded comments, relationship targets, custom style definition
+names and Pivot style names use their ordinary XML string semantics.
+
+Writers replace XML-forbidden characters in ordinary XML fields with U+FFFD.
+`writeXlsx(workbook, onWarning)` and `encodeXlsxCoreWorkbook(workbook, onWarning)`
+report one `unsupported-content` warning per affected field kind, with its sheet
+when known. Part writers retain these diagnostics with their output bytes until
+the package writer can attach sheet ownership. This policy is local to XLSX;
+the generic OOXML writer remains strict.
+
 ## Why `@msheet/xlsx`?
 
 - **Application independent.** Read and write XLSX files without adopting an
@@ -223,6 +247,15 @@ It does not depend on an application-specific cell or document abstraction.
 | Page setup | Print areas, titles, breaks, orientation, paper size, margins, scaling, headers, and footers |
 | Protection | Worksheet permissions, legacy or modern verifiers, and editable ranges |
 
+AutoFilter value records support ordered `dateGroups` alongside values and blank
+inclusion. The reader accepts either child order; the writer emits values before
+groups and rejects malformed records. Non-Gregorian groups are marked `calendar`
+in `unsupportedColumns`; malformed groups are marked `dateGroup`.
+
+Built-in time formats 46 and 47 use `[h]:mm:ss` and `mm:ss.0`, respectively.
+The colon in 47 follows Excel rendering; ECMA's `mmss.0` spelling is a typo.
+A custom `mmss.0` definition remains literal and is not mapped to built-in 47.
+
 The model is an intentionally supported subset, not an object model for every
 element ever emitted by Excel. In particular, data-table formulas can be
 imported but are not currently exportable.
@@ -238,6 +271,17 @@ imported but are not currently exportable.
 - Date cells use strict ISO-8601 date-time strings. Valid offsets are normalized
   to canonical UTC during a write/read round trip.
 - RGB colors use six-digit hex strings such as `#1f4e78`.
+- Ordinary font/fill/border colors retain named theme references and tints when
+  the source palette has all 12 resolvable slots. `defaultFontColor` retains
+  font0's color specification. Incomplete schemes import no `colorTheme` and
+  source-resolve usable references to RGB with compatibility diagnostics.
+  Numeric SpreadsheetML slots use `lt1`, `dk1`, `lt2`, `dk2`, accents, hyperlinks;
+  internal DrawingML named order and chart aliases retain their existing meaning.
+  Exports write theme/tint or RGB attributes as authored and always emit a complete
+  explicit palette. Theme fonts/effects are defaults, not source preservation.
+  DXFs, charts, tabs and MRU colors remain concrete with existing loss diagnostics.
+  Generic custom table/Pivot styles carry names, applicability flags, element
+  types/sizes and concrete DXF references; application recipes belong to adapters.
 - `styleIndex` refers to `workbook.styles`; index `0` is the base style.
 
 Modern Excel functions may contain `_xlfn.` compatibility prefixes in the XML.

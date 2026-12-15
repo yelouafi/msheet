@@ -24,7 +24,7 @@ it("duplicates a sheet with fresh durable ids and copy-following references", as
       writes: [{row: 0, col: 2, format: {bold: true, bgColor: "#d9ead3"}}]})).toBe("committed");
     expect(await commit({kind: "dataValidation.create", sheetId: sheet1Id, definition: {
       ranges: [{start: {row: 0, col: 3}, end: {row: 0, col: 3}}],
-      condition: {kind: "list", source: {kind: "range", sheetId: sheet1Id, range: {start: {row: 1, col: 0}, end: {row: 1, col: 0}}}},
+      condition: {kind: "list", source: {kind: "reference", formula: "=$A$2:$A$2"}, formulaAnchor: {row: 0, col: 3}},
       invalidBehavior: "reject", allowBlank: true,
     }})).toBe("committed");
     const validationId = doc().sheets[sheet1Id].dataValidationRules![0].id;
@@ -60,7 +60,7 @@ it("duplicates a sheet with fresh durable ids and copy-following references", as
     expect(copiedTable).toMatchObject({name: "Sales_2", sheetId: copiedSheetId});
     expect(copiedTable?.id).not.toBe(sourceTable.id);
     const copiedSheet = doc().sheets[copiedSheetId];
-    expect(copiedSheet.dataValidationRules?.[0]).toMatchObject({condition: {kind: "list", source: {kind: "range", sheetId: copiedSheetId}}});
+    expect(copiedSheet.dataValidationRules?.[0]).toMatchObject({condition: {kind: "list", source: {kind: "reference", formula: "=$A$2:$A$2"}}});
     expect(copiedSheet.dataValidationRules?.[0]?.id).not.toBe(validationId);
     expect(copiedSheet.conditionalFormats?.[0]).toMatchObject({condition: {type: "formula", formula: "='Data (2)'!B2>0"}});
     expect(copiedSheet.conditionalFormats?.[0]?.id).not.toBe(conditionalFormatId);

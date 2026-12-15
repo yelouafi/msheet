@@ -6,7 +6,8 @@ import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookRuntime} from "
 type Case = [row: number, col: number, input: string, expected: string | number | boolean | {type: ErrorType}, canonical?: string, precision?: number];
 it("matches the promoted conformity edge cases end to end", async () => {
   await check([
-    [0, 0, "42", 42], [0, 1, '=INDIRECT("R1C1",FALSE)', 42], [0, 2, "=IFERROR(1/0,A2)", ""],
+    // Excel 16.114.1 loc20: blank fallback inside formulas, zero as the cell result.
+    [0, 0, "42", 42], [0, 1, '=INDIRECT("R1C1",FALSE)', 42], [0, 2, "=IFERROR(1/0,A2)", 0],
     [0, 3, "=TIME(32768,0,0)", {type: ErrorType.NUM}], [0, 4, '=ISEVEN("2")', {type: ErrorType.VALUE}],
     [0, 5, "=ISEVEN(TRUE)", {type: ErrorType.VALUE}], [0, 6, '=ISODD("3")', {type: ErrorType.VALUE}],
     [0, 7, "=POWER(-1,0.5)", {type: ErrorType.NUM}], [0, 8, "=POWER(10,400)", {type: ErrorType.NUM}],

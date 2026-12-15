@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { CellValue } from "@msheet/core/types";
 import type { EvalContext } from "@msheet/formula/eval-context";
@@ -25,6 +26,7 @@ function resolveMatrixOfNumbers(
 ): NumericMatrix | SpreadsheetError {
   let matrix: { height: number; width: number; values: CellValue[][] };
   if (node.type === "range") {
+    if (!isCellCoordinate(node.start.row, node.start.col) || !isCellCoordinate(node.end.row, node.end.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = node.start.sheet ?? ctx.currentSheet;
     const startRow = Math.min(node.start.row, node.end.row);
     const endRow = Math.max(node.start.row, node.end.row);
@@ -36,6 +38,7 @@ function resolveMatrixOfNumbers(
       values: ctx.getRangeValues(sheet, startRow, startCol, endRow, endCol),
     };
   } else if (node.type === "cellRef") {
+    if (!isCellCoordinate(node.ref.row, node.ref.col)) return new SpreadsheetError(ErrorType.REF);
     const sheet = node.ref.sheet ?? ctx.currentSheet;
     matrix = {
       height: 1,
@@ -52,7 +55,7 @@ function resolveMatrixOfNumbers(
     const value = evaluate(node, ctx);
     if (isError(value)) return value;
     if (!isArrayLikeValue(value)) {
-      const coerced = coerceScalarToNumeric(value as CellValue, ctx.numeric);
+      const coerced = coerceScalarToNumeric(value as CellValue, ctx);
       if (isError(coerced)) return coerced;
       return {
         height: 1,
@@ -76,7 +79,7 @@ function resolveMatrixOfNumbers(
       if (typeof cell === "string" || typeof cell === "boolean") {
         return new SpreadsheetError(ErrorType.VALUE);
       }
-      const num = coerceScalarToNumeric(cell, ctx.numeric);
+      const num = coerceScalarToNumeric(cell, ctx);
       if (isError(num)) return num;
       const approx = ctx.numeric.toApproxNumber(num);
       if (!Number.isFinite(approx)) {

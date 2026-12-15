@@ -9,7 +9,8 @@ import { isPivotRefreshFor, type PreparedPivotRefresh } from "./prepare-pivot-re
 import {planCalculatedState} from "./prepare-calculated-state";
 import {isUnchangedPivotRangeRelocation} from "./features/pivot-result-relocation";
 
-/** Assemble one provisional refresh pass. Revisions derive from the command's
+/** Assemble one provisional refresh pass. `replaySeeds` (document loading) keeps every
+ * recalculated formula on the time and seed it saved, never the document-wide stamp. Revisions derive from the command's
  * original base, never the previous pass. Only the command coordinator can
  * publish the final candidate after scheduling and validation are complete. */
 export function *planPivotRefreshInstallation(
@@ -18,8 +19,8 @@ export function *planPivotRefreshInstallation(
   proposal: PreparedPivotRefresh,
   registry: FormulaFunctionRegistryReadView,
   limits: CalculationLimits,
-  now: Date,
   budget: CalculationBudget,
+  options: {readonly replaySeeds?: boolean} = {},
 ): PivotCalculationPlan<Preparation<WorkbookState>> {
   if (!isPivotRefreshFor(proposal, candidate)) return {status: "rejected", code: "stalePivotRefresh", message: "The Pivot refresh was not prepared against this candidate."};
   const pivots = {...candidate.calculation.pivots};
@@ -38,7 +39,8 @@ export function *planPivotRefreshInstallation(
   }
   const namedRanges = prepareNameGridGrowth(candidate.document.namedRanges, candidate.document.sheets, sheets, budget);
   return (yield* planCalculatedState(ownData({...candidate, document: {...candidate.document, sheets, namedRanges}, calculation: {...candidate.calculation, pivots}}),
-    {}, registry, limits, now, budget, true, {includeVolatile: false, pivotDataChanged: true}));
+    {}, registry, limits, budget, true, {includeVolatile: false, pivotDataChanged: true,
+      ...(options.replaySeeds ? {replayEvaluations: candidate.calculation.formulaEvaluations} : {})}));
 }
 
 export function preparePivotRefreshInstallation(...args: Parameters<typeof planPivotRefreshInstallation>): Preparation<WorkbookState> {

@@ -149,6 +149,7 @@ describe("version publication", () => {
     expect(store.publish(queued!).ok).toBe(true);
   });
 
+  // lint-tests-disable spy-only: observer notification counts for a fixed per-commit observer list are the contract
   it("uses a fixed observer list for each commit", () => {
     const { store, commit } = setup();
     const later = vi.fn();

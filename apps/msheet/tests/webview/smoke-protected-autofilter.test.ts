@@ -1,0 +1,50 @@
+import {readSheetFilteredRows} from "@msheet/workbook-runtime";
+import {expect,test} from "bun:test";
+import {mkdir,readdir,rm} from "node:fs/promises";
+import {resolve} from "node:path";
+import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
+import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
+import {startCompiledWorkbookServer} from "./compiled-workbook-server";
+import {nativeWorkbookBrowser} from "./native-browser";
+import excelFixture from "../../../../packages/workbook-xlsx/src/__tests__/fixtures/excel-protected-empty-table.json";
+
+test("production protected filters: independent permissions, history, native/XLSX and Excel empty table",async()=>{
+ const output=resolve(import.meta.dir,"../../../../.tmp/autofilter/browser"),downloads=resolve(output,"downloads");
+ await mkdir(output,{recursive:true});await rm(downloads,{recursive:true,force:true});await mkdir(downloads);
+ const server=await startCompiledWorkbookServer();
+ await using view=new Bun.WebView({width:1100,height:800,dataStore:"ephemeral",backend:{type:"chrome",url:false}});
+ try{
+ const ui=await nativeWorkbookBrowser(view,server.origin);
+ await view.cdp("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:downloads});
+ const type=async(selector:string,text:string)=>{await view.click(selector);await view.cdp("Input.dispatchKeyEvent",{type:"keyDown",key:"a",code:"KeyA",modifiers:4,windowsVirtualKeyCode:65,commands:["SelectAll"]});await view.cdp("Input.dispatchKeyEvent",{type:"keyUp",key:"a",code:"KeyA",modifiers:4,windowsVirtualKeyCode:65});await view.type(text);};
+ const finder=async(id:string,query:string)=>{await view.press("/",{modifiers:["Alt"]});await ui.wait(`document.activeElement?.getAttribute('data-testid')`,"command-finder-input");await view.type(query);await ui.wait(`!!document.querySelector('[role="option"][data-command-id="${id}"]:not(:disabled)')`);await view.evaluate(`document.querySelector('[role="option"][data-command-id="${id}"]').scrollIntoView({block:'nearest'})`);await view.click(`[role="option"][data-command-id="${id}"]`);};
+ const label=async(text:string)=>{const p=await view.evaluate(`(()=>{const e=Array.from(document.querySelectorAll('[data-testid="protection-dialog"] label')).find(e=>e.textContent.trim()===${JSON.stringify(text)});const r=e.getBoundingClientRect();return{x:r.left+8,y:r.top+r.height/2}})()`)as{x:number;y:number};await view.click(p.x,p.y);};
+ const protection=async(permissions:string[])=>{await finder("protect-sheet","protect sheet");for(const text of permissions)await label(text);await view.click('[data-testid="protection-apply"]');await ui.wait(`!!document.querySelector('[data-testid="protection-dialog"]')`,false);await ui.saved();};
+ const unprotect=async()=>{await finder("unprotect-sheet","unprotect sheet");await view.click('[data-testid="protection-apply"]');await ui.wait(`!!document.querySelector('[data-testid="protection-dialog"]')`,false);await ui.saved();};
+ const edit=async(ref:string,input:string)=>{await ui.goTo(ref);await type(ui.formula,input);await view.press("Enter");await ui.saved();};
+ const doc=()=>ui.document();
+ const rows=async()=>{const d=await doc();return readSheetFilteredRows(d,d.sheetOrder[0])??{};};
+ const sum=async(expected:number,row=0,col=3)=>{const d=await doc(),loaded=loadWorkbookRuntime(d,{formulaFunctionPacks:FORMULA_FUNCTION_PACKS},()=>{});if(loaded.status!=="loaded")throw Error(loaded.message);try{expect(loaded.runtime.snapshot().cell(d.sheetOrder[0],{row,col})?.value).toEqual({kind:"number",value:expected});}finally{loaded.runtime.dispose();}};
+ const open=async()=>{await view.click('[data-testid="workbook-table-filter-0"]');await ui.wait(`!!document.querySelector('[data-testid="workbook-table-filter-menu"]')`);};
+ const disabled=(id:string)=>view.evaluate(`document.querySelector('[data-testid="${id}"]').disabled`);
+ const close=async()=>{await view.press("Escape");await ui.wait(`!!document.querySelector('[data-testid="workbook-table-filter-menu"]')`,false);};
+ const clear=async()=>{await open();await view.click('[data-testid="workbook-table-filter-clear"]');await ui.saved();};
+ const filterA=async(hidden:Record<number,boolean>={1:true,3:true})=>{await open();await view.click('[data-testid="workbook-table-filter-auto-apply"]');await view.click('[data-testid="workbook-table-filter-all"]');const index=await view.evaluate(`Array.from(document.querySelectorAll('[data-testid^="workbook-table-filter-value-"]')).findIndex(e=>e.querySelector('label')?.textContent==='A')`)as number;expect(index).toBeGreaterThanOrEqual(0);await view.click(`[data-testid="workbook-table-filter-value-${index}"] input`);await view.click('[data-testid="workbook-table-filter-apply"]');await ui.saved();expect(await rows()).toEqual(hidden);};
+ const importFile=async(path:string)=>{const before=await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);const {root}=await view.cdp("DOM.getDocument"),{nodeId}=await view.cdp("DOM.querySelector",{nodeId:root.nodeId,selector:'[data-testid="workbook-open-file"]'});await view.cdp("DOM.setFileInputFiles",{nodeId,files:[path]});await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId!==${JSON.stringify(before)}`);await ui.saved();};
+ for(const [ref,input]of[["A1","Kind"],["B1","Amount"],["A2","B"],["B2","30"],["A3","A"],["B3","10"],["A4","C"],["B4","20"],["D1","=SUBTOTAL(109,B2:B4)"]])await edit(ref,input);
+ await ui.goTo("A1:B4");await finder("create-filter","filter");await ui.saved();
+ await ui.goTo("A2:B4");await finder("cell-locking","cell locking");await label("Unlocked");await view.click('[data-testid="protection-apply"]');await ui.wait(`!!document.querySelector('[data-testid="protection-dialog"]')`,false);await ui.saved();
+ await protection(["Use AutoFilter"]);await sum(60);
+ await open();expect(await disabled("workbook-table-sort-asc")).toBe(true);expect(await disabled("workbook-table-filter-all")).toBe(false);await Bun.write(resolve(output,"filter-only.png"),await view.screenshot({format:"png"}));await close();
+ await filterA();await sum(10);await ui.goTo("D1");await view.press("z",{modifiers:["Meta"]});await ui.saved();expect(await rows()).toEqual({});await sum(60);await view.press("z",{modifiers:["Meta","Shift"]});await ui.saved();expect(await rows()).toEqual({1:true,3:true});await clear();await sum(60);
+ await unprotect();await protection(["Sort editable cells"]);await open();expect(await disabled("workbook-table-sort-asc")).toBe(false);expect(await disabled("workbook-table-filter-all")).toBe(true);const before=await doc();await view.click('[data-testid="workbook-table-filter-mode-conditions"]');await Bun.write(resolve(output,"conditions-disabled.png"),await view.screenshot({format:"png"}));await view.press("ArrowDown");await view.press("ArrowDown");await ui.wait(`document.activeElement?.textContent`,"Cancel");await view.click('[data-testid="workbook-table-filter-mode-color"]');expect(await disabled("workbook-table-filter-apply")).toBe(true);expect(await doc()).toEqual(before);await Bun.write(resolve(output,"sort-only.png"),await view.screenshot({format:"png"}));await view.click('[data-testid="workbook-table-sort-asc"]');await ui.saved();await ui.goTo("A2");await ui.value("A");await sum(60);
+ for(const [extension,id,query]of[["msheet","file-save-copy","save copy"],["xlsx","file-download-xlsx","download xlsx"]]){await finder(id,query);const deadline=Date.now()+8000;while(!(await readdir(downloads)).some(f=>f.endsWith('.'+extension))&&Date.now()<deadline)await Bun.sleep(50);expect((await readdir(downloads)).filter(f=>f.endsWith('.'+extension))).toHaveLength(1);}
+ for(const extension of["msheet","xlsx"]){const file=(await readdir(downloads)).find(f=>f.endsWith('.'+extension))!;await importFile(resolve(downloads,file));await open();expect(await disabled("workbook-table-filter-all")).toBe(true);expect(await disabled("workbook-table-sort-desc")).toBe(false);await view.click('[data-testid="workbook-table-sort-desc"]');await ui.saved();await ui.goTo("A2");await ui.value("C");await unprotect();await edit("B2","25");await sum(65);await protection(["Use AutoFilter"]);await filterA({1:true,2:true});await sum(10);}
+ const excelPath=resolve(output,"excel-empty-table.xlsx");await Bun.write(excelPath,Buffer.from(excelFixture.base64,"base64"));await importFile(excelPath);
+ // The file's 16pt default rows (A5b) put the header filter buttons under the floating compatibility-warnings note: dismiss it as a user would.
+ const dismiss='[data-testid="workbook-file-warnings"] button[aria-label="Dismiss notification"]';await ui.wait(`!!document.querySelector('${dismiss}')`);await view.click(dismiss);await ui.wait(`!!document.querySelector('[data-testid="workbook-file-warnings"]')`,false);
+ await filterA();await sum(10,4,1);await clear();await sum(60,4,1);
+ await view.cdp("Emulation.setDeviceMetricsOverride",{width:700,height:650,deviceScaleFactor:1,mobile:false});await open();expect(await disabled("workbook-table-sort-asc")).toBe(false);expect(await view.evaluate(`document.querySelector('[data-testid="workbook-table-filter-menu"]').getBoundingClientRect().right<=innerWidth`)).toBe(true);await Bun.write(resolve(output,"narrow-table.png"),await view.screenshot({format:"png"}));await view.press("Tab");await view.press("Escape");await open();await view.click('[data-testid="workbook-table-sort-asc"]');await ui.saved();await ui.goTo("A2");await ui.value("A");await sum(60,4,1);
+ await view.cdp("Emulation.setUserAgentOverride",{userAgent:await view.evaluate("navigator.userAgent"),acceptLanguage:"fr-FR,fr"});await view.navigate(server.origin);await ui.wait(`!!document.querySelector('[data-testid="workbook-grid"]')`);await ui.wait(`document.querySelector('[role="status"]')?.textContent`,"Enregistré localement");await open();await Bun.write(resolve(output,"french.png"),await view.screenshot({format:"png"}));await close();
+ }catch(error){await Bun.write(resolve(output,"failure.png"),await view.screenshot({format:"png"}));throw error;}finally{server.server.stop(true);}
+},120000);

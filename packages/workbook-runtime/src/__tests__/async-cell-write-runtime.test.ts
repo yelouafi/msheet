@@ -70,16 +70,16 @@ it.each([
   runtime.dispose();
 });
 
-it("does not reset resource allowances when restarting a cell edit", async () => {
+it("gives the restarted cell edit's Pivot calculation its own allowance, so it still commits and reloads", async () => {
   const {runtime, host} = await fixture();
   host.hold = true; host.consumeBudget = true;
   const pending = runtime.execute(write());
   await vi.waitFor(() => expect(host.releases).toHaveLength(1));
   await runtime.execute({kind: "workbook.recalculate", mode: "all"});
-  const after = runtime.snapshot();
   host.hold = false; host.releases[0]();
-  expect(await pending).toMatchObject({status: "rejected", code: "calculationLimit"});
-  expect(runtime.snapshot()).toBe(after);
+  expect((await pending).status).toBe("committed");
+  expect(runtime.snapshot().cell("sheet-1", {row: 1, col: 0})?.input).toBe("30");
+  expect(loadWorkbookRuntime(JSON.parse(JSON.stringify(runtime.snapshot().document())), {}, error => {throw error;}).status).toBe("loaded");
   runtime.dispose();
 });
 

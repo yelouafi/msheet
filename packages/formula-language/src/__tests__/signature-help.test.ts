@@ -196,3 +196,9 @@ describe("getFormulaSignatureHelp", () => {
     });
   });
 });
+
+it("keeps commas and calls inside doubled-quote strings out of signature help", () => {
+  const input = '=IF("a"",SUM(\\b",1,2)';
+  expect(getFormulaSignatureHelp(input, 14)).toMatchObject({functionId: "if", argumentIndex: 0});
+  expect(getFormulaSignatureHelp(input, 17)).toMatchObject({functionId: "if", argumentIndex: 1});
+});

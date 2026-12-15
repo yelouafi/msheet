@@ -1,6 +1,7 @@
 import {expect} from "bun:test";
 import {openWorkbookBrowser} from "./workbook-browser";
 import {createChartBrowserControls} from "./workbook-chart-browser-controls";
+import {runMenuCommand, waitForMenuCommandEnabled} from "./workbook-test-controls";
 
 export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin);
@@ -40,11 +41,7 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
       `document.querySelector('[data-testid="chart-bar-object-1-0-1"]')?.getAttribute('data-value') ?? ''`,
       "15",
     );
-    await waitForExpression(
-      view,
-      `String(!!document.querySelector('[data-testid="workbook-duplicate-object"]'))`,
-      "true",
-    );
+    await waitForMenuCommandEnabled(view, "duplicate-object", true);
     await waitForExpression(
       view,
       `String(document.querySelectorAll('[data-testid^="workbook-chart-resize-object-1-"]').length)`,
@@ -224,7 +221,7 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
       })()`,
       JSON.stringify({ typeDisabled: true, axisDisabled: false }),
     );
-    await setTextInputByTestId(view, "chart-editor-series-line-width-1", "3");
+    await setTextInputByTestId(view, "chart-editor-series-line-width-1", "3", {commit: true});
     await setSelectValueByTestId(view, "chart-editor-series-axis-1", "secondary");
     await waitForExpression(
       view,
@@ -321,8 +318,8 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
         return JSON.stringify(workbook.sheetObjects?.['object-1']?.chart?.series ?? null);
       })()`,
       JSON.stringify([
-        { color: "#4285f4", sourceIndex: 0 },
-        { color: "#ea4335", sourceIndex: 1 },
+        { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
+        { color: "#ea4335", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
       ]),
     );
     await setCellInput(view, 1, 3, "North");
@@ -342,8 +339,8 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
         return JSON.stringify(workbook.sheetObjects?.['object-1']?.chart?.series ?? null);
       })()`,
       JSON.stringify([
-        { color: "#4285f4", sourceIndex: 0 },
-        { color: "#ea4335", name: "Expenses", sourceIndex: 1 },
+        { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
+        { color: "#ea4335", name: "Expenses", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
       ]),
     );
 
@@ -527,8 +524,8 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
         return JSON.stringify(workbook.sheetObjects?.['object-1']?.chart?.series ?? null);
       })()`,
       JSON.stringify([
-        { color: "#ea4335", name: "Expenses", sourceIndex: 1 },
-        { color: "#4285f4", sourceIndex: 0 },
+        { color: "#ea4335", name: "Expenses", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
+        { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
       ]),
     );
 
@@ -607,8 +604,8 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
           sheetId: "sheet-1",
         },
         series: [
-          { color: "#ea4335", name: "Expenses", sourceIndex: 1 },
-          { color: "#4285f4", sourceIndex: 0 },
+          { color: "#ea4335", name: "Expenses", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
+          { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
           {
             color: "#fbbc04",
             nameSource: { cell: { row: 0, col: 4 }, sheetId: "sheet-1" },
@@ -941,11 +938,11 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
       "January actual revenue with a deliberately long name line color",
     );
     await setColorInputByTestId(view, "chart-series-line-color-more-input-0", "#7c3aed");
-    await setTextInputByTestId(view, "chart-editor-series-line-width-0", "4");
+    await setTextInputByTestId(view, "chart-editor-series-line-width-0", "4", {commit: true});
     await setSelectValueByTestId(view, "chart-editor-series-line-dash-0", "dashDot");
     await setRangeInputByTestId(view, "chart-editor-series-line-transparency-0", "25");
     await setSelectValueByTestId(view, "chart-editor-series-marker-shape-0", "diamond");
-    await setTextInputByTestId(view, "chart-editor-series-marker-size-0", "14");
+    await setTextInputByTestId(view, "chart-editor-series-marker-size-0", "14", {commit: true});
     await clickButtonByLabel(
       view,
       "January actual revenue with a deliberately long name marker fill color",
@@ -1062,6 +1059,10 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
       `JSON.stringify(workbook.sheetObjects?.['object-1']?.chart?.dataLabelOptions?.separator ?? '')`,
       JSON.stringify("\n"),
     );
+    // The number format picker's "Custom format" opens the code entry.
+    await clickByTestId(view, "chart-editor-label-number-format-picker");
+    await waitForExpression(view, `String(Array.from(document.querySelectorAll('[role="menuitem"]')).some(item => item.textContent.startsWith('Custom format')))`, "true");
+    await view.evaluate(`Array.from(document.querySelectorAll('[role="menuitem"]')).find(item => item.textContent.startsWith('Custom format')).click()`);
     await setTextInputByTestId(view, "chart-editor-label-number-format", "$0.0");
     await pressKey(view, "Enter");
     await assertSaved(
@@ -1185,9 +1186,9 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
     );
 
     await clickCell(view, 14, 8);
-    await ui.wait(`!document.querySelector('[data-testid="workbook-duplicate-object"]')`);
+    await waitForMenuCommandEnabled(view, "duplicate-object", false);
     await pointerDragSheetObjectThroughHitTarget(view, "workbook-chart-object-1");
-    await ui.wait(`!!document.querySelector('[data-testid="workbook-duplicate-object"]')`);
+    await waitForMenuCommandEnabled(view, "duplicate-object", true);
     // Check drag deltas independently of the replacement workspace's default
     // insertion size and placement, then verify exact durable history.
     for (const [handle, dx, dy, dw, dh] of [
@@ -1214,7 +1215,7 @@ export async function exerciseChartObjects(view: Bun.WebView, origin: string) {
       await clickButtonByLabel(view, "Redo"); expect(await ui.document()).toEqual(after);
     }
     const beforeDuplicate = await ui.document();
-    await clickButtonByLabel(view, "Duplicate object");
+    await runMenuCommand(view, "duplicate-object");
     await ui.wait(`document.querySelectorAll('[data-testid^="workbook-chart-object-"]').length`, "2");
     const duplicated = await ui.document();
     expect(duplicated.sheetObjects['object-2']!.chart).toEqual(beforeDuplicate.sheetObjects['object-1']!.chart);
@@ -1603,8 +1604,8 @@ export async function exerciseChartIdentity(view: Bun.WebView, origin: string) {
     );
     await view.click('button[aria-label="Use Cost color #ea4335"]');
     const durableSeries = JSON.stringify([
-      { sourceIndex: 0 },
-      { color: "#ea4335", sourceIndex: 1 },
+      { sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
+      { color: "#ea4335", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
     ]);
     await assertSaved(
       view,
@@ -1639,8 +1640,8 @@ export async function exerciseChartIdentity(view: Bun.WebView, origin: string) {
       JSON.stringify({
         type: "pie",
         series: [
-          { color: "#ea4335", sourceIndex: 1 },
-          { color: "#4285f4", sourceIndex: 0 },
+          { color: "#ea4335", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}} },
+          { color: "#4285f4", sourceLine: {sheetId: "sheet-1", range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}} },
         ],
       }),
     );

@@ -1,4 +1,4 @@
-import { isValidSpreadsheetTableName, normalizeSpreadsheetTableNameKey } from "@msheet/core/tables";
+import { isSpreadsheetTableHeaderRowVisible, isValidSpreadsheetTableName, normalizeSpreadsheetTableNameKey } from "@msheet/core/tables";
 import type { CellRange, SpreadsheetTableStyleOptions } from "@msheet/core/types";
 import type { AuthoredTable as SpreadsheetTable } from "../model/workbook";
 import { ownData, type Immutable } from "../internal/owned-data";
@@ -50,10 +50,12 @@ export function decodeDocumentTables(input: unknown,
       {firstRow: range.start.row + (value.hasHeaders ? 1 : 0), lastRow: range.end.row - (value.showTotals ? 1 : 0)}, budget);
     let filter: Immutable<NonNullable<SpreadsheetTable["filter"]>> | undefined;
     if (value.filter !== undefined) {
-      const input = record(value.filter, ["criteria", "sort"]);
-      const decoded = decodeDocumentFilters({table: {range, criteria: input.criteria, hasHeaders: value.hasHeaders, hasTotals: value.showTotals ?? false,
+      const input = record(value.filter, ["criteria", "sort", "hiddenRows"]);
+      const decoded = decodeDocumentFilters({table: {range, criteria: input.criteria, hasHeaders: value.hasHeaders, hasTotals: value.showTotals ?? false, ...(input.hiddenRows === undefined ? {} : {hiddenRows: input.hiddenRows}),
         ...(input.sort === undefined ? {} : {sort: input.sort})}}, grid, budget).table;
-      filter = {criteria: decoded.criteria, ...(decoded.sort === undefined ? {} : {sort: decoded.sort})};
+      if (!isSpreadsheetTableHeaderRowVisible({hasHeaders: value.hasHeaders, style}) && Object.keys(decoded.hiddenRows).length)
+        throw new TypeError("Invalid filter visibility snapshot with hidden table header.");
+      filter = {criteria: decoded.criteria, hiddenRows: decoded.hiddenRows, ...(decoded.sort === undefined ? {} : {sort: decoded.sort})};
     }
     const intersects = (other: Immutable<CellRange>) => {
       budget.charge("maxDependencyEdges", 1);

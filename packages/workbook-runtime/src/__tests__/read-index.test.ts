@@ -1,20 +1,11 @@
+import {LocationCodec} from "../internal/location-codec";
+import {verifyReadIndex as verify} from "./read-index-assertions";
 import { expect, it } from "vitest";
 import { insertRead, removeRead, intersectingReads, updateReadIndex, type ReadIndexEntry, type ReadIndexTree } from "../internal/read-index";
 import {createDirtyFormulaSelection} from "../features/dirty-formulas";
 
 function entry(id: number, top: number, bottom = top): ReadIndexEntry {
   return {sheet: "S", top, bottom, left: id % 5, right: id % 5 + 2, kind: "values", owner: {sheetId: "owner", row: id, col: 0}};
-}
-function verify(root: ReadIndexTree): number {
-  if (!root) return 0;
-  const left = verify(root.left), right = verify(root.right);
-  expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
-  expect(root.height).toBe(1 + Math.max(left, right));
-  expect(root.maximumBottom).toBe(Math.max(root.entry.bottom, root.left?.maximumBottom ?? -Infinity, root.right?.maximumBottom ?? -Infinity));
-  expect(root.minimumLeft).toBe(Math.min(root.entry.left, root.left?.minimumLeft ?? Infinity, root.right?.minimumLeft ?? Infinity));
-  expect(root.maximumRight).toBe(Math.max(root.entry.right, root.left?.maximumRight ?? -Infinity, root.right?.maximumRight ?? -Infinity));
-  expect(Object.isFrozen(root)).toBe(true);
-  return root.height;
 }
 
 it("matches brute-force rectangle queries through seeded insertions/deletions and retains old trees", () => {
@@ -84,9 +75,10 @@ it.each(["vertical", "horizontal"])("propagates the same 1024-formula %s chain w
     expect(matches.map(e => e.owner)).toEqual(index === 1024 ? [] : [{sheetId: "S", ...coord(index + 1)}]);
   }
   expect(visits).toBeLessThan(1024 * 30);
-  const selection = createDirtyFormulaSelection({readIndex: {S: root}, volatileFormulas: {}, cells: {}, sheetName: () => "S"});
+  const locations = new LocationCodec(["S"]);
+  const selection = createDirtyFormulaSelection({locations, readIndex: {S: root}, volatileFormulas: {}, cells: {}, sheetName: () => "S"});
   selection.invalidate({sheet: "S", top: 0, bottom: 0, left: 0, right: 0}, true);
   expect(selection.dirty).toEqual(new Set(Array.from({length: 1024}, (_, index) => {
-    const {row, col} = coord(index + 1); return JSON.stringify(["S", row, col]);
+    const {row, col} = coord(index + 1); return locations.key({sheetId: "S", row, col});
   })));
 });

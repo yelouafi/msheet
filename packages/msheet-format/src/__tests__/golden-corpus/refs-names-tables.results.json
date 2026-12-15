@@ -1,0 +1,241 @@
+{
+  "calculationSemantics": 5,
+  "limits": {},
+  "sheets": {
+    "sheet-1": {
+      "name": "Sheet1",
+      "cells": {
+        "A1": {
+          "input": "5",
+          "value": {
+            "kind": "number",
+            "value": 5
+          },
+          "spill": null,
+          "intent": "Workbook name target."
+        },
+        "D1": {
+          "input": "Item",
+          "value": "Item",
+          "spill": null,
+          "intent": "Table header."
+        },
+        "E1": {
+          "input": "Amount",
+          "value": "Amount",
+          "spill": null,
+          "intent": "Table measure header."
+        },
+        "H1": {
+          "input": "10",
+          "value": {
+            "kind": "number",
+            "value": 10
+          },
+          "spill": null,
+          "intent": "Selected reference value; Excel 16.114, 2026-10-20."
+        },
+        "A2": {
+          "input": "9",
+          "value": {
+            "kind": "number",
+            "value": 9
+          },
+          "spill": null,
+          "intent": "Edited OFFSET and implicit-intersection target."
+        },
+        "D2": {
+          "input": "apple",
+          "value": "apple",
+          "spill": null,
+          "intent": "First table item."
+        },
+        "E2": {
+          "input": "3",
+          "value": {
+            "kind": "number",
+            "value": 3
+          },
+          "spill": null,
+          "intent": "First table amount."
+        },
+        "H2": {
+          "input": "=Report!H1",
+          "value": {
+            "kind": "number",
+            "value": 10
+          },
+          "spill": null,
+          "time": 1735690140000,
+          "randomSeed": 1073741824,
+          "intent": "Unselected feedback must not create an implicit-intersection cycle."
+        },
+        "D3": {
+          "input": "pear",
+          "value": "pear",
+          "spill": null,
+          "intent": "Second table item."
+        },
+        "E3": {
+          "input": "7",
+          "value": {
+            "kind": "number",
+            "value": 7
+          },
+          "spill": null,
+          "intent": "Second table amount."
+        },
+        "D4": {
+          "input": "Total",
+          "value": "Total",
+          "spill": null,
+          "intent": "Generated totals caption."
+        },
+        "E4": {
+          "input": "=SUBTOTAL(109,Sales[Amount])",
+          "value": {
+            "kind": "number",
+            "value": 10
+          },
+          "spill": null,
+          "time": 1735690080000,
+          "randomSeed": 1073741824,
+          "intent": "Generated SUBTOTAL sums the table body."
+        }
+      },
+      "filteredRows": {}
+    },
+    "sheet-2": {
+      "name": "Inputs",
+      "cells": {
+        "A1": {
+          "input": "17",
+          "value": {
+            "kind": "number",
+            "value": 17
+          },
+          "spill": null,
+          "intent": "Edited local name and INDIRECT target."
+        },
+        "B1": {
+          "input": "=Sheet1!A1+Rate",
+          "value": {
+            "kind": "number",
+            "value": 22
+          },
+          "spill": null,
+          "time": 1735690200000,
+          "randomSeed": 1073741824,
+          "intent": "Cross-sheet reference plus local Rate."
+        },
+        "B2": {
+          "input": "=Sheet1!A2",
+          "value": {
+            "kind": "number",
+            "value": 9
+          },
+          "spill": null,
+          "time": 1735690260000,
+          "randomSeed": 1073741824,
+          "intent": "Second cross-sheet dependency."
+        }
+      },
+      "filteredRows": {}
+    },
+    "sheet-3": {
+      "name": "Report",
+      "cells": {
+        "A1": {
+          "input": "=Inputs!B1+Rate",
+          "value": {
+            "kind": "number",
+            "value": 27
+          },
+          "spill": null,
+          "time": 1735690200000,
+          "randomSeed": 1073741824,
+          "intent": "Third sheet reads Inputs and workbook Rate."
+        },
+        "H1": {
+          "input": "=@Sheet1!H1:H3",
+          "value": {
+            "kind": "number",
+            "value": 10
+          },
+          "spill": null,
+          "time": 1735690140000,
+          "randomSeed": 1073741824,
+          "intent": "Select H1 before reading values; unselected H2 refers back here."
+        },
+        "A2": {
+          "input": "=Inputs!Rate",
+          "value": {
+            "kind": "number",
+            "value": 17
+          },
+          "spill": null,
+          "time": 1735690200000,
+          "randomSeed": 1073741824,
+          "intent": "Explicit worksheet-qualified name."
+        },
+        "A3": {
+          "input": "=SUM(Sales[Amount])",
+          "value": {
+            "kind": "number",
+            "value": 10
+          },
+          "spill": null,
+          "time": 1735690140000,
+          "randomSeed": 1073741824,
+          "intent": "Structured body reference excludes totals."
+        },
+        "C3": {
+          "input": "=INDIRECT(\"Inputs!A1\")",
+          "value": {
+            "kind": "number",
+            "value": 17
+          },
+          "spill": null,
+          "time": 1735690260000,
+          "randomSeed": 1073741824,
+          "intent": "Volatile text reference with dynamic dependency."
+        },
+        "A4": {
+          "input": "=Sales[[#Totals],[Amount]]",
+          "value": {
+            "kind": "number",
+            "value": 10
+          },
+          "spill": null,
+          "time": 1735690140000,
+          "randomSeed": 1073741824,
+          "intent": "Structured totals reference."
+        },
+        "C4": {
+          "input": "=OFFSET(Sheet1!A1,1,0)",
+          "value": {
+            "kind": "number",
+            "value": 9
+          },
+          "spill": null,
+          "time": 1735690260000,
+          "randomSeed": 1073741824,
+          "intent": "Volatile offset with dynamic dependency."
+        },
+        "A6": {
+          "input": "=LAMBDA(amount,amount*3)(Rate)",
+          "value": {
+            "kind": "number",
+            "value": 15
+          },
+          "spill": null,
+          "time": 1735690140000,
+          "randomSeed": 1073741824,
+          "intent": "LAMBDA application."
+        }
+      },
+      "filteredRows": {}
+    }
+  },
+  "pivots": {}
+}

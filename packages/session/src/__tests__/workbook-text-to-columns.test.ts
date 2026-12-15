@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Text to Columns must not load the legacy engine");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Text to Columns must use the current session");});
 import {createWorkbookSession} from "../workbook-session";
 import {getWorkbookTextToColumnsReadModel as read, getWorkbookTextToColumnsAvailability, prepareWorkbookTextToColumns, type WorkbookTextToColumnsCommand} from "../workbook-text-to-columns";
@@ -179,5 +178,85 @@ it("bounds source rows before both preview and command execution", async () => {
     expect(await session.execute({kind: "session.textToColumns", expectedRevision: before.workbook.revision,
       source: {sheetId, range: before.selection.ranges[0]}, input: {delimiter: ",", quote: "double", allowOverwrite: false, destination: {sheetId, anchor: "A1"}}})).toMatchObject({status: "rejected", code: "sourceTooLarge"});
     expect(session.snapshot().workbook).toBe(before.workbook); expect(session.snapshot().history).toEqual(before.history);
+  } finally {session.dispose();}
+});
+
+it("detects high-row existing cells and preserves their formats through overwrite and history", async () => {
+  const row = 262145, session = createWorkbookSession({rows: row + 2, cols: 4}, error => {throw error;});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "Tea,12"}, {row, col: 2, input: "keep"}]})).status).toBe("committed");
+    expect((await session.execute({kind: "cells.format", sheetId, writes: [{row, col: 2, format: {bold: true, bgColor: "#ffee88"}}]})).status).toBe("committed");
+    select(session);
+    const destination = {sheetId, anchor: "B262146"};
+    expect(read(session.snapshot(), {destination})).toMatchObject({canApply: false, errorCode: "overwriteRequired", overwriteCount: 1, overwriteFirstCellLabel: "C262146"});
+    const before = session.snapshot(), model = read(before, {destination, allowOverwrite: true});
+    expect(model).toMatchObject({canApply: true, destinationRangeLabel: "Sheet1!B262146:C262146", overwriteCount: 1});
+    expect((await session.execute(model.command!)).status).toBe("committed");
+    const after = session.snapshot();
+    expect(after.workbook.cell(sheetId, {row, col: 1})?.value).toBe("Tea");
+    expect(after.workbook.cell(sheetId, {row, col: 2})).toMatchObject({value: {kind: "number", value: 12}, format: {bold: true, bgColor: "#ffee88"}});
+    expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
+    expect(before.workbook.cell(sheetId, {row, col: 2})?.input).toBe("keep");
+  } finally {session.dispose();}
+});
+
+it("keeps the destination on its own sheet: a sheet-qualified starting cell is rejected", async () => {
+  const session = await fixture();
+  try {
+    await session.createSheet("Data 2"); select(session);
+    for (const anchor of ["'Data 2'!A1", "Sheet1!C1"])
+      expect(read(session.snapshot(), {delimiter: ",", quote: "double", allowOverwrite: true, destination: {sheetId, anchor}}))
+        .toMatchObject({canApply: false, errorCode: "invalidDestination", command: null});
+  } finally {session.dispose();}
+});
+it("defaults to the delimiter sniffed from the source cells, and an explicit delimiter overrides it", async () => {
+  const semicolons = await fixture(["Prix;Taux", "1,5;2,5", "3,25;4,75"]), pipes = await fixture(["a|b|c", "d|e|f"]), plain = await fixture(["Tea", "Coffee"]);
+  try {
+    // The French decimal comma is consistent too, but the semicolon splits every record.
+    expect(read(semicolons.snapshot())).toMatchObject({input: {delimiter: ";"}, preview: {columnCount: 2, rows: [["Prix", "Taux"], ["1,5", "2,5"], ["3,25", "4,75"]]}});
+    expect(read(semicolons.snapshot(), {delimiter: ","})).toMatchObject({input: {delimiter: ","}, preview: {columnCount: 3, rows: [["Prix;Taux"], ["1", "5;2", "5"], ["3", "25;4", "75"]]}});
+    expect(read(pipes.snapshot()).input.delimiter).toBe("|");
+    // Nothing splits: the comma default stands.
+    expect(read(plain.snapshot()).input.delimiter).toBe(",");
+  } finally {semicolons.dispose(); pipes.dispose(); plain.dispose();}
+});
+
+it.each(["finite", "header"] as const)("previews and converts a %s column selection without sending selection metadata to the reference reader", async kind => {
+  const session = createWorkbookSession({rows: 20, cols: 26}, () => {});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 2, input: "a,b"}]})).status).toBe("committed");
+    if (kind === "header") await session.selectHeader(sheetId, {kind: "column", index: 2});
+    else session.goTo("C1:C20");
+    const model = read(session.snapshot());
+    expect(model.canApply).toBe(true);
+    expect(model.preview).toEqual({rowCount: 20, columnCount: 2, rows: [["a", "b"], [""], [""], [""], [""], [""], [""], [""]], rowsTruncated: true, columnsTruncated: false});
+    expect((await session.execute(model.command!)).status).toBe("committed");
+    expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 2})?.input).toBe("a");
+    expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 3})?.input).toBe("b");
+    expect(session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 2}, end: {row: 19, col: 3}}]);
+  } finally {session.dispose();}
+});
+
+it("French Values number previews locale text and Text to Columns commits a numeric SUM operand with exact history", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10, formulaFunctionPacks: FORMULA_FUNCTION_PACKS,
+    settings: {locale: "fr-FR", functionLanguage: "fr", decimalSeparator: ",", thousandsSeparator: " "}}, error => {throw error;});
+  try {
+    await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "=1/2"}, {row: 3, col: 4, input: "=SOMME(E3)"}]});
+    session.goTo("A1"); session.copySelection(); session.goTo("C3");
+    expect((await session.pasteSpecial({mode: "values", operation: "none", skipBlanks: false, transpose: false})).status).toBe("committed");
+    expect(session.snapshot().workbook.cell(sheetId, {row: 2, col: 2})).toMatchObject({input: "0.5", value: {kind: "number", value: 0.5}});
+    expect(session.snapshot().workbook.cell(sheetId, {row: 2, col: 2})).not.toHaveProperty("source");
+    const before = session.snapshot(), model = read(before, {delimiter: ";", destination: {sheetId, anchor: "E3"}});
+    expect(model.preview).toEqual({rowCount: 1, columnCount: 1, rows: [["0,5"]], rowsTruncated: false, columnsTruncated: false});
+    expect(model.canApply).toBe(true);
+    expect((await session.execute(model.command!)).status).toBe("committed");
+    const after = session.snapshot();
+    expect(after.workbook.cell(sheetId, {row: 2, col: 4})?.value).toEqual({kind: "number", value: 0.5});
+    expect(after.workbook.cell(sheetId, {row: 3, col: 4})?.value).toEqual({kind: "number", value: 0.5});
+    expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document()); expect(session.snapshot().selection).toEqual(before.selection);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document()); expect(session.snapshot().selection).toEqual(after.selection);
   } finally {session.dispose();}
 });

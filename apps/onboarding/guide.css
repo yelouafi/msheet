@@ -1,0 +1,37 @@
+/* Guide page: long-form article typography on the shared paper/ink identity. */
+body.guide-page { font-family: "Charter", "Iowan Old Style", "Palatino Linotype", Georgia, serif; font-size: 19.5px; line-height: 1.68; background-image: none; background-color: var(--paper); }
+.gtop { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline; justify-content: space-between; padding: 12px clamp(16px, 4vw, 56px); border-bottom: 2px solid var(--ink); font-family: var(--head); font-size: 15px; font-weight: 700; }
+.gtop a { color: var(--ink); }
+.gwrap { padding: 0 16px; }
+article.guide { width: min(100%, 70ch); margin: 0 auto; padding: 6vh 0 14vh; }
+article.guide h1 { font-family: var(--head); font-size: clamp(40px, 6vw, 64px); line-height: 1.02; letter-spacing: -.025em; font-weight: 900; margin: 0 0 20px; }
+article.guide .lede { font-size: 22px; line-height: 1.5; margin: 0 0 22px; }
+article.guide h2 { font-family: var(--head); font-size: clamp(30px, 4vw, 42px); line-height: 1.08; letter-spacing: -.02em; font-weight: 900; margin: 3.2em 0 .5em; }
+article.guide h3 { font-family: var(--head); font-size: 22px; margin: 1.8em 0 .2em; font-weight: 800; }
+article.guide p { margin: 0 0 1.1em; }
+article.guide em { font-style: italic; }
+article.guide code { font-family: var(--mono); font-size: .8em; background: color-mix(in srgb, var(--ink) 8%, transparent); padding: 1px 5px; border-radius: 4px; }
+article.guide pre { font-family: var(--mono); font-size: 13.5px; line-height: 1.5; background: color-mix(in srgb, var(--ink) 7%, transparent); border-left: 4px solid var(--ink); padding: 10px 14px; overflow-x: auto; margin: 1.2em 0 .4em; border-radius: 0 8px 8px 0; }
+article.guide pre code { background: none; padding: 0; font-size: inherit; }
+.cite { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin: 0 0 1.4em; }
+.toc { font-family: var(--head); font-size: 16px; line-height: 1.7; columns: 2; column-gap: 28px; margin: 24px 0 0; padding-left: 22px; }
+.toc a { color: var(--ink); }
+aside.note { font-family: var(--head); font-size: 14px; line-height: 1.45; color: var(--muted); border-left: 3px solid var(--magenta); padding: 2px 0 2px 12px; margin: 0 0 1.2em; }
+aside.note code { font-size: 12px; }
+@media (min-width: 1180px) { aside.note { float: right; clear: right; width: 250px; margin: 4px -300px 1em 0; } }
+figure { margin: 1.6em 0; }
+figure figcaption { font-family: var(--head); font-size: 14px; color: var(--muted); margin-top: 6px; }
+figure svg { max-width: 100%; height: auto; }
+.fig-tpl { display: grid; gap: 6px; font-family: var(--mono); font-size: 12.5px; }
+.fig-tpl div { border: 2px solid var(--ink); border-radius: 10px; padding: 6px 10px; background: var(--card); overflow-x: auto; white-space: nowrap; }
+.fig-tpl b { color: var(--magenta); }
+details.check { border: 2px solid var(--ink); border-radius: 12px; padding: 10px 16px; margin: 1.6em 0; font-family: var(--head); font-size: 16px; background: color-mix(in srgb, var(--yellow) 18%, transparent); }
+details.check summary { cursor: pointer; font-weight: 800; }
+details.check p { font-family: inherit; font-size: 16px; line-height: 1.55; margin: .6em 0 0; }
+details.check .q { margin: .7em 0 .1em; font-weight: 700; }
+a.see { display: inline-block; font-family: var(--head); font-weight: 800; font-size: 16px; color: var(--ink); background: var(--yellow); color: #1B2A33; border: 2px solid var(--ink); border-radius: 999px; padding: 2px 16px; text-decoration: none; margin: .2em 0 1em; }
+a.see:hover { background: var(--magenta); color: #fff; }
+article.guide a { color: inherit; }
+@media (max-width: 700px) { .toc { columns: 1; } body.guide-page { font-size: 18px; } }
+figure { display: flex; flex-direction: column-reverse; align-items: flex-start; }
+figure svg { max-width: min(100%, 540px); }

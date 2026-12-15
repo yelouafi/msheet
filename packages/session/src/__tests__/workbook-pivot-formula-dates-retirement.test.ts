@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession, createWorkbookPivotInsertion, getWorkbookPivotEditorReadModel, getWorkbookPivotItemFilterReadModel} from "../runtime";
 it("keeps original formula-backed dates out of automatic Values and formats filter members semantically", async () => {
@@ -20,7 +19,9 @@ it("keeps original formula-backed dates out of automatic Values and formats filt
     const read = () => getWorkbookPivotEditorReadModel(s.snapshot())!;
     const initial = read(), created = s.snapshot(), date = initial.fields.find(field => field.name === "Date")!;
     expect(initial.measures.map(measure => measure.caption)).toEqual(["Sum of Units", "Sum of Sales"]);
-    expect(created.workbook.cell(initial.sheetId, {row: 1, col: 0})?.source).toEqual({kind: "temporal", temporalKind: "date"});
+    const member = created.workbook.cell(initial.sheetId, {row: 1, col: 0});
+    expect(member).toMatchObject({value: {kind: "number", value: 46023}, format: {displayFormat: "yyyy-mm-dd"}});
+    expect(member?.source).toBeUndefined();
     expect(await s.execute(initial.areas.find(area => area.area === "rows")!.items.find(item => item.fieldId === date.id)!.moveCommands.find(option => option.area === "filters")!.command!)).toMatchObject({status: "committed"});
     const filtered = s.snapshot(), filterId = read().areas.find(area => area.area === "filters")!.items[0].id;
     const members = () => getWorkbookPivotItemFilterReadModel(s.snapshot(), initial.pivotId, filterId)!.members;

@@ -1,6 +1,7 @@
+import {readFindMatchReplaceBlock} from "./read-find-match-replace-block";
 import { coordToLabel } from "@msheet/core/cell-address";
 import { formatCellDisplayValue } from "@msheet/formula/display-format";
-import { getLocalizedCellEditorInput, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { CellRange } from "@msheet/core/types";
 import { readCandidateDomainCell } from "./features/candidate-cell";
 import { storedCellsInRange, type CellStore } from "./internal/cell-store";
@@ -8,9 +9,11 @@ import { ownData, type Immutable } from "./internal/owned-data";
 import type { WorkbookState } from "./model/workbook";
 import type { CalculationBudget } from "./model/calculation-limits";
 import { createFindTextPattern } from "./find-text-pattern";
+import { readCandidateEditorInput } from "./read-candidate-editor-input";
 
 export interface WorkbookFindOptions {
   readonly query: string;
+  readonly replaceableOnly?: boolean;
   readonly sheetId?: string;
   readonly within?: "sheet" | "workbook";
   readonly lookIn?: "formulas" | "values";
@@ -27,6 +30,7 @@ export interface WorkbookFindMatch {
 export function readFindCells(state: Immutable<WorkbookState>, options: WorkbookFindOptions,
   registry: FormulaFunctionRegistryReadView, budget: CalculationBudget): readonly WorkbookFindMatch[] {
   if (!options || typeof options.query !== "string"
+    || options.replaceableOnly !== undefined && typeof options.replaceableOnly !== "boolean"
     || options.within !== undefined && !["sheet", "workbook"].includes(options.within)
     || options.lookIn !== undefined && !["formulas", "values"].includes(options.lookIn)
     || options.searchBy !== undefined && !["rows", "columns"].includes(options.searchBy)
@@ -57,7 +61,7 @@ export function readFindCells(state: Immutable<WorkbookState>, options: Workbook
       budget.charge("maxExpressionSteps", cell.input.length + (typeof cell.value === "string" ? cell.value.length : 1));
       const text = options.lookIn === "values"
         ? formatCellDisplayValue(cell, settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage)
-        : getLocalizedCellEditorInput(cell, settings.locale, settings.dateOrderPreference, settings.decimalSeparator, settings.functionLanguage, registry);
+        : readCandidateEditorInput(state, id, row, col, registry, budget, cell);
       if (!matches(text)) continue;
       budget.charge("maxMaterializedCells", 1);
       const address = coordToLabel({row, col}), name = /^[A-Za-z_][A-Za-z0-9_.]*$/.test(sheet.name) ? sheet.name : `'${sheet.name.replace(/'/g, "''")}'`;
@@ -66,5 +70,29 @@ export function readFindCells(state: Immutable<WorkbookState>, options: Workbook
     found.sort((a, b) => {budget.charge("maxExpressionSteps", 1); return options.searchBy === "columns" ? a.col - b.col || a.row - b.row : a.row - b.row || a.col - b.col;});
     for (const match of found) {budget.charge("maxMaterializedCells", 1); result.push(match);}
   }
-  return ownData(result);
+  return options.replaceableOnly ? classifyReplaceTargets(state, result, budget).matches : ownData(result);
+}
+
+export interface WorkbookFindReplaceTargets {
+  readonly matches: readonly WorkbookFindMatch[];
+  readonly protectedBlocked: boolean;
+}
+
+/** One Find scan and classification share the caller's calculation budget. */
+export function readFindReplaceTargets(state: Immutable<WorkbookState>, options: WorkbookFindOptions,
+  registry: FormulaFunctionRegistryReadView, budget: CalculationBudget): WorkbookFindReplaceTargets {
+  return classifyReplaceTargets(state, readFindCells(state, {...options, lookIn: "formulas", replaceableOnly: false}, registry, budget), budget);
+}
+
+function classifyReplaceTargets(state: Immutable<WorkbookState>, matches: readonly WorkbookFindMatch[],
+  budget: CalculationBudget): WorkbookFindReplaceTargets {
+  const replaceable: WorkbookFindMatch[] = [];
+  let protectedBlocked = false;
+  for (const match of matches) {
+    const block = readFindMatchReplaceBlock(state, match, budget);
+    // Hidden sheets are never Replace targets, so their locked matches do not explain an exhausted Replace.
+    if (block === "protected") protectedBlocked ||= state.document.sheets[match.sheetId].visibility === "visible";
+    else if (block === undefined) replaceable.push(match);
+  }
+  return ownData({matches: replaceable, protectedBlocked});
 }

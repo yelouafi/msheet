@@ -1,105 +1,66 @@
-import type { ASTNode } from "@msheet/formula/ast";
+import { compareScalarValues } from "@msheet/formula/evaluator";
 import type { EvalContext } from "@msheet/formula/eval-context";
-import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
+import type { FormulaCallArgument, FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import { coerceToNumeric, coerceToText, isTruthyCellValue, isTruthyValue } from "@msheet/formula/coercion";
-import { liftFormulaResults } from "@msheet/formula/function-runner";
-import { isArrayLikeValue, type FormulaResult } from "@msheet/formula/reference-value";
+import { coerceScalarToLogical, coerceToLogical } from "@msheet/formula/coercion";
+import { bindAstFormulaArguments, liftFormulaResults } from "@msheet/formula/function-runner";
+import { isArrayLikeValue, isReferenceValue, materializeFormulaResult, type FormulaResult } from "@msheet/formula/reference-value";
 import type { CellValue } from "@msheet/core/types";
-import type { NumericBackend } from "@msheet/core/numeric";
-import { isNumericValue } from "@msheet/core/numeric";
 import { extractLambdaDefinition } from "@msheet/formula/lambda";
+import {evaluateLet,evaluateLetResult} from "./let";
+import {formulaValue,formulaResult,type FormulaEvaluationResult} from "@msheet/formula/reference-value";
+import {getLiftedElement} from "@msheet/formula/array-lifting";
 
-/**
- * AND/OR/XOR treat reference arguments per-cell (blanks/text ignored), but
- * direct scalar arguments follow stricter rules: blank → FALSE, text → #VALUE!.
- * The distinction comes from the original AST shape, not the evaluated value
- * — a single-cell reference still counts as a reference.
- */
-function isDirectScalarArg(arg: ASTNode): boolean {
-  return arg.type !== "cellRef" && arg.type !== "range";
-}
-
-function normalizeBlankFallbackCell(value: CellValue): CellValue {
-  return value === null ? "" : value;
-}
-
-/**
- * Determine whether a scalar cell value counts as a logical input for AND/OR/XOR.
- * Excel rules for range/array arguments:
- *   - null (blank) → skip (do not count, do not error)
- *   - boolean → logical value, count it
- *   - number  → logical value (0 = false, non-zero = true), count it
- *   - text    → skip (ignored in refs/arrays; error if passed as a direct scalar)
- *   - error   → propagate immediately
- * Returns null to mean "skip this cell".
- */
-function extractLogicalFromCell(
-  cell: CellValue,
-  numeric: NumericBackend,
-): boolean | SpreadsheetError | null {
-  if (cell === null) return null; // blank – skip
-  if (isError(cell)) return cell;
-  if (typeof cell === "boolean") return cell;
-  if (typeof cell === "number") return cell !== 0;
-  if (isNumericValue(cell)) return !numeric.isZero(cell);
-  // text or anything else in a range is silently skipped
-  return null;
-}
-
-/**
- * Scan all cells in an array-like or scalar value for logical inputs.
- * Returns the collected boolean values, or a SpreadsheetError on the first
- * encountered error cell, or #VALUE! if the argument is a direct text scalar.
- */
-function collectLogicals(
-  value: FormulaResult,
-  numeric: NumericBackend,
-  isDirectArg: boolean,
-): boolean[] | SpreadsheetError {
-  if (isArrayLikeValue(value)) {
+/** References and arrays skip text; evaluated scalars accept logical text only. */
+function collectLogicals(value: FormulaResult): boolean[] | SpreadsheetError {
+  if (isReferenceValue(value) || isArrayLikeValue(value)) {
     const found: boolean[] = [];
     for (const row of value.values) {
       for (const cell of row) {
-        const result = extractLogicalFromCell(cell, numeric);
-        if (result === null) continue; // skip blank/text
-        if (isError(result)) return result;
-        found.push(result);
+        if (cell === null || typeof cell === "string") continue;
+        const logical = coerceScalarToLogical(cell);
+        if (isError(logical)) return logical;
+        found.push(logical);
       }
     }
     return found;
   }
-  // Scalar argument (literal or cell ref reduced to scalar)
-  const cell = value as CellValue;
-  if (isError(cell)) return cell;
-  if (typeof cell === "boolean") return [cell];
-  if (typeof cell === "number") return [cell !== 0];
-  if (isNumericValue(cell)) return [!numeric.isZero(cell)];
-  if (cell === null) {
-    // Reference cells: blanks are ignored. Direct scalars: blank → FALSE.
-    return isDirectArg ? [false] : [];
-  }
-  // Text from a reference: ignored. Direct text scalar: Excel returns #VALUE!.
-  if (!isDirectArg) return [];
-  return new SpreadsheetError(ErrorType.VALUE);
+  const logical = coerceScalarToLogical(value);
+  // Nonlogical scalar text is ignored, but a scalar error still propagates.
+  if (typeof value === "string" && isError(logical)) return [];
+  return isError(logical) ? logical : [logical];
 }
 
-function valuesAreEqual(
-  left: FormulaResult,
-  right: FormulaResult,
-  ctx: EvalContext,
-): boolean {
-  if (typeof left === "string" && typeof right === "string") {
-    return left.toLowerCase() === right.toLowerCase();
-  }
+/** Reference intent must reach nested INDEX/INDIRECT/LET and defined names. */
+function defineAggregateLogical(name: "AND" | "OR" | "XOR"): FormulaFunctionDefinition {
+  const impl: FormulaFunctionDefinition["impl"] = (args, ctx, evaluate) => {
+    if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE, `${name} requires at least one argument`);
+    let foundAny = false, truthyCount = 0;
+    for (const arg of args) {
+      const logicals = collectLogicals(evaluate(arg, ctx));
+      if (isError(logicals)) return logicals;
+      for (const logical of logicals) {
+        foundAny = true;
+        if (name === "AND" && !logical) return false;
+        if (name === "OR" && logical) return true;
+        if (logical) truthyCount++;
+      }
+    }
+    if (!foundAny) return new SpreadsheetError(ErrorType.VALUE, `${name} found no logical values`);
+    return name === "AND" || (name === "XOR" && truthyCount % 2 === 1);
+  };
+  return {id: name.toLowerCase(), canonicalName: name, category: "logical", impl,
+    referenceCall: {implementation: impl, execute: (args, ctx, _evaluate, reference) =>
+      formulaResult(impl(args, ctx, (arg, local) => formulaValue(reference(arg, local))))},
+    resultCall: {implementation: impl, execute: (args, ctx, evaluate, reference) =>
+      formulaResult(impl(args, ctx, (arg, local) => formulaValue((reference ?? evaluate)(arg, local))))},
+  };
+}
 
-  const leftNumeric = coerceToNumeric(left, ctx.numeric);
-  const rightNumeric = coerceToNumeric(right, ctx.numeric);
-  if (isError(leftNumeric) || isError(rightNumeric)) {
-    return coerceToText(left, ctx.numeric) === coerceToText(right, ctx.numeric);
-  }
-
-  return ctx.numeric.equals(leftNumeric, rightNumeric);
+function switchValuesAreEqual(left: FormulaResult, right: FormulaResult, ctx: EvalContext): boolean {
+  // Unlike =, SWITCH treats a blank reference as numeric zero even against text/logicals.
+  const leftScalar = materializeFormulaResult(left), rightScalar = materializeFormulaResult(right);
+  return compareScalarValues("=", leftScalar ?? ctx.numeric.fromNumber(0), rightScalar ?? ctx.numeric.fromNumber(0), ctx) === true;
 }
 
 function liftIfsBranches(
@@ -114,13 +75,9 @@ function liftIfsBranches(
       const valueCells = cells.slice(conditions.length);
 
       for (let index = 0; index < conditionCells.length; index += 1) {
-        const conditionCell = conditionCells[index];
-        if (isError(conditionCell)) return conditionCell;
-        // Excel requires each per-cell logical_test to be exactly TRUE or FALSE
-        if (typeof conditionCell !== "boolean") {
-          return new SpreadsheetError(ErrorType.VALUE, "IFS logical_test must be TRUE or FALSE");
-        }
-        if (conditionCell) {
+        const logical = coerceScalarToLogical(conditionCells[index]);
+        if (isError(logical)) return logical;
+        if (logical) {
           return valueCells[index] ?? null;
         }
       }
@@ -155,7 +112,7 @@ function liftSwitchCases(
       for (let index = 0; index < caseCells.length; index += 1) {
         const caseCell = caseCells[index];
         if (isError(caseCell)) return caseCell;
-        if (valuesAreEqual(expressionCell, caseCell, ctx)) {
+        if (switchValuesAreEqual(expressionCell, caseCell, ctx)) {
           return resultCells[index] ?? null;
         }
       }
@@ -179,12 +136,44 @@ function liftIfBranches(
   return liftFormulaResults(
     [condition, trueValue, falseValue],
     ([conditionCell, trueCell, falseCell]) => {
-      if (isError(conditionCell)) return conditionCell;
-      return isTruthyCellValue(conditionCell, ctx.numeric) ? trueCell : falseCell;
+      const logical = coerceScalarToLogical(conditionCell);
+      return isError(logical) ? logical : logical ? trueCell : falseCell;
     },
     { propagateErrors: false, resources: ctx.resources },
   );
 }
+
+/** One IF decision path for the AST interpreter and prepared executions. */
+function executeIfResult(args: readonly {evaluate:()=>FormulaEvaluationResult}[],ctx:EvalContext):FormulaEvaluationResult {
+  if(args.length<2||args.length>3)return formulaResult(new SpreadsheetError(ErrorType.VALUE,"IF requires 2 or 3 arguments"));
+  const evaluatedCondition=args[0].evaluate().value;
+  const condition = evaluatedCondition;
+  const scalarCondition = !isArrayLikeValue(condition)
+    || (isReferenceValue(condition) && condition.height === 1 && condition.width === 1);
+  if(scalarCondition) {
+    const logical = coerceToLogical(condition);
+    if (isError(logical)) return formulaResult(logical);
+    return logical ? args[1].evaluate() : args.length===3 ? args[2].evaluate() : formulaResult(false);
+  }
+  const yes=args[1].evaluate(),no=args.length===3?args[2].evaluate():formulaResult(false);
+  const value=liftIfBranches(condition,yes.value,no.value,ctx);
+  if(!yes.hyperlinkTargets&&!no.hyperlinkTargets)return formulaResult(value);
+  const height=isArrayLikeValue(value)?value.height:1,width=isArrayLikeValue(value)?value.width:1;
+  const hyperlinkTargets=Array.from({length:height},(_,row)=>Array.from({length:width},(_,col)=>{
+    const logical = coerceScalarToLogical(getLiftedElement(condition,row,col));
+    if (isError(logical)) return null;
+    const chosen = logical ? yes : no;
+    return chosen.hyperlinkTargets?.[isArrayLikeValue(chosen.value)&&chosen.value.height>1?row:0]?.[isArrayLikeValue(chosen.value)&&chosen.value.width>1?col:0]??null;
+  }));
+  return {kind:"evaluation",value,hyperlinkTargets};
+}
+function executeIf(args: readonly FormulaCallArgument[],ctx:EvalContext):FormulaResult {
+  return formulaValue(executeIfResult(args.map(arg=>({evaluate:()=>formulaResult(arg.evaluate())})),ctx));
+}
+
+const ifImplementation: FormulaFunctionDefinition["impl"] = (args, ctx, evaluate) => (
+  executeIf(bindAstFormulaArguments(args, ctx, evaluate), ctx)
+);
 
 function liftFallbackBranches(
   value: FormulaResult,
@@ -195,13 +184,16 @@ function liftFallbackBranches(
   return liftFormulaResults(
     [value, fallback],
     ([valueCell, fallbackCell]) => (
-      shouldUseFallback(valueCell) ? normalizeBlankFallbackCell(fallbackCell) : valueCell
+      // loc20: blank fallbacks stay blank in formulas; only cell publication
+      // projects a final blank result as zero.
+      shouldUseFallback(valueCell) ? fallbackCell : valueCell
     ),
     { propagateErrors: false, resources: ctx.resources },
   );
 }
 
 export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
+  {id: "let", canonicalName: "LET", category: "logical", impl: evaluateLet, referenceCall: {implementation: evaluateLet, execute: (args, ctx, _evaluate, reference) => evaluateLetResult(args, ctx, reference, reference)}, resultCall:{implementation:evaluateLet,execute:evaluateLetResult}},
   {
     id: "true",
     canonicalName: "TRUE",
@@ -237,25 +229,14 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     },
   },
   {
+    referenceCall: {implementation: ifImplementation, execute: (args, ctx, evaluate, reference) =>
+      executeIfResult(args.map((arg, index) => ({evaluate: () => index === 0 ? evaluate(arg, ctx) : reference(arg, ctx)})), ctx)},
+    resultCall:{implementation:ifImplementation,execute:(args,ctx,evaluate)=>executeIfResult(args.map(arg=>({evaluate:()=>evaluate(arg,ctx)})),ctx)},
     id: "if",
     canonicalName: "IF",
     category: "logical",
-    impl: (args, ctx, evaluate) => {
-      if (args.length < 2 || args.length > 3) {
-        return new SpreadsheetError(ErrorType.VALUE, "IF requires 2 or 3 arguments");
-      }
-      const condition = evaluate(args[0], ctx);
-      if (isError(condition)) return condition;
-      if (isArrayLikeValue(condition)) {
-        const trueValue = evaluate(args[1], ctx);
-        const falseValue = args.length === 3 ? evaluate(args[2], ctx) : false;
-        return liftIfBranches(condition, trueValue, falseValue, ctx);
-      }
-      if (isTruthyValue(condition, ctx.numeric)) {
-        return evaluate(args[1], ctx);
-      }
-      return args.length === 3 ? evaluate(args[2], ctx) : false;
-    },
+    impl: ifImplementation,
+    compiledCall: {implementation: ifImplementation, execute: executeIf},
   },
   {
     id: "iferror",
@@ -289,67 +270,9 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
       );
     },
   },
-  {
-    id: "and",
-    canonicalName: "AND",
-    category: "logical",
-    impl: (args, ctx, evaluate) => {
-      if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE, "AND requires at least one argument");
-      let foundAny = false;
-      for (const arg of args) {
-        const value = evaluate(arg, ctx);
-        const logicals = collectLogicals(value, ctx.numeric, isDirectScalarArg(arg));
-        if (isError(logicals)) return logicals;
-        for (const b of logicals) {
-          foundAny = true;
-          if (!b) return false;
-        }
-      }
-      if (!foundAny) return new SpreadsheetError(ErrorType.VALUE, "AND found no logical values");
-      return true;
-    },
-  },
-  {
-    id: "xor",
-    canonicalName: "XOR",
-    category: "logical",
-    impl: (args, ctx, evaluate) => {
-      if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE, "XOR requires at least one argument");
-      let truthyCount = 0;
-      let foundAny = false;
-      for (const arg of args) {
-        const value = evaluate(arg, ctx);
-        const logicals = collectLogicals(value, ctx.numeric, isDirectScalarArg(arg));
-        if (isError(logicals)) return logicals;
-        for (const b of logicals) {
-          foundAny = true;
-          if (b) truthyCount += 1;
-        }
-      }
-      if (!foundAny) return new SpreadsheetError(ErrorType.VALUE, "XOR found no logical values");
-      return truthyCount % 2 === 1;
-    },
-  },
-  {
-    id: "or",
-    canonicalName: "OR",
-    category: "logical",
-    impl: (args, ctx, evaluate) => {
-      if (args.length === 0) return new SpreadsheetError(ErrorType.VALUE, "OR requires at least one argument");
-      let foundAny = false;
-      for (const arg of args) {
-        const value = evaluate(arg, ctx);
-        const logicals = collectLogicals(value, ctx.numeric, isDirectScalarArg(arg));
-        if (isError(logicals)) return logicals;
-        for (const b of logicals) {
-          foundAny = true;
-          if (b) return true;
-        }
-      }
-      if (!foundAny) return new SpreadsheetError(ErrorType.VALUE, "OR found no logical values");
-      return false;
-    },
-  },
+  defineAggregateLogical("AND"),
+  defineAggregateLogical("XOR"),
+  defineAggregateLogical("OR"),
   {
     id: "ifs",
     canonicalName: "IFS",
@@ -372,11 +295,9 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
           arrayMode = true;
           continue;
         }
-        // Excel requires each logical_test to be exactly TRUE or FALSE
-        if (typeof condition !== "boolean") {
-          return new SpreadsheetError(ErrorType.VALUE, "IFS logical_test must be TRUE or FALSE");
-        }
-        if (condition) {
+        const logical = coerceToLogical(condition);
+        if (isError(logical)) return logical;
+        if (logical) {
           return evaluate(args[index + 1], ctx);
         }
       }
@@ -420,7 +341,7 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
           arrayMode = true;
           continue;
         }
-        if (valuesAreEqual(expression, caseValue, ctx)) {
+        if (switchValuesAreEqual(expression, caseValue, ctx)) {
           return evaluate(args[index + 1], ctx);
         }
       }
@@ -449,7 +370,10 @@ export const LOGICAL_FUNCTIONS: FormulaFunctionDefinition[] = [
     impl: (args, ctx, evaluate) => {
       if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
       const value = evaluate(args[0], ctx);
-      return liftFormulaResults([value], ([cell]) => !isTruthyCellValue(cell, ctx.numeric), { resources: ctx.resources });
+      return liftFormulaResults([value], ([cell]) => {
+        const logical = coerceScalarToLogical(cell);
+        return isError(logical) ? logical : !logical;
+      }, { resources: ctx.resources });
     },
   },
 ];

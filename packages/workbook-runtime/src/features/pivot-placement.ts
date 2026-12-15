@@ -1,3 +1,4 @@
+import { isCellCoordinate, MAX_ROWS, MAX_COLS } from "@msheet/core/cell-address";
 import { doBoundsIntersect, isCoordInBounds, normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import type { CellCoord, CellRange } from "@msheet/core/types";
 import { createPivotGeneratedRegion, type PivotGeneratedRegion } from "@msheet/pivot";
@@ -36,7 +37,7 @@ export function preparePivotPlacement(input: {
   if (!sheet) return reject("missingDestinationSheet", "The PivotTable destination sheet does not exist.");
   const {row, col} = input.anchor, {width, height} = input.layout;
   if (![row, col, width, height].every(value => Number.isSafeInteger(value) && value >= 0)
-    || !Number.isSafeInteger(row + height) || !Number.isSafeInteger(col + width)) {
+    || !isCellCoordinate(row, col) || row + height > MAX_ROWS || col + width > MAX_COLS) {
     return reject("invalidDestination", "PivotTable placement requires safe integer coordinates and dimensions.");
   }
   if (row >= sheet.gridRows || col >= sheet.gridCols) return reject("destinationOutOfBounds", "The PivotTable anchor is outside the destination grid.");

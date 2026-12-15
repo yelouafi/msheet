@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {appMenuItem, runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -13,7 +13,6 @@ import {unwrapCellValue} from "../../test-utils/cell-values";
 import type {DisplayLanguageSetting} from "../display-language";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout, getCurrentCanvasTextOperations, getGridCanvas, findLastCanvasTextOperation} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current settings tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current settings tests must not load the legacy store.");});
 describe("current workspace number formats and settings", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController, displayLanguage: DisplayLanguageSetting;
@@ -58,22 +57,22 @@ describe("current workspace number formats and settings", () => {
 
     const before = session.snapshot();
     fireEvent.keyDown(grid, { key: "t", ctrlKey: true });
-    expect(within(document.body).getByRole("dialog", { name: "Create Table" })).toBeTruthy();
+    expect(within(document.body).getByRole("dialog", { name: "Create table" })).toBeTruthy();
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await waitFor(() => {
-      expect(within(document.body).queryByRole("dialog", { name: "Create Table" })).toBeNull();
+      expect(within(document.body).queryByRole("dialog", { name: "Create table" })).toBeNull();
       expect(grid).toBe(document.activeElement);
     });
 
     fireEvent.keyDown(grid, { key: "F5" });
-    expect(within(document.body).getByRole("dialog", { name: "Go To" })).toBeTruthy();
+    expect(within(document.body).getByRole("dialog", { name: "Go to" })).toBeTruthy();
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await waitFor(() => {
-      expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
+      expect(within(document.body).queryByRole("dialog", { name: "Go to" })).toBeNull();
       expect(grid).toBe(document.activeElement);
     });
 
-    await user.click(within(document.body).getByRole("button", { name: "Settings" }));
+    runAppMenuCommand(document.body, "settings");
     expect(within(document.body).getByRole("dialog", { name: "Global settings" })).toBeTruthy();
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await waitFor(() => {
@@ -162,7 +161,7 @@ describe("current workspace number formats and settings", () => {
     const user = userEvent.setup();
     const { container } = mount();
 
-    await user.click(within(container).getByRole("button", { name: "Settings" }));
+    runAppMenuCommand(container, "settings"); await act(async () => {});
     const dialog = within(container).getByRole("dialog", { name: "Global settings" });
     const currencyInput = within(dialog).getByLabelText("Default currency") as HTMLInputElement;
     const thousandsInput = within(dialog).getByLabelText("Thousands separator") as HTMLInputElement;
@@ -172,7 +171,7 @@ describe("current workspace number formats and settings", () => {
     expect(thousandsInput.value).toBe("");
     expect(thousandsInput.placeholder).toBe("Auto (currently space)");
 
-    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await user.click(within(container).getByRole("button", { name: "Number format: Automatic" }));
 
     const menuItems = within(container).getAllByRole("menuitemradio");
@@ -257,7 +256,22 @@ describe("current workspace number formats and settings", () => {
       expect(within(container).getByRole("button", { name: "Number format: Custom" })).toBeTruthy();
     });
 
-    expect((dialog as HTMLDetailsElement).open).toBe(false);
+    expect(within(container).queryByRole("dialog", {name: "Custom format"})).toBeNull();
+  });
+
+  it("shows invalid decimal separator rejection and keeps settings open", async () => {
+    const user = userEvent.setup();
+    const {container} = mount();
+    const before = session.snapshot().workbook.settings;
+    runAppMenuCommand(container, "settings"); await act(async () => {});
+    const dialog = within(container).getByRole("dialog", {name:"Global settings"});
+    const input = within(dialog).getByLabelText("Decimal separator");
+    await user.clear(input); await user.type(input, "%");
+    await user.click(within(dialog).getByRole("button", {name:"Apply"}));
+    await waitFor(() => expect(within(dialog).getByRole("alert").textContent).toBe("Invalid decimal separator."));
+    expect(within(container).getAllByRole("dialog", {name:"Global settings"})).toHaveLength(1);
+    expect((input as HTMLInputElement).value).toBe("%");
+    expect(session.snapshot().workbook.settings).toEqual(before);
   });
 
   it("updates global settings from the toolbar modal", async () => {
@@ -274,7 +288,7 @@ describe("current workspace number formats and settings", () => {
     });
 
     clickCell(container, 0, 0);
-    await user.click(within(container).getByRole("button", { name: "Settings" }));
+    runAppMenuCommand(container, "settings"); await act(async () => {});
 
     const dialog = within(container).getByRole("dialog", { name: "Global settings" });
     await user.selectOptions(within(dialog).getByLabelText("Locale"), "fr-FR");
@@ -330,7 +344,7 @@ describe("current workspace number formats and settings", () => {
     });
 
     clickCell(container, 0, 0);
-    await user.click(within(container).getByRole("button", { name: "Settings" }));
+    runAppMenuCommand(container, "settings"); await act(async () => {});
 
     const dialog = within(container).getByRole("dialog", { name: "Global settings" });
     await user.selectOptions(within(dialog).getByLabelText("Locale"), "fr-FR");
@@ -365,12 +379,12 @@ describe("current workspace number formats and settings", () => {
     const { container } = mount();
     const before = session.snapshot().workbook.document(), undoDepth = session.snapshot().history.undoDepth;
 
-    expect(within(container).getByRole("button", { name: "Settings" })).toBeTruthy();
+    expect(within(container).queryByRole("button", { name: "Settings", hidden: true })).toBeNull();
     await user.click(within(container).getByRole("menuitem", {name: "Edit"}));
     expect(within(container).getByRole("menuitem", {name: /Copy/})).toBeTruthy();
     fireEvent.keyDown(document, {key: "Escape"});
 
-    await user.click(within(container).getByRole("button", { name: "Settings" }));
+    runAppMenuCommand(container, "settings"); await act(async () => {});
 
     let dialog = within(container).getByRole("dialog", { name: "Global settings" });
     await user.selectOptions(within(dialog).getByLabelText("Display language"), "fr");
@@ -383,7 +397,7 @@ describe("current workspace number formats and settings", () => {
 
     await waitFor(() => {
       expect(displayLanguage).toBe("fr");
-      expect(within(container).getByRole("button", { name: "Paramètres" })).toBeTruthy();
+      expect(within(container).getByRole("menuitem", { name: "Fichier" })).toBeTruthy();
 
       expect(within(container).getByLabelText("Police")).toBeTruthy();
       expect(within(container).getByRole("button", { name: "Format numérique : Automatique" })).toBeTruthy();
@@ -395,21 +409,23 @@ describe("current workspace number formats and settings", () => {
     await user.click(within(container).getByRole("menuitem", {name: "Édition"}));
     expect(within(container).getByRole("menuitem", {name: /Copier/})).toBeTruthy();
     fireEvent.keyDown(document, {key: "Escape"});
-    await user.click(within(container).getByText("Style du texte et des cellules"));
-    expect(within(container).getByLabelText("Police")).toBeTruthy();
-    fireEvent.keyDown(within(container).getByTestId("workbook-font-color-controls"), {key: "Escape"});
+    expect(runAppMenuCommand(container, "text-style-options").textContent).toBe("Style du texte et des cellules");
+    const textStyle = within(container).getByRole("dialog", {name: "Style du texte et des cellules"});
+    expect(within(textStyle).getByLabelText("Police (Personnalisé)")).toBeTruthy();
+    fireEvent.keyDown(within(textStyle).getByLabelText("Police (Personnalisé)"), {key: "Escape"});
+    await waitFor(() => expect(within(container).queryByRole("dialog", {name: "Style du texte et des cellules"})).toBeNull());
 
     await act(async () => {
       setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
     });
 
-    expect(toolbarTools(container).getByRole("button", { name: "Fusionner les cellules" })).toBeTruthy();
-    const mergeOptions = within(container).getByRole("combobox", {name: "Options de fusion"});
-    expect(within(mergeOptions).getByRole("option", { name: "Fusionner horizontalement" })).toBeTruthy();
-    expect(within(mergeOptions).getByRole("option", { name: "Fusionner verticalement" })).toBeTruthy();
+    const mergeMenu = within(appMenuItem(container, "merge-horizontal").closest<HTMLElement>('[role="menu"]')!);
+    expect(within(container).getByTestId("app-menu-submenu-format-merge").textContent).toBe("Fusionner les cellules");
+    expect(mergeMenu.getByRole("menuitem", { name: "Fusionner horizontalement" })).toBeTruthy();
+    expect(mergeMenu.getByRole("menuitem", { name: "Fusionner verticalement" })).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
 
-    await user.click(within(container).getByRole("button", { name: "Paramètres" }));
+    runAppMenuCommand(container, "settings"); await act(async () => {});
     dialog = within(container).getByRole("dialog", { name: "Paramètres globaux" });
     expect(within(dialog).getByLabelText("Langue d'affichage")).toBeTruthy();
     expect(within(dialog).getByLabelText("Langue des fonctions")).toBeTruthy();

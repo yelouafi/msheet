@@ -1,11 +1,10 @@
 import {expect, it, vi} from "vitest";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 import {createWorkbookSession, getWorkbookRangeFilterHeadersReadModel} from "../runtime";
 import {RANGE_MUTATION_CASE_SEEDS, ReplayableRangeMutationCase, seedLabel} from "./helpers/range-mutation-metamorphic";
 const sheetId = "sheet-1";
-for (const seed of RANGE_MUTATION_CASE_SEEDS.slice(0, 4)) it(`${seedLabel(seed)} sorts the original hidden/filtered rows with annotations and exact history`, async () => {
+for (const seed of RANGE_MUTATION_CASE_SEEDS.slice(0, 4)) it(`${seedLabel(seed)} keeps the original hidden/filtered rows with annotations and exact history`, async () => {
   const s = createWorkbookSession({rows: 24, cols: 12, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, error => {throw error;});
   try {
     const order = new ReplayableRangeMutationCase(seed).boolean() ? "asc" : "desc", values = [3, 1, 4, 2];
@@ -13,17 +12,21 @@ for (const seed of RANGE_MUTATION_CASE_SEEDS.slice(0, 4)) it(`${seedLabel(seed)}
     await s.execute({kind: "cells.write", sheetId, writes: values.map((v, i) => ({row: i + 1, col: 1, input: `row-${v}`}))});
     await s.execute({kind: "cells.annotate", sheetId, writes: values.map((v, i) => ({row: i + 1, col: 1, hyperlink: {kind: "external", target: `https://rows.example.test/${v}`}, note: {author: "Sort", text: `note-${v}`}}))});
     await s.execute({kind: "sheet.setAxisVisibility", sheetId, axis: "row", writes: [{index: 3, hidden: true}]});
-    await s.execute({kind: "filter.set", target: {kind: "range", sheetId}, range: {start: {row: 0, col: 0}, end: {row: 4, col: 1}}, criteria: {0: {type: "greaterThanOrEqual", value: 3}}});
-    const before = s.snapshot(); expect(before.workbook.sheet(sheetId).filteredRows).toEqual({2: true, 4: true});
-    const command = getWorkbookRangeFilterHeadersReadModel(before)[0].sortOptions.find(option => option.order === order)!.command;
+    await s.execute({kind: "filter.set", target: {kind: "range", sheetId}, range: {start: {row: 0, col: 0}, end: {row: 4, col: 1}}, criteria: {0: {type: "greaterThanOrEqual", value: 2}}});
+    const before = s.snapshot(); expect(before.workbook.sheet(sheetId).filteredRows).toEqual({2: true});
+    const headers = getWorkbookRangeFilterHeadersReadModel(before);
+    expect(headers).toHaveLength(2);
+    expect(headers[0].sortOptions).toHaveLength(2);
+    const command = headers[0].sortOptions.find(option => option.order === order)!.command;
     expect(await s.execute(command)).toMatchObject({status: "committed"});
-    const after = s.snapshot(), sorted = order === "asc" ? [1, 2, 3, 4] : [4, 3, 2, 1];
+    const after = s.snapshot(), sorted = order === "asc" ? [2, 1, 3, 4] : [4, 1, 3, 2];
+    expect(after.workbook.cells(sheetId, {start: {row: 1, col: 0}, end: {row: 4, col: 1}})).toHaveLength(8);
     for (const [i, value] of sorted.entries()) {
       expect(after.workbook.cell(sheetId, {row: i + 1, col: 0})?.input).toBe(String(value));
       expect(after.workbook.cell(sheetId, {row: i + 1, col: 1})).toMatchObject({input: `row-${value}`, note: {author: "Sort", text: `note-${value}`}, hyperlink: {kind: "external", target: `https://rows.example.test/${value}`}});
     }
-    expect(after.workbook.sheet(sheetId).hiddenRows).toEqual({3: true});
-    expect(after.workbook.sheet(sheetId).filteredRows).toEqual(order === "asc" ? {1: true, 2: true} : {3: true, 4: true});
+    expect(after.workbook.sheet(sheetId).hiddenRows).toEqual({});
+    expect(after.workbook.sheet(sheetId).filteredRows).toEqual({2: true});
     expect(after.history.undoDepth).toBe(before.history.undoDepth + 1);
     await s.undo(); expect(s.snapshot().workbook.document()).toEqual(before.workbook.document());
     await s.redo(); expect(s.snapshot().workbook.document()).toEqual(after.workbook.document());
@@ -55,6 +58,8 @@ for (const restriction of ["merge", "pivot", "spill", "invalidColumn"] as const)
       expect(await s.execute(command)).toMatchObject({status: "rejected"});
       const after = s.snapshot(); expect(after.workbook).toBe(before.workbook); expect(after.history).toEqual(before.history);
       expect(after.selection).toEqual(before.selection); expect(after.clipboard).toBe(before.clipboard); expect(after.clipboardOverlayVisible).toBe(true);
+      expect(listener.mock.calls).toEqual([]);
+      // lint-tests-disable vacuous-every: a rejected command publishes nothing; emptiness is pinned by toEqual([]) above, the snapshot check guards any future publication
       expect(listener.mock.calls.every(([snapshot]) => snapshot.workbook === before.workbook)).toBe(true);
     } finally {unsubscribe();}
   } finally {s.dispose();}

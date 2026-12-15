@@ -71,7 +71,9 @@ async function verify(kind: "range" | "table" | "color") {
       const row = index + 1, destination = bundle(runtime, row, 1);
       expect(runtime.snapshot().cell(id, {row, col: 0})?.input).toBe(key); expect(destination.input).toBe(`=A${row + 1}`);
       expect(destination.formulaReferences).toEqual([{label: `A${row + 1}`, sheet: null, cells: [{row, col: 0}]}]);
-      expect({...destination, input: null, formulaReferences: []}).toEqual({...originals.get(key), input: null, formulaReferences: []});
+      expect(destination.dataValidation).toEqual([{condition: {kind: "list", source: {kind: "literal", values: [["c", "a", "b"][index]]}}, invalidBehavior: "warn", allowBlank: true}]);
+      expect(destination.conditionalFormats).toEqual([{priority: index, condition: {type: "text", operator: "contains", value: ["c", "a", "b"][index]}, format: {textColor: BORDER_COLORS[index][0]}, formulaAnchor: {row: index + 1, col: 1}}]);
+      expect({...destination, input: null, formulaReferences: [], dataValidation: null, conditionalFormats: null}).toEqual({...originals.get(key), input: null, formulaReferences: [], dataValidation: null, conditionalFormats: null});
     }
     expect(bundle(runtime, 2, 4)).toEqual(outside);
     const after = runtime.snapshot().document();
@@ -81,7 +83,7 @@ async function verify(kind: "range" | "table" | "color") {
     if (loaded.status === "loaded") {expect(loaded.runtime.snapshot().document()).toEqual(after); loaded.runtime.dispose();}
   } finally {runtime.dispose();}
 }
-it("range ascending sort permutes formulas, formats, annotations, owned borders, DV, and CF", async () => {await verify("range");});
+it("range ascending sort permutes formulas, formats, annotations and owned borders while CF and DV stay in place", async () => {await verify("range");});
 it("table descending sort uses the same exact row-bundle permutation", async () => {await verify("table");});
 it("color sort follows the same bundle-preserving row path", async () => {await verify("color");});
 it("does not add a formula anchor to literal-only numeric validation during sort", async () => {

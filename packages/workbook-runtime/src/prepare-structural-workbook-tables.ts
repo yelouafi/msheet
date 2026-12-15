@@ -1,3 +1,5 @@
+import {clearManualRowsInBody, filterBody} from "./features/filter-snapshot-rows";
+import {PackedCellCodec} from "./internal/packed-cell-codec";
 import { prepareTableRemovalDependents } from "./features/table-removal-dependents";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { GeneratedReferenceRegion } from "./model/generated-reference-region";
@@ -37,17 +39,8 @@ export function* planStructuralWorkbookTables(document: Immutable<AuthoredWorkbo
       throw new TypeError("Table insertion exceeds the worksheet axis.");
   }
   const references = prepareStructuralTableReferences(document, sheetId, axis, splice, budget, registry);
-  const source = references.document;
-  const base = yield* planStructuralWorkbookBase(source, sheetId, axis, kind, index, count, budget, generatedRegions, registry);
-  const target = base.document.sheets[sheetId], sheets = {...base.document.sheets};
-  const tables: Record<string, Immutable<AuthoredTable>> = Object.create(null);
-  const changes: Record<string, readonly CellChange<AuthoredCell>[]> = {};
-  for (const id of Object.keys(sheets)) {
-    const final = reconcileCellChanges(document.sheets[id].cells, sheets[id].cells,
-      [references.changes[id] ?? [], base.changes[id] ?? []], budget);
-    if (final.changes.length) changes[id] = final.changes;
-  }
-  const removed: {table: Immutable<AuthoredTable>; columns: readonly Immutable<AuthoredTable["columns"][number]>[]; entireTable: boolean}[] = [];
+  let source = references.document;
+  const projections = new Map<string, ReturnType<typeof prepareStructuralTable>>();
   const used = new Set<string>();
   for (const table of Object.values(source.tables)) {
     const local = new Set<string>();
@@ -62,7 +55,7 @@ export function* planStructuralWorkbookTables(document: Immutable<AuthoredWorkbo
   }
   for (const table of Object.values(source.tables)) {
     budget.charge("maxMaterializedCells", 1);
-    const host = sheets[table.sheetId];
+    const host = source.sheets[table.sheetId];
     if (!host) throw new TypeError("Missing table worksheet.");
     const bounds = normalizeBounds(table.range);
     const additionCount = table.sheetId === sheetId && axis === "col" && kind === "insert"
@@ -75,21 +68,44 @@ export function* planStructuralWorkbookTables(document: Immutable<AuthoredWorkbo
       if (used.has(id)) throw new TypeError("Reserved table column identity already exists.");
       used.add(id); return {id};
     });
-    const geometry = table.sheetId === sheetId ? prepareStructuralTable(table, axis, base.splice, additions, budget, table.id === expandTableId)
+    const droppedBodies: {top: number; bottom: number}[] = [];
+    const geometry = table.sheetId === sheetId ? prepareStructuralTable(table, axis, splice, additions, budget, table.id === expandTableId, droppedBodies)
       : {table, removedColumns: [], addedColumns: []};
+    projections.set(table.id, geometry);
+    if (!geometry.table && table.filter) droppedBodies.push(filterBody(table));
+    let cleared = host;
+    for (const body of droppedBodies) {
+      cleared = clearManualRowsInBody(cleared, body, budget);
+    }
+    if (cleared !== host) source = ownData({...source, sheets: {...source.sheets, [host.id]: cleared}});
+  }
+  // Clear dropped owners' manual flags in their old bodies, before row metadata
+  // is projected, just like dropped worksheet filter criteria.
+  const base = yield* planStructuralWorkbookBase(source, sheetId, axis, kind, index, count, budget, generatedRegions, registry);
+  const target = base.document.sheets[sheetId], sheets = {...base.document.sheets};
+  const tables: Record<string, Immutable<AuthoredTable>> = Object.create(null);
+  const changes: Record<string, readonly CellChange<AuthoredCell>[]> = {};
+  for (const id of Object.keys(sheets)) {
+    const final = reconcileCellChanges(document.sheets[id].cells, sheets[id].cells,
+      [references.changes[id] ?? [], base.changes[id] ?? []], budget);
+    if (final.changes.length) changes[id] = final.changes;
+  }
+  const removed: {table: Immutable<AuthoredTable>; columns: readonly Immutable<AuthoredTable["columns"][number]>[]; entireTable: boolean}[] = [];
+  for (const table of Object.values(source.tables)) {
+    const host = sheets[table.sheetId], geometry = projections.get(table.id)!;
     if (geometry.removedColumns.length || !geometry.table)
       removed.push({table, columns: geometry.removedColumns, entireTable: !geometry.table});
     if (!geometry.table) continue;
     const formulas = prepareStructuralTableFormulas(table, geometry.table, host, target, axis, base.splice, budget, generatedRegions);
     const contents = prepareStructuralTableCells(formulas, host.cells, sheetId, axis, base.splice, budget);
-    const headerEditor = new CellEditor<AuthoredCell>(contents.cells);
+    const headerEditor = new CellEditor<AuthoredCell>(contents.cells, new PackedCellCodec<AuthoredCell>());
     if (geometry.addedColumns.length) writeTableHeaderCells(headerEditor, contents.table, budget);
     const headers = headerEditor.finish();
     const totals = prepareTableTotalCells(contents.table, headers.cells, budget);
     const final = reconcileCellChanges(document.sheets[host.id].cells, totals.cells,
       [changes[host.id] ?? [], contents.changes, headers.changes, totals.changes], budget);
     if (final.changes.length) changes[host.id] = final.changes; else delete changes[host.id];
-    sheets[host.id] = ownData({...host, cells: final.cells});
+    sheets[host.id] = ownData({...sheets[host.id], cells: final.cells});
     tables[table.id] = contents.table;
   }
   const dependents = prepareTableRemovalDependents({tables: document.tables, sources: document.pivotSources,

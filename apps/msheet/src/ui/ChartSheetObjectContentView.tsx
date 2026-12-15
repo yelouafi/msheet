@@ -1,3 +1,5 @@
+import {AddIcon} from "./icons";
+import {CHART_RENDER_COLORS} from "./spreadsheet-ui-session";
 import type {WorkbookChartOverlayViewModel} from "./spreadsheet-ui-renderer";
 import {
   isGridBarDataLabelInsidePosition,
@@ -59,19 +61,19 @@ function PlaceholderChartContent({
   const needsBubbleMapping = chart?.emptyReason === "missingBubbleMapping";
   return (
     <div
-      className="flex min-h-0 flex-1 items-center justify-center bg-gradient-to-br from-slate-50 to-white p-4"
+      className="flex min-h-0 flex-1 items-center justify-center bg-gradient-to-br from-surface-muted to-surface p-4"
       data-testid="chart-empty-state"
     >
-      <div className="max-w-[240px] rounded-xl border border-dashed border-blue-300 bg-white/90 px-5 py-4 text-center shadow-sm">
-        <div className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-blue-50 text-blue-600" aria-hidden>
-          +
+      <div className="max-w-[240px] rounded-dialog border border-dashed border-accent/40 bg-surface/90 px-5 py-4 text-center shadow-sm">
+        <div className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-accent-subtle text-accent" aria-hidden>
+          <AddIcon />
         </div>
-        <p className="text-[12px] font-semibold text-gray-800">
+        <p className="text-control font-semibold text-fg">
           {t(needsBubbleMapping
             ? "chartEditor.pickBubbleMapping"
             : "chartEditor.pickSourceRange")}
         </p>
-        <p className="mt-1 text-[10px] leading-4 text-gray-500">
+        <p className="mt-1 text-caption leading-4 text-fg-muted">
           {t(needsBubbleMapping
             ? "chartEditor.pickBubbleMappingHint"
             : "chartEditor.pickSourceHint")}
@@ -90,7 +92,7 @@ function ColumnChartContent({
 }) {
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
+      className="flex min-h-0 flex-1 flex-col bg-surface px-3 py-2"
       data-testid={`chart-render-${objectId}`}
       data-chart-kind={chart.kind}
     >
@@ -100,7 +102,7 @@ function ColumnChartContent({
           {chart.showValueAxis ? (
             <ChartValueAxisLabels chart={chart} objectId={objectId} orientation="vertical" />
           ) : <div />}
-          <div className="relative flex min-h-0 gap-2 border-b border-l border-gray-300 px-2 pb-1">
+          <div className="relative flex min-h-0 gap-2 border-b border-l border-border-strong px-2 pb-1">
             <ChartValueAxisGridlines chart={chart} objectId={objectId} orientation="horizontal" />
             <ChartAxisCrossingGuide
               axis={chart.valueAxis}
@@ -246,7 +248,7 @@ function VerticalComboChartContent({
       : null;
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
+      className="flex min-h-0 flex-1 flex-col bg-surface px-3 py-2"
       data-testid={`chart-render-${objectId}`}
       data-chart-kind={chart.kind}
       data-chart-base-kind={chart.chartType}
@@ -287,7 +289,7 @@ function VerticalComboChartContent({
         <div className="relative min-h-0">
           <svg
             className={[
-              "h-full w-full overflow-visible border-b border-l border-gray-300",
+              "h-full w-full overflow-visible border-b border-l border-border-strong",
               chart.secondaryValueAxis ? "border-r" : "",
               hasTopAxis ? "border-t" : "",
             ].join(" ")}
@@ -300,7 +302,7 @@ function VerticalComboChartContent({
                   key={`${tick.value}:${tickIndex}`}
                   data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
                   data-value={tick.value}
-                  stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                  stroke={tick.isBaseline ? CHART_RENDER_COLORS.axisBaseline : CHART_RENDER_COLORS.gridline}
                   strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
                   strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
                   vectorEffect="non-scaling-stroke"
@@ -317,7 +319,7 @@ function VerticalComboChartContent({
                   key={`secondary-x:${tick.value}:${tickIndex}`}
                   data-testid={`chart-secondary-x-axis-tick-${objectId}-${tickIndex}`}
                   data-value={tick.value}
-                  stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                  stroke={tick.isBaseline ? CHART_RENDER_COLORS.axisBaseline : CHART_RENDER_COLORS.gridline}
                   strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
                   strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
                   vectorEffect="non-scaling-stroke"
@@ -334,7 +336,7 @@ function VerticalComboChartContent({
                   key={`primary-x:${tick.value}:${tickIndex}`}
                   data-testid={`chart-primary-x-axis-tick-${objectId}-${tickIndex}`}
                   data-value={tick.value}
-                  stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                  stroke={tick.isBaseline ? CHART_RENDER_COLORS.axisBaseline : CHART_RENDER_COLORS.gridline}
                   strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
                   strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
                   vectorEffect="non-scaling-stroke"
@@ -619,7 +621,7 @@ function HorizontalComboChartContent({
       : null;
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
+      className="flex min-h-0 flex-1 flex-col bg-surface px-3 py-2"
       data-testid={`chart-render-${objectId}`}
       data-chart-kind={chart.kind}
       data-chart-base-kind={chart.chartType}
@@ -653,7 +655,7 @@ function HorizontalComboChartContent({
         <div className="relative min-h-0">
           <svg
             className={[
-              "h-full w-full overflow-visible border-b border-l border-gray-300",
+              "h-full w-full overflow-visible border-b border-l border-border-strong",
               chart.secondaryValueAxis ? "border-t" : "",
               rightCategoryAxis ? "border-r" : "",
             ].join(" ")}
@@ -666,7 +668,7 @@ function HorizontalComboChartContent({
                   key={`${tick.value}:${tickIndex}`}
                   data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
                   data-value={tick.value}
-                  stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                  stroke={tick.isBaseline ? CHART_RENDER_COLORS.axisBaseline : CHART_RENDER_COLORS.gridline}
                   strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
                   strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
                   vectorEffect="non-scaling-stroke"
@@ -821,13 +823,13 @@ function BarChartContent({
 }) {
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
+      className="flex min-h-0 flex-1 flex-col bg-surface px-3 py-2"
       data-testid={`chart-render-${objectId}`}
       data-chart-kind={chart.kind}
     >
       <ChartTitle chart={chart} objectId={objectId} />
       <ChartLegendLayout chart={chart} objectId={objectId}>
-        <div className="relative flex min-h-0 flex-1 flex-col gap-1 border-b border-l border-gray-300 py-1 pl-1">
+        <div className="relative flex min-h-0 flex-1 flex-col gap-1 border-b border-l border-border-strong py-1 pl-1">
           <ChartValueAxisGridlines chart={chart} objectId={objectId} orientation="vertical" />
           <ChartAxisCrossingGuide
             axis={chart.valueAxis}
@@ -914,7 +916,7 @@ function LineChartContent({
 }) {
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
+      className="flex min-h-0 flex-1 flex-col bg-surface px-3 py-2"
       data-testid={`chart-render-${objectId}`}
       data-chart-kind={chart.kind}
     >
@@ -926,7 +928,7 @@ function LineChartContent({
           ) : <div />}
           <div className="relative min-h-0">
             <svg
-              className="h-full w-full overflow-visible border-b border-l border-gray-300"
+              className="h-full w-full overflow-visible border-b border-l border-border-strong"
               preserveAspectRatio="none"
               viewBox="0 0 1 1"
             >
@@ -936,7 +938,7 @@ function LineChartContent({
                     key={`${tick.value}:${tickIndex}`}
                     data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
                     data-value={tick.value}
-                    stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                    stroke={tick.isBaseline ? CHART_RENDER_COLORS.axisBaseline : CHART_RENDER_COLORS.gridline}
                     strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
                     strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
                     vectorEffect="non-scaling-stroke"
@@ -1023,7 +1025,7 @@ function AreaChartContent({
 }) {
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
+      className="flex min-h-0 flex-1 flex-col bg-surface px-3 py-2"
       data-testid={`chart-render-${objectId}`}
       data-chart-kind={chart.kind}
     >
@@ -1035,7 +1037,7 @@ function AreaChartContent({
         ) : <div />}
         <div className="relative min-h-0">
           <svg
-            className="h-full w-full overflow-visible border-b border-l border-gray-300"
+            className="h-full w-full overflow-visible border-b border-l border-border-strong"
             preserveAspectRatio="none"
             viewBox="0 0 1 1"
           >
@@ -1045,7 +1047,7 @@ function AreaChartContent({
                   key={`${tick.value}:${tickIndex}`}
                   data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
                   data-value={tick.value}
-                  stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                  stroke={tick.isBaseline ? CHART_RENDER_COLORS.axisBaseline : CHART_RENDER_COLORS.gridline}
                   strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
                   strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
                   vectorEffect="non-scaling-stroke"
@@ -1144,7 +1146,7 @@ function CircularChartContent({
 }) {
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
+      className="flex min-h-0 flex-1 flex-col bg-surface px-3 py-2"
       data-testid={`chart-render-${objectId}`}
       data-chart-kind={chart.kind}
     >
@@ -1165,7 +1167,7 @@ function CircularChartContent({
                   data-testid={`chart-slice-${objectId}-${slice.categoryIndex}`}
                   data-value={slice.value}
                   fill={slice.color}
-                  stroke="#fff"
+                  stroke={CHART_RENDER_COLORS.sliceBorder}
                   strokeLinejoin="round"
                   strokeWidth="0.018"
                 />
@@ -1174,7 +1176,7 @@ function CircularChartContent({
                     d={slice.leaderLine}
                     data-testid={`chart-data-label-leader-${objectId}-${slice.seriesIndex}-${slice.categoryIndex}`}
                     fill="none"
-                    stroke="#6b7280"
+                    stroke={CHART_RENDER_COLORS.leaderLine}
                     strokeWidth="0.012"
                     vectorEffect="non-scaling-stroke"
                   />
@@ -1216,7 +1218,7 @@ function ScatterChartContent({
 }) {
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
+      className="flex min-h-0 flex-1 flex-col bg-surface px-3 py-2"
       data-testid={`chart-render-${objectId}`}
       data-chart-kind={chart.kind}
     >
@@ -1228,7 +1230,7 @@ function ScatterChartContent({
         ) : <div />}
         <div className="relative min-h-0">
           <svg
-            className="h-full w-full overflow-visible border-b border-l border-gray-300"
+            className="h-full w-full overflow-visible border-b border-l border-border-strong"
             preserveAspectRatio="none"
             viewBox="0 0 1 1"
           >
@@ -1238,7 +1240,7 @@ function ScatterChartContent({
                   key={`y:${tick.value}:${tickIndex}`}
                   data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
                   data-value={tick.value}
-                  stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                  stroke={tick.isBaseline ? CHART_RENDER_COLORS.axisBaseline : CHART_RENDER_COLORS.gridline}
                   strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
                   strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
                   vectorEffect="non-scaling-stroke"
@@ -1255,7 +1257,7 @@ function ScatterChartContent({
                   key={`x:${tick.value}:${tickIndex}`}
                   data-testid={`chart-x-axis-tick-${objectId}-${tickIndex}`}
                   data-value={tick.value}
-                  stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                  stroke={tick.isBaseline ? CHART_RENDER_COLORS.axisBaseline : CHART_RENDER_COLORS.gridline}
                   strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
                   strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
                   vectorEffect="non-scaling-stroke"
@@ -1361,7 +1363,7 @@ function BubbleChartContent({
 }) {
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
+      className="flex min-h-0 flex-1 flex-col bg-surface px-3 py-2"
       data-testid={`chart-render-${objectId}`}
       data-chart-kind={chart.kind}
     >
@@ -1373,7 +1375,7 @@ function BubbleChartContent({
           ) : <div />}
           <div className="relative min-h-0">
             <svg
-              className="h-full w-full overflow-visible border-b border-l border-gray-300"
+              className="h-full w-full overflow-visible border-b border-l border-border-strong"
               preserveAspectRatio="none"
               viewBox="0 0 1 1"
             >
@@ -1383,7 +1385,7 @@ function BubbleChartContent({
                     key={`y:${tick.value}:${tickIndex}`}
                     data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
                     data-value={tick.value}
-                    stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                    stroke={tick.isBaseline ? CHART_RENDER_COLORS.axisBaseline : CHART_RENDER_COLORS.gridline}
                     strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
                     strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
                     vectorEffect="non-scaling-stroke"
@@ -1400,7 +1402,7 @@ function BubbleChartContent({
                     key={`x:${tick.value}:${tickIndex}`}
                     data-testid={`chart-x-axis-tick-${objectId}-${tickIndex}`}
                     data-value={tick.value}
-                    stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                    stroke={tick.isBaseline ? CHART_RENDER_COLORS.axisBaseline : CHART_RENDER_COLORS.gridline}
                     strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
                     strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
                     vectorEffect="non-scaling-stroke"

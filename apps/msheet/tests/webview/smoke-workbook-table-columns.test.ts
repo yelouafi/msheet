@@ -1,3 +1,4 @@
+import {clickWorkbookButton, runMenuCommand, waitForLazySurfaces} from "./workbook-test-controls";
 import {test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
 test("replacement table column controls include boundary columns through undo and persisted reload", async () => {
@@ -13,8 +14,11 @@ test("replacement table column controls include boundary columns through undo an
   };
   const inputAt = async (cell: string, value: string) => {await goTo(cell); await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, value);};
   const editColumn = async (id: string) => {
-    await view.evaluate(`(() => {const details = document.querySelector('[data-testid="workbook-table-controls"]'); if (!details.open) details.querySelector('summary').click();})()`);
+    if (!await view.evaluate(`!!document.querySelector('[data-testid="workbook-table-design-panel"]')`)) await runMenuCommand(view, "table-options"); await waitForLazySurfaces(view);
+    const selected = await view.evaluate(`document.querySelector(${JSON.stringify(nameBox)}).value`);
     await view.evaluate(`document.querySelector(${JSON.stringify(`[data-testid="workbook-table-column-${id}"]`)}).click()`);
+    // The edit selects the edited column band; the panel stays open, so wait for that selection before navigating.
+    await waitForExpression(view, `document.querySelector(${JSON.stringify(nameBox)}).value !== ${JSON.stringify(selected)}`, "true");
     await waitForExpression(view, `!document.querySelector(${JSON.stringify(`[data-testid="workbook-table-column-${id}"]`)})?.disabled`, "true");
   };
   try {
@@ -26,7 +30,7 @@ test("replacement table column controls include boundary columns through undo an
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));})()`);
     await waitForExpression(view, `document.querySelector(${JSON.stringify(formulaBar)})?.value`, "Name");
     await inputAt("A1", "Name");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Create table').click()`);
+    await clickWorkbookButton(view, "Create table");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-create-table-range"]')`, "true");
     await view.evaluate(`document.querySelector('[role="dialog"] button[type="submit"]').click()`);
     await waitForExpression(view, `document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length`, "2");
@@ -38,7 +42,7 @@ test("replacement table column controls include boundary columns through undo an
     await captureFailure(view, "workbook-table-columns");
     await editColumn("delete");
     await inputAt("D1", "");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+    await view.click('button[aria-label="Undo"]');
     await inputAt("D1", "Column4");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
     await view.navigate(origin + "/");

@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Frame contracts must not load the retired workbook engine");});
 vi.mock("@msheet/session", () => {throw Error("Frame contracts must use the current session entry");});
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {createWorkbookGridViewport} from "../workbook-grid-viewport";

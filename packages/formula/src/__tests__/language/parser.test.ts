@@ -323,7 +323,7 @@ describe("parser", () => {
     const ast = parseFormula("A2:CHOOSE(2,A3,A4,A5)");
     expect(ast.type).toBe("referenceRange");
     if (ast.type === "referenceRange") {
-      expect(ast.start).toMatchObject({ row: 1, col: 0 });
+      expect(ast.start).toMatchObject({type: "cellRef", ref: { row: 1, col: 0 }});
       expect(ast.end).toMatchObject({
         type: "functionCall",
         functionId: "choose",
@@ -609,6 +609,42 @@ describe("parser", () => {
     });
   });
 
+  it("parses a sheet-qualified #REF! as an error spanning its qualifier", () => {
+    expect(parseFormula("'Balance N'!#REF!")).toEqual({
+      type: "error", errorType: ErrorType.REF, span: { start: 0, end: 17 },
+    });
+    expect(parseFormula("Sheet1!#ref!")).toEqual({
+      type: "error", errorType: ErrorType.REF, span: { start: 0, end: 12 },
+    });
+    expect(parseFormula("ROUND('Balance N'!#REF!,2)")).toMatchObject({
+      type: "call", args: [{ type: "error", errorType: ErrorType.REF, span: { start: 6, end: 23 } }, { type: "number" }],
+    });
+    expect(parseFormula("Sheet1!A1")).toMatchObject({ type: "cellRef", ref: { sheet: "Sheet1", row: 0, col: 0 } });
+    expect(parseFormula("Sheet1!Rate")).toMatchObject({ type: "name", name: "Rate", qualifier: "Sheet1" });
+  });
+
+  it("parses whole-column references as ranges over every row", () => {
+    expect(parseFormula("$B:A")).toEqual({
+      type: "range", span: { start: 0, end: 4 },
+      start: { row: 0, col: 1, absRow: true, absCol: true, sheet: undefined },
+      end: { row: 1048575, col: 0, absRow: true, absCol: false, sheet: undefined },
+    });
+    expect(parseFormula("SUMIF('Balance N'!A:A,\"35*\",'Balance N'!H:H)")).toMatchObject({
+      type: "call", args: [
+        { type: "range", start: { sheet: "Balance N", col: 0, row: 0 }, end: { sheet: "Balance N", col: 0, row: 1048575 }, span: { start: 6, end: 21 } },
+        { type: "string" }, { type: "range", start: { col: 7 }, end: { col: 7 } }],
+    });
+  });
+
+  it("parses whole-row references as ranges over every column", () => {
+    expect(parseFormula("$3:2")).toEqual({
+      type: "range", span: { start: 0, end: 4 },
+      start: { row: 2, col: 0, absRow: true, absCol: true, sheet: undefined },
+      end: { row: 1, col: 16383, absRow: false, absCol: true, sheet: undefined },
+    });
+    expect(parseFormula("SUM('Q 1'!1:1)")).toMatchObject({ type: "functionCall", args: [{ type: "range", start: { sheet: "Q 1", row: 0 }, end: { row: 0, col: 16383 } }] });
+  });
+
   it("parses quoted cross-sheet ranges", () => {
     const ast = parseFormula("'Input Data'!A1:B10");
     expect(ast.type).toBe("range");
@@ -643,4 +679,20 @@ describe("parser", () => {
     expect(() => parseFormula("SUM(1,,2)")).toThrow();
     expect(() => parseFormula("SUM(1,)")).toThrow();
   });
+});
+
+it("parses spill postfix inside unary/percent and both reference-range endpoints", () => {
+  const ast = parseFormula("-A1#%");
+  expect(ast).toMatchObject({type: "postfixOp", op: "%", operand: {type: "unaryOp", op: "-", operand: {type: "postfixOp", op: "#", operand: {type: "cellRef", ref: {row: 0, col: 0}}}}});
+  expect(parseFormula("A1#:A3")).toMatchObject({type: "referenceRange", start: {type: "postfixOp", op: "#"}, end: {type: "cellRef", ref: {row: 2, col: 0}}});
+  expect(parseFormula("A1:A2#")).toMatchObject({type: "postfixOp", op: "#", operand: {type: "range"}});
+  expect(parseFormula("'Spill Source'!$A$1#")).toMatchObject({type: "postfixOp", op: "#", operand: {ref: {sheet: "Spill Source", absRow: true, absCol: true}}});
+});
+
+it("ends decoded Excel string spans at the source closing quote, also in arrays", () => {
+  expect(parseFormula('"a""b"')).toEqual({type: "string", value: 'a"b', span: {start: 0, end: 6}});
+  expect(parseFormula('{"a""b","c\\d"}')).toMatchObject({type: "arrayConstant", rows: [[
+    {type: "string", value: 'a"b', span: {start: 1, end: 7}},
+    {type: "string", value: 'c\\d', span: {start: 8, end: 13}},
+  ]]});
 });

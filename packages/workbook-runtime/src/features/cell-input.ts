@@ -1,3 +1,5 @@
+import { isCellCoordinate } from "@msheet/core/cell-address";
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {readEnvironmentNumeric} from "../formula-environment";
 import { createCellDataFromInput, isFormulaInput } from "@msheet/formula-language";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -6,8 +8,9 @@ import { equalData } from "../internal/equal-data";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { AuthoredCell, CellContent, WorkbookSettings } from "../model/workbook";
 import { storeValue } from "../model/value";
+import {readAuthoredFormat, axisBaseAt, settleRecordFormat, type AuthoredFormatSource} from "./authored-format-base";
 
-export interface CellInputWrite { readonly row: number; readonly col: number; readonly input: string; readonly interpretation?: "auto" | "text"; readonly formulaMode?: "user" | "canonical" }
+export interface CellInputWrite { readonly row: number; readonly col: number; readonly input: string; readonly interpretation?: "auto" | "text"; readonly formulaMode?: "user" | "canonical"; readonly preserveDisplayFormat?: boolean }
 
 /** Authored-cell preparation only. The dispatcher must derive calculation from
  * the returned actual changes before publication. No workbook is accessible. */
@@ -16,9 +19,11 @@ function* planCellInputEditor(
   writes: readonly CellInputWrite[],
   settings: Immutable<WorkbookSettings>,
   functionRegistry?: FormulaFunctionRegistryReadView,
+  axisFormats: Pick<AuthoredFormatSource, "rowFormats" | "columnFormats"> = {},
 ) {
+  const formatSource = {cells, rowFormats: axisFormats.rowFormats, columnFormats: axisFormats.columnFormats};
   const entries = ownData(writes);
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   const unformattedInputs = new Map<string, Map<string, Immutable<AuthoredCell>>>();
   let workSinceCheckpoint = 0;
   let requiredRows = 0;
@@ -29,8 +34,7 @@ function* planCellInputEditor(
     if (!entry || typeof entry !== "object" || typeof entry.input !== "string"
       || entry.interpretation !== undefined && entry.interpretation !== "auto" && entry.interpretation !== "text"
       || entry.formulaMode !== undefined && entry.formulaMode !== "user" && entry.formulaMode !== "canonical"
-      || !Number.isSafeInteger(entry.row) || entry.row < 0 || entry.row >= Number.MAX_SAFE_INTEGER
-      || !Number.isSafeInteger(entry.col) || entry.col < 0 || entry.col >= Number.MAX_SAFE_INTEGER) {
+      || !isCellCoordinate(entry.row, entry.col)) {
       throw new TypeError("Cell input requires text and valid coordinates.");
     }
     requiredRows = Math.max(requiredRows, entry.row + 1);
@@ -42,16 +46,16 @@ function* planCellInputEditor(
       editor.delete(entry.row, entry.col);
       continue;
     }
-    const format = previous.present ? previous.value.format : undefined;
+    const format = readAuthoredFormat(formatSource, entry.row, entry.col, previous);
     let cache: Map<string, Immutable<AuthoredCell>> | undefined;
     if (format === undefined) {
-      const policy = `${entry.interpretation ?? "auto"}:${entry.formulaMode ?? "user"}`;
+      const policy = `${entry.interpretation ?? "auto"}:${entry.formulaMode ?? "user"}:${entry.preserveDisplayFormat ?? false}`;
       cache = unformattedInputs.get(policy);
       if (!cache) {cache = new Map(); unformattedInputs.set(policy, cache);}
     }
     let parsedCell = cache?.get(entry.input);
     if (!parsedCell) {
-      const options = {...settings, numericBackend: readEnvironmentNumeric(functionRegistry), formulaMode: entry.formulaMode, format, functionRegistry};
+      const options = {...settings, numericBackend: readEnvironmentNumeric(functionRegistry), formulaMode: entry.formulaMode, preserveDisplayFormat: entry.preserveDisplayFormat, format, functionRegistry};
       const parsed = entry.interpretation === "text" && entry.input !== ""
         ? {input: entry.input.startsWith("'") || isFormulaInput(entry.input)
             || createCellDataFromInput(entry.input, options).source?.kind !== "text" ? `'${entry.input}` : entry.input,
@@ -66,12 +70,15 @@ function* planCellInputEditor(
       parsedCell = ownData({content, ...(parsed.format ? {format: parsed.format} : {})});
       cache?.set(entry.input, parsedCell);
     }
-    // Share only owned, coordinate-independent parsed data. Destination metadata
-    // stays separate, and an inferred format removed by parsing must stay removed.
+    // Share only owned, coordinate-independent parsed data. Settle destination
+    // formatting after lookup so explicit default formats still mask axes.
+    const settled = (!previous.present || previous.value.format === undefined) && equalData(parsedCell.format, format)
+      ? undefined : settleRecordFormat(parsedCell.format, axisBaseAt(formatSource, entry.row, entry.col));
     let next = parsedCell;
-    if (previous.present) {
-      const combined = {...previous.value, ...parsedCell};
-      if (!parsedCell.format) delete combined.format;
+    if (previous.present || settled !== parsedCell.format) {
+      const combined = {...(previous.present ? previous.value : {}), ...parsedCell};
+      if (settled === undefined) delete combined.format;
+      else combined.format = settled;
       next = combined;
     }
     if (entry.input === "" && Object.keys(next).every(key => key === "content")) {

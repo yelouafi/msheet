@@ -5,7 +5,6 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {createWorkbookSession, createWorkbookPrintSettingsCommand, type WorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
-vi.mock("@msheet/workbook", () => {throw Error("Print menus must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Print menus must not load the legacy store.");});
 
 describe("current workspace print menus", () => {
@@ -227,6 +226,32 @@ describe("current workspace print menus", () => {
     await user.click(clear);
     expect(settings()?.headerFooter)
       .toBeUndefined();
+  });
+
+  it("renders a sheet-wide centre-across text box through a narrower print-area clip", async () => {
+    await act(async () => {
+      expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "RUN TITLE"}]})).status).toBe("committed");
+      expect((await session.execute({kind: "cells.format", sheetId: "sheet-1", writes: Array.from({length: 8}, (_, col) =>
+        ({row: 0, col, format: {align: "centerAcrossSelection" as const}}))})).status).toBe("committed");
+      expect((await session.execute(createWorkbookPrintSettingsCommand(session.snapshot(), {kind: "setActiveSheetPrintSettings", settings: {
+        margins: {kind: "custom", topMm: 0, leftMm: 0, bottomMm: 0, rightMm: 0}, scaling: {kind: "actual"},
+        printGridlines: true, printArea: [{start: {row: 0, col: 0}, end: {row: 0, col: 3}}],
+      }}))).status).toBe("committed");
+    });
+    const {container} = mount();
+    fireEvent.keyDown(document, {key: "p", ctrlKey: true});
+    const dialog = within(container).getByRole("dialog", {name: "Print preview"});
+    const clips = within(dialog).getAllByTestId("print-cell-text-clip");
+    expect(clips).toHaveLength(1);
+    const texts = within(dialog).getAllByTestId("print-cell-text");
+    expect(texts).toHaveLength(1);
+    const clip = clips[0] as HTMLElement, text = texts[0] as HTMLElement;
+    expect(text.textContent).toBe("RUN TITLE");
+    expect(Number(parseFloat(text.style.width).toFixed(6))).toBe(211.666667);
+    expect(Number(parseFloat(clip.style.width).toFixed(6))).toBe(105.833333);
+    expect(text.style.left).toBe("0mm");
+    expect(text.style.justifyContent).toBe("center");
+    expect(clip.classList.contains("overflow-hidden")).toBe(true);
   });
 
 });

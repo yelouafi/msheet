@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./axis-formats": "./src/axis-formats.ts",
     "./borders": "./src/borders.ts",
     "./bounds": "./src/bounds.ts",
     "./charts": "./src/charts.ts",
@@ -36,7 +37,8 @@
     "./delimited-text": "./src/delimited-text.ts",
     "./text-to-columns": "./src/text-to-columns.ts",
     "./autofill-plan": "./src/autofill-plan.ts",
-    "./autofill-series": "./src/autofill-series.ts"
+    "./autofill-series": "./src/autofill-series.ts",
+    "./colors": "./src/colors.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
@@ -45,5 +47,8 @@
   "devDependencies": {
     "typescript": "^6.0.2",
     "vitest": "^4.1.3"
+  },
+  "dependencies": {
+    "@msheet/color": "1.0.0"
   }
 }

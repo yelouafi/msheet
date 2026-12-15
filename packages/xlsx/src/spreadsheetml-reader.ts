@@ -1,12 +1,19 @@
+import {dateGroupFields, isFilterDateGroup} from "./filter-date-groups";
+import type {XlsxCoreFilterDateGroupRecord} from "./xlsx-core-records";
+import {readXstringAttribute, readXstringText} from "./spreadsheetml-xstring";
+import {tokenizeXml, forbiddenCharacterReplacementCount} from "./spreadsheetml-xml";
+import type {ColorSpec} from "@msheet/color";
+import type {XlsxCoreConcreteStyleRecord, XlsxCoreCustomTableStyleRecord} from "./xlsx-core-records";
+import {spreadsheetMlColorTheme} from "./spreadsheetml-theme";
+import {parseSpreadsheetMlCustomTableStyles} from "./spreadsheetml-styles";
 import {
-  isValidXlsxTableName as isValidSpreadsheetTableName,
   labelToCoord,
   normalizeXlsxTimestamp,
   translateXlsxFormulaReferences as translateFormulaReferences,
 } from "./spreadsheet-primitives";
 import {
   readOoxmlPackageGraph,
-  tokenizeXml,
+  relationshipPartNameForSource,
   type OoxmlPackage,
   type XmlStartElementToken,
 } from "@msheet/ooxml";
@@ -62,6 +69,7 @@ import {
   parseSpreadsheetMlPivotCacheRecords,
   parseSpreadsheetMlPivotTableDefinition,
   type ParsedSpreadsheetMlPivotCache,
+  pivotNameKey,
 } from "./spreadsheetml-pivot-tables";
 import { parseDynamicArrayMetadata } from "./spreadsheetml-metadata";
 import {
@@ -166,12 +174,18 @@ interface MutableTableColumn {
 
 interface MutableAutoFilter {
   hiddenButtonColumns?: Set<number>;
+  seenColumns?: Set<number>;
+  unsupportedColumns?: Array<NonNullable<XlsxCoreAutoFilterRecord["unsupportedColumns"]>[number]>;
   range: XlsxCoreAutoFilterRecord["range"];
   columns: Array<{ col: number; criterion: XlsxCoreFilterCriterionRecord }>;
   sort?: XlsxCoreAutoFilterRecord["sort"];
   currentColumn?: {
     col: number;
     criterion?: XlsxCoreFilterCriterionRecord;
+    calendarType?: string;
+    hasDateGroups?: boolean;
+    criterionTypes?: number;
+    unsupported?: NonNullable<XlsxCoreAutoFilterRecord["unsupportedColumns"]>[number]["kinds"][number][];
   };
 }
 
@@ -179,7 +193,10 @@ class WarningBag {
   private readonly warnings = new Map<string, XlsxCompatibilityWarning>();
 
   add(code: XlsxCompatibilityWarningCode, message: string, sheetName?: string): void {
-    const key = `${code}:${sheetName ?? "workbook"}`;
+    // Keep unresolved theme loss visible alongside conversion/other style losses,
+    // still bounded to one warning of each category per code and scope.
+    const unresolvedTheme = message.includes("theme-linked") && message.includes("could not be resolved");
+    const key = `${code}:${sheetName ?? "workbook"}${unresolvedTheme ? ":unresolved-theme" : ""}`;
     if (!this.warnings.has(key)) {
       this.warnings.set(key, {
         code,
@@ -187,6 +204,10 @@ class WarningBag {
         ...(sheetName ? { sheetName } : {}),
       });
     }
+  }
+
+  addPartWarning(partName: string, message: string, sheetName?: string): void {
+    this.warnings.set(`part:${partName}:${message}`, {code: "unsupported-content", message, ...(sheetName ? {sheetName} : {})});
   }
 
   values(): XlsxCompatibilityWarning[] {
@@ -225,10 +246,7 @@ function attribute(
   localName: string,
   namespaceUri: string | null = null,
 ): string | undefined {
-  return token.attributes.find((candidate) => (
-    candidate.name.localName === localName
-    && candidate.name.namespaceUri === namespaceUri
-  ))?.value;
+  return readXstringAttribute(token, localName, namespaceUri);
 }
 
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
@@ -270,20 +288,26 @@ const CUSTOM_FILTER_OPERATORS = new Set<XlsxCoreCustomFilterOperator>([
 function setMutableFilterCriterion(
   filter: MutableAutoFilter,
   criterion: XlsxCoreFilterCriterionRecord,
-  warnings: WarningBag,
-  sheetName: string,
 ): void {
   const column = filter.currentColumn;
   if (!column) invalidFile("An auto-filter criterion appears outside a filter column.");
-  if (column.criterion) {
-    warnings.add(
-      "tables-and-filters",
-      "A filter column with multiple criterion types was reduced to its first supported criterion.",
-      sheetName,
-    );
-    return;
-  }
+  noteMutableCriterionType(filter);
   column.criterion = criterion;
+}
+
+function markUnsupportedFilter(filter: MutableAutoFilter,
+  kind: NonNullable<XlsxCoreAutoFilterRecord["unsupportedColumns"]>[number]["kinds"][number]): void {
+  const column = filter.currentColumn;
+  if (!column) invalidFile("An auto-filter criterion appears outside a filter column.");
+  const kinds = column.unsupported ??= [];
+  if (!kinds.includes(kind)) kinds.push(kind);
+}
+
+function noteMutableCriterionType(filter: MutableAutoFilter): void {
+  const column = filter.currentColumn;
+  if (!column) invalidFile("An auto-filter criterion appears outside a filter column.");
+  column.criterionTypes = (column.criterionTypes ?? 0) + 1;
+  if (column.criterionTypes > 1) markUnsupportedFilter(filter, "multipleCriteria");
 }
 
 function parseAutoFilterChild(
@@ -295,6 +319,15 @@ function parseAutoFilterChild(
   tableFilter = false,
 ): boolean {
   const localName = token.name.localName;
+  if (filter.currentColumn && localName === "AlternateContent"
+    && token.name.namespaceUri === "http://schemas.openxmlformats.org/markup-compatibility/2006") {
+    // No extension Choices are implemented. A fallback can be empty, partial,
+    // or describe a different predicate; never read its leaves as a criterion.
+    markUnsupportedFilter(filter, "extension");
+    return true;
+  }
+  if (!isSpreadsheetMlNamespace(token.name.namespaceUri)) return false;
+  if (filter.currentColumn?.unsupported?.includes("extension")) return true;
   if (localName === "filterColumn" && isSpreadsheetParent(parent, "autoFilter")) {
     if (filter.currentColumn) invalidFile("An auto-filter column cannot contain another column.");
     const colId = parseUnsignedInteger(attribute(token, "colId"), "An auto-filter column id");
@@ -317,11 +350,12 @@ function parseAutoFilterChild(
     return true;
   }
   if (localName === "filters" && isSpreadsheetParent(parent, "filterColumn")) {
+    if (filter.currentColumn) filter.currentColumn.calendarType = attribute(token, "calendarType");
     setMutableFilterCriterion(filter, {
       kind: "values",
       values: [],
       includeBlank: parseBoolean(attribute(token, "blank"), false),
-    }, warnings, sheetName);
+    });
     return true;
   }
   if (localName === "filter" && isSpreadsheetParent(parent, "filters")) {
@@ -338,7 +372,7 @@ function parseAutoFilterChild(
       kind: "custom",
       join: parseBoolean(attribute(token, "and"), false) ? "and" : "or",
       criteria: [],
-    }, warnings, sheetName);
+    });
     return true;
   }
   if (localName === "customFilter" && isSpreadsheetParent(parent, "customFilters")) {
@@ -351,11 +385,7 @@ function parseAutoFilterChild(
       || value === undefined
     ) invalidFile("A custom filter contains an invalid operator or value.");
     if (criterion.criteria.length >= 2) {
-      warnings.add(
-        "tables-and-filters",
-        "A custom filter with more than two comparisons was reduced to its first two.",
-        sheetName,
-      );
+      markUnsupportedFilter(filter, "extraComparisons");
       return true;
     }
     (criterion.criteria as Array<{ operator: XlsxCoreCustomFilterOperator; value: string }>).push({
@@ -376,7 +406,7 @@ function parseAutoFilterChild(
       kind: "color",
       target: parseBoolean(attribute(token, "cellColor"), true) ? "fill" : "font",
       differentialStyleIndex,
-    }, warnings, sheetName);
+    });
     return true;
   }
   if (localName === "sortCondition" && isSpreadsheetParent(parent, "sortState")) {
@@ -434,19 +464,25 @@ function parseAutoFilterChild(
       || localName === "iconFilter")
     && isSpreadsheetParent(parent, "filterColumn")
   ) {
-    warnings.add(
-      "tables-and-filters",
-      "An unsupported dynamic, ranking, or icon filter was not imported.",
-      sheetName,
-    );
+    markUnsupportedFilter(filter, localName === "dynamicFilter" ? "dynamic" : localName === "top10" ? "top10" : "icon");
+    noteMutableCriterionType(filter);
     return true;
   }
   if (localName === "dateGroupItem" && isSpreadsheetParent(parent, "filters")) {
-    warnings.add(
-      "tables-and-filters",
-      "A grouped calendar filter was not imported.",
-      sheetName,
-    );
+    const column = filter.currentColumn;
+    if (column) column.hasDateGroups = true;
+    const record: Record<string, unknown> = {grouping: attribute(token, "dateTimeGrouping")};
+    for (const field of dateGroupFields) {
+      const raw = attribute(token, field);
+      if (raw !== undefined) record[field] = /^[+-]?\d+$/.test(raw) ? Number(raw) : NaN;
+    }
+    if (!isFilterDateGroup(record)) markUnsupportedFilter(filter, "dateGroup");
+    else if (column?.criterion?.kind === "values") {
+      const criterion = column.criterion;
+      const groups = criterion.dateGroups ?? [];
+      (groups as XlsxCoreFilterDateGroupRecord[]).push(record as unknown as XlsxCoreFilterDateGroupRecord);
+      if (!criterion.dateGroups) column.criterion = {...criterion, dateGroups: groups};
+    }
     return true;
   }
   return false;
@@ -456,13 +492,22 @@ function finishAutoFilterElement(
   ended: ElementFrame | undefined,
   filter: MutableAutoFilter | undefined,
 ): void {
-  if (!filter || !isSpreadsheetParent(ended, "filterColumn")) return;
+  if (!filter) return;
+  if (isSpreadsheetParent(ended, "filters")) {
+    const column = filter.currentColumn;
+    if (column?.hasDateGroups && column.calendarType !== undefined
+      && !["none", "gregorian", "gregorianUs", "gregorianMeFrench", "gregorianArabic", "gregorianXlitEnglish", "gregorianXlitFrench"].includes(column.calendarType)) markUnsupportedFilter(filter, "calendar");
+    return;
+  }
+  if (!isSpreadsheetParent(ended, "filterColumn")) return;
   const column = filter.currentColumn;
-  if (column?.criterion) {
-    if (filter.columns.some((candidate) => candidate.col === column.col)) {
-      invalidFile("An auto-filter contains duplicate filter-column metadata.");
-    }
-    filter.columns.push({ col: column.col, criterion: column.criterion });
+  if (column) {
+    const seen = filter.seenColumns ??= new Set();
+    if (seen.has(column.col)) invalidFile("An auto-filter contains duplicate filter-column metadata.");
+    seen.add(column.col);
+    if (column.unsupported?.length) {
+      (filter.unsupportedColumns ??= []).push({col: column.col, kinds: column.unsupported});
+    } else if (column.criterion) filter.columns.push({col: column.col, criterion: column.criterion});
   }
   filter.currentColumn = undefined;
 }
@@ -471,6 +516,7 @@ function finalizeAutoFilter(filter: MutableAutoFilter): XlsxCoreAutoFilterRecord
   return {
     range: filter.range,
     columns: filter.columns,
+    ...(filter.unsupportedColumns?.length ? {unsupportedColumns: filter.unsupportedColumns} : {}),
     ...(filter.sort ? { sort: filter.sort } : {}),
   };
 }
@@ -538,7 +584,7 @@ function parseWorkbookPart(bytes: Uint8Array, warnings: WarningBag): ParsedWorkb
       const ended = elementStack.pop();
       if (isSpreadsheetParent(ended, "definedName")) {
         if (!currentDefinedName) invalidFile("A workbook defined name is malformed.");
-        const expression = currentDefinedName.expression.trim();
+        const expression = readXstringText(ended, currentDefinedName.expression).trim();
         if (!expression) invalidFile("A workbook defined name has no expression.");
         if (expression.length > MAX_XLSX_DEFINED_NAME_EXPRESSION_LENGTH) {
           invalidFile("A workbook defined-name expression exceeds Excel's supported length.");
@@ -604,7 +650,7 @@ function parseWorkbookPart(bytes: Uint8Array, warnings: WarningBag): ParsedWorkb
         if (definedNamesSeen) invalidFile("The workbook contains duplicate defined-name collections.");
         definedNamesSeen = true;
       } else if (isSpreadsheetParent(parent, "definedNames") && token.name.localName === "definedName") {
-        const name = attribute(token, "name")?.trim();
+        const name = attribute(token, "name");
         if (!name || name.length > MAX_XLSX_DEFINED_NAME_LENGTH) {
           invalidFile("A workbook defined name has an invalid name length.");
         }
@@ -711,15 +757,20 @@ function parseSharedStrings(bytes: Uint8Array): SharedStringEntry[] {
   let currentText: string | null = null;
   let currentRichText = false;
   let captureText = false;
+  let elementText = "";
 
   for (const token of tokenizeXml(bytes)) {
     if (token.type === "text" || token.type === "cdata") {
-      if (captureText && currentText !== null) currentText += token.value;
+      if (captureText && currentText !== null) elementText += token.value;
       continue;
     }
     if (token.type === "end-element") {
       const ended = stack.pop();
-      if (isSpreadsheetParent(ended, "t")) captureText = false;
+      if (isSpreadsheetParent(ended, "t") && captureText) {
+        currentText += readXstringText(ended, elementText);
+        elementText = "";
+        captureText = false;
+      }
       if (isSpreadsheetParent(ended, "si")) {
         strings.push({ text: currentText ?? "", richText: currentRichText });
         currentText = null;
@@ -891,7 +942,6 @@ function finishCell(
   if ((cell.styleIndex ?? 0) >= styleCount) {
     invalidFile("A cell references a missing cell style.");
   }
-  if (!value && !cell.formulaSeen && cell.styleIndex === undefined) return null;
 
   const formulaKind = cell.formulaKind === "array"
     && cell.metadataIndex !== undefined
@@ -986,7 +1036,8 @@ function resolveFormulaFamilies(
     if (cell.row !== range.start.row || cell.col !== range.start.col) {
       invalidFile("An array formula anchor is not the top-left cell of its range.");
     }
-    projectedCells += projectedCellCount(range);
+    // Anchors already exist in the worksheet; only expansion beyond them is capped.
+    projectedCells += projectedCellCount(range) - 1;
     if (projectedCells > MAX_PROJECTED_FORMULA_CELLS) {
       throw new XlsxWorkbookFormatError(
         "file-too-large",
@@ -1078,7 +1129,7 @@ function parseWorksheetTabColor(
   });
 }
 
-function parseWorksheetPart(
+function* parseWorksheetPart(
   bytes: Uint8Array,
   name: string,
   visibility: XlsxCoreSheetVisibility,
@@ -1087,7 +1138,7 @@ function parseWorksheetPart(
   dynamicArrayMetadataIndexes: ReadonlySet<number>,
   theme: SpreadsheetMlTheme | undefined,
   warnings: WarningBag,
-): ParsedWorksheetPart {
+): Generator<void, ParsedWorksheetPart, unknown> {
   const cells: XlsxCoreCellRecord[] = [];
   const merges: XlsxCoreMergeRecord[] = [];
   const columns: XlsxCoreColumnDimensionRecord[] = [];
@@ -1099,7 +1150,12 @@ function parseWorksheetPart(
   const stack: ElementFrame[] = [];
   let rootSeen = false;
   let sheetDataSeen = false;
+  let sheetFormatPrSeen = false;
   let showGridlines = true;
+  let showZeros = true;
+  let defaultRowHeight: number | undefined;
+  let customHeight: boolean | undefined;
+  let zeroHeight: boolean | undefined;
   let tabColor: string | undefined;
   let tabColorSeen = false;
   let frozenRows = 0;
@@ -1114,12 +1170,13 @@ function parseWorksheetPart(
   let nextColumn = 0;
   let currentCell: MutableCell | null = null;
   let capture: "formula" | "value" | "inline" | null = null;
+  let capturedText = "";
 
+  let work = 0;
   for (const token of tokenizeXml(bytes)) {
+    if (++work % 4096 === 0) yield;
     if (token.type === "text" || token.type === "cdata") {
-      if (currentCell && capture === "formula") currentCell.formulaText += token.value;
-      if (currentCell && capture === "value") currentCell.valueText += token.value;
-      if (currentCell && capture === "inline") currentCell.inlineText += token.value;
+      if (currentCell && capture) capturedText += token.value;
       continue;
     }
     if (token.type === "end-element") {
@@ -1129,7 +1186,14 @@ function parseWorksheetPart(
         isSpreadsheetParent(ended, "f")
         || isSpreadsheetParent(ended, "v")
         || isSpreadsheetParent(ended, "t")
-      ) capture = null;
+      ) {
+        const value = readXstringText(ended, capturedText);
+        if (currentCell && capture === "formula") currentCell.formulaText += value;
+        if (currentCell && capture === "value") currentCell.valueText += value;
+        if (currentCell && capture === "inline") currentCell.inlineText += value;
+        capturedText = "";
+        capture = null;
+      }
       if (isSpreadsheetParent(ended, "c") && currentCell) {
         const record = finishCell(
           currentCell,
@@ -1162,16 +1226,25 @@ function parseWorksheetPart(
         invalidFile(`Worksheet ${JSON.stringify(name)} has an invalid root element.`);
       }
       rootSeen = true;
+    } else if (autoFilter && parseAutoFilterChild(token, parent, autoFilter, warnings, name)) {
+      // Includes markup-compatibility elements inside filter columns.
     } else if (isSpreadsheetMlNamespace(token.name.namespaceUri)) {
       if (token.name.localName === "sheetData" && isSpreadsheetParent(parent, "worksheet")) {
         if (sheetDataSeen) invalidFile("A worksheet contains more than one sheetData element.");
         sheetDataSeen = true;
+      } else if (token.name.localName === "sheetFormatPr" && isSpreadsheetParent(parent, "worksheet")) {
+        if (sheetFormatPrSeen) invalidFile("A worksheet contains more than one sheetFormatPr element.");
+        sheetFormatPrSeen = true;
+        defaultRowHeight = parseNonNegativeNumber(attribute(token, "defaultRowHeight"), "A default row height");
+        if (attribute(token, "customHeight") !== undefined) customHeight = parseBoolean(attribute(token, "customHeight"), false);
+        if (attribute(token, "zeroHeight") !== undefined) zeroHeight = parseBoolean(attribute(token, "zeroHeight"), false);
       } else if (token.name.localName === "tabColor" && isSpreadsheetParent(parent, "sheetPr")) {
         if (tabColorSeen) invalidFile("A worksheet contains more than one tab color.");
         tabColorSeen = true;
         tabColor = parseWorksheetTabColor(token, theme, warnings, name);
       } else if (token.name.localName === "sheetView") {
         showGridlines = parseBoolean(attribute(token, "showGridLines"), true);
+        showZeros = parseBoolean(attribute(token, "showZeros"), true);
       } else if (token.name.localName === "pane") {
         const state = attribute(token, "state");
         if (state === "frozen" || state === "frozenSplit") {
@@ -1199,8 +1272,6 @@ function parseWorksheetPart(
           range: parseCellOrRangeReference(reference),
           columns: [],
         };
-      } else if (autoFilter && parseAutoFilterChild(token, parent, autoFilter, warnings, name)) {
-        // Parsed by the shared worksheet/table auto-filter reader.
       } else if (
         token.name.localName === "tableParts"
         && isSpreadsheetParent(parent, "worksheet")
@@ -1268,9 +1339,12 @@ function parseWorksheetPart(
           { maximum: 7 },
         );
         const collapsed = parseBoolean(attribute(token, "collapsed"), false);
-        if (height !== undefined || hidden || (outlineLevel ?? 0) > 0 || collapsed) {
+        const styleIndex = parseBoolean(attribute(token, "customFormat"), false)
+          ? parseUnsignedInteger(attribute(token, "s"), "The row style index", {maximum: styleCount - 1}) : undefined;
+        if (height !== undefined || hidden || (outlineLevel ?? 0) > 0 || collapsed || styleIndex !== undefined) {
           rows.push({
             index: currentRow,
+            ...(styleIndex !== undefined ? {styleIndex} : {}),
             ...(height !== undefined ? { height } : {}),
             ...(hidden ? { hidden: true } : {}),
             ...((outlineLevel ?? 0) > 0 ? { outlineLevel } : {}),
@@ -1360,10 +1434,12 @@ function parseWorksheetPart(
           { maximum: 7 },
         );
         const collapsed = parseBoolean(attribute(token, "collapsed"), false);
-        if (width !== undefined || hidden || (outlineLevel ?? 0) > 0 || collapsed) {
+        const styleIndex = parseUnsignedInteger(attribute(token, "style"), "The column style index", {maximum: styleCount - 1});
+        if (width !== undefined || hidden || (outlineLevel ?? 0) > 0 || collapsed || styleIndex !== undefined) {
           columns.push({
             min: min - 1,
             max: max - 1,
+            ...(styleIndex !== undefined ? {styleIndex} : {}),
             ...(width !== undefined ? { width } : {}),
             ...(hidden ? { hidden: true } : {}),
             ...((outlineLevel ?? 0) > 0 ? { outlineLevel } : {}),
@@ -1395,6 +1471,10 @@ function parseWorksheetPart(
       visibility,
       ...(tabColor ? { tabColor } : {}),
       showGridlines,
+      showZeros,
+      ...(defaultRowHeight !== undefined ? {defaultRowHeight} : {}),
+      ...(customHeight !== undefined ? {customHeight} : {}),
+      ...(zeroHeight !== undefined ? {zeroHeight} : {}),
       frozenRows,
       frozenColumns,
       columns,
@@ -1464,7 +1544,11 @@ function parseTablePart(
       if (
         isSpreadsheetParent(ended, "calculatedColumnFormula")
         || isSpreadsheetParent(ended, "totalsRowFormula")
-      ) capture = null;
+      ) {
+        if (currentColumn && capture === "calculated") currentColumn.calculatedFormula = readXstringText(ended, currentColumn.calculatedFormula);
+        if (currentColumn && capture === "total") currentColumn.totalFormula = readXstringText(ended, currentColumn.totalFormula);
+        capture = null;
+      }
       if (isSpreadsheetParent(ended, "tableColumn") && currentColumn) {
         const calculatedFormula = currentColumn.calculatedFormula.trim();
         const totalFormula = currentColumn.totalFormula.trim();
@@ -1515,9 +1599,9 @@ function parseTablePart(
         minimum: 1,
         maximum: MAX_UNSIGNED_INT,
       });
-      const programmaticName = attribute(token, "name")?.trim();
-      const displayName = attribute(token, "displayName")?.trim();
-      if (!programmaticName || !displayName || !isValidSpreadsheetTableName(displayName)) {
+      const programmaticName = attribute(token, "name");
+      const displayName = attribute(token, "displayName");
+      if (!programmaticName || !displayName || programmaticName.length > 255 || displayName.length > 255) {
         invalidFile("A SpreadsheetML table has an invalid name.");
       }
       if (programmaticName !== displayName) {
@@ -1551,6 +1635,8 @@ function parseTablePart(
           sheetName,
         );
       }
+    } else if (autoFilter && parseAutoFilterChild(token, parent, autoFilter, warnings, sheetName, true)) {
+      // Includes markup-compatibility elements inside filter columns.
     } else if (isSpreadsheetMlNamespace(token.name.namespaceUri)) {
       if (token.name.localName === "autoFilter" && isSpreadsheetParent(parent, "table")) {
         if (autoFilterSeen) invalidFile(`Table ${JSON.stringify(tableName)} has duplicate autoFilter elements.`);
@@ -1575,11 +1661,6 @@ function parseTablePart(
             sheetName,
           );
         }
-      } else if (
-        autoFilter
-        && parseAutoFilterChild(token, parent, autoFilter, warnings, sheetName, true)
-      ) {
-        // Parsed by the shared worksheet/table auto-filter reader.
       } else if (token.name.localName === "tableColumns" && isSpreadsheetParent(parent, "table")) {
         if (tableColumnsSeen) invalidFile(`Table ${JSON.stringify(tableName)} has duplicate tableColumns elements.`);
         tableColumnsSeen = true;
@@ -1597,7 +1678,7 @@ function parseTablePart(
           minimum: 1,
           maximum: MAX_UNSIGNED_INT,
         });
-        const columnName = attribute(token, "name")?.trim();
+        const columnName = attribute(token, "name");
         if (id === undefined || !columnName) invalidFile("A table column is missing its id or name.");
         const normalizedColumnName = columnName.normalize("NFC").toLowerCase();
         if (seenColumnIds.has(id) || seenColumnNames.has(normalizedColumnName)) {
@@ -1639,7 +1720,7 @@ function parseTablePart(
       } else if (token.name.localName === "tableStyleInfo" && isSpreadsheetParent(parent, "table")) {
         if (tableStyleSeen) invalidFile(`Table ${JSON.stringify(tableName)} has duplicate tableStyleInfo elements.`);
         tableStyleSeen = true;
-        const styleName = attribute(token, "name")?.trim();
+        const styleName = attribute(token, "name");
         style = {
           ...(styleName ? { name: styleName } : {}),
           firstColumn: parseBoolean(attribute(token, "showFirstColumn"), false),
@@ -1647,13 +1728,7 @@ function parseTablePart(
           bandedRows: parseBoolean(attribute(token, "showRowStripes"), false),
           bandedColumns: parseBoolean(attribute(token, "showColumnStripes"), false),
         };
-        if (styleName && styleName !== "TableStyleMedium2") {
-          warnings.add(
-            "tables-and-filters",
-            "SpreadsheetML table theme colors are approximated with the supported model's table palette.",
-            sheetName,
-          );
-        }
+
       }
     }
     stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
@@ -1749,7 +1824,7 @@ function addWorksheetRelationshipWarnings(
   }
 }
 
-export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbook {
+export function* planDecodeXlsxCoreWorkbook(pkg: OoxmlPackage): Generator<void, DecodedXlsxCoreWorkbook, unknown> {
   const warnings = new WarningBag();
   let graph: ReturnType<typeof readOoxmlPackageGraph>;
   try {
@@ -1836,7 +1911,9 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     dynamicArrayMetadataIndexes = parseDynamicArrayMetadata(bytes);
   }
   let styles: XlsxCoreStyleRecord[] = [{}];
-  let differentialStyles: XlsxCoreStyleRecord[] = [];
+  let differentialStyles: XlsxCoreConcreteStyleRecord[] = [];
+  const styleMetadata: {defaultFontColor?: ColorSpec; automaticFontStyleIndexes?: number[]} = {};
+  let customTableStyles: XlsxCoreCustomTableStyleRecord[] = [];
   let customColors: string[] = [];
   let numberFormats = parseSpreadsheetMlNumberFormats();
   const themeTarget = themeRelationships[0]?.resolvedTarget;
@@ -1858,10 +1935,11 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     if (stylesTarget.fragment !== null) invalidFile("The styles relationship contains a fragment.");
     const bytes = pkg.parts.get(stylesTarget.partName);
     if (!bytes) invalidFile("The styles part is missing.");
-    styles = parseSpreadsheetMlStyles(bytes, warnings, theme);
+    styles = parseSpreadsheetMlStyles(bytes, warnings, theme, styleMetadata);
     numberFormats = parseSpreadsheetMlNumberFormats(bytes);
     differentialStyles = parseSpreadsheetMlDifferentialStyles(bytes, warnings, theme);
     customColors = parseSpreadsheetMlCustomColors(bytes, warnings, theme);
+    customTableStyles = parseSpreadsheetMlCustomTableStyles(bytes, differentialStyles.length);
   }
   let sharedStrings: SharedStringEntry[] = [];
   const sharedStringsTarget = sharedStringRelationships[0]?.resolvedTarget;
@@ -1875,65 +1953,85 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   const pivotCaches: ParsedSpreadsheetMlPivotCache[] = [];
   const pivotCacheByTarget = new Map<string, ParsedSpreadsheetMlPivotCache>();
   const referencedPivotCacheRelationshipIds = new Set<string>();
+  // Resolve usage from PivotTable-owned relationships before parsing caches.
+  // Malformed unused cache payloads can be skipped without losing a report.
+  const pivotCacheTargets = new Set<string>();
+  for (const sheet of parsedWorkbook.sheets) {
+    const sheetTarget = relationshipById.get(sheet.relationshipId)?.resolvedTarget?.partName;
+    const sheetRelationships = sheetTarget ? graph.relationshipsBySource.get(sheetTarget)?.relationships ?? [] : [];
+    for (const pivotRelationship of sheetRelationships) {
+      if (relationshipKind(pivotRelationship.type) !== "pivotTable" || !pivotRelationship.resolvedTarget) continue;
+      for (const relationship of graph.relationshipsBySource.get(pivotRelationship.resolvedTarget.partName)?.relationships ?? []) {
+        if (relationshipKind(relationship.type) === "pivotCacheDefinition" && relationship.resolvedTarget)
+          pivotCacheTargets.add(relationship.resolvedTarget.partName);
+      }
+    }
+  }
   for (const descriptor of parsedWorkbook.pivotCaches) {
     const relationship = relationshipById.get(descriptor.relationshipId);
-    if (
-      !relationship
-      || relationshipKind(relationship.type) !== "pivotCacheDefinition"
-      || relationship.targetMode !== "internal"
-      || !relationship.resolvedTarget
-      || relationship.resolvedTarget.fragment !== null
-    ) invalidFile(`PivotCache ${descriptor.cacheId} has an invalid relationship.`);
     referencedPivotCacheRelationshipIds.add(descriptor.relationshipId);
-    const target = relationship.resolvedTarget.partName;
-    if (pivotCacheByTarget.has(target)) {
-      invalidFile("Multiple workbook PivotCaches target the same definition part.");
-    }
-    const cacheBytes = pkg.parts.get(target);
-    if (!cacheBytes) invalidFile(`PivotCache ${descriptor.cacheId} is missing its definition part.`);
-    let parsedCache = parseSpreadsheetMlPivotCacheDefinition(
-      cacheBytes,
-      descriptor.cacheId,
-      parsedWorkbook.sheets.map((sheet) => sheet.name),
-      warnings,
-    );
-    const cacheRelationships = graph.relationshipsBySource.get(target)?.relationships ?? [];
-    const recordRelationships = cacheRelationships.filter((candidate) => (
-      relationshipKind(candidate.type) === "pivotCacheRecords"
-    ));
-    if (parsedCache.recordsRelationshipId) {
-      const recordsRelationship = cacheRelationships.find((candidate) => (
-        candidate.id === parsedCache.recordsRelationshipId
+    const isReferenced = !!relationship?.resolvedTarget && pivotCacheTargets.has(relationship.resolvedTarget.partName);
+    try {
+      if (
+        !relationship
+        || relationshipKind(relationship.type) !== "pivotCacheDefinition"
+        || relationship.targetMode !== "internal"
+        || !relationship.resolvedTarget
+        || relationship.resolvedTarget.fragment !== null
+      ) invalidFile(`PivotCache ${descriptor.cacheId} has an invalid relationship.`);
+      const target = relationship.resolvedTarget.partName;
+      if (pivotCacheByTarget.has(target)) {
+        invalidFile("Multiple workbook PivotCaches target the same definition part.");
+      }
+      const cacheBytes = pkg.parts.get(target);
+      if (!cacheBytes) invalidFile(`PivotCache ${descriptor.cacheId} is missing its definition part.`);
+      let parsedCache = parseSpreadsheetMlPivotCacheDefinition(
+        cacheBytes,
+        descriptor.cacheId,
+        parsedWorkbook.sheets.map((sheet) => sheet.name),
+        warnings,
+      );
+      const cacheRelationships = graph.relationshipsBySource.get(target)?.relationships ?? [];
+      const recordRelationships = cacheRelationships.filter((candidate) => (
+        relationshipKind(candidate.type) === "pivotCacheRecords"
       ));
-      if (
-        !recordsRelationship
-        || relationshipKind(recordsRelationship.type) !== "pivotCacheRecords"
-        || recordsRelationship.targetMode !== "internal"
-        || !recordsRelationship.resolvedTarget
-        || recordsRelationship.resolvedTarget.fragment !== null
-      ) invalidFile(`PivotCache ${descriptor.cacheId} has an invalid records relationship.`);
-      if (
-        recordRelationships.length !== 1
-        || recordRelationships[0]?.id !== parsedCache.recordsRelationshipId
-      ) invalidFile(`PivotCache ${descriptor.cacheId} has an unreferenced records relationship.`);
-      const recordsBytes = pkg.parts.get(recordsRelationship.resolvedTarget.partName);
-      if (!recordsBytes) invalidFile(`PivotCache ${descriptor.cacheId} is missing its records part.`);
-      const records = parseSpreadsheetMlPivotCacheRecords(recordsBytes, parsedCache);
-      parsedCache = {...parsedCache, records};
-      if (
-        parsedCache.declaredRecordCount !== undefined
-        && parsedCache.declaredRecordCount !== records.length
-      ) invalidFile(`PivotCache ${descriptor.cacheId} has inconsistent record counts.`);
-    } else if (recordRelationships.length > 0) {
-      invalidFile(`PivotCache ${descriptor.cacheId} has an unreferenced records relationship.`);
+      if (parsedCache.recordsRelationshipId) {
+        const recordsRelationship = cacheRelationships.find((candidate) => (
+          candidate.id === parsedCache.recordsRelationshipId
+        ));
+        if (
+          !recordsRelationship
+          || relationshipKind(recordsRelationship.type) !== "pivotCacheRecords"
+          || recordsRelationship.targetMode !== "internal"
+          || !recordsRelationship.resolvedTarget
+          || recordsRelationship.resolvedTarget.fragment !== null
+        ) invalidFile(`PivotCache ${descriptor.cacheId} has an invalid records relationship.`);
+        if (
+          recordRelationships.length !== 1
+          || recordRelationships[0]?.id !== parsedCache.recordsRelationshipId
+        ) invalidFile(`PivotCache ${descriptor.cacheId} has an unreferenced records relationship.`);
+        const recordsBytes = pkg.parts.get(recordsRelationship.resolvedTarget.partName);
+        if (!recordsBytes) invalidFile(`PivotCache ${descriptor.cacheId} is missing its records part.`);
+        const records = parseSpreadsheetMlPivotCacheRecords(recordsBytes, parsedCache);
+        parsedCache = {...parsedCache, records};
+        if (
+          parsedCache.declaredRecordCount !== undefined
+          && parsedCache.declaredRecordCount !== records.length
+        ) invalidFile(`PivotCache ${descriptor.cacheId} has inconsistent record counts.`);
+      } else if (recordRelationships.length > 0) {
+        invalidFile(`PivotCache ${descriptor.cacheId} has an unreferenced records relationship.`);
+      }
+      pivotCaches.push(parsedCache);
+      pivotCacheByTarget.set(target, parsedCache);
+    } catch (error) {
+      if (isReferenced) throw error;
+      warnings.add("pivot-tables", `Skipped orphan PivotCache ${descriptor.cacheId}; no PivotTable references it.`);
     }
-    pivotCaches.push(parsedCache);
-    pivotCacheByTarget.set(target, parsedCache);
   }
   if (workbookRelationships.relationships.some((candidate) => (
     relationshipKind(candidate.type) === "pivotCacheDefinition"
     && !referencedPivotCacheRelationshipIds.has(candidate.id)
-  ))) invalidFile("The workbook has an unreferenced PivotCache definition relationship.");
+  ))) warnings.add("pivot-tables", "Skipped an orphan PivotCache definition relationship; no workbook cache references it.");
 
   const sheets: XlsxCoreWorksheetRecord[] = [];
   const usedTargets = new Set<string>();
@@ -1946,7 +2044,6 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   const usedChartTargets = new Set<string>();
   const usedLegacyDrawingTargets = new Set<string>();
   const usedPivotTableTargets = new Set<string>();
-  const usedPivotTableNames = new Set<string>();
   const usedTableIds = new Set<number>();
   const usedTableNames = new Set(
     parsedWorkbook.definedNames.map((definedName) => definedName.name.normalize("NFC").toLowerCase()),
@@ -1972,7 +2069,8 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       warnings,
       descriptor.name,
     );
-    const parsedWorksheet = parseWorksheetPart(
+    yield;
+    const parsedWorksheet = yield* parseWorksheetPart(
       bytes,
       descriptor.name,
       descriptor.visibility,
@@ -1982,6 +2080,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       theme,
       warnings,
     );
+    yield;
     const conditionalFormats = parseSpreadsheetMlConditionalFormats(
       bytes,
       differentialStyles.length,
@@ -1989,6 +2088,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       descriptor.name,
       theme,
     );
+    yield;
     const dataValidations = parseSpreadsheetMlDataValidations(
       bytes,
       warnings,
@@ -2305,6 +2405,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
           numberFormats,
           warnings,
           descriptor.name,
+          customTableStyles.map(style => style.name),
         );
         const pivotRelationships = graph.relationshipsBySource.get(pivotTarget)?.relationships ?? [];
         const cacheRelationships = pivotRelationships.filter((candidate) => (
@@ -2323,13 +2424,26 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
         if (!cache || cache.cacheId !== pivot.cacheId) {
           invalidFile(`PivotTable ${JSON.stringify(pivot.name)} references a mismatched PivotCache.`);
         }
-        const normalizedName = pivot.name.normalize("NFC").toLowerCase();
-        if (usedPivotTableNames.has(normalizedName)) {
-          invalidFile("PivotTable names must be unique across the workbook.");
-        }
-        usedPivotTableNames.add(normalizedName);
         return pivot;
       });
+    const reservedPivotNames = new Set(pivotTables.map(pivot => pivotNameKey(pivot.name)));
+    const occupiedPivotNames = new Set<string>();
+    for (const [index, pivot] of pivotTables.entries()) {
+      let name = pivot.name;
+      if (occupiedPivotNames.has(pivotNameKey(pivot.name))) {
+        const original = pivot.name;
+        const base = original.trim().replace(/[0-9]+$/, "");
+        let ordinal = BigInt(/[0-9]+$/.exec(original.trim())?.[0] ?? 0) + 1n;
+        // Excel limits PivotTable names to 255 characters; shorten the base, not the ordinal.
+        const candidate = () => `${base.slice(0, Math.max(0, 255 - String(ordinal).length))}${ordinal}`;
+        while (reservedPivotNames.has(pivotNameKey(candidate()))) ordinal++;
+        name = candidate();
+        pivotTables[index] = {...pivot, name};
+        reservedPivotNames.add(pivotNameKey(name));
+        warnings.add("pivot-tables", `Renamed PivotTable ${JSON.stringify(original)} to ${JSON.stringify(name)} on sheet ${JSON.stringify(descriptor.name)} to keep names unique.`, descriptor.name);
+      }
+      occupiedPivotNames.add(pivotNameKey(name));
+    }
     sheets.push({
       ...parsedWorksheet.worksheet,
       ...(tables.length > 0 ? { tables } : {}),
@@ -2346,6 +2460,38 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     });
   }
 
+  // Attribute diagnostics to a worksheet through its owned parts, including
+  // PivotTable -> PivotCache links. Shared parts use the first owning sheet.
+  const sheetNameByPart = new Map<string, string>();
+  for (const descriptor of parsedWorkbook.sheets) {
+    const root = relationshipById.get(descriptor.relationshipId)?.resolvedTarget?.partName;
+    const pending = root ? [root] : [];
+    while (pending.length > 0) {
+      const partName = pending.pop()!;
+      if (sheetNameByPart.has(partName)) continue;
+      sheetNameByPart.set(partName, descriptor.name);
+      for (const relationship of graph.relationshipsBySource.get(partName)?.relationships ?? []) {
+        if (relationship.resolvedTarget && relationship.resolvedTarget.fragment === null) {
+          pending.push(relationship.resolvedTarget.partName);
+        }
+      }
+    }
+  }
+  for (const ignored of graph.ignoredRelationships) {
+    const partName = relationshipPartNameForSource(ignored.sourcePartName);
+    warnings.addPartWarning(partName,
+      `Ignored a relationship in ${JSON.stringify(partName)} missing ${ignored.missingAttributes.join(", ")}.`,
+      ignored.sourcePartName === null ? undefined : sheetNameByPart.get(ignored.sourcePartName));
+  }
+  for (const [partName, bytes] of pkg.parts) {
+    const count = forbiddenCharacterReplacementCount(bytes);
+    if (count === 0) continue;
+    const pivotCache = graph.contentTypeByPart.get(partName)?.includes("pivotCache");
+    warnings.addPartWarning(partName,
+      `Replaced ${count} forbidden XML character(s) in ${JSON.stringify(partName)} with U+FFFD${pivotCache ? "; matching pivot items may be affected" : ""}.`,
+      sheetNameByPart.get(partName));
+  }
+
   const withPrintDefinedNames = applySpreadsheetMlPrintDefinedNames(
     parsedWorkbook.definedNames,
     sheets,
@@ -2360,6 +2506,9 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       ...(customColors.length > 0 ? { customColors } : {}),
       ...(commentPersons.length > 0 ? { commentPersons } : {}),
       styles,
+      ...(styleMetadata.defaultFontColor === undefined ? {} : {defaultFontColor: styleMetadata.defaultFontColor}),
+      ...(spreadsheetMlColorTheme(theme) ? {colorTheme: spreadsheetMlColorTheme(theme)} : {}),
+      ...(customTableStyles.length ? {customTableStyles} : {}),
       ...(differentialStyles.length > 0 ? { differentialStyles } : {}),
       sheets: withPrintDefinedNames.sheets,
       ...(withPrintDefinedNames.definedNames.length > 0
@@ -2375,6 +2524,13 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
           }
         : {}),
     },
+    ...(styleMetadata.automaticFontStyleIndexes?.length ? {automaticFontStyleIndexes: styleMetadata.automaticFontStyleIndexes} : {}),
     warnings: warnings.values(),
   };
+}
+
+export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbook {
+  const plan = planDecodeXlsxCoreWorkbook(pkg);
+  let step = plan.next(); while (!step.done) step = plan.next();
+  return step.value;
 }

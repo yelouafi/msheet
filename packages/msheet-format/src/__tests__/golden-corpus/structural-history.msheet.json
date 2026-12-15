@@ -1,0 +1,238 @@
+{
+  "format": "msheet",
+  "version": 5,
+  "document": {
+    "workbook": {
+      "customColors": [],
+      "defaultGrid": {
+        "cols": 17,
+        "rows": 41
+      },
+      "defaultTextColor": {
+        "kind": "theme",
+        "slot": "dk1"
+      },
+      "namedRanges": {},
+      "pivotSources": {},
+      "pivotTables": {},
+      "settings": {
+        "currencySymbol": "",
+        "dateOrderPreference": "browser",
+        "decimalSeparator": "",
+        "functionLanguage": "",
+        "locale": "en-US",
+        "thousandsSeparator": "",
+        "workbookName": null
+      },
+      "sheetObjects": {},
+      "sheetOrder": [
+        "sheet-2",
+        "sheet-1"
+      ],
+      "tables": {}
+    },
+    "sheets": {
+      "sheet-2": {
+        "borderEdges": {},
+        "columnWidths": {},
+        "gridCols": 16,
+        "gridRows": 40,
+        "id": "sheet-2",
+        "merges": {},
+        "name": "Observer",
+        "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
+        "cells": {
+          "version": 1,
+          "templates": [],
+          "pages": [
+            [
+              0,
+              0,
+              3,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=Ledger!D5",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=#REF!",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              1,
+              0,
+              1,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=#REF!",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              2,
+              0,
+              1,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=#REF!",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ]
+          ]
+        }
+      },
+      "sheet-1": {
+        "borderEdges": {},
+        "columnWidths": {},
+        "gridCols": 17,
+        "gridRows": 41,
+        "id": "sheet-1",
+        "merges": {},
+        "name": "Ledger",
+        "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
+        "cells": {
+          "version": 1,
+          "templates": [],
+          "pages": [
+            [
+              3,
+              0,
+              48,
+              0,
+              [
+                {
+                  "content": {
+                    "input": "1",
+                    "kind": "literal",
+                    "source": {
+                      "fractionDigits": 0,
+                      "isPercent": false,
+                      "kind": "number"
+                    },
+                    "value": {
+                      "kind": "number",
+                      "value": 1
+                    }
+                  }
+                },
+                {
+                  "content": {
+                    "input": "3",
+                    "kind": "literal",
+                    "source": {
+                      "fractionDigits": 0,
+                      "isPercent": false,
+                      "kind": "number"
+                    },
+                    "value": {
+                      "kind": "number",
+                      "value": 3
+                    }
+                  }
+                }
+              ]
+            ],
+            [
+              4,
+              0,
+              48,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=D5*10",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=D6*10",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ]
+          ]
+        }
+      }
+    },
+    "results": {
+      "evaluation": {
+        "calculationSemantics": 5,
+        "randomSeed": 1073741824,
+        "time": 1735690560000,
+        "timeZoneOffsetMinutes": 0
+      },
+      "spillClaims": {
+        "sheet-2": [],
+        "sheet-1": []
+      },
+      "pivots": {},
+      "formulaEvaluations": {
+        "sheet-2": {
+          "runs": [
+            0,
+            0,
+            3,
+            1,
+            0,
+            1
+          ],
+          "pairs": [
+            {
+              "time": 1735690560000,
+              "timeZoneOffsetMinutes": 0,
+              "randomSeed": 1073741824
+            }
+          ],
+          "indices": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "sheet-1": {
+          "runs": [
+            4,
+            4,
+            1,
+            5,
+            4,
+            1
+          ],
+          "pairs": [
+            {
+              "time": 1735690560000,
+              "timeZoneOffsetMinutes": 0,
+              "randomSeed": 1073741824
+            }
+          ],
+          "indices": [
+            0,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

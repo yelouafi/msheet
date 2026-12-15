@@ -1,8 +1,5 @@
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 
-vi.mock("@msheet/workbook", () => {
-  throw new Error("The public session entry must not initialize the legacy workbook.");
-});
 
 import {createWorkbookSession, normalizeSpreadsheetPasteSpecialOptions} from "@msheet/session";
 

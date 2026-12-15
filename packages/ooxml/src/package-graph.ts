@@ -272,6 +272,7 @@ export function readOoxmlPackageGraph(
   }
 
   const graph: OoxmlPackageGraph = {
+    ignoredRelationships: [...relationshipsBySource.values()].flatMap(set => set.ignoredRelationships),
     contentTypes,
     contentTypeByPart,
     relationshipsBySource,

@@ -1,0 +1,34 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/quick-check.mjs\"",
+            "timeout": 180,
+            "statusMessage": "quick-check: lint, typecheck, boundaries"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/quick-check.mjs\"",
+            "timeout": 180,
+            "statusMessage": "quick-check (subagent): lint, typecheck, boundaries"
+          }
+        ]
+      }
+    ]
+  },
+  "worktree": {
+    "baseRef": "head"
+  },
+  "env": {
+    "MSHEET_AGENT_CPUS": "4"
+  }
+}

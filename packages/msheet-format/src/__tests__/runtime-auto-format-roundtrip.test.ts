@@ -7,7 +7,7 @@ it("checks automatic percent-format ownership across bytes and later edits", asy
   try {
     expect(await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "20%"}]})).toMatchObject({status: "committed"});
     const before = runtime.snapshot(), source = before.document(), adapter = new RuntimeMsheetFormatAdapter({});
-    expect(before.cell(sheetId, {row: 0, col: 0})?.format).toEqual({displayFormat: "0%", displayFormatSource: "auto"});
+    expect(before.cell(sheetId, {row: 0, col: 0})?.format).toEqual({displayFormat: "0%"});
     const exported = await adapter.export(source), imported = await adapter.import(exported.bytes);
     expect(exported.diagnostics).toEqual([]); expect(imported.document).toEqual(source);
     expect(imported.diagnostics).toEqual([]);
@@ -17,7 +17,7 @@ it("checks automatic percent-format ownership across bytes and later edits", asy
       expect(loaded.runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.value).toEqual({kind: "number", value: 0.2});
       expect(await loaded.runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "20"}]})).toMatchObject({status: "committed"});
       expect(loaded.runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.value).toEqual({kind: "number", value: 20});
-      expect(loaded.runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.format).toBeUndefined();
+      expect(loaded.runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.format).toEqual({displayFormat: "0%"});
     } finally {loaded.runtime.dispose();}
     expect(runtime.snapshot()).toBe(before); expect(before.document()).toEqual(source);
   } finally {runtime.dispose();}

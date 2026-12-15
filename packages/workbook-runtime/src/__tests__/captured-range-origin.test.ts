@@ -1,3 +1,4 @@
+import {expandRuns} from "./helpers/expand-rule-runs";
 import {expect, it, vi} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime, exportWorkbookRangeDocument, importWorkbookRangeDocument,
   type WorkbookRuntime, type WorkbookCommand, type WorkbookRangeCopySource} from "../index";
@@ -110,10 +111,15 @@ it("keeps prior rule programs when a captured source is renamed and pasted", asy
     expect(runtime.snapshot().cell(id, {row: 5, col: 4})?.input).toBe("='Renamed Origin'!F7");
     expect([4, 5].map(row => runtime.snapshot().format(id, {row, col: 4}).format?.bold)).toEqual([true, undefined]);
     const sheet = runtime.snapshot().document().sheets[id];
-    for (const rule of [...sheet.conditionalFormats!, ...sheet.dataValidationRules!].filter(rule => rule.ranges[0].start.row === 4)) {
-      const transforms = rule.formulaBindings!.flatMap(slot => slot.bindings.flatMap(binding => binding.transforms));
-      expect(transforms.some(step => step.kind === "structural" && step.lane !== undefined)).toBe(true);
-      expect(transforms.some(step => step.kind === "renameSheet")).toBe(true);
+    const pasted = [...sheet.conditionalFormats!, ...sheet.dataValidationRules!].filter(rule => rule.ranges[0].start.row === 4);
+    expect(pasted).toHaveLength(2);
+    for (const rule of pasted) {
+      const instances = expandRuns(runtime.snapshot().ruleFormulaRuns({sheetId: id, ruleId: rule.id,
+        family: "type" in rule.condition ? "conditionalFormat" : "validation", maxRuns: 2}));
+      expect(instances).toHaveLength(2);
+      expect(instances!.map(i => ({cell: i.cell, input: i.formulas[0].input}))).toEqual([
+        {cell: {row: 4, col: 4}, input: "='Renamed Origin'!F6>0"}, {cell: {row: 5, col: 4}, input: "='Renamed Origin'!F7>0"},
+      ]);
     }
     await history(runtime, result);
   } finally {runtime.dispose();}

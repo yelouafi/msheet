@@ -51,3 +51,36 @@ it("bounds sparse traversal and rejects without exposing a partial extent", asyn
   expect(runtime.snapshot()).toBe(before);
   expect(before.usedRange(sheetId)).toEqual({start: {row: 1, col: 1}, end: {row: 8, col: 8}});
 });
+
+it("intersects sparse used sources with a normalized local worksheet-space window", async () => {
+  const runtime = createWorkbookRuntime({rows: 400, cols: 26}, () => {});
+  const within = {start: {row: 0, col: 0}, end: {row: 1048575, col: 2}};
+  try {
+    expect(runtime.snapshot().usedRange(sheetId, within)).toBeNull();
+    await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "A1"}, {row: 2, col: 2, input: "C3"}, {row: 299, col: 6, input: "G300"}]});
+    expect(runtime.snapshot().usedRange(sheetId, within)).toEqual({start: {row: 0, col: 0}, end: {row: 2, col: 2}});
+    expect(runtime.snapshot().usedRange(sheetId)).toEqual({start: {row: 0, col: 0}, end: {row: 299, col: 6}});
+    expect((await runtime.execute({kind: "cells.merge", sheetId, range: {start: {row: 0, col: 1}, end: {row: 4, col: 4}}, mode: "all", coveredContent: "discard"})).status).toBe("committed");
+    expect(runtime.snapshot().usedRange(sheetId, within)).toEqual({start: {row: 0, col: 0}, end: {row: 4, col: 2}});
+    expect(runtime.snapshot().usedRange(sheetId, {start: within.end, end: within.start})).toEqual({start: {row: 0, col: 0}, end: {row: 4, col: 2}});
+    expect(runtime.snapshot().usedRange(sheetId, {start: {row: 500, col: 0}, end: {row: 600, col: 2}})).toBeNull();
+    expect(() => runtime.snapshot().usedRange(sheetId, {...within, sheet: "Sheet1"})).toThrow(RangeError);
+    for (const row of [-1, 1.5, 1048576, NaN]) expect(() => runtime.snapshot().usedRange(sheetId, {start: {row, col: 0}, end: within.end})).toThrow(RangeError);
+  } finally {runtime.dispose();}
+});
+
+it.each(["borders", "conditional formats", "data validation"] as const)("intersects %s with within before extending used range", async source => {
+  const runtime = createWorkbookRuntime({rows: 100, cols: 26}, () => {});
+  try {
+    const range = {start: {row: 1, col: 1}, end: {row: 9, col: 4}};
+    const command = source === "borders"
+      ? {kind: "cells.borders" as const, sheetId, writes: [{row: 9, col: 2, side: "bottom" as const, style: {color: "#ff0000"}}, {row: 50, col: 6, side: "bottom" as const, style: {color: "#ff0000"}}]}
+      : source === "conditional formats"
+        ? {kind: "conditionalFormat.create" as const, sheetId, definition: {ranges: [range], condition: {type: "blank" as const, operator: "blank" as const}, format: {bold: true}}}
+        : {kind: "dataValidation.create" as const, sheetId, definition: {ranges: [range], condition: {kind: "boolean" as const}, allowBlank: true, invalidBehavior: "reject" as const}};
+    expect((await runtime.execute(command)).status).toBe("committed");
+    expect(runtime.snapshot().usedRange(sheetId, {start: {row: 5, col: 2}, end: {row: 20, col: 3}})).toEqual(
+      source === "borders" ? {start: {row: 9, col: 2}, end: {row: 9, col: 2}} : {start: {row: 5, col: 2}, end: {row: 9, col: 3}});
+    expect(runtime.snapshot().usedRange(sheetId, {start: {row: 60, col: 0}, end: {row: 99, col: 25}})).toBeNull();
+  } finally {runtime.dispose();}
+});

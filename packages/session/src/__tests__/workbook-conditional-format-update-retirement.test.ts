@@ -1,5 +1,5 @@
+import {presentCellFormat} from "@msheet/core/cell-format";
 import {afterEach, expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, createWorkbookConditionalFormatEditor} from "../runtime";
 const cleanup: (() => void)[] = [];
@@ -9,7 +9,7 @@ async function fixture() {
   const editor = createWorkbookConditionalFormatEditor(session);
   cleanup.push(() => {editor.dispose(); session.dispose();});
   await session.pasteText("9\t9"); session.goTo("A1");
-  return {session, editor, format: (col = 0) => session.snapshot().workbook.format("sheet-1", {row: 0, col}).format};
+  return {session, editor, format: (col = 0) => presentCellFormat(session.snapshot().workbook.format("sheet-1", {row: 0, col}).format)};
 }
 it("stops later matching rules until stop-if-true is explicitly disabled", async () => {
   const {session, editor, format} = await fixture();
@@ -17,7 +17,7 @@ it("stops later matching rules until stop-if-true is explicitly disabled", async
   await editor.dispatchRuleCommand({kind: "addGreaterThanConditionalFormatRule", value: 5, format: {textColor: "#0b8043"}, ranges});
   await editor.dispatchRuleCommand({kind: "addGreaterThanConditionalFormatRule", value: 5, format: {bgColor: "#fce8e6"}, ranges, stopIfTrue: true});
   const top = editor.readPanel()!.allRules[0]; expect(top.stopIfTrue).toBe(true);
-  expect(format()?.bgColor).toBe("#fce8e6"); expect(format()?.textColor).toBeUndefined();
+  expect(format()?.bgColor).toBe("#fce8e6"); expect(format()?.textColor).toBe("#000000");
   const before = session.snapshot().workbook.document();
   expect(await editor.dispatchRuleCommand({kind: "updateGreaterThanConditionalFormatRule", ruleId: top.id, value: 5, format: {bgColor: "#fce8e6"}, ranges, stopIfTrue: false})).toBe(true);
   expect(editor.readPanel()!.allRules[0].stopIfTrue).toBeUndefined();
@@ -46,9 +46,9 @@ it("retains existing ranges and stop-if-true when an update omits them", async (
   expect(format()?.italic).toBe(true); expect(format(1)?.italic).toBeUndefined();
   await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
 });
-it.each(["empty format", "outside grid"] as const)("rejects %s without modifying workbook, history or clipboard", async kind => {
+it.each(["unsupported alignment", "outside grid"] as const)("rejects %s without modifying workbook, history or clipboard", async kind => {
   const {session, editor} = await fixture(); session.copySelection(); const before = session.snapshot();
-  await expect(editor.dispatchRuleCommand({kind: "addGreaterThanConditionalFormatRule", value: 5, format: kind === "empty format" ? {} : {bold: true},
+  await expect(editor.dispatchRuleCommand({kind: "addGreaterThanConditionalFormatRule", value: 5, format: kind === "unsupported alignment" ? {align: "centerAcrossSelection"} : {bold: true},
     ranges: kind === "outside grid" ? [{start: {row: -1, col: 0}, end: {row: 0, col: 0}}] : undefined})).rejects.toThrow();
   const after = session.snapshot(); expect(after.workbook).toBe(before.workbook); expect(after.history).toBe(before.history);
   expect(after.clipboard).toBe(before.clipboard); expect(after.clipboardOverlayVisible).toBe(true);

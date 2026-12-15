@@ -4,7 +4,8 @@ import { renameTableColumnsRefsInFormula } from "@msheet/formula-language";
 import { createEmptyWorkbook } from "../model/create-workbook";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { AuthoredSheet } from "../model/workbook";
-import type { NamedRange, SpreadsheetTable } from "@msheet/core/types";
+import type {NamedRange} from "@msheet/core/types";
+import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 
 it("rewrites every existing formula-bearing metadata family without mutating retained inputs", () => {
   const initial = createEmptyWorkbook();

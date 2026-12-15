@@ -1,6 +1,100 @@
 import { expect, it } from "vitest";
 import { ownData } from "../owned-data";
 
+it("copies frozen caller records on every capture without claiming caller ownership", () => {
+  const nested = {value: 1}, source = Object.freeze({nested});
+  const first = ownData(source);
+  nested.value = 2;
+  const second = ownData(source);
+  expect(first).not.toBe(source);
+  expect(second).not.toBe(source);
+  expect(second).not.toBe(first);
+  expect(first).toEqual({nested: {value: 1}});
+  expect(second).toEqual({nested: {value: 2}});
+  expect(Object.isFrozen(first.nested)).toBe(true);
+  expect(Object.isFrozen(second.nested)).toBe(true);
+  expect(Object.isFrozen(nested)).toBe(false);
+  expect(ownData(first)).toBe(first);
+  expect(ownData(second)).toBe(second);
+});
+
+it.each(["ordinary", "frozen", "null-prototype", "frozen null-prototype"] as const)(
+  "copies %s caller arrays on every capture without claiming caller ownership", kind => {
+    const child = {value: 1}, source = [child];
+    if (kind.includes("null-prototype")) Object.setPrototypeOf(source, null);
+    if (kind.includes("frozen")) Object.freeze(source);
+    const first = ownData(source);
+    child.value = 2;
+    const second = ownData(source);
+    expect(first === source).toBe(false);
+    expect(second === source).toBe(false);
+    expect(second).not.toBe(first);
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect(first).toEqual([{value: 1}]);
+    expect(second).toEqual([{value: 2}]);
+    expect(first[0]).not.toBe(child);
+    expect(second[0]).not.toBe(child);
+    expect(Object.isFrozen(first)).toBe(true);
+    expect(Object.isFrozen(second)).toBe(true);
+    expect(Object.isFrozen(first[0])).toBe(true);
+    expect(Object.isFrozen(second[0])).toBe(true);
+    child.value = 99;
+    expect(first).toEqual([{value: 1}]);
+    expect(second).toEqual([{value: 2}]);
+    expect(Reflect.set(first[0], "value", 8)).toBe(false);
+    expect(Reflect.set(second[0], "value", 8)).toBe(false);
+    expect(ownData(first)).toBe(first);
+    expect(ownData(second)).toBe(second);
+  },
+);
+
+it.each(["spread", "Object.assign", "structuredClone"] as const)("traverses a %s copy of owned data again", method => {
+  const owned = ownData({value: 3, nested: {value: 1}});
+  const copy: {value: number; nested: {value: number}} = method === "spread" ? {...owned}
+    : method === "Object.assign" ? Object.assign({}, owned) : structuredClone(owned);
+  copy.nested = {value: 7};
+  const captured = ownData(copy);
+  copy.value = 9; copy.nested.value = 8;
+  const recaptured = ownData(copy);
+  expect(captured).not.toBe(copy);
+  expect(captured.nested).not.toBe(copy.nested);
+  expect(captured).toEqual({value: 3, nested: {value: 7}});
+  expect(recaptured).not.toBe(copy);
+  expect(recaptured).toEqual({value: 9, nested: {value: 8}});
+  expect(Object.keys(captured)).toEqual(["value", "nested"]);
+  expect(Object.isFrozen(captured)).toBe(true);
+  expect(Object.isFrozen(captured.nested)).toBe(true);
+  expect(owned).toEqual({value: 3, nested: {value: 1}});
+});
+
+it.each([7, {value: 7}])("keeps __proto__ as own data in null-prototype records: %j", value => {
+  const captured = ownData({["__proto__"]: value});
+  expect(Object.getPrototypeOf(captured)).toBeNull();
+  expect(Object.keys(captured)).toEqual(["__proto__"]);
+  expect(Object.getOwnPropertyDescriptor(captured, "__proto__")).toEqual({
+    value, enumerable: true, configurable: false, writable: false,
+  });
+  expect(Object.isFrozen(captured)).toBe(true);
+  expect(ownData(captured)).toBe(captured);
+});
+
+it("owns an object-valued __proto__ key and preserves its ordinary property alias", () => {
+  const value = {value: 7};
+  const captured = ownData({["__proto__"]: value, alias: value});
+  expect(Object.getPrototypeOf(captured)).toBeNull();
+  expect(Object.keys(captured)).toEqual(["__proto__", "alias"]);
+  expect(captured.__proto__).not.toBe(value);
+  expect(captured.__proto__).toBe(captured.alias);
+  expect(Object.isFrozen(captured.__proto__)).toBe(true);
+  expect(captured.__proto__.value).toBe(7);
+  value.value = 99;
+  expect(captured.__proto__.value).toBe(7);
+  expect(captured.alias.value).toBe(7);
+  expect(Object.isFrozen(captured)).toBe(true);
+  expect(ownData(captured)).toBe(captured);
+});
+
 it("owns nested aliases and reuses only graphs sealed by this boundary", () => {
   const nested = {value: 1}, source = Object.freeze({first: nested, second: nested});
   const captured = ownData(source);

@@ -2,12 +2,23 @@ import {
   createOoxmlPackage,
   readOoxmlPackageGraph,
 } from "@msheet/ooxml";
+import {assertRootNamespaces} from "./fixtures/root-namespaces";
 import { describe, expect, it } from "vitest";
 import {
   decodeXlsxCoreWorkbook,
-  encodeXlsxCoreWorkbook,
+  encodeXlsxCoreWorkbook as encodeWorkbook,
   type XlsxCoreWorkbookRecord,
 } from "../index";
+
+// Apply the namespace contract to every feature package emitted by this suite.
+function encodeXlsxCoreWorkbook(source: XlsxCoreWorkbookRecord) {
+  const pkg = encodeWorkbook(source);
+  assertRootNamespaces(pkg);
+  return pkg;
+}
+
+// Literal export defaults: absence is emitted as an explicit Office palette and RGB black.
+const emittedDefaults = {colorTheme: {colors: {lt1: "#ffffff", dk1: "#000000", lt2: "#e7e6e6", dk2: "#44546a", accent1: "#4472c4", accent2: "#ed7d31", accent3: "#a5a5a5", accent4: "#ffc000", accent5: "#5b9bd5", accent6: "#70ad47", hlink: "#0563c1", folHlink: "#954f72"}}, defaultFontColor: "#000000"};
 
 describe("XLSX core codec", () => {
   it("round-trips neutral workbook records through a valid OPC graph", () => {
@@ -77,11 +88,11 @@ describe("XLSX core codec", () => {
     const decoded = decodeXlsxCoreWorkbook(pkg);
 
     expect(graph.relationshipsBySource.get("xl/workbook.xml")?.relationships)
-      .toHaveLength(4);
+      .toHaveLength(5);
     expect(pkg.parts.has("xl/sharedStrings.xml")).toBe(true);
     expect(new TextDecoder().decode(pkg.parts.get("xl/workbook.xml")))
       .toContain('<workbookView activeTab="0"/>');
-    expect(decoded.workbook).toEqual(source);
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true})), styles: [{}, {...source.styles[1], numberFormatId: 2}]});
     expect(decoded.warnings).toEqual([]);
 
   });
@@ -167,7 +178,7 @@ describe("XLSX core codec", () => {
     ]);
     expect(drawingRelationships.map((relationship) => relationship.type.split("/").slice(-1)[0]))
       .toEqual(["image", "image", "image"]);
-    expect(decoded.workbook).toEqual(source);
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true}))});
     expect(decoded.warnings).toEqual([]);
 
     const croppedParts = new Map(pkg.parts);
@@ -322,7 +333,7 @@ describe("XLSX core codec", () => {
       .toEqual([expect.objectContaining({ type: expect.stringMatching(/\/drawing$/) })]);
     expect(graph.relationshipsBySource.get("xl/drawings/drawing1.xml")?.relationships)
       .toHaveLength(8);
-    expect(decoded.workbook).toEqual(source);
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true}))});
     expect(decoded.warnings).toEqual([]);
 
     const normalizedParts = new Map(pkg.parts);
@@ -565,7 +576,7 @@ describe("XLSX core codec", () => {
       ["xl/charts/chart1.xml", new TextEncoder().encode(staleXml)],
     ]);
     const decoded = decodeXlsxCoreWorkbook(stalePackage);
-    expect(decoded.workbook).toEqual(source);
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true})), styles: [{}, {...source.styles[1], numberFormatId: 2}]});
     expect(decoded.warnings).toEqual([]);
 
     const refreshedXml = new TextDecoder().decode(
@@ -786,7 +797,7 @@ describe("XLSX core codec", () => {
     const pkg = encodeXlsxCoreWorkbook(source);
     const decoded = decodeXlsxCoreWorkbook(pkg);
 
-    expect(decoded.workbook).toEqual(source);
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true}))});
     expect(decoded.warnings).toEqual([]);
 
     const chartXml = new TextDecoder().decode(pkg.parts.get("xl/charts/chart1.xml"));
@@ -863,8 +874,6 @@ describe("XLSX core codec", () => {
       }],
     };
     const base = encodeXlsxCoreWorkbook(source);
-    const relationshipPartName = "xl/_rels/workbook.xml.rels";
-    const contentTypesPartName = "[Content_Types].xml";
     const themeXml = `<?xml version="1.0" encoding="UTF-8"?>
       <a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Chart Theme">
         <a:themeElements><a:clrScheme name="Chart Theme">
@@ -888,23 +897,12 @@ describe("XLSX core codec", () => {
       .split('<a:srgbClr val="333333"/>').join('<a:schemeClr val="accent2"><a:tint val="40000"/></a:schemeClr>')
       .replace('<a:srgbClr val="444444"/>', '<a:schemeClr val="tx1"/>');
     expect(chartXml.match(/<a:schemeClr\b/g)).toHaveLength(5);
-    const relationshipsXml = new TextDecoder().decode(base.parts.get(relationshipPartName)).replace(
-      "</Relationships>",
-      '<Relationship Id="rIdTheme" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/></Relationships>',
-    );
-    const contentTypesXml = new TextDecoder().decode(base.parts.get(contentTypesPartName)).replace(
-      "</Types>",
-      '<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>',
-    );
     const themedPackage = createOoxmlPackage([
       ...[...base.parts].filter(([name]) => (
         name !== "xl/charts/chart1.xml"
-        && name !== relationshipPartName
-        && name !== contentTypesPartName
+        && name !== "xl/theme/theme1.xml"
       )),
       ["xl/charts/chart1.xml", new TextEncoder().encode(chartXml)],
-      [relationshipPartName, new TextEncoder().encode(relationshipsXml)],
-      [contentTypesPartName, new TextEncoder().encode(contentTypesXml)],
       ["xl/theme/theme1.xml", new TextEncoder().encode(themeXml)],
     ]);
 
@@ -1282,7 +1280,7 @@ describe("XLSX core codec", () => {
       "<c:lineChart>",
     ]);
     expect(chartXml.match(/<c:(?:cat|date|val)Ax>/g)).toHaveLength(4);
-    expect(decoded.workbook).toEqual(source);
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true}))});
     expect(decoded.warnings).toEqual([]);
   });
 
@@ -1362,7 +1360,7 @@ describe("XLSX core codec", () => {
 
     expect(chartXml.match(/<c:scatterChart>/g)).toHaveLength(2);
     expect(chartXml.match(/<c:valAx>/g)).toHaveLength(4);
-    expect(decoded.workbook).toEqual(source);
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true}))});
     expect(decoded.warnings).toEqual([]);
   });
 
@@ -1600,7 +1598,7 @@ describe("XLSX core codec", () => {
           type: expect.stringMatching(/\/vmlDrawing$/),
         }),
       ]);
-    expect(decoded.workbook).toEqual(source);
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true}))});
     expect(decoded.warnings).toEqual([]);
   });
 
@@ -1664,7 +1662,7 @@ describe("XLSX core codec", () => {
         targetMode: "external",
       })]);
     expect(sheetXml).toMatch(/<hyperlink\b[^>]*\bdisplay="Docs metadata"[^>]*\blocation="overview"[^>]*\bref="A1"[^>]*\btooltip="Documentation"[^>]*\br:id="rId1"\/>/);
-    expect(decoded.workbook).toEqual(source);
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true}))});
     expect(decoded.warnings).toEqual([]);
   });
 
@@ -1781,7 +1779,7 @@ describe("XLSX core codec", () => {
         expect.objectContaining({ id: "rId1", type: expect.stringMatching(/\/comments$/) }),
         expect.objectContaining({ id: "rId2", type: expect.stringMatching(/\/vmlDrawing$/) }),
       ]);
-    expect(decoded.workbook).toEqual(source);
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true}))});
     expect(decoded.warnings).toEqual([]);
   });
 
@@ -1931,7 +1929,7 @@ describe("XLSX core codec", () => {
     expect(workbookXml).toContain('name="_xlnm.Print_Area"');
     expect(workbookXml).toContain("'Print &amp; Review'!$A$1:$D$9,'Print &amp; Review'!$F$11:$G$13");
     expect(workbookXml).toContain('name="_xlnm.Print_Titles"');
-    expect(decoded.workbook).toEqual(source);
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true}))});
     expect(decoded.warnings).toEqual([]);
     expect(() => encodeXlsxCoreWorkbook({
       ...source,
@@ -2019,7 +2017,7 @@ describe("XLSX core codec", () => {
     expect(worksheetXml).toContain('name="OpenInputs" sqref="B2:C5 A7"');
     expect(worksheetXml).toMatch(/<protectedRange\b[^>]*name="ManagerOnly"[^>]*sqref="D9:E10"/);
     expect(stylesXml).toMatch(/<xf\b[^>]*applyProtection="1"[^>]*><protection\b[^>]*hidden="1"[^>]*locked="0"\/><\/xf>/);
-    expect(decoded.workbook).toEqual(source);
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true}))});
     expect(decoded.warnings).toEqual([]);
   });
 
@@ -2476,7 +2474,9 @@ describe("XLSX core codec", () => {
     expect(worksheetXml).toContain('uri="{78C0D931-6437-407D-A8EE-F0AAD7539E65}"');
     expect(worksheetXml).toContain('<x14:negativeFillColor rgb="FFDC2626"/>');
     expect(worksheetXml).toContain('<x14:axisColor rgb="FF111827"/>');
-    expect(decoded.workbook).toEqual(source);
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults,
+      differentialStyles: [{...source.differentialStyles![0], numberFormatId: 2}],
+      sheets: source.sheets.map(sheet => ({...sheet, showZeros: true}))});
     expect(decoded.warnings).toEqual([]);
   });
 
@@ -2641,7 +2641,7 @@ describe("XLSX core codec", () => {
       .toHaveLength(1);
     expect(worksheetXml.match(/uri="\{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF\}"/g))
       .toHaveLength(1);
-    expect(decoded.workbook).toEqual(source);
+    expect(decoded.workbook).toEqual({...source, ...emittedDefaults, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true}))});
     expect(decoded.warnings).toEqual([]);
   });
 

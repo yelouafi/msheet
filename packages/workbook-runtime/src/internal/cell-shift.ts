@@ -15,6 +15,13 @@ export class CellShift {
     Object.freeze(this);
   }
 
+  /** Boundaries shared by host partitioning and formula endpoint proofs. */
+  criticalCoordinates(): {readonly row: readonly number[]; readonly col: readonly number[]} {
+    const along = [this.index, this.kind === "delete" ? this.index + this.count : this.size - this.count];
+    const across = [this.orthogonalStart, this.orthogonalEnd + 1];
+    return this.axis === "row" ? {row: along, col: across} : {row: across, col: along};
+  }
+
   private mapIndex(value: number): number | null {
     if (value < this.index) return value;
     if (this.kind === "delete") return value < this.index + this.count ? null : value - this.count;

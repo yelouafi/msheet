@@ -1,5 +1,4 @@
 import {expect,it,vi} from "vitest";
-vi.mock("@msheet/workbook",()=>{throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession",()=>{throw Error("Use current session");});
 import {createWorkbookSession,getWorkbookToolbarMergeReadModel} from "../runtime";
 const id="sheet-1",range={start:{row:0,col:0},end:{row:1,col:1}};
@@ -28,6 +27,7 @@ it("exposes no merge or unmerge command for disjoint selections",async()=>{
  const s=createWorkbookSession({rows:20,cols:10},error=>{throw error;});try{
   await s.execute({kind:"cells.merge",sheetId:id,range:{start:{row:2,col:2},end:{row:2,col:3}},mode:"all",coveredContent:"reject"});
   s.goTo("A1");await s.selectCell(id,{row:2,col:2},false,true);const before=s.snapshot(),read=getWorkbookToolbarMergeReadModel(before);
+  expect(read.options).toHaveLength(3);
   expect(read.primary).toMatchObject({enabled:false,command:null});expect(read.options.every(o=>!o.enabled&&o.command===null)).toBe(true);
   expect(s.snapshot()).toBe(before);expect(Object.values(before.workbook.sheet(id).merges)).toHaveLength(1);
  }finally{s.dispose();}

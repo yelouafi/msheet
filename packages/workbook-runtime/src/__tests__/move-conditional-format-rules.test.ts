@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {createFormulaFunctionRegistry} from "@msheet/formula-language";
+import {createFormulaFunctionRegistry, translateFormulaReferences} from "@msheet/formula-language";
 import {moveConditionalFormatRules} from "../features/move-conditional-format-rules";
 import {moveRangeRulePlacements} from "../features/move-range-rule-placements";
 import {createMoveFormulaNameScope} from "../features/move-formula-name-scope";
@@ -38,12 +38,20 @@ it("keeps split identities and threshold metadata while moving cross-sheet refer
   const start = {row: 8, col: 2};
   const plan = moveRangeRulePlacements([original], [], source, target, bounds, start, 1, ["r"], budget());
   const result = moveConditionalFormatRules(plan.placements, [source, target], {bounds, start, nameScope: scope(true)}, budget(), registry);
+  expect(result).toHaveLength(2);
+  expect(result.map(item => item.rules.length)).toEqual([1, 1]);
   const kept = result.find(item => item.sheetId === "s")!.rules[0], moved = result.find(item => item.sheetId === "t")!.rules[0];
   expect(kept.id).toBe("r"); expect(moved.id).toBe("rule-1");
   expect(moved.formulaAnchor).toEqual({row: 8, col: 2});
   expect(moved.condition).toEqual({...original.condition,
     min: {type: "formula", value: {kind: "formula", formula: "=C9+Source!Z9"}}});
-  expect(readStructuralFormulaBinding(moved.formulaBindings![0].bindings[0], {row: 8, col: 2}, budget(), registry)).toBe("=C9+Source!Z9");
+  expect(moved.formulaBindings).toBeUndefined();
+  expect(moved.ranges).toEqual([{start: {row: 8, col: 2}, end: {row: 9, col: 2}}]);
+  expect(moved.condition.type).toBe("colorScale");
+  if (moved.condition.type !== "colorScale" || moved.condition.min?.type !== "formula") throw Error("Expected formula threshold");
+  expect(translateFormulaReferences(moved.condition.min.value.formula, 1, 0)).toBe("=C10+Source!Z10");
+  expect(kept.ranges).toEqual([range(2, 4)]);
+  expect(kept.formulaBindings).toBeUndefined();
 });
 
 it("preserves one nonformula statistical rule across disjoint placements", () => {
@@ -72,7 +80,7 @@ it("returns explicit empty collections and validates nonformula coverage and res
   expect(moveConditionalFormatRules([], [source, target], move, budget(), registry)).toEqual([
     {sheetId: "s", rules: []}, {sheetId: "t", rules: []}]);
   const original = ownData({...rule(), condition: {type: "duplicateValues" as const, operator: "duplicate" as const}});
-  const placement = {rule: original, id: "r", sheetId: "s", ranges: [range(100, 100)], kind: "retained" as const};
+  const placement = {rule: original, id: "r", sheetId: "s", ranges: [range(1048576, 1048576)], kind: "retained" as const};
   expect(() => moveConditionalFormatRules([placement], [source, target], move, budget(), registry)).toThrow(/coverage/);
   expect(() => moveConditionalFormatRules([{...placement, ranges: original.ranges}], [source, target], move,
     createCalculationBudget(resolveCalculationLimits({maxMaterializedCells: 1})), registry)).toThrow(/maxMaterializedCells/);

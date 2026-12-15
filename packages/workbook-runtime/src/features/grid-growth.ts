@@ -1,3 +1,4 @@
+import { isGridSize } from "@msheet/core/cell-address";
 import type {CalculationBudget} from "../model/calculation-limits";
 
 type Grid = {readonly rows: number; readonly cols: number};
@@ -7,8 +8,8 @@ type SheetGrid = {readonly gridRows: number; readonly gridCols: number};
  * default is a high-water mark; sheet-only growth leaves sibling grids intact. */
 export function prepareGridGrowth(current: Readonly<Record<string, SheetGrid>>, defaults: Grid,
   target: string | undefined, requested: Grid, budget: CalculationBudget) {
-  if (![requested.rows, requested.cols].every(size => Number.isSafeInteger(size) && size > 0 && size < Number.MAX_SAFE_INTEGER))
-    throw new TypeError("Grid dimensions must be positive safe integers below the coordinate limit.");
+  if (!isGridSize(requested.rows, requested.cols))
+    throw new TypeError("Grid dimensions must be positive integers within worksheet limits (1,048,576 rows and 16,384 columns).");
   const previous = target === undefined ? defaults : {rows: current[target].gridRows, cols: current[target].gridCols};
   if (requested.rows <= previous.rows && requested.cols <= previous.cols) return null;
   const grids: Record<string, SheetGrid> = Object.create(null);

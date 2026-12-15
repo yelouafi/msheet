@@ -3,17 +3,13 @@ import type {SelectionState, Worksheet} from "@msheet/core/types";
 import {cellKey} from "@msheet/core/cell-address";
 import {cellBounds} from "@msheet/core/bounds";
 import {buildGridLayoutMetrics, getBoundsLayoutRect} from "@msheet/grid-layout";
-import {createCellDisplayResolver, getCellDisplayTextAlign} from "@msheet/session";
+import {getCellDisplayTextAlign} from "@msheet/session";
 import {getGridOverflowTextClipRectForReader} from "../src/index";
 
 const failures: unknown[] = [];
 function checkedBench(name: string, run: () => void) {
   bench(name, () => {try {run();} catch (error) {failures.push(error); throw error;}});
 }
-const BENCH_LOCALE = "en-US";
-const BENCH_DATE_ORDER = "browser" as const;
-const BENCH_DECIMAL_SEPARATOR = ".";
-const BENCH_THOUSANDS_SEPARATOR = ",";
 
 const overflowLayout = buildGridLayoutMetrics({
   rows: 1,
@@ -49,12 +45,6 @@ const overflowSheet: Worksheet = {
   columnWidths: {},
   rowHeights: {},
 };
-const resolveOverflowDisplay = createCellDisplayResolver(
-  BENCH_LOCALE,
-  BENCH_DATE_ORDER,
-  BENCH_DECIMAL_SEPARATOR,
-  BENCH_THOUSANDS_SEPARATOR,
-);
 const resolveOverflowCellReadModel = (row: number, col: number) => {
   const coord = { row, col };
   return {
@@ -79,11 +69,8 @@ function clip() {
     layout: overflowLayout, bounds: overflowBounds, rect: overflowRect!,
     wrapStyle: "overflow", textAlign: getCellDisplayTextAlign(overflowSheet.cells[cellKey(0,10)]),
     resolveCellReadModel: resolveOverflowCellReadModel,
-    resolveCellBackgroundColor: model => model.cell?.format?.bgColor ?? (model.isActive ? "#fff" : model.isSelected ? "#e8f0fe" : null),
     resolveCellDataBar: model => model.cell?.format?.dataBar,
-    resolveCellDisplayText: model => resolveOverflowDisplay(model.cell).text,
-    resolveCellIsBlank: model => !model.cell || (model.cell.input === "" && !model.cell.format?.displayFormat
-      && (model.cell.value === null || model.cell.value === undefined || model.cell.value === "")),
+    resolveCellHasContent: model => model.cell?.value != null,
     resolveCellIsMerged: model => model.isMerged,
   });
 }

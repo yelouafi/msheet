@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Resize contracts must not load the legacy workbook engine");});
 vi.mock("@msheet/session", () => {throw Error("Resize contracts must use the current session entry");});
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {createWorkbookGridFrame} from "../workbook-grid-frame";
@@ -9,10 +8,8 @@ import {createWorkbookHeaderAutoFitResolver} from "../workbook-header-auto-fit";
 it("owns header resize drag preview and publishes it through sheet overlays", async () => {
   const session = createWorkbookSession({rows: 4, cols: 4}, error => {throw error;});
   try {
-    session.select("sheet-1", {activeCell: {row: 0, col: 1}, ranges: [
-      {start: {row: 0, col: 1}, end: {row: 3, col: 1}},
-      {start: {row: 0, col: 3}, end: {row: 3, col: 3}},
-    ]});
+    await session.selectHeader("sheet-1", {kind: "column", index: 1});
+    await session.selectHeader("sheet-1", {kind: "column", index: 3}, false, true);
     const before = session.snapshot(), frame = createWorkbookGridFrame(before, {width: 260, height: 160, scrollLeft: 0, scrollTop: 0});
     const resize = createWorkbookHeaderResize(error => {throw error;}), changed = vi.fn();
     const detach = resize.subscribe(changed);

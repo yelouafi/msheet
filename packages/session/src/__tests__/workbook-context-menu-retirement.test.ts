@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use current session");});
 import {createWorkbookSession, createWorkbookDataValidationEditor} from "../runtime";
 const id = "sheet-1";
@@ -77,7 +76,7 @@ it.each(["header","body"] as const)("prepares %s targets and commits pending tex
   expect(await session.prepareContextMenu(id,kind==="header"?{kind:"column",index:2}:{kind:"cell",row:2,col:3})).toMatchObject({status:"ready"});
   const cell=kind==="header"?{row:0,col:2}:{row:2,col:3};
   expect(session.snapshot().selection.activeCell).toEqual(cell);
-  expect(session.snapshot().selection.ranges).toEqual(kind==="header"?[{start:{row:0,col:2},end:{row:19,col:2}}]:[{start:cell,end:cell}]);
+  expect(session.snapshot().selection.ranges).toEqual(kind==="header"?[{whole:"columns",start:{row:0,col:2},end:{row:19,col:2}}]:[{start:cell,end:cell}]);
   const selected=session.snapshot().selection;
   expect(await session.prepareContextMenu(id,kind==="header"?{kind:"column",index:2}:{kind:"cell",...cell})).toMatchObject({status:"ready"});
   expect(session.snapshot().selection).toEqual(selected);

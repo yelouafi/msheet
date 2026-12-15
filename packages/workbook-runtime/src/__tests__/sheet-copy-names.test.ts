@@ -4,7 +4,7 @@ import { createCalculationBudget, resolveCalculationLimits } from "../model/calc
 
 const budget = () => createCalculationBudget(resolveCalculationLimits());
 const catalog = (): SheetCopyNameCatalog => ({sheets: [{id: "s", name: "Data"}],
-  tables: [{id: "t", name: "Sales"}, {id: "t2", name: "Sales_2"}], pivots: [{id: "p", name: "Summary"}], objects: []});
+  tables: [{id: "t", name: "Sales"}, {id: "t2", name: "Sales_2"}], pivots: [{id: "p", name: "Summary", sheetId: "s"}], objects: []});
 
 it("allocates unique copied object names even when valid original objects share a name", () => {
   const copied = {...catalog(), objects: [{id: "chart", name: "Sales"}, {id: "image", name: "Sales"}]};
@@ -15,10 +15,10 @@ it("allocates unique copied object names even when valid original objects share 
 it("reserves source names, defined names and earlier copies without mutating catalogs", () => {
   const copied = catalog();
   const occupied = {...copied, sheets: [...copied.sheets, {id: "s2", name: "data (2)"}],
-    pivots: [...copied.pivots, {id: "p2", name: "SUMMARY_2"}]};
+    pivots: [...copied.pivots, {id: "p2", name: "SUMMARY_2", sheetId: "s"}]};
   const before = JSON.stringify(occupied);
   const result = prepareSheetCopyNames(copied, occupied, ["sales_3", "Sales_2_2"], budget());
-  expect(result).toEqual({sheets: {s: "Data (3)"}, tables: {t: "Sales_4", t2: "Sales_2_3"}, pivots: {p: "Summary_3"}, objects: {}});
+  expect(result).toEqual({sheets: {s: "Data (3)"}, tables: {t: "Sales_4", t2: "Sales_2_3"}, pivots: {p: "Summary"}, objects: {}});
   expect(Object.isFrozen(result.tables)).toBe(true);
   expect(JSON.stringify(occupied)).toBe(before);
   expect(prepareSheetCopyNames(copied, occupied, ["sales_3", "Sales_2_2"], budget())).toEqual(result);

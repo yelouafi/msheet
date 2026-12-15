@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {toolbarTools} from "./workbook-toolbar-test-helpers";
+import {appMenuItem, runAppMenuCommand} from "./workbook-toolbar-test-helpers";
 import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
 import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
@@ -17,7 +17,7 @@ function mount(onNewWorkbook = vi.fn()) {
     onOpenFile={async () => {}} onSaveCopy={onSaveCopy} onError={onError} viewport={{width: 700, height: 300, scrollLeft: 0, scrollTop: 0}} />);
   return {view, session, onNewWorkbook, onSaveCopy, onError, finishSave: () => finishSave(), dispose() {view.unmount(); controller.dispose(); session.dispose();}};
 }
-it("routes file shortcuts through the buttons and ignores editing, dialogs, composition and duplicate saves", async () => {
+it("routes file shortcuts through the File menu's host commands and ignores editing, dialogs, composition and duplicate saves", async () => {
   const host = mount(), {view, session, onNewWorkbook, onSaveCopy} = host;
   const press = (key: string, extra = {}) => fireEvent.keyDown(document, {key, ctrlKey: true, ...extra});
   press("n"); press("n", {ctrlKey: false, metaKey: true});
@@ -28,13 +28,14 @@ it("routes file shortcuts through the buttons and ignores editing, dialogs, comp
   press("o"); expect(fileClick).toHaveBeenCalledOnce();
   press("s", {shiftKey: true}); press("s", {shiftKey: true}); expect(onSaveCopy).toHaveBeenCalledOnce();
   await act(async () => {host.finishSave();});
-  await waitFor(() => expect((toolbarTools(view.container).getByRole("button", {name: "Save a Copy"}) as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() => expect((appMenuItem(view.container, "file-save-copy") as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.keyDown(document, {key: "Escape"});
   await act(async () => {session.beginEdit("draft");});
   press("n"); press("o"); press("s", {shiftKey: true}); press("p");
   expect(onNewWorkbook).toHaveBeenCalledTimes(2); expect(fileClick).toHaveBeenCalledOnce(); expect(onSaveCopy).toHaveBeenCalledOnce();
   expect(view.queryByTestId("print-preview")).toBeNull();
   await act(async () => {session.cancelEdit();});
-  fireEvent.click(view.getByRole("button", {name: "Find"}));
+  runAppMenuCommand(view.container, "find");
   press("n"); expect(onNewWorkbook).toHaveBeenCalledTimes(2);
   fireEvent.keyDown(view.getByTestId("find-query-input"), {key: "Escape"});
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
@@ -44,7 +45,7 @@ it("routes file shortcuts through the buttons and ignores editing, dialogs, comp
 });
 it("reports a New workbook failure without hiding the current grid", () => {
   const failure = new Error("host failed"), host = mount(vi.fn(() => {throw failure;}));
-  fireEvent.click(host.view.getByTestId("workbook-new"));
+  runAppMenuCommand(host.view.container, "file-new-workbook");
   expect(host.view.getByRole("alert").textContent).toContain("The new workbook could not be created.");
   expect(host.view.getByTestId("workbook-grid")).toBeTruthy(); expect(host.onError).toHaveBeenCalledWith(failure); host.dispose();
 });

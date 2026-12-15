@@ -1,4 +1,11 @@
-import {exportBoundConditionalFormat, exportBoundValidation, hasIndependentFormulaCondition} from "./runtime-xlsx-rule-instances";
+import {readSheetFilteredRows} from "@msheet/workbook-runtime";
+import {validationFormulaBasis} from "@msheet/workbook-runtime";
+import {resolveAuthoredCellFormat} from "@msheet/core/axis-formats";
+import {hasSeparateFont, INHERITED_FONT_EXPORT_WARNING} from "./xlsx-codec-cells-styles";
+import {resolveChartSeriesSource} from "@msheet/workbook-runtime";
+import {mapRuntimeXlsxFormulas,mapFormulaExpression} from "./runtime-xlsx-formulas";
+import {serializeSpreadsheetFormula} from "@msheet/xlsx";
+import {exportBoundConditionalFormat, exportBoundValidation, hasIndependentFormulaCondition} from "./runtime-xlsx-rule-runs";
 import {hasUniformBoundNameFormula} from "./runtime-xlsx-bound-names";
 import {isNumericValue, numberBackend} from "@msheet/core/numeric";
 import {collectRuntimeXlsxAuxiliaryNames} from "./runtime-xlsx-auxiliary-names";
@@ -6,7 +13,7 @@ import {rewriteWorkbookQualifiedNames} from "./runtime-xlsx-qualified-names";
 import {SpreadsheetError} from "@msheet/core/errors";
 import {cellKey} from "@msheet/core/cell-address";
 import type {CellData, CellHyperlink, NamedRange, SheetObject, SpreadsheetTable, Worksheet} from "@msheet/core/types";
-import {createWorkbookRuntime, loadWorkbookRuntime, type WorkbookSnapshot, type WorkbookLoadOptions, type WorkbookCellSnapshot} from "@msheet/workbook-runtime";
+import {createWorkbookRuntime, loadWorkbookRuntime, createCalculationBudget, resolveCalculationLimits, type CalculationBudget, type WorkbookSnapshot, type WorkbookSerializationReadModel, type WorkbookLoadOptions, type WorkbookCellSnapshot} from "@msheet/workbook-runtime";
 import {createPersistedPivotDefinition} from "@msheet/pivot";
 import {XlsxWorkbookFormatError} from "@msheet/xlsx";
 import {serializeXlsxWorkbook, type ParsedXlsxWorkbook} from "./xlsx-codec";
@@ -29,11 +36,11 @@ function domainData(value: unknown): unknown {
 export async function serializeRuntimeXlsxWorkbook(input: ReturnType<WorkbookSnapshot["document"]>, options: WorkbookLoadOptions = {}) {
   const loaded = loadWorkbookRuntime(input, options, () => {});
   if (loaded.status !== "loaded") throw new XlsxWorkbookFormatError("invalid-file", loaded.message);
-  try {return await serializeSnapshot(loaded.runtime.snapshot());}
+  try {return await serializeSnapshot(loaded.runtime.snapshot().serializationReadModel(), createCalculationBudget(resolveCalculationLimits(options.calculationLimits)));}
   finally {loaded.runtime.dispose();}
 }
 
-async function serializeSnapshot(snapshot: WorkbookSnapshot) {
+async function serializeSnapshot(snapshot: WorkbookSerializationReadModel, ruleBudget: CalculationBudget) {
   const document = snapshot.document(), warnings = new WarningBag();
   const defaultsRuntime = createWorkbookRuntime({}, () => {});
   const defaultSettings = defaultsRuntime.snapshot().settings;
@@ -94,28 +101,48 @@ async function serializeSnapshot(snapshot: WorkbookSnapshot) {
       refersTo: "=" + source.areas.map(area => `${quoteExcelSheetName(sheetName)}!${absoluteSelectionRangeReference(area)}`).join(",")};
     return {kind: "namedRange", name, ...(source.tooltip === undefined ? {} : {tooltip: source.tooltip}), ...(source.display === undefined ? {} : {display: source.display})};
   }
-  function cell(source: WorkbookCellSnapshot, sheetId: string): CellData {
-    const {hyperlink: link, ...data} = source;
+  function cell(source: WorkbookCellSnapshot, sheetId: string, row: number, col: number): CellData {
+    const {hyperlink: link, formulaHyperlinkTarget: formulaTarget, ...data} = source;
     const converted = link ? hyperlink(link, sheetId) : undefined;
     // Runtime formula snapshots always carry an explicit formula source. A
     // source-less literal may still have formula-looking input; the legacy
     // codec's input fallback must not reinterpret it. XLSX literals use value.
     const input = data.source === undefined && data.input.trimStart().startsWith("=") ? "" : data.input;
-    return {...domainData(data) as CellData, input, ...(converted ? {hyperlink: converted} : {})};
+    const sheet = document.sheets[sheetId];
+    const inherited = link || formulaTarget !== undefined
+      ? resolveAuthoredCellFormat(data.format, sheet.rowFormats, sheet.columnFormats, row, col) : data.format;
+    const format = {...inherited};
+    const separateFont = hasSeparateFont(format);
+    if (separateFont && format.textColor === undefined) {
+      if (link || formulaTarget !== undefined) {
+        warnings.add("hyperlinks", "Colorless hyperlink fonts retain the supported hyperlink presentation; Excel named hyperlink styles are not preserved.");
+        if (data.format === undefined && formulaTarget !== undefined && document.defaultTextColor !== undefined) {
+          // Formula links have no authored hyperlink element on reopen, so a
+          // colorless full font would import as automatic black. Keep the
+          // hyperlink palette link rather than capturing its current RGB.
+          format.textColor = {kind: "theme", slot: "hlink"};
+          warnings.add("hyperlinks", "Inherited formula hyperlink fonts were exported with the hyperlink theme color; their computed color behavior is not preserved.");
+        }
+      } else if (document.defaultTextColor !== undefined) {
+        format.textColor = document.defaultTextColor;
+        warnings.add("unsupported-cell-style", INHERITED_FONT_EXPORT_WARNING);
+      }
+    }
+    return {...domainData(data) as CellData, input, ...(Object.keys(format).length ? {format} : {}), ...(converted ? {hyperlink: converted} : {})};
   }
   const sheets: Record<string, Worksheet> = {};
   for (const id of document.sheetOrder) {
     const {cells: authored, filters: regions, conditionalFormats, dataValidationRules, ...metadata} = document.sheets[id];
-    if (Object.entries(metadata.hiddenRows ?? {}).some(([row, hidden]) => hidden && document.results.filteredRows[id]?.[Number(row)]))
+    if (Object.entries(metadata.hiddenRows ?? {}).some(([row, hidden]) => hidden && readSheetFilteredRows(document, id)?.[Number(row)]))
       warnings.add("dimensions-approximated", "Rows hidden both manually and by filters may lose their separate manual hiding state in XLSX.", metadata.name);
     const cells: Record<string, CellData> = {};
     for (const entry of snapshot.nonBlankCells(id, [{start: {row: 0, col: 0}, end: {row: metadata.gridRows - 1, col: metadata.gridCols - 1}}]))
-      cells[cellKey(entry.row, entry.col)] = cell(entry.cell, id);
+      cells[cellKey(entry.row, entry.col)] = cell(entry.cell, id, entry.row, entry.col);
     for (const entry of [...authored, ...document.results.cells[id]]) {
       const key = cellKey(entry.row, entry.col);
       if (Object.hasOwn(cells, key)) continue;
       const value = snapshot.cell(id, entry);
-      if (value) cells[key] = cell(value, id);
+      if (value) cells[key] = cell(value, id, entry.row, entry.col);
     }
     const filters = Object.entries(regions ?? {}).sort(([a], [b]) => a.localeCompare(b));
     const selected = filters.find(([, filter]) => filter.hasHeaders)?.[1];
@@ -126,19 +153,22 @@ async function serializeSnapshot(snapshot: WorkbookSnapshot) {
     const conditionalIds = new Set(conditionalFormats?.map(rule => rule.id));
     const validationIds = new Set(dataValidationRules?.map(rule => rule.id));
     sheets[id] = {...domainData(metadata) as Omit<Worksheet, "cells">, cells,
-      filteredRows: {...document.results.filteredRows[id]}, ...(filter ? {filters: filter as Worksheet["filters"]} : {}),
+      borderEdges: Object.fromEntries(Object.entries(metadata.borderEdges).map(([key, edge]) => [key,
+        Object.fromEntries(Object.entries(edge).filter(([, value]) => value !== undefined).map(([owner, value]) => [owner,
+          {...value, style: {...value!.style, color: domainData(value!.style.color)}}]))])),
+      filteredRows: {...readSheetFilteredRows(document, id)}, ...(filter ? {filters: filter as Worksheet["filters"]} : {}),
       ...(conditionalFormats ? {conditionalFormats: conditionalFormats.flatMap(rule => {
         const {formulaBindings, pivotFormulas, ...data} = rule;
         if (formulaBindings?.length && !pivotFormulas && !rule.scope && hasIndependentFormulaCondition(rule.condition))
-          return exportBoundConditionalFormat(snapshot, id, domainData(data) as NonNullable<Worksheet["conditionalFormats"]>[number], conditionalIds);
+          return exportBoundConditionalFormat(snapshot, id, domainData(data) as NonNullable<Worksheet["conditionalFormats"]>[number], conditionalIds, ruleBudget);
         if (formulaBindings?.length || pivotFormulas) warnings.add("conditional-formats", "Historical conditional-format formula bindings are exported using current expressions.", metadata.name);
         return [domainData(data) as NonNullable<Worksheet["conditionalFormats"]>[number]];
       })} : {}),
       ...(dataValidationRules ? {dataValidationRules: dataValidationRules.flatMap(rule => {
         const {formulaBindings, ...data} = rule;
-        if (formulaBindings?.length && (rule.condition.kind === "customFormula" || rule.condition.kind === "number" || rule.condition.kind === "list")) {
+        if (formulaBindings?.length && (validationFormulaBasis(rule.condition).anchored || rule.condition.kind === "list")) {
           const expanded = exportBoundValidation(snapshot, id, domainData(data) as NonNullable<Worksheet["dataValidationRules"]>[number], validationIds,
-            formula => defineListName(formula, id));
+            formula => defineListName(formula, id), ruleBudget);
           if (expanded) return expanded;
         }
         if (formulaBindings?.length) warnings.add("data-validation", "Historical validation formula bindings are exported using current expressions.", metadata.name);
@@ -168,6 +198,23 @@ async function serializeSnapshot(snapshot: WorkbookSnapshot) {
           chart = {...chart, source: {kind: "range", sheetId: area.sheetId, range: area.range, orientation: source.orientation}};
           warnings.add("charts", "A named chart source was exported as its current cell range; its defined-name binding was not preserved.", sheets[object.sheetId].name);
         }
+      }
+      if (chart.series?.some(series => series.sourceLine)) {
+        const definitions = snapshot.chartSeriesDefinitions(id)!;
+        const series = chart.series.flatMap((spec, index) => {
+          // Pie selects its authored first slot before reference resolution.
+          if (chart.type === "pie" && index > 0) return [];
+          if (!spec.sourceLine) return [spec];
+          const source = resolveChartSeriesSource(spec, definitions.sourceSeries, chart.source?.orientation);
+          if (!source?.valuesSource) {
+            warnings.add("charts", "An unresolved chart source line was not exported.", sheets[object.sheetId].name);
+            return [];
+          }
+          const {sourceLine: _line, ...presentation} = spec;
+          return [{...presentation, valuesSource: source.valuesSource,
+            ...(!spec.name && !spec.nameSource ? source.nameSource ? {nameSource: source.nameSource} : {name: source.name} : {})}];
+        });
+        chart = {...chart, series};
       }
       const references = [chart.source, chart.categorySource, ...(chart.series ?? []).flatMap(series => [series.valuesSource, series.xValuesSource, series.bubbleSizeSource])];
       if (references.some(reference => reference && "areas" in reference && reference.areas)) {
@@ -256,10 +303,11 @@ async function serializeSnapshot(snapshot: WorkbookSnapshot) {
   }
   const {workbookName: _workbookName, ...settings} = document.settings;
   const mapped: ParsedXlsxWorkbook["document"] = {sheets, sheetOrder: [...document.sheetOrder], config: {...document.defaultGrid},
-    ...settings, namedRanges: names, tables, sheetObjects, customColors: [...document.customColors], pivotTables,
+    ...settings, colorTheme: document.colorTheme, defaultTextColor: document.defaultTextColor, namedRanges: names, tables, sheetObjects, customColors: [...document.customColors], pivotTables,
     // Captured sources drive Pivot export. Disjoint sources are materialized.
     pivotSources: Object.fromEntries(Object.entries(document.pivotSources).filter(([, source]) => source.kind !== "region").map(([id, source]) => [id, domainData(source)])) as ParsedXlsxWorkbook["document"]["pivotSources"]};
   rewriteWorkbookQualifiedNames(mapped, document.settings.workbookName, warnings);
+  mapRuntimeXlsxFormulas(mapped,input=>mapFormulaExpression(input,expression=>serializeSpreadsheetFormula(expression,{isFunctionName:snapshot.isFormulaFunction})));
   const exported = await serializeXlsxWorkbook(mapped, captures);
   warnings.addAll(exported.warnings);
   return {bytes: exported.bytes, warnings: warnings.values()};

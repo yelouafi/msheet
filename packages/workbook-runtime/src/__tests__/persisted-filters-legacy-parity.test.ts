@@ -13,9 +13,9 @@ it("persists manual and filter-hidden row visibility with the document", async (
     await commit(inputs(["Row", "keep", "keep", "keep", "exclude", "keep", "exclude"]));
     await commit({kind: "filter.set", target, range: range(6), hasHeaders: true, criteria: {0: {type: "equals", value: "keep"}}});
     return current => {
-      expect(current.snapshot().document().sheets[sheetId].hiddenRows?.[2]).toBe(true);
-      expect(current.snapshot().document().results.filteredRows[sheetId][4]).toBe(true);
-      expect(current.snapshot().sheet(sheetId).hiddenRows).toEqual({2: true});
+      expect(current.snapshot().document().sheets[sheetId].hiddenRows?.[2]).toBeUndefined();
+      expect(current.snapshot().sheet(sheetId).filteredRows[4]).toBe(true);
+      expect(current.snapshot().sheet(sheetId).hiddenRows).toEqual({});
       expect(current.snapshot().sheet(sheetId).filteredRows).toEqual({4: true, 6: true});
       expect(current.snapshot().visibleRanges(sheetId, [{start: {row: 4, col: 0}, end: {row: 4, col: 0}}])).toEqual([]);
     };

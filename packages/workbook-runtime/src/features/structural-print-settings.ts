@@ -1,3 +1,4 @@
+import {spansWholeAxis} from "@msheet/core/cell-address";
 import type { WorksheetPrintSettings } from "@msheet/core/types";
 import type { AxisSplice } from "../internal/axis-splice";
 import { projectStructuralRange } from "../internal/structural-range";
@@ -15,7 +16,7 @@ export function prepareStructuralPrintSettings(current: Immutable<WorksheetPrint
     const areas = [];
     for (const area of current.printArea) {
       budget.charge("maxCellReads", 1);
-      const projected = projectStructuralRange(area, axis, splice);
+      const projected = spansWholeAxis(area, axis) ? area : projectStructuralRange(area, axis, splice);
       if (projected) {budget.charge("maxMaterializedCells", 1); areas.push(projected);}
     }
     next.printArea = areas;

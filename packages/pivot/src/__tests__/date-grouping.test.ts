@@ -364,3 +364,22 @@ describe("PivotTable date grouping", () => {
     }));
   });
 });
+
+it('groups early Excel serials by 1900 year and January/February and retains day-zero key', () => {
+  const source = createResolvedSource();
+  source.records = [
+    {[dateFieldId]: numeric(1), [salesFieldId]: numeric(10)},
+    {[dateFieldId]: numeric(60), [salesFieldId]: numeric(20)},
+  ];
+  const grouped = materializePivotDateGroupings(source, createDefinition(['year', 'month']), numberBackend, 'en-US');
+  expect(grouped.fields).toHaveLength(4);
+  expect(grouped.records).toHaveLength(2);
+  expect(grouped.records).toEqual([
+    {[dateFieldId]: numeric(1), [salesFieldId]: numeric(10), [`${dateFieldId}:date-group:year`]: '1900', [`${dateFieldId}:date-group:month`]: '\u0000pivot-date-month:01'},
+    {[dateFieldId]: numeric(60), [salesFieldId]: numeric(20), [`${dateFieldId}:date-group:year`]: '1900', [`${dateFieldId}:date-group:month`]: '\u0000pivot-date-month:02'},
+  ]);
+  source.records = [{[dateFieldId]: numeric(0), [salesFieldId]: numeric(1)}];
+  const days = materializePivotDateGroupings(source, createDefinition(['day']), numberBackend, 'en-US');
+  expect(days.records).toHaveLength(1);
+  expect(days.records[0][`${dateFieldId}:date-group:day`]).toBe('1900-01-00');
+});

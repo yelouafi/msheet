@@ -24,7 +24,7 @@ it("rewrites every threshold operand while retaining empty semantic coverage and
     min: {type: "formula", value: {kind: "formula", formula: "=#REF!"}},
     max: {type: "formula", value: {kind: "formula", formula: "=Data!$B$7"}}});
   expect(next[1].condition).toEqual({type: "formula", formula: "=Data!$B$7>0"});
-  expect(next[1].formulaBindings).toHaveLength(1);
+  expect(next[1].formulaBindings).toBeUndefined();
   expect(scoped.pivotFormulas).toBeUndefined();
 });
 

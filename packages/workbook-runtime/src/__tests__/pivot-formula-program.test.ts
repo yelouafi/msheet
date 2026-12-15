@@ -16,7 +16,8 @@ it("composes report movement and external edits without deleting the generated c
 });
 it("shares one program across distant generated offsets", () => {
   const program = extendPivotFormulaProgram(createPivotFormulaProgram(basis, budget()), data, "row", new AxisSplice("insert", 30, 6, 2), budget());
-  expect(readPivotFormulaProgram(program, {row: 100000000, col: 1}, budget())).toEqual({cell: {row: 100000004, col: 1}, formula: "=#REF!+$Z$20"});
+  expect(readPivotFormulaProgram(program, {row: 500000, col: 1}, budget())).toEqual({cell: {row: 500004, col: 1}, formula: "=Data!B500007+$Z$20"});
+  expect(readPivotFormulaProgram(program, {row: 1048571, col: 1}, budget())).toEqual({cell: {row: 1048575, col: 1}, formula: "=#REF!+$Z$20"});
   expect(program.transforms).toHaveLength(1);
 });
 it("owns its formula basis and enforces replay budgets", () => {

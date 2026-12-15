@@ -1,14 +1,22 @@
+import {writeActiveLibraryDocument} from "./workbook-library-storage";
 import {expect, test} from "bun:test";
 import {origin, waitForExpression} from "./harness";
 
+// Deliberately seed obsolete storage to prove startup ignores it and preserves its records.
 test("startup ignores obsolete saves without changing their stored records", async () => {
   await using view = new Bun.WebView({width: 1200, height: 800, dataStore: "ephemeral"});
   await view.navigate(origin + "/");
   await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
   const primary = '{"obsolete":"Old primary"}', recovery = '{"obsolete":"Recovered latest"}';
   await view.evaluate(`(async () => {
-    const {IndexedDbPersistenceBackend} = await import('/src/browser-persistence/backend.ts');
-    await new IndexedDbPersistenceBackend(indexedDB).save(${JSON.stringify(primary)});
+    await new Promise((resolve, reject) => {
+      const open = indexedDB.open('msheet-persistence', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('workbooks');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {const db = open.result, tx = db.transaction('workbooks', 'readwrite');
+        tx.objectStore('workbooks').put(new TextEncoder().encode(${JSON.stringify(primary)}), 'autosave');
+        tx.oncomplete = () => {db.close(); resolve();}; tx.onabort = () => reject(tx.error);};
+    });
     localStorage.setItem('msheet-data', ${JSON.stringify(recovery)});
     localStorage.setItem('msheet-data-recovery-authoritative', '1');
   })()`);
@@ -17,26 +25,45 @@ test("startup ignores obsolete saves without changing their stored records", asy
   expect(await view.evaluate(`document.querySelector('textarea[aria-label="Formula bar"]')?.value`)).toBe("");
   expect(await view.evaluate(`!!document.querySelector('[role="alert"]')`)).toBe(false);
   expect(await view.evaluate(`(async () => {
-    const {IndexedDbPersistenceBackend} = await import('/src/browser-persistence/backend.ts');
-    return {primary: await new IndexedDbPersistenceBackend(indexedDB).load(),
-      current: await new IndexedDbPersistenceBackend(indexedDB, 'workbook-runtime-v2-autosave').load(),
-      recovery: localStorage.getItem('msheet-data'), flag: localStorage.getItem('msheet-data-recovery-authoritative')};
+    return await new Promise((resolve, reject) => {
+      const open = indexedDB.open('msheet-persistence', 1);
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {const db = open.result, tx = db.transaction('workbooks');
+        const primary = tx.objectStore('workbooks').get('autosave'), current = tx.objectStore('workbooks').get('workbook-runtime-v2-autosave');
+        tx.oncomplete = () => {db.close(); resolve({primary: new TextDecoder().decode(primary.result), current: current.result ?? null,
+          recovery: localStorage.getItem('msheet-data'), flag: localStorage.getItem('msheet-data-recovery-authoritative')});};
+        tx.onabort = () => reject(tx.error);};
+    });
   })()`)).toEqual({primary, current: null, recovery, flag: "1"});
 }, 30_000);
 
-test("a non-text native record blocks startup without overwriting saved data", async () => {
+test("a non-byte native record starts a blank workbook without overwriting saved data", async () => {
   await using view = new Bun.WebView({width: 800, height: 600, dataStore: "ephemeral"});
   await view.navigate(origin + "/");
   await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
-  await view.evaluate(`(async () => {
-    const database = await new Promise((resolve, reject) => {const request = indexedDB.open('msheet-persistence', 1); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);});
-    await new Promise((resolve, reject) => {const tx = database.transaction('workbooks', 'readwrite'); tx.objectStore('workbooks').put({unexpected: true}, 'workbook-runtime-v2-autosave'); tx.oncomplete = resolve; tx.onerror = reject;}); database.close();
-  })()`);
+  await view.evaluate(writeActiveLibraryDocument({unexpected: true}));
   await view.navigate(origin + "/");
-  await waitForExpression(view, `document.querySelector('[role="alert"]')?.textContent.includes('Unable to load spreadsheet')`, "true");
-  expect(await view.evaluate(`!!document.querySelector('[data-testid="workbook-grid"]')`)).toBe(false);
+  await waitForExpression(view, `document.querySelector('[data-testid="unopenable-workbook-notice"]')?.textContent.includes('could not be opened')`, "true");
+  expect(await view.evaluate(`!!document.querySelector('[data-testid="workbook-grid"]')`)).toBe(true);
+  expect(await view.evaluate(`new Promise(resolve => {
+    const open = indexedDB.open('msheet-workbook-library', 1);
+    open.onsuccess = () => {const db = open.result, request = db.transaction('documents').objectStore('documents').getAll();
+      request.onsuccess = () => {db.close(); resolve(request.result.filter(value => value?.unexpected === true));};};
+  })`)).toEqual([{unexpected: true}]);
+}, 30_000);
+
+test("an unopenable stored workbook starts a new one with a notice and keeps the stored copy", async () => {
+  await using view = new Bun.WebView({width: 1200, height: 800, dataStore: "ephemeral"});
+  await view.navigate(origin + "/");
+  await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
+  await view.evaluate(writeActiveLibraryDocument("not a workbook", false));
+  await view.navigate(origin + "/");
+  await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
+  expect(await view.evaluate(`document.querySelector('[data-testid="unopenable-workbook-notice"]')?.textContent.includes('could not be opened')`)).toBe(true);
   expect(await view.evaluate(`(async () => {
-    const database = await new Promise(resolve => {const request = indexedDB.open('msheet-persistence', 1); request.onsuccess = () => resolve(request.result);});
-    const value = await new Promise(resolve => {const request = database.transaction('workbooks').objectStore('workbooks').get('workbook-runtime-v2-autosave'); request.onsuccess = () => resolve(request.result);}); database.close(); return value.unexpected;
-  })()`)).toBe(true);
+    const open = indexedDB.open('msheet-workbook-library', 1);
+    const db = await new Promise(resolve => {open.onsuccess = () => resolve(open.result);});
+    const values = await new Promise(resolve => {const request = db.transaction('documents').objectStore('documents').getAll(); request.onsuccess = () => resolve(request.result);});
+    db.close(); return values.includes('not a workbook') && values.length;
+  })()`)).toBe(2);
 }, 30_000);

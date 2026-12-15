@@ -21,12 +21,12 @@ describe("authored cell input preparation", () => {
     const formula = readStoredCell(prepared.cells, 2, 0);
     if (!first.present || !formula.present) throw Error("Missing cells");
     expect(first.value.content).toMatchObject({ kind: "literal", value: { kind: "number", value: 0.125 } });
-    expect(first.value.format?.displayFormat).toBe("0.#%");
+    expect(first.value.format?.displayFormat).toBe("0.00%");
     expect(formula.value.content).toEqual({ kind: "formula", formula: "=A1*2" });
     expect(Object.hasOwn(formula.value, "value")).toBe(false);
   });
 
-  it("preserves durable metadata and removes inferred formats when input changes", () => {
+  it("preserves durable metadata and sticky formats when input changes", () => {
     const initial = prepareCellInputs(null, [{ row: 0, col: 0, input: "5%" }], settings);
     const edit = new CellEditor<AuthoredCell>(initial.cells);
     const cell = edit.read(0, 0);
@@ -37,7 +37,7 @@ describe("authored cell input preparation", () => {
     const after = readStoredCell(next.cells, 0, 0);
     if (!after.present) throw Error("Missing cell");
     expect(after.value.note).toEqual({ author: "test", text: "keep" });
-    expect(after.value.format?.displayFormat).toBeUndefined();
+    expect(after.value.format?.displayFormat).toBe("0%");
     expect(readStoredCell(base, 0, 0)).not.toEqual(after);
   });
 

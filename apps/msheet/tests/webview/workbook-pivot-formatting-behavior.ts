@@ -30,14 +30,14 @@ export async function exercisePivotMeasureFormat(view: Bun.WebView, origin: stri
   await ui.paste("Region\tUnits\tSales\nEast\t2\t20\nWest\t3\t30"); await ui.goTo("A1:C3"); await ui.create();
   const before = await ui.document(), report = Object.values(before.pivotTables)[0]!, measure = report.definition.measures[1]!;
   const root = `[data-testid="workbook-pivot-measure-${measure.id}"]`;
-  await view.evaluate(`document.querySelector('${root} summary').scrollIntoView({block: 'center'})`);
-  await view.click(`${root} summary`);
+  await ui.valueSettings(measure.id);
   const picker = `[data-testid="workbook-pivot-measure-format-${measure.id}"]`;
   await view.evaluate(`document.querySelector('${picker}').scrollIntoView({block: 'center'})`); await view.click(picker);
   await ui.wait(`!!document.querySelector('[role="menu"][aria-label="Number format options"]')`);
   await view.evaluate(`Array.from(document.querySelectorAll('[role="menu"][aria-label="Number format options"] button')).find(button => button.querySelector('span.min-w-0')?.textContent.trim() === 'Currency').click()`);
-  expect(await ui.document()).toEqual(before);
-  await ui.button("Apply", `${root} form`); await ui.saved();
+  // The picker applies live (one command, one history entry); there is no Apply.
+  await ui.saved();
+  await ui.wait(`document.querySelector('${picker}')?.getAttribute('aria-label')?.includes('Currency')`);
   const after = await ui.document();
   expect(after.pivotTables[report.id]!.definition.measures[1]).toMatchObject({id: measure.id, displayFormat: "$#,##0.00"});
   expect(after.pivotTables[report.id]!.definition.measures[0]).toEqual(report.definition.measures[0]);
@@ -55,8 +55,8 @@ export async function exercisePivotCopyValues(view: Bun.WebView, origin: string)
   await ui.paste("Region\tUnits\tSales\nEast\t2\t20\nWest\t3\t30"); await ui.goTo("A1:C3"); await ui.create();
   const initial = await ui.document(), report = Object.values(initial.pivotTables)[0]!, measure = report.definition.measures[1]!;
   const root = `[data-testid="workbook-pivot-measure-${measure.id}"]`;
-  await view.evaluate(`document.querySelector('${root} summary').scrollIntoView({block: 'center'})`); await view.click(`${root} summary`);
-  await ui.input(`${root} form label:nth-of-type(2) input`, "0.00"); await ui.button("Apply", `${root} form`); await ui.saved();
+  await ui.valueSettings(measure.id);
+  await ui.customFormat(measure.id, "0.00"); await ui.saved();
   const before = await ui.document();
   expect(before.pivotTables[report.id]!.definition.measures[1]!.displayFormat).toBe("0.00");
   await ui.goTo("A1:C4");
@@ -83,7 +83,7 @@ export async function exercisePivotStyles(view: Bun.WebView, origin: string) {
   const ui = await openPivotBrowser(view, origin);
   await ui.paste("Region\tQuarter\tUnits\tSales\nEast\tQ1\t2\t20\nEast\tQ2\t4\t40\nNorth\tQ1\t3\t30\nSouth\tQ1\t5\t50\nWest\tQ2\t6\t60");
   await ui.goTo("A1:D6"); await ui.create(); const before = await ui.document(), report = Object.values(before.pivotTables)[0]!;
-  await view.click('[data-testid="workbook-pivot-presentation"] summary');
+  await ui.section('[data-testid="workbook-pivot-presentation"]');
   await ui.select('[data-testid="workbook-pivot-style"]', "mediumGreen");
   const styled = await ui.document(); await ui.history(before, styled);
   await view.evaluate(`Array.from(document.querySelectorAll('[data-testid="workbook-pivot-presentation"] label')).find(label => label.textContent.trim() === 'Banded columns').querySelector('input').click()`);
@@ -107,14 +107,17 @@ export async function exercisePivotEmptyItems(view: Bun.WebView, origin: string)
   await ui.paste("Region\tChannel\tSales\nEast\tOnline\t10\nWest\tRetail\t20\nNorth\tOnline\t30");
   await ui.goTo("A1:C4"); await ui.create(); await ui.move("Channel", "filters");
   const initial = await ui.document(), report = Object.values(initial.pivotTables)[0]!, region = report.definition.rowFieldIds[0]!, filter = report.definition.filters[0]!;
-  const filterRoot = `[data-testid="workbook-pivot-filter-${filter.id}"]`;
-  await view.evaluate(`document.querySelector('${filterRoot} summary').scrollIntoView({block: 'center'})`); await view.click(`${filterRoot} summary`);
+  // The report filter is edited in its grid menu, opened from the field list link.
+  await ui.button("Filter Channel in the grid", '[data-testid="workbook-pivot-area-filters"]');
+  const filterRoot = '[data-testid="pivot-table-filter-menu"]';
   await ui.wait(`!!document.querySelector('${filterRoot} input[aria-label="Retail"]')`);
-  await view.click(`${filterRoot} input[aria-label="Retail"]`); await ui.saved();
+  await view.click(`${filterRoot} input[aria-label="Retail"]`); await view.click('[data-testid="pivot-table-filter-apply"]');
+  await ui.wait(`!document.querySelector('${filterRoot}') && document.querySelector('[data-testid="pivot-table-filter-anchor-${filter.id}"]')?.dataset.filterActive === 'true'`);
+  await ui.saved();
   const before = await ui.document();
   expect(before.results.pivots[report.id]!.result.rowTree.map(node => node.displayValue)).toEqual(["East", "North"]);
   const axis = `[data-testid="workbook-pivot-axis-presentation-${region}"]`;
-  await view.evaluate(`document.querySelector('${axis} summary').scrollIntoView({block: 'center'})`); await view.click(`${axis} summary`);
+  await ui.section(axis);
   await ui.wait(`!!document.querySelector('${axis} input[type="checkbox"]')`);
   await view.evaluate(`document.querySelector('${axis} input[type="checkbox"]').scrollIntoView({block: 'center'})`); await view.click(`${axis} input[type="checkbox"]`);
   await ui.saved(); const after = await ui.document();
@@ -134,6 +137,10 @@ export async function exerciseConditionalIconSets(view: Bun.WebView, origin: str
   await ui.button("Conditional formatting"); await ui.button("New rule");
   await view.click('[data-testid="conditional-format-rule-family-select"]'); await ui.button("Visual", '[data-testid="conditional-format-rule-family-menu"]');
   await view.click('[data-testid="conditional-format-rule-option-select"]'); await ui.button("Icon set", '[data-testid="conditional-format-rule-option-menu"]');
+  // The previous dropdown restores its trigger on the next animation frame.
+  // Wait for that handoff before moving focus into the icon-set keyboard menu.
+  await view.evaluate(`new Promise(resolve => requestAnimationFrame(() => resolve(true)))`);
+  await ui.wait(`document.activeElement?.getAttribute('data-testid')`, "conditional-format-rule-option-select");
   const picker = '[data-testid="conditional-format-icon-set-select"]', menu = '[data-testid="conditional-format-icon-set-menu"]';
   await ui.wait(`!!document.querySelector('${picker}')`); await view.evaluate(`document.querySelector('${picker}').focus()`); await ui.key("ArrowDown");
   const focused = (id: string) => ui.wait(`document.activeElement?.getAttribute('data-testid')`, `conditional-format-icon-set-option-${id}`);
@@ -143,6 +150,8 @@ export async function exerciseConditionalIconSets(view: Bun.WebView, origin: str
   await ui.wait(`document.activeElement === document.querySelector('${picker}')`);
   await ui.key("ArrowDown"); await focused("3Arrows"); await ui.key("Enter");
   await view.click('[data-testid="conditional-format-icon-set-reverse"]'); await view.click('[data-testid="conditional-format-icon-set-show-icon-only"]');
+  // The rule form scrolls inside the panel: bring the stop's picker into view before clicking it.
+  await view.evaluate(`document.querySelector('[data-testid="conditional-format-max-stop-reference"]').scrollIntoView({block: 'nearest'})`);
   await view.click('[data-testid="conditional-format-max-stop-reference"]'); await clickWorkbookCell(view, 0, 1);
   await ui.wait(`document.querySelector('[data-testid="conditional-format-max-stop-value"]').value`, "=B1");
   expect(await view.evaluate(`document.querySelector('select[aria-label="High threshold type"]').value`)).toBe("percent");
@@ -192,7 +201,7 @@ export async function exercisePivotFieldMenuKeyboard(view: Bun.WebView, origin: 
     expect(applied.results.pivots[report.id]!.result.rowTree.map(node => node.displayValue)).toEqual([expected]);
     expect(applied.pivotTables[report.id]!.definition.filters).toMatchObject([{kind, fieldId: report.definition.rowFieldIds[0]}]);
     await view.click(trigger);
-    expect(await view.evaluate(`document.querySelector('${menu}').getAttribute('aria-modal')`)).toBe('true');
+    expect(await view.evaluate(`document.querySelector('${menu}').getAttribute('role')`)).toBe('dialog');
     expect(await view.evaluate(`document.querySelector('[data-testid="pivot-table-grid-${kind}-filter-summary"]').textContent.trim()`))
       .toBe(kind === 'label' ? 'Label: Begins with “W”' : kind === 'value' ? 'Value: Sum of Units · Greater than 2' : 'Rank: Top 1 items · Sum of Units');
     await ui.key('Escape');
@@ -208,8 +217,10 @@ export async function exercisePivotFieldDragging(view: Bun.WebView, origin: stri
   const original = await ui.document(), report = Object.values(original.pivotTables)[0]!, region = report.definition.rowFieldIds[0];
   const drag = (sourceId: string, area: string, cancel = false) => dragPivotField(view, ui, sourceId, area, cancel);
   expect(await view.evaluate(`(() => {const rect = document.querySelector('[data-testid="pivot-drag-item-${region}"]').getBoundingClientRect(); return rect.width >= 24 && rect.height >= 24})()`)).toBe(true);
+  // A short window makes the panel scroll: start at its top and drag to its bottom edge.
+  await view.resize(1440, 640); await Bun.sleep(100);
   const scrollStart = await view.evaluate(`(() => {
-    const source = document.querySelector('[data-testid="pivot-drag-item-${region}"]'); source.scrollIntoView({block: 'center'});
+    const source = document.querySelector('[data-testid="pivot-drag-item-${region}"]'); source.scrollIntoView({block: 'nearest'}); document.querySelector('[data-testid="workbook-pivot-panel"] fieldset').scrollTop = 0;
     const sourceRect = source.getBoundingClientRect(), scroller = document.querySelector('[data-testid="workbook-pivot-panel"] fieldset'), rect = scroller.getBoundingClientRect();
     source.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerId: 84, isPrimary: true, button: 0, buttons: 1, clientX: sourceRect.left + 8, clientY: sourceRect.top + 8}));
     window.dispatchEvent(new PointerEvent('pointermove', {bubbles: true, cancelable: true, pointerId: 84, isPrimary: true, button: 0, buttons: 1, clientX: rect.left + 16, clientY: rect.bottom - 8}));
@@ -236,7 +247,7 @@ export const pivotFormattingScenarios = [
   ["creates a PivotTable and exposes its field list in a real browser", exercisePivotComprehensive],
   ["drags PivotTable fields between areas with cancellation and exact history", exercisePivotFieldDragging],
   ["shows PivotTable source details from the grid menu in a real browser", exercisePivotShowDetails],
-  ["formats a PivotTable measure through Value Field Settings in a real browser", exercisePivotMeasureFormat],
+  ["formats a PivotTable measure through Value field settings in a real browser", exercisePivotMeasureFormat],
   ["copies displayed PivotTable results as ordinary values in a real browser", exercisePivotCopyValues],
   ["applies PivotTable style presets and banding in a real browser", exercisePivotStyles],
   ["shows filtered-out PivotTable items as blank rows in a real browser", exercisePivotEmptyItems],

@@ -1,9 +1,11 @@
+import {readSheetFilteredRows} from "../read-sheet-filtered-rows";
+import {logicalStorageData} from "./helpers/logical-storage-data";
 import { expect, it, vi } from "vitest";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { WorkbookRuntime } from "../WorkbookRuntime";
 import { reconstructDocumentResults } from "../reconstruct-document-results";
 import { createFormulaEnvironment } from "../formula-environment";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { readStoredCell } from "../internal/cell-store";
 import {loadWorkbookRuntime} from "../index";
 
@@ -14,9 +16,12 @@ it("rebuilds nonempty literal caches while keeping annotation-only cells sparse"
   const before = runtime.snapshot().document();
   const document = {...before, results: {...before.results, cells: {...before.results.cells,
     [sheetId]: before.results.cells[sheetId].filter(cell => cell.row !== 0 || cell.col !== 0)}}};
-  const loaded = loadWorkbookRuntime(document, {}, () => {});
+  // A file without a literal cache is no fixed point of load and save, so it is a counted difference: strict refuses it.
+  expect(loadWorkbookRuntime(document, {}, () => {})).toMatchObject({status: "rejected", code: "invalidDocument"});
+  const loaded = loadWorkbookRuntime(document, {resultAgreement: "recompute"}, () => {});
   expect(loaded.status, JSON.stringify(loaded)).toBe("loaded");
   if (loaded.status !== "loaded") throw Error(loaded.status);
+  expect(loaded.report).toMatchObject({changedCells: 1, samples: [{sheetId, row: 0, col: 0, reason: "changed"}]});
   expect(loaded.runtime.snapshot().document()).toEqual(before);
   expect(loaded.runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.value).toEqual({kind: "number", value: 3});
   expect(loaded.runtime.snapshot().cell(sheetId, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 6});
@@ -45,7 +50,7 @@ async function fixture() {
 function decode(runtime: WorkbookRuntime, input: unknown, options = {}) {
   const state = runtime.read().state;
   return reconstructDocumentResults({document: state.document, identities: state.identities}, input, registry, limits,
-    createCalculationBudget(resolveCalculationLimits(options)));
+    createCommandBudget(resolveCalculationLimits(options)));
 }
 
 it("reconstructs exported formulas, Pivots and visibility together without publishing", async () => {
@@ -53,10 +58,10 @@ it("reconstructs exported formulas, Pivots and visibility together without publi
   const input = JSON.parse(JSON.stringify(runtime.snapshot().document().results));
   const result = decode(runtime, input);
   if (result.status !== "prepared") throw new Error(`Unexpected ${result.status}`);
-  expect(result.state.calculation.cells).toEqual(original.calculation.cells);
-  expect(result.state.calculation.generated).toEqual(original.calculation.generated);
+  expect(logicalStorageData(result.state.calculation.cells)).toEqual(logicalStorageData(original.calculation.cells));
+  expect(logicalStorageData(result.state.calculation.generated)).toEqual(logicalStorageData(original.calculation.generated));
   expect(result.state.calculation.pivots).toEqual(original.calculation.pivots);
-  expect(result.state.calculation.filteredRows).toEqual({"sheet-1": {1: true}});
+  expect(readSheetFilteredRows(result.state.document, "sheet-1")).toEqual({1: true});
   expect(readStoredCell(result.state.calculation.cells["sheet-1"], 4, 0)).toMatchObject({value: {value: {kind: "number", value: 9}}});
   input.pivots["pivot-1"].sourceSnapshot.records[0].amount.value = 500;
   expect(result.state.calculation.pivots["pivot-1"].sourceSnapshot.records[0].amount).toEqual({kind: "number", value: 3});
@@ -71,7 +76,7 @@ it("rejects incomplete catalogs and late cross-part corruption", async () => {
     (input: any) => {input.formulaEvaluations.extra = [];},
     (input: any) => {input.formulaEvaluations["sheet-1"].pop();},
     (input: any) => {input.pivots = {};},
-    (input: any) => {input.filteredRows["sheet-1"] = {};},
+    (input: any) => {input.filteredRows = {};},
     (input: any) => {input.cells["sheet-1"].find((cell: any) => cell.row === 4).data.value.value = 99;},
   ]) {
     const input = JSON.parse(JSON.stringify(runtime.snapshot().document().results)); mutate(input);

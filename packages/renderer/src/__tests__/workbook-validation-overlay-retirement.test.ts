@@ -1,5 +1,4 @@
-import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load the legacy workbook");});
+import {expect, it} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {buildGridLayoutMetrics} from "@msheet/grid-layout";
 import {buildGridRenderTransaction} from "../transaction";

@@ -18,6 +18,7 @@ import type {
   ChartMarkerShape,
   ChartMarkerStyle,
   ChartRangeReference,
+  ChartCategoryStyle,
   ChartSeriesSpec,
   ChartSeriesStyle,
   ChartSheetObjectSpec,
@@ -287,6 +288,7 @@ export function normalizeChartSeriesSpec(
     && series.sourceIndex >= 0
     ? series.sourceIndex
     : undefined;
+  const sourceLine = normalizeChartRangeReference(series.sourceLine);
   const valuesSource = normalizeChartRangeReference(series.valuesSource);
   const bubbleSizeSource = normalizeChartRangeReference(series.bubbleSizeSource);
   const xValuesSource = normalizeChartRangeReference(series.xValuesSource);
@@ -299,7 +301,7 @@ export function normalizeChartSeriesSpec(
     ) {
       return undefined;
     }
-  } else if ((sourceIndex === undefined) === (valuesSource === undefined)) {
+  } else if ((sourceIndex === undefined && !sourceLine) === (valuesSource === undefined)) {
     return undefined;
   }
   const axisGroup = series.axisGroup && AXIS_GROUPS.has(series.axisGroup)
@@ -326,6 +328,7 @@ export function normalizeChartSeriesSpec(
       : nameSource ? { nameSource } : name ? { name } : {}),
     ...(semanticKey ? { semanticKey } : {}),
     ...(sourceIndex === undefined ? {} : { sourceIndex }),
+    ...(sourceLine ? {sourceLine} : {}),
     ...(style ? { style } : {}),
     ...(valuesSource ? { valuesSource } : {}),
     ...(xValuesSource ? { xValuesSource } : {}),
@@ -385,6 +388,31 @@ export function normalizeChartSeriesStyles(
   return normalized.length > 0
     ? normalized.map((style) => style ? { ...style } : {})
     : undefined;
+}
+
+/** Line-keyed entries carry their identity; an entry without a style has nothing to keep. */
+export function normalizeChartCategoryStyles(
+  styles: readonly ChartCategoryStyle[] | undefined,
+): ChartCategoryStyle[] | undefined {
+  const kept = styles && Array.from(styles).filter((style) => !style?.sourceLine || normalizeChartSeriesStyle(style));
+  const lines = kept?.map((style) => normalizeChartRangeReference(style?.sourceLine));
+  return normalizeChartSeriesStyles(kept)?.map((style, index) => lines![index] ? { ...style, sourceLine: lines![index] } : style);
+}
+
+/** Positional styles from a resolved `categoryIndex -> categoryStyles index` map, for
+ * consumers that index by category. Line identities are not copied. */
+export function positionChartCategoryStyles<T extends ChartSeriesStyle & { readonly sourceLine?: unknown }>(
+  styles: readonly T[] | undefined,
+  resolved: Iterable<readonly [number, number]>,
+): ChartSeriesStyle[] | undefined {
+  const result: ChartSeriesStyle[] = [];
+  for (const [categoryIndex, presentationIndex] of resolved) {
+    const style = styles?.[presentationIndex];
+    if (!style) continue;
+    const { sourceLine: _line, ...presentation } = style;
+    result[categoryIndex] = presentation;
+  }
+  return result.length > 0 ? Array.from(result, (style) => style ?? {}) : undefined;
 }
 
 export function normalizeChartAxisSpec(
@@ -554,7 +582,7 @@ export function normalizeChartSpec(
   const type = normalizeChartType(spec?.type);
   const axes = normalizeChartAxesSpec(spec?.axes);
   const categorySource = normalizeChartRangeReference(spec?.categorySource);
-  const categoryStyles = normalizeChartSeriesStyles(spec?.categoryStyles);
+  const categoryStyles = normalizeChartCategoryStyles(spec?.categoryStyles);
   const dataLabelOptions = normalizeChartDataLabelsSpec(spec?.dataLabelOptions);
   const dataOptions = normalizeChartDataOptions(spec?.dataOptions);
   const legend = normalizeChartLegendSpec(spec?.legend);

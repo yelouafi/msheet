@@ -1,6 +1,7 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { BorderEdge, BorderStyle } from "@msheet/core/types";
 import { createBorderStyle, createBorderEdgeKey, getCellBorderEdgeRef, getBorderEdgeOwnerForSide, type BorderSide } from "@msheet/core/borders";
-import { normalizeDocumentColor } from "@msheet/core/document-colors";
+import {normalizeColorSpec} from "@msheet/core/colors";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { equalData } from "../internal/equal-data";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -13,16 +14,16 @@ export function prepareCellBorders(current: Readonly<Record<string, Immutable<Bo
   const pending = new Map<string, {key: string; owner: "start" | "end"; row: number; col: number; style: BorderStyle | null}>();
   for (const write of writes) {
     budget.charge("maxMaterializedCells", 1);
-    if (!write || ![write.row, write.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER)
+    if (!write || !isCellCoordinate(write.row, write.col)
       || !["top", "right", "bottom", "left"].includes(write.side)) throw new TypeError("Invalid cell border coordinate or side.");
     let style: BorderStyle | null = null;
     if (write.style !== null) {
       const input = write.style;
       if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some(key => !["color", "width", "lineStyle"].includes(key))
-        || (input.color !== undefined && !normalizeDocumentColor(input.color))
+        || (input.color !== undefined && !normalizeColorSpec(input.color))
         || (input.width !== undefined && (typeof input.width !== "number" || !Number.isFinite(input.width)))
         || (input.lineStyle !== undefined && !["solid", "dotted", "dashed", "double"].includes(input.lineStyle))) throw new TypeError("Invalid border style.");
-      style = createBorderStyle({...input, ...(input.color === undefined ? {} : {color: normalizeDocumentColor(input.color)})});
+      style = createBorderStyle({...input, ...(input.color === undefined ? {} : {color: normalizeColorSpec(input.color)})});
     }
     const edge = getCellBorderEdgeRef(write.row, write.col, write.side), owner = getBorderEdgeOwnerForSide(write.side);
     const key = createBorderEdgeKey(edge.axis, edge.line, edge.offset), token = `${key}:${owner}`;

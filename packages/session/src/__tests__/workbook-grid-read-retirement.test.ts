@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load the legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use the current session");});
 import {createWorkbookSession, getWorkbookCellReadModel} from "../runtime";
 const make = () => createWorkbookSession({rows: 20, cols: 10}, error => {throw error;});

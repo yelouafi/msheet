@@ -36,9 +36,9 @@ it("grows rows and columns with exact edge inheritance and no reference movement
 it("retains renamed references through enormous compact growth", () => {
   const original = fixture()[1];
   const renamed = ownData({...original, bindings: renameStructuralFormulaBindings(original.bindings, "report", "Report", "Renamed", budget())});
-  const grown = growNameCallerBindings(renamed, {rows: 20, cols: 10}, {rows: 100000000, cols: 100000000}, budget());
+  const grown = growNameCallerBindings(renamed, {rows: 20, cols: 10}, {rows: 500000, cols: 16384}, budget());
   expect(grown.bindings.length).toBeLessThan(20);
-  expect(resolve(grown, 99999999, 0)).toBe("=A100000004+Renamed!$B$8");
+  expect(resolve(grown, 499999, 0)).toBe("=A500004+Renamed!$B$8");
   expect(resolve(renamed, 19, 0)).toBe("=A24+Renamed!$B$8");
 });
 it("rejects shrinkage and incomplete or duplicate original coverage", () => {

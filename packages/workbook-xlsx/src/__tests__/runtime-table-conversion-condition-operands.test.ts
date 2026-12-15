@@ -35,7 +35,7 @@ it.each(cases)("preserves historical $label conditional-format operands through 
     const flags = (snapshot: ReturnType<typeof runtime.snapshot>) => probes.map(cell => snapshot.format(sheetId, cell).format?.italic === true);
     expect(flags(before)).toEqual([true, false]);
     const exported = await serializeRuntimeXlsxWorkbook(document, options);
-    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, options, {time: 1000, randomSeed: 42});
+    const imported = await parseRuntimeXlsxWorkbook(exported.bytes, options, {timeZoneOffsetMinutes: 0, time: 1000, randomSeed: 42});
     expect(imported.warnings).toEqual([]);
     expect(runtime.snapshot()).toBe(before);
     expect(runtime.snapshot().document()).toEqual(document);
@@ -47,6 +47,7 @@ it.each(cases)("preserves historical $label conditional-format operands through 
         {row: 2, col: 1, input: amounts[1]}, {row: 5, col: 2, input: amounts[0]},
       ]})).toMatchObject({status: "committed"});
       expect(flags(loaded.runtime.snapshot())).toEqual([false, true]);
+      expect(loaded.runtime.snapshot().document().sheets[sheetId].conditionalFormats).toHaveLength(2);
       expect(loaded.runtime.snapshot().document().sheets[sheetId].conditionalFormats?.every(rule => rule.stopIfTrue)).toBe(true);
       expect(exported.warnings).toEqual(condition.type === "text" || condition.type === "date" ? [{
         code: "conditional-formats", sheetName: "Sheet1",

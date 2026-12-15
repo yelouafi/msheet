@@ -102,13 +102,18 @@ function cloneFrozenFunctionDefinition(
   // caller definition from changing the registry. State hidden in the source
   // closure is intentionally outside the plain-data ownership contract.
   const sourceImplementation = definition.impl;
+  const {compiledCall,resultCall,referenceCall, ...metadata} = definition;
   const implementation: FormulaFunctionImplementation = (args, ctx, evaluate) => (
     sourceImplementation(args, ctx, evaluate)
   );
   Object.freeze(implementation);
 
   return Object.freeze({
-    ...definition,
+    ...metadata,
+    ...(referenceCall?.implementation === sourceImplementation ? {referenceCall: Object.freeze({...referenceCall})} : {}),
+    ...(resultCall?.implementation === sourceImplementation ? {resultCall:Object.freeze({...resultCall})} : {}),
+    ...(compiledCall?.implementation === sourceImplementation
+      ? {compiledCall: Object.freeze({...compiledCall})} : {}),
     ...(definition.parameters
       ? { parameters: Object.freeze(definition.parameters.map(cloneFrozenParameter)) }
       : {}),

@@ -48,7 +48,10 @@ it.each([false, true])("shows renamed and deleted references without resetting r
   } finally {session.dispose();}
 });
 
-it.each(["conditionalFormat.clearRanges", "cells.clearFormatting", "cells.clearAll"] as const)("projects the surviving formula after %s removes a bound rule's anchor", async kind => {
+it.each([
+  ["conditionalFormat.clearRanges", false], ["cells.clearFormatting", false], ["cells.clearAll", false],
+  ["conditionalFormat.clearRanges", true], ["cells.clearFormatting", true], ["cells.clearAll", true],
+] as const)("retains formula semantics after %s removes an anchor (bound: %s)", async (kind, bound) => {
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), sheetId = "sheet-1";
   try {
     await session.execute({kind: "name.setFormula", name: "Limit", sheetId, baseCell: {row: 0, col: 0}, refersTo: "=5"});
@@ -56,16 +59,59 @@ it.each(["conditionalFormat.clearRanges", "cells.clearFormatting", "cells.clearA
     await session.execute({kind: "conditionalFormat.create", sheetId, definition: {
       ranges: [{start: {row: 0, col: 0}, end: {row: 2, col: 0}}], condition: {type: "formula", formula: "=B2>Limit"}, format: {bold: true},
     }});
-    await session.execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "insert", index: 0, count: 1});
+    await session.execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "insert", index: bound ? 1 : 0, count: 1});
     await session.execute({kind: "name.rename", name: "Limit", newName: "Threshold"});
-    expect((await session.execute({kind, sheetId, ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}]})).status).toBe("committed");
+    expect((await session.execute({kind, sheetId, ranges: [{start: {row: bound ? 0 : 1, col: 0}, end: {row: bound ? 0 : 1, col: 0}}]})).status).toBe("committed");
     const before = session.snapshot(), rule = getWorkbookConditionalFormatReadModel(before).rules[0].rule;
-    expect(rule.formulaAnchor).toEqual({row: 2, col: 0});
-    expect(rule.condition).toEqual({type: "formula", formula: "=B4>Threshold"});
+    // Uniform structural edits collapse. An unbound rule retains its explicit
+    // anchor after clear; a retained program projects to its first survivor.
+    expect(getWorkbookConditionalFormatReadModel(before).rules).toHaveLength(1);
+    expect(rule.formulaAnchor).toEqual({row: 1, col: 0});
+    expect(rule.ranges).toEqual([{start: {row: bound ? 1 : 2, col: 0}, end: {row: 3, col: 0}}]);
+    expect(rule.condition).toEqual({type: "formula", formula: bound ? "=B4>Threshold" : "=B3>Threshold"});
+    const bindings = before.workbook.document().sheets[sheetId].conditionalFormats![0].formulaBindings;
+    if (bound) { expect(bindings).toHaveLength(1); expect(bindings![0].bindings).toHaveLength(2); }
+    else expect(bindings).toBeUndefined();
     expect(before.workbook.formats(sheetId, rule.ranges[0])[0].format?.bold).toBe(true);
     await session.execute(createWorkbookConditionalFormatCommand(before, {ranges: rule.ranges, condition: rule.condition, format: {...rule.format, italic: true}}, rule.id));
     expect(session.snapshot().workbook.document().sheets[sheetId].conditionalFormats![0].formulaBindings)
       .toEqual(before.workbook.document().sheets[sheetId].conditionalFormats![0].formulaBindings);
     expect(session.snapshot().workbook.formats(sheetId, rule.ranges[0])[0].format?.italic).toBe(true);
+  } finally {session.dispose();}
+});
+
+
+it("preserves nonuniform conditional-format programs on editor format edits after a partial range move", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), sheetId = "sheet-1";
+  try {
+    await session.execute({kind: "cells.editMany", sheetId, writes: [
+      {row: 0, col: 1, input: "10"}, {row: 1, col: 1, input: "10"}, {row: 2, col: 1, input: "10"}, {row: 4, col: 1, input: "0"},
+    ]});
+    await session.execute({kind: "conditionalFormat.create", sheetId, definition: {
+      ranges: [{start: {row: 0, col: 0}, end: {row: 2, col: 0}}],
+      condition: {type: "formula", formula: "=B1>5"}, format: {bold: true},
+    }});
+    expect((await session.execute({kind: "range.move", sourceSheetId: sheetId,
+      sourceRange: {start: {row: 1, col: 0}, end: {row: 1, col: 0}}, targetSheetId: sheetId, targetStart: {row: 4, col: 0}})).status).toBe("committed");
+    const before = session.snapshot(), model = getWorkbookConditionalFormatReadModel(before);
+    expect(model.rules).toHaveLength(1);
+    const rule = model.rules[0].rule;
+    expect(rule.condition).toEqual({type: "formula", formula: "=B1>5"});
+    expect(rule.ranges).toEqual([
+      {start: {row: 0, col: 0}, end: {row: 0, col: 0}},
+      {start: {row: 2, col: 0}, end: {row: 2, col: 0}},
+      {start: {row: 4, col: 0}, end: {row: 4, col: 0}},
+    ]);
+    const bindings = before.workbook.document().sheets[sheetId].conditionalFormats![0].formulaBindings;
+    expect(bindings).toHaveLength(1); expect(bindings![0].bindings).toHaveLength(3);
+    expect((await session.execute(createWorkbookConditionalFormatCommand(before, {
+      ranges: rule.ranges, condition: rule.condition, format: {...rule.format, italic: true},
+    }, rule.id))).status).toBe("committed");
+    const after = session.snapshot();
+    expect(after.workbook.document().sheets[sheetId].conditionalFormats![0].formulaBindings).toEqual(bindings);
+    // A5 retains =B2>5 after the move; uniform fallback =B5>5 would be false.
+    expect([0, 2, 4].map(row => after.workbook.format(sheetId, {row, col: 0}).format?.italic)).toEqual([true, true, true]);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
   } finally {session.dispose();}
 });

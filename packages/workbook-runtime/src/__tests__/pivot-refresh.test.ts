@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import { getNamedRangeStorageKey } from "@msheet/core/named-ranges";
 import { prepareStructuralNameBindings } from "../features/structural-name-bindings";
 import { createNameFormulaReader } from "../features/name-formula-reader";
@@ -21,13 +22,13 @@ import { prepareWorkbookCommand } from "../prepare-command";
 import { createFormulaEnvironment } from "../formula-environment";
 import { CommandCoordinator } from "../internal/command-coordinator";
 import { readStoredCell } from "../internal/cell-store";
-import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { createCommandBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { storeDomainData } from "../model/domain-data";
 import { ownData } from "../internal/owned-data";
 import type { PivotSource, WorkbookState, CalculatedCell } from "../model/workbook";
 import type { Immutable } from "../internal/owned-data";
 
-const budget = () => createCalculationBudget(resolveCalculationLimits());
+const budget = () => createCommandBudget(resolveCalculationLimits());
 const measure = (id: string) => ({id, sourceFieldId: "amount", caption: id, summarizeBy: "sum" as const});
 const narrow = storeDomainData(normalizePivotDefinition({rowFieldIds: [], columnFieldIds: [], filters: [], measures: [measure("sum")]}));
 const wide = storeDomainData(normalizePivotDefinition({rowFieldIds: ["group"], columnFieldIds: [], filters: [], measures: [measure("first"), measure("second"), measure("third")]}));
@@ -35,7 +36,7 @@ const wide = storeDomainData(normalizePivotDefinition({rowFieldIds: ["group"], c
 it("runs suspended refresh through the coordinator and publishes a formula chain once", async () => {
   const {edited, registry, limits} = await chained();
   const coordinator = new CommandCoordinator<WorkbookState, string>(edited, base => ({status: "pending",
-    ...startPivotCalculationPlan(planSettledPivotRefresh(base.state, base.state, ["B", "A"], registry, limits, new Date(0), budget()), synchronousPivotComputationExecutor)}), () => {});
+    ...startPivotCalculationPlan(planSettledPivotRefresh(base.state, base.state, ["B", "A"], registry, limits, budget()), synchronousPivotComputationExecutor)}), () => {});
   const observations: unknown[] = [];
   coordinator.subscribe(commit => observations.push(commit.after.state.calculation.pivots.B.sourceSnapshot.records[0].amount));
   const refreshed = await coordinator.execute("refresh");
@@ -62,8 +63,8 @@ it("preserves downstream repair, collision and cycle outcomes across suspension"
   const collision = ownData({...original, document: {...original.document, pivotTables: {...original.document.pivotTables,
     B: {...original.document.pivotTables.B, definition: wide}}}});
   for (const candidate of [repaired, cycle, invalid, collision, original]) {
-    const expected = prepareSettledPivotRefresh(candidate, candidate, ["B", "A"], registry, limits, new Date(0), budget());
-    const actual = await startPivotCalculationPlan(planSettledPivotRefresh(candidate, candidate, ["B", "A"], registry, limits, new Date(0), budget()), synchronousPivotComputationExecutor).result;
+    const expected = prepareSettledPivotRefresh(candidate, candidate, ["B", "A"], registry, limits, budget());
+    const actual = await startPivotCalculationPlan(planSettledPivotRefresh(candidate, candidate, ["B", "A"], registry, limits, budget()), synchronousPivotComputationExecutor).result;
     expect(actual).toEqual(expected);
   }
 });
@@ -71,7 +72,7 @@ it("preserves downstream repair, collision and cycle outcomes across suspension"
 it("stops suspended sibling calculations on cancellation", async () => {
   const candidate = await fixture(), registry = createFormulaEnvironment([]);
   let calls = 0, cancellations = 0;
-  const task = startPivotCalculationPlan(planSettledPivotRefresh(candidate, candidate, ["A", "B"], registry, resolveCalculationLimits(), new Date(0), budget()), {
+  const task = startPivotCalculationPlan(planSettledPivotRefresh(candidate, candidate, ["A", "B"], registry, resolveCalculationLimits(), budget()), {
     execute() {calls++; return {result: new Promise(() => {}), cancel() {cancellations++;}};},
   });
   const rejected = expect(task.result).rejects.toThrow("cancelled");
@@ -83,7 +84,7 @@ it("stops suspended sibling calculations on cancellation", async () => {
 it("maps worker allocation exhaustion to terminal refresh rejection", async () => {
   const candidate = await fixture(), limits = resolveCalculationLimits({maxMaterializedCells: 6});
   const actual = await startPivotCalculationPlan(planSettledPivotRefresh(candidate, candidate, ["A", "B"], createFormulaEnvironment([]), limits,
-    new Date(0), createCalculationBudget(limits)), synchronousPivotComputationExecutor).result;
+    createCommandBudget(limits)), synchronousPivotComputationExecutor).result;
   expect(actual).toMatchObject({status: "rejected", code: "calculationLimit"});
 });
 
@@ -91,9 +92,9 @@ it("settles automatic Pivot captures and final source revisions through the susp
   const {state, edited, registry, limits} = await chained();
   const candidate = ownData({...edited, document: {...edited.document, pivotSources: Object.fromEntries(
     Object.entries(edited.document.pivotSources).map(([id, source]) => [id, {...source, refreshPolicy: "onSourceChange" as const}]))}});
-  const expected = prepareWorkbookCandidate(state, candidate, registry, limits, new Date(0), budget());
+  const expected = prepareWorkbookCandidate(state, candidate, registry, limits, budget());
   expect(expected.status).toBe("prepared");
-  const actual = await startPivotCalculationPlan(planWorkbookCandidate(state, candidate, registry, limits, new Date(0), budget()), synchronousPivotComputationExecutor).result;
+  const actual = await startPivotCalculationPlan(planWorkbookCandidate(state, candidate, registry, limits, budget()), synchronousPivotComputationExecutor).result;
   expect(actual).toEqual(expected);
   if (actual.status !== "prepared") return;
   expect(actual.state.calculation.pivots.B.sourceSnapshot.records[0].amount).toEqual({kind: "number", value: 11});
@@ -158,10 +159,10 @@ it("proposes grid growth and keeps current dimensions and allocator state unchan
 it("returns source/budget failures without consuming result revisions", async () => {
   const candidate = await fixture();
   expect(preparePivotRefresh(candidate, ["A", "missing"], budget())).toMatchObject({status: "rejected", code: "missingPivot"});
-  expect(preparePivotRefresh(candidate, ["A", "B"], createCalculationBudget(resolveCalculationLimits({maxMaterializedCells: 5}))))
+  expect(preparePivotRefresh(candidate, ["A", "B"], createCommandBudget(resolveCalculationLimits({maxMaterializedCells: 5}))))
     .toMatchObject({status: "rejected", code: "calculationLimit"});
   // Source capture fits exactly; aggregation must still share that budget.
-  expect(preparePivotRefresh(candidate, ["A", "B"], createCalculationBudget(resolveCalculationLimits({maxMaterializedCells: 6}))))
+  expect(preparePivotRefresh(candidate, ["A", "B"], createCommandBudget(resolveCalculationLimits({maxMaterializedCells: 6}))))
     .toMatchObject({status: "rejected", code: "calculationLimit"});
   expect(candidate.calculation.pivots.A.resultRevision).toBe(4);
   expect(candidate.calculation.pivots.B.resultRevision).toBe(9);
@@ -193,7 +194,7 @@ it("publishes results and dependent formulas together and restores them exactly"
   const coordinator = new CommandCoordinator<WorkbookState, string>(state, base => {
     const allocation = budget();
     const proposal = preparePivotRefresh(base.state, ["A", "B"], allocation);
-    return proposal.status === "rejected" ? proposal : preparePivotRefreshInstallation(base.state, base.state, proposal, registry, limits, new Date(0), allocation);
+    return proposal.status === "rejected" ? proposal : preparePivotRefreshInstallation(base.state, base.state, proposal, registry, limits, allocation);
   }, () => {});
   const observations: unknown[] = [];
   coordinator.subscribe(commit => observations.push([commit.after.state.calculation.pivots.A.resultRevision, cellValue(commit.after.state, 0, 9), cellValue(commit.after.state, 2, 9)]));
@@ -211,12 +212,13 @@ it("publishes results and dependent formulas together and restores them exactly"
   expect(calls()).toBe(1);
 });
 
-it("discards installed results when dependent calculation exceeds its budget", async () => {
+// Command-level resource: the cumulative maxMaterializedCells of Pivot installation and result projection (not formula work).
+it("discards installed results when installation exhausts the command materialization budget", async () => {
   const {state, registry} = await consumers();
-  const limits = resolveCalculationLimits({maxFormulaEvaluations: 1});
+  const limits = resolveCalculationLimits({maxMaterializedCells: 1});
   const coordinator = new CommandCoordinator<WorkbookState, string>(state, base => {
     const proposal = preparePivotRefresh(base.state, ["A", "B"], budget());
-    return proposal.status === "rejected" ? proposal : preparePivotRefreshInstallation(base.state, base.state, proposal, registry, limits, new Date(0), createCalculationBudget(limits));
+    return proposal.status === "rejected" ? proposal : preparePivotRefreshInstallation(base.state, base.state, proposal, registry, limits, createCommandBudget(limits));
   }, () => {});
   let notifications = 0;
   coordinator.subscribe(() => notifications++);
@@ -230,7 +232,7 @@ it("still recalculates volatile formulas whose generated dependencies changed", 
   const {state, registry, calls} = await consumers(true);
   const proposal = preparePivotRefresh(state, ["A", "B"], budget());
   if (proposal.status !== "prepared") throw new Error("Expected proposal");
-  const installed = preparePivotRefreshInstallation(state, state, proposal, registry, resolveCalculationLimits(), new Date(0), budget());
+  const installed = preparePivotRefreshInstallation(state, state, proposal, registry, resolveCalculationLimits(), budget());
   expect(installed.status).toBe("prepared");
   expect(calls()).toBe(2);
 });
@@ -239,14 +241,14 @@ it("rejects stale or copied proposals and advances revisions once across provisi
   const candidate = await fixture(), registry = createFormulaEnvironment([]), limits = resolveCalculationLimits();
   const proposal = preparePivotRefresh(candidate, ["A", "B"], budget());
   if (proposal.status !== "prepared") throw new Error("Expected refresh proposal");
-  expect(preparePivotRefreshInstallation(candidate, candidate, {...proposal}, registry, limits, new Date(0), budget())).toMatchObject({code: "stalePivotRefresh"});
-  const first = preparePivotRefreshInstallation(candidate, candidate, proposal, registry, limits, new Date(0), budget());
+  expect(preparePivotRefreshInstallation(candidate, candidate, {...proposal}, registry, limits, budget())).toMatchObject({code: "stalePivotRefresh"});
+  const first = preparePivotRefreshInstallation(candidate, candidate, proposal, registry, limits, budget());
   if (first.status !== "prepared") throw new Error("Expected installation");
   const next = ownData(first.state);
-  expect(preparePivotRefreshInstallation(candidate, next, proposal, registry, limits, new Date(0), budget())).toMatchObject({code: "stalePivotRefresh"});
+  expect(preparePivotRefreshInstallation(candidate, next, proposal, registry, limits, budget())).toMatchObject({code: "stalePivotRefresh"});
   const secondProposal = preparePivotRefresh(next, ["A", "B"], budget());
   if (secondProposal.status !== "prepared") throw new Error("Expected second proposal");
-  const second = preparePivotRefreshInstallation(candidate, next, secondProposal, registry, limits, new Date(0), budget());
+  const second = preparePivotRefreshInstallation(candidate, next, secondProposal, registry, limits, budget());
   if (second.status !== "prepared") throw new Error("Expected second installation");
   expect(second.state.calculation.pivots.A.resultRevision).toBe(5);
   expect(second.state.calculation.pivots.B.resultRevision).toBe(10);
@@ -255,7 +257,7 @@ it("rejects stale or copied proposals and advances revisions once across provisi
 async function chained() {
   const registry = createFormulaEnvironment([reference, logical]), limits = resolveCalculationLimits();
   const initial = await fixture();
-  const prime = prepareSettledPivotRefresh(initial, initial, ["A", "B"], registry, limits, new Date(0), budget());
+  const prime = prepareSettledPivotRefresh(initial, initial, ["A", "B"], registry, limits, budget());
   if (prime.status !== "prepared") throw new Error("Expected initial refresh");
   const edit = (state: Immutable<WorkbookState>, writes: {row: number; col: number; input: string}[]) => {
     const prepared = prepareWorkbookCommand({revision: 0, state}, {kind: "cells.write", sheetId: "sheet-1", writes}, registry);
@@ -268,7 +270,7 @@ async function chained() {
       range: {start: {row: 0, col: 2}, end: {row: 1, col: 2}}, fieldIds: ["amount"], refreshPolicy: "manual" as const}},
     pivotTables: {...withFormula.document.pivotTables, B: {...withFormula.document.pivotTables.B, sourceId: "dependent"}},
   }});
-  const seeded = prepareSettledPivotRefresh(candidate, candidate, ["B"], registry, limits, new Date(0), budget());
+  const seeded = prepareSettledPivotRefresh(candidate, candidate, ["B"], registry, limits, budget());
   if (seeded.status !== "prepared") throw new Error("Expected dependent refresh");
   const state = ownData(seeded.state);
   return {state, edited: edit(state, [{row: 1, col: 1, input: "11"}]), edit, registry, limits};
@@ -277,7 +279,7 @@ async function chained() {
 it("settles a Pivot/formula/Pivot chain before its single publication", async () => {
   const {edited, registry, limits} = await chained();
   const coordinator = new CommandCoordinator<WorkbookState, string>(edited, base =>
-    prepareSettledPivotRefresh(base.state, base.state, ["B", "A"], registry, limits, new Date(0), budget()), () => {});
+    prepareSettledPivotRefresh(base.state, base.state, ["B", "A"], registry, limits, budget()), () => {});
   const observations: unknown[] = [];
   coordinator.subscribe(commit => {
     observations.push(commit.after.state.calculation.pivots.B.sourceSnapshot.records[0].amount);
@@ -294,14 +296,14 @@ it("settles a Pivot/formula/Pivot chain before its single publication", async ()
 it("rejects a fixed-value Pivot cycle rather than accepting matching source values", async () => {
   const {state, edit, registry, limits} = await chained();
   const candidate = edit(state, [{row: 1, col: 2, input: "=Report!E3"}]);
-  expect(prepareSettledPivotRefresh(candidate, candidate, ["B"], registry, limits, new Date(0), budget()))
+  expect(prepareSettledPivotRefresh(candidate, candidate, ["B"], registry, limits, budget()))
     .toMatchObject({status: "rejected", code: "pivotDependencyCycle"});
 });
 
 it("revalidates dynamically changed reads even when the captured values still match", async () => {
   const {edited, edit, registry, limits} = await chained();
   const candidate = edit(edited, [{row: 1, col: 2, input: '=INDIRECT(IF(Report!E5>5,"Report!E3","Report!E5"))'}]);
-  expect(prepareSettledPivotRefresh(candidate, candidate, ["A", "B"], registry, limits, new Date(0), budget()))
+  expect(prepareSettledPivotRefresh(candidate, candidate, ["A", "B"], registry, limits, budget()))
     .toMatchObject({status: "rejected", code: "pivotDependencyCycle"});
 });
 
@@ -313,7 +315,7 @@ it("lets upstream refresh repair a downstream header and dynamic cycle before pu
   ]);
   expect(preparePivotRefresh(candidate, ["A", "B"], budget())).toMatchObject({status: "rejected", code: "invalidHeader"});
   const coordinator = new CommandCoordinator<WorkbookState, string>(candidate, base =>
-    prepareSettledPivotRefresh(base.state, base.state, ["B", "A"], registry, limits, new Date(0), budget()), () => {});
+    prepareSettledPivotRefresh(base.state, base.state, ["B", "A"], registry, limits, budget()), () => {});
   const observations: unknown[] = [];
   coordinator.subscribe(commit => observations.push(commit.after.state.calculation.pivots.B.sourceSnapshot.records[0].amount));
   expect(await coordinator.execute("refresh")).toMatchObject({status: "committed"});
@@ -326,7 +328,7 @@ it("discards ready upstream work when the downstream source remains invalid", as
   const {edited, edit, registry, limits} = await chained();
   const candidate = edit(edited, [{row: 0, col: 2, input: "=1/0"}]);
   const coordinator = new CommandCoordinator<WorkbookState, string>(candidate, base =>
-    prepareSettledPivotRefresh(base.state, base.state, ["A", "B"], registry, limits, new Date(0), budget()), () => {});
+    prepareSettledPivotRefresh(base.state, base.state, ["A", "B"], registry, limits, budget()), () => {});
   let notifications = 0; coordinator.subscribe(() => notifications++);
   expect(await coordinator.execute("refresh")).toMatchObject({status: "rejected", code: "invalidHeader"});
   expect(coordinator.read().state).toBe(candidate);
@@ -336,18 +338,18 @@ it("discards ready upstream work when the downstream source remains invalid", as
 it("discards all passes on a late budget failure and bounds nonconverging refreshes", async () => {
   const {state, edited, edit, registry, limits} = await chained();
   const measured = budget();
-  expect(prepareSettledPivotRefresh(edited, edited, ["A", "B"], registry, limits, new Date(0), measured).status).toBe("prepared");
+  expect(prepareSettledPivotRefresh(edited, edited, ["A", "B"], registry, limits, measured).status).toBe("prepared");
   const used = limits.maxMaterializedCells - measured.remaining("maxMaterializedCells");
   const limited = resolveCalculationLimits({maxMaterializedCells: used - 1});
   const coordinator = new CommandCoordinator<WorkbookState, string>(edited, base =>
-    prepareSettledPivotRefresh(base.state, base.state, ["A", "B"], registry, limited, new Date(0), createCalculationBudget(limited)), () => {});
+    prepareSettledPivotRefresh(base.state, base.state, ["A", "B"], registry, limited, createCommandBudget(limited)), () => {});
   let notifications = 0; coordinator.subscribe(() => notifications++);
   expect(await coordinator.execute("refresh")).toMatchObject({status: "rejected", code: "calculationLimit"});
   expect(coordinator.read().state).toBe(edited);
   expect(notifications).toBe(0);
   const cyclic = edit(state, [{row: 1, col: 2, input: "=Report!E3+1"}]);
   const cycleLimits = resolveCalculationLimits({maxMaterializedCells: 200});
-  expect(prepareSettledPivotRefresh(cyclic, cyclic, ["B"], registry, cycleLimits, new Date(0), createCalculationBudget(cycleLimits)))
+  expect(prepareSettledPivotRefresh(cyclic, cyclic, ["B"], registry, cycleLimits, createCommandBudget(cycleLimits)))
     .toMatchObject({status: "rejected", code: "calculationLimit"});
 });
 
@@ -388,7 +390,7 @@ it("refreshes successful siblings together when their new extent repairs an init
   // B is above A on the report sheet; request order does not set refresh order.
   expect(Object.keys(attempts.results)).toEqual(["B", "A"]);
   const coordinator = new CommandCoordinator<WorkbookState, string>(candidate, base =>
-    prepareSettledPivotRefresh(base.state, base.state, ["C", "A", "B"], registry, limits, new Date(0), budget()), () => {});
+    prepareSettledPivotRefresh(base.state, base.state, ["C", "A", "B"], registry, limits, budget()), () => {});
   let notifications = 0; coordinator.subscribe(() => notifications++);
   expect(await coordinator.execute("refresh")).toMatchObject({status: "committed"});
   expect(notifications).toBe(1);
@@ -402,7 +404,7 @@ it("refreshes successful siblings together when their new extent repairs an init
 it("dispatches refresh as one reversible command and captures caller IDs before queuing", async () => {
   const {edited, registry, limits} = await chained();
   const coordinator = new CommandCoordinator<WorkbookState, WorkbookCommand>(edited,
-    (base, command) => prepareWorkbookCommand(base, command, registry, limits, new Date(0)), () => {});
+    (base, command) => prepareWorkbookCommand(base, command, registry, limits, captureEvaluationClock(new Date(0))), () => {});
   const ids = ["B", "A", "B"];
   let notifications = 0; coordinator.subscribe(() => notifications++);
   const pending = coordinator.execute({kind: "pivot.refresh", pivotIds: ids});
@@ -423,7 +425,7 @@ it("dispatches refresh as one reversible command and captures caller IDs before 
 it("keeps repeated batched refreshes on the original revision base and rolls back later rejection", async () => {
   const {state, registry, limits} = await chained();
   const coordinator = new CommandCoordinator<WorkbookState, WorkbookCommand>(state,
-    (base, command) => prepareWorkbookCommand(base, command, registry, limits, new Date(0)), () => {});
+    (base, command) => prepareWorkbookCommand(base, command, registry, limits, captureEvaluationClock(new Date(0))), () => {});
   const commands: WorkbookCommand & {kind: "workbook.batch"} = {kind: "workbook.batch", commands: [
     {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 1, input: "11"}]},
     {kind: "pivot.refresh", pivotIds: ["A", "B"]},
@@ -486,7 +488,7 @@ async function automaticFixture(manualDependent = false) {
   if (prepared.status !== "prepared") throw new Error("Expected automatic fixture preparation");
   const initial = ownData(prepared.state);
   const coordinator = new CommandCoordinator<WorkbookState, WorkbookCommand>(initial,
-    (base, command) => prepareWorkbookCommand(base, command, registry, limits, new Date(0)), () => {});
+    (base, command) => prepareWorkbookCommand(base, command, registry, limits, captureEvaluationClock(new Date(0))), () => {});
   return {initial, coordinator, registry, limits};
 }
 
@@ -543,12 +545,12 @@ it("rejects a new automatic dependency cycle even when source values remain iden
 it("rolls back the authored edit when automatic refresh exhausts the shared command budget", async () => {
   const {initial, registry, limits} = await automaticFixture();
   const command: WorkbookCommand = {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 1, input: "31"}]};
-  const measured = createCalculationBudget(limits);
-  expect(prepareWorkbookCommand({revision: 0, state: initial}, command, registry, limits, new Date(0), measured).status).toBe("prepared");
+  const measured = createCommandBudget(limits);
+  expect(prepareWorkbookCommand({revision: 0, state: initial}, command, registry, limits, captureEvaluationClock(new Date(0)), measured).status).toBe("prepared");
   const used = limits.maxMaterializedCells - measured.remaining("maxMaterializedCells");
   const restricted = resolveCalculationLimits({maxMaterializedCells: used - 1});
   const coordinator = new CommandCoordinator<WorkbookState, WorkbookCommand>(initial,
-    (base, descriptor) => prepareWorkbookCommand(base, descriptor, registry, restricted, new Date(0)), () => {});
+    (base, descriptor) => prepareWorkbookCommand(base, descriptor, registry, restricted, captureEvaluationClock(new Date(0))), () => {});
   let notifications = 0; coordinator.subscribe(() => notifications++);
   expect(await coordinator.execute(command)).toMatchObject({status: "rejected", code: "calculationLimit"});
   expect(coordinator.read().state).toBe(initial);
@@ -710,14 +712,14 @@ it.each(["movement", "refresh"] as const)("preserves named caller history throug
   if (kind === "movement") {
     prepared = preparePivotMovement(candidate, {kind: "pivot.setPlacements", updates: [
       {pivotId: "A", sheetId: "sheet-2", anchor: {row: 9, col: 9}},
-    ]}, registry, limits, new Date(0), budget());
+    ]}, registry, limits, budget());
   } else {
     const relocated = ownData({...candidate, document: {...candidate.document, pivotTables: {...candidate.document.pivotTables,
       A: {...candidate.document.pivotTables.A, anchor: {row: 9, col: 9}},
     }}});
     const proposal = preparePivotRefresh(relocated, ["A", "B"], budget());
     if (proposal.status !== "prepared") throw Error(JSON.stringify(proposal));
-    prepared = preparePivotRefreshInstallation(candidate, relocated, proposal, registry, limits, new Date(0), budget());
+    prepared = preparePivotRefreshInstallation(candidate, relocated, proposal, registry, limits, budget());
   }
   if (prepared.status !== "prepared") throw Error(JSON.stringify(prepared));
   const sheet = prepared.state.document.sheets["sheet-2"], resolved = prepared.state.document.namedRanges[key];

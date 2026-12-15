@@ -1,6 +1,6 @@
 import { reserveConditionalStatistics } from "./statistics-reservation";
 import type { DeepReadonly } from "@msheet/core/readonly";
-import { getConditionalFormatEvaluationCache } from "./evaluation-cache";
+import { getConditionalFormatEvaluationCache, recordStatisticsCharges, replayStatisticsCharges } from "./evaluation-cache";
 import { readConditionalFormatCell, withConditionalFormatReadScope } from "./cell-reader";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { cellKey } from "@msheet/core/cell-address";
@@ -10,8 +10,11 @@ import {
   numericToApproxNumber,
 } from "@msheet/core/numeric";
 import {
-  buildDateSerialFromDate,
+  buildDateSerial,
+  localDateTimeSerial,
+  type EvaluationClock,
   getSerialDateParts,
+  getSerialWeekday,
 } from "@msheet/core/temporal";
 import type {
   CellCoord,
@@ -75,8 +78,9 @@ function getDuplicateValueCounts(
   options: ConditionalFormatEvaluationOptions,
 ): Map<string, number> {
   const cached = getConditionalFormatEvaluationCache(options)?.duplicateValueCounts.get(rule);
-  if (cached) return cached;
+  if (cached) { replayStatisticsCharges(rule, options); return cached; }
 
+  const recorded = recordStatisticsCharges(options);
   reserveConditionalStatistics(rule, options);
   const counts = new Map<string, number>();
   const visited = new Set<string>();
@@ -97,6 +101,7 @@ function getDuplicateValueCounts(
   }
 
   getConditionalFormatEvaluationCache(options)?.duplicateValueCounts.set(rule, counts);
+  recorded(rule);
   return counts;
 }
 
@@ -121,9 +126,11 @@ function getRankedValueCutoff(
 ): number | null {
   if (rule.condition.type !== "rankedValues") return null;
   if (getConditionalFormatEvaluationCache(options)?.rankedValueCutoffs.has(rule)) {
+    replayStatisticsCharges(rule, options);
     return getConditionalFormatEvaluationCache(options)?.rankedValueCutoffs.get(rule) ?? null;
   }
 
+  const recorded = recordStatisticsCharges(options);
   reserveConditionalStatistics(rule, options);
   const values: number[] = [];
   const visited = new Set<string>();
@@ -144,6 +151,7 @@ function getRankedValueCutoff(
 
   if (values.length === 0) {
     getConditionalFormatEvaluationCache(options)?.rankedValueCutoffs.set(rule, null);
+    recorded(rule);
     return null;
   }
 
@@ -157,6 +165,7 @@ function getRankedValueCutoff(
 
   const cutoff = values[cutoffIndex] ?? null;
   getConditionalFormatEvaluationCache(options)?.rankedValueCutoffs.set(rule, cutoff);
+  recorded(rule);
   return cutoff;
 }
 
@@ -185,9 +194,11 @@ function getAverageValue(
   options: ConditionalFormatEvaluationOptions,
 ): number | null {
   if (getConditionalFormatEvaluationCache(options)?.averageValues.has(rule)) {
+    replayStatisticsCharges(rule, options);
     return getConditionalFormatEvaluationCache(options)?.averageValues.get(rule) ?? null;
   }
 
+  const recorded = recordStatisticsCharges(options);
   reserveConditionalStatistics(rule, options);
   const visited = new Set<string>();
   let sum = 0;
@@ -212,6 +223,7 @@ function getAverageValue(
 
   const average = count > 0 ? sum / count : null;
   getConditionalFormatEvaluationCache(options)?.averageValues.set(rule, average);
+  recorded(rule);
   return average;
 }
 
@@ -261,66 +273,35 @@ function getLocaleFirstDayOfWeek(locale: string | undefined): number {
   }
 }
 
-function buildLocalStartOfDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
-function addLocalDays(date: Date, days: number): Date {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return next;
-}
-
 function getRelativeDateRange(
   operator: ConditionalFormatRelativeDateOperator,
-  now: Date,
+  clock: EvaluationClock,
   locale: string | undefined,
 ): { start: number; end: number } {
-  const today = buildLocalStartOfDay(now);
+  const today = Math.floor(localDateTimeSerial(clock));
   switch (operator) {
-    case "yesterday": {
-      const target = addLocalDays(today, -1);
-      const serial = buildDateSerialFromDate(target);
-      return { start: serial, end: serial };
-    }
-    case "tomorrow": {
-      const target = addLocalDays(today, 1);
-      const serial = buildDateSerialFromDate(target);
-      return { start: serial, end: serial };
-    }
-    case "today": {
-      const serial = buildDateSerialFromDate(today);
-      return { start: serial, end: serial };
-    }
-    case "last7Days": {
-      const end = buildDateSerialFromDate(today);
-      return { start: end - 6, end };
-    }
+    case "yesterday": return {start: today - 1, end: today - 1};
+    case "tomorrow": return {start: today + 1, end: today + 1};
+    case "today": return {start: today, end: today};
+    case "last7Days": return {start: today - 6, end: today};
     case "lastWeek":
     case "thisWeek":
     case "nextWeek": {
       const firstDay = getLocaleFirstDayOfWeek(locale);
-      const weekday = today.getDay();
-      const currentWeekStart = addLocalDays(today, -((weekday - firstDay + 7) % 7));
+      // Excel serial zero is Saturday (displayed as January 0, 1900).
+      const weekday = getSerialWeekday(today);
+      const currentWeekStart = today - ((weekday - firstDay + 7) % 7);
       const weekOffset = operator === "lastWeek" ? -7 : operator === "nextWeek" ? 7 : 0;
-      const start = addLocalDays(currentWeekStart, weekOffset);
-      const end = addLocalDays(start, 6);
-      return {
-        start: buildDateSerialFromDate(start),
-        end: buildDateSerialFromDate(end),
-      };
+      const start = currentWeekStart + weekOffset;
+      return {start, end: start + 6};
     }
     case "lastMonth":
     case "thisMonth":
     case "nextMonth": {
-      const { year, month } = getSerialDateParts(buildDateSerialFromDate(today));
+      const {year, month} = getSerialDateParts(today);
       const monthOffset = operator === "lastMonth" ? -1 : operator === "nextMonth" ? 1 : 0;
-      const start = new Date(year, month - 1 + monthOffset, 1);
-      const end = new Date(year, month - 1 + monthOffset + 1, 0);
-      return {
-        start: buildDateSerialFromDate(start),
-        end: buildDateSerialFromDate(end),
-      };
+      return {start: buildDateSerial(year, month + monthOffset, 1),
+        end: buildDateSerial(year, month + monthOffset + 1, 1) - 1};
     }
   }
 }
@@ -372,8 +353,8 @@ function evaluateDateCondition(
     {
       const { start, end } = getRelativeDateRange(
         condition.operator,
-        options.now ?? new Date(),
-        options.locale,
+        options.clock,
+        options.conversion.locale,
       );
       return cellDate >= start && cellDate <= end;
     }
@@ -386,7 +367,7 @@ export function evaluateConditionalFormatRule(
   rule: ConditionalFormatRule,
   sheet: Worksheet,
   coord: CellCoord,
-  options: ConditionalFormatEvaluationOptions = {},
+  options: ConditionalFormatEvaluationOptions,
 ): boolean {
   return withConditionalFormatReadScope(options, scoped => evaluateRule(rule, sheet, coord, scoped));
 }
@@ -395,7 +376,7 @@ function evaluateRule(
   rule: ConditionalFormatRule,
   sheet: Worksheet,
   coord: CellCoord,
-  options: ConditionalFormatEvaluationOptions = {},
+  options: ConditionalFormatEvaluationOptions,
 ): boolean {
   if (!isCoordInConditionalFormatRule(rule, coord)) return false;
 
@@ -436,7 +417,7 @@ function evaluateRule(
       }
     }
     case "text": {
-      const text = cellValueToComparableText(cell).toLowerCase();
+      const text = cellValueToComparableText(cell, options).toLowerCase();
       const operand = evaluateTextOperand(rule.condition.value, rule, sheet, coord, options);
       if (operand === null) return false;
       const value = operand.toLowerCase();
@@ -456,9 +437,9 @@ function evaluateRule(
     case "blank":
       switch (rule.condition.operator) {
         case "blank":
-          return !cellHasComparableContent(cell);
+          return !cellHasComparableContent(cell, options);
         case "nonBlank":
-          return cellHasComparableContent(cell);
+          return cellHasComparableContent(cell, options);
       }
     case "error":
       switch (rule.condition.operator) {

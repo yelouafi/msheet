@@ -25,7 +25,7 @@ it.each(["1900", "1904"] as const)("normalizes dates but preserves time fraction
   const bytes = await writeOoxmlArchive(encodeXlsxCoreWorkbook(workbook)), original = bytes.slice();
   const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, adapter = new RuntimeWorkbookXlsxAdapter(options);
   const imported = await adapter.import(bytes);
-  expect(imported.diagnostics).toEqual([]);
+  expect(imported.diagnostics).toEqual([{severity: "warning", code: "unsupported-content", sheetName: "Dates", message: "1 legacy cell formula(s) use unverified implicit-intersection contexts (for example B1); formulas were retained unchanged and may calculate differently."}]);
   const loaded = loadWorkbookRuntime(imported.document, options, () => {});
   if (loaded.status !== "loaded") throw Error(loaded.message);
   try {
@@ -33,6 +33,9 @@ it.each(["1900", "1904"] as const)("normalizes dates but preserves time fraction
     const expected = [[0, 0, 1462], [1, 0, 1462.5], [2, 0, 0.5], [3, 0, 1.5], [4, 0, 0.5], [2, 1, 12], [0, 1, 1462]];
     for (const [row, col, value] of expected) expect(snapshot.cell(sheetId, {row, col})?.value, `${row},${col}`)
       .toEqual({kind: "number", value});
+    expect(snapshot.cells(sheetId, {start: {row: 0, col: 0}, end: {row: 4, col: 1}})).toHaveLength(7);
+    expect(snapshot.cell(sheetId, {row: 3, col: 0})).toMatchObject({input: "1900-01-01T12:00:00.000Z", value: {kind: "number", value: 1.5},
+      source: {kind: "temporal", temporalKind: "time"}, format: {displayFormat: "[h]:mm"}});
     expect(snapshot.cell(sheetId, {row: 2, col: 0})?.source).toEqual({kind: "temporal", temporalKind: "time"});
     const exported = await adapter.export(snapshot.document());
     expect(exported.diagnostics).toEqual([]);

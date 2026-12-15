@@ -80,16 +80,33 @@ it("transposes conditional formula bindings and survives range document round tr
   expect(() => importWorkbookRangeDocument(JSON.parse(JSON.stringify(exportWorkbookRangeDocument(runtime.snapshot().captureRange(id, range(3, 3, 4, 3))))))).not.toThrow();
 });
 
-it("permits formatting locked cells with permission but rejects lock-policy changes", async () => {
+it("permits formatting locked cells with permission", async () => {
   const runtime = new WorkbookRuntime({rows: 20, cols: 10}, () => {});
-  await runtime.execute({kind: "cells.format", sheetId: id, writes: [{row: 0, col: 0, format: {bold: true}}, {row: 1, col: 0, format: {locked: false}}]});
-  const source = runtime.snapshot().captureRange(id, range(0, 0)), unlocking = runtime.snapshot().captureRange(id, range(1, 0));
-  await runtime.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: {...defaults, formatCells: true}}});
-  const command = {kind: "range.pasteSpecial" as const, sources: [source], targetSheetId: id, targetRange: range(5, 2), options};
-  expect((await runtime.execute(command)).status).toBe("committed");
-  const before = runtime.snapshot();
-  expect(await runtime.execute({...command, sources: [unlocking]})).toMatchObject({status: "rejected", code: "worksheetProtected"});
-  expect(runtime.snapshot()).toBe(before);
+  try {
+    expect((await runtime.execute({kind: "cells.format", sheetId: id, writes: [{row: 0, col: 0, format: {bold: true}}]})).status).toBe("committed");
+    const source = runtime.snapshot().captureRange(id, range(0, 0));
+    expect((await runtime.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: {...defaults, formatCells: true}}})).status).toBe("committed");
+    expect((await runtime.execute({kind: "range.pasteSpecial", sources: [source], targetSheetId: id, targetRange: range(5, 2), options})).status).toBe("committed");
+    expect(runtime.snapshot().authoredFormat(id, {row: 5, col: 2})).toEqual({bold: true});
+    const before = runtime.snapshot();
+    expect(await runtime.execute({kind: "cells.write", sheetId: id, writes: [{row: 5, col: 2, input: "7"}]})).toMatchObject({status: "rejected", code: "worksheetProtected"});
+    expect(runtime.snapshot()).toBe(before);
+    expect(runtime.snapshot().document().sheets[id].cells).toHaveLength(2);
+  } finally {runtime.dispose();}
+});
+
+it("protection-only format differences remain unchanged with formatCells permission", async () => {
+  const runtime = new WorkbookRuntime({rows: 20, cols: 10}, () => {});
+  try {
+    expect((await runtime.execute({kind: "cells.format", sheetId: id, writes: [{row: 0, col: 0, format: {locked: false, hiddenFormula: true}}]})).status).toBe("committed");
+    const source = runtime.snapshot().captureRange(id, range(0, 0));
+    expect((await runtime.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: {...defaults, formatCells: true}}})).status).toBe("committed");
+    const before = runtime.snapshot();
+    expect((await runtime.execute({kind: "range.pasteSpecial", sources: [source], targetSheetId: id, targetRange: range(5, 2), options})).status).toBe("unchanged");
+    expect(runtime.snapshot()).toBe(before);
+    expect(runtime.snapshot().authoredFormat(id, {row: 5, col: 2})).toBeUndefined();
+    expect(runtime.snapshot().document().sheets[id].cells).toHaveLength(1);
+  } finally {runtime.dispose();}
 });
 
 it("formats table totals without introducing content overrides", async () => {

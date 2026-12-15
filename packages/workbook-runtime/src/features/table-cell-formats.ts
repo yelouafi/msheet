@@ -1,3 +1,5 @@
+import {readAuthoredFormat, type AuthoredFormatSource} from "./authored-format-base";
+import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableCellStyle, resolveSpreadsheetTableCellFormat } from "@msheet/core/table-cell-style";
 import { normalizeSpreadsheetTableStyleOptions } from "@msheet/core/tables";
@@ -14,8 +16,9 @@ import type { CalculationBudget } from "../model/calculation-limits";
  * Cell hiding has no ordinary-cell equivalent, so revealing hidden headers
  * requires an explicit policy rather than silently losing that behavior. */
 export function prepareTableCellFormats(table: Immutable<SpreadsheetTable>, cells: CellStore<AuthoredCell>,
-  hiddenHeaderPolicy: "reveal" | "reject", budget: CalculationBudget) {
+  hiddenHeaderPolicy: "reveal" | "reject", budget: CalculationBudget, axes: Pick<AuthoredFormatSource, "rowFormats" | "columnFormats"> = {}) {
   if (hiddenHeaderPolicy !== "reveal" && hiddenHeaderPolicy !== "reject") throw new TypeError("Expected an explicit hidden-header conversion policy.");
+  const source = {cells, rowFormats: axes.rowFormats, columnFormats: axes.columnFormats};
   const style = normalizeSpreadsheetTableStyleOptions(undefined, table.style);
   const hidden = table.hasHeaders && !style.showHeaderRow;
   if (hidden && hiddenHeaderPolicy === "reject") throw new TypeError("Converting hidden table headers requires an explicit reveal policy.");
@@ -27,12 +30,12 @@ export function prepareTableCellFormats(table: Immutable<SpreadsheetTable>, cell
   if (!Number.isSafeInteger(area)) throw new TypeError("Table formatting area is not a safe integer.");
   // Reserve the complete scan before traversal; blank cells can acquire fills.
   budget.charge("maxCellReads", area);
-  const editor = new CellEditor<AuthoredCell>(cells);
+  const editor = new CellEditor<AuthoredCell>(source.cells, new PackedCellCodec<AuthoredCell>());
   for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row++) for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col++) {
     const derived = getSpreadsheetTableCellStyle(tables, {row, col});
     if (!derived) continue;
     const existing = editor.read(row, col);
-    const original = existing.present ? existing.value.format : undefined;
+    const original = readAuthoredFormat(source, row, col, existing);
     const {format} = resolveSpreadsheetTableCellFormat(original, derived);
     if (!format || equalData(format, original)) continue;
     budget.charge("maxMaterializedCells", 1);

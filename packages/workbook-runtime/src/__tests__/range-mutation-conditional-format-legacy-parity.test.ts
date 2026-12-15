@@ -116,7 +116,7 @@ it("rewrites incoming conditional-format formulas once in the complete move", as
     expect(runtime.snapshot().sheet(sheetId).conditionalFormats).toEqual([expect.objectContaining({condition: {type: "formula", formula: "=Sheet2!B1=1"}})]);
     expect(runtime.snapshot().sheet("sheet-2").conditionalFormats).toEqual([expect.objectContaining({ranges: [range({row: 0, col: 1})], condition: {type: "formula", formula: "=$B$1+B1=2"}, format: {italic: true}})]);
     expect(runtime.snapshot().format(sheetId, e5).format?.bold).toBe(true);
-    expect(runtime.snapshot().format("sheet-2", {row: 0, col: 1}).format).toEqual({italic: true});
+    expect(runtime.snapshot().format("sheet-2", {row: 0, col: 1}).format).toEqual({italic: true, textColor: {hex: "#000000"}});
     await history(runtime, result);
   } finally {runtime.dispose();}
 });

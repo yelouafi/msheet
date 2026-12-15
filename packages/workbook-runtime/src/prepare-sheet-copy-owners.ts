@@ -16,7 +16,7 @@ export function prepareWorkbookSheetCopyOwners(state: Immutable<WorkbookState>, 
     for (const owner of owners) {
       budget.charge("maxExpressionSteps", 1);
       budget.charge("maxMaterializedCells", 1);
-      const name = {id: owner.id, name: owner.name};
+      const name = {id: owner.id, name: owner.name, ...(kind === "pivots" ? {sheetId: owner.sheetId} : {})};
       occupied[kind].push(name);
       if (Object.hasOwn(reservation.mapping[kind], owner.id)) {
         budget.charge("maxMaterializedCells", 1);

@@ -34,6 +34,7 @@ it("derives field labels and filtered state and opens the current cross-sheet re
 it("rejects editing, stale revisions, unavailable owners and converted charts", async () => {
   const session = await fixture(), command = getWorkbookPivotChartFieldsReadModel(session.snapshot(), "object-1")!.fields[0].command!;
   session.beginEdit("draft");
+  expect(getWorkbookPivotChartFieldsReadModel(session.snapshot(), "object-1")!.fields).toHaveLength(2);
   expect(getWorkbookPivotChartFieldsReadModel(session.snapshot(), "object-1")!.fields.every(field => field.command === null)).toBe(true);
   expect((await session.execute(command)).status).toBe("rejected"); session.cancelEdit();
   expect(await session.execute({...command, pivotId: "missing"})).toMatchObject({status: "rejected", code: "stalePivotChart"});

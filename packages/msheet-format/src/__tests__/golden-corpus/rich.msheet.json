@@ -1,0 +1,476 @@
+{
+  "format": "msheet",
+  "version": 5,
+  "document": {
+    "workbook": {
+      "customColors": [],
+      "defaultGrid": {
+        "cols": 12,
+        "rows": 20
+      },
+      "defaultTextColor": {
+        "kind": "theme",
+        "slot": "dk1"
+      },
+      "namedRanges": {},
+      "pivotSources": {
+        "pivot-source-1": {
+          "fieldIds": [
+            "amount"
+          ],
+          "id": "pivot-source-1",
+          "kind": "range",
+          "range": {
+            "end": {
+              "col": 0,
+              "row": 6
+            },
+            "start": {
+              "col": 0,
+              "row": 4
+            }
+          },
+          "refreshPolicy": "manual",
+          "revision": 2,
+          "sheetId": "sheet-1"
+        }
+      },
+      "pivotTables": {
+        "pivot-1": {
+          "anchor": {
+            "col": 0,
+            "row": 0
+          },
+          "definition": {
+            "collapsedColumnMemberIds": [],
+            "collapsedRowMemberIds": [],
+            "columnFieldIds": [],
+            "dateGroupings": [],
+            "filters": [],
+            "grandTotalMode": "rowsAndColumns",
+            "manualGroupings": [],
+            "measures": [
+              {
+                "caption": "Sum",
+                "id": "sum",
+                "sourceFieldId": "amount",
+                "summarizeBy": "sum"
+              }
+            ],
+            "numericGroupings": [],
+            "repeatItemLabels": true,
+            "reportLayout": "tabular",
+            "rowFieldIds": [],
+            "showItemsWithNoDataFieldIds": [],
+            "sort": [],
+            "style": {
+              "bandedColumns": false,
+              "bandedRows": false,
+              "showColumnHeaders": true,
+              "showRowHeaders": true,
+              "styleId": "none"
+            },
+            "subtotals": []
+          },
+          "id": "pivot-1",
+          "name": "ManualSummary",
+          "sheetId": "sheet-2",
+          "sourceId": "pivot-source-1"
+        }
+      },
+      "settings": {
+        "currencySymbol": "",
+        "dateOrderPreference": "browser",
+        "decimalSeparator": "",
+        "functionLanguage": "",
+        "locale": "en-US",
+        "thousandsSeparator": "",
+        "workbookName": null
+      },
+      "sheetObjects": {},
+      "sheetOrder": [
+        "sheet-1",
+        "sheet-2"
+      ],
+      "tables": {}
+    },
+    "sheets": {
+      "sheet-1": {
+        "borderEdges": {},
+        "columnWidths": {},
+        "gridCols": 12,
+        "gridRows": 20,
+        "id": "sheet-1",
+        "merges": {},
+        "name": "Sheet1",
+        "rowHeights": {},
+        "showGridlines": false,
+        "visibility": "visible",
+        "cells": {
+          "version": 1,
+          "templates": [],
+          "pages": [
+            [
+              0,
+              0,
+              379,
+              0,
+              [
+                {
+                  "content": {
+                    "input": "1.50",
+                    "kind": "literal",
+                    "source": {
+                      "fractionDigits": 2,
+                      "isPercent": false,
+                      "kind": "number"
+                    },
+                    "value": {
+                      "kind": "number",
+                      "value": 1.5
+                    }
+                  },
+                  "format": {
+                    "bold": true,
+                    "displayFormat": "0.00"
+                  }
+                },
+                {
+                  "content": {
+                    "input": "50%",
+                    "kind": "literal",
+                    "source": {
+                      "fractionDigits": 0,
+                      "isPercent": true,
+                      "kind": "number"
+                    },
+                    "value": {
+                      "kind": "number",
+                      "value": 0.5
+                    }
+                  },
+                  "format": {
+                    "displayFormat": "0%"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=SEQUENCE(5)",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "input": "Amount",
+                    "kind": "literal",
+                    "source": {
+                      "kind": "text"
+                    },
+                    "value": "Amount"
+                  }
+                },
+                {
+                  "content": {
+                    "input": "30",
+                    "kind": "literal",
+                    "source": {
+                      "fractionDigits": 0,
+                      "isPercent": false,
+                      "kind": "number"
+                    },
+                    "value": {
+                      "kind": "number",
+                      "value": 30
+                    }
+                  }
+                },
+                {
+                  "content": {
+                    "input": "7",
+                    "kind": "literal",
+                    "source": {
+                      "fractionDigits": 0,
+                      "isPercent": false,
+                      "kind": "number"
+                    },
+                    "value": {
+                      "kind": "number",
+                      "value": 7
+                    }
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=RAND()",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              1,
+              0,
+              266,
+              0,
+              [
+                {
+                  "content": {
+                    "input": "TRUE",
+                    "kind": "literal",
+                    "source": {
+                      "kind": "boolean"
+                    },
+                    "value": true
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=1/0",
+                    "kind": "formula"
+                  }
+                },
+                {
+                  "content": {
+                    "formula": "=NOW()",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ],
+            [
+              2,
+              0,
+              3,
+              0,
+              [
+                {
+                  "content": {
+                    "input": "7",
+                    "kind": "literal",
+                    "source": {
+                      "fractionDigits": 0,
+                      "isPercent": false,
+                      "kind": "number"
+                    },
+                    "value": {
+                      "kind": "number",
+                      "value": 7
+                    }
+                  },
+                  "hyperlink": {
+                    "display": "Oracle",
+                    "kind": "external",
+                    "target": "https://example.com/oracle"
+                  },
+                  "note": {
+                    "author": "Ada",
+                    "text": "Retain this note"
+                  }
+                },
+                {
+                  "content": {
+                    "input": "'123",
+                    "kind": "literal",
+                    "source": {
+                      "kind": "text"
+                    },
+                    "value": "123"
+                  }
+                }
+              ]
+            ],
+            [
+              4,
+              0,
+              1,
+              0,
+              [
+                {
+                  "content": {
+                    "formula": "=SEQUENCE(2,2)",
+                    "kind": "formula"
+                  }
+                }
+              ]
+            ]
+          ]
+        }
+      },
+      "sheet-2": {
+        "borderEdges": {},
+        "columnWidths": {},
+        "gridCols": 12,
+        "gridRows": 20,
+        "id": "sheet-2",
+        "merges": {},
+        "name": "Report",
+        "rowHeights": {},
+        "showGridlines": true,
+        "visibility": "visible",
+        "cells": {
+          "version": 1,
+          "templates": [],
+          "pages": []
+        }
+      }
+    },
+    "results": {
+      "evaluation": {
+        "calculationSemantics": 5,
+        "randomSeed": 2147483648,
+        "time": 1735862400000,
+        "timeZoneOffsetMinutes": 0
+      },
+      "spillClaims": {
+        "sheet-1": [
+          {
+            "row": 0,
+            "col": 4,
+            "data": {
+              "height": 2,
+              "width": 2
+            }
+          }
+        ],
+        "sheet-2": []
+      },
+      "pivots": {
+        "pivot-1": {
+          "definitionSnapshot": {
+            "collapsedColumnMemberIds": [],
+            "collapsedRowMemberIds": [],
+            "columnFieldIds": [],
+            "dateGroupings": [],
+            "filters": [],
+            "grandTotalMode": "rowsAndColumns",
+            "manualGroupings": [],
+            "measures": [
+              {
+                "caption": "Sum",
+                "id": "sum",
+                "sourceFieldId": "amount",
+                "summarizeBy": "sum"
+              }
+            ],
+            "numericGroupings": [],
+            "repeatItemLabels": true,
+            "reportLayout": "tabular",
+            "rowFieldIds": [],
+            "showItemsWithNoDataFieldIds": [],
+            "sort": [],
+            "style": {
+              "bandedColumns": false,
+              "bandedRows": false,
+              "showColumnHeaders": true,
+              "showRowHeaders": true,
+              "styleId": "none"
+            },
+            "subtotals": []
+          },
+          "locale": "en-US",
+          "resultRevision": 1,
+          "sourceRevision": 1,
+          "sourceSnapshot": {
+            "dataRange": {
+              "end": {
+                "col": 0,
+                "row": 6
+              },
+              "start": {
+                "col": 0,
+                "row": 5
+              }
+            },
+            "fields": [
+              {
+                "id": "amount",
+                "kind": "number",
+                "name": "Amount",
+                "sourceColumn": 0
+              }
+            ],
+            "headerRow": 4,
+            "records": [
+              {
+                "amount": {
+                  "kind": "number",
+                  "value": 3
+                }
+              },
+              {
+                "amount": {
+                  "kind": "number",
+                  "value": 7
+                }
+              }
+            ],
+            "sheetId": "sheet-1",
+            "source": {
+              "fieldIds": [
+                "amount"
+              ],
+              "id": "pivot-source-1",
+              "kind": "range",
+              "range": {
+                "end": {
+                  "col": 0,
+                  "row": 6
+                },
+                "start": {
+                  "col": 0,
+                  "row": 4
+                }
+              },
+              "refreshPolicy": "manual",
+              "revision": 1,
+              "sheetId": "sheet-1"
+            },
+            "sourceRows": [
+              5,
+              6
+            ]
+          }
+        }
+      },
+      "formulaEvaluations": {
+        "sheet-1": {
+          "runs": [
+            0,
+            4,
+            1,
+            3,
+            0,
+            2,
+            8,
+            0,
+            2
+          ],
+          "pairs": [
+            {
+              "time": 1735689600000,
+              "timeZoneOffsetMinutes": 0,
+              "randomSeed": 1073741824
+            },
+            {
+              "time": 1735776000000,
+              "timeZoneOffsetMinutes": 0,
+              "randomSeed": 3221225472
+            }
+          ],
+          "indices": [
+            0,
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        "sheet-2": {
+          "runs": [],
+          "pairs": [],
+          "indices": []
+        }
+      }
+    }
+  }
+}

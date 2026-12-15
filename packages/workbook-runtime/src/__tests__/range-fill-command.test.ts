@@ -95,3 +95,26 @@ it("treats invalid series steps as bounded no-ops before capturing the source", 
     expect(runtime.read()).toBe(before);
   }
 });
+
+it.each([
+  {seriesType: "number" as const, step: 0.5, second: 1, third: 1.5, total: 3},
+  {seriesType: "text-number" as const, step: 1, second: 0.6, third: 0.7, total: 1.8},
+])("French $seriesType series from a Values literal stays numeric and restores exact documents", async ({seriesType, step, second, third, total}) => {
+  const runtime = new WorkbookRuntime({rows: 10, cols: 10, formulaFunctionPacks: FORMULA_FUNCTION_PACKS, settings: {locale: "fr-FR", decimalSeparator: ",", thousandsSeparator: " "}}, error => {throw error;});
+  try {
+    await runtime.execute(write([{row: 0, col: 2, input: "=1/2"}, {row: 0, col: 3, input: "=SUM(A1:A3)"}]));
+    expect((await runtime.execute({kind: "range.pasteSpecial", sources: [runtime.snapshot().captureRange(id, {start: {row: 0, col: 2}, end: {row: 0, col: 2}})],
+      targetSheetId: id, targetRange: {start: {row: 0, col: 0}, end: {row: 0, col: 0}}, options: {mode: "values", operation: "none", transpose: false, skipBlanks: false}})).status).toBe("committed");
+    const before = runtime.snapshot();
+    const result = await runtime.execute({...fill, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, options: {kind: "series", direction: "down", seriesType, step}});
+    expect(result.status).toBe("committed");
+    const after = runtime.snapshot();
+    expect(after.cells(id, {start: {row: 0, col: 0}, end: {row: 2, col: 0}}).map(entry => entry.cell.value)).toEqual([
+      {kind: "number", value: 0.5}, {kind: "number", value: second}, {kind: "number", value: third},
+    ]);
+    expect(after.cell(id, {row: 0, col: 3})?.value).toEqual({kind: "number", value: total});
+    if (result.status !== "committed") throw Error("Expected series commit");
+    await runtime.restore(result.commit.history, "undo"); expect(runtime.snapshot().document()).toEqual(before.document());
+    await runtime.restore(result.commit.history, "redo"); expect(runtime.snapshot().document()).toEqual(after.document());
+  } finally {runtime.dispose();}
+});

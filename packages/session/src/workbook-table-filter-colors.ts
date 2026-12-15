@@ -1,7 +1,7 @@
 import { ownData } from "@msheet/core/owned-data";
 
 import { normalizeWorksheetColor } from "@msheet/core/worksheet-filters";
-import { CalculationLimitError } from "@msheet/workbook-runtime";
+import { concreteEffectiveFormat, CalculationLimitError } from "@msheet/workbook-runtime";
 import {
   getWorkbookFilterSource,
   type WorkbookFilterTarget,
@@ -27,12 +27,12 @@ export function getWorkbookFilterColorsReadModel(snapshot: WorkbookSessionSnapsh
     };
     if (body) for (const entry of snapshot.workbook.formats(sheetId, {
       start: {row: body.topLeft.row, col: header.cell.col}, end: {row: body.bottomRight.row, col: header.cell.col},
-    })) for (const target of ["bgColor", "textColor"] as const) add(target, normalizeWorksheetColor(entry.format?.[target]), 1);
+    })) for (const target of ["bgColor", "textColor"] as const) add(target, normalizeWorksheetColor(concreteEffectiveFormat(entry)?.[target]), 1);
     const active = header.criterion;
     if (active?.type === "color") add(active.target, normalizeWorksheetColor(active.color), 0);
     return ownData({status: "available" as const, options: [...colors.values()]
       .sort((a, b) => a.target === b.target ? (a.color ?? "").localeCompare(b.color ?? "") : a.target === "bgColor" ? -1 : 1)
-      .map(option => ({...option, enabled: header.enabled,
+      .map(option => ({...option, filterEnabled: header.filterEnabled, sortEnabled: header.sortEnabled,
         selected: active?.type === "color" && active.target === option.target && normalizeWorksheetColor(active.color) === option.color,
         filterCommand: {...header.clearCommand, criterion: {type: "color" as const, target: option.target, ...(option.color === null ? {} : {color: option.color})}},
         sortCommand: (header.clearCommand.kind === "session.setTableColumnFilter"

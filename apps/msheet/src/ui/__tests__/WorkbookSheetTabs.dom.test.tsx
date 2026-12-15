@@ -70,11 +70,42 @@ it("drags an inactive tab without activation, supports undo, and cancels gesture
   pointer(buttons[0], "pointerdown", 20); pointer(window, "pointermove", 320);
   await act(async () => {await session.execute({kind: "sheet.moveBefore", sheetId: "sheet-2", beforeSheetId: "sheet-1"});});
   expect(view.queryByTestId("sheet-tab-drop-indicator")).toBeNull();
-  pointer(window, "pointerup", 320); expect(onOutcome).toHaveBeenCalledOnce();
+  const invalidated = session.snapshot();
+  expect(invalidated.activeSheetId).toBe("sheet-3");
+  // The release and its trailing click belong to the invalidated drag: no activation of the dragged sheet.
+  pointer(window, "pointerup", 320); fireEvent.click(buttons[0], {detail: 1});
+  expect(onOutcome).toHaveBeenCalledOnce();
+  expect(session.snapshot().activeSheetId).toBe("sheet-3");
+  expect(session.snapshot().selection).toEqual(invalidated.selection);
+  expect(session.snapshot().history).toEqual(invalidated.history);
   pointer(buttons[0], "pointerdown", 20); pointer(window, "pointermove", 320);
   await act(async () => {session.beginEdit("=1+");});
   expect(view.queryByTestId("sheet-tab-drop-indicator")).toBeNull();
   pointer(window, "pointerup", 320);
   expect(onOutcome).toHaveBeenCalledOnce(); expect(onError).not.toHaveBeenCalled();
+  view.unmount(); session.dispose();
+});
+it("moves a dragged tab once when lost capture follows pointerup, and Escape mid-drag leaves order and history unchanged", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.createSheet("Sheet2"); await session.createSheet("Sheet3"); session.clearHistory();
+  const view = render(<WorkbookSheetTabs session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} />);
+  const buttons = view.getAllByRole("tab");
+  buttons.forEach((button, index) => vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(index * 100, 0, 100, 30)));
+  const pointer = (target: HTMLElement | Window, type: string, x: number) => {
+    const event = new Event(type, {bubbles: true, cancelable: true});
+    Object.assign(event, {pointerId: 1, clientX: x, clientY: 10, button: 0, isPrimary: true}); fireEvent(target, event);
+  };
+  const order = () => view.getAllByRole("tab").map(tab => tab.textContent);
+  pointer(buttons[0], "pointerdown", 20); pointer(window, "pointermove", 320);
+  fireEvent.keyDown(window, {key: "Escape"}); pointer(window, "pointerup", 320);
+  await act(async () => {await Promise.resolve();});
+  expect(order()).toEqual(["Sheet1", "Sheet2", "Sheet3"]); expect(session.snapshot().history.undoDepth).toBe(0);
+  pointer(buttons[0], "pointerdown", 20); pointer(window, "pointermove", 320);
+  pointer(window, "pointerup", 320); pointer(buttons[0], "lostpointercapture", 320);
+  await waitFor(() => expect(order()).toEqual(["Sheet2", "Sheet3", "Sheet1"]));
+  await act(async () => {await Promise.resolve();});
+  expect(session.snapshot().history.undoDepth).toBe(1);
+  await act(async () => {await session.undo();});
+  expect(order()).toEqual(["Sheet1", "Sheet2", "Sheet3"]);
   view.unmount(); session.dispose();
 });

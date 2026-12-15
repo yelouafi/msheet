@@ -2,6 +2,20 @@ import { describe, expect, it } from "vitest";
 import { parseDisplayFormat } from "../display-format-parser";
 
 describe("display format parser", () => {
+  it("retains literal whitespace around leading color and condition directives", () => {
+    const parsed = parseDisplayFormat(' [Red]0.0 ; [>10]0.0 ');
+    expect(parsed.sections).toHaveLength(2);
+    expect(parsed.sections[0]).toMatchObject({raw: ' [Red]0.0 ', directivesRaw: '[Red]', body: ' 0.0 ', color: 'Red'});
+    expect(parsed.sections[1]).toMatchObject({raw: ' [>10]0.0 ', directivesRaw: '[>10]', body: ' 0.0 ', condition: {comparator: '>', value: 10}});
+  });
+
+  it.each([' [h]:mm', ' [$€-407]0.0', ' "[Red]"0.0', ' \\[Red]0.0'])("does not consume non-directive prefix in %s", raw => {
+    const parsed = parseDisplayFormat(raw);
+    expect(parsed.sections).toHaveLength(1);
+    expect(parsed.sections[0]).toMatchObject({raw, directivesRaw: '', body: raw});
+    expect(parsed.sections[0].color).toBeUndefined();
+  });
+
   it("parses section directives and body tokens", () => {
     const parsed = parseDisplayFormat("[Red][>=100]$#,##0.00;\"small \"@");
 

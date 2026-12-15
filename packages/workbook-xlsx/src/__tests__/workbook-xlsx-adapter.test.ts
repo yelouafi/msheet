@@ -1,7 +1,6 @@
-import {describe, expect, it, vi} from "vitest";
+import {describe, expect, it} from "vitest";
 import {createWorkbookRuntime, loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {RuntimeWorkbookXlsxAdapter} from "@msheet/workbook-xlsx/runtime";
-vi.mock("@msheet/workbook", () => {throw Error("The public runtime adapter must not load the old engine.");});
 
 describe("RuntimeWorkbookXlsxAdapter", () => {
   it("bridges bytes and the canonical workbook document", async () => {

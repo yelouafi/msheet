@@ -1,3 +1,5 @@
+import {measurePrintTextWidthPx} from "./workbook-print-text-measurement";
+import type {SpreadsheetPrintPreviewContext} from "@msheet/renderer";
 import {useMemo, useRef, useState, useSyncExternalStore} from "react";
 import {createSpreadsheetPrintPreviewViewModel} from "@msheet/renderer";
 import {PrintPreviewView} from "./PrintPreviewView";
@@ -6,7 +8,8 @@ import type {DisplayLanguageSetting} from "./display-language";
 import {createWorkbookPrintSettingsCommand, getWorkbookPrintReadModel, getWorkbookPrintControlsReadModel,
   type SpreadsheetPrintCommand, type WorkbookSession} from "./spreadsheet-ui-session";
 
-export function WorkbookPrintPreview({session, displayLanguage, onClose, workbookName, returnFocusToGrid}: {
+export function WorkbookPrintPreview({session, displayLanguage, onClose, workbookName, returnFocusToGrid, measureTextWidthPx = measurePrintTextWidthPx}: {
+  measureTextWidthPx?: SpreadsheetPrintPreviewContext["measureTextWidthPx"];
   session: WorkbookSession; displayLanguage?: DisplayLanguageSetting; onClose(): void; workbookName?: string; returnFocusToGrid?: () => void;
 }) {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot), {t} = getUiStrings(displayLanguage);
@@ -16,11 +19,11 @@ export function WorkbookPrintPreview({session, displayLanguage, onClose, workboo
     try {
       const readModel = getWorkbookPrintReadModel(snapshot);
       return {readModel, viewModel: createSpreadsheetPrintPreviewViewModel(readModel, {
-        maxPages: 1_000, maxAxisItems: 100_000,
+        measureTextWidthPx, maxPages: 1_000, maxAxisItems: 100_000,
         workbookName: workbookName ?? t("workbook.untitled"), now: openedAt, locale: readModel.locale,
       })};
     } catch (failure) {return {error: failure instanceof Error ? failure.message : String(failure)};}
-  }, [snapshot, workbookName, openedAt, t]);
+  }, [snapshot, workbookName, openedAt, t, measureTextWidthPx]);
   const controls = getWorkbookPrintControlsReadModel(snapshot);
   const dispatch = (intent: SpreadsheetPrintCommand) => {
     if (busy.current) return;

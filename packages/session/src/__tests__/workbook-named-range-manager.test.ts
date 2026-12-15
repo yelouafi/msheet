@@ -22,6 +22,7 @@ it("describes exact global and local names, values, ranges and editing availabil
   session.beginEdit("draft");
   const editing = getWorkbookNamedRangeManagerReadModel(session.snapshot());
   expect(editing.enabled).toBe(false);
+  expect(editing.items).toHaveLength(3);
   expect(editing.items.every(item => !item.editable && !item.removable && !item.navigable)).toBe(true);
   expect(before.enabled).toBe(true);
   session.dispose();
@@ -30,6 +31,8 @@ it("describes exact global and local names, values, ranges and editing availabil
 it("distinguishes formula errors from exhausted read budgets and preserves disjoint selection", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10, calculationLimits: {maxArrayCells: 3}}, () => {});
   expect((await session.execute({kind: "name.setRange", sheetId, name: "Huge", start: cell, end: {row: 9, col: 9}})).status).toBe("committed");
+  // The range holds a value in its last row: blank rows past the used ones cost nothing.
+  expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: 9, col: 9, input: "1"}]})).status).toBe("committed");
   expect((await session.execute({kind: "name.setFormula", sheetId, baseCell: cell, name: "Broken", refersTo: "=1/0"})).status).toBe("committed");
   const selection = {...createSelection(cell), ranges: [{start: cell, end: cell}, {start: {row: 1, col: 1}, end: {row: 1, col: 1}}]};
   session.select(sheetId, selection);

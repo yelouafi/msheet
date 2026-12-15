@@ -49,11 +49,11 @@ export async function createInteropChartWorkbook() {
           ...(type === "column"
             ? {
                 series: [
-                  { sourceIndex: 0 },
+                  { sourceLine: {sheetId: chartSheetId, range: {start: {row: 1, col: 1}, end: {row: 3, col: 1}}} },
                   {
                     axisGroup: "secondary" as const,
                     chartType: "line" as const,
-                    sourceIndex: 1,
+                    sourceLine: {sheetId: chartSheetId, range: {start: {row: 1, col: 2}, end: {row: 3, col: 2}}},
                     style: {
                       line: { color: "#7c3aed", dash: "dash" as const, width: 2 },
                       marker: { shape: "circle" as const, size: 8 },
@@ -76,11 +76,11 @@ export async function createInteropChartWorkbook() {
           ...(type === "bar"
             ? {
                 series: [
-                  { sourceIndex: 0 },
+                  { sourceLine: {sheetId: chartSheetId, range: {start: {row: 1, col: 1}, end: {row: 3, col: 1}}} },
                   {
                     axisGroup: "secondary" as const,
                     chartType: "line" as const,
-                    sourceIndex: 1,
+                    sourceLine: {sheetId: chartSheetId, range: {start: {row: 1, col: 2}, end: {row: 3, col: 2}}},
                   },
                 ],
                 axes: {
@@ -92,11 +92,11 @@ export async function createInteropChartWorkbook() {
           ...(type === "area"
             ? {
                 series: [
-                  { sourceIndex: 0 },
+                  { sourceLine: {sheetId: chartSheetId, range: {start: {row: 1, col: 1}, end: {row: 3, col: 1}}} },
                   {
                     axisGroup: "secondary" as const,
                     chartType: "scatter" as const,
-                    sourceIndex: 1,
+                    sourceLine: {sheetId: chartSheetId, range: {start: {row: 1, col: 2}, end: {row: 3, col: 2}}},
                   },
                 ],
                 axes: {
@@ -108,8 +108,8 @@ export async function createInteropChartWorkbook() {
           ...(type === "scatter"
             ? {
                 series: [
-                  { sourceIndex: 0 },
-                  { axisGroup: "secondary" as const, sourceIndex: 1 },
+                  { sourceLine: {sheetId: chartSheetId, range: {start: {row: 1, col: 1}, end: {row: 3, col: 1}}} },
+                  { axisGroup: "secondary" as const, sourceLine: {sheetId: chartSheetId, range: {start: {row: 1, col: 2}, end: {row: 3, col: 2}}} },
                 ],
                 axes: {
                   primaryCategory: { maximum: 4, minimum: 0 },
@@ -188,7 +188,7 @@ export async function createInteropChartWorkbook() {
                     line: { color: "#78350f", width: 1.5 },
                   },
                 }],
-                categoryStyles: [{ fill: { color: "#ef4444" } }],
+                categoryStyles: [{ fill: { color: "#ef4444" }, sourceLine: {sheetId: chartSheetId, range: {start: {row: 1, col: 0}, end: {row: 1, col: 2}}} }],
                 style: {
                   chartArea: {
                     fill: { color: "#ffffff" },

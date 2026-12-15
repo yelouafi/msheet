@@ -24,8 +24,7 @@ it("spills lifted TEXT, DOLLAR, and FIXED results and recalculates after edits",
 
     expect(value(runtime, 0, 5)).toBe("1234.6");
     expect(value(runtime, 1, 5)).toBe("-89.50");
-    expect(runtime.snapshot().cell(sheetId, {row: 2, col: 5})?.value).toMatchObject({kind: "error"});
-    expect((runtime.snapshot().cell(sheetId, {row: 2, col: 5})?.value as {readonly type: ErrorType}).type).toBe(ErrorType.VALUE);
+    expect(value(runtime, 2, 5)).toBe("oops");
     expect(runtime.snapshot().cell(sheetId, {row: 0, col: 5})?.spill).toEqual({
       kind: "anchor",
       width: 1,

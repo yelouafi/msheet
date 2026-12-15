@@ -1,3 +1,5 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
+import {resolveValueConversion} from "../../coercion";
 import { describe, expect, it } from "vitest";
 import type { CellValue } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
@@ -36,15 +38,11 @@ function makeContext(
 ): EvalContext {
   const filteredRows = new Set(options.filteredRows ?? []);
   const hiddenRows = new Set(options.hiddenRows ?? []);
-  return {
+  return {conversion: resolveValueConversion({locale: options.locale ?? "en-US",dateOrderPreference: options.dateOrderPreference ?? "browser",decimalSeparator: options.decimalSeparator,thousandsSeparator: options.thousandsSeparator}, numberBackend),
     currentSheet: "Sheet1",
     currentCell: options.currentCell ?? { row: 0, col: 0 },
     numeric: numberBackend,
-    locale: options.locale,
-    dateOrderPreference: options.dateOrderPreference ?? "browser",
-    decimalSeparator: options.decimalSeparator,
-    thousandsSeparator: options.thousandsSeparator,
-    now: options.now,
+    clock: captureEvaluationClock(options.now ?? new Date("2026-11-05T12:00:00Z")),
     getCellValue(_sheet: string, row: number, col: number): CellValue {
       const key = `${row},${col}`;
       return key in cells ? toCellValue(cells[key]) : null;

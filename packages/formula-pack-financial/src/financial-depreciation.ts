@@ -4,7 +4,7 @@ import type {
   FormulaFunctionParameter,
 } from "@msheet/formula/function-definition";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
-import { coerceScalarToNumeric, isTruthyValue } from "@msheet/formula/coercion";
+import { coerceScalarToNumeric, coerceToLogical } from "@msheet/formula/coercion";
 import { isArrayLikeValue, type FormulaResult } from "@msheet/formula/reference-value";
 import {
   createVectorizedFunctionImplementation,
@@ -12,7 +12,7 @@ import {
   type VectorizedFormulaFunctionArgument,
 } from "@msheet/formula/function-runner";
 import {
-  getUtcDateFromSerial,
+  getCalendarDate,
   getWholeDateSerialArg,
   getYearFraction,
 } from "@msheet/formula/date-runtime";
@@ -106,12 +106,12 @@ function defineScalarFinancialDepreciationFunction(
           if (typeof scalar === "boolean" || typeof scalar === "string") {
             return new SpreadsheetError(ErrorType.VALUE);
           }
-          const numeric = coerceScalarToNumeric(scalar, ctx.numeric);
+          const numeric = coerceScalarToNumeric(scalar, ctx);
           if (isError(numeric)) return numeric;
           resolved.push(ctx.numeric.toApproxNumber(numeric));
           continue;
         }
-        const numeric = coerceScalarToNumeric(scalar, ctx.numeric);
+        const numeric = coerceScalarToNumeric(scalar, ctx);
         if (isError(numeric)) return numeric;
         switch (kind) {
           case "approx-number":
@@ -437,11 +437,9 @@ export const FINANCIAL_DEPRECIATION_FUNCTIONS: FormulaFunctionDefinition[] = [
       let noSwitchValue = false;
       if (args.length >= 7 && args[6]?.type !== "omitted") {
         const noSwitchArg = evaluate(args[6], ctx);
-        // `no_switch` is a scalar boolean flag; collapse arrays by taking the
-        // top-left cell's truthiness (matches Excel's general scalar-coercion
-        // fallback for non-array args).
-        if (isError(noSwitchArg)) return noSwitchArg;
-        noSwitchValue = isTruthyValue(noSwitchArg, ctx.numeric);
+        const logical = coerceToLogical(noSwitchArg);
+        if (isError(logical)) return logical;
+        noSwitchValue = logical;
       }
 
       const vectorizedVdbImplementation = createVectorizedFunctionImplementation({
@@ -569,8 +567,8 @@ function computeAmorDegrc(
   if (isError(firstSerial)) return firstSerial;
   if (purchaseSerial > firstSerial) return new SpreadsheetError(ErrorType.NUM);
 
-  const purchaseDate = getUtcDateFromSerial(purchaseSerial);
-  const firstPeriodDate = getUtcDateFromSerial(firstSerial);
+  const purchaseDate = getCalendarDate(purchaseSerial);
+  const firstPeriodDate = getCalendarDate(firstSerial);
   const firstFraction = getYearFraction(purchaseDate, firstPeriodDate, basis);
   const effectiveRate = rate * coefficient;
 
@@ -644,8 +642,8 @@ function computeAmorLinc(
   if (isError(firstSerial)) return firstSerial;
   if (purchaseSerial > firstSerial) return new SpreadsheetError(ErrorType.NUM);
 
-  const purchaseDate = getUtcDateFromSerial(purchaseSerial);
-  const firstPeriodDate = getUtcDateFromSerial(firstSerial);
+  const purchaseDate = getCalendarDate(purchaseSerial);
+  const firstPeriodDate = getCalendarDate(firstSerial);
   const firstFraction = getYearFraction(purchaseDate, firstPeriodDate, basis);
 
   const annual = cost * rate;

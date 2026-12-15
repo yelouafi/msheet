@@ -1,6 +1,9 @@
+import {writeXstringXml as writeXml} from "./spreadsheetml-xstring";
+import {readXstringAttribute} from "./spreadsheetml-xstring";
+import {tokenizeXml} from "./spreadsheetml-xml";
+import {colorSpecKey, normalizeColorSpec, COLOR_THEME_SLOTS, type ColorSpec} from "@msheet/color";
+import type {XlsxCoreConcreteStyleRecord, XlsxCoreCustomTableStyleRecord} from "./xlsx-core-records";
 import {
-  tokenizeXml,
-  writeXml,
   type XmlElementNode,
   type XmlStartElementToken,
   type XmlWriteAttribute,
@@ -20,6 +23,7 @@ import type {
 } from "./xlsx-core-records";
 import {
   resolveSpreadsheetMlColor,
+  readSpreadsheetMlStyleColor,
   type SpreadsheetMlColorSpec,
   type SpreadsheetMlTheme,
 } from "./spreadsheetml-theme";
@@ -44,7 +48,7 @@ const BUILT_IN_NUMBER_FORMATS = new Map<number, string>([
   [11, "0.00E+00"],
   [12, "# ?/?"],
   [13, "# ??/??"],
-  [14, "mm-dd-yy"],
+  [14, "m/d/yy"],
   [15, "d-mmm-yy"],
   [16, "d-mmm"],
   [17, "mmm-yy"],
@@ -59,12 +63,28 @@ const BUILT_IN_NUMBER_FORMATS = new Map<number, string>([
   [40, "#,##0.00;[Red](#,##0.00)"],
   [45, "mm:ss"],
   [46, "[h]:mm:ss"],
-  [47, "mmss.0"],
+  [47, "mm:ss.0"],
   [49, "@"],
 ]);
-const BUILT_IN_NUMBER_FORMAT_IDS = new Map(
-  [...BUILT_IN_NUMBER_FORMATS].map(([id, format]) => [format, id] as const),
+// A literal code cannot identify a locale-dependent built-in short date.
+export const BUILT_IN_NUMBER_FORMAT_IDS: ReadonlyMap<string, number> = new Map(
+  [...BUILT_IN_NUMBER_FORMATS]
+    .filter(([id]) => id !== 14 && id !== 22)
+    .map(([id, format]) => [format, id] as const),
 );
+
+export interface SpreadsheetMlNumberFormat {
+  readonly numberFormat: string;
+  readonly numberFormatId?: number;
+}
+
+function resolveNumberFormat(id: number, custom: ReadonlyMap<number, string>): SpreadsheetMlNumberFormat | undefined {
+  const code = custom.get(id) ?? BUILT_IN_NUMBER_FORMATS.get(id);
+  return code === undefined ? undefined : {
+    numberFormat: code,
+    ...(id !== 0 && id < 164 && !custom.has(id) ? {numberFormatId: id} : {}),
+  };
+}
 
 const BORDER_STYLES = new Set([
   "dashDot",
@@ -89,11 +109,10 @@ export interface SpreadsheetMlStyleWarningSink {
 /** Number formats referenced by parts such as PivotTable definitions. */
 export function parseSpreadsheetMlNumberFormats(
   bytes?: Uint8Array,
-): ReadonlyMap<number, string> {
-  const result = new Map(BUILT_IN_NUMBER_FORMATS);
-  if (!bytes) return result;
+): ReadonlyMap<number, SpreadsheetMlNumberFormat> {
+  const custom = new Map<number, string>();
   const stack: ElementFrame[] = [];
-  for (const token of tokenizeXml(bytes)) {
+  for (const token of bytes ? tokenizeXml(bytes) : []) {
     if (token.type === "end-element") {
       stack.pop();
       continue;
@@ -106,11 +125,12 @@ export function parseSpreadsheetMlNumberFormats(
       if (id === undefined || formatCode === undefined) {
         return invalidFile("A custom number format is missing its ID or format code.");
       }
-      result.set(id, formatCode);
+      custom.set(id, formatCode);
     }
     stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
   }
-  return result;
+  return new Map([...new Set([...BUILT_IN_NUMBER_FORMATS.keys(), ...custom.keys()])]
+    .map(id => [id, resolveNumberFormat(id, custom)!]));
 }
 
 interface ElementFrame {
@@ -171,6 +191,7 @@ interface MutableDifferentialStyle {
   border?: MutableBorder;
   alignment?: XlsxCoreAlignmentRecord;
   numberFormat?: string;
+  numberFormatId?: number;
 }
 
 interface ResolvedXf {
@@ -199,9 +220,7 @@ function isParent(frame: ElementFrame | undefined, localName: string): boolean {
 }
 
 function attribute(token: XmlStartElementToken, localName: string): string | undefined {
-  return token.attributes.find((candidate) => (
-    candidate.name.localName === localName && candidate.name.namespaceUri === null
-  ))?.value;
+  return readXstringAttribute(token, localName);
 }
 
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
@@ -387,13 +406,13 @@ function parseAlignment(
   warningCode: XlsxCompatibilityWarningCode = "unsupported-cell-style",
 ): XlsxCoreAlignmentRecord | undefined {
   const alignment: {
-    horizontal?: "left" | "center" | "right";
+    horizontal?: XlsxCoreAlignmentRecord["horizontal"];
     vertical?: "top" | "middle" | "bottom";
     wrapText?: boolean;
     indent?: number;
   } = {};
   const horizontal = attribute(token, "horizontal");
-  if (horizontal === "left" || horizontal === "center" || horizontal === "right") {
+  if (horizontal === "left" || horizontal === "center" || horizontal === "right" || horizontal === "centerContinuous") {
     alignment.horizontal = horizontal;
   } else if (horizontal) {
     warnings.add(warningCode, "Special horizontal alignment modes are approximated.");
@@ -424,14 +443,15 @@ function resolveStyle(
   xf: ResolvedXf,
   numberFormats: ReadonlyMap<number, string>,
   fonts: readonly XlsxCoreFontRecord[],
-  fills: readonly (string | undefined)[],
+  fills: readonly (ColorSpec | undefined)[],
   borders: readonly XlsxCoreBorderRecord[],
   warnings: SpreadsheetMlStyleWarningSink,
 ): XlsxCoreStyleRecord {
   if (xf.fontId >= fonts.length || xf.fillId >= fills.length || xf.borderId >= borders.length) {
     return invalidFile("A cell format references a missing style component.");
   }
-  const numberFormat = numberFormats.get(xf.numFmtId) ?? BUILT_IN_NUMBER_FORMATS.get(xf.numFmtId);
+  const resolvedNumberFormat = resolveNumberFormat(xf.numFmtId, numberFormats);
+  const numberFormat = resolvedNumberFormat?.numberFormat;
   if (xf.numFmtId !== 0 && numberFormat === undefined) {
     if (xf.numFmtId > 163) {
       return invalidFile(`A cell format references missing custom number format ${xf.numFmtId}.`);
@@ -445,7 +465,7 @@ function resolveStyle(
   const fillColor = fills[xf.fillId];
   const border = borders[xf.borderId];
   return {
-    ...(numberFormat && numberFormat !== "General" ? { numberFormat } : {}),
+    ...(numberFormat && numberFormat !== "General" ? resolvedNumberFormat : {}),
     ...(font && Object.keys(font).length > 0 ? { font } : {}),
     ...(fillColor ? { fillColor } : {}),
     ...(border && Object.keys(border).length > 0 ? { border } : {}),
@@ -507,6 +527,7 @@ export function parseSpreadsheetMlStyles(
   bytes: Uint8Array,
   warnings: SpreadsheetMlStyleWarningSink,
   theme?: SpreadsheetMlTheme,
+  metadata?: {defaultFontColor?: ColorSpec; automaticFontStyleIndexes?: number[]},
 ): XlsxCoreStyleRecord[] {
   const stack: ElementFrame[] = [];
   const numberFormats = new Map<number, string>();
@@ -700,13 +721,12 @@ export function parseSpreadsheetMlStyles(
 
   if (!rootSeen) invalidFile("The styles part is empty.");
   if (cellXfs.length === 0) invalidFile("The styles part does not define cell formats.");
-  const fonts: XlsxCoreFontRecord[] = mutableFonts.map((font, index) => {
-    const color = resolveSpreadsheetMlColor(
+  const fonts: XlsxCoreFontRecord[] = mutableFonts.map((font) => {
+    const color = readSpreadsheetMlStyleColor(
       font.color,
       theme,
       indexedColors,
       warnings,
-      index > 0,
     );
     return {
       ...(font.bold ? { bold: true } : {}),
@@ -720,13 +740,13 @@ export function parseSpreadsheetMlStyles(
   });
   const fills = mutableFills.map((fill) => (
     fill.patternType === "solid"
-      ? resolveSpreadsheetMlColor(fill.color, theme, indexedColors, warnings)
+      ? readSpreadsheetMlStyleColor(fill.color, theme, indexedColors, warnings)
       : undefined
   ));
   const borders: XlsxCoreBorderRecord[] = mutableBorders.map((border) => {
     const side = (value: MutableBorderSide | undefined): XlsxCoreBorderSideRecord | undefined => {
       if (!value) return undefined;
-      const color = resolveSpreadsheetMlColor(value.color, theme, indexedColors, warnings);
+      const color = readSpreadsheetMlStyleColor(value.color, theme, indexedColors, warnings);
       return { style: value.style, ...(color ? { color } : {}) };
     };
     const top = side(border.top);
@@ -740,9 +760,15 @@ export function parseSpreadsheetMlStyles(
       ...(left ? { left } : {}),
     };
   });
+  if (metadata && fonts[0]?.color !== undefined) metadata.defaultFontColor = fonts[0].color;
   const resolvedStyleXfs = styleXfs.map(resolveBaseXf);
-  return cellXfs.map((xf) => resolveStyle(
-    resolveCellXf(xf, resolvedStyleXfs),
+  const resolvedCellXfs = cellXfs.map(xf => resolveCellXf(xf, resolvedStyleXfs));
+  if (metadata) metadata.automaticFontStyleIndexes = resolvedCellXfs.flatMap((xf, index) => {
+    const font = mutableFonts[xf.fontId];
+    return xf.fontId !== 0 && font && (!font.color || font.color.automatic === true) ? [index] : [];
+  });
+  return resolvedCellXfs.map((xf) => resolveStyle(
+    xf,
     numberFormats,
     fonts,
     fills,
@@ -761,7 +787,7 @@ export function parseSpreadsheetMlDifferentialStyles(
   bytes: Uint8Array,
   warnings: SpreadsheetMlStyleWarningSink,
   theme?: SpreadsheetMlTheme,
-): XlsxCoreStyleRecord[] {
+): XlsxCoreConcreteStyleRecord[] {
   const stack: ElementFrame[] = [];
   const mutableStyles: MutableDifferentialStyle[] = [];
   const indexedColors: Array<string | undefined> = [];
@@ -847,7 +873,8 @@ export function parseSpreadsheetMlDifferentialStyles(
           warnings.add("conditional-formats", "Conditional-format superscript and subscript are not preserved.");
         }
       } else if (currentStyle && token.name.localName === "numFmt" && isParent(parent, "dxf")) {
-        parseUnsignedInteger(attribute(token, "numFmtId"), "A differential number-format ID");
+        const id = parseUnsignedInteger(attribute(token, "numFmtId"), "A differential number-format ID");
+        if (id > 0 && id < 164 && BUILT_IN_NUMBER_FORMATS.has(id)) currentStyle.numberFormatId = id;
         const formatCode = attribute(token, "formatCode");
         if (!formatCode) invalidFile("A differential number format is missing its format code.");
         currentStyle.numberFormat = formatCode;
@@ -923,9 +950,9 @@ export function parseSpreadsheetMlDifferentialStyles(
   const resolveColor = (color: SpreadsheetMlColorSpec | undefined) => (
     resolveSpreadsheetMlColor(color, theme, indexedColors, colorWarnings)
   );
-  const resolveBorder = (border: MutableBorder | undefined): XlsxCoreBorderRecord | undefined => {
+  const resolveBorder = (border: MutableBorder | undefined): NonNullable<XlsxCoreConcreteStyleRecord["border"]> | undefined => {
     if (!border) return undefined;
-    const side = (value: MutableBorderSide | undefined): XlsxCoreBorderSideRecord | undefined => {
+    const side = (value: MutableBorderSide | undefined): NonNullable<NonNullable<XlsxCoreConcreteStyleRecord["border"]>["top"]> | undefined => {
       if (!value) return undefined;
       const color = resolveColor(value.color);
       return { style: value.style, ...(color ? { color } : {}) };
@@ -934,7 +961,7 @@ export function parseSpreadsheetMlDifferentialStyles(
     const right = side(border.right);
     const bottom = side(border.bottom);
     const left = side(border.left);
-    const result: XlsxCoreBorderRecord = {
+    const result: NonNullable<XlsxCoreConcreteStyleRecord["border"]> = {
       ...(top ? { top } : {}),
       ...(right ? { right } : {}),
       ...(bottom ? { bottom } : {}),
@@ -944,7 +971,7 @@ export function parseSpreadsheetMlDifferentialStyles(
   };
   return mutableStyles.map((style) => {
     const fontColor = resolveColor(style.font?.color);
-    const font: XlsxCoreFontRecord | undefined = style.font
+    const font: XlsxCoreConcreteStyleRecord["font"] = style.font
       ? {
           ...(style.font.bold !== undefined ? { bold: style.font.bold } : {}),
           ...(style.font.italic !== undefined ? { italic: style.font.italic } : {}),
@@ -974,7 +1001,7 @@ export function parseSpreadsheetMlDifferentialStyles(
     const border = resolveBorder(style.border);
     return {
       ...(style.numberFormat && style.numberFormat !== "General"
-        ? { numberFormat: style.numberFormat }
+        ? { numberFormat: style.numberFormat, ...(style.numberFormatId !== undefined ? {numberFormatId: style.numberFormatId} : {}) }
         : {}),
       ...(font && Object.keys(font).length > 0 ? { font } : {}),
       ...(fillColor ? { fillColor } : {}),
@@ -1001,10 +1028,19 @@ function plainAttribute(localName: string, value: string): XmlWriteAttribute {
   return { name: { localName }, value };
 }
 
-function colorElement(localName: string, color: string): XmlElementNode {
-  const match = color.trim().match(/^#?([0-9a-f]{6})$/i);
-  if (!match) invalidFile(`A style color is invalid: ${JSON.stringify(color)}.`);
-  return element(localName, [plainAttribute("rgb", `FF${match[1]!.toUpperCase()}`)]);
+function colorElement(localName: string, input: ColorSpec): XmlElementNode {
+  let color: ColorSpec;
+  try { color = normalizeColorSpec(input); }
+  catch { return invalidFile(`A style color is invalid: ${JSON.stringify(input)}.`); }
+  return element(localName, typeof color === "string"
+    ? [plainAttribute("rgb", `FF${color.slice(1).toUpperCase()}`)]
+    : [plainAttribute("theme", String(COLOR_THEME_SLOTS.indexOf(color.slot))),
+       ...(color.tint ? [plainAttribute("tint", String(color.tint))] : [])]);
+}
+
+/** Shared color keys canonicalize equivalent specs without conflating RGB twins. */
+function styleKey(value: unknown): string {
+  return JSON.stringify(value, (key, item) => (key === "color" || key === "fillColor") && item !== undefined ? colorSpecKey(item) : item);
 }
 
 function componentIndex<T>(
@@ -1012,7 +1048,7 @@ function componentIndex<T>(
   values: T[],
   indexByKey: Map<string, number>,
 ): number {
-  const key = JSON.stringify(value);
+  const key = styleKey(value);
   const existing = indexByKey.get(key);
   if (existing !== undefined) return existing;
   const index = values.length;
@@ -1025,7 +1061,7 @@ function writeFont(font: XlsxCoreFontRecord, isDefault: boolean): XmlElementNode
   if (isDefault) {
     return element("font", [], [
       element("sz", [plainAttribute("val", "11")]),
-      element("color", [plainAttribute("rgb", "FF000000")]),
+      colorElement("color", font.color ?? "#000000"),
       element("name", [plainAttribute("val", "Calibri")]),
       element("family", [plainAttribute("val", "2")]),
       element("scheme", [plainAttribute("val", "minor")]),
@@ -1051,7 +1087,7 @@ function writeDifferentialBoolean(
     : [element(localName, [plainAttribute("val", value ? "1" : "0")])];
 }
 
-function writeDifferentialFont(font: XlsxCoreFontRecord): XmlElementNode {
+function writeDifferentialFont(font: NonNullable<XlsxCoreConcreteStyleRecord["font"]>): XmlElementNode {
   return element("font", [], [
     ...writeDifferentialBoolean("b", font.bold),
     ...writeDifferentialBoolean("i", font.italic),
@@ -1115,13 +1151,21 @@ function writeProtection(
 }
 
 function writeDifferentialStyle(
-  style: XlsxCoreStyleRecord,
+  style: XlsxCoreConcreteStyleRecord,
   index: number,
   customNumberFormatCount: number,
 ): XmlElementNode {
+  if (style.numberFormatId !== undefined && (
+    !Number.isInteger(style.numberFormatId)
+    || style.numberFormatId < 1
+    || style.numberFormatId > 163
+    || !BUILT_IN_NUMBER_FORMATS.has(style.numberFormatId)
+  )) {
+    invalidFile("A differential style number-format ID must identify a supported built-in format.");
+  }
   let numberFormatId: number | undefined;
   if (style.numberFormat && style.numberFormat !== "General") {
-    numberFormatId = BUILT_IN_NUMBER_FORMAT_IDS.get(style.numberFormat)
+    numberFormatId = style.numberFormatId ?? BUILT_IN_NUMBER_FORMAT_IDS.get(style.numberFormat)
       ?? 164 + customNumberFormatCount + index;
   }
   return element("dxf", [], [
@@ -1145,8 +1189,10 @@ function writeDifferentialStyle(
 
 export function writeSpreadsheetMlStyles(
   styles: readonly XlsxCoreStyleRecord[],
-  differentialStyles: readonly XlsxCoreStyleRecord[] = [],
+  differentialStyles: readonly XlsxCoreConcreteStyleRecord[] = [],
   customColors: readonly string[] = [],
+  defaultFontColor: ColorSpec = "#000000",
+  customTableStyles: readonly XlsxCoreCustomTableStyleRecord[] = [],
 ): Uint8Array {
   if (styles.length === 0) invalidFile("The core workbook must define at least one cell style.");
   if (differentialStyles.some((style) => style.protection !== undefined)) {
@@ -1166,11 +1212,11 @@ export function writeSpreadsheetMlStyles(
   });
 
   const fonts: XlsxCoreFontRecord[] = [{}];
-  const fontIndexes = new Map([[JSON.stringify({}), 0]]);
-  const fills: Array<string | undefined> = [undefined, undefined];
+  const fontIndexes = new Map([[styleKey({}), 0]]);
+  const fills: Array<ColorSpec | undefined> = [undefined, undefined];
   const fillIndexes = new Map<string, number>();
   const borders: XlsxCoreBorderRecord[] = [{}];
-  const borderIndexes = new Map([[JSON.stringify({}), 0]]);
+  const borderIndexes = new Map([[styleKey({}), 0]]);
   const customNumberFormats: string[] = [];
   const customNumberFormatIds = new Map<string, number>();
 
@@ -1180,7 +1226,7 @@ export function writeSpreadsheetMlStyles(
       : 0;
     let fillId = 0;
     if (style.fillColor) {
-      const key = style.fillColor.toLowerCase();
+      const key = colorSpecKey(style.fillColor);
       const existing = fillIndexes.get(key);
       if (existing !== undefined) fillId = existing;
       else {
@@ -1192,8 +1238,16 @@ export function writeSpreadsheetMlStyles(
     const borderId = style.border
       ? componentIndex(style.border, borders, borderIndexes)
       : 0;
-    let numFmtId = 0;
-    if (style.numberFormat && style.numberFormat !== "General") {
+    if (style.numberFormatId !== undefined && (
+      !Number.isInteger(style.numberFormatId)
+      || style.numberFormatId < 1
+      || style.numberFormatId > 163
+      || !BUILT_IN_NUMBER_FORMATS.has(style.numberFormatId)
+    )) {
+      invalidFile("A cell style number-format ID must identify a supported built-in format.");
+    }
+    let numFmtId = style.numberFormatId ?? 0;
+    if (style.numberFormatId === undefined && style.numberFormat && style.numberFormat !== "General") {
       const builtIn = BUILT_IN_NUMBER_FORMAT_IDS.get(style.numberFormat);
       if (builtIn !== undefined) numFmtId = builtIn;
       else {
@@ -1233,7 +1287,7 @@ export function writeSpreadsheetMlStyles(
           ])))]
       : []),
     element("fonts", [plainAttribute("count", String(fonts.length))],
-      fonts.map((font, index) => writeFont(font, index === 0))),
+      fonts.map((font, index) => writeFont(index === 0 ? {...font, color: defaultFontColor} : font, index === 0))),
     element("fills", [plainAttribute("count", String(fills.length))], fills.map((color, index) => (
       element("fill", [], [element("patternFill", [
         plainAttribute("patternType", index === 1 ? "gray125" : color ? "solid" : "none"),
@@ -1261,10 +1315,17 @@ export function writeSpreadsheetMlStyles(
         writeDifferentialStyle(style, index, customNumberFormats.length)
       ))),
     element("tableStyles", [
-      plainAttribute("count", "0"),
-      plainAttribute("defaultTableStyle", "TableStyleMedium2"),
+      plainAttribute("count", String(customTableStyles.length)),
       plainAttribute("defaultPivotStyle", "PivotStyleLight16"),
-    ]),
+    ], customTableStyles.map(style => element("tableStyle", [plainAttribute("name", style.name),
+      plainAttribute("pivot", style.pivot ? "1" : "0"), plainAttribute("table", style.table ? "1" : "0"), plainAttribute("count", String(style.elements.length))],
+      style.elements.map(item => {
+        if (item.differentialStyleIndex !== undefined && (!Number.isSafeInteger(item.differentialStyleIndex) || item.differentialStyleIndex < 0 || item.differentialStyleIndex >= differentialStyles.length))
+          invalidFile("A custom table style references a missing differential style.");
+        return element("tableStyleElement", [plainAttribute("type", item.type),
+          ...(item.differentialStyleIndex === undefined ? [] : [plainAttribute("dxfId", String(item.differentialStyleIndex))]),
+          ...(item.size === undefined ? [] : [plainAttribute("size", String(item.size))])]);
+      })))),
     ...(normalizedCustomColors.length > 0
       ? [element("colors", [], [element(
           "mruColors",
@@ -1273,4 +1334,35 @@ export function writeSpreadsheetMlStyles(
         )])]
       : []),
   ]));
+}
+
+/** Generic custom style definitions; their interpretation belongs to consumers. */
+export function parseSpreadsheetMlCustomTableStyles(bytes: Uint8Array, dxfCount: number): XlsxCoreCustomTableStyleRecord[] {
+  const result: {name: string; pivot: boolean; table: boolean; elements: {type: string; differentialStyleIndex?: number; size?: number}[]}[] = [];
+  const stack: ElementFrame[] = [];
+  let current: typeof result[number] | undefined;
+  for (const token of tokenizeXml(bytes)) {
+    if (token.type === "end-element") {
+      if (stack.pop()?.localName === "tableStyle") current = undefined;
+      continue;
+    }
+    if (token.type !== "start-element") continue;
+    const parent = stack[stack.length - 1];
+    if (isSpreadsheetMlNamespace(token.name.namespaceUri)) {
+      if (token.name.localName === "tableStyle" && isParent(parent, "tableStyles")) {
+        const name = attribute(token, "name");
+        if (!name || result.some(style => style.name === name)) invalidFile("Invalid or duplicate custom table style name.");
+        current = {name, pivot: parseBoolean(attribute(token, "pivot"), true), table: parseBoolean(attribute(token, "table"), true), elements: []}; result.push(current);
+      } else if (token.name.localName === "tableStyleElement" && isParent(parent, "tableStyle") && current) {
+        const type = attribute(token, "type");
+        const dxfId = attribute(token, "dxfId");
+        const index = dxfId === undefined ? undefined : parseUnsignedInteger(dxfId, "A table-style differential style index");
+        const size = attribute(token, "size");
+        if (!type || (index !== undefined && index >= dxfCount) || current.elements.some(item => item.type === type)) invalidFile("Invalid custom table style element.");
+        current.elements.push({type, ...(index === undefined ? {} : {differentialStyleIndex: index}), ...(size === undefined ? {} : {size: parseUnsignedInteger(size, "A table stripe size")})});
+      }
+    }
+    stack.push({localName: token.name.localName, namespaceUri: token.name.namespaceUri});
+  }
+  return result;
 }

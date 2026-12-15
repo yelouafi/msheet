@@ -1,5 +1,4 @@
 import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Use current workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Use current session");});
 const hooks = vi.hoisted(() => ({enabled: false, first: undefined as (() => void) | undefined, later: undefined as (() => void) | undefined}));
 // Inject real workbook subscribers at creation without exposing runtime mutation

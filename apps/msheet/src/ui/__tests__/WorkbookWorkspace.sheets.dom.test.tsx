@@ -6,7 +6,6 @@ import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runti
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
-vi.mock("@msheet/workbook", () => {throw Error("Current sheet tests must not load the legacy engine.");});
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Current sheet tests must not load the legacy store.");});
 describe("current workspace worksheet tabs", () => {
   let session: WorkbookSession, controller: WorkbookInteractionController;
@@ -23,7 +22,7 @@ describe("current workspace worksheet tabs", () => {
     expect(within(container).getByRole("button", { name: "Scroll sheet tabs right" })).toBeTruthy();
 
     await user.click(within(container).getByRole("button", {name: "Add sheet"}));
-    expect(await within(document.body).findByText("Worksheet added")).toBeTruthy();
+    expect(await within(document.body).findByText("Sheet added")).toBeTruthy();
 
     const tabs = within(container).getAllByRole("tab");
     const activeTab = tabs[tabs.length - 1]!;
@@ -31,7 +30,7 @@ describe("current workspace worksheet tabs", () => {
     const menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
     expect(within(menu).getByText("F2")).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: /Delete sheet/ }).className)
-      .toContain("text-red-700");
+      .toContain("text-danger");
   });
 
   it("opens and operates the sheet menu from the keyboard", async () => {
@@ -76,7 +75,7 @@ describe("current workspace worksheet tabs", () => {
     const menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
     await user.click(within(menu).getByRole("menuitem", { name: "Delete sheet" }));
 
-    let dialog = within(document.body).getByRole("dialog", { name: "Delete worksheet?" });
+    let dialog = within(document.body).getByRole("dialog", { name: "Delete sheet?" });
     expect(dialog.textContent).toContain("Sheet2");
     expect(within(container).getAllByRole("tab")).toHaveLength(2);
 
@@ -94,7 +93,7 @@ describe("current workspace worksheet tabs", () => {
     expect(session.snapshot().history).toEqual(before.history);
     fireEvent.contextMenu(tabs[1], {clientX: 160, clientY: 300});
     await user.click(within(within(document.body).getByRole("menu", {name: "Sheet actions"})).getByRole("menuitem", {name: "Delete sheet"}));
-    dialog = within(document.body).getByRole("dialog", {name: "Delete worksheet?"});
+    dialog = within(document.body).getByRole("dialog", {name: "Delete sheet?"});
     deleteButton = within(dialog).getByRole("button", {name: "Delete sheet"});
     await user.click(deleteButton);
     await waitFor(() => {
@@ -137,7 +136,7 @@ describe("current workspace worksheet tabs", () => {
       .hasAttribute("disabled")).toBe(true);
     await user.click(within(menu).getByRole("menuitem", { name: "Unhide sheet…" }));
 
-    const dialog = within(document.body).getByRole("dialog", { name: "Unhide worksheet" });
+    const dialog = within(document.body).getByRole("dialog", { name: "Unhide sheet" });
     const select = within(dialog).getByTestId("unhide-sheet-select");
     expect(document.activeElement).toBe(select);
     expect((select as HTMLSelectElement).value).toBe(session.snapshot().workbook.sheets[1].id);
@@ -177,7 +176,7 @@ describe("current workspace worksheet tabs", () => {
     await user.click(within(menu).getByRole("menuitem", { name: "Tab color…" }));
 
     let dialog = within(document.body).getByRole("dialog", {
-      name: "Worksheet tab color",
+      name: "Sheet tab color",
     });
     const noColor = within(dialog).getByRole("radio", { name: "No tab color" });
     await waitFor(() => expect(document.activeElement).toBe(noColor));
@@ -231,7 +230,7 @@ describe("current workspace worksheet tabs", () => {
     const allSheetsMenu = within(document.body).getByRole("menu", { name: "All sheets" });
     const whiteMarker = within(allSheetsMenu).getByTestId("all-sheets-tab-color-marker");
     expect(whiteMarker.getAttribute("data-color")).toBe("#ffffff");
-    expect(whiteMarker.className).toContain("border-gray-500");
+    expect(whiteMarker.className).toContain("border-fg-muted");
     await user.keyboard("{Escape}");
 
     const colored = session.snapshot();
@@ -249,7 +248,7 @@ describe("current workspace worksheet tabs", () => {
     fireEvent.contextMenu(tab, { clientX: 120, clientY: 300 });
     menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
     await user.click(within(menu).getByRole("menuitem", { name: "Tab color…" }));
-    dialog = within(document.body).getByRole("dialog", { name: "Worksheet tab color" });
+    dialog = within(document.body).getByRole("dialog", { name: "Sheet tab color" });
     await user.click(within(dialog).getByRole("radio", { name: "No tab color" }));
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
     expect(session.snapshot().workbook.sheet(sheetId).tabColor).toBeNull();
@@ -300,7 +299,7 @@ describe("current workspace worksheet tabs", () => {
       .hasAttribute("disabled")).toBe(true);
   });
 
-  it("duplicates sheets and completes the accessible Move or Copy dialog", async () => {
+  it("duplicates sheets and completes the accessible Move or copy dialog", async () => {
     const user = userEvent.setup();
     const { container } = mount();
     await act(async () => {expect((await session.execute({kind: "cells.write", sheetId: session.snapshot().activeSheetId, writes: [{row: 0, col: 0, input: "copied value"}]})).status).toBe("committed");});
@@ -332,7 +331,7 @@ describe("current workspace worksheet tabs", () => {
     fireEvent.contextMenu(tabs[0], { clientX: 120, clientY: 300 });
     menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
     await user.click(within(menu).getByRole("menuitem", { name: "Move or copy…" }));
-    let dialog = within(document.body).getByRole("dialog", { name: "Move or Copy" });
+    let dialog = within(document.body).getByRole("dialog", { name: "Move or copy" });
     const positionSelect = within(dialog).getByRole("combobox");
     expect(document.activeElement).toBe(positionSelect);
     const moveButton = within(dialog).getByRole("button", { name: "Move" });
@@ -342,6 +341,7 @@ describe("current workspace worksheet tabs", () => {
     await user.tab({ shift: true });
     expect(document.activeElement).toBe(moveButton);
     await user.click(within(dialog).getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog", {name: "Move or copy"})).toBeNull());
 
     tabs = within(container).getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual(["Sheet2", "Sheet1"]);
@@ -349,7 +349,7 @@ describe("current workspace worksheet tabs", () => {
     fireEvent.contextMenu(tabs[1], { clientX: 160, clientY: 300 });
     menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
     await user.click(within(menu).getByRole("menuitem", { name: "Move or copy…" }));
-    dialog = within(document.body).getByRole("dialog", { name: "Move or Copy" });
+    dialog = within(document.body).getByRole("dialog", { name: "Move or copy" });
     await user.selectOptions(
       within(dialog).getByRole("combobox"),
       session.snapshot().workbook.sheets.find(sheet => sheet.name === "Sheet2")!.id,

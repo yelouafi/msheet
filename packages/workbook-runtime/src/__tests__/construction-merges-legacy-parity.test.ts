@@ -17,11 +17,11 @@ it("rejects original single-cell and overlapping merge fixtures through public l
 });
 it("loads 30000 disjoint merges in either orientation within default resource limits", () => {
   for (const transpose of [false, true]) {
-    const count = 30_000, document = fixture(transpose ? 2 : count, transpose ? count : 2);
+    const count = 30_000, document = fixture(transpose ? 4 : count, transpose ? count / 2 : 2);
     const merges = document.sheets["sheet-1"].merges;
     for (let index = 0; index < count; index++) {
-      const row = transpose ? 0 : index, col = transpose ? index : 0;
-      merges[`${row},${col}`] = {start: {row, col}, end: {row: transpose ? 1 : row, col: transpose ? col : 1}};
+      const row = transpose ? Math.floor(index / (count / 2)) * 2 : index, col = transpose ? index % (count / 2) : 0;
+      merges[`${row},${col}`] = {start: {row, col}, end: {row: transpose ? row + 1 : row, col: transpose ? col : 1}};
     }
     const loaded = loadWorkbookRuntime(document, {}, () => {});
     expect(loaded.status, JSON.stringify(loaded)).toBe("loaded");

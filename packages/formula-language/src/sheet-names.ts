@@ -134,7 +134,7 @@ export function invalidateSheetRefsInFormula(
       qualifier.type !== TokenType.Identifier
       || qualifier.value.trim().toUpperCase() !== sheetKey
       || bang.type !== TokenType.Exclamation
-      || (target.type !== TokenType.CellRef && target.type !== TokenType.Identifier)
+      || (target.type !== TokenType.CellRef && target.type !== TokenType.Identifier && target.type !== TokenType.ColumnRange && target.type !== TokenType.RowRange)
     ) {
       continue;
     }
@@ -378,6 +378,7 @@ function visitNamedRangeReferences(
       );
       return;
     case "referenceRange":
+      visitNamedRangeReferences(node.start, oldKey, boundNames, replacements, tokens, shouldRename, renameCallCallees);
       visitNamedRangeReferences(
         node.end,
         oldKey,
@@ -484,6 +485,7 @@ function visitQualifiedNamedRangeReferences(
       visitQualifiedNamedRangeReferences(node.operand, visit);
       return;
     case "referenceRange":
+      visitQualifiedNamedRangeReferences(node.start, visit);
       visitQualifiedNamedRangeReferences(node.end, visit);
       return;
     case "functionCall":

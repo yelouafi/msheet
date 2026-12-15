@@ -1,3 +1,11 @@
+import {getSerialEntryDateParts, parseTemporalInput, buildTimeSerial} from "@msheet/core/temporal";
+import {normalizeBounds} from "@msheet/core/bounds";
+import {translateFormulaReferences} from "@msheet/formula-language";
+import {rewriteConditionalFormatConditionFormulas} from "@msheet/core/conditional-format-formulas";
+import {importNumberFormat, exportNumberFormat} from "./xlsx-codec-number-formats";
+import {colorSpecKey, type ColorSpec} from "@msheet/core/colors";
+import type {DecodedXlsxCoreWorkbook, XlsxCoreConcreteStyleRecord} from "@msheet/xlsx";
+import type {WorkbookCellSnapshot} from "@msheet/workbook-runtime";
 import {
   createBorderEdgeKey,
   getBorderEdgeOwnerForSide,
@@ -13,6 +21,7 @@ import type {
   BorderStyle,
   CellData,
   CellFormat,
+  ConcreteCellFormat,
   CellNote,
   CellValue,
   ConditionalFormatColorScaleStop,
@@ -61,6 +70,7 @@ import {
   MAX_XLSX_ROWS,
   POINTS_TO_PIXELS,
   WarningBag,
+  xlsxRuleFormulaAnchor,
 } from "./xlsx-codec-shared";
 function countFractionDigits(value: number): number {
   const text = Math.abs(value).toString().toLowerCase();
@@ -84,15 +94,39 @@ function isPercentFormat(format: string | undefined, value: number): boolean {
 }
 
 
-function normalizeExcelSerial(value: number, dateSystem: XlsxCoreDateSystem): number {
+export function normalizeExcelSerial(value: number, dateSystem: XlsxCoreDateSystem): number {
   return dateSystem === "1904" ? value + DATE_1904_SERIAL_OFFSET : value;
 }
 
 
 export function serialToIso(value: number): string {
-  return new Date(EXCEL_EPOCH_MILLISECONDS + value * DAY_MILLISECONDS).toISOString();
+  if (!isIsoRepresentableSerial(value)) throw new RangeError("Invalid time value");
+  // Preserve the old host TimeClip precision; the epoch here only determines
+  // truncation toward the Unix instant. Calendar fields always come from core.
+  const milliseconds = Math.trunc(EXCEL_EPOCH_MILLISECONDS + value * DAY_MILLISECONDS) - EXCEL_EPOCH_MILLISECONDS;
+  const wholeDay = Math.floor(milliseconds / DAY_MILLISECONDS);
+  const {year, month, day} = getSerialEntryDateParts(wholeDay);
+  const time = milliseconds - wholeDay * DAY_MILLISECONDS;
+  const pad = (n: number, width = 2) => String(n).padStart(width, "0");
+  const isoYear = year >= 0 && year <= 9999 ? pad(year, 4) : `${year < 0 ? "-" : "+"}${pad(Math.abs(year), 6)}`;
+  return `${isoYear}-${pad(month)}-${pad(day)}T${pad(Math.floor(time / 3600000))}:${pad(Math.floor(time / 60000) % 60)}:${pad(Math.floor(time / 1000) % 60)}.${pad(time % 1000, 3)}Z`;
 }
 
+
+// ISO cell/cache dates arrive independently of the workbook's numeric date system.
+// Parse fields before conversion so the fictitious February 29 is not normalized
+// to March 1 by the host's Gregorian Date parser.
+function isoToSerial(value: string): number {
+  const match = value.match(/^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)(?:Z|([+-])(\d{2}):(\d{2}))?)?$/);
+  if (!match) return NaN;
+  const date = parseTemporalInput(match[1], "en-US");
+  const hours = Number(match[2] ?? 0), minutes = Number(match[3] ?? 0), seconds = Number(match[4] ?? 0);
+  const offsetHours = Number(match[6] ?? 0), offsetMinutes = Number(match[7] ?? 0);
+  if (!date || hours > 23 || minutes > 59 || seconds >= 60 || offsetHours > 14 || offsetMinutes > 59
+    || offsetHours === 14 && offsetMinutes !== 0) return NaN;
+  const offset = (match[5] === "-" ? -1 : 1) * (offsetHours * 60 + offsetMinutes);
+  return date.serialNumber + buildTimeSerial(hours, minutes - offset, seconds);
+}
 
 function isIsoRepresentableSerial(value: number): boolean {
   const time = new Date(EXCEL_EPOCH_MILLISECONDS + value * DAY_MILLISECONDS).getTime();
@@ -120,7 +154,39 @@ export function pixelsToExcelRowHeight(height: number): number {
 }
 
 
-function coreStyleToCellFormat(style: XlsxCoreStyleRecord): CellFormat | undefined {
+export const AUTOMATIC_FONT_IMPORT_WARNING = "Excel automatic colors on separate fonts were imported as explicit black because the workbook has a text default; later default changes and computed HYPERLINK blue will not reach them.";
+export const INHERITED_FONT_EXPORT_WARNING = "Inherited workbook text colors on separate ordinary fonts were exported as explicit copies of the same raw color specification; later default-spec changes will not reach them.";
+
+export function hasSeparateFont(format: CellFormat): boolean {
+  return Boolean(format.bold || format.italic || format.underline || format.strikethrough || format.fontFamily || format.fontSize !== undefined);
+}
+
+export function materializeInheritedFontColor(format: CellFormat, defaultTextColor: ColorSpec | undefined): CellFormat {
+  return hasSeparateFont(format) && format.textColor === undefined && defaultTextColor !== undefined
+    ? {...format, textColor: defaultTextColor} : format;
+}
+
+/** Interpret full-font source semantics only at the workbook boundary. */
+export function applyImportedAutomaticFontColors(decoded: DecodedXlsxCoreWorkbook, document: XlsxBridgeDocument, warnings: WarningBag): void {
+  const automaticStyles = new Set(decoded.automaticFontStyleIndexes);
+  if (!automaticStyles.size) return;
+  decoded.workbook.sheets.forEach((source, index) => {
+    const sheet = document.sheets[document.sheetOrder[index]];
+    for (const cell of source.cells) {
+      if (!automaticStyles.has(cell.styleIndex ?? 0)) continue;
+      const link = source.hyperlinks?.some(({range}) => cell.row >= range.start.row && cell.row <= range.end.row && cell.col >= range.start.col && cell.col <= range.end.col);
+      if (link) {
+        warnings.add("hyperlinks", "Colorless hyperlink fonts retain the supported hyperlink presentation; Excel named hyperlink styles are not preserved.");
+      } else if (decoded.workbook.defaultFontColor !== undefined) {
+        const key = cellKey(cell.row, cell.col), data = sheet.cells[key] ?? {input: "", value: null};
+        sheet.cells[key] = {...data, format: {...data.format, textColor: "#000000"}};
+        warnings.add("unsupported-cell-style", AUTOMATIC_FONT_IMPORT_WARNING);
+      }
+    }
+  });
+}
+
+export function coreStyleToCellFormat(style: XlsxCoreStyleRecord): CellFormat | undefined {
   const format: CellFormat = {};
   const font = style.font;
   if (font?.bold) format.bold = true;
@@ -131,12 +197,12 @@ function coreStyleToCellFormat(style: XlsxCoreStyleRecord): CellFormat | undefin
   if (font?.size !== undefined) format.fontSize = font.size;
   if (font?.color) format.textColor = font.color;
   if (style.fillColor) format.bgColor = style.fillColor;
-  if (style.alignment?.horizontal) format.align = style.alignment.horizontal;
+  if (style.alignment?.horizontal) format.align = style.alignment.horizontal === "centerContinuous" ? "centerAcrossSelection" : style.alignment.horizontal;
   if (style.alignment?.vertical) format.verticalAlign = style.alignment.vertical;
   if (style.alignment?.wrapText) format.wrapStyle = "wrap";
   if (style.alignment?.indent !== undefined) format.indent = style.alignment.indent;
   if (style.numberFormat && style.numberFormat !== "General") {
-    format.displayFormat = style.numberFormat;
+    format.displayFormat = importNumberFormat(style.numberFormat, style.numberFormatId);
   }
   if (style.protection) {
     format.locked = style.protection.locked;
@@ -147,12 +213,12 @@ function coreStyleToCellFormat(style: XlsxCoreStyleRecord): CellFormat | undefin
 
 
 function coreDifferentialStyleToCellFormat(
-  style: XlsxCoreStyleRecord | undefined,
+  style: XlsxCoreConcreteStyleRecord | undefined,
   warnings: WarningBag,
   sheetName: string,
-): CellFormat {
+): ConcreteCellFormat {
   if (!style) return {};
-  const format: CellFormat = {};
+  const format: ConcreteCellFormat = {};
   const font = style.font;
   if (font?.bold !== undefined) format.bold = font.bold;
   if (font?.italic !== undefined) format.italic = font.italic;
@@ -162,14 +228,16 @@ function coreDifferentialStyleToCellFormat(
   if (font?.size !== undefined) format.fontSize = font.size;
   if (font?.color) format.textColor = font.color;
   if (style.fillColor) format.bgColor = style.fillColor;
-  if (style.alignment?.horizontal) format.align = style.alignment.horizontal;
+  if (style.alignment?.horizontal === "centerContinuous") {
+    warnings.add("conditional-formats", "Conditional-format centerContinuous alignment is approximated by dropping the alignment.", sheetName);
+  } else if (style.alignment?.horizontal) format.align = style.alignment.horizontal;
   if (style.alignment?.vertical) format.verticalAlign = style.alignment.vertical;
   if (style.alignment?.wrapText !== undefined) {
     format.wrapStyle = style.alignment.wrapText ? "wrap" : "overflow";
   }
   if (style.alignment?.indent !== undefined) format.indent = style.alignment.indent;
   if (style.numberFormat && style.numberFormat !== "General") {
-    format.displayFormat = style.numberFormat;
+    format.displayFormat = importNumberFormat(style.numberFormat, style.numberFormatId);
   }
   if (style.border) {
     warnings.add(
@@ -352,7 +420,7 @@ function coreConditionalConditionToState(
 
 export function coreConditionalFormatsToState(
   rules: readonly XlsxCoreConditionalFormatRuleRecord[],
-  differentialStyles: readonly XlsxCoreStyleRecord[],
+  differentialStyles: readonly XlsxCoreConcreteStyleRecord[],
   warnings: WarningBag,
   sheetName: string,
 ): ConditionalFormatRule[] | undefined {
@@ -363,6 +431,7 @@ export function coreConditionalFormatsToState(
       start: { ...range.start },
       end: { ...range.end },
     })),
+    formulaAnchor: xlsxRuleFormulaAnchor(rule.ranges),
     priority: rule.priority,
     ...(rule.stopIfTrue ? { stopIfTrue: true } : {}),
     condition: coreConditionalConditionToState(rule.condition),
@@ -460,11 +529,7 @@ export function coreValueToCellValue(
     case "boolean":
       return value.value;
     case "date": {
-      const timestamp = Date.parse(value.value);
-      return {
-        kind: "number",
-        value: (timestamp - EXCEL_EPOCH_MILLISECONDS) / DAY_MILLISECONDS,
-      };
+      return {kind: "number", value: isoToSerial(value.value)};
     }
     case "error":
       if (isKnownError(value.value)) return new SpreadsheetError(value.value);
@@ -488,7 +553,7 @@ export function coreCellToCellData(
   const rawNumber = cell.value?.kind === "number" ? cell.value.value : undefined;
   const inferredTemporalKind = rawNumber === undefined
     ? undefined
-    : inferTemporalInputKindFromDisplayFormat(style.numberFormat, rawNumber);
+    : inferTemporalInputKindFromDisplayFormat(importNumberFormat(style.numberFormat, style.numberFormatId), rawNumber);
   // Date-system epochs apply to calendar dates, not time-only fractions.
   const hasCalendarDate = inferredTemporalKind === "date" || inferredTemporalKind === "date-time";
   const temporalKind = inferredTemporalKind !== undefined
@@ -648,22 +713,14 @@ export function importCellBorders(
 }
 
 
-export function cellValueToCore(value: CellValue): XlsxCoreCellValue | undefined {
+export function cellValueToCore(value: CellValue | WorkbookCellSnapshot["value"]): XlsxCoreCellValue | undefined {
   if (value === null) return undefined;
   if (typeof value === "string") return { kind: "string", value };
   if (typeof value === "boolean") return { kind: "boolean", value };
+  if ("kind" in value && value.kind === "error") return { kind: "error", value: value.type };
   if (isError(value)) return { kind: "error", value: value.type };
   return { kind: "number", value: numericToApproxNumber(value) };
 }
-
-
-function getDefaultTemporalFormat(cell: CellData): string | undefined {
-  if (cell.source?.kind !== "temporal") return undefined;
-  if (cell.source.temporalKind === "time") return "h:mm:ss";
-  if (cell.source.temporalKind === "date-time") return "m/d/yyyy h:mm:ss";
-  return "m/d/yyyy";
-}
-
 
 function msheetBorderStyleToCore(style: BorderStyle): XlsxCoreBorderSideRecord {
   const coreStyle = style.lineStyle === "dotted"
@@ -699,13 +756,6 @@ export function cellToCoreStyle(
   sheetName: string,
 ): XlsxCoreStyleRecord {
   const format = cell?.format;
-  if (format?.displayFormatSource === "auto") {
-    warnings.add(
-      "unsupported-cell-style",
-      "Automatically inferred number formats are exported as explicit formats; later cell edits may retain them instead of clearing them.",
-      sheetName,
-    );
-  }
   const font = format && (
     format.bold
     || format.italic
@@ -729,7 +779,7 @@ export function cellToCoreStyle(
     || format.wrapStyle === "wrap"
     || format.indent !== undefined
   ) ? {
-      ...(format.align ? { horizontal: format.align } : {}),
+      ...(format.align ? { horizontal: format.align === "centerAcrossSelection" ? "centerContinuous" as const : format.align } : {}),
       ...(format.verticalAlign ? { vertical: format.verticalAlign } : {}),
       ...(format.wrapStyle === "wrap" ? { wrapText: true } : {}),
       ...(format.indent !== undefined ? { indent: format.indent } : {}),
@@ -748,12 +798,7 @@ export function cellToCoreStyle(
       sheetName,
     );
   }
-  const percentFormat = cell?.source?.kind === "number" && cell.source.isPercent
-    ? cell.source.fractionDigits > 0
-      ? `0.${"0".repeat(cell.source.fractionDigits)}%`
-      : "0%"
-    : undefined;
-  const numberFormat = format?.displayFormat ?? (cell ? getDefaultTemporalFormat(cell) : undefined) ?? percentFormat;
+  const numberFormat = format?.displayFormat;
   const protection = format && (
     format.locked !== undefined
     || format.hiddenFormula !== undefined
@@ -762,7 +807,7 @@ export function cellToCoreStyle(
       hiddenFormula: format.hiddenFormula === true,
     } : undefined;
   return {
-    ...(numberFormat ? { numberFormat } : {}),
+    ...exportNumberFormat(numberFormat),
     ...(font ? { font } : {}),
     ...(format?.bgColor ? { fillColor: format.bgColor } : {}),
     ...(alignment ? { alignment } : {}),
@@ -777,7 +822,7 @@ export class CoreStyleRegistry {
   private readonly indexByKey = new Map([[JSON.stringify({}), 0]]);
 
   add(style: XlsxCoreStyleRecord): number {
-    const key = JSON.stringify(style);
+    const key = JSON.stringify(style, (key, item) => (key === "color" || key === "fillColor") && item !== undefined ? colorSpecKey(item) : item);
     const existing = this.indexByKey.get(key);
     if (existing !== undefined) return existing;
     const index = this.styles.length;
@@ -789,10 +834,10 @@ export class CoreStyleRegistry {
 
 
 export class CoreDifferentialStyleRegistry {
-  readonly styles: XlsxCoreStyleRecord[] = [];
+  readonly styles: XlsxCoreConcreteStyleRecord[] = [];
   private readonly indexByKey = new Map<string, number>();
 
-  add(style: XlsxCoreStyleRecord): number | undefined {
+  add(style: XlsxCoreConcreteStyleRecord): number | undefined {
     if (Object.keys(style).length === 0) return undefined;
     const key = JSON.stringify(style);
     const existing = this.indexByKey.get(key);
@@ -803,7 +848,7 @@ export class CoreDifferentialStyleRegistry {
     return index;
   }
 
-  addRequired(style: XlsxCoreStyleRecord): number {
+  addRequired(style: XlsxCoreConcreteStyleRecord): number {
     const key = JSON.stringify(style);
     const existing = this.indexByKey.get(key);
     if (existing !== undefined) return existing;
@@ -816,10 +861,10 @@ export class CoreDifferentialStyleRegistry {
 
 
 function conditionalFormatStyleToCore(
-  format: CellFormat,
+  format: ConcreteCellFormat,
   warnings: WarningBag,
   sheetName: string,
-): XlsxCoreStyleRecord {
+): XlsxCoreConcreteStyleRecord {
   const hasFont = format.bold !== undefined
     || format.italic !== undefined
     || format.underline !== undefined
@@ -846,7 +891,7 @@ function conditionalFormatStyleToCore(
     || format.indent !== undefined;
   const alignment = hasAlignment
     ? {
-        ...(format.align ? { horizontal: format.align } : {}),
+        ...(format.align ? { horizontal: format.align === "centerAcrossSelection" ? "centerContinuous" as const : format.align } : {}),
         ...(format.verticalAlign ? { vertical: format.verticalAlign } : {}),
         ...(format.wrapStyle !== undefined
           ? { wrapText: format.wrapStyle === "wrap" }
@@ -876,7 +921,7 @@ function conditionalFormatStyleToCore(
     );
   }
   return {
-    ...(format.displayFormat ? { numberFormat: format.displayFormat } : {}),
+    ...exportNumberFormat(format.displayFormat),
     ...(font ? { font } : {}),
     ...(format.bgColor ? { fillColor: format.bgColor } : {}),
     ...(alignment ? { alignment } : {}),
@@ -1066,8 +1111,6 @@ export function stateConditionalFormatsToCore(
     ));
   const result: XlsxCoreConditionalFormatRuleRecord[] = [];
   for (const { rule } of ordered) {
-    const condition = stateConditionalConditionToCore(rule.condition, warnings, sheet.name);
-    if (!condition) continue;
     if (rule.scope) {
       warnings.add(
         "conditional-formats",
@@ -1083,6 +1126,25 @@ export function stateConditionalFormatsToCore(
       );
       continue;
     }
+    // XLSX has no independent formula anchor: Excel uses the bounding-box
+    // top-left of all areas. Translate every formula slot without splitting aggregate
+    // populations. Domain loss cannot be undone by later caller translation.
+    const start = xlsxRuleFormulaAnchor(rule.ranges)!;
+    const anchor = rule.formulaAnchor ?? normalizeBounds(rule.ranges[0]).topLeft;
+    let reversible = true;
+    const rebased = rewriteConditionalFormatConditionFormulas(rule.condition, formula => {
+      const translated = translateFormulaReferences(formula, start.row - anchor.row, start.col - anchor.col);
+      const restored = translateFormulaReferences(translated, anchor.row - start.row, anchor.col - start.col);
+      // Translation normalizes reference spelling to uppercase, preserving all
+      // other text. Case alone does not mean a reference left the worksheet.
+      if (restored.toUpperCase() !== formula.toUpperCase()) reversible = false;
+      return translated;
+    });
+    if (!reversible) warnings.add("conditional-formats",
+      "Conditional-format formulas lose references when rebased to the XLSX bounding-box anchor; caller-specific results may change. Save as .msheet to preserve these references.",
+      sheet.name);
+    const condition = stateConditionalConditionToCore(rebased, warnings, sheet.name);
+    if (!condition) continue;
     const differentialStyleIndex = styleRegistry.add(
       conditionalFormatStyleToCore(rule.format, warnings, sheet.name),
     );
@@ -1131,13 +1193,13 @@ export function stateCellToCore(
       row,
       col,
       ...(value ? { value } : {}),
-      formula: cell.spill?.kind === "anchor"
-        ? {
-            kind: "dynamic-array",
-            expression: trimmedInput.slice(1),
-            reference: spillReference(row, col, cell.spill.width, cell.spill.height),
-          }
-        : { kind: "ordinary", expression: trimmedInput.slice(1) },
+      formula: {
+        kind: "dynamic-array",
+        expression: trimmedInput.slice(1),
+        reference: cell.spill?.kind === "anchor"
+          ? spillReference(row, col, cell.spill.width, cell.spill.height)
+          : spillReference(row, col, 1, 1),
+      },
       ...(styleIndex > 0 ? { styleIndex } : {}),
     };
   }
@@ -1147,7 +1209,7 @@ export function stateCellToCore(
       `Spill anchor ${cellReferenceForMessage(row, col)} has no formula expression.`,
     );
   }
-  if (!value && styleIndex === 0) return null;
+  if (!value && styleIndex === 0 && cell.format === undefined) return null;
   return {
     row,
     col,

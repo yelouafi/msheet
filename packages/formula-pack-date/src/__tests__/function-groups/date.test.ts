@@ -1,3 +1,4 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
 import { describe, it } from "vitest";
 import {
   ErrorType,
@@ -76,20 +77,20 @@ describe("conformity audit: batch 2 conversion (date)", () => {
 
   describe("TODAY - Microsoft Support", () => {
       runCases([
-        ["returns the fixed current date", { formula: "=TODAY()", context: { now: fixedToday }, expected: dateSerial(2011, 12, 1) }],
-        ["adds days to the fixed current date", { formula: "=TODAY()+5", context: { now: fixedToday }, expected: dateSerial(2011, 12, 6) }],
-        ["returns the day-of-month of the fixed current date", { formula: "=DAY(TODAY())", context: { now: fixedToday }, expected: 1 }],
-        ["returns the month of the fixed current date", { formula: "=MONTH(TODAY())", context: { now: fixedToday }, expected: 12 }],
-        ["returns the day-count difference to a future date", { formula: '=DATEVALUE("1/1/2030")-TODAY()', context: { ...usContext, now: fixedToday }, expected: dateSerial(2030, 1, 1) - dateSerial(2011, 12, 1) }],
+        ["returns the fixed current date", { formula: "=TODAY()", context: { clock: captureEvaluationClock(fixedToday) }, expected: dateSerial(2011, 12, 1) }],
+        ["adds days to the fixed current date", { formula: "=TODAY()+5", context: { clock: captureEvaluationClock(fixedToday) }, expected: dateSerial(2011, 12, 6) }],
+        ["returns the day-of-month of the fixed current date", { formula: "=DAY(TODAY())", context: { clock: captureEvaluationClock(fixedToday) }, expected: 1 }],
+        ["returns the month of the fixed current date", { formula: "=MONTH(TODAY())", context: { clock: captureEvaluationClock(fixedToday) }, expected: 12 }],
+        ["returns the day-count difference to a future date", { formula: '=DATEVALUE("1/1/2030")-TODAY()', context: { ...usContext, clock: captureEvaluationClock(fixedToday) }, expected: dateSerial(2030, 1, 1) - dateSerial(2011, 12, 1) }],
       ]);
     });
 
   describe("NOW - Microsoft Support", () => {
       runCases([
-        ["returns the fixed current date-time", { formula: "=NOW()", context: { now: fixedNow }, expected: approx(dateSerial(2011, 12, 1, 18, 30, 0)) }],
-        ["subtracts half a day from the fixed current date-time", { formula: "=NOW()-0.5", context: { now: fixedNow }, expected: approx(dateSerial(2011, 12, 1, 6, 30, 0)) }],
-        ["adds seven days to the fixed current date-time", { formula: "=NOW()+7", context: { now: fixedNow }, expected: approx(dateSerial(2011, 12, 8, 18, 30, 0)) }],
-        ["subtracts two days and six hours from the fixed current date-time", { formula: "=NOW()-2.25", context: { now: fixedNow }, expected: approx(dateSerial(2011, 11, 29, 12, 30, 0)) }],
+        ["returns the fixed current date-time", { formula: "=NOW()", context: { clock: captureEvaluationClock(fixedNow) }, expected: approx(dateSerial(2011, 12, 1, 18, 30, 0)) }],
+        ["subtracts half a day from the fixed current date-time", { formula: "=NOW()-0.5", context: { clock: captureEvaluationClock(fixedNow) }, expected: approx(dateSerial(2011, 12, 1, 6, 30, 0)) }],
+        ["adds seven days to the fixed current date-time", { formula: "=NOW()+7", context: { clock: captureEvaluationClock(fixedNow) }, expected: approx(dateSerial(2011, 12, 8, 18, 30, 0)) }],
+        ["subtracts two days and six hours from the fixed current date-time", { formula: "=NOW()-2.25", context: { clock: captureEvaluationClock(fixedNow) }, expected: approx(dateSerial(2011, 11, 29, 12, 30, 0)) }],
       ]);
     });
 
@@ -240,10 +241,10 @@ describe("conformity audit: batch 2 conversion (date)", () => {
         ["allows default weekend before a holiday reference", { formula: "=NETWORKDAYS.INTL(DATE(2024,1,1),DATE(2024,1,10),,A1)", cells: { "0,0": dateSerial(2024, 1, 3) }, expected: 7 }],
         ["returns zero when every day of the week is marked as a weekend", { formula: '=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,1,31),"1111111")', expected: 0 }],
         [
-          "array-constant holiday literal is unsupported by the tokenizer",
+          "array-constant full-date holiday text uses implicit value conversion",
           {
             formula: '=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,1,31),1,{"2006/1/2"})',
-            expected: err(ErrorType.VALUE),
+            expected: 21,
           },
         ],
       ]);

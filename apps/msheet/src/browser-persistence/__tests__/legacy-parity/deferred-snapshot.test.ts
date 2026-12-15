@@ -3,7 +3,7 @@ import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {openPersistedWorkbookSession} from "../../workbook-session-persistence";
 
 it("lets debounced persistence adapters defer whole-workbook snapshots", async () => {
-  let saved: string | null = null, scheduled: (() => void) | null = null;
+  let saved: Uint8Array | null = null, scheduled: (() => void) | null = null;
   const adapter = new RuntimeMsheetFormatAdapter({});
   const exportDocument = vi.fn(async (document: Parameters<typeof adapter.export>[0]) => (await adapter.export(document)).bytes);
   const onError = vi.fn();
@@ -18,7 +18,7 @@ it("lets debounced persistence adapters defer whole-workbook snapshots", async (
     await owner.flush();
     expect(exportDocument).toHaveBeenCalledOnce();
     expect(exportDocument.mock.calls[0][0].sheets["sheet-1"].cells).toMatchObject([{row: 0, col: 0, data: {content: {input: "latest"}}}]);
-    expect(saved).toBe(new TextDecoder().decode(await exportDocument.mock.results[0].value));
+    expect(saved).toBe(await exportDocument.mock.results[0].value);
     const restored = await openPersistedWorkbookSession({runtime: {}, backend: {load: async () => saved, save: async () => {}}, onError, onState: () => {}});
     try {expect(restored.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("latest");}
     finally {restored.dispose(); await restored.flush();}

@@ -1,3 +1,4 @@
+import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import type {CellRange, CellCoord} from "@msheet/core/types";
 import type {RectBounds} from "@msheet/core/bounds";
 import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
@@ -8,6 +9,7 @@ import type {CalculationBudget} from "../model/calculation-limits";
 import {restrictRuleFormulaBindings} from "./restrict-rule-formula-bindings";
 import {decodeDocumentFormulaMove} from "./document-formula-move";
 import {decodeDocumentFormulaBindings} from "./document-formula-binding";
+import {canonicalizeMovedRuleFormulaBindings, movedRuleFormulaPair} from "./canonical-rule-formula-bindings";
 import {preflightMoveRuleBindings} from "./preflight-move-rule-bindings";
 
 /** Construct exact programs for one retained or moved rule placement. Original
@@ -18,12 +20,15 @@ export function moveRuleFormulaBindings(slots: readonly Immutable<RuleFormulaBin
   readonly ranges: readonly Immutable<CellRange>[];
   readonly host: {readonly id: string; readonly name: string; readonly rows: number; readonly cols: number};
   readonly preserveReferenceHost?: boolean;
-}, move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope},
+}, move: {readonly bounds: Immutable<RectBounds>; readonly start: Readonly<CellCoord>; readonly nameScope: MoveFormulaNameScope;
+  /** Formula-rewrite geometry: the whole worksheet height (width) for a whole-column (row) cut. */
+  readonly formulaBounds?: Immutable<RectBounds>},
   budget: CalculationBudget, registry: FormulaFunctionRegistryReadView) {
   const relocate = placement.kind === "moved", scope = move.nameScope;
   if (relocate && (placement.host.id !== scope.targetSheetId || placement.host.name !== scope.targetSheetName))
     throw new TypeError("Moved rule placement does not match the destination host.");
-  const step = decodeDocumentFormulaMove({kind: "move", sourceRange: {start: move.bounds.topLeft, end: move.bounds.bottomRight},
+  const formulaBounds = move.formulaBounds ?? move.bounds;
+  const step = decodeDocumentFormulaMove({kind: "move", sourceRange: {start: formulaBounds.topLeft, end: formulaBounds.bottomRight},
     targetStart: move.start, relocate, nameScope: scope,
     ...(placement.preserveReferenceHost === undefined ? {} : {preserveReferenceHost: placement.preserveReferenceHost})}, budget);
   const delta = {row: move.start.row - move.bounds.topLeft.row, col: move.start.col - move.bounds.topLeft.col};
@@ -49,9 +54,19 @@ export function moveRuleFormulaBindings(slots: readonly Immutable<RuleFormulaBin
     // This detects holes, overlaps, out-of-grid placement and invalid historical
     // displacement across the entire coverage, without visiting grid cells.
     const verified = decodeDocumentFormulaBindings(bindings, placement.host.id, placement.ranges,
-      {rows: placement.host.rows, cols: placement.host.cols}, budget);
+      {rows: MAX_ROWS, cols: MAX_COLS}, budget);
     result.push({formula: slot.formula, bindings: verified});
   }
   preflightMoveRuleBindings(result, registry, budget);
   return ownData(result);
+}
+
+/** Placement proof uses the exact move constructor above as its replay oracle. */
+export function canonicalizeMovedRuleFormulaSlots(slots: readonly Immutable<RuleFormulaBindingSlot>[],
+  host: StructuralFormulaBinding["basis"]["host"], budget: CalculationBudget, registry: FormulaFunctionRegistryReadView) {
+  return ownData(slots.map(slot => ({...slot, bindings: canonicalizeMovedRuleFormulaBindings(slot.bindings.map(post => {
+    const pair = movedRuleFormulaPair(post);
+    if (!pair) throw new TypeError("Expected a just-appended rule move.");
+    return pair;
+  }), host, budget, registry)})));
 }

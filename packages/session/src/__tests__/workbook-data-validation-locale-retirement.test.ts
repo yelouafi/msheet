@@ -2,7 +2,6 @@ import {FORMULA_FUNCTION_PACK as aggregates} from "@msheet/formula-pack-aggregat
 import {FORMULA_FUNCTION_PACK as logical} from "@msheet/formula-pack-logical";
 import {expect, it, vi} from "vitest";
 import {buildDateSerial} from "@msheet/core/temporal";
-vi.mock("@msheet/workbook", () => {throw Error("Must not load the legacy workbook");});
 vi.mock("../SpreadsheetSession", () => {throw Error("Must use the current session");});
 import {createWorkbookSession, createWorkbookDataValidationEditor} from "../runtime";
 

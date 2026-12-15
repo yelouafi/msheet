@@ -62,6 +62,7 @@ it("owns criterion arrays and disables range headers while editing", async () =>
   expect((await pending).status).toBe("committed");
   expect(session.snapshot().workbook.sheet(sheetId).filters?.f.criteria[0]).toEqual({type: "oneOf", values: ["a"]});
   session.beginEdit("draft");
+  expect(getWorkbookRangeFilterHeadersReadModel(session.snapshot())).toHaveLength(2);
   expect(getWorkbookRangeFilterHeadersReadModel(session.snapshot()).every(header => !header.enabled)).toBe(true);
   session.dispose();
 });
@@ -82,4 +83,41 @@ it("shares sparse values and localized condition parsing with range menus, exclu
   expect((await session.execute(condition!)).status).toBe("committed");
   expect(session.snapshot().workbook.sheet(sheetId).filteredRows).toEqual({2: true});
   session.dispose();
+});
+
+it("filter-header sort moves A1:B5 body values while preserving distinct validation and exact history", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), sheetId = "sheet-1";
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId, writes: [
+      ["Name", "Key"], ["d", "4"], ["c", "3"], ["b", "2"], ["a", "1"],
+    ].flatMap((cells, row) => cells.map((input, col) => ({row, col, input})))})).status).toBe("committed");
+    expect((await session.execute({kind: "filter.set", target: {kind: "range", sheetId, filterId: "f"},
+      range: {start: {row: 0, col: 0}, end: {row: 4, col: 1}}, hasHeaders: true, criteria: {}})).status).toBe("committed");
+    expect((await session.execute({kind: "dataValidation.create", sheetId, definition: {
+      ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}],
+      condition: {kind: "list", source: {kind: "literal", values: ["x", "y"]}}, allowBlank: false, invalidBehavior: "reject",
+    }})).status).toBe("committed");
+    expect((await session.execute({kind: "dataValidation.create", sheetId, definition: {
+      ranges: [{start: {row: 3, col: 0}, end: {row: 3, col: 0}}],
+      condition: {kind: "number", mode: "wholeNumber", operator: "greaterThan", operand: {kind: "literal", value: 0}}, allowBlank: false, invalidBehavior: "reject",
+    }})).status).toBe("committed");
+    const before = session.snapshot().workbook.document(), rules = before.sheets[sheetId].dataValidationRules, bytes = JSON.stringify(rules);
+    expect(rules).toHaveLength(2);
+    const headers = getWorkbookRangeFilterHeadersReadModel(session.snapshot());
+    expect(headers).toHaveLength(2);
+    expect(headers[1].sortOptions).toHaveLength(2);
+    expect((await session.execute(headers[1].sortOptions[0].command)).status).toBe("committed");
+    const after = session.snapshot().workbook.document();
+    expect([0, 1, 2, 3, 4].map(row => [0, 1].map(col => session.snapshot().workbook.cell(sheetId, {row, col})?.value))).toEqual([
+      ["Name", "Key"], ["a", {kind: "number", value: 1}], ["b", {kind: "number", value: 2}],
+      ["c", {kind: "number", value: 3}], ["d", {kind: "number", value: 4}],
+    ]);
+    expect(after.sheets[sheetId].filters?.f.sort).toEqual({kind: "value", col: 1, order: "asc"});
+    expect(after.sheets[sheetId].dataValidationRules).toBe(rules);
+    expect(JSON.stringify(after.sheets[sheetId].dataValidationRules)).toBe(bytes);
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+    expect(session.snapshot().workbook.document().sheets[sheetId].dataValidationRules).toBe(rules);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after);
+    expect(session.snapshot().workbook.document().sheets[sheetId].dataValidationRules).toBe(rules);
+  } finally {session.dispose();}
 });

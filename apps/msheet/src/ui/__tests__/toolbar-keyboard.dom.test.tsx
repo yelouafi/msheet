@@ -7,13 +7,14 @@ it("wraps visible toolbar controls and skips hidden, disabled and popup controls
   const view = render(<div role="toolbar" onKeyDown={handleToolbarKeyDown}>
     <button>First</button><button disabled>Disabled</button><div hidden><button>Hidden</button></div>
     <div style={{display: "none"}}><button>CSS hidden</button></div>
-    <details><summary>Options</summary><button>Closed details</button></details>
+    <div><button aria-haspopup="dialog">Options</button><div role="dialog" hidden><button>Closed popover</button></div></div>
+    <div role="dialog" aria-label="Open popover"><button>Popover command</button></div>
     <div role="menu"><button>Menu command</button></div>
     <button>Last</button>
   </div>);
-  const first = view.getByText("First"), summary = view.getByText("Options"), last = view.getByText("Last");
-  first.focus(); fireEvent.keyDown(first, {key: "ArrowRight"}); expect(document.activeElement).toBe(summary);
-  fireEvent.keyDown(summary, {key: "ArrowRight"}); expect(document.activeElement).toBe(last);
+  const first = view.getByText("First"), trigger = view.getByText("Options"), last = view.getByText("Last");
+  first.focus(); fireEvent.keyDown(first, {key: "ArrowRight"}); expect(document.activeElement).toBe(trigger);
+  fireEvent.keyDown(trigger, {key: "ArrowRight"}); expect(document.activeElement).toBe(last);
   fireEvent.keyDown(last, {key: "ArrowRight"}); expect(document.activeElement).toBe(first);
   fireEvent.keyDown(first, {key: "ArrowLeft"}); expect(document.activeElement).toBe(last);
   fireEvent.keyDown(last, {key: "Home"}); expect(document.activeElement).toBe(first);

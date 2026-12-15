@@ -48,7 +48,22 @@ it("exports equivalent rule formulas at the first covered cell for single-expres
   expect(() => exportWorkbookRangeDocument(capture, {}, options)).toThrow(); expect(invoked).toBe(false);
   await runtime.execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "insert", index: 2, count: 1});
   const historical = runtime.snapshot().captureRange(sheetId, {...selected, end: {row: 3, col: 2}});
-  expect(() => exportWorkbookRangeDocument(historical, {}, {ruleFormulaAnchors: "first-covered-cell"})).toThrow(/retained formula program/);
+  // Uniform structural histories now collapse and can be represented by one expression.
+  const canonical = exportWorkbookRangeDocument(historical, {}, {ruleFormulaAnchors: "first-covered-cell"});
+  expect(canonical.sheet.conditionalFormats).toHaveLength(1);
+  expect(canonical.sheet.conditionalFormats![0]).toMatchObject({formulaAnchor: {row: 2, col: 1}, condition: {formula: "=B3>0"}});
+  expect(canonical.sheet.dataValidationRules).toHaveLength(2);
+  expect(canonical.sheet.dataValidationRules).toMatchObject([
+    {condition: {kind: "customFormula", formula: "=B3>0", formulaAnchor: {row: 2, col: 1}}},
+    {condition: {kind: "number", operand: {formula: "=B3+$A$1"}, formulaAnchor: {row: 2, col: 2}}},
+  ]);
+  // A nonuniform program still cannot be flattened for single-expression consumers.
+  expect((await runtime.execute({kind: "conditionalFormat.create", sheetId, definition: {
+    ranges: [coverage], condition: {type: "formula", formula: "=B3>0"}, format: {italic: true},
+  }})).status).toBe("committed");
+  expect((await runtime.execute({kind: "sheet.spliceAxis", sheetId, axis: "row", operation: "delete", index: 2, count: 1})).status).toBe("committed");
+  const nonuniform = runtime.snapshot().captureRange(sheetId, coverage);
+  expect(() => exportWorkbookRangeDocument(nonuniform, {}, {ruleFormulaAnchors: "first-covered-cell"})).toThrow(/retained formula program/);
 });
 it("round-trips detached cells across runtimes without source or input mutation authority", async () => {
   const {runtime, document} = await fixture();
@@ -109,4 +124,34 @@ it("shares a single import budget across regions and rejects array accessors", a
   let invoked = false;
   const documents = [document]; Object.defineProperty(documents, "0", {get() {invoked = true; return document;}});
   expect(() => importWorkbookRangeDocuments(documents)).toThrow(); expect(invoked).toBe(false);
+});
+
+it.each(["column", "row"] as const)("round trips whole-%s CF and DV coverage through JSON and pastes exact worksheet coverage", async axis => {
+  const runtime = createWorkbookRuntime({rows: 100, cols: 26}, () => {});
+  const whole = axis === "column" ? {start: {row: 0, col: 2}, end: {row: 1048575, col: 2}}
+    : {start: {row: 4, col: 0}, end: {row: 4, col: 16383}};
+  const targetStart = axis === "column" ? {row: 0, col: 4} : {row: 6, col: 0};
+  const pasted = axis === "column" ? {start: {row: 0, col: 4}, end: {row: 1048575, col: 4}}
+    : {start: {row: 6, col: 0}, end: {row: 6, col: 16383}};
+  try {
+    expect((await runtime.execute({kind: "conditionalFormat.create", sheetId, definition: {ranges: [whole],
+      condition: {type: "cellValue", operator: "greaterThan", value: 5}, format: {bold: true}}})).status).toBe("committed");
+    expect((await runtime.execute({kind: "dataValidation.create", sheetId, definition: {ranges: [whole],
+      condition: {kind: "boolean"}, allowBlank: true, invalidBehavior: "warn"}})).status).toBe("committed");
+    const document = JSON.parse(JSON.stringify(exportWorkbookRangeDocument(runtime.snapshot().captureRange(sheetId, whole))));
+    expect(document.axis).toBe(axis === "column" ? "columns" : "rows");
+    expect(document.sheet.conditionalFormats.map((rule: {ranges: unknown}) => rule.ranges)).toEqual([[whole]]);
+    expect(document.sheet.dataValidationRules.map((rule: {ranges: unknown}) => rule.ranges)).toEqual([[whole]]);
+    const source = importWorkbookRangeDocument(document);
+    expect((await runtime.execute({kind: "range.paste", source, targetSheetId: sheetId, targetStart})).status).toBe("committed");
+    const sheet = runtime.snapshot().document().sheets[sheetId];
+    expect(sheet.conditionalFormats?.map(rule => rule.ranges)).toEqual([[whole], [pasted]]);
+    expect(sheet.dataValidationRules?.map(rule => rule.ranges)).toEqual([[whole], [pasted]]);
+    const outside = JSON.parse(JSON.stringify(document));
+    outside.sheet.conditionalFormats[0].ranges[0].end[axis === "column" ? "col" : "row"]++;
+    expect(() => importWorkbookRangeDocument(outside)).toThrow("Range document contains outside rule coverage.");
+    // Strip both whole-axis fields so this fixture still reaches the finite rule-coverage guard.
+    const finite = {...document, axis: undefined, axisOutlines: undefined};
+    expect(() => importWorkbookRangeDocument(finite)).toThrow("Range document contains outside rule coverage.");
+  } finally {runtime.dispose();}
 });

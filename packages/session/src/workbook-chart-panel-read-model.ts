@@ -3,6 +3,7 @@ import type {WorkbookSessionSnapshot} from "./workbook-session";
 import {getWorkbookChartEditorReadModel} from "./workbook-chart-editor-read-model";
 import {formatWorkbookChartReference} from "./workbook-chart-reference-input";
 import {formatCellRange} from "./conditional-format-ranges";
+import {getWorkbookNumberFormatSettings} from "./workbook-format-options";
 
 /** Immutable panel contract derived from the current session read models. */
 export type WorkbookChartPanelReadModel = NonNullable<ReturnType<typeof derive>>;
@@ -17,9 +18,13 @@ function derive(snapshot: WorkbookSessionSnapshot, objectId: string) {
   const sourceSheetId = source?.kind === "range" ? source.sheetId : table?.sheetId ?? pivot?.sheetId
     ?? (named && named.areas.every(area => area.sheetId === named.areas[0].sheetId) ? named.areas[0].sheetId : model.sheetId);
   const referenceText = (reference: Parameters<typeof formatWorkbookChartReference>[0] | null) => reference ? formatWorkbookChartReference(reference) : "";
+  const object = snapshot.workbook.object(objectId);
   return ownData({activeSheetId: model.sheetId, objectId, enabled: model.enabled, canConvertPivotChart: model.enabled && model.isPivotChart, readErrors: model.readErrors,
+    // The captured target the panel names: the chart object and its sheet.
+    objectName: object?.name ?? "", sheetName: snapshot.workbook.sheets.find(sheet => sheet.id === model.sheetId)?.name ?? "",
     ...presentation, chartType: model.presentation.type, chartTypes: model.chartTypes.map(choice => choice.type),
     customColors: model.customColors, seriesColorPalette: model.seriesColorPalette,
+    numberFormatSettings: getWorkbookNumberFormatSettings(snapshot.workbook.settings),
     categoryCount: model.categoryCount, seriesCount: model.seriesCount, categoryItems: model.categories.items.map(({index, name, color}) => ({index, name, color})),
     categoryRange: category?.range ?? null, categoryRangeText: category ? referenceText(category) : "",
     categorySheetId: category?.sheetId ?? sourceSheetId, isPivotChart: model.isPivotChart,
@@ -34,12 +39,12 @@ function derive(snapshot: WorkbookSessionSnapshot, objectId: string) {
     pivotTableSourceOptions: model.sources.pivotTables.map(({id, name, sheetId, sheetName}) => ({id, name, sheetId, sheetName})),
     namedRangeSourceOptions: model.sources.namedRanges.map(name => {
       const sheetId = name.areas.every(area => area.sheetId === name.areas[0].sheetId) ? name.areas[0].sheetId : model.sheetId;
-      return {name: name.name, sheetId, sheetName: snapshot.workbook.sheets.find(sheet => sheet.id === sheetId)?.name ?? "",
+      return {...(name.unavailableReason ? {unavailableReason: name.unavailableReason} : {}), name: name.name, sheetId, sheetName: snapshot.workbook.sheets.find(sheet => sheet.id === sheetId)?.name ?? "",
         sheetNames: [...new Set(name.areas.map(area => snapshot.workbook.sheets.find(sheet => sheet.id === area.sheetId)?.name ?? ""))]};
     }),
     series: model.series.items.map(item => ({index: item.index, name: item.name ?? `Series ${item.index + 1}`, color: item.color,
       allowedAxisGroups: item.allowedAxisGroups, axisGroup: item.axisGroup, compatibleChartTypes: item.compatibleChartTypes,
-      chartTypeOverride: item.chartTypeOverride, sourceIndex: item.authored.sourceIndex ?? null,
+      chartTypeOverride: item.chartTypeOverride, sourceIndex: item.sourceIndex,
       nameMode: item.authored.name !== undefined ? "text" as const : item.nameSource ? "cell" as const : "text" as const,
       ...(item.authored.name === undefined ? {} : {nameOverride: item.authored.name}),
       ...(item.target?.kind === "pivot" ? {semanticKey: item.target.semanticKey} : {}),

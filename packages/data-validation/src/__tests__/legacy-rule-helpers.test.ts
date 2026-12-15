@@ -1,8 +1,8 @@
 import {expect, it} from "vitest";
 import type {DataValidationRule} from "@msheet/core/types";
-import {cloneDataValidationRule, normalizeDataValidationRule, rewriteDataValidationConditionFormulas} from "../index";
+import {cloneDataValidationRule, normalizeDataValidationRule} from "../index";
 
-it("preserves legacy formula-rule cloning and exhaustive operand rewriting", () => {
+it("preserves legacy formula-rule cloning", () => {
   const numericRule: DataValidationRule = {
     id: "numeric", ranges: [{start: {row: 0, col: 0}, end: {row: 1, col: 1}}],
     condition: {kind: "number", mode: "decimal", operator: "between",
@@ -15,10 +15,6 @@ it("preserves legacy formula-rule cloning and exhaustive operand rewriting", () 
   if (clone.condition.kind !== "number" || numericRule.condition.kind !== "number") throw new Error("Expected numeric condition");
   expect(clone.condition.operand).not.toBe(numericRule.condition.operand);
   expect(clone.condition.formulaAnchor).not.toBe(numericRule.condition.formulaAnchor);
-  expect(rewriteDataValidationConditionFormulas(numericRule.condition, formula => `${formula}+1`))
-    .toMatchObject({operand: {formula: "=A1+1"}, operand2: {formula: "=B1+1"}});
-  expect(rewriteDataValidationConditionFormulas({kind: "customFormula", formula: "=C1>0", formulaAnchor: {row: 0, col: 0}}, formula => `${formula}+1`))
-    .toMatchObject({formula: "=C1>0+1"});
 });
 
 it("migrates legacy numeric operands into durable literal operands", () => {

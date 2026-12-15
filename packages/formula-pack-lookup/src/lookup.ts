@@ -1,4 +1,8 @@
+import {coerceScalarToLogical} from "@msheet/formula/coercion";
 import type { CellValue } from "@msheet/core/types";
+import { isCellCoordinate } from "@msheet/core/cell-address";
+import type { ASTNode } from "@msheet/formula/ast";
+import { createReferenceValue, type FormulaResult } from "@msheet/formula/reference-value";
 import type { FormulaFunctionDefinition } from "@msheet/formula/function-definition";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
@@ -11,20 +15,35 @@ import {
   resolveArrayLikeResultOperand,
 } from "@msheet/formula/grid-runtime";
 import {
+  canSkipBlankTail,
   getLookupVectorInfo,
-  getLookupVectorOperand,
+  getLookupVectorSource,
+  resolveLookupTableOperand,
+  type LookupTableSource,
   getScalarMatchMode,
   getXMatchMode,
   getScalarXMatchMode,
   getSearchMode,
   getScalarSearchMode,
-  isApproximateLookupValue,
   liftLookupIndexResult,
   resolveLookupIndex,
   resolveXLookupReturnValue,
 } from "@msheet/formula/lookup-runtime";
 
-type LookupTableState = { table: ArrayLikeData; vector: CellValue[] };
+/** The matched row of a whole return range, without reading the rest of it. */
+function xlookupReturnRow(arg: Extract<ASTNode, { type: "range" }>, lookupLength: number, matchIndex: number, ctx: EvalContext): FormulaResult {
+  if (!isCellCoordinate(arg.start.row, arg.start.col) || !isCellCoordinate(arg.end.row, arg.end.col)) return new SpreadsheetError(ErrorType.REF);
+  const sheet = arg.start.sheet ?? ctx.currentSheet;
+  const top = Math.min(arg.start.row, arg.end.row), bottom = Math.max(arg.start.row, arg.end.row);
+  const left = Math.min(arg.start.col, arg.end.col), right = Math.max(arg.start.col, arg.end.col);
+  if (bottom - top + 1 !== lookupLength) return new SpreadsheetError(ErrorType.VALUE);
+  ctx.getRangeExtent?.(sheet, top, left, bottom, right); // The whole return range is a dependency.
+  const row = top + matchIndex;
+  return createReferenceValue({ sheet, startRow: row, startCol: left, height: 1, width: right - left + 1,
+    values: ctx.getRangeValues(sheet, row, left, row, right) });
+}
+
+type LookupTableState = { table: ArrayLikeData; vector: CellValue[]; source?: LookupTableSource };
 
 export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
   {
@@ -36,8 +55,8 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const vector = getLookupVectorOperand(args[1], ctx, evaluate);
-      if (isError(vector)) return vector;
+      const source = getLookupVectorSource(args[1], ctx, evaluate);
+      if (isError(source)) return source;
 
       const lookupValue = evaluate(args[0], ctx);
       const modeValue = (!args[2] || args[2].type === "omitted")
@@ -45,13 +64,14 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         : evaluate(args[2], ctx);
       return liftLookupIndexResult(
         [lookupValue, modeValue],
-        vector,
+        source.vector,
         ctx,
         (([, modeCell], innerCtx) => {
           const mode = getScalarMatchMode(modeCell ?? null, innerCtx);
           if (isError(mode)) return mode;
           return { kind: "match", mode };
         }),
+        source.full,
       );
     },
   },
@@ -71,27 +91,36 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const table = resolveArrayLikeOperand(args[1], ctx, evaluate);
-      if (isError(table)) return table;
+      const source = resolveLookupTableOperand(args[1], ctx, evaluate);
+      if (isError(source)) return source;
 
       return {
         collected: {
-          table,
-          vector: table.values.map((row) => row[0] ?? null),
+          table: source.table,
+          vector: source.table.values.map((row) => row[0] ?? null),
+          source,
         },
         liftedArgs: [args[0], args[2], ...(args[3] ? [args[3]] : [])],
       };
     },
-    ({ table, vector }, [lookupValue, colIndexValue, approximateValue], ctx) => {
+    (collected, [lookupValue, colIndexValue, approximateValue], ctx) => {
       const colIndex = colIndexValue as number;
       if (colIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
-      if (colIndex > table.width) return new SpreadsheetError(ErrorType.REF);
+      if (colIndex > collected.table.width) return new SpreadsheetError(ErrorType.REF);
 
-      const approximate = isApproximateLookupValue(approximateValue as CellValue, ctx);
+      const approximate = coerceScalarToLogical(approximateValue as CellValue);
+      if (isError(approximate)) return approximate;
+      const search = { kind: "match", mode: approximate ? 1 : 0 } as const;
+      let { table, vector } = collected;
+      if (collected.source?.blankRows && !canSkipBlankTail(lookupValue as CellValue, search)) {
+        const full = collected.source.full();
+        if (isError(full)) return full;
+        table = full; vector = full.values.map((row) => row[0] ?? null);
+      }
       const matchIndex = resolveLookupIndex(
         lookupValue as CellValue,
         vector,
-        { kind: "match", mode: approximate ? 1 : 0 },
+        search,
         ctx,
       );
       if (isError(matchIndex)) return matchIndex;
@@ -131,7 +160,8 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (rowIndex < 1) return new SpreadsheetError(ErrorType.VALUE);
       if (rowIndex > table.height) return new SpreadsheetError(ErrorType.REF);
 
-      const approximate = isApproximateLookupValue(approximateValue as CellValue, ctx);
+      const approximate = coerceScalarToLogical(approximateValue as CellValue);
+      if (isError(approximate)) return approximate;
       const matchIndex = resolveLookupIndex(
         lookupValue as CellValue,
         vector,
@@ -152,8 +182,8 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const vector = getLookupVectorOperand(args[1], ctx, evaluate);
-      if (isError(vector)) return vector;
+      const source = getLookupVectorSource(args[1], ctx, evaluate);
+      if (isError(source)) return source;
 
       const lookupValue = evaluate(args[0], ctx);
       const matchModeValue = (!args[2] || args[2].type === "omitted")
@@ -164,7 +194,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         : evaluate(args[3], ctx);
       return liftLookupIndexResult(
         [lookupValue, matchModeValue, searchModeValue],
-        vector,
+        source.vector,
         ctx,
         (([, matchModeCell, searchModeCell], innerCtx) => {
           const matchMode = getScalarXMatchMode(matchModeCell ?? null, innerCtx);
@@ -173,6 +203,7 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
           if (isError(searchMode)) return searchMode;
           return { kind: "xmatch", matchMode, searchMode };
         }),
+        source.full,
       );
     },
   },
@@ -185,13 +216,11 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return new SpreadsheetError(ErrorType.VALUE);
       }
 
-      const lookupArray = resolveArrayLikeOperand(args[1], ctx, evaluate);
-      if (isError(lookupArray)) return lookupArray;
-      const lookupVector = getLookupVectorInfo(lookupArray);
-      if (isError(lookupVector)) return lookupVector;
-
-      const returnArray = resolveArrayLikeResultOperand(args[2], ctx, evaluate);
-      if (isError(returnArray)) return returnArray;
+      const source = resolveLookupTableOperand(args[1], ctx, evaluate);
+      if (isError(source)) return source;
+      const returnRange = source.blankRows && args[2]?.type === "range" ? args[2] : undefined;
+      const returnArray = returnRange ? undefined : resolveArrayLikeResultOperand(args[2], ctx, evaluate);
+      if (returnArray && isError(returnArray)) return returnArray;
 
       const matchMode = getXMatchMode(args[4], ctx, evaluate);
       if (isError(matchMode)) return matchMode;
@@ -202,12 +231,22 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
       const lookupValue = (args[0] && args[0].type === "omitted")
         ? null
         : evaluate(args[0], ctx);
-      const matchIndex = resolveLookupIndex(
-        lookupValue,
-        lookupVector.values,
-        { kind: "xmatch", matchMode, searchMode },
-        ctx,
-      );
+      const search = { kind: "xmatch", matchMode, searchMode } as const;
+      // Rows past the lookup table's extent are blank; use them only when they cannot match.
+      let lookupArray = source.table, blankRows = source.blankRows;
+      if (blankRows && !canSkipBlankTail(lookupValue, search)) {
+        const full = source.full();
+        if (isError(full)) return full;
+        lookupArray = full; blankRows = 0;
+      }
+      if (blankRows && lookupArray.width !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const lookupVector = blankRows
+        ? { values: lookupArray.values.map((row) => row[0] ?? null), lookupAxis: "row" as const }
+        : getLookupVectorInfo(lookupArray);
+      if (isError(lookupVector)) return lookupVector;
+      const lookupLength = lookupVector.values.length + blankRows;
+
+      const matchIndex = resolveLookupIndex(lookupValue, lookupVector.values, search, ctx);
       if (isError(matchIndex)) {
         if (matchIndex.type === ErrorType.NA && args[3]) {
           return evaluate(args[3], ctx);
@@ -215,10 +254,13 @@ export const LOOKUP_FUNCTIONS: FormulaFunctionDefinition[] = [
         return matchIndex;
       }
 
+      if (returnRange?.type === "range" && blankRows) return xlookupReturnRow(returnRange, lookupLength, matchIndex, ctx);
+      const returnValues = returnArray ?? resolveArrayLikeResultOperand(args[2], ctx, evaluate);
+      if (isError(returnValues)) return returnValues;
       return resolveXLookupReturnValue(
-        returnArray,
+        returnValues,
         lookupVector.lookupAxis,
-        lookupVector.values.length,
+        lookupLength,
         matchIndex,
       );
     },

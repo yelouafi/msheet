@@ -1,15 +1,17 @@
+import {captureEvaluationClock} from "@msheet/core/temporal";
+import {resolveValueConversion} from "@msheet/formula/coercion";
 import { expect, it, vi } from "vitest";
 import { numberBackend } from "@msheet/core/numeric";
 import { SpreadsheetError } from "@msheet/core/errors";
 import { evaluate } from "@msheet/formula/evaluator";
 import { parse } from "@msheet/formula/parser";
-import { tokenize } from "@msheet/formula/tokenizer";
+import { tokenize } from "@msheet/formula/test-utils/conformity";
 import { createFormulaFunctionRegistry } from "@msheet/formula/function-registry";
 import { FORMULA_FUNCTION_PACK } from "../index";
 
 const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]);
 function run(formula: string, random?: () => number) {
-  return evaluate(parse(tokenize(formula), {functionRegistry: registry}), {
+  return evaluate(parse(tokenize(formula), {functionRegistry: registry}), {clock: captureEvaluationClock(new Date("2026-11-05T12:00:00Z")), conversion: resolveValueConversion({locale:"en-US"}, numberBackend),
     currentSheet: "S", numeric: numberBackend, functionRegistry: registry, random,
     getCellValue: () => null, getRangeValues: () => [],
   });

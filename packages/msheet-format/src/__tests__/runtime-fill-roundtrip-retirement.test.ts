@@ -1,5 +1,4 @@
-import {expect, it, vi} from "vitest";
-vi.mock("@msheet/workbook", () => {throw Error("Fill must use current runtime");});
+import {expect, it} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {getCellBorderStyle} from "@msheet/core/borders";
@@ -31,7 +30,7 @@ it("round-trips current session fill formulas, formatting, borders and boolean v
       for (let row = 8; row <= 10; row++) {
         expect(snapshot.cell(importedId, {row, col: 0})?.input).toBe(`=B${row + 1}*2`);
         expect(snapshot.cell(importedId, {row, col: 0})?.value).toEqual({kind: "number", value: (row - 5) * 2});
-        expect(snapshot.formats(importedId, {start: {row, col: 0}, end: {row, col: 0}})[0]?.format).toMatchObject({bgColor: "#fef3c7", bold: true});
+        expect(snapshot.formats(importedId, {start: {row, col: 0}, end: {row, col: 0}})[0]?.format).toMatchObject({bgColor: {hex: "#fef3c7"}, bold: true});
         expect(getCellBorderStyle(snapshot.sheet(importedId).borderEdges, row, 0, "top")).toMatchObject({color: "#dc2626", lineStyle: "solid", width: 3});
         expect(snapshot.cell(importedId, {row, col: 3})?.value).toBe(true);
         expect(snapshot.dataValidation(importedId, {row, col: 3})?.rule).toMatchObject({condition: {kind: "boolean"}, presentation: {kind: "checkbox"}});

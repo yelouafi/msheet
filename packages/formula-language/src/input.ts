@@ -71,8 +71,9 @@ export function canonicalizeFormulaInput(
     const token = tokens[i];
     if (token.type === TokenType.EOF) break;
 
+    const sourceLength = token.sourceLength ?? token.value.length;
     result += body.slice(cursor, token.position);
-    let replacement = body.slice(token.position, token.position + token.value.length);
+    let replacement = body.slice(token.position, token.position + sourceLength);
 
     if (token.type === TokenType.Number) {
       replacement = token.value;
@@ -90,9 +91,9 @@ export function canonicalizeFormulaInput(
       replacement = ",";
     }
 
-    changed ||= replacement !== body.slice(token.position, token.position + token.value.length);
+    changed ||= replacement !== body.slice(token.position, token.position + sourceLength);
     result += replacement;
-    cursor = token.position + token.value.length;
+    cursor = token.position + sourceLength;
   }
 
   result += body.slice(cursor);
@@ -126,8 +127,9 @@ export function localizeFormulaInput(
     const token = tokens[i];
     if (token.type === TokenType.EOF) break;
 
+    const sourceLength = token.sourceLength ?? token.value.length;
     result += body.slice(cursor, token.position);
-    let replacement = body.slice(token.position, token.position + token.value.length);
+    let replacement = body.slice(token.position, token.position + sourceLength);
 
     if (token.type === TokenType.Number) {
       replacement = dialect.decimalSeparator === ","
@@ -151,9 +153,9 @@ export function localizeFormulaInput(
       replacement = dialect.argumentSeparator;
     }
 
-    changed ||= replacement !== body.slice(token.position, token.position + token.value.length);
+    changed ||= replacement !== body.slice(token.position, token.position + sourceLength);
     result += replacement;
-    cursor = token.position + token.value.length;
+    cursor = token.position + sourceLength;
   }
 
   result += body.slice(cursor);

@@ -4,11 +4,8 @@ import {
   GRID_TABLE_COLUMN_SELECTION_CURSOR,
   GRID_TABLE_ROW_SELECTION_CURSOR,
   isGridSelectionCellSelected,
-  isGridSelectionWholeColumn,
-  isGridSelectionWholeRow,
   resolveGridBodyOverlayCursor,
   resolveGridBodyOverlayPointerDownIntent,
-  resolveGridBodyContextMenuTarget,
   resolveGridHeaderContextMenuIntent,
   resolveGridHeaderCursor,
   resolveGridHeaderDoubleClickIntent,
@@ -21,54 +18,10 @@ import type { GridInteractionBodyOverlayHit } from "../grid-interaction-hit-test
 import type { TableSelectionHit } from "../table-selection-hit-testing";
 
 describe("grid interaction intents", () => {
-  it("classifies body context menu targets from selection state", () => {
-    const rowSelection: SelectionState = {
-      activeCell: { row: 2, col: 0 },
-      ranges: [{ start: { row: 2, col: 0 }, end: { row: 4, col: 9 } }],
-    };
-    expect(isGridSelectionWholeRow(rowSelection, 3, 10)).toBe(true);
-    expect(resolveGridBodyContextMenuTarget({
-      cols: 10,
-      coord: { row: 3, col: 5 },
-      rows: 100,
-      selection: rowSelection,
-    })).toEqual({
-      coord: { row: 3, col: 5 },
-      kind: "row",
-      selected: true,
-    });
-
-    const columnSelection: SelectionState = {
-      activeCell: { row: 0, col: 1 },
-      ranges: [{ start: { row: 0, col: 1 }, end: { row: 99, col: 3 } }],
-    };
-    expect(isGridSelectionWholeColumn(columnSelection, 2, 100)).toBe(true);
-    expect(resolveGridBodyContextMenuTarget({
-      cols: 10,
-      coord: { row: 6, col: 2 },
-      rows: 100,
-      selection: columnSelection,
-    })).toEqual({
-      coord: { row: 6, col: 2 },
-      kind: "column",
-      selected: true,
-    });
-
-    const cellSelection: SelectionState = {
-      activeCell: { row: 1, col: 1 },
-      ranges: [{ start: { row: 1, col: 1 }, end: { row: 2, col: 2 } }],
-    };
-    expect(isGridSelectionCellSelected(cellSelection, { row: 2, col: 2 })).toBe(true);
-    expect(resolveGridBodyContextMenuTarget({
-      cols: 10,
-      coord: { row: 2, col: 2 },
-      rows: 100,
-      selection: cellSelection,
-    })).toEqual({
-      coord: { row: 2, col: 2 },
-      kind: "cell",
-      selected: true,
-    });
+  it("tests cell membership in selection ranges", () => {
+    const selection: SelectionState = {activeCell: {row: 1, col: 1}, ranges: [{start: {row: 1, col: 1}, end: {row: 2, col: 2}}]};
+    expect(isGridSelectionCellSelected(selection, {row: 2, col: 2})).toBe(true);
+    expect(isGridSelectionCellSelected(selection, {row: 3, col: 2})).toBe(false);
   });
 
   it("classifies header hits into app-executable intents", () => {

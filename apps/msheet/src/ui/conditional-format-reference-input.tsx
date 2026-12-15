@@ -1,106 +1,83 @@
-import type {
-  FocusEvent,
-  HTMLInputTypeAttribute,
-  InputHTMLAttributes,
-} from "react";
+import type { HTMLInputTypeAttribute, InputHTMLAttributes } from "react";
 import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
 import { ConditionalFormatValidationError } from "./conditional-format-validation-error";
-
-type ReferenceInputTarget = ConditionalFormatReferenceTarget;
-
-export interface ConditionalFormatReferenceInputBridge {
-  focusReferenceTarget: (
-    target: ReferenceInputTarget,
-    event: FocusEvent<HTMLInputElement>,
-  ) => void;
-  getReferenceInputClass: (
-    target: ReferenceInputTarget,
-    baseClassName: string,
-    options?: { invalid?: boolean },
-  ) => string;
-  handleReferenceInputActivity: (
-    target: ReferenceInputTarget,
-  ) => (event: { currentTarget: HTMLInputElement }) => void;
-  handleReferenceInputChange: (
-    target: ReferenceInputTarget,
-    setter: (value: string) => void,
-  ) => (event: { currentTarget: HTMLInputElement }) => void;
-  registerReferenceInput: (
-    target: ReferenceInputTarget,
-  ) => (node: HTMLInputElement | null) => void;
-}
+import { ReferenceField } from "./controls/ReferenceField";
+import { useReferencePickField } from "./controls/use-reference-pick-field";
+import { useUiStrings } from "./kit/ui-language";
+import type { ConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
 
 interface ConditionalFormatReferenceInputProps {
   ariaLabel: string;
-  baseClassName: string;
-  bridge: ConditionalFormatReferenceInputBridge;
-  target: ReferenceInputTarget;
+  editing: ConditionalFormatReferenceEditing;
+  target: ConditionalFormatReferenceTarget;
   value: string;
   onValueChange: (value: string) => void;
+  className?: string;
   errorId?: string;
   errorMessage?: string;
   disabled?: boolean;
   inputMode?: InputHTMLAttributes<HTMLInputElement>["inputMode"];
   invalid?: boolean;
   label?: string;
+  monospace?: boolean;
+  placeholder?: string;
+  size?: "xs" | "sm";
+  testId?: string;
+  pickTestId?: string;
   type?: HTMLInputTypeAttribute;
 }
 
+/** A rule-form reference field (docs/ui-shell.md, "ReferenceField"): typed, or picked from the grid with the pick button
+ * (Enter commits, Escape cancels; both restore the selection the pick began from). */
 export function ConditionalFormatReferenceInput({
   ariaLabel,
-  baseClassName,
-  bridge,
+  editing,
   target,
   value,
   onValueChange,
+  className,
   errorId,
   errorMessage,
   disabled = false,
   inputMode,
   invalid = false,
   label,
+  monospace = false,
+  placeholder,
+  size = "sm",
+  testId = `conditional-format-${target}-reference`,
+  pickTestId = `${testId}-pick`,
   type = "text",
 }: ConditionalFormatReferenceInputProps) {
-  const input = (
-    <>
-      <input
+  const { t } = useUiStrings();
+  const pick = useReferencePickField(editing.pickOptions(target));
+  return (
+    <div className={`min-w-0 ${className ?? ""}`.trim()}>
+      <ReferenceField
+        pick={pick}
         type={type}
         inputMode={inputMode}
         disabled={disabled}
-        ref={bridge.registerReferenceInput(target)}
-        className={bridge.getReferenceInputClass(
-          target,
-          baseClassName,
-          { invalid },
-        )}
+        ariaLabel={ariaLabel}
+        ariaDescribedBy={invalid && errorId ? errorId : undefined}
+        label={label}
+        doneLabel={t(target === "applyRange" ? "conditionalFormat.donePickingRange" : "conditionalFormat.donePickingReference")}
+        pickLabel={t(target === "applyRange" ? "conditionalFormat.pickRange" : "conditionalFormat.pickFormulaReference")}
+        inputTestId={testId}
+        pickTestId={pickTestId}
+        errorTestId={`${testId}-error`}
+        invalid={invalid}
+        monospace={monospace || value.trimStart().startsWith("=")}
+        placeholder={placeholder}
+        size={size}
+        spellCheck={false}
         value={value}
-        onFocus={(event) => bridge.focusReferenceTarget(target, event)}
-        onSelect={bridge.handleReferenceInputActivity(target)}
-        onKeyUp={bridge.handleReferenceInputActivity(target)}
-        onMouseUp={bridge.handleReferenceInputActivity(target)}
-        onChange={bridge.handleReferenceInputChange(target, onValueChange)}
-        aria-label={ariaLabel}
-        aria-invalid={invalid}
-        aria-describedby={invalid ? errorId : undefined}
+        onFocus={() => editing.focusReferenceTarget(target)}
+        onValueChange={(nextValue) => onValueChange(nextValue)}
       />
-      {errorId && errorMessage ? (
-        <ConditionalFormatValidationError
-          id={errorId}
-          invalid={invalid}
-          message={errorMessage}
-        />
+      {errorId && errorMessage && !pick.error ? (
+        <ConditionalFormatValidationError id={errorId} invalid={invalid} message={errorMessage} />
       ) : null}
-    </>
-  );
-
-  if (!label) return input;
-
-  return (
-    <label className="block">
-      <span className="mb-1 block text-[13px] font-medium text-gray-700">
-        {label}
-      </span>
-      {input}
-    </label>
+    </div>
   );
 }

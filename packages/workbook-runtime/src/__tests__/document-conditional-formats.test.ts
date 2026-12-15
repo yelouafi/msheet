@@ -65,7 +65,7 @@ it.each([
 });
 
 it("rejects malformed owners, derived format values and nested getters", () => {
-  for (const patch of [{priority: -1}, {ranges: []}, {formulaAnchor: {row: 100, col: 0}}, {stopIfTrue: null},
+  for (const patch of [{priority: -1}, {ranges: []}, {formulaAnchor: {row: 1048576, col: 0}}, {stopIfTrue: null},
     {format: {dataBar: {ratio: 1}}}, {scope: {kind: "pivotTableValues", pivotTableId: "p", measureId: ""}}]) {
     expect(() => decode([{...rule(), ...patch}])).toThrow(TypeError);
   }
@@ -80,7 +80,8 @@ it("rejects malformed owners, derived format values and nested getters", () => {
 });
 
 it("charges coverage metadata before allocation without traversing covered cells", () => {
-  const input = [{...rule(), ranges: [{start: {row: 0, col: 0}, end: {row: 999999999, col: 999999999}}]}];
-  expect(decodeDocumentConditionalFormats(input, {rows: 1000000000, cols: 1000000000}, budget({maxMaterializedCells: 2}))).toEqual(input);
+  const input = [{...rule(), ranges: [{start: {row: 0, col: 0}, end: {row: 1048575, col: 16383}}]}];
+  expect(decodeDocumentConditionalFormats(input, grid, budget({maxMaterializedCells: 2}))).toEqual(input);
+  expect(() => decode([{...rule(), ranges: [{start: {row: 0, col: 0}, end: {row: 1048576, col: 16383}}]}])).toThrow("coordinate");
   expect(() => decodeDocumentConditionalFormats([{...rule(), ranges: new Array(1000)}], grid, budget({maxMaterializedCells: 10}))).toThrow("maxMaterializedCells");
 });

@@ -1,3 +1,4 @@
+import {filterBody, prepareFilterSnapshotRows} from "./filter-snapshot-rows";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { createSpreadsheetTableColumnNames } from "@msheet/core/tables";
 import type { AuthoredTable } from "../model/workbook";
@@ -11,7 +12,7 @@ import { prepareStructuralFilters } from "./structural-filters";
 /** Table ownership projection. The root reserves added column identities and
  * settles formulas, generated cells and removed-column dependents separately. */
 export function prepareStructuralTable(table: Immutable<AuthoredTable>, axis: "row" | "col", splice: AxisProjection,
-  additions: readonly {readonly id: string; readonly name?: string}[], budget: CalculationBudget, includeInsertionBoundary = false) {
+  additions: readonly {readonly id: string; readonly name?: string}[], budget: CalculationBudget, includeInsertionBoundary = false, droppedBodies?: {top: number; bottom: number}[]) {
   const bounds = normalizeBounds(table.range);
   const leadingBoundary = axis === "row" ? bounds.topLeft.row + (table.hasHeaders ? 1 : 0) : bounds.topLeft.col;
   const trailingBoundary = axis === "row" ? bounds.bottomRight.row + 1 - (table.showTotals ? 1 : 0) : bounds.bottomRight.col + 1;
@@ -75,13 +76,16 @@ export function prepareStructuralTable(table: Immutable<AuthoredTable>, axis: "r
   });
   const hasHeaders = table.hasHeaders && (axis !== "row" || splice.mapIndex(bounds.topLeft.row) !== null);
   const showTotals = table.showTotals && (axis !== "row" || splice.mapIndex(bounds.bottomRight.row) !== null);
-  const projectedFilter = table.filter ? prepareStructuralFilters({table: {...table.filter, range: table.range,
-    hasHeaders: table.hasHeaders, hasTotals: !!table.showTotals}}, axis, splice, budget)!.table : undefined;
-  const {showTotals: _previousTotals, ...metadata} = table;
-  const next = {...metadata, range, columns, hasHeaders, ...(showTotals === undefined ? {} : {showTotals})};
+  if (table.filter && !hasHeaders) droppedBodies?.push(filterBody(table));
+  const projectedFilter = table.filter && hasHeaders ? prepareStructuralFilters({table: {...table.filter, range: table.range,
+    hasHeaders: table.hasHeaders, hasTotals: !!table.showTotals}}, axis, splice, budget, droppedBodies)!.table : undefined;
+  const {showTotals: _previousTotals, filter: _previousFilter, ...metadata} = table;
+  let next: Immutable<AuthoredTable> = {...metadata, range, columns, hasHeaders, ...(showTotals === undefined ? {} : {showTotals})};
   if (projectedFilter) {
     const {criteria, sort} = projectedFilter;
-    next.filter = sort ? {criteria, sort} : {criteria};
+    const hiddenRows = prepareFilterSnapshotRows(projectedFilter.hiddenRows,
+      {top: range.start.row + Number(hasHeaders), bottom: range.end.row - Number(!!showTotals)}, budget);
+    next = {...next, filter: {criteria, ...(sort ? {sort} : {}), hiddenRows}};
   }
   return ownData({table: equalData(next, table) ? table : next, addedColumns, removedColumns});
 }

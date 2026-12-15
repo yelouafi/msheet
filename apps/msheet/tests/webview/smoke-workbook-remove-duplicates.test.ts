@@ -1,5 +1,6 @@
 import {test} from "bun:test";
 import {origin, waitForExpression, ensureWebviewTmpDir, captureFailure} from "./harness";
+import {runMenuCommand} from "./workbook-test-controls";
 
 test("replacement duplicate dialog selects keys and persists compaction through undo redo and reload", async () => {
   await ensureWebviewTmpDir();
@@ -26,7 +27,7 @@ test("replacement duplicate dialog selects keys and persists compaction through 
       const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', ${JSON.stringify('Name\tQty\nTea\t2\ntea\t3\nCoffee\t4')});
       grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));})()`);
     await expectInput("A4", "Coffee"); await goTo("A1");
-    await view.evaluate(`document.querySelector('[data-testid="workbook-remove-duplicates"]').click()`);
+    await runMenuCommand(view, "remove-duplicates");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-remove-duplicates-dialog"]')`, "true");
     await view.evaluate(`Array.from(document.querySelector('[role="dialog"]').querySelectorAll('label')).find(label => label.textContent.trim() === 'Qty').querySelector('input').click()`);
     await captureFailure(view, "workbook-remove-duplicates");
@@ -35,9 +36,9 @@ test("replacement duplicate dialog selects keys and persists compaction through 
     await view.evaluate(`Array.from(document.querySelector('[role="dialog"]').querySelectorAll('button')).find(button => button.textContent === 'OK').click()`);
     await waitForExpression(view, `document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
     await expectInput("A3", "Coffee"); await expectInput("A4", "");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Undo').click()`);
+    await view.click('button[aria-label="Undo"]');
     await expectInput("A3", "tea"); await expectInput("A4", "Coffee");
-    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Redo').click()`);
+    await view.click('button[aria-label="Redo"]');
     await expectInput("A3", "Coffee");
     await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
     await view.navigate(origin + "/");

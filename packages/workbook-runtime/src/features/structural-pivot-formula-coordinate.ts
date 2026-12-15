@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { CellCoord } from "@msheet/core/types";
 import type { AxisSplice } from "../internal/axis-splice";
 import type { Immutable } from "../internal/owned-data";
@@ -10,7 +11,7 @@ export function projectStructuralPivotFormulaCoordinate(point: Immutable<CellCoo
   const destination = value < splice.index ? value : splice.kind === "insert" ? value + splice.count
     : value < splice.index + splice.count ? splice.index : value - splice.count;
   const next = {...point, [axis]: destination};
-  if (![point.row, point.col, next.row, next.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))
+  if ((!isCellCoordinate(point.row, point.col) || !isCellCoordinate(next.row, next.col)))
     throw new TypeError("Invalid Pivot formula coordinate.");
   return next;
 }

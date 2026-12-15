@@ -1,3 +1,4 @@
+import {isCellCoordinate} from "@msheet/core/cell-address";
 import { projectStructuralPivotFormulaCoordinate } from "./structural-pivot-formula-coordinate";
 import { decodeDocumentFormulaMove } from "./document-formula-move";
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
@@ -20,7 +21,7 @@ import { projectStructuralPivotFormulaInstance } from "./structural-pivot-formul
 import { rewriteStructuralFormulaReferences } from "./structural-formula-references";
 
 function validatePoint(point: Immutable<CellCoord>) {
-  if (![point.row, point.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))
+  if (!isCellCoordinate(point.row as number, point.col as number))
     throw new TypeError("Invalid Pivot formula coordinate.");
 }
 export function createPivotFormulaProgram(basis: PivotFormulaProgram["basis"], budget: CalculationBudget) {

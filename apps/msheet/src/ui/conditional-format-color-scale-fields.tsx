@@ -1,15 +1,13 @@
-import type { Dispatch, FocusEvent, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import {
   MAX_COLOR_SCALE_STOP_OPTIONS,
   MID_COLOR_SCALE_STOP_OPTIONS,
   MIN_COLOR_SCALE_STOP_OPTIONS,
   type ColorScaleStopType,
 } from "./conditional-format-visual-model";
-import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
 import { ConditionalFormatStopControl } from "./conditional-format-stop-control";
-import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
-
-type ReferenceInputTarget = ConditionalFormatReferenceTarget;
+import type { ConditionalFormatReferenceEditing } from "./use-conditional-format-reference-editing";
+import {useUiStrings} from "./kit/ui-language";
 
 interface ConditionalFormatColorScaleFieldsProps {
   colorScaleStops: "2" | "3";
@@ -26,25 +24,7 @@ interface ConditionalFormatColorScaleFieldsProps {
   minStopType: ColorScaleStopType;
   minStopValue: string;
   clearReferenceTarget: () => void;
-  focusReferenceTarget: (
-    target: ReferenceInputTarget,
-    event: FocusEvent<HTMLInputElement>,
-  ) => void;
-  getReferenceInputClass: (
-    target: ReferenceInputTarget,
-    baseClassName: string,
-    options?: { invalid?: boolean },
-  ) => string;
-  handleReferenceInputActivity: (
-    target: ReferenceInputTarget,
-  ) => (event: { currentTarget: HTMLInputElement }) => void;
-  handleReferenceInputChange: (
-    target: ReferenceInputTarget,
-    setter: (value: string) => void,
-  ) => (event: { currentTarget: HTMLInputElement }) => void;
-  registerReferenceInput: (
-    target: ReferenceInputTarget,
-  ) => (node: HTMLInputElement | null) => void;
+  referenceEditing: ConditionalFormatReferenceEditing;
   selectColorScaleStopType: (
     target: "min" | "mid" | "max",
     stopType: ColorScaleStopType,
@@ -73,11 +53,7 @@ export function ConditionalFormatColorScaleFields({
   minStopType,
   minStopValue,
   clearReferenceTarget,
-  focusReferenceTarget,
-  getReferenceInputClass,
-  handleReferenceInputActivity,
-  handleReferenceInputChange,
-  registerReferenceInput,
+  referenceEditing,
   selectColorScaleStopType,
   setColorScaleStops,
   setMaxColor,
@@ -87,12 +63,12 @@ export function ConditionalFormatColorScaleFields({
   setMinColor,
   setMinStopValue,
 }: ConditionalFormatColorScaleFieldsProps) {
-  const { t } = useConditionalFormatUiStrings();
+  const { t } = useUiStrings();
 
   return (
     <>
       <div
-        className="grid grid-cols-2 rounded-md border border-gray-300 bg-gray-50 p-0.5"
+        className="grid grid-cols-2 rounded-md border border-border-strong bg-surface-muted p-0.5"
         role="group"
         aria-label={t("conditionalFormat.colorScaleStops")}
       >
@@ -100,10 +76,10 @@ export function ConditionalFormatColorScaleFields({
           <button
             key={stopCount}
             type="button"
-            className={`h-[28px] rounded px-2 text-[12px] font-medium ${
+            className={`h-[28px] rounded px-2 text-control font-medium ${
               colorScaleStops === stopCount
-                ? "bg-white text-blue-700 shadow-sm"
-                : "text-gray-600 hover:bg-white/70"
+                ? "bg-surface text-accent-hover shadow-sm"
+                : "text-fg-secondary hover:bg-surface/70"
             }`}
             onClick={() => {
               clearReferenceTarget();
@@ -128,11 +104,7 @@ export function ConditionalFormatColorScaleFields({
           options={MIN_COLOR_SCALE_STOP_OPTIONS}
           setValue={setMinStopValue}
           clearReferenceTarget={clearReferenceTarget}
-          focusReferenceTarget={focusReferenceTarget}
-          getReferenceInputClass={getReferenceInputClass}
-          handleReferenceInputActivity={handleReferenceInputActivity}
-          handleReferenceInputChange={handleReferenceInputChange}
-          registerReferenceInput={registerReferenceInput}
+          referenceEditing={referenceEditing}
           selectColorScaleStopType={selectColorScaleStopType}
         />
         {colorScaleStops === "3" ? (
@@ -146,11 +118,7 @@ export function ConditionalFormatColorScaleFields({
             options={MID_COLOR_SCALE_STOP_OPTIONS}
             setValue={setMidStopValue}
             clearReferenceTarget={clearReferenceTarget}
-            focusReferenceTarget={focusReferenceTarget}
-            getReferenceInputClass={getReferenceInputClass}
-            handleReferenceInputActivity={handleReferenceInputActivity}
-            handleReferenceInputChange={handleReferenceInputChange}
-            registerReferenceInput={registerReferenceInput}
+            referenceEditing={referenceEditing}
             selectColorScaleStopType={selectColorScaleStopType}
           />
         ) : null}
@@ -164,22 +132,18 @@ export function ConditionalFormatColorScaleFields({
           options={MAX_COLOR_SCALE_STOP_OPTIONS}
           setValue={setMaxStopValue}
           clearReferenceTarget={clearReferenceTarget}
-          focusReferenceTarget={focusReferenceTarget}
-          getReferenceInputClass={getReferenceInputClass}
-          handleReferenceInputActivity={handleReferenceInputActivity}
-          handleReferenceInputChange={handleReferenceInputChange}
-          registerReferenceInput={registerReferenceInput}
+          referenceEditing={referenceEditing}
           selectColorScaleStopType={selectColorScaleStopType}
         />
       </div>
       <div className={colorScaleStops === "3" ? "grid grid-cols-3 gap-2" : "grid grid-cols-2 gap-3"}>
         <label className="block">
-          <span className="mb-1 block text-[13px] font-medium text-gray-700">
+          <span className="mb-1 block text-body font-medium text-fg-secondary">
             {t("conditionalFormat.minColor")}
           </span>
           <input
             type="color"
-            className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-1 py-1"
+            className="h-[32px] w-full rounded-md border border-border-strong bg-surface px-1 py-1"
             value={minColor}
             onFocus={clearReferenceTarget}
             onChange={(event) => setMinColor(event.target.value)}
@@ -188,12 +152,12 @@ export function ConditionalFormatColorScaleFields({
         </label>
         {colorScaleStops === "3" ? (
           <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-gray-700">
+            <span className="mb-1 block text-body font-medium text-fg-secondary">
               {t("conditionalFormat.midColor")}
             </span>
             <input
               type="color"
-              className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-1 py-1"
+              className="h-[32px] w-full rounded-md border border-border-strong bg-surface px-1 py-1"
               value={midColor}
               onFocus={clearReferenceTarget}
               onChange={(event) => setMidColor(event.target.value)}
@@ -202,12 +166,12 @@ export function ConditionalFormatColorScaleFields({
           </label>
         ) : null}
         <label className="block">
-          <span className="mb-1 block text-[13px] font-medium text-gray-700">
+          <span className="mb-1 block text-body font-medium text-fg-secondary">
             {t("conditionalFormat.maxColor")}
           </span>
           <input
             type="color"
-            className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-1 py-1"
+            className="h-[32px] w-full rounded-md border border-border-strong bg-surface px-1 py-1"
             value={maxColor}
             onFocus={clearReferenceTarget}
             onChange={(event) => setMaxColor(event.target.value)}
@@ -216,7 +180,7 @@ export function ConditionalFormatColorScaleFields({
         </label>
       </div>
       <div
-        className="rounded-md border border-gray-200 px-3 py-2 text-[13px] font-medium text-gray-900"
+        className="rounded-md border border-border px-3 py-2 text-body font-medium text-fg"
         style={{
           background: colorScaleStops === "3"
             ? `linear-gradient(90deg, ${minColor}, ${midColor}, ${maxColor})`

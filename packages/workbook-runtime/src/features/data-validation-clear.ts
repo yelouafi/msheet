@@ -1,3 +1,4 @@
+import {validationFormulaBasis} from "./validation-formula-basis";
 import type { CellRange } from "@msheet/core/types";
 import { normalizeBounds, doBoundsIntersect } from "@msheet/core/bounds";
 import type { AuthoredDataValidationRule } from "../model/workbook";
@@ -40,8 +41,9 @@ export function prepareDataValidationClear(current: readonly Immutable<AuthoredD
     budget.charge("maxMaterializedCells", pieces.length);
     const retained = pieces.map(piece => ({start: piece.topLeft, end: piece.bottomRight}));
     const formulaBindings = rule.formulaBindings === undefined ? undefined : restrictRuleFormulaBindings(rule.formulaBindings, retained, budget);
-    const condition = rule.condition.kind === "number" && (rule.condition.operand.kind === "formula" || rule.condition.operand2?.kind === "formula")
-      ? {...rule.condition, formulaAnchor: rule.condition.formulaAnchor ?? normalizeBounds(rule.ranges[0]).topLeft} : rule.condition;
+    const basis = validationFormulaBasis(rule.condition);
+    const condition = basis.needsImplicitAnchor
+      ? basis.rebuild(undefined, normalizeBounds(rule.ranges[0]).topLeft) : rule.condition;
     result.push(ownData({...rule, ranges: retained, condition, ...(formulaBindings === undefined ? {} : {formulaBindings})}));
   }
   return changed ? ownData(result) : current;

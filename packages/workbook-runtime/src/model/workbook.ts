@@ -1,3 +1,5 @@
+import type {EvaluationClock} from "@msheet/core/temporal";
+import type {ColorSpec, ColorTheme} from "@msheet/core/colors";
 import type { WorkbookIdentityCounters } from "./identity-counters";
 import type { CellData } from "./cell";
 import type { SheetObject } from "./chart";
@@ -13,7 +15,7 @@ import type { PivotComputationOutput, PivotTabularLayout, ResolvedPivotSource } 
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { CellStore } from "../internal/cell-store";
 import type { StoredDomain, StoredValue } from "./value";
-import type { FormulaProgram } from "./formula-program";
+import type {StoredFormulaProgram} from "../internal/stored-program-root";
 import type { GeneratedSheet } from "./generated-sheet";
 
 /** Authored input is either a canonical formula or a literal with input metadata. */
@@ -26,7 +28,7 @@ export type CellContent =
       readonly source?: Exclude<CellSource, { kind: "formula" }>;
     };
 
-export interface AuthoredCell extends Omit<CellData, "input" | "value" | "source" | "spill"> {
+export interface AuthoredCell extends Omit<CellData, "input" | "value" | "source" | "spill" | "formulaHyperlinkTarget"> {
   content: CellContent;
 }
 
@@ -37,12 +39,15 @@ export interface AuthoredName extends NamedRange {
 }
 
 export interface AuthoredRangeFilter extends WorksheetFilter {
+  /** Absolute sheet rows excluded when this filter was last applied. */
+  hiddenRows: Readonly<Record<number, true>>;
   hasHeaders: boolean;
   hasTotals: boolean;
 }
 
 /** Direct total-cell authorship survives rematerialization and hidden totals. */
-export interface AuthoredTable extends Omit<SpreadsheetTable, "columns"> {
+export interface AuthoredTable extends Omit<SpreadsheetTable, "columns" | "filter"> {
+  filter?: Omit<NonNullable<SpreadsheetTable["filter"]>, "hiddenRows"> & {hiddenRows: Readonly<Record<number, true>>};
   columns: (SpreadsheetTable["columns"][number] & {totalOverride?: CellContent})[];
 }
 
@@ -102,12 +107,15 @@ export interface AuthoredWorkbook {
   defaultGrid: { rows: number; cols: number };
   settings: WorkbookSettings;
   customColors: readonly string[];
+  colorTheme?: ColorTheme;
+  defaultTextColor?: ColorSpec;
 }
 
-export interface FormulaEvaluationInput {time: number; randomSeed: number}
+export interface FormulaEvaluationInput extends EvaluationClock {randomSeed: number}
 
 export interface CalculatedCell {
   value: StoredValue;
+  hyperlinkTarget?: string;
   spill?: CellData["spill"];
 }
 
@@ -126,15 +134,16 @@ export interface CalculatedPivot extends StoredDomain<PivotComputationOutput> {
 
 /** Semantic results are installed with authored data and restored exactly. */
 export interface WorkbookCalculation {
+  /** Row visibility reflected by current calculated values; never persisted. */
+  visibility: Record<string, Pick<AuthoredSheet, "hiddenRows" | "rowGroups"> & {readonly filteredRows: Readonly<Record<number, boolean>>; readonly filterMode: boolean}>;
   formulaEvaluations: Record<string, CellStore<FormulaEvaluationInput>>;
   tableDefinitions: Record<string, SpreadsheetTable>;
   cells: Record<string, CellStore<CalculatedCell>>;
-  programs: Record<string, CellStore<FormulaProgram>>;
+  programs: Record<string, CellStore<StoredFormulaProgram>>;
   dependencies: Record<string, CellStore<CalculationDependencies>>;
   readIndex: ReadIndex;
   volatileFormulas: Record<string, CellStore<true>>;
   spillAnchors: Record<string, CellStore<{ readonly height: number; readonly width: number }>>;
-  filteredRows: Record<string, Readonly<Record<number, boolean>>>;
   pivots: Record<string, CalculatedPivot>;
   generated: Record<string, GeneratedSheet>;
 }
@@ -142,7 +151,7 @@ export interface WorkbookCalculation {
 export interface WorkbookState {
   automaticRows?: readonly import("../row-height-resolver").WorkbookAutomaticRowHeight[];
   /** Captured command inputs for repeatable derived reads and exact history. */
-  evaluation: {time: number; randomSeed: number};
+  evaluation: FormulaEvaluationInput;
   document: AuthoredWorkbook;
   calculation: WorkbookCalculation;
   /** Allocator state is restored with history; failed preparation consumes none. */

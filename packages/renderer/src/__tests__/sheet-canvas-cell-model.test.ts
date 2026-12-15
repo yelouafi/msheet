@@ -120,27 +120,30 @@ describe("sheet canvas cell model", () => {
     });
   });
 
-  it("suppresses selection fill when a visible table style owns the background", () => {
-    expect(createCanvasCellModel({
+  it("keeps table banding in the document cell model without selection decoration", () => {
+    const cell = createCanvasCellModel({
       ...baseSource,
       bounds: {
         topLeft: { row: 1, col: 0 },
         bottomRight: { row: 1, col: 0 },
       },
       isSelected: true,
-    }, [makeTable()])).toMatchObject({
+    }, [makeTable()]);
+    expect(cell).toMatchObject({
       backgroundColor: TABLE_BANDED_ROW_FILL,
     });
+    expect(cell).not.toHaveProperty("selectionBackgroundColor");
+    expect(cell).not.toHaveProperty("selectionBackgroundBlocked");
   });
 
-  it("keeps selection fill separate from document cell backgrounds", () => {
-    expect(createCanvasCellModel({
+  it("keeps cached document cell models independent of selection", () => {
+    const selected = createCanvasCellModel({
       ...baseSource,
       isSelected: true,
-    })).toMatchObject({
-      backgroundColor: null,
-      selectionBackgroundColor: "#e8f0fe",
     });
+    expect(selected.backgroundColor).toBeNull();
+    expect(selected).not.toHaveProperty("selectionBackgroundColor");
+    expect(selected).toEqual(createCanvasCellModel(baseSource));
     expect(createCanvasCellModel({
       ...baseSource,
       isActive: true,
