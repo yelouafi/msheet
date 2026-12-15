@@ -145,6 +145,36 @@ describe("workspace message area", () => {
     await waitFor(() => expect(session.snapshot().editing?.input).toBe("x"));
   });
 
+  it("queues the also-open-in-another-tab warning with the file warnings, ahead of the copy notice, until dismissed", async () => {
+    vi.useFakeTimers({toFake: ["Date"]});
+    const onDismiss = vi.fn(), otherTabWarning = {id: 1, onDismiss};
+    const view = render(element({fileNotice: xlsxWarnings, otherTabWarning}));
+    view.rerender(element({fileNotice: {fileName: "Budget (copy)", operation: "copy", diagnostics: []}, otherTabWarning}));
+    const visible = () => [area(view).dataset.tier, view.getByTestId("workbook-message-area").querySelector("[data-testid]")!.getAttribute("data-testid")];
+    const shown = [visible()];
+    for (let index = 0; index < 2; index++) {fireEvent.click(view.getByRole("button", {name: /^Show next message/})); shown.push(visible());}
+    expect(shown).toEqual([["warning", "workbook-other-tab-warning"], ["warning", "workbook-file-warnings"], ["info", "workbook-copy-made"]]);
+    fireEvent.click(view.getByRole("button", {name: /^Show next message/}));
+    const warning = view.getByTestId("workbook-other-tab-warning");
+    expect(warning.getAttribute("role")).toBe("status"); expect(warning.dataset.tone).toBe("warning");
+    expect(within(warning).getByTestId("workbook-message-text").textContent)
+      .toBe("This workbook is also open in another tab. Changes made there can conflict with changes made here.");
+    fireEvent.click(within(warning).getByRole("button", {name: "Dismiss notification"}));
+    expect(onDismiss).toHaveBeenCalledOnce();
+    // The host clears the notice after a dismissal.
+    view.rerender(element({fileNotice: {fileName: "Budget (copy)", operation: "copy", diagnostics: []}}));
+    expect(view.queryByTestId("workbook-other-tab-warning")).toBeNull();
+    expect(visible()).toEqual(["warning", "workbook-file-warnings"]);
+  });
+
+  it("words the also-open-in-another-tab warning in French", () => {
+    const view = render(element({displayLanguage: "fr", otherTabWarning: {id: 1, onDismiss: () => {}}}));
+    const warning = view.getByTestId("workbook-other-tab-warning");
+    expect(within(warning).getByTestId("workbook-message-text").textContent)
+      .toBe("Ce classeur est aussi ouvert dans un autre onglet. Les modifications faites là-bas peuvent entrer en conflit avec celles faites ici.");
+    expect(within(warning).getByRole("button", {name: "Fermer la notification"})).toBeTruthy();
+  });
+
   it("shows sheet operations as information notices queued behind a save failure, without replaying on mount", async () => {
     vi.useFakeTimers({shouldAdvanceTime: true});
     await session.createSheet("Before mount");

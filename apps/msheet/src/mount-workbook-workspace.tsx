@@ -20,6 +20,7 @@ import {createPivotComputationWorkerExecutor} from "./workers/pivot-computation-
 import {createNativeWorkbookExporter} from "./workers/native-export-worker";
 import {createWorkbookPreparationScheduler} from "./browser-persistence/preparation-scheduler";
 import {createWorkbookSave, requestBrowserPersistentStorage} from "./workbook-save";
+import {createWorkbookTabPresence, type WorkbookTabLocks} from "./browser-persistence/workbook-tab-presence";
 
 export interface MountWorkbookWorkspaceOptions {
   /**
@@ -27,10 +28,15 @@ export interface MountWorkbookWorkspaceOptions {
    * load, on an explicit Save or after a file opens. A missing API, a refusal and a rejection are all silent.
    */
   readonly requestPersistentStorage?: () => Promise<boolean> | undefined;
+  /**
+   * The Web Locks of this origin (`navigator.locks`): each open workbook holds one, so a tab opening a workbook another
+   * tab has open warns about it. Without them the warning is off.
+   */
+  readonly tabLocks?: WorkbookTabLocks;
 }
 
 /** Own the browser library and replace complete runtime sessions when opening a workbook. */
-export async function mountWorkbookWorkspace(root: Root, {requestPersistentStorage = requestBrowserPersistentStorage}: MountWorkbookWorkspaceOptions = {}): Promise<() => void> {
+export async function mountWorkbookWorkspace(root: Root, {requestPersistentStorage = requestBrowserPersistentStorage, tabLocks = globalThis.navigator?.locks}: MountWorkbookWorkspaceOptions = {}): Promise<() => void> {
   // Before the first wait: file drags are cancelled on every screen this mount shows (main.tsx also keeps one for the page).
   const releaseDragGuard = installFileDragGuard();
   const report = (error: unknown) => console.error(error);
@@ -63,6 +69,15 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
   if (!host) return storageUnavailable(true);
   if (import.meta.env.DEV) performance.mark("msheet:persistence-open-end");
   let session = host.session;
+  // "Also open in another tab": posted (a new id) once per adopted workbook while another tab holds its lock, cleared
+  // when this tab takes the lock over or the user dismisses it.
+  let otherTabWarning: {id: number} | undefined, otherTabWarnings = 0;
+  const syncOtherTabWarning = () => {
+    if (!presence.shared) otherTabWarning = undefined;
+    else otherTabWarning ??= {id: ++otherTabWarnings};
+  };
+  const presence = createWorkbookTabPresence(tabLocks, () => {syncOtherTabWarning(); render();}, window);
+  presence.hold(host.entry.id);
   let controller = new WorkbookInteractionController(session, report);
   const formats = createWorkbookFileFormats({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
   const {save: saveNow, requestPersistence} = createWorkbookSave(host, requestPersistentStorage);
@@ -128,6 +143,7 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
       controller.dispose(); session = host.session;
       controller = new WorkbookInteractionController(session, report);
       generation++; fileNotice = undefined;
+      presence.hold(host.entry.id); otherTabWarning = undefined; syncOtherTabWarning();
     }
     root.render(<StrictMode><WorkbookWorkspaceFrame busy={host.busy} progress={host.progress} onCancel={host.canCancelOpen ? host.cancelOpen : undefined} displayLanguage={displayLanguage}>
       <WorkbookWorkspace position={host.position} workbookName={name()} workbookId={host.entry.id} onNewWorkbook={() => host.create()}
@@ -139,6 +155,7 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
         onRetrySave={() => host.retry()} onSave={save} onSaveCopy={fileName => download("msheet", undefined, fileName)}
         onDownloadXlsx={fileName => download("xlsx", undefined, fileName)} onMakeCopy={makeCopy}
         workbookFileName={host.entry.source?.name ?? host.entry.fileName} fileNotice={fileNotice}
+        otherTabWarning={otherTabWarning && {id: otherTabWarning.id, onDismiss: () => {otherTabWarning = undefined; render();}}}
         unopenableNotice={host.unopenable ? {
           name: host.unopenable.entry.name ?? host.unopenable.entry.fileName?.replace(/\.(msheet|xlsx)$/i, ""),
           reason: workbookNoticeReason(host.unopenable.error, getUiStrings(displayLanguage).t), onDismiss: () => host.dismissUnopenable(), onDownload: host.unopenableBytes() ? () => {
@@ -169,7 +186,7 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
     if (disposed) return;
     disposed = true; releaseDragGuard(); window.removeEventListener("beforeunload", beforeUnload);
     window.removeEventListener("pagehide", flushPosition); document.removeEventListener("visibilitychange", visibility);
-    stop(); root.unmount(); controller.dispose(); host.dispose();
+    stop(); root.unmount(); controller.dispose(); host.dispose(); presence.dispose();
     void host.flush().finally(() => exporter?.dispose()).catch(report);
   };
 }
