@@ -9,7 +9,7 @@ import type {WorkbookLibraryEntry} from "../../browser-persistence/workbook-libr
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear();});
 
 const entry = (overrides: Partial<WorkbookLibraryEntry> = {}): WorkbookLibraryEntry =>
-  ({id: "plan", name: null, fileName: "Plan.msheet", source: null, version: 1, createdAt: 0, updatedAt: 0, ...overrides});
+  ({id: "plan", name: null, fileName: "Plan.msheet", source: null, size: null, version: 1, createdAt: 0, updatedAt: 0, ...overrides});
 const description = (element: HTMLElement) => (element.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean)
   .map(id => document.getElementById(id)?.textContent);
 const buttonNames = (view: ReturnType<typeof render>) => view.getAllByRole("button").map(button => button.textContent);
@@ -91,7 +91,7 @@ it.each(["Escape", "Cancel"])("%s cancels and returns focus to the grid", async 
   function Host() {
     const [open, setOpen] = useState(true);
     return <><button data-testid="grid">Grid</button>{open ? <WorkbookReopenDialog prompt={{fileName: "Plan.msheet", exact: true,
-      entry: {id: "plan", name: null, fileName: "Plan.msheet", source: null, version: 1, createdAt: 0, updatedAt: 0}}}
+      entry: {id: "plan", name: null, fileName: "Plan.msheet", source: null, size: null, version: 1, createdAt: 0, updatedAt: 0}}}
       displayLanguage="en" onChoose={choice => {chosen.push(choice); setOpen(false);}}
       returnFocusToGrid={() => document.querySelector<HTMLButtonElement>('[data-testid="grid"]')!.focus()} /> : null}</>;
   }
@@ -113,7 +113,7 @@ it("uses the workspace modal slot, blocks other dialogs, and cancels back to the
   const chosen: WorkbookReopenChoice[] = [], before = session.snapshot();
   const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" onError={() => {}}
     onOpenFile={async (_file, choose) => {chosen.push(await choose({fileName: "Plan.msheet", exact: true,
-      entry: {id: "plan", name: null, fileName: "Plan.msheet", source: null, version: 1, createdAt: 0, updatedAt: 0}}));}}
+      entry: {id: "plan", name: null, fileName: "Plan.msheet", source: null, size: null, version: 1, createdAt: 0, updatedAt: 0}}));}}
     viewport={{width: 1200, height: 800, scrollLeft: 0, scrollTop: 0}} />);
   try {
     fireEvent.change(view.getByTestId("workbook-open-file"), {target: {files: [new File(["x"], "Plan.msheet")]}});

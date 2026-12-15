@@ -15,6 +15,14 @@ export interface WorkbookFileNotice {
   /** An open or switch for the first of several dropped files: how many were dropped. */
   readonly droppedFiles?: number;
 }
+/**
+ * What a drop of several files says about the one it used: "Opened “name”." (a workbook open or a switch to its saved
+ * copy) or "“name” is ready to import." (the CSV/TSV preview), then how many other dropped files were not opened.
+ */
+export function droppedFilesMessage(t: ReturnType<typeof getUiStrings>["t"], language: string, kind: "opened" | "ready", name: string, dropped: number) {
+  const skipped = dropped - 1, one = new Intl.PluralRules(language).select(skipped) === "one";
+  return t(kind === "opened" ? one ? "fileDrop.openedOne" : "fileDrop.openedMany" : one ? "fileDrop.readyOne" : "fileDrop.readyMany", {name, skipped});
+}
 /** Whether a file notice has loss diagnostics to show (a clean open or save shows nothing). */
 export const hasWorkbookFileWarnings = (notice?: WorkbookFileNotice): notice is WorkbookFileNotice => !!notice?.diagnostics.length;
 
@@ -34,7 +42,7 @@ export function WorkbookFileWarnings({notice, displayLanguage, onDismiss}: {noti
     : t("feedback.xlsxSavedWithWarnings", {detail: t(one ? "file.xlsx.compatibilityWarningDetailOne" : "file.xlsx.compatibilityWarningDetail", {name: notice.fileName, count: warnings.length})});
   return <MessageBanner tone="warning" role="note" testId="workbook-file-warnings" onDismiss={onDismiss} dismissLabel={t("feedback.dismiss")}>
     {opened ? <p data-testid="workbook-file-copy-notice">{t("feedback.openedBrowserCopy", {name: notice.fileName})}</p> : null}
-    {opened && dropped > 1 ? <p data-testid="workbook-drop-info">{t("fileDrop.firstOfMany", {count: dropped})}</p> : null}
+    {opened && dropped > 1 ? <p data-testid="workbook-drop-info">{droppedFilesMessage(t, language, "opened", notice.fileName, dropped)}</p> : null}
     <details className="group max-h-40 overflow-auto">
       {/* The kit chevron replaces the browser's disclosure triangle; it turns down while the list is open. */}
       <summary className="flex cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden">

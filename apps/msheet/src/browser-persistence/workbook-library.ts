@@ -6,6 +6,8 @@ export interface WorkbookLibraryEntry {
   name: string | null;
   fileName: string | null;
   source: WorkbookLibrarySource | null;
+  /** The stored document's byte length, set by the repository on create and save; null only when a record lacks the field. */
+  size: number | null;
   createdAt: number;
   updatedAt: number;
   version: number;
@@ -26,8 +28,9 @@ export interface WorkbookLibraryRepository {
 
 export const LIBRARY_DATABASE_NAME = "msheet-workbook-library";
 const sorted = (entries: WorkbookLibraryEntry[]) => entries.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
+const validSize = (size: unknown): size is number => Number.isSafeInteger(size) && (size as number) >= 0;
 const validSource = (source: Partial<Record<keyof WorkbookLibrarySource, unknown>>): source is WorkbookLibrarySource =>
-  typeof source.name === "string" && Number.isSafeInteger(source.size) && (source.size as number) >= 0 && Number.isFinite(source.lastModified);
+  typeof source.name === "string" && validSize(source.size) && Number.isFinite(source.lastModified);
 /** A File-like without a usable fingerprint (non-browser or synthetic files) is stored without one. */
 function fileSource(file: File | undefined): WorkbookLibrarySource | null {
   if (!file) return null;
@@ -36,7 +39,7 @@ function fileSource(file: File | undefined): WorkbookLibrarySource | null {
 }
 function newWorkbook(document: Uint8Array, name: string | null = null, fileName: string | null = null, file?: File): StoredWorkbook {
   const now = Date.now();
-  return {entry: {id: crypto.randomUUID(), name, fileName, source: fileSource(file), createdAt: now, updatedAt: now, version: 1}, document: new Uint8Array(document)};
+  return {entry: {id: crypto.randomUUID(), name, fileName, source: fileSource(file), size: document.byteLength, createdAt: now, updatedAt: now, version: 1}, document: new Uint8Array(document)};
 }
 function checkedEntry(value: unknown): WorkbookLibraryEntry {
   const entry = value as WorkbookLibraryEntry | undefined;
@@ -47,7 +50,8 @@ function checkedEntry(value: unknown): WorkbookLibraryEntry {
   const source = entry.source;
   if ("source" in entry && source !== null && (typeof source !== "object" || !source || !validSource(source)))
     throw new Error("Invalid workbook library metadata.");
-  return {...entry, source: source ?? null};
+  if ("size" in entry && !validSize(entry.size)) throw new Error("Invalid workbook library metadata.");
+  return {...entry, source: source ?? null, size: entry.size ?? null};
 }
 function checkedWorkbook(value: unknown): StoredWorkbook {
   const record = value as StoredWorkbook | undefined;
@@ -56,7 +60,7 @@ function checkedWorkbook(value: unknown): StoredWorkbook {
 }
 function updated(record: StoredWorkbook, version: number, document: Uint8Array, name?: string): StoredWorkbook {
   if (record.entry.version !== version) throw new WorkbookLibraryConflict();
-  return {document, entry: {...record.entry, name: name ?? null, updatedAt: Date.now(), version: version + 1}};
+  return {document, entry: {...record.entry, name: name ?? null, size: document.byteLength, updatedAt: Date.now(), version: version + 1}};
 }
 
 /** Metadata and native documents commit in one transaction; list reads metadata only. */

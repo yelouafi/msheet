@@ -324,6 +324,23 @@ describe("KitGallery", () => {
     expect(view.getByRole("dialog", {name: "Create table (picking)"}).hasAttribute("aria-modal")).toBe(false);
   });
 
+  it("shows a sortable table with badges whose header button toggles the order and aria-sort", () => {
+    const view = render(<KitGallery />);
+    const table = within(view.getByTestId("kit-table-demos")).getByRole("table", {name: "Workbooks"});
+    const names = () => within(table).getAllByRole("row").slice(1).map(row => row.querySelector("td")!.textContent);
+    expect(within(table).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Name", "Source", "Size", "Actions"]);
+    const name = within(table).getAllByRole("columnheader")[0];
+    expect(name.getAttribute("aria-sort")).toBe("ascending");
+    expect(within(table).getAllByRole("columnheader").slice(1).map(cell => cell.hasAttribute("aria-sort"))).toEqual([false, false, false]);
+    expect(names()).toEqual(["BudgetCurrent", "Plan", "Scratch"]);
+    fireEvent.click(within(name).getByRole("button", {name: "Name"}));
+    expect(name.getAttribute("aria-sort")).toBe("descending");
+    expect(names()).toEqual(["Scratch", "Plan", "BudgetCurrent"]);
+    // Only sortable headers are buttons; a hidden header label still names its column.
+    expect(within(table).getAllByRole("columnheader").map(cell => cell.querySelector("button") !== null)).toEqual([true, false, false, false]);
+    expect(within(table).getAllByRole("columnheader")[3].querySelector(".sr-only")?.textContent).toBe("Actions");
+  });
+
   it("shows menu item states, a submenu and a menu in a popover", () => {
     const view = render(<KitGallery />);
     const demos = within(view.getByTestId("kit-menu-demos"));

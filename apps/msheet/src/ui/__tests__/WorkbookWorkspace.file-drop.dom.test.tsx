@@ -126,7 +126,7 @@ it("opens a dropped CSV in the import preview; with several files it says only t
   const dialog = await within(document.body).findByRole("dialog", {name: "Import CSV/TSV"});
   expect(within(dialog).getByTestId("delimited-import-destination").textContent).toBe("“sales” will be added as a new sheet in this workbook.");
   expect(opened).toEqual([]);
-  expect(document.querySelector('[data-testid="workbook-drop-info"]')?.textContent).toContain("Opened the first of 3 dropped files.");
+  expect(document.querySelector('[data-testid="workbook-drop-info"]')?.textContent).toBe("“sales.csv” is ready to import. 2 other dropped files were not opened.");
 });
 
 it("passes the number of dropped files with the first supported one, skipping folders", async () => {
@@ -165,16 +165,37 @@ it("ignores a drop while a cell edit is active and keeps the draft", async () =>
 
 it("says in the opened workbook's own notice row that only the first of several dropped files opened", () => {
   const view = render(element({fileNotice: {fileName: "Plan.msheet", operation: "open", diagnostics: [], droppedFiles: 2}}));
-  expect(messageText()).toBe("You are editing a copy saved in this browser. The original file “Plan.msheet” is not changed. Opened the first of 2 dropped files.");
+  expect(messageText()).toBe("You are editing a copy saved in this browser. The original file “Plan.msheet” is not changed. Opened “Plan.msheet”. 1 other dropped file was not opened.");
   // With loss diagnostics the warning row (which does not expire) carries both sentences.
   view.rerender(element({fileNotice: {fileName: "Plan.xlsx", operation: "open", droppedFiles: 3,
     diagnostics: [{code: "tables-and-filters", message: "One filter exported.", sheetName: "Sales"}]}}));
   const warnings = view.getByTestId("workbook-file-warnings");
-  expect(within(warnings).getByTestId("workbook-drop-info").textContent).toBe("Opened the first of 3 dropped files.");
+  expect(within(warnings).getByTestId("workbook-drop-info").textContent).toBe("Opened “Plan.xlsx”. 2 other dropped files were not opened.");
   // A single dropped or picked file adds nothing.
   cleanup();
   render(element({fileNotice: {fileName: "Solo.msheet", operation: "open", diagnostics: []}}));
   expect(messageText()).toBe("You are editing a copy saved in this browser. The original file “Solo.msheet” is not changed.");
+});
+
+it.each([
+  [2, "« Plan.msheet » a été ouvert. 1 autre fichier déposé n’a pas été ouvert."],
+  [3, "« Plan.msheet » a été ouvert. 2 autres fichiers déposés n’ont pas été ouverts."],
+] as const)("names the opened file and counts the %s dropped files it skipped in French", (droppedFiles, expected) => {
+  render(<WorkbookWorkspaceFrame busy={false} progress={null} displayLanguage="fr">
+    {workspace({displayLanguage: "fr", fileNotice: {fileName: "Plan.msheet", operation: "switch", diagnostics: [], droppedFiles}})}
+  </WorkbookWorkspaceFrame>);
+  expect(messageText()).toBe(expected);
+});
+
+it("frames the whole window with a dashed inset border around the centre card while files are dragged over it", () => {
+  render(element());
+  drag("dragenter", grid());
+  const frame = overlay()!.querySelector('[data-testid="drop-overlay-frame"]')!;
+  expect(frame.getAttribute("aria-hidden")).toBe("true");
+  expect(frame.className).toContain("border-dashed");
+  expect(frame.className).toContain("inset-3");
+  expect(overlay()!.textContent).toBe("Drop to open.xlsx, .msheet, .csv or .tsv");
+  drag("dragleave", grid());
 });
 
 it("hides the overlay as soon as opening stops being allowed, without waiting for another drag event", async () => {

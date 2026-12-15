@@ -46,8 +46,8 @@ export function useWorkbookOpenFile({openFile, importDelimitedText, disabled = f
   /** Shows the import preview for a CSV/TSV file; resolves whether the preview opened (a read or parse error posts its own notice). */
   importDelimitedText?: (file: File) => Promise<boolean>; disabled?: boolean;
   displayLanguage?: DisplayLanguageSetting; returnFocusToGrid?: () => void;
-  /** The first of several dropped files reached the CSV/TSV preview: `count` files were dropped. */
-  onDroppedPreview?: (count: number) => void;
+  /** The first of several dropped files, `name`, reached the CSV/TSV preview: `count` files were dropped. */
+  onDroppedPreview?: (count: number, name: string) => void;
 }): WorkbookOpenFileHandle {
   const {t} = getUiStrings(displayLanguage), [busy, setBusy] = useState(false), [failure, setFailure] = useState<{name: string; error: unknown; id: number}>();
   const input = useRef<HTMLInputElement>(null), pending = useRef(false), mounted = useMountedRef(), failures = useRef(0);
@@ -65,7 +65,7 @@ export function useWorkbookOpenFile({openFile, importDelimitedText, disabled = f
     void importDelimitedText(file).then(previewed => {
       if (!previewed || !mounted.current) return;
       setFailure(undefined);
-      if (options?.droppedFiles) onDroppedPreview?.(options.droppedFiles);
+      if (options?.droppedFiles) onDroppedPreview?.(options.droppedFiles, file.name);
     });
   };
   const notice: MessageAreaItem | null = failure ? {id: `open-failure:${failure.id}`, tier: "error", render: () =>

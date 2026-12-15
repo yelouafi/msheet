@@ -31,7 +31,7 @@ describe("current workspace files and hyperlinks", () => {
     const seed = await native.export(runtime.snapshot().document()); runtime.dispose();
     await seedLibrary(seed.bytes);
   });
-  afterEach(async () => {await act(async () => {dispose?.();}); dispose = undefined; element?.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear();});
+  afterEach(async () => {await act(async () => {dispose?.();}); dispose = undefined; element?.remove(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear();});
   const mount = async () => {
     element = document.createElement("div"); document.body.appendChild(element);
     const root = createRoot(element), render = root.render.bind(root);
@@ -342,6 +342,31 @@ describe("current workspace files and hyperlinks", () => {
     }
   });
 
+  it("keeps an edit whose autosave failed in a separate saved copy when the library's Save as new workbook is chosen", async () => {
+    const {container} = await mount(), repository = new IndexedDbWorkbookLibrary(indexedDB), originalId = props.workbookId!;
+    const save = vi.spyOn(IndexedDbWorkbookLibrary.prototype, "save").mockRejectedValue(new Error("Quota exceeded"));
+    await act(async () => {await setCellInput(0, 0, "Unsaved edit");});
+    fireEvent.click(within(container).getByRole("menuitem", {name: "File"}));
+    fireEvent.click(within(container).getByRole("menuitem", {name: "Workbooks…"}));
+    const dialog = await within(document.body).findByRole("dialog", {name: "Workbooks"});
+    await waitFor(() => expect((within(dialog).getByRole("button", {name: "New workbook"}) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(dialog).getByRole("button", {name: "New workbook"}));
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.querySelector("p")!.textContent).toBe("Could not save this workbook. Retry saving or download a copy before switching.");
+    save.mockRestore();
+    fireEvent.click(within(alert).getByRole("button", {name: "Save as new workbook"}));
+    await waitFor(() => expect(props.workbookId).not.toBe(originalId));
+    const copyId = props.workbookId!;
+    await waitFor(async () => expect(await repository.active()).toBe(copyId));
+    const entries = await repository.list();
+    expect(entries.map(entry => entry.id).sort()).toEqual([originalId, copyId].sort());
+    const a1 = async (id: string) => (await native.import((await repository.get(id)).document)).document.sheets["sheet-1"].cells
+      .find(stored => stored.row === 0 && stored.col === 0)?.data.content ?? null;
+    expect(await a1(copyId)).toMatchObject({kind: "literal", input: "Unsaved edit"});
+    expect(await a1(originalId)).toBeNull();
+    expect(cell(0, 0)?.input).toBe("Unsaved edit");
+  });
+
   it("downloads an inactive library record as a byte-exact native Blob through mounted controls", async () => {
     const {container} = await mount(), activeId = props.workbookId, activeSession = props.session;
     const repository = new IndexedDbWorkbookLibrary(indexedDB);
@@ -357,7 +382,8 @@ describe("current workspace files and hyperlinks", () => {
     await waitFor(() => expect(within(container).getAllByTestId("library-entry")).toHaveLength(2));
     const row = within(container).getAllByTestId("library-entry").find(row => row.getAttribute("data-workbook-id") === inactive.entry.id)!;
     expect(within(row).getByRole("button", {name: "Open"}).hasAttribute("disabled")).toBe(false);
-    fireEvent.click(within(row).getByRole("button", {name: "Download"}));
+    fireEvent.click(within(row).getByRole("button", {name: "More actions for Opaque"}));
+    fireEvent.click(within(await within(document.body).findByRole("menu", {name: "More actions for Opaque"})).getByRole("menuitem", {name: "Download"}));
     await waitFor(() => expect(downloads).toEqual([{fileName: "Opaque.msheet", href: "blob:opaque-native"}]));
     expect(blobs).toHaveLength(1);
     expect(Array.from(new Uint8Array(await blobs[0].arrayBuffer()))).toEqual([0x1f, 0x8b, 0xff, 0x00]);
@@ -696,16 +722,24 @@ describe("current workspace files and hyperlinks", () => {
     return new File([new Uint8Array(bytes)], name, {type: "application/vnd.msheet"});
   };
   const messageText = (container: HTMLElement) => within(container).queryByTestId("workbook-message-text")?.textContent ?? null;
+  /**
+   * Information notices time out 5 s after they are first shown, by `Date.now()`. Drop tests freeze the clock (timers
+   * stay real, so storage and `waitFor` run as usual) so a slow run under load cannot see a notice expire before it is
+   * checked.
+   */
+  const freezeNoticeClock = () => {vi.useFakeTimers({toFake: ["Date"]});};
 
   it("opens the first supported dropped file like Open…, says so, and offers the reopen choice when it is dropped again", async () => {
+    freezeNoticeClock();
     const {container} = await mount(), repository = new IndexedDbWorkbookLibrary(indexedDB);
     const plan = await nativeFile("Quarterly plan.msheet", "Dropped value");
     expect(dropFiles([new File(["x"], "notes.txt"), plan])).toBe(true);
+    // The notice arrives with the opened workbook's props, possibly a render after its name: wait for all three.
     await waitFor(() => {
       expect(cell(0, 0)?.input).toBe("Dropped value");
       expect(within(container).getByTestId("workbook-name").textContent).toBe("Quarterly plan");
+      expect(messageText(container)).toBe("You are editing a copy saved in this browser. The original file “Quarterly plan.msheet” is not changed. Opened “Quarterly plan.msheet”. 1 other dropped file was not opened.");
     });
-    expect(messageText(container)).toBe("You are editing a copy saved in this browser. The original file “Quarterly plan.msheet” is not changed. Opened the first of 2 dropped files.");
     expect((await activeStoredWorkbook()).entry.fileName).toBe("Quarterly plan.msheet");
     await waitFor(async () => expect(await repository.list()).toHaveLength(2));
     // The same file dropped again: the saved copy is offered, as after Open….
@@ -720,6 +754,7 @@ describe("current workspace files and hyperlinks", () => {
   });
 
   it("dropping a file saved as another workbook and choosing Open saved copy switches to it, focuses its grid and counts the drop", async () => {
+    freezeNoticeClock();
     const {container} = await mount();
     const plan = await nativeFile("Quarterly plan.msheet", "Dropped value");
     dropFiles([plan]);
@@ -733,8 +768,10 @@ describe("current workspace files and hyperlinks", () => {
     fireEvent.click(within(dialog).getByRole("button", {name: "Open saved copy"}));
     await waitFor(() => expect(props.workbookId).toBe(planId));
     expect(cell(0, 0)?.input).toBe("Dropped value");
-    await waitFor(() => expect(document.activeElement).toBe(within(container).getByTestId("workbook-grid")));
-    expect(messageText(container)).toBe("Opened the first of 2 dropped files.");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(within(container).getByTestId("workbook-grid"));
+      expect(messageText(container)).toBe("Opened “Quarterly plan.msheet”. 1 other dropped file was not opened.");
+    });
   });
 
   it("opens a dropped XLSX with its loss warnings and the dropped-files count, and refuses a malformed one", async () => {
@@ -747,7 +784,7 @@ describe("current workspace files and hyperlinks", () => {
     expect(cell(13, 2)?.value).toEqual({kind: "number", value: 3});
     expect(within(warnings).getByTestId("workbook-file-copy-notice").textContent)
       .toBe("You are editing a copy saved in this browser. The original file “Legacy results.xlsx” is not changed.");
-    expect(within(warnings).getByTestId("workbook-drop-info").textContent).toBe("Opened the first of 2 dropped files.");
+    expect(within(warnings).getByTestId("workbook-drop-info").textContent).toBe("Opened “Legacy results.xlsx”. 1 other dropped file was not opened.");
     expect(warnings.querySelectorAll("li")).toHaveLength(2);
     const identity = props.session;
     dropFiles([new File(["not a workbook"], "broken.xlsx")]);

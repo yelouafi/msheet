@@ -348,6 +348,58 @@ it.each([undefined, {}, {name: "Plan.msheet", size: -1, lastModified: 1}, {name:
   expect((await storedLibraryContents(factory)).metadata).toEqual([{...entry, source}]);
 });
 
+it("records the stored document's byte length on create and on each save, ignoring the original file's size", async () => {
+  const factory = new IDBFactory(), repository = new IndexedDbWorkbookLibrary(factory);
+  const source = {name: "Plan.xlsx", size: 9000, lastModified: 1} as File;
+  const {entry} = await repository.create(new Uint8Array([1, 2, 3]), null, "Plan.xlsx", source);
+  expect(entry.size).toBe(3);
+  expect(entry.source).toEqual({name: "Plan.xlsx", size: 9000, lastModified: 1});
+  expect(await repository.list()).toEqual([entry]);
+  const saved = await repository.save(entry.id, 1, new Uint8Array([4, 5, 6, 7, 8]));
+  expect(saved.size).toBe(5);
+  expect((await repository.get(entry.id)).entry.size).toBe(5);
+  expect((await repository.list()).map(listed => listed.size)).toEqual([5]);
+  expect((await storedLibraryContents(factory)).metadata).toEqual([saved]);
+});
+
+it("records the size of autosaved, renamed and duplicated workbooks from their stored bytes", async () => {
+  const {host, repository} = await fixture(), first = host.entry.id;
+  await paste(host, "Size me"); await host.flush();
+  expect(host.entry.size).toBe((await repository.get(first)).document.byteLength);
+  await host.duplicate(first, "Copy");
+  const copy = await repository.get(host.entry.id);
+  expect(copy.entry.size).toBe(copy.document.byteLength);
+  expect(copy.entry.size).toBeGreaterThan(0);
+});
+
+it("records the byte length of a document viewing part of a larger buffer", async () => {
+  const factory = new IDBFactory(), repository = new IndexedDbWorkbookLibrary(factory);
+  const {entry} = await repository.create(new Uint8Array(new Uint8Array([9, 1, 2, 3, 4, 9]).buffer, 1, 4));
+  expect(entry.size).toBe(4);
+  expect((await repository.list()).map(listed => listed.size)).toEqual([4]);
+  expect(Array.from((await repository.get(entry.id)).document)).toEqual([1, 2, 3, 4]);
+});
+
+it("reads absent size as null in list and get without rewriting metadata", async () => {
+  const factory = new IDBFactory(), repository = new IndexedDbWorkbookLibrary(factory);
+  const {entry} = await repository.create(new Uint8Array([1]));
+  const {size: _size, ...legacy} = entry;
+  await storedLibraryContents(factory, legacy);
+  expect(await repository.list()).toEqual([{...legacy, size: null}]);
+  expect((await repository.get(entry.id)).entry.size).toBeNull();
+  expect((await storedLibraryContents(factory)).metadata).toEqual([legacy]);
+});
+
+it.each([null, undefined, -1, 1.5, "12", Number.NaN, Number.POSITIVE_INFINITY])("rejects malformed size metadata %j without changing storage", async size => {
+  const factory = new IDBFactory(), repository = new IndexedDbWorkbookLibrary(factory);
+  const {entry} = await repository.create(new Uint8Array([1]));
+  const metadata = {...entry, size};
+  await storedLibraryContents(factory, metadata);
+  await expect(repository.list()).rejects.toThrow("Invalid workbook library metadata.");
+  await expect(repository.get(entry.id)).rejects.toThrow("Invalid workbook library metadata.");
+  expect((await storedLibraryContents(factory)).metadata).toEqual([{...entry, size}]);
+});
+
 it.each([true, false])("replaces a file after adopting it (old is current: %s), removing its local preferences", async isCurrent => {
   const storage = new Map<string, string>();
   const {host, repository} = await fixture(undefined, {positionStorage: {

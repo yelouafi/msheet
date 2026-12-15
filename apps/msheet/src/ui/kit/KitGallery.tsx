@@ -1,5 +1,7 @@
 import {useRef, useState, type ReactNode} from "react";
+import {Badge} from "./Badge";
 import {Button, IconButton, type ButtonVariant} from "./Button";
+import {DataTable, DataTableCell, DataTableHead, DataTableHeaderCell, DataTableRow, type SortDirection} from "./DataTable";
 import {Spinner} from "./Spinner";
 import {Checkbox} from "./Checkbox";
 import {Choice, ChoiceList} from "./ChoiceList";
@@ -170,6 +172,32 @@ function LazyPanels() {
   </div>;
 }
 
+/** A sortable DataTable with badges; its body scrolls under the header once it holds more rows than fit. */
+const tableRows = [{name: "Budget", kind: "Excel file", size: "12.3 kB", current: true}, {name: "Plan", kind: "msheet file", size: "1.5 MB", current: false},
+  {name: "Scratch", kind: "Created here", size: "—", current: false}];
+
+function Tables() {
+  const [direction, setDirection] = useState<SortDirection>("ascending");
+  const rows = [...tableRows].sort((a, b) => (direction === "ascending" ? 1 : -1) * a.name.localeCompare(b.name));
+  return <div data-testid="kit-table-demos" className="flex flex-col gap-3 p-4">
+    <h2 className="text-control font-semibold text-fg">tables</h2>
+    <DataTable label="Workbooks" className="max-h-80 w-full max-w-md">
+      <DataTableHead>
+        <DataTableHeaderCell sort={direction} onSort={() => setDirection(value => value === "ascending" ? "descending" : "ascending")}>Name</DataTableHeaderCell>
+        <DataTableHeaderCell>Source</DataTableHeaderCell>
+        <DataTableHeaderCell numeric>Size</DataTableHeaderCell>
+        <DataTableHeaderCell hideLabel>Actions</DataTableHeaderCell>
+      </DataTableHead>
+      <tbody>{rows.map(row => <DataTableRow key={row.name} tabIndex={0}>
+        <DataTableCell><span className="flex items-center gap-2">{row.name}{row.current ? <Badge tone="accent">Current</Badge> : null}</span></DataTableCell>
+        <DataTableCell><Badge>{row.kind}</Badge></DataTableCell>
+        <DataTableCell numeric>{row.size}</DataTableCell>
+        <DataTableCell><Button size="sm">Open</Button></DataTableCell>
+      </DataTableRow>)}</tbody>
+    </DataTable>
+  </div>;
+}
+
 /** Every kit component in default, focus, disabled and error states, for review screenshots. */
 export function KitGallery() {
   return <main aria-label="Kit gallery" className="h-full overflow-auto bg-surface text-fg">
@@ -177,6 +205,7 @@ export function KitGallery() {
     {kitGalleryStates.map(state => <StateRow key={state} state={state} />)}
     <Dialogs />
     <Menus />
+    <Tables />
     {/* The panel demo's body overflows its frame downward: the lazy slots go first so it covers nothing. */}
     <LazyPanels />
     <Panels />

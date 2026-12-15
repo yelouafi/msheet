@@ -207,7 +207,8 @@ it.each([
   const stored = await seedNamed(BROKEN, name, fileName), screen = await mount();
   fireEvent.click(screen.getByRole("button", {name: "Download saved copy"}));
   const row = await keptLibraryRow(screen, stored.entry.id);
-  fireEvent.click(row.getByRole("button", {name: "Download"}));
+  fireEvent.click(row.getByRole("button", {name: /^More actions for /}));
+  fireEvent.click(within(await screen.findByRole("menu", {name: /^More actions for /})).getByRole("menuitem", {name: "Download"}));
   await vi.waitFor(() => expect(downloads).toHaveLength(2));
   expect(downloads[0].fileName).toBe(expectedName);
   expect(downloads[1].fileName).toBe(expectedName);

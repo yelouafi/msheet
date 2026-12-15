@@ -1,6 +1,7 @@
 import {createContext, forwardRef, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type FocusEvent, type FormEvent, type ReactNode,
   type RefObject} from "react";
 import {cx} from "./class-names";
+import {OWN_ESCAPE_ATTRIBUTE} from "./Popover";
 import {FocusScopeDepth, InsideModal, useFocusScope} from "./use-focus-scope";
 
 /** `xl` and `2xl` are for dialogs built around a list or a data preview (workbook library, CSV import). */
@@ -88,7 +89,10 @@ export interface ModalDialogProps {
 
 const sizes: Record<ModalDialogSize, string> = {sm: "max-w-xs", md: "max-w-sm", lg: "max-w-md", xl: "max-w-2xl", "2xl": "max-w-5xl"};
 
-/** The one modal dialog shell: backdrop, focus scope, Escape, title wiring and footer (docs/ui-shell.md, "Kit"). */
+/**
+ * The one modal dialog shell: backdrop, focus scope, Escape, title wiring and footer (docs/ui-shell.md, "Kit"). Escape
+ * from inside an element marked `OWN_ESCAPE_ATTRIBUTE` (a search box that clears first) is left to that element.
+ */
 export const ModalDialog = forwardRef<ModalDialogHandle, ModalDialogProps>(function ModalDialog({
   title, description, label, headerAction, onClose, canClose, onReturnFocus, initialFocusRef, onInitialFocus, dismissOnBackdrop = false, collapsed = false,
   size = "md", fillHeight = false, onSubmit, footer, testId, busy, children,
@@ -98,7 +102,7 @@ export const ModalDialog = forwardRef<ModalDialogHandle, ModalDialogProps>(funct
   const latest = useRef({onClose, canClose});
   latest.current = {onClose, canClose};
   const scope = useFocusScope({
-    mode: "modal", containerRef: container, initialFocusRef, onInitialFocus, onReturnFocus, active: !collapsed, holdFocus: busy,
+    mode: "modal", containerRef: container, escapeIgnoreSelector: `[${OWN_ESCAPE_ATTRIBUTE}]`, initialFocusRef, onInitialFocus, onReturnFocus, active: !collapsed, holdFocus: busy,
     onClose: () => {
       if (closed.current || latest.current.canClose?.() === false) return false;
       closed.current = true;

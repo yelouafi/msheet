@@ -38,7 +38,7 @@ import {getWorkbookSelectedSlicerId} from "./spreadsheet-ui-session";
 import {useWorkbookChartInsertion} from "./WorkbookInsertChartButton";
 import {WorkbookValidationFeedback} from "./WorkbookValidationFeedback";
 import {WorkbookGoToDialog} from "./WorkbookGoToDialog";
-import {WorkbookFileWarnings, hasWorkbookFileWarnings, type WorkbookFileNotice} from "./WorkbookFileWarnings";
+import {WorkbookFileWarnings, droppedFilesMessage, hasWorkbookFileWarnings, type WorkbookFileNotice} from "./WorkbookFileWarnings";
 import {useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from "react";
 import {blocksWorkspaceShortcuts, initialSurfaceState, surfaceOpens, surfaceReducer, type SurfaceModal, type SurfacePanel, type SurfacePanelKind} from "./surface-state";
 import {findShortcut, type KeyInput, type WorkbookInteractionController, type WorkbookInteractionResult} from "@msheet/interaction";
@@ -102,9 +102,9 @@ const WINDOW_SHORTCUTS = WORKSPACE_SHORTCUTS.filter(binding => binding.listener 
  */
 const fileInfoNotice = (notice: WorkbookFileNotice | undefined, id: number) => notice && !notice.diagnostics.length
   && (notice.operation === "open" || notice.operation === "save" || notice.operation === "copy") ? {notice, id} : undefined;
-/** "Opened the first of N dropped files." after a dropped file switched to its saved copy (no open row says it). */
-const switchDropNotice = (notice: WorkbookFileNotice | undefined, id: number) =>
-  notice?.operation === "switch" && (notice.droppedFiles ?? 0) > 1 ? {count: notice.droppedFiles ?? 0, id} : undefined;
+/** "Opened “name”. N other dropped files…" after a dropped file switched to its saved copy (no open row says it). */
+const switchDropNotice = (notice: WorkbookFileNotice | undefined, id: number) => notice?.operation === "switch" && (notice.droppedFiles ?? 0) > 1
+  ? {kind: "opened" as "opened" | "ready", name: notice.fileName, count: notice.droppedFiles ?? 0, id} : undefined;
 /** Whether keyboard focus is in a field that takes typed text (its value may be an uncommitted draft). */
 const textEntryFocused = () => {
   const active = document.activeElement;
@@ -254,7 +254,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     // When the pick ends the current selection is recorded again (it may have changed before the pick restored it).
     [session, selectedChartId, selectedPivotId, selectedSlicerId, referencePicking]);
   const painter = getWorkbookFormatPainterReadModel(snapshot);
-  const model = getWorkbookToolbarFillReadModel(snapshot), {t} = getUiStrings(displayLanguage);
+  const model = getWorkbookToolbarFillReadModel(snapshot), {t, language} = getUiStrings(displayLanguage);
   const root = useRef<HTMLDivElement>(null), gridHost = useRef<HTMLDivElement>(null), commandPopoverAnchor = useRef<HTMLElement | null>(null);
   const finderButton = useRef<HTMLButtonElement>(null);
   const workspaceSession = useRef(session); workspaceSession.current = session;
@@ -389,7 +389,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   };
   const openFile = useWorkbookOpenFile({openFile: (file, options) => onOpenFile?.(file, chooseReopen, options) ?? noFileOperation(),
     importDelimitedText: delimitedText.importFile, disabled: editing, displayLanguage, returnFocusToGrid: focusGrid,
-    onDroppedPreview: count => {if (mounted.current) setDropInfo({count, id: ++noticeIds.current});}});
+    onDroppedPreview: (count, name) => {if (mounted.current) setDropInfo({kind: "ready", name, count, id: ++noticeIds.current});}});
   // Files dropped on the window open like Open… (the same handler), unless an edit, a focused text field (its draft
   // would commit when the open flow's dialog takes focus), a modal, a full-screen view, the command finder, a pending
   // open or import, or the host's lock (an inert root) holds the workspace.
@@ -627,11 +627,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       {t(fileInfo.notice.operation === "open" ? "feedback.openedBrowserCopy" : fileInfo.notice.operation === "copy" ? "feedback.madeCopy" : "feedback.downloaded",
         {name: fileInfo.notice.fileName, fileName: fileInfo.notice.fileName})}
       {fileInfo.notice.operation === "open" && (fileInfo.notice.droppedFiles ?? 0) > 1
-        ? <> <span data-testid="workbook-drop-info">{t("fileDrop.firstOfMany", {count: fileInfo.notice.droppedFiles ?? 0})}</span></> : null}
+        ? <> <span data-testid="workbook-drop-info">{droppedFilesMessage(t, language, "opened", fileInfo.notice.fileName, fileInfo.notice.droppedFiles ?? 0)}</span></> : null}
     </MessageBanner>});
   if (dropInfo) messageItems.push({id: `drop-info:${dropInfo.id}`, tier: "info", render: () =>
     <MessageBanner tone="info" role="status" testId="workbook-drop-info" dismissLabel={t("feedback.dismiss")}
-      onDismiss={() => setDropInfo(undefined)}>{t("fileDrop.firstOfMany", {count: dropInfo.count})}</MessageBanner>});
+      onDismiss={() => setDropInfo(undefined)}>{droppedFilesMessage(t, language, dropInfo.kind, dropInfo.name, dropInfo.count)}</MessageBanner>});
   if (fileWarnings) messageItems.push({id: `file-warnings:${fileWarnings.id}`, tier: "warning", render: () =>
     <WorkbookFileWarnings notice={fileWarnings.notice} displayLanguage={displayLanguage} onDismiss={() => setFileWarnings(undefined)} />});
   if (unopenableNotice) messageItems.push({id: `unopenable:${unopenableNotice.name ?? ""}:${unopenableNotice.reason}`, tier: "warning", render: () =>

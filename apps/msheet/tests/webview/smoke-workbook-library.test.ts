@@ -1,4 +1,4 @@
-import {exerciseWorkbookLibrary, exerciseWorkbookFileReopen} from "./workbook-library-behavior";
+import {exerciseWorkbookLibrary, exerciseWorkbookFileReopen, exerciseWorkbookLibraryTable, captureWorkbookLibraryTable} from "./workbook-library-behavior";
 import {expect, test} from "bun:test";
 import {origin, captureFailure, ensureWebviewTmpDir} from "./harness";
 import {openWorkbookBrowser} from "./workbook-browser";
@@ -8,6 +8,30 @@ test("browser library creates, renames, duplicates, opens and deletes separate w
   await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
   try {await exerciseWorkbookLibrary(view, origin);}
   catch (error) {await captureFailure(view, "workbook-library-failure"); throw error;}
+}, 30_000);
+
+test("library table fits 800x600, scrolls its body under the header, searches, sorts and clears search on Escape", async () => {
+  await ensureWebviewTmpDir();
+  await using view = new Bun.WebView({width: 800, height: 600, dataStore: "ephemeral"});
+  try {await exerciseWorkbookLibraryTable(view, origin);}
+  catch (error) {await captureFailure(view, "workbook-library-table-failure"); throw error;}
+}, 30_000);
+
+test("library table grows with its rows in a large window and keeps French headers on one line at 800x600", async () => {
+  await ensureWebviewTmpDir();
+  {
+    await using view = new Bun.WebView({width: 1280, height: 800, dataStore: "ephemeral"});
+    try {
+      const layout = await captureWorkbookLibraryTable(view, origin, {language: "en", rows: 13, screenshot: "workbook-library-table-1280.png"});
+      expect(layout).toMatchObject({fits: true, emptyUnderRows: 0, headersWrap: false, headerStays: true});
+      expect(layout.gapToFooter as number).toBeLessThanOrEqual(20);
+    } catch (error) {await captureFailure(view, "workbook-library-table-1280-failure"); throw error;}
+  }
+  await using view = new Bun.WebView({width: 800, height: 600, dataStore: "ephemeral"});
+  try {
+    const layout = await captureWorkbookLibraryTable(view, origin, {language: "fr", rows: 13, screenshot: "workbook-library-table-fr-800.png"});
+    expect(layout).toMatchObject({fits: true, scrolls: true, headersWrap: false, headerStays: true});
+  } catch (error) {await captureFailure(view, "workbook-library-table-fr-failure"); throw error;}
 }, 30_000);
 
 test("IndexedDB transactions keep documents and metadata atomic and reject stale updates", async () => {

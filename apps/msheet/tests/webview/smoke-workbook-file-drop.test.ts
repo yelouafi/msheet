@@ -24,12 +24,16 @@ test("a dropped CSV reaches the import preview and an unsupported file is refuse
     })()`)).toBe("false,false");
     expect(await view.evaluate(fire("dragenter", `[["sales.csv", "a"]]`))).toBe(true);
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-drop-overlay"]')`, "true");
+    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-drop-overlay"] [data-testid="drop-overlay-frame"]')`, "true");
+    await Bun.write(new URL("../../../../.tmp/workbook-drop-overlay.png", import.meta.url), await view.screenshot({format: "png"}));
     expect(await view.evaluate(fire("drop", `[["notes.txt", "x"]]`))).toBe(true);
     await waitForExpression(view, `!document.querySelector('[data-testid="workbook-drop-overlay"]')`, "true");
     await waitForExpression(view, `document.querySelector('[role="alert"]')?.textContent?.includes('notes.txt could not be opened: this file type is not supported.')`, "true");
     expect(await view.evaluate(fire("drop", `[["notes.txt", "x"], ["sales.csv", "Item,Qty\\nTea,3"]]`))).toBe(true);
     await waitForExpression(view, `document.querySelector('[data-testid="delimited-import-destination"]')?.textContent`,
       "“sales” will be added as a new sheet in this workbook.");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-drop-info"]')?.textContent`,
+      "“sales.csv” is ready to import. 1 other dropped file was not opened.");
   } catch (error) {
     await captureFailure(view, "smoke-workbook-file-drop");
     throw error;
