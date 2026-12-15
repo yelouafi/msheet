@@ -123,7 +123,7 @@ const textEntryFocused = () => {
 const toKeyInput = (event: KeyboardEvent): KeyInput => ({key: event.key, code: event.code, ctrl: event.ctrlKey, meta: event.metaKey,
   shift: event.shiftKey, alt: event.altKey, composing: event.isComposing});
 /** Replacement app composition. The host owns runtime lifetime, dimensions and persistence. */
-export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSave, onSaveGesture, fileLink, pickOpenFile, droppedFileHandle, saveToNewFile, onUnlinkFile, onSaveCopy, onOpenFile, onDownloadXlsx, onMakeCopy, workbookFileName, fileNotice, otherTabWarning, unopenableNotice, onDisplayLanguageChange, onSaveDefaultWorkbookSettings, onNewWorkbook, workbookName, workbookId, library, position}: {
+export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSave, onSaveGesture, fileLink, pickOpenFile, droppedFileHandle, saveToNewFile, onUnlinkFile, onSaveCopy, onOpenFile, onDownloadXlsx, onMakeCopy, workbookFileName, fileNotice, otherTabWarning, historyWarning, unopenableNotice, onDisplayLanguageChange, onSaveDefaultWorkbookSettings, onNewWorkbook, workbookName, workbookId, library, position}: {
   position?: WorkbookPositionBinding;
   onNewWorkbook?: () => void | Promise<void>;
   workbookId?: string;
@@ -179,6 +179,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
    * another tab already has open, and clears it when the other tab lets the workbook go or the user dismisses it.
    */
   otherTabWarning?: {readonly id: number; onDismiss(): void};
+  /** A version-history snapshot could not be kept (the save itself succeeded); posted again after a dismissal. */
+  historyWarning?: {readonly id: number; onDismiss(): void};
   /** Shown when startup could not open the stored workbook and began a new one. */
   unopenableNotice?: {name?: string; reason: string; onDownload?: () => void; onDismiss: () => void};
   session: WorkbookSession;
@@ -781,6 +783,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   if (otherTabWarning) messageItems.push({id: `other-tab:${otherTabWarning.id}`, tier: "warning", render: () =>
     <MessageBanner tone="warning" role="status" testId="workbook-other-tab-warning" dismissLabel={t("feedback.dismiss")}
       onDismiss={() => otherTabWarning.onDismiss()}>{t("feedback.openInAnotherTab")}</MessageBanner>});
+  if (historyWarning) messageItems.push({id: `history:${historyWarning.id}`, tier: "warning", render: () =>
+    <MessageBanner tone="warning" role="status" testId="workbook-history-warning" dismissLabel={t("feedback.dismiss")}
+      onDismiss={() => historyWarning.onDismiss()}>{t("feedback.versionNotKept")}</MessageBanner>});
   if (fileWarnings) messageItems.push({id: `file-warnings:${fileWarnings.id}`, tier: "warning", render: () =>
     <WorkbookFileWarnings notice={fileWarnings.notice} displayLanguage={displayLanguage} onDismiss={() => setFileWarnings(undefined)} />});
   if (unopenableNotice) messageItems.push({id: `unopenable:${unopenableNotice.name ?? ""}:${unopenableNotice.reason}`, tier: "warning", render: () =>

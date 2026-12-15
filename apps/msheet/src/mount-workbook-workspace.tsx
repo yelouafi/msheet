@@ -196,6 +196,7 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
         onDownloadXlsx={fileName => download("xlsx", undefined, fileName)} onMakeCopy={makeCopy}
         workbookFileName={host.entry.source?.name ?? host.entry.fileName} fileNotice={fileNotice}
         otherTabWarning={otherTabWarning && {id: otherTabWarning.id, onDismiss: () => {otherTabWarning = undefined; render();}}}
+        historyWarning={host.historyWarning ? {id: host.historyWarning.id, onDismiss: host.dismissHistoryWarning} : undefined}
         unopenableNotice={host.unopenable ? {
           name: host.unopenable.entry.name ?? (host.unopenable.entry.fileName === null ? undefined : workbookFileStem(host.unopenable.entry.fileName)),
           reason: workbookNoticeReason(host.unopenable.error, getUiStrings(displayLanguage).t), onDismiss: () => host.dismissUnopenable(), onDownload: host.unopenableBytes() ? () => {

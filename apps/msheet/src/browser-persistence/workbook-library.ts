@@ -31,6 +31,20 @@ export interface WorkbookFileLink {
   readonly version: number | null;
   readonly fingerprint: WorkbookFileFingerprint | null;
 }
+/** Why a version-history snapshot was taken: Save, autosave (at most every 10 minutes) or before a restore. */
+export type WorkbookVersionKind = "auto" | "manual" | "before-restore";
+/** A snapshot's key in the `versions` and `versionBytes` stores: ordered by workbook, then time. */
+export type WorkbookVersionKey = readonly [workbookId: string, savedAt: number, id: string];
+/** A version-history snapshot's metadata (its bytes are read separately). `version` is the entry version it holds. */
+export interface WorkbookVersionRecord {
+  readonly key: WorkbookVersionKey;
+  readonly savedAt: number;
+  readonly version: number;
+  readonly size: number;
+  readonly kind: WorkbookVersionKind;
+}
+/** Per workbook: the newest 20 snapshots, at most 50 MB in all (oldest dropped first; the newest is always kept). */
+export const VERSION_HISTORY_LIMITS = Object.freeze({count: 20, bytes: 50 * 1024 * 1024});
 export class WorkbookLibraryConflict extends Error {
   constructor() {super("This workbook was changed or deleted in another tab. Download your copy before reopening it.");}
 }
@@ -58,12 +72,35 @@ export interface WorkbookLibraryRepository {
   unlink(id: string, linkId: string): Promise<boolean>;
   /** IDs of the entries that have a file link. */
   linkedIds(): Promise<string[]>;
+  /**
+   * Snapshots the stored document as a new version, in one transaction with the retention pruning. Skipped (null) when
+   * the entry is gone or no longer at `expectedVersion`, when the newest snapshot already holds that version, or, with
+   * `minAgeMs`, unless the newest is at least that old at `now` (a clock behind it counts as too young). `evictOldest`
+   * first drops the oldest snapshot, only when this one is written (quota recovery).
+   */
+  snapshot(id: string, expectedVersion: number, kind: WorkbookVersionKind, options: WorkbookSnapshotOptions): Promise<WorkbookVersionRecord | null>;
+  /** The workbook's snapshots, newest first, without their bytes. */
+  listVersions(id: string): Promise<WorkbookVersionRecord[]>;
+  versionBytes(id: string, key: WorkbookVersionKey): Promise<Uint8Array>;
+  deleteVersion(id: string, key: WorkbookVersionKey): Promise<void>;
 }
 
+export interface WorkbookSnapshotOptions {now: number; minAgeMs?: number; evictOldest?: boolean}
+
 export const LIBRARY_DATABASE_NAME = "msheet-workbook-library";
-/** Version 2 adds the `fileLinks` store. */
-export const LIBRARY_DATABASE_VERSION = 2;
-const LIBRARY_STORES = ["metadata", "documents", "preferences", "fileLinks"] as const;
+/** Version 2 adds the `fileLinks` store; version 3 the version-history stores `versions` and `versionBytes`. */
+export const LIBRARY_DATABASE_VERSION = 3;
+const LIBRARY_STORES = ["metadata", "documents", "preferences", "fileLinks", "versions", "versionBytes"] as const;
+/** Every key of one workbook's snapshots (arrays sort after numbers and strings). */
+const versionRange = (id: string) => IDBKeyRange.bound([id], [id, []]);
+const VERSION_KINDS: readonly unknown[] = ["auto", "manual", "before-restore"];
+/** Version records come from storage: a malformed one is left out of the history. */
+function checkedVersion(key: unknown, value: unknown): WorkbookVersionRecord | null {
+  const record = value as Partial<Record<keyof WorkbookVersionRecord, unknown>> | undefined;
+  if (!Array.isArray(key) || key.length !== 3 || typeof key[0] !== "string" || !Number.isFinite(key[1]) || typeof key[2] !== "string" || !record || !Number.isSafeInteger(record.version) || !validSize(record.size)
+    || !VERSION_KINDS.includes(record.kind)) return null;
+  return {key: key as unknown as WorkbookVersionKey, savedAt: key[1], version: record.version as number, size: record.size as number, kind: record.kind as WorkbookVersionKind};
+}
 /** A new link identity (`WorkbookFileLink.linkId`). */
 export const newFileLinkId = () => crypto.randomUUID();
 const storedLink = (link: WorkbookFileLink) => ({linkId: link.linkId, handle: link.handle, name: link.name, version: link.version, fingerprint: link.fingerprint});
@@ -142,7 +179,8 @@ export class IndexedDbWorkbookLibrary implements WorkbookLibraryRepository {
     return new Promise<T>((resolve, reject) => {
       const tx = db.transaction(stores, mode); let value: T, failure: unknown;
       tx.oncomplete = () => resolve(value);
-      tx.onabort = tx.onerror = () => reject(failure ?? tx.error ?? new Error("Workbook storage failed."));
+      // Settled on abort, not on the error event: a failed request's error (a full quota, say) is `tx.error` only by then.
+      tx.onabort = () => reject(failure ?? tx.error ?? new Error("Workbook storage failed."));
       const fail = (error: unknown) => {failure = error; tx.abort();};
       try {run(tx, next => {value = next;}, fail);} catch (error) {fail(error);}
     });
@@ -185,11 +223,12 @@ export class IndexedDbWorkbookLibrary implements WorkbookLibraryRepository {
     });
   }
   async remove(id: string, version: number) {
-    await this.transaction<void>(["metadata", "documents", "preferences", "fileLinks"], "readwrite", (tx, result, fail) => {
+    await this.transaction<void>(["metadata", "documents", "preferences", "fileLinks", "versions", "versionBytes"], "readwrite", (tx, result, fail) => {
       const store = tx.objectStore("metadata"), request = store.get(id);
       request.onsuccess = () => {try {
         if (!request.result || checkedEntry(request.result).version !== version) throw new WorkbookLibraryConflict();
         store.delete(id); tx.objectStore("documents").delete(id); tx.objectStore("fileLinks").delete(id);
+        tx.objectStore("versions").delete(versionRange(id)); tx.objectStore("versionBytes").delete(versionRange(id));
         const preference = tx.objectStore("preferences"), active = preference.get("activeId");
         active.onsuccess = () => {if (active.result === id) preference.delete("activeId");};
         result();
@@ -263,6 +302,63 @@ export class IndexedDbWorkbookLibrary implements WorkbookLibraryRepository {
       const request = tx.objectStore("fileLinks").getAllKeys();
       request.onsuccess = () => result(request.result.filter((key): key is string => typeof key === "string").sort());
     });
+  }
+  async snapshot(id: string, expectedVersion: number, kind: WorkbookVersionKind, {now, minAgeMs, evictOldest}: WorkbookSnapshotOptions) {
+    return this.transaction<WorkbookVersionRecord | null>(["metadata", "documents", "versions", "versionBytes"], "readwrite", (tx, result, fail) => {
+      result(null);
+      const entry = tx.objectStore("metadata").get(id);
+      entry.onsuccess = () => {
+        if (!entry.result || entry.result.version !== expectedVersion) return;
+        const versions = tx.objectStore("versions"), keys = versions.getAllKeys(versionRange(id)), values = versions.getAll(versionRange(id));
+        values.onsuccess = () => {
+          // Oldest first (key order). "Changed" compares entry versions, never bytes.
+          const existing = values.result.map((value, index) => checkedVersion(keys.result[index], value)).filter(record => record !== null);
+          const last = existing.at(-1);
+          if (last && (last.version === expectedVersion || minAgeMs !== undefined && !(now - last.savedAt >= minAgeMs))) return;
+          // The document is read only once a snapshot will be written.
+          const document = tx.objectStore("documents").get(id);
+          document.onsuccess = () => {
+            const bytes = document.result;
+            if (!(bytes instanceof Uint8Array)) {fail(new Error("The saved workbook is missing or invalid.")); return;}
+            // Strictly after the newest snapshot, so the new one is always the newest in key order.
+            const savedAt = last ? Math.max(now, last.savedAt + 1) : now;
+            if (evictOldest && existing.length) this.deleteVersionIn(tx, existing.shift()!.key);
+            const record: WorkbookVersionRecord = {key: [id, savedAt, crypto.randomUUID()], savedAt, version: expectedVersion, size: bytes.byteLength, kind};
+            versions.add({version: record.version, size: record.size, kind}, record.key as unknown as IDBValidKey);
+            tx.objectStore("versionBytes").add(bytes, record.key as unknown as IDBValidKey);
+            // Keep the newest that fit the limits; once one does not, it and every older one go. The new one always stays.
+            let count = 1, bytesKept = record.size, full = false;
+            for (const old of existing.reverse()) {
+              full ||= count + 1 > VERSION_HISTORY_LIMITS.count || bytesKept + old.size > VERSION_HISTORY_LIMITS.bytes;
+              if (full) this.deleteVersionIn(tx, old.key); else {count++; bytesKept += old.size;}
+            }
+            result(record);
+          };
+        };
+      };
+    });
+  }
+  async listVersions(id: string) {
+    return this.transaction<WorkbookVersionRecord[]>(["versions"], "readonly", (tx, result) => {
+      const versions = tx.objectStore("versions"), keys = versions.getAllKeys(versionRange(id)), values = versions.getAll(versionRange(id));
+      values.onsuccess = () => result(values.result.map((value, index) => checkedVersion(keys.result[index], value)).filter(record => record !== null).reverse());
+    });
+  }
+  async versionBytes(id: string, key: WorkbookVersionKey) {
+    return this.transaction<Uint8Array>(["versionBytes"], "readonly", (tx, result, fail) => {
+      if (key[0] !== id) throw new Error("This version belongs to another workbook.");
+      const request = tx.objectStore("versionBytes").get(key as unknown as IDBValidKey);
+      request.onsuccess = () => {if (request.result instanceof Uint8Array) result(request.result); else fail(new Error("This version is missing."));};
+    });
+  }
+  async deleteVersion(id: string, key: WorkbookVersionKey) {
+    await this.transaction<void>(["versions", "versionBytes"], "readwrite", (tx, result) => {
+      if (key[0] !== id) throw new Error("This version belongs to another workbook.");
+      this.deleteVersionIn(tx, key); result();
+    });
+  }
+  private deleteVersionIn(tx: IDBTransaction, key: WorkbookVersionKey) {
+    tx.objectStore("versions").delete(key as unknown as IDBValidKey); tx.objectStore("versionBytes").delete(key as unknown as IDBValidKey);
   }
 }
 

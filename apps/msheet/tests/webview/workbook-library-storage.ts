@@ -42,7 +42,7 @@ export function writeActiveLibraryDocument(raw: unknown, asBytes = true): string
       ? await (${transformNativeTestBytes})(new TextEncoder().encode(raw), new CompressionStream('gzip')) : raw;
     return new Promise((resolve, reject) => {
     const open = indexedDB.open('msheet-workbook-library', ${LIBRARY_DATABASE_VERSION});
-    open.onupgradeneeded = () => {for (const name of ['metadata', 'documents', 'preferences', 'fileLinks']) open.result.createObjectStore(name);};
+    open.onupgradeneeded = () => {for (const name of ['metadata', 'documents', 'preferences', 'fileLinks', 'versions', 'versionBytes']) open.result.createObjectStore(name);};
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result, tx = db.transaction(['preferences', 'metadata', 'documents'], 'readwrite');

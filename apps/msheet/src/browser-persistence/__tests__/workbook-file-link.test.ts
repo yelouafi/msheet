@@ -264,7 +264,7 @@ it("upgrades a version 1 library, keeping its entries, and stores links only for
   expect((await repository.list()).map(entry => [entry.id, entry.name, entry.version])).toEqual([["kept", "Kept", 4]]);
   expect((await repository.get("kept")).document).toEqual(new Uint8Array([1, 2, 3]));
   expect(await repository.active()).toBe("kept");
-  expect(LIBRARY_DATABASE_VERSION).toBe(2);
+  expect(LIBRARY_DATABASE_VERSION).toBe(3);
   expect(await repository.link("kept")).toBeNull();
   const link = {linkId: "link-1", handle: {name: "Kept.msheet", token: "t"}, name: "Kept.msheet", version: null, fingerprint: null};
   await repository.setLink("kept", link);

@@ -703,6 +703,7 @@ export const EN_UI_MESSAGES = {
     "feedback.downloaded": "Downloaded {{fileName}}",
     "feedback.madeCopy": "Now editing “{{name}}”, a copy saved in this browser.",
     "feedback.openInAnotherTab": "This workbook is open in another tab. Changes saved in one tab can make saving fail in the other. Close one tab to be safe.",
+    "feedback.versionNotKept": "A version of this workbook could not be kept in its version history (browser storage may be full). Your changes are saved.",
     "feedback.compatibilityDetails": "Compatibility details ({{count}})",
     "feedback.dismiss": "Dismiss notification",
     "messageArea.more": "+{{count}} more",

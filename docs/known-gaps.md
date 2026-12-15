@@ -239,6 +239,16 @@ except a .msheet file linked through File System Access (Chromium).
   detected by file name (case-insensitive); size and last-modified time only
   choose the wording of the question.
 - Make a copy drops the source-file information and the file link.
+- Version history (stored only; no dialog yet) keeps snapshots of the stored
+  native bytes in this browser: on Save when the saved version differs from
+  the newest snapshot, and on autosave when the newest snapshot is at least 10
+  minutes old and holds another version. Per workbook it keeps the newest 20
+  and at most 50 MB, dropping the oldest first (the newest is always kept,
+  even alone above the cap). Snapshots are deleted with the workbook and are
+  not copied by Make a copy, Save as new or a replacing open. A snapshot
+  failure never fails a save: a full quota drops the oldest snapshot and
+  retries once, then a warning says the version was not kept. Free space is
+  not checked before writing.
 - A CSV or TSV picked through Open… goes to the import preview and adds a sheet
   to the current workbook.
 - The same workbook open in two tabs only shows a warning (Web Locks; no warning

@@ -703,6 +703,7 @@ export const FR_UI_MESSAGES = {
     "feedback.downloaded": "Fichier téléchargé : {{fileName}}",
     "feedback.madeCopy": "Vous modifiez maintenant « {{name}} », une copie enregistrée dans ce navigateur.",
     "feedback.openInAnotherTab": "Ce classeur est ouvert dans un autre onglet. Les modifications enregistrées dans un onglet peuvent empêcher l'enregistrement dans l'autre. Fermez un onglet par précaution.",
+    "feedback.versionNotKept": "Une version de ce classeur n'a pas pu être conservée dans son historique des versions (le stockage du navigateur est peut-être plein). Vos modifications sont enregistrées.",
     "feedback.compatibilityDetails": "Détails de compatibilité ({{count}})",
     "feedback.dismiss": "Fermer la notification",
     "messageArea.more": "+{{count}} de plus",

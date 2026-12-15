@@ -1,15 +1,18 @@
 import type {WorkbookPersistenceState} from "./browser-persistence/workbook-session-persistence";
-import type {WorkbookFileChangedChoice, WorkbookFileSaveResult} from "./browser-persistence/workbook-library-host";
+import type {WorkbookFileChangedChoice, WorkbookFileSaveResult, WorkbookVersionTarget} from "./browser-persistence/workbook-library-host";
 
 /** What Save needs from the library host: its autosave state, retry and flush, the current session and its linked file. */
 export interface WorkbookSaveHost {
   readonly state: WorkbookPersistenceState;
+  readonly entry?: WorkbookVersionTarget;
   readonly session: {snapshot(): {readonly pendingCommandCount: number; readonly editing?: unknown}};
   retry(): void;
   flush(): Promise<void>;
   readonly fileLink?: {readonly name: string; readonly upToDate: boolean} | null;
   requestFilePermission?(): Promise<boolean>;
-  saveToFile?(confirmChanged: () => Promise<WorkbookFileChangedChoice>): Promise<WorkbookFileSaveResult>;
+  saveToFile?(confirmChanged: () => Promise<WorkbookFileChangedChoice>, onStored?: (target: WorkbookVersionTarget) => void): Promise<WorkbookFileSaveResult>;
+  /** Snapshots the version Save stored into the version history (it never fails, and Save does not wait for it). */
+  saveVersion?(target: WorkbookVersionTarget): Promise<void>;
 }
 
 /** Save with a linked file: what happened to the file, named. */
@@ -28,7 +31,9 @@ const keepFile = async (): Promise<WorkbookFileChangedChoice> => "cancel";
  * `requestPersistence` asks at most once per page load (Save and a successful file open call it); a missing API, a
  * refusal and a rejection are all silent. `save` retries a failed autosave, waits for pending writes, and resolves
  * whether everything is saved: the state is "saved" and no command is still running. With a linked file it also writes
- * the file and resolves that outcome; `startFilePermission` must run first, synchronously in the user's gesture.
+ * the file and resolves that outcome; `startFilePermission` must run first, synchronously in the user's gesture. Once
+ * Save has its outcome, the version it stored (taken when the browser copy was saved, so a later edit or workbook switch
+ * cannot redirect it) goes into the version history in the background.
  */
 export function createWorkbookSave(host: WorkbookSaveHost, requestPersistentStorage: () => Promise<boolean> | undefined = requestBrowserPersistentStorage) {
   let requested = false;
@@ -52,12 +57,17 @@ export function createWorkbookSave(host: WorkbookSaveHost, requestPersistentStor
     if (host.state === "error") host.retry();
     const link = host.fileLink;
     if (link && host.saveToFile) {
-      const result = await host.saveToFile(confirmChanged);
+      let stored: WorkbookVersionTarget | undefined;
+      const result = await host.saveToFile(confirmChanged, target => {stored = {id: target.id, version: target.version};});
+      if (stored) void host.saveVersion?.(stored);
       // Relinked in another tab: the result names the file Save now targets.
       return {...result, fileName: result.status === "failed" && result.linkedTo !== undefined ? result.linkedTo : link.name};
     }
     await host.flush();
-    return host.state === "saved" && host.session.snapshot().pendingCommandCount === 0;
+    // The version the flush left stored, read before anything else can run.
+    const entry = host.entry, saved = host.state === "saved" && host.session.snapshot().pendingCommandCount === 0;
+    if (saved && entry) void host.saveVersion?.({id: entry.id, version: entry.version});
+    return saved;
   };
   return {save, requestPersistence, startFilePermission};
 }

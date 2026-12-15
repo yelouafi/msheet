@@ -709,6 +709,7 @@ export type UiMessageKey =
   | "feedback.downloaded"
   | "feedback.madeCopy"
   | "feedback.openInAnotherTab"
+  | "feedback.versionNotKept"
   | "feedback.compatibilityDetails"
   | "feedback.dismiss"
   | "messageArea.more"

@@ -3,7 +3,7 @@ import {createWorkbookPreparationScheduler} from "./preparation-scheduler";
 import {createWorkbookSession, loadPreparedWorkbookSession} from "@msheet/session/runtime";
 import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 import {createWorkbookSessionPersistence, type openPersistedWorkbookSession, type WorkbookPersistenceState} from "./workbook-session-persistence";
-import {createLibraryPersistenceBackend, newFileLinkId, WorkbookLibraryConflict, type StoredWorkbook, type WorkbookFileLink, type WorkbookLibraryEntry, type WorkbookLibraryRepository} from "./workbook-library";
+import {createLibraryPersistenceBackend, newFileLinkId, WorkbookLibraryConflict, type StoredWorkbook, type WorkbookFileLink, type WorkbookLibraryEntry, type WorkbookLibraryRepository, type WorkbookVersionRecord} from "./workbook-library";
 import {fileFingerprint, isLinkableWorkbookFile, type WorkbookFileAccess, type WorkbookFileHandle} from "./workbook-file-access";
 import {readWorkbookFileBytes, WorkbookFileOpenError, WorkbookOpenCancelledError} from "../workbook-file-open";
 import {workbookFileFormat} from "../workbook-file-formats";
@@ -15,7 +15,11 @@ export class WorkbookLibrarySaveError extends Error {
 type Persistence = Awaited<ReturnType<typeof openPersistedWorkbookSession>>;
 type Options = Omit<Parameters<typeof openPersistedWorkbookSession>[0], "backend" | "onState"> & {positionStorage?: WorkbookPositionStorage; yieldControl?: () => Promise<void>; newWorkbookSettings?: () => WorkbookRegionalSettings;
   /** File System Access where the browser has it: Save then also writes a workbook's linked .msheet file. */
-  fileAccess?: WorkbookFileAccess};
+  fileAccess?: WorkbookFileAccess;
+  /** The clock version-history snapshots are timed by (default `Date.now`). */
+  now?: () => number};
+/** Autosave adds a version-history snapshot only when the newest one is at least this old. */
+export const AUTO_VERSION_INTERVAL_MS = 10 * 60 * 1000;
 /**
  * Why Save could not write the linked file. "browserSave": the browser copy is not saved; "conflict": another tab saved
  * a newer version; "relinked": another tab linked the workbook to another file (`linkedTo`), which Save then targets.
@@ -35,6 +39,8 @@ const fileErrorReason = (error: unknown): WorkbookFileSaveFailure => {
   const name = (error as {name?: unknown} | null)?.name;
   return name === "NotFoundError" ? "notFound" : name === "NotAllowedError" || name === "SecurityError" ? "permission" : "other";
 };
+/** A workbook and one of its stored versions. */
+export interface WorkbookVersionTarget {readonly id: string; readonly version: number}
 export type WorkbookOpenStage = "reading" | "preparing" | "calculating" | "saving";
 export interface WorkbookOpenProgress {readonly fileName: string; readonly phase: string; readonly stage: WorkbookOpenStage}
 /**
@@ -71,9 +77,33 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
   let permissionRequest: {opened: OpenWorkbook; granted: Promise<boolean>} | undefined;
   // Saves to the file run one after another: each waits for the previous one, then makes its own full pass.
   let fileSaves: Promise<unknown> = Promise.resolve();
+  const now = options.now ?? Date.now;
+  // Snapshot writes run one after another; a failure only posts `historyWarning` (until dismissed).
+  let versionWrites: Promise<unknown> = Promise.resolve(), historyWarning: {id: number} | null = null, historyWarnings = 0;
 
   const publish = () => {if (!disposed) listeners.forEach(listener => listener());};
   const serialize = async (document: RuntimeWorkbookDocument) => (await adapter.export(document)).bytes;
+  /**
+   * Snapshots a workbook's stored version after the save that wrote it, never delaying or failing that save. A full
+   * quota retries once, dropping the oldest snapshot in the same transaction; any other failure, or a second one, posts
+   * `historyWarning`.
+   */
+  const recordVersion = ({id, version}: WorkbookVersionTarget, kind: "auto" | "manual") => {
+    const write = (evictOldest = false) => repository.snapshot(id, version, kind,
+      {now: now(), minAgeMs: kind === "auto" ? AUTO_VERSION_INTERVAL_MS : undefined, evictOldest});
+    const running = versionWrites.then(async () => {
+      if (disposed) return;
+      try {
+        try {await write();}
+        catch (error) {
+          if ((error as {name?: unknown} | null)?.name !== "QuotaExceededError") throw error;
+          await write(true);
+        }
+      } catch {historyWarning ??= {id: ++historyWarnings}; publish();}
+    });
+    versionWrites = running;
+    return running;
+  };
   const blank = async () => {
     let session;
     try {session = createWorkbookSession({...options.runtime, settings: options.newWorkbookSettings?.()}, options.onError);}
@@ -93,7 +123,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     }
     const saved = readWorkbookPosition(record.entry.id, options.positionStorage);
     opened.persistence = await open(
-      createLibraryPersistenceBackend(repository, record, entry => {opened.entry = entry; if (current === opened) publish();}),
+      createLibraryPersistenceBackend(repository, record, entry => {opened.entry = entry; if (current === opened) publish(); void recordVersion(entry, "auto");}),
       state => {opened.state = state; if (current === opened) publish();}, saved?.navigation);
     opened.position = createWorkbookPosition(record.entry.id, opened.persistence.session, saved, options.positionStorage);
     return opened;
@@ -173,13 +203,14 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
    * unsaved browser copy refuses, so the file can only ever hold a version the library holds too.
    */
   const writeLinkedFile = async (opened: OpenWorkbook, link: WorkbookFileLink, access: WorkbookFileAccess,
-    confirmChanged: () => Promise<WorkbookFileChangedChoice>, requested: Promise<boolean> | undefined): Promise<WorkbookFileSaveResult> => {
+    confirmChanged: () => Promise<WorkbookFileChangedChoice>, requested: Promise<boolean> | undefined,
+    onStored: (target: WorkbookVersionTarget) => void): Promise<WorkbookFileSaveResult> => {
     const snapshot = opened.persistence.session.snapshot();
     // Nothing to write: no permission needed. The stored link confirms it (another tab may have written the file since).
     if (!requested && fileUpToDate(opened) && !snapshot.editing && !snapshot.pendingCommandCount) {
       try {
         const stored = await repository.link(opened.entry.id);
-        if (stored?.linkId === link.linkId && stored.version === opened.entry.version) return {status: "upToDate"};
+        if (stored?.linkId === link.linkId && stored.version === opened.entry.version) {onStored(opened.entry); return {status: "upToDate"};}
         // Another tab linked another file: adopt it rather than confirm (or write) this tab's file.
         if (stored && stored.linkId !== link.linkId) {
           opened.link = stored; if (current === opened) publish();
@@ -198,6 +229,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     catch (error) {return failed(error instanceof WorkbookLibraryConflict ? "conflict" : "other");}
     if (opened.state !== "saved") return failed("browserSave");
     if (stored.entry.version !== opened.entry.version) return failed("conflict");
+    onStored(stored.entry);
     // Another tab may have written the file (or unlinked it) since this tab loaded the link.
     let fresh: WorkbookFileLink | null;
     try {fresh = await repository.link(opened.entry.id);} catch (error) {options.onError(error); return failed("other");}
@@ -341,8 +373,9 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     /**
      * Save to the linked file (autosave never writes it). `confirmChanged` asks what to do when the file changed on
      * disk since msheet last read or wrote it. A failure leaves the file intact and the browser copy as it is.
+     * `onStored` gets the version the browser copy holds once Save verified it is saved and current.
      */
-    saveToFile(confirmChanged: () => Promise<WorkbookFileChangedChoice>): Promise<WorkbookFileSaveResult> {
+    saveToFile(confirmChanged: () => Promise<WorkbookFileChangedChoice>, onStored: (target: WorkbookVersionTarget) => void = () => {}): Promise<WorkbookFileSaveResult> {
       if (disposed || busy) return Promise.reject(new Error("The workbook library is busy."));
       const opened = current, link = opened.link, access = fileAccess;
       if (!link || !access) return Promise.resolve(failed("other"));
@@ -351,7 +384,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
       permissionRequest = undefined;
       // The link this Save asked permission for: an in-memory update of it (version, fingerprint) counts, another link
       // (adopted by an earlier Save) does not.
-      const running = fileSaves.then(() => writeLinkedFile(opened, opened.link?.linkId === link.linkId ? opened.link : link, access, confirmChanged, requested));
+      const running = fileSaves.then(() => writeLinkedFile(opened, opened.link?.linkId === link.linkId ? opened.link : link, access, confirmChanged, requested, onStored));
       fileSaves = running.catch(() => {});
       return running;
     },
@@ -423,6 +456,16 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
       if (current === opened) publish();
       return removed;
     },
+    /**
+     * Save's snapshot of the version Save stored (`target`, as `saveToFile` reports it or as Save read it right after
+     * the browser save); skipped when that is no longer the stored version or the newest snapshot holds it already.
+     */
+    saveVersion(target: WorkbookVersionTarget): Promise<void> {return recordVersion(target, "manual");},
+    /** The current workbook's version history, newest first, once the snapshots already started are written. */
+    listVersions(): Promise<WorkbookVersionRecord[]> {const {id} = current.entry; return versionWrites.then(() => repository.listVersions(id));},
+    /** Set when a version-history snapshot could not be written; the save itself succeeded. */
+    get historyWarning() {return historyWarning;},
+    dismissHistoryWarning() {if (historyWarning) {historyWarning = null; publish();}},
     get busy() {return busy;},
     get progress() {return progress;},
     /** True from the moment a file open starts until it ends, including the lock acquisition before the first progress. */
