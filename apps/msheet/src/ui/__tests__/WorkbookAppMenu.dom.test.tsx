@@ -8,13 +8,13 @@ import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {SUBMENU_HOVER_DELAY_MS} from "../kit/Menu";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Application menus must not load the legacy store.");});
 afterEach(() => {cleanup(); vi.restoreAllMocks(); localStorage.clear();});
-async function mount() {
+async function mount(displayLanguage: "en" | "fr" = "en") {
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), controller = new WorkbookInteractionController(session, () => {});
   await session.pasteText("10\n20");
   const onError = vi.fn(), onNewWorkbook = vi.fn();
-  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage="en" onError={onError} onNewWorkbook={onNewWorkbook}
+  const view = render(<WorkbookWorkspace session={session} controller={controller} displayLanguage={displayLanguage} onError={onError} onNewWorkbook={onNewWorkbook}
     viewport={{width: 800, height: 400, scrollLeft: 0, scrollTop: 0}} />);
   return {session, view, onError, onNewWorkbook, dispose() {view.unmount(); controller.dispose(); session.dispose();}};
 }
@@ -171,4 +171,19 @@ it("keeps an open submenu whose trigger receives focus while the pointer has que
     expect([mode.getAttribute("aria-expanded"), show.getAttribute("aria-expanded")]).toEqual(["true", "false"]);
     expect(bar.queryByRole("menu", {name: "Show"})).toBeNull();
   } finally {vi.useRealTimers(); host.dispose();}
+});
+it.each([
+  ["en", "Application menus", "Edit", "Fill", "Select the cells to fill, including the source cell."],
+  ["fr", "Menus de l’application", "Édition", "Recopier", "Sélectionnez les cellules à recopier, y compris la cellule source."],
+] as const)("shows why Edit > Fill > Series is unavailable on a single cell (%s)", async (language, menubar, edit, fill, singleCell) => {
+  const host = await mount(language);
+  try {
+    act(() => {host.session.goTo("A1");});
+    const bar = within(host.view.getByRole("menubar", {name: menubar}));
+    fireEvent.click(bar.getByRole("menuitem", {name: edit}));
+    fireEvent.click(within(bar.getByRole("menu", {name: edit})).getByRole("menuitem", {name: fill}), {detail: 1});
+    const series = within(bar.getByRole("menu", {name: fill})).getAllByRole("menuitem").filter(item => item.getAttribute("data-command-id") === "fill-series");
+    expect(series).toHaveLength(1);
+    expect([(series[0] as HTMLButtonElement).disabled, series[0].title]).toEqual([true, singleCell]);
+  } finally {host.dispose();}
 });

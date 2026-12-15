@@ -364,7 +364,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     add("find", "edit", "find.title", editable, () => dispatchSurface(surfaceOpens.findButton("find")));
     add("replace", "edit", "find.replaceTitle", editable, () => dispatchSurface(surfaceOpens.findButton("replace")));
     add("go-to", "edit", "goTo.title", editable, () => dispatchSurface(surfaceOpens.goToButton()));
-    add("fill-series", "edit", "fill.series", model.series.enabled, () => openModal({id: "series"}));
+    add("fill-series", "edit", "fill.series", model.series.enabled, () => openModal({id: "series"}), reasonKey("fill-series", model.series.disabledReason));
     for (const mode of ["insert", "delete"] as const) add(`${mode}-cells`, mode === "insert" ? "insert" : "edit",
       mode === "insert" ? "cellShift.insertCells" : "cellShift.deleteCells", getWorkbookCellShiftDialogReadModel(snapshot, mode).enabled, () => {runCellShift(mode);});
     const pasteSpecial = getWorkbookPasteSpecialReadModel(snapshot);

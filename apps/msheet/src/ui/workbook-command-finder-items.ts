@@ -114,7 +114,7 @@ export function getWorkbookDisabledReasonKey(id: string, reason: string): UiMess
   if (id === "create-filter" || id === "clear-filter") return `filter.disabled.${reason as "editing" | "protected" | "calculationLimit" | "multipleRanges" | "noRange"}`;
   if (id === "text-to-columns") return `textToColumns.error.${reason as "editing" | "invalidSelection" | "multipleColumns" | "sourceTooLarge" | "mergedCells" | "emptySource"}`;
   if (id === "duplicate-object") return `object.duplicateDisabled.${reason as "noObject" | "editing" | "protected" | "unavailable"}`;
-  if (id === "fill-down" || id === "fill-up" || id === "fill-left" || id === "fill-right")
+  if (id === "fill-down" || id === "fill-up" || id === "fill-left" || id === "fill-right" || id === "fill-series")
     return `fill.disabled.${reason as "editing" | "multipleRanges" | "mergedCells" | "calculationLimit" | "singleCell" | "singleRow" | "singleColumn"}`;
   if (id === "workbook-color-themes") return `colorThemes.${reason as "editing" | "worksheetProtected" | "pending"}`;
   throw new Error(`Missing disabled-reason messages for command ${id}`);

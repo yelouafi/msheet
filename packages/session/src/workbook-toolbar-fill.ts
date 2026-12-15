@@ -36,6 +36,11 @@ export function getWorkbookToolbarFillReadModel(snapshot: WorkbookSessionSnapsho
   // 3x5 and 3x3 by rows, 6x1 by columns). The step stays 1: Excel infers it only under Trend, which this dialog lacks.
   const defaultDirection = bounds.bottomRight.row - bounds.topLeft.row > bounds.bottomRight.col - bounds.topLeft.col ? "down" as const : "right" as const;
   const enabled = directions.some(direction => direction.enabled);
+  // Series is unavailable only when every direction is, and then all four share one selection-wide reason (editing,
+  // multipleRanges, mergedCells, calculationLimit or singleCell): a row or column alone leaves the other axis enabled.
+  const seriesDisabledReason = enabled ? null : directions[0]!.disabledReason;
+  if (!enabled && directions.some(direction => direction.disabledReason !== seriesDisabledReason))
+    throw new Error("Fill directions disagree on why the selection cannot be filled.");
   const source = enabled ? snapshot.workbook.cell(snapshot.activeSheetId, bounds.topLeft) : undefined;
   const temporalKind = getCellTemporalKind(source && {value: source.value,
     format: snapshot.workbook.format(snapshot.activeSheetId, bounds.topLeft).format});
@@ -43,7 +48,7 @@ export function getWorkbookToolbarFillReadModel(snapshot: WorkbookSessionSnapsho
     : typeof source?.value === "string" && /\d/.test(source.input) ? "text-number" as const : "number" as const;
   const start = coordToLabel(bounds.topLeft), end = coordToLabel(bounds.bottomRight);
   return ownData({enabled, hasSingleSelectionRange: single, hasMerge, limitReached, directions,
-    series: {enabled, range, rangeLabel: start === end ? start : `${start}:${end}`, defaultDirection, defaultSeriesType, step: 1,
+    series: {enabled, disabledReason: seriesDisabledReason, range, rangeLabel: start === end ? start : `${start}:${end}`, defaultDirection, defaultSeriesType, step: 1,
       directionOptions: directions.map(({direction, enabled}) => ({direction, enabled})),
       seriesTypes: ["number", "date", "weekday", "month", "text-number"] as const,
       command: {kind: "session.fillSelection" as const, options: {kind: "series" as const, direction: defaultDirection, seriesType: defaultSeriesType, step: 1}}},

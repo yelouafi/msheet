@@ -128,6 +128,26 @@ describe("fill disabled reasons", () => {
     } finally {session.dispose();}
   });
 
+  it("gives Series the reason every direction shares when none is available, and none when one is", async () => {
+    const session = createWorkbookSession({rows: 20, cols: 20}, () => {});
+    try {
+      const series = () => {const {enabled, disabledReason} = getWorkbookToolbarFillReadModel(session.snapshot()).series; return [enabled, disabledReason];};
+      expect(series()).toEqual([false, "singleCell"]);
+      session.beginEdit("draft");
+      expect(series()).toEqual([false, "editing"]);
+      session.cancelEdit();
+      select(session, range(0, 0, 0, 0), range(5, 5, 5, 5));
+      expect(series()).toEqual([false, "multipleRanges"]);
+      select(session, range(0, 0, 0, 3));
+      expect(series()).toEqual([true, null]);
+      select(session, range(0, 0, 3, 0));
+      expect(series()).toEqual([true, null]);
+      expect((await session.execute({kind: "cells.merge", sheetId: id, range: range(0, 1, 0, 2), mode: "all", coveredContent: "reject"})).status).toBe("committed");
+      select(session, range(0, 0, 0, 3));
+      expect(series()).toEqual([false, "mergedCells"]);
+    } finally {session.dispose();}
+  });
+
   it("reports the merge scan limit when more than 10,000 merges precede any intersection", () => {
     const session = createWorkbookSession({rows: 20_010, cols: 4}, () => {});
     try {
@@ -135,8 +155,9 @@ describe("fill disabled reasons", () => {
       const snapshot = session.snapshot(), sheet = snapshot.workbook.sheet(id);
       const merges = Object.fromEntries(Array.from({length: 10_001}, (_, index) => [String(index), range(index + 3, 1, index + 3, 2)]));
       // A single cell would otherwise report singleCell: the limit comes first.
-      expect(reasons(getWorkbookToolbarFillReadModel({...snapshot, workbook: {...snapshot.workbook, sheet: () => ({...sheet, merges})}})))
-        .toEqual(all("calculationLimit"));
+      const model = getWorkbookToolbarFillReadModel({...snapshot, workbook: {...snapshot.workbook, sheet: () => ({...sheet, merges})}});
+      expect(reasons(model)).toEqual(all("calculationLimit"));
+      expect([model.series.enabled, model.series.disabledReason]).toEqual([false, "calculationLimit"]);
     } finally {session.dispose();}
   });
 });

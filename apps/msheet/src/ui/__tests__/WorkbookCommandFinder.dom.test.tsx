@@ -130,6 +130,7 @@ it("explains unavailable fill directions and rejects a reason for a command with
     const singleRow = "Select at least two rows to fill up or down.";
     expect(fill()).toEqual([["fill-down", false, singleRow], ["fill-up", false, singleRow], ["fill-left", true, undefined], ["fill-right", true, undefined]]);
     expect(getWorkbookDisabledReasonKey("workbook-color-themes", "pending")).toBe("colorThemes.pending");
+    expect(getWorkbookDisabledReasonKey("fill-series", "singleCell")).toBe("fill.disabled.singleCell");
     expect(() => getWorkbookDisabledReasonKey("format-bold", "editing")).toThrow("Missing disabled-reason messages for command format-bold");
     expect(["paste-special", "paste-special-values", "paste-special-formula", "paste-special-formats", "paste-special-validation", "paste-special-column-width"]
       .map(id => getWorkbookDisabledReasonKey(id, "emptyClipboard"))).toEqual(Array(6).fill("pasteSpecial.disabled.emptyClipboard"));
