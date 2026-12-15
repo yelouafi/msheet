@@ -563,12 +563,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total JS: 4,063,417 -> 4,063,646 B (+229).
 // - before-grid gzip: 833,730 -> 833,830 B (+100).
 // - total gzip: 1,098,583 -> 1,098,686 B (+103).
+// Owner decision, 2026-12-15: ship the open/save UX milestone (OPENSAVE: Save shortcut, File menu and Save as,
+// reopen chooser, drag-and-drop open, Workbooks table, second-tab warning, Open recent). Capped approval of at most
+// +45 kB total raw JS, +11 kB before-grid gzip and +15 kB total gzip. Raise only the three exceeded ceilings to
+// exactly the measured values; all other ceilings stay unchanged:
+// - total raw JS: 4,063,646 -> 4,106,246 B (+42,600);
+// - before-grid gzip: 833,830 -> 844,238 B (+10,408);
+// - total gzip: 1,098,686 -> 1,112,217 B (+13,531).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_654_114,
   largestJavaScriptGzipBytes: 448_145,
-  totalJavaScriptBytes: 4_063_646,
-  beforeGridUsableJavaScriptGzipBytes: 833_830,
-  totalJavaScriptGzipBytes: 1_098_686,
+  totalJavaScriptBytes: 4_106_246,
+  beforeGridUsableJavaScriptGzipBytes: 844_238,
+  totalJavaScriptGzipBytes: 1_112_217,
   largestCssBytes: 60_083,
 });
 
