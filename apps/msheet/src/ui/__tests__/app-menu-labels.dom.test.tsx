@@ -10,7 +10,7 @@ afterEach(() => {cleanup(); vi.restoreAllMocks(); localStorage.clear();});
 
 /** Every menu-bar command that needs more input before anything happens (a dialog, a file picker, a card, a view, a panel that creates nothing until edited). */
 const SURFACE_COMMANDS = [
-  "file-workbooks", "file-open-workbook", "file-save-as", "file-import-delimited", "print", "settings",
+  "file-workbooks", "file-open-workbook", "file-save-as", "file-version-history", "file-import-delimited", "print", "settings",
   "paste-special", "delete-cells", "find", "replace", "go-to", "fill-series",
   "insert-cells", "insert-hyperlink", "create-table", "insert-pivot-table", "pivot-field-list",
   "workbook-color-themes", "conditional-formatting",
@@ -120,7 +120,8 @@ it.each(["en", "fr"] as const)("labels %s command finder entries with the menu b
       fireEvent.change(input, {target: {value: id.replaceAll("-", " ")}});
       return host.view.container.ownerDocument.querySelector(`[role=option][data-command-id="${id}"] .font-medium`)?.textContent;
     };
-    const present = SURFACE_COMMANDS.filter(id => id !== "unprotect-sheet" && id !== "file-workbooks");
+    // This workspace has no library: Workbooks… and Version history… are not offered.
+    const present = SURFACE_COMMANDS.filter(id => id !== "unprotect-sheet" && id !== "file-workbooks" && id !== "file-version-history");
     expect(present).toHaveLength(25);
     for (const id of present) expect([id, label(id)?.endsWith("…")]).toEqual([id, true]);
     for (const id of ["insert-chart", "clear-content", "file-new-workbook", "border-style-options", "outline-rows", "trim-whitespace"])

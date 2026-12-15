@@ -6,6 +6,7 @@ import {workbookFileStem, workbookLibraryLabel} from "./ui/workbook-library-labe
 import {loadPersistedDisplayLanguage, loadPersistedUiSettings, savePersistedDefaultWorkbookSettings, savePersistedDisplayLanguage} from "./store/display-language-persistence";
 import {createWorkbookFileFormats, type WorkbookFileFormat} from "./workbook-file-formats";
 import type {WorkbookFileNotice} from "./ui/WorkbookFileWarnings";
+import type {WorkbookVersionHistoryControls} from "./ui/WorkbookVersionHistoryDialog";
 import {downloadBytes} from "./workbook-file-download";
 import {StrictMode} from "react";
 import {installFileDragGuard} from "./file-drag-guard";
@@ -141,7 +142,9 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
       .sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
     if (disposed) return;
     const match = matches[0];
-    const choice = match ? await choose({entry: match, fileName: file.name,
+    // Replacing the saved copy also deletes its version history: the choice says so when there is one, or may be one.
+    const hasVersions = match ? await repository.listVersions(match.id).then(versions => versions.length > 0, () => true) : false;
+    const choice = match ? await choose({entry: match, fileName: file.name, hasVersions,
       exact: match.source?.name === file.name && match.source.size === file.size && match.source.lastModified === file.lastModified}) : "both";
     if (disposed || choice === "cancel") return;
     if (choice === "open") {
@@ -174,6 +177,17 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
     if (disposed) return;
     fileNotice = {fileName: copyName, operation: "copy", diagnostics: []}; render();
   };
+  // File > Version history…: restoring announces the version restored; opening one as a copy announces the copy.
+  const versionHistory = (): WorkbookVersionHistoryControls => ({currentVersion: host.entry.version, workbookName: name(), list: host.listVersions,
+    remove: host.deleteVersion,
+    async restore(key, savedAt) {
+      await host.restoreVersion(key);
+      if (!disposed) {fileNotice = {fileName: savedAt, operation: "restore", diagnostics: []}; render();}
+    },
+    async openAsCopy(key, copyName) {
+      await host.openVersionAsCopy(key, copyName);
+      if (!disposed) {fileNotice = {fileName: copyName, operation: "copy", diagnostics: []}; render();}
+    }});
   const render = () => {
     if (disposed) return;
     if (session !== host.session) {
@@ -196,6 +210,7 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
         onDownloadXlsx={fileName => download("xlsx", undefined, fileName)} onMakeCopy={makeCopy}
         workbookFileName={host.entry.source?.name ?? host.entry.fileName} fileNotice={fileNotice}
         otherTabWarning={otherTabWarning && {id: otherTabWarning.id, onDismiss: () => {otherTabWarning = undefined; render();}}}
+        versionHistory={versionHistory()}
         historyWarning={host.historyWarning ? {id: host.historyWarning.id, onDismiss: host.dismissHistoryWarning} : undefined}
         unopenableNotice={host.unopenable ? {
           name: host.unopenable.entry.name ?? (host.unopenable.entry.fileName === null ? undefined : workbookFileStem(host.unopenable.entry.fileName)),

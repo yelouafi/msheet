@@ -84,6 +84,7 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
       // in the command finder); Make a copy duplicates the workbook in this browser.
       surface("file-save-as"),
       command("file-make-copy"),
+      surface("file-version-history"),
       separator(),
       surface("file-import-delimited"),
       separator(),

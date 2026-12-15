@@ -79,6 +79,12 @@ export interface WorkbookLibraryRepository {
    * first drops the oldest snapshot, only when this one is written (quota recovery).
    */
   snapshot(id: string, expectedVersion: number, kind: WorkbookVersionKind, options: WorkbookSnapshotOptions): Promise<WorkbookVersionRecord | null>;
+  /**
+   * Saves `document` as the entry's next version (named `name`; null clears it), in one transaction with a
+   * "before-restore" snapshot of the stored document (skipped when the newest snapshot already holds that version) and
+   * its pruning: both are stored or neither. Rejects with a conflict when the entry is gone or not at `expectedVersion`.
+   */
+  restore(id: string, expectedVersion: number, document: Uint8Array, name: string | null, now: number): Promise<WorkbookLibraryEntry>;
   /** The workbook's snapshots, newest first, without their bytes. */
   listVersions(id: string): Promise<WorkbookVersionRecord[]>;
   versionBytes(id: string, key: WorkbookVersionKey): Promise<Uint8Array>;
@@ -303,40 +309,59 @@ export class IndexedDbWorkbookLibrary implements WorkbookLibraryRepository {
       request.onsuccess = () => result(request.result.filter((key): key is string => typeof key === "string").sort());
     });
   }
-  async snapshot(id: string, expectedVersion: number, kind: WorkbookVersionKind, {now, minAgeMs, evictOldest}: WorkbookSnapshotOptions) {
+  async snapshot(id: string, expectedVersion: number, kind: WorkbookVersionKind, options: WorkbookSnapshotOptions) {
     return this.transaction<WorkbookVersionRecord | null>(["metadata", "documents", "versions", "versionBytes"], "readwrite", (tx, result, fail) => {
       result(null);
       const entry = tx.objectStore("metadata").get(id);
-      entry.onsuccess = () => {
-        if (!entry.result || entry.result.version !== expectedVersion) return;
-        const versions = tx.objectStore("versions"), keys = versions.getAllKeys(versionRange(id)), values = versions.getAll(versionRange(id));
-        values.onsuccess = () => {
-          // Oldest first (key order). "Changed" compares entry versions, never bytes.
-          const existing = values.result.map((value, index) => checkedVersion(keys.result[index], value)).filter(record => record !== null);
-          const last = existing.at(-1);
-          if (last && (last.version === expectedVersion || minAgeMs !== undefined && !(now - last.savedAt >= minAgeMs))) return;
-          // The document is read only once a snapshot will be written.
-          const document = tx.objectStore("documents").get(id);
-          document.onsuccess = () => {
-            const bytes = document.result;
-            if (!(bytes instanceof Uint8Array)) {fail(new Error("The saved workbook is missing or invalid.")); return;}
-            // Strictly after the newest snapshot, so the new one is always the newest in key order.
-            const savedAt = last ? Math.max(now, last.savedAt + 1) : now;
-            if (evictOldest && existing.length) this.deleteVersionIn(tx, existing.shift()!.key);
-            const record: WorkbookVersionRecord = {key: [id, savedAt, crypto.randomUUID()], savedAt, version: expectedVersion, size: bytes.byteLength, kind};
-            versions.add({version: record.version, size: record.size, kind}, record.key as unknown as IDBValidKey);
-            tx.objectStore("versionBytes").add(bytes, record.key as unknown as IDBValidKey);
-            // Keep the newest that fit the limits; once one does not, it and every older one go. The new one always stays.
-            let count = 1, bytesKept = record.size, full = false;
-            for (const old of existing.reverse()) {
-              full ||= count + 1 > VERSION_HISTORY_LIMITS.count || bytesKept + old.size > VERSION_HISTORY_LIMITS.bytes;
-              if (full) this.deleteVersionIn(tx, old.key); else {count++; bytesKept += old.size;}
-            }
-            result(record);
-          };
-        };
-      };
+      entry.onsuccess = () => {if (entry.result && entry.result.version === expectedVersion) this.snapshotIn(tx, id, expectedVersion, kind, options, result, fail);};
     });
+  }
+  async restore(id: string, expectedVersion: number, document: Uint8Array, name: string | null, now: number) {
+    if (!(document instanceof Uint8Array)) throw new Error("Workbook document must be a Uint8Array.");
+    document = new Uint8Array(document);
+    return this.transaction<WorkbookLibraryEntry>(["metadata", "documents", "versions", "versionBytes"], "readwrite", (tx, result, fail) => {
+      const store = tx.objectStore("metadata"), request = store.get(id);
+      request.onsuccess = () => {try {
+        if (!request.result || checkedEntry(request.result).version !== expectedVersion) throw new WorkbookLibraryConflict();
+        const record = updated({entry: checkedEntry(request.result), document}, expectedVersion, document, name ?? undefined);
+        this.snapshotIn(tx, id, expectedVersion, "before-restore", {now}, () => {
+          store.put(record.entry, id); tx.objectStore("documents").put(record.document, id); result(record.entry);
+        }, fail);
+      } catch (error) {fail(error);}};
+    });
+  }
+  /**
+   * Within `tx`, snapshots the stored document of `id` (at `version`) and prunes, then calls `done` with the new record,
+   * or with null when the newest snapshot already holds that version or, with `minAgeMs`, is too young.
+   */
+  private snapshotIn(tx: IDBTransaction, id: string, version: number, kind: WorkbookVersionKind, {now, minAgeMs, evictOldest}: WorkbookSnapshotOptions,
+    done: (record: WorkbookVersionRecord | null) => void, fail: (error: unknown) => void) {
+    const versions = tx.objectStore("versions"), keys = versions.getAllKeys(versionRange(id)), values = versions.getAll(versionRange(id));
+    values.onsuccess = () => {
+      // Oldest first (key order). "Changed" compares entry versions, never bytes.
+      const existing = values.result.map((value, index) => checkedVersion(keys.result[index], value)).filter(record => record !== null);
+      const last = existing.at(-1);
+      if (last && (last.version === version || minAgeMs !== undefined && !(now - last.savedAt >= minAgeMs))) {done(null); return;}
+      // The document is read only once a snapshot will be written.
+      const document = tx.objectStore("documents").get(id);
+      document.onsuccess = () => {try {
+        const bytes = document.result;
+        if (!(bytes instanceof Uint8Array)) throw new Error("The saved workbook is missing or invalid.");
+        // Strictly after the newest snapshot, so the new one is always the newest in key order.
+        const savedAt = last ? Math.max(now, last.savedAt + 1) : now;
+        if (evictOldest && existing.length) this.deleteVersionIn(tx, existing.shift()!.key);
+        const record: WorkbookVersionRecord = {key: [id, savedAt, crypto.randomUUID()], savedAt, version, size: bytes.byteLength, kind};
+        versions.add({version: record.version, size: record.size, kind}, record.key as unknown as IDBValidKey);
+        tx.objectStore("versionBytes").add(bytes, record.key as unknown as IDBValidKey);
+        // Keep the newest that fit the limits; once one does not, it and every older one go. The new one always stays.
+        let count = 1, bytesKept = record.size, full = false;
+        for (const old of existing.reverse()) {
+          full ||= count + 1 > VERSION_HISTORY_LIMITS.count || bytesKept + old.size > VERSION_HISTORY_LIMITS.bytes;
+          if (full) this.deleteVersionIn(tx, old.key); else {count++; bytesKept += old.size;}
+        }
+        done(record);
+      } catch (error) {fail(error);}};
+    };
   }
   async listVersions(id: string) {
     return this.transaction<WorkbookVersionRecord[]>(["versions"], "readonly", (tx, result) => {

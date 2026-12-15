@@ -18,6 +18,7 @@ import {Button} from "./kit/Button";
 import {InspectorRailView} from "./InspectorRailView";
 import {WorkbookIdentityHeader, type WorkbookFileLinkState} from "./WorkbookIdentityHeader";
 import type {WorkbookLibraryControls} from "./WorkbookLibraryDialog";
+import type {WorkbookVersionHistoryControls} from "./WorkbookVersionHistoryDialog";
 import {ToolbarAdaptiveGroup} from "./WorkbookToolbar";
 import {ToolButton, Separator} from "./toolbar-primitives";
 import {runWorkbookContextClipboard} from "./workbook-context-clipboard";
@@ -83,7 +84,7 @@ const namedRangePanel = createLazySurface(failures => (failures === 0 || import.
   : import(/* @vite-ignore */ retryChunkUrl("__msheet_lazy_chunk__src/ui/WorkbookNamedRangePanel.tsx__", import.meta.url)) as Promise<typeof import("./WorkbookNamedRangePanel")>)
   .then(module => module.WorkbookNamedRangePanel));
 const preloadLazySurfaces = () => Promise.all([preloadWorkspaceSurfaces(), dataValidationPanel.preload(), namedRangePanel.preload()]);
-const {WorkbookColorThemeDialog, WorkbookCreatePivotDialog, WorkbookFileChangedDialog, WorkbookFillSeriesDialog, WorkbookLibraryDialog, WorkbookReopenDialog, WorkbookSaveAsDialog, WorkbookNoteDialog, WorkbookPasteSpecialDialog,
+const {WorkbookColorThemeDialog, WorkbookCreatePivotDialog, WorkbookFileChangedDialog, WorkbookFillSeriesDialog, WorkbookLibraryDialog, WorkbookVersionHistoryDialog, WorkbookReopenDialog, WorkbookSaveAsDialog, WorkbookNoteDialog, WorkbookPasteSpecialDialog,
   WorkbookPrintPreview, WorkbookProtectionDialog, WorkbookRemoveDuplicatesDialog, WorkbookSettingsDialog, WorkbookTextToColumnsDialog,
   WorkbookChartEditorPanel, WorkbookConditionalFormatPanel, WorkbookPivotTablePanel, WorkbookSlicerEditorPanel, WorkbookTableDesignPanel} = workspaceSurfaces;
 /** Whether the panel kind's surface has loaded; panels not in the lazy chunk count as loaded. */
@@ -108,7 +109,7 @@ const WINDOW_SHORTCUTS = WORKSPACE_SHORTCUTS.filter(binding => binding.listener 
  * copy Make a copy switched to.
  */
 const fileInfoNotice = (notice: WorkbookFileNotice | undefined, id: number) => notice && !notice.diagnostics.length
-  && (notice.operation === "open" || notice.operation === "save" || notice.operation === "copy") ? {notice, id} : undefined;
+  && (notice.operation === "open" || notice.operation === "save" || notice.operation === "copy" || notice.operation === "restore") ? {notice, id} : undefined;
 /** "Opened “name”. N other dropped files…" after a dropped file switched to its saved copy (no open row says it). */
 const switchDropNotice = (notice: WorkbookFileNotice | undefined, id: number) => notice?.operation === "switch" && (notice.droppedFiles ?? 0) > 1
   ? {kind: "opened" as "opened" | "ready", name: notice.fileName, count: notice.droppedFiles ?? 0, id} : undefined;
@@ -123,7 +124,7 @@ const textEntryFocused = () => {
 const toKeyInput = (event: KeyboardEvent): KeyInput => ({key: event.key, code: event.code, ctrl: event.ctrlKey, meta: event.metaKey,
   shift: event.shiftKey, alt: event.altKey, composing: event.isComposing});
 /** Replacement app composition. The host owns runtime lifetime, dimensions and persistence. */
-export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSave, onSaveGesture, fileLink, pickOpenFile, droppedFileHandle, saveToNewFile, onUnlinkFile, onSaveCopy, onOpenFile, onDownloadXlsx, onMakeCopy, workbookFileName, fileNotice, otherTabWarning, historyWarning, unopenableNotice, onDisplayLanguageChange, onSaveDefaultWorkbookSettings, onNewWorkbook, workbookName, workbookId, library, position}: {
+export function WorkbookWorkspace({session, controller, viewport, displayLanguage, onError: onHostError, persistenceState, onRetrySave, onSave, onSaveGesture, fileLink, pickOpenFile, droppedFileHandle, saveToNewFile, onUnlinkFile, onSaveCopy, onOpenFile, onDownloadXlsx, onMakeCopy, workbookFileName, fileNotice, otherTabWarning, historyWarning, versionHistory, unopenableNotice, onDisplayLanguageChange, onSaveDefaultWorkbookSettings, onNewWorkbook, workbookName, workbookId, library, position}: {
   position?: WorkbookPositionBinding;
   onNewWorkbook?: () => void | Promise<void>;
   workbookId?: string;
@@ -181,6 +182,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   otherTabWarning?: {readonly id: number; onDismiss(): void};
   /** A version-history snapshot could not be kept (the save itself succeeded); posted again after a dismissal. */
   historyWarning?: {readonly id: number; onDismiss(): void};
+  /** File > Version history… for the current workbook. */
+  versionHistory?: WorkbookVersionHistoryControls;
   /** Shown when startup could not open the stored workbook and began a new one. */
   unopenableNotice?: {name?: string; reason: string; onDownload?: () => void; onDismiss: () => void};
   session: WorkbookSession;
@@ -340,7 +343,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const focusGrid = useCallback(() => root.current?.querySelector<HTMLElement>('[data-testid="workbook-grid"]')?.focus(), []);
   // Make a copy switches to the copy, and Open saved copy to the saved workbook (a new workspace, posted with its
   // notice): keyboard focus continues on its grid.
-  useEffect(() => {if (fileNotice?.operation === "copy" || fileNotice?.operation === "switch") focusGrid();}, [fileNotice, focusGrid]);
+  useEffect(() => {if (fileNotice?.operation === "copy" || fileNotice?.operation === "switch" || fileNotice?.operation === "restore") focusGrid();}, [fileNotice, focusGrid]);
   // Rarely used surfaces load once the browser is idle after the grid is usable (workspace-surfaces.ts).
   useEffect(() => scheduleWorkspaceSurfacePreload(preloadLazySurfaces), []);
   const collapseInspector = () => {dispatchSurface({type: "setPanelCollapsed", collapsed: true}); focusGrid();};
@@ -629,6 +632,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     if (onSave) add("file-save", "file", "file.save", true, runSave, undefined, fileLink ? t("file.saveHint", {fileName: fileLink.name}) : undefined);
     if (onSaveCopy || onDownloadXlsx) add("file-save-as", "file", "file.saveAs", saveAs.enabled, saveAs.run);
     if (onMakeCopy) add("file-make-copy", "file", "file.makeCopy", makeCopy.enabled, makeCopy.run);
+    if (versionHistory) add("file-version-history", "file", "file.versionHistory", canSwitchWorkbook(snapshot) && !copying, () => openModal({id: "versionHistory"}));
     if (onSaveCopy) add("file-save-copy", "file", "file.saveCopy", saveCopy.enabled, saveCopy.run);
     if (onDownloadXlsx) add("file-download-xlsx", "file", "file.downloadXlsx", downloadXlsx.enabled, downloadXlsx.run);
     for (const command of delimitedText.commands) {
@@ -770,10 +774,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         : t("feedback.savedToFile", {fileName: saveConfirmation.fileName})}</MessageBanner>});
   if (fileInfo) messageItems.push({id: `file-info:${fileInfo.id}`, tier: "info", render: () =>
     <MessageBanner tone="info" role="status" testId={fileInfo.notice.operation === "open" ? "workbook-file-opened"
-      : fileInfo.notice.operation === "copy" ? "workbook-copy-made" : "workbook-file-downloaded"}
+      : fileInfo.notice.operation === "copy" ? "workbook-copy-made" : fileInfo.notice.operation === "restore" ? "workbook-version-restored" : "workbook-file-downloaded"}
       dismissLabel={t("feedback.dismiss")} onDismiss={() => setFileInfo(undefined)}>
-      {t(fileInfo.notice.operation === "open" ? "feedback.openedBrowserCopy" : fileInfo.notice.operation === "copy" ? "feedback.madeCopy" : "feedback.downloaded",
-        {name: fileInfo.notice.fileName, fileName: fileInfo.notice.fileName})}
+      {t(fileInfo.notice.operation === "open" ? "feedback.openedBrowserCopy" : fileInfo.notice.operation === "copy" ? "feedback.madeCopy"
+        : fileInfo.notice.operation === "restore" ? "feedback.versionRestored" : "feedback.downloaded",
+        {name: fileInfo.notice.fileName, fileName: fileInfo.notice.fileName, date: fileInfo.notice.fileName})}
       {fileInfo.notice.operation === "open" && (fileInfo.notice.droppedFiles ?? 0) > 1
         ? <> <span data-testid="workbook-drop-info">{droppedFilesMessage(t, language, "opened", fileInfo.notice.fileName, fileInfo.notice.droppedFiles ?? 0)}</span></> : null}
     </MessageBanner>});
@@ -929,6 +934,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       <WorkbookCreatePivotDialog.Component session={session} displayLanguage={displayLanguage} onClose={() => closeModal("pivotCreation")} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}
     {modal?.id === "library" && library && onNewWorkbook ? <LazySurfaceBoundary kind="modal" title={t("library.title")} onClose={() => closeModal("library")} onReturnFocus={focusGrid}>
       <WorkbookLibraryDialog.Component library={library} displayLanguage={displayLanguage} onClose={() => closeModal("library")} onNewWorkbook={async () => {await onNewWorkbook(); closeModal("library"); requestAnimationFrame(focusGrid);}} onImport={openFile.run} onRetrySave={onRetrySave} /></LazySurfaceBoundary> : null}
+    {modal?.id === "versionHistory" && versionHistory ? <LazySurfaceBoundary kind="modal" title={t("versionHistory.title")} onClose={() => closeModal("versionHistory")} onReturnFocus={focusGrid}>
+      <WorkbookVersionHistoryDialog.Component history={versionHistory} displayLanguage={displayLanguage} onClose={() => closeModal("versionHistory")} /></LazySurfaceBoundary> : null}
     {modal?.id === "colorTheme" ? <LazySurfaceBoundary kind="modal" title={t("colorThemes.title")} onClose={() => closeModal("colorTheme")} onReturnFocus={focusSheet}>
       <WorkbookColorThemeDialog.Component session={session} onClose={() => closeModal("colorTheme")} returnFocusToGrid={focusSheet} displayLanguage={displayLanguage} /></LazySurfaceBoundary> : null}
     {modal?.id === "settings" && onDisplayLanguageChange ? <LazySurfaceBoundary kind="modal" title={t("settings.title")} onClose={() => closeModal("settings")} onReturnFocus={focusSheet}>

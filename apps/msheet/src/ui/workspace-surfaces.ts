@@ -58,6 +58,7 @@ export const workspaceSurfaces: {readonly [K in WorkspaceSurfaceName]: Workspace
   WorkbookSlicerEditorPanel: surface("WorkbookSlicerEditorPanel"),
   WorkbookTableDesignPanel: surface("WorkbookTableDesignPanel"),
   WorkbookTextToColumnsDialog: surface("WorkbookTextToColumnsDialog"),
+  WorkbookVersionHistoryDialog: surface("WorkbookVersionHistoryDialog"),
 };
 
 /** Loads every registered surface; it rejects when the barrel fails to load. */

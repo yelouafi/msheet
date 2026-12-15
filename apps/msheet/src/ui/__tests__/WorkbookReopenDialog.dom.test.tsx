@@ -149,3 +149,12 @@ it("New on the pristine workbook closes the library and returns focus to the gri
     await waitFor(() => expect(document.activeElement).toBe(view.getByTestId("workbook-grid")));
   } finally {view.unmount(); controller.dispose(); session.dispose();}
 });
+
+it.each([
+  ["en" as const, "Replace saved copy", "Open the file and remove the saved copy and its saved versions."],
+  ["fr" as const, "Remplacer la copie enregistrée", "Ouvrir le fichier et supprimer la copie enregistrée et ses versions."],
+])("says Replace also deletes the saved copy's version history when it has one (%s)", (language, replace, hint) => {
+  const view = render(<WorkbookReopenDialog prompt={{fileName: "Plan.msheet", exact: false, entry: entry(), hasVersions: true}}
+    onChoose={() => {}} returnFocusToGrid={() => {}} displayLanguage={language} />);
+  expect(description(view.getByRole("button", {name: replace}))).toEqual([hint]);
+});

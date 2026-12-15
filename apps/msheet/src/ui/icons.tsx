@@ -29,6 +29,7 @@ import {
   IconClipboardText,
   IconClipboardTypography,
   IconClock,
+  IconHistory,
   IconColorFilter,
   IconColumnInsertLeft,
   IconColumnInsertRight,
@@ -422,6 +423,7 @@ export const BorderAllIcon = /* @__PURE__ */ toolbarIcon(IconBorderAll);
 export const BracesIcon = /* @__PURE__ */ toolbarIcon(IconBraces);
 export const CalendarIcon = /* @__PURE__ */ toolbarIcon(IconCalendar);
 export const ClockIcon = /* @__PURE__ */ toolbarIcon(IconClock);
+export const HistoryIcon = /* @__PURE__ */ toolbarIcon(IconHistory);
 export const CropIcon = /* @__PURE__ */ toolbarIcon(IconCrop);
 export const CurrencyDollarIcon = /* @__PURE__ */ toolbarIcon(IconCurrencyDollar);
 export const DeviceFloppyIcon = /* @__PURE__ */ toolbarIcon(IconDeviceFloppy);

@@ -75,7 +75,7 @@ shown; every notice can be dismissed.
 | Surface | Use for | Apply semantics |
 | --- | --- | --- |
 | Inspector panel (right rail, one at a time) | Editing durable objects or rule sets while looking at the grid: conditional formatting, data validation, named ranges, charts, PivotTables, slicers, table design | Live, or Draft + Save (below) |
-| Modal dialog | One-shot parameterized operations with a single commit: insert/delete cells, paste special, text to columns, remove duplicates, fill series, create table, create PivotTable, protection, settings, confirmations; also the workbook library and Save as | Draft, then OK/Cancel; nothing changes before OK |
+| Modal dialog | One-shot parameterized operations with a single commit: insert/delete cells, paste special, text to columns, remove duplicates, fill series, create table, create PivotTable, protection, settings, confirmations; also the workbook library, version history and Save as | Draft, then OK/Cancel; nothing changes before OK |
 | Floating, non-blocking card | Tasks done while still working the grid: Find/Replace, Go To | Acts immediately |
 | Full-screen view | Print preview | Own lifecycle |
 | Popover/menu | Pickers and short choices anchored to a control or cell: color, borders, filters, context menu | Selecting an item applies it |

@@ -396,7 +396,7 @@ it("marks linked workbooks in the Workbooks table and names the linked file on F
     .sort(([a], [b]) => a!.localeCompare(b!))).toEqual([["Other", "Created here"], ["Plan", "Linked file"]]));
 });
 
-it("offers Unlink when the linked file was moved or deleted; the header then says saved in this browser", async () => {
+it("offers Stop saving to file when the linked file was moved or deleted; the header then says saved in this browser", async () => {
   const fake = new FakeFileSystemAccess(), {handle} = await seedLinked(fake);
   const screen = await mount(fake);
   await waitFor(() => expect(saveState(screen)).toBe("Saved to Plan.msheet"));
@@ -407,8 +407,8 @@ it("offers Unlink when the linked file was moved or deleted; the header then say
   expect(messageText("workbook-file-save-failure"))
     .toBe("Couldn’t save to “Plan.msheet”: the file was moved or deleted. Your changes are kept in this browser.");
   expect(within(warning).getAllByRole("button").map(button => button.textContent || button.getAttribute("aria-label")))
-    .toEqual(["Retry", "Save as…", "Unlink", "Dismiss"]);
-  fireEvent.click(within(warning).getByRole("button", {name: "Unlink"}));
+    .toEqual(["Retry", "Save as…", "Stop saving to file", "Dismiss"]);
+  fireEvent.click(within(warning).getByRole("button", {name: "Stop saving to file"}));
   await waitFor(() => expect(saveState(screen)).toBe("Saved in this browser"));
   expect(screen.queryByTestId("workbook-file-save-failure")).toBeNull();
   const repository = new IndexedDbWorkbookLibrary(indexedDB);

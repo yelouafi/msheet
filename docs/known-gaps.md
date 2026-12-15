@@ -239,7 +239,7 @@ except a .msheet file linked through File System Access (Chromium).
   detected by file name (case-insensitive); size and last-modified time only
   choose the wording of the question.
 - Make a copy drops the source-file information and the file link.
-- Version history (stored only; no dialog yet) keeps snapshots of the stored
+- Version history (File > Version history…) keeps snapshots of the stored
   native bytes in this browser: on Save when the saved version differs from
   the newest snapshot, and on autosave when the newest snapshot is at least 10
   minutes old and holds another version. Per workbook it keeps the newest 20
@@ -249,6 +249,17 @@ except a .msheet file linked through File System Access (Chromium).
   failure never fails a save: a full quota drops the oldest snapshot and
   retries once, then a warning says the version was not kept. Free space is
   not checked before writing.
+- Restoring a version first checks that it opens under the current workbook
+  name (or no name); a version with a sheet of that name is refused. It is
+  then saved as the workbook's next version in one transaction with a "Before
+  restore" version of the current content (unless the newest snapshot already
+  holds it): both are stored or neither. It reopens with undo history cleared;
+  the id, source and file link stay (a linked file then no longer holds the
+  current version until the next Save). A tab that another tab saved since
+  refuses to restore. Restoring may prune the oldest snapshot, even the one
+  restored. "Open as copy" makes a new workbook with no link and no history.
+  Replacing a saved copy from the reopen question deletes its history; the
+  question says so, also when the history cannot be read.
 - A CSV or TSV picked through Open… goes to the import preview and adds a sheet
   to the current workbook.
 - The same workbook open in two tabs only shows a warning (Web Locks; no warning

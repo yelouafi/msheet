@@ -179,7 +179,7 @@ describe("workspace message area", () => {
     {language: "en" as const, dismiss: "Dismiss notification",
       text: "A version of this workbook could not be kept in its version history (browser storage may be full). Your changes are saved."},
     {language: "fr" as const, dismiss: "Fermer la notification",
-      text: "Une version de ce classeur n'a pas pu être conservée dans son historique des versions (le stockage du navigateur est peut-être plein). Vos modifications sont enregistrées."},
+      text: "Une version de ce classeur n’a pas pu être conservée dans son historique des versions (le stockage du navigateur est peut-être plein). Vos modifications sont enregistrées."},
   ])("shows the version-history warning as a dismissible warning ($language)", ({language, dismiss, text}) => {
     const onDismiss = vi.fn();
     const view = render(element({displayLanguage: language, persistenceState: "saved", historyWarning: {id: 1, onDismiss}}));

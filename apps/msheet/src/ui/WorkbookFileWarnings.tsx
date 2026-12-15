@@ -9,8 +9,9 @@ export interface WorkbookFileNotice {
   /**
    * "cancel": the user cancelled opening the file; the workbook is unchanged. "copy": Make a copy switched to the new
    * browser copy named `fileName`. "switch": opening `fileName` chose its copy already saved in this browser.
+   * "restore": a version-history snapshot was restored; `fileName` is its time as Version history showed it.
    */
-  readonly operation: "open" | "save" | "cancel" | "copy" | "switch";
+  readonly operation: "open" | "save" | "cancel" | "copy" | "switch" | "restore";
   readonly diagnostics: readonly WorkbookFileDiagnostic[];
   /** An open or switch for the first of several dropped files: how many were dropped. */
   readonly droppedFiles?: number;

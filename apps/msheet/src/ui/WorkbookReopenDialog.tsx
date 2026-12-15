@@ -8,7 +8,8 @@ import {Choice, ChoiceList} from "./kit/ChoiceList";
 import {ModalDialog, type ModalDialogHandle} from "./kit/ModalDialog";
 
 export type WorkbookReopenChoice = "open" | "replace" | "both" | "cancel";
-export interface WorkbookReopenPrompt {entry: WorkbookLibraryEntry; fileName: string; exact: boolean}
+/** `hasVersions`: the saved copy has a version history, which "Replace saved copy" deletes with it. */
+export interface WorkbookReopenPrompt {entry: WorkbookLibraryEntry; fileName: string; exact: boolean; hasVersions?: boolean}
 export type ChooseWorkbookReopen = (prompt: WorkbookReopenPrompt) => Promise<WorkbookReopenChoice>;
 
 export function WorkbookReopenDialog({prompt, onChoose, returnFocusToGrid, displayLanguage}: {
@@ -27,7 +28,7 @@ export function WorkbookReopenDialog({prompt, onChoose, returnFocusToGrid, displ
       {t(value === "open" ? "fileReopen.openSaved" : value === "both" ? "fileReopen.keepBoth" : "fileReopen.replaceSaved")}
     </Button>;
     return <Choice key={value} action={action}
-      description={t(value === "open" ? "fileReopen.openSavedHint" : value === "both" ? "fileReopen.keepBothHint" : "fileReopen.replaceHint")}
+      description={t(value === "open" ? "fileReopen.openSavedHint" : value === "both" ? "fileReopen.keepBothHint" : prompt.hasVersions ? "fileReopen.replaceHintHistory" : "fileReopen.replaceHint")}
       warning={value === "replace" && loses ? t("fileReopen.lossWarning") : undefined} />;
   };
   // Name the saved entry only when the library shows it under another name than the file's.

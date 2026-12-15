@@ -3,7 +3,7 @@ import {createWorkbookPreparationScheduler} from "./preparation-scheduler";
 import {createWorkbookSession, loadPreparedWorkbookSession} from "@msheet/session/runtime";
 import {RuntimeMsheetFormatAdapter, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
 import {createWorkbookSessionPersistence, type openPersistedWorkbookSession, type WorkbookPersistenceState} from "./workbook-session-persistence";
-import {createLibraryPersistenceBackend, newFileLinkId, WorkbookLibraryConflict, type StoredWorkbook, type WorkbookFileLink, type WorkbookLibraryEntry, type WorkbookLibraryRepository, type WorkbookVersionRecord} from "./workbook-library";
+import {createLibraryPersistenceBackend, newFileLinkId, WorkbookLibraryConflict, type StoredWorkbook, type WorkbookFileLink, type WorkbookLibraryEntry, type WorkbookLibraryRepository, type WorkbookVersionKey, type WorkbookVersionRecord} from "./workbook-library";
 import {fileFingerprint, isLinkableWorkbookFile, type WorkbookFileAccess, type WorkbookFileHandle} from "./workbook-file-access";
 import {readWorkbookFileBytes, WorkbookFileOpenError, WorkbookOpenCancelledError} from "../workbook-file-open";
 import {workbookFileFormat} from "../workbook-file-formats";
@@ -11,6 +11,13 @@ import {createWorkbookPosition, readWorkbookPosition, removeWorkbookPosition, ty
 
 export class WorkbookLibrarySaveError extends Error {
   constructor() {super("Save failed. Retry saving or download a copy before switching workbooks.");}
+}
+/**
+ * A restore that stopped before changing anything: the version does not open, it has a sheet named `sheetName` like the
+ * current workbook name, or the current content could not be kept as a version (nothing is then stored).
+ */
+export class WorkbookRestoreError extends Error {
+  constructor(readonly reason: "unopenable" | "nameConflict" | "keep", readonly cause: unknown, readonly sheetName?: string) {super(`Restore failed (${reason}).`);}
 }
 type Persistence = Awaited<ReturnType<typeof openPersistedWorkbookSession>>;
 type Options = Omit<Parameters<typeof openPersistedWorkbookSession>[0], "backend" | "onState"> & {positionStorage?: WorkbookPositionStorage; yieldControl?: () => Promise<void>; newWorkbookSettings?: () => WorkbookRegionalSettings;
@@ -163,12 +170,13 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     }
     finally {busy = false; publish();}
   };
-  const adoptPrepared = async (next: OpenWorkbook, validate = () => {}) => {
+  /** `activate: false` keeps the active-workbook preference as it is (the same workbook reopened). */
+  const adoptPrepared = async (next: OpenWorkbook, validate = () => {}, activate = true) => {
     let activeChanged = false;
     try {
       if (disposed) throw new Error("The workbook library is closed.");
       validate();
-      await repository.setActive(next.entry.id);
+      if (activate) await repository.setActive(next.entry.id);
       activeChanged = true;
       if (disposed) throw new Error("The workbook library is closed.");
       validate();
@@ -183,6 +191,36 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     const previous = current; previous.position.dispose(); current = next; pristineBlankId = null; importRequest++; previous.persistence.dispose(); next.position.activate(); publish();
   };
   const adopt = async (record: StoredWorkbook) => adoptPrepared(await prepare(record));
+  /**
+   * Native bytes with the workbook name set (null: no name) by load, rename, serialize; the bytes unchanged when they have
+   * that name. Rejects when they do not open, or with a "nameConflict" restore error when a sheet has that name.
+   */
+  const withWorkbookName = async (bytes: Uint8Array, name: string | null) => {
+    const loaded = loadPreparedWorkbookSession((await adapter.prepareImport(bytes)).prepared, options.runtime ?? {}, options.onError);
+    if (loaded.status !== "loaded") throw Object.assign(new Error(loaded.message), {code: loaded.code});
+    try {
+      if ((loaded.session.snapshot().workbook.settings.workbookName ?? null) === name) return bytes;
+      const result = await loaded.session.execute({kind: "workbook.setSettings", settings: {workbookName: name}});
+      const sheet = loaded.session.snapshot().workbook.sheets.find(sheet => sheet.name.trim().toUpperCase() === name?.toUpperCase());
+      if (result.status === "rejected" && sheet) throw new WorkbookRestoreError("nameConflict", new Error(result.message), sheet.name);
+      if (result.status === "rejected") throw new Error(result.message);
+      if (result.status !== "committed" && result.status !== "unchanged") throw new Error("Renaming the workbook was cancelled.");
+      return await serialize(loaded.session.snapshot().workbook.document());
+    } finally {loaded.session.dispose();}
+  };
+  /** Adds `bytes` under `name` as a new entry (no link, no history) and switches to it; a failed switch removes it. */
+  const adoptCopy = async (bytes: Uint8Array, name: string) => {
+    const clone = await repository.create(await withWorkbookName(bytes, name), name);
+    try {await adopt(clone);}
+    catch (error) {
+      // A failed copy must not leave its entry behind. Retry the removal once; report each failure, never swallow.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {await repository.remove(clone.entry.id, clone.entry.version); break;}
+        catch (failure) {options.onError(failure);}
+      }
+      throw error;
+    }
+  };
   const renameSession = async (opened: OpenWorkbook, name: string) => {
     const result = await opened.persistence.session.execute({kind: "workbook.setSettings", settings: {workbookName: name}});
     if (result.status === "rejected") throw new Error(result.message);
@@ -494,32 +532,42 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     async duplicate(id: string, name: string) {
       name = name.trim(); if (!name) throw new Error("A workbook name is required.");
       return operate(async () => {
-        // Stage the renamed document before adding the new library entry.
         const source = await repository.get(id);
         // Another tab saved the current workbook since this tab opened it: copying the stored version would silently
         // copy that tab's edits instead of what this tab shows.
         if (id === current.entry.id && source.entry.version !== current.entry.version) throw new WorkbookLibraryConflict();
-        const load = await adapter.prepareImport(source.document);
-        const loaded = loadPreparedWorkbookSession(load.prepared, options.runtime ?? {}, options.onError);
-        if (loaded.status !== "loaded") throw Object.assign(new Error(loaded.message), {code: loaded.code});
-        let clone: StoredWorkbook;
-        try {
-          const result = await loaded.session.execute({kind: "workbook.setSettings", settings: {workbookName: name}});
-          if (result.status === "rejected") throw new Error(result.message);
-          if (result.status !== "committed" && result.status !== "unchanged") throw new Error("Duplication was cancelled.");
-          clone = await repository.create(await serialize(loaded.session.snapshot().workbook.document()), name);
-        } finally {loaded.session.dispose();}
-        try {await adopt(clone);}
-        catch (error) {
-          // A failed copy must not leave its entry behind. Retry the removal once; report each failure, never swallow.
-          for (let attempt = 0; attempt < 2; attempt++) {
-            try {await repository.remove(clone.entry.id, clone.entry.version); break;}
-            catch (failure) {options.onError(failure);}
-          }
-          throw error;
-        }
+        await adoptCopy(source.document, name);
       });
     },
+    /**
+     * Replaces the current workbook's content with a version-history snapshot, keeping its id, name, source and file
+     * link. The snapshot must open under the current name first; then it is saved as the next version together with a
+     * "before-restore" version of the current content (both or neither; a stale tab conflicts) and reopened as a fresh
+     * session, so undo history starts empty.
+     */
+    async restoreVersion(key: WorkbookVersionKey) {
+      return operate(async () => {
+        const opened = current, {id, version} = opened.entry, name = opened.persistence.session.snapshot().workbook.settings.workbookName ?? null;
+        if (key[0] !== id) throw new Error("This version belongs to another workbook.");
+        let bytes: Uint8Array;
+        try {bytes = await withWorkbookName(await repository.versionBytes(id, key), name);}
+        catch (error) {throw error instanceof WorkbookRestoreError ? error : new WorkbookRestoreError("unopenable", error);}
+        let entry: WorkbookLibraryEntry;
+        try {entry = await repository.restore(id, version, bytes, name, now());}
+        catch (error) {throw error instanceof WorkbookLibraryConflict ? error : new WorkbookRestoreError("keep", error);}
+        // Stored: the same workbook reopens whatever happens to the active-workbook preference.
+        await adoptPrepared(await prepare({entry, document: bytes}), undefined, false);
+      });
+    },
+    /** Opens a version-history snapshot of the current workbook as a new workbook named `name`, and switches to it. */
+    async openVersionAsCopy(key: WorkbookVersionKey, name: string) {
+      return operate(async () => {
+        if (key[0] !== current.entry.id) throw new Error("This version belongs to another workbook.");
+        await adoptCopy(await repository.versionBytes(current.entry.id, key), name);
+      });
+    },
+    /** Deletes one version-history snapshot of the current workbook. */
+    deleteVersion: (key: WorkbookVersionKey) => repository.deleteVersion(current.entry.id, key),
     async remove(id: string) {
       return operate(async () => {
         const entries = await repository.list(), entry = entries.find(entry => entry.id === id);

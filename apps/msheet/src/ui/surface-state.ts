@@ -22,7 +22,7 @@ export type SurfaceModal =
   | {id: "note"; args: {mode: "view" | "edit"}}
   | {id: "delimitedImport"; args: {name: string; fileName: string; text: string; delimiter: DelimitedTextDelimiter; rows: string[][]; request: number}}
   | {id: "createTable" | "pasteSpecial" | "removeDuplicates" | "textToColumns" | "pivotCreation" | "settings"
-    | "library" | "hyperlink" | "goTo" | "series" | "colorTheme" | "saveAs"};
+    | "library" | "versionHistory" | "hyperlink" | "goTo" | "series" | "colorTheme" | "saveAs"};
 export type SurfaceModalId = SurfaceModal["id"];
 export type SurfacePanelKind = "conditionalFormat" | "dataValidation" | "namedRanges" | "chart" | "pivotTable" | "slicer" | "table";
 export interface SurfacePanel {
