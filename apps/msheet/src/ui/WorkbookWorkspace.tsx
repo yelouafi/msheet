@@ -1,6 +1,11 @@
 import type {ChooseWorkbookReopen} from "./WorkbookReopenDialog";
 import type {WorkbookSaveAsFormat} from "./WorkbookSaveAsDialog";
 import {workbookLibraryProblem} from "./workbook-library-problem";
+import {recentWorkbookItems} from "./workbook-library-rows";
+import {WorkbookLibraryConflict} from "../browser-persistence/workbook-library";
+import {WorkbookLibrarySaveError} from "../browser-persistence/workbook-library-host";
+import {workbookOpenRefusalReason} from "../workbook-open-error";
+import type {AppMenuItemSource} from "./AppMenuBarContent";
 import {getWorkbookProtectionReadModel} from "./spreadsheet-ui-session";
 import {getWorkbookNoteReadModel} from "./spreadsheet-ui-session";
 import {MessageBanner, WorkbookMessageBanner} from "./WorkbookMessageBanner";
@@ -105,6 +110,8 @@ const fileInfoNotice = (notice: WorkbookFileNotice | undefined, id: number) => n
 /** "Opened “name”. N other dropped files…" after a dropped file switched to its saved copy (no open row says it). */
 const switchDropNotice = (notice: WorkbookFileNotice | undefined, id: number) => notice?.operation === "switch" && (notice.droppedFiles ?? 0) > 1
   ? {kind: "opened" as "opened" | "ready", name: notice.fileName, count: notice.droppedFiles ?? 0, id} : undefined;
+/** Whether the host can switch away from this workbook now (New workbook, File > Open recent): no edit or command is running. */
+const canSwitchWorkbook = (snapshot: ReturnType<WorkbookSession["snapshot"]>) => !snapshot.editing && snapshot.pendingCommandCount === 0;
 /** Whether keyboard focus is in a field that takes typed text (its value may be an uncommitted draft). */
 const textEntryFocused = () => {
   const active = document.activeElement;
@@ -447,8 +454,44 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       finally {if (mounted.current) setCopying(false);}
     })();
   }};
+  // File > Open recent: one open at a time, through the library's Open. A conflict or a failed save of this workbook is
+  // an error row worded as in the library; any other failure is the open refusal naming the workbook.
+  // The ref guards the loaded rows' handlers, which may come from an earlier render.
+  const [openingRecent, setOpeningRecent] = useState(false), openingRecentRef = useRef(false);
+  const [recentFailure, setRecentFailure] = useState<{id: number} & ({kind: "problem"; text: string} | {kind: "refusal"; name: string; failure: unknown})>();
+  const openRecent = (id: string, name: string) => {
+    if (!library || openingRecentRef.current || !canSwitchWorkbook(session.snapshot())) return;
+    openingRecentRef.current = true; setOpeningRecent(true); setRecentFailure(undefined);
+    // The host replaces this workspace with the opened workbook's inside the same container: once that workbook's grid
+    // has mounted, it takes focus, unless the user put focus somewhere meanwhile.
+    const container = root.current?.parentElement ?? null;
+    const focusOpenedGrid = (frames: number) => requestAnimationFrame(() => {
+      const workspace = Array.from(container?.querySelectorAll<HTMLElement>('[data-testid="workbook-workspace"]') ?? []).find(element => element.dataset.workbookId === id);
+      const grid = workspace?.querySelector<HTMLElement>('[data-testid="workbook-grid"]');
+      if (grid) {if (document.activeElement === null || document.activeElement === document.body) grid.focus();}
+      else if (frames > 0) focusOpenedGrid(frames - 1);
+    });
+    void (async () => {
+      try {
+        await library.open(id);
+        if (mounted.current) focusGrid(); else focusOpenedGrid(30);
+      } catch (failure) {
+        if (!mounted.current) return;
+        setRecentFailure(failure instanceof WorkbookLibraryConflict || failure instanceof WorkbookLibrarySaveError
+          ? {kind: "problem", text: workbookLibraryProblem(failure, t), id: ++noticeIds.current} : {kind: "refusal", name, failure, id: ++noticeIds.current});
+      } finally {openingRecentRef.current = false; if (mounted.current) setOpeningRecent(false);}
+    })();
+  };
+  const menuSources = new Map<string, AppMenuItemSource>();
+  // Rows are disabled whenever the host would refuse the switch (as New workbook), and while an open runs.
+  if (library) menuSources.set("recent-workbooks", {
+    enabled: canSwitchWorkbook(snapshot) && !openingRecent, iconId: "recent-workbook",
+    emptyLabel: t("menu.noOtherWorkbooks"), failedLabel: t("menu.workbooksUnavailable"), onLoadError: onError,
+    load: async () => recentWorkbookItems(await library.list(), library.activeId, t("workbook.untitled"), language, Date.now())
+      .map(({entry, label, description}) => ({key: entry.id, label, description, run: () => {focusSheet(); openRecent(entry.id, label);}})),
+  });
   const chart = useWorkbookChartInsertion({session, snapshot, onOutcome: outcome, onError});
-  const newWorkbook = {enabled: !editing && snapshot.pendingCommandCount === 0, run: () => {
+  const newWorkbook = {enabled: canSwitchWorkbook(snapshot), run: () => {
     if (onNewWorkbook) void (async () => {try {await onNewWorkbook(); if (mounted.current) focusGrid();} catch (error) {onError(error); setMessage(t("file.newWorkbookFailed"));}})();
   }};
   const openPrint = () => dispatchSurface({type: "openFullscreen", fullscreen: {kind: "print"}});
@@ -614,6 +657,11 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     <MessageBanner tone="danger" testId="workbook-replacement-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setReplacementFailure(undefined)}>{t("fileReopen.removeFailed")}</MessageBanner>});
   if (copyFailure) messageItems.push({id: `make-copy-error:${copyFailure.id}`, tier: "error", render: () =>
     <MessageBanner tone="danger" testId="workbook-make-copy-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setCopyFailure(undefined)}>{copyFailure.text}</MessageBanner>});
+  if (recentFailure?.kind === "problem") messageItems.push({id: `open-recent-error:${recentFailure.id}`, tier: "error", render: () =>
+    <MessageBanner tone="danger" testId="workbook-open-recent-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setRecentFailure(undefined)}>{recentFailure.text}</MessageBanner>});
+  if (recentFailure?.kind === "refusal") messageItems.push({id: `open-recent-refusal:${recentFailure.id}`, tier: "error", render: () =>
+    <WorkbookMessageBanner tone="danger" testId="workbook-open-recent-refusal" name={recentFailure.name} displayLanguage={displayLanguage}
+      message={name => t("file.openRefusal", {name, reason: workbookOpenRefusalReason(recentFailure.failure, t)})} onDismiss={() => setRecentFailure(undefined)} />});
   if (message) messageItems.push({id: `operation-error:${message.id}`, tier: "error", render: () =>
     <MessageBanner tone="danger" testId="workbook-operation-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setMessage(undefined)}>{message.text}</MessageBanner>});
   for (const notice of [onOpenFile ? openFile.notice : null, saveCopy.notice, downloadXlsx.notice, delimitedText.notice]) if (notice) messageItems.push(notice);
@@ -665,7 +713,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       onRetrySave={saveFailureShown && visibleNotice !== "save-failure" ? onRetrySave : undefined} nameDraft={nameDraft}
       persistenceState={persistenceState} />
     <WorkbookCommandFinder onEditColorTheme={() => openModal({id: "colorTheme"})} showMenuBar session={session} controller={controller} open={surface.finder} onClose={() => dispatchSurface({type: "closeFinder"})}
-      hostCommands={hostCommands} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToSheet={focusSheet} />
+      hostCommands={hostCommands} menuSources={menuSources} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToSheet={focusSheet} />
     <WorkbookFormattingToolbar session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid}
       onOpenConditionalFormat={() => {dispatchSurface({type: "openConditionalFormat", capture: captureWorkbookConditionalFormatTarget(session.snapshot())}); focusGrid();}}
       insertTools={insertTools}

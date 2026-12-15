@@ -12,7 +12,7 @@ import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runt
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {RuntimeWorkbookXlsxAdapter} from "@msheet/workbook-xlsx/runtime";
-import {IndexedDbWorkbookLibrary} from "../../browser-persistence/workbook-library";
+import {IndexedDbWorkbookLibrary, WorkbookLibraryConflict} from "../../browser-persistence/workbook-library";
 import {activeStoredWorkbook, seedLibrary} from "../../__tests__/workbook-library-test-storage";
 import {mountWorkbookWorkspace} from "../../mount-workbook-workspace";
 import type {WorkbookWorkspace} from "../WorkbookWorkspace";
@@ -870,6 +870,55 @@ describe("current workspace files and hyperlinks", () => {
     await act(async () => {await props.library!.open(imported);});
     await waitFor(() => expect(props.workbookId).toBe(imported));
     expect(await defaults()).toEqual([["xlsx"], ".xlsx"]);
+  });
+
+  /** Chooses the File > Open recent entry named `name` (its label and last saved time) once the list has loaded. */
+  const chooseRecent = async (container: HTMLElement, name: RegExp) => {
+    fireEvent.click(within(container).getByRole("menuitem", {name: "File"}));
+    fireEvent.click(within(container).getByTestId("app-menu-submenu-file-open-recent"), {detail: 1});
+    const menu = within(document.body).getByTestId("app-menu-submenu-file-open-recent-menu");
+    fireEvent.click(await within(menu).findByRole("menuitem", {name}));
+  };
+  const storeWorkbook = async (name: string, input: string) => {
+    const file = await nativeFile(`${name}.msheet`, input);
+    return (await new IndexedDbWorkbookLibrary(indexedDB).create(new Uint8Array(await file.arrayBuffer()), name)).entry.id;
+  };
+
+  it("File > Open recent switches to the chosen workbook, focuses its grid and lists the previous one", async () => {
+    const {container} = await mount(), repository = new IndexedDbWorkbookLibrary(indexedDB);
+    await act(async () => {await setCellInput(0, 0, "First workbook");});
+    const first = props.workbookId!, plan = await storeWorkbook("Quarterly plan", "Plan value");
+    await chooseRecent(container, /^Quarterly plan /);
+    await waitFor(() => expect(props.workbookId).toBe(plan));
+    expect(cell(0, 0)?.input).toBe("Plan value");
+    expect(await repository.active()).toBe(plan);
+    await waitFor(() => expect(document.activeElement).toBe(within(container).getByTestId("workbook-grid")));
+    await chooseRecent(container, /^Untitled spreadsheet /);
+    await waitFor(() => expect(props.workbookId).toBe(first));
+    expect(cell(0, 0)?.input).toBe("First workbook");
+  });
+
+  it("File > Open recent reports a library conflict as an error row and stays on the current workbook", async () => {
+    const {container} = await mount();
+    await storeWorkbook("Quarterly plan", "Plan value");
+    const original = props.workbookId, session = props.session;
+    vi.spyOn(IndexedDbWorkbookLibrary.prototype, "get").mockRejectedValueOnce(new WorkbookLibraryConflict());
+    await chooseRecent(container, /^Quarterly plan /);
+    expect((await within(container).findByTestId("workbook-open-recent-error")).textContent)
+      .toContain("This workbook changed or was deleted in another tab. Download your copy before reopening it.");
+    expect([props.workbookId, props.session]).toEqual([original, session]);
+  });
+
+  it("File > Open recent refuses a workbook that cannot be opened with a banner naming it, and keeps the current one", async () => {
+    const {container} = await mount();
+    await act(async () => {await setCellInput(0, 0, "Keep me");});
+    await new IndexedDbWorkbookLibrary(indexedDB).create(new Uint8Array([1, 2, 3]), "Broken");
+    const original = props.workbookId, session = props.session;
+    await chooseRecent(container, /^Broken /);
+    expect((await within(container).findByTestId("workbook-open-recent-refusal")).textContent)
+      .toBe("Broken could not be opened: the file is damaged or is not an msheet workbook. Try the original or a backup copy.");
+    expect([props.workbookId, props.session]).toEqual([original, session]);
+    expect(cell(0, 0)?.input).toBe("Keep me");
   });
 
   it("Make a copy reports a library conflict as an error row and stays on the current workbook", async () => {

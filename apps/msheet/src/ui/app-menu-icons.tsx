@@ -104,6 +104,7 @@ import {
 
 const APP_MENU_ICONS: Readonly<Record<string, ReactNode>> = {
   "submenu:file:download": <DownloadIcon />,
+  "submenu:file:open-recent": <ClockIcon />,
   "submenu:file:page-setup": <FileSettingsIcon />,
   "submenu:file:print-area": <CropIcon />,
   "submenu:file:page-breaks": <SeparatorHorizontalIcon />,
@@ -132,6 +133,8 @@ const APP_MENU_ICONS: Readonly<Record<string, ReactNode>> = {
 
   "file-new-workbook": <FilePlusIcon />,
   "file-workbooks": <LibraryIcon />,
+  // A workbook listed in File > Open recent.
+  "recent-workbook": <FileTextIcon />,
   "file-open-workbook": <FolderOpenIcon />,
   "file-import-delimited": <DelimitedTextImportIcon />,
   "file-save": <DeviceFloppyIcon />,

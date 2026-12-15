@@ -7,7 +7,7 @@ import {WorkbookLibraryConflict} from "../browser-persistence/workbook-library";
 import {WorkbookLibrarySaveError} from "../browser-persistence/workbook-library-host";
 import {getUiStrings} from "./ui-messages";
 import {workbookFileStem, workbookLibraryLabel} from "./workbook-library-label";
-import {DEFAULT_LIBRARY_SORT, formatStoredSize, libraryRows, nextLibrarySort, originalFileName, workbookSourceKind,
+import {DEFAULT_LIBRARY_SORT, formatStoredSize, libraryEntryRows, libraryRows, libraryTimeFormat, nextLibrarySort, workbookSourceKind,
   type WorkbookLibrarySort, type WorkbookLibrarySortColumn} from "./workbook-library-rows";
 import {appMenuLabel} from "./app-menu-schema";
 import type {DisplayLanguageSetting} from "./display-language";
@@ -41,8 +41,6 @@ const ROW_ACTIONS_ATTRIBUTE = "data-row-actions";
 const ownEscape = {[OWN_ESCAPE_ATTRIBUTE]: ""};
 /** An Escape the IME uses to cancel composition, which no handler here acts on. */
 const imeEscape = (event: KeyboardEvent<HTMLElement>) => event.nativeEvent.isComposing || event.keyCode === 229;
-/** A time the display language can format; a stored time outside the JavaScript date range shows as "—". */
-const validTime = (time: number) => Number.isFinite(new Date(time).getTime());
 
 /** A row's overflow menu: Rename, Duplicate, Download and Delete. */
 function LibraryRowMenu({name, disabled, t, onRename, onDuplicate, onDownload, onDelete}: {
@@ -89,9 +87,8 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
     return () => {cancelled = true; window.removeEventListener("focus", load);};
   }, [library.activeId]);
   const untitled = t("workbook.untitled");
-  const rows = useMemo(() => libraryRows(entries.map(entry => ({entry, label: workbookLibraryLabel(entry, untitled), originalFileName: originalFileName(entry)})),
-    query, sort, language), [entries, query, sort, language, untitled]);
-  const dates = useMemo(() => new Intl.DateTimeFormat(language, {dateStyle: "medium", timeStyle: "short"}), [language]);
+  const rows = useMemo(() => libraryRows(libraryEntryRows(entries, untitled), query, sort, language), [entries, query, sort, language, untitled]);
+  const formatTime = useMemo(() => libraryTimeFormat(language), [language]);
   const filtering = query.trim() !== "";
   const run = async (handler: () => Promise<void> | void, openName?: string) => {
     if (submission.isBusy()) return;
@@ -193,7 +190,7 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
                   ? <p data-testid="library-entry-file" className="truncate text-caption text-fg-muted" title={fileName}>{fileName}</p> : null}
                 </DataTableCell>
                 <DataTableCell className="whitespace-nowrap"><Badge title={fileName ?? undefined}>{t(sourceLabels[workbookSourceKind(fileName)])}</Badge></DataTableCell>
-                <DataTableCell className="whitespace-nowrap">{validTime(entry.updatedAt) ? dates.format(entry.updatedAt) : "—"}</DataTableCell>
+                <DataTableCell className="whitespace-nowrap">{formatTime(entry.updatedAt)}</DataTableCell>
                 <DataTableCell numeric className="whitespace-nowrap">{entry.size === null ? "—" : formatStoredSize(entry.size, language)}</DataTableCell>
                 <DataTableCell className="whitespace-nowrap"><div className="flex items-center justify-end gap-1">
                   <Button size="sm" disabled={busy || current} onClick={() => openEntry(entry)}>{t("library.open")}</Button>

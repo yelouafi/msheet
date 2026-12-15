@@ -1,4 +1,4 @@
-import {exerciseWorkbookLibrary, exerciseWorkbookFileReopen, exerciseWorkbookLibraryTable, captureWorkbookLibraryTable} from "./workbook-library-behavior";
+import {exerciseWorkbookLibrary, exerciseWorkbookFileReopen, exerciseWorkbookLibraryTable, captureWorkbookLibraryTable, captureOpenRecent, openRecentWithKeyboard} from "./workbook-library-behavior";
 import {expect, test} from "bun:test";
 import {origin, captureFailure, ensureWebviewTmpDir} from "./harness";
 import {openWorkbookBrowser} from "./workbook-browser";
@@ -33,6 +33,38 @@ test("library table grows with its rows in a large window and keeps French heade
     expect(layout).toMatchObject({fits: true, scrolls: true, headersWrap: false, headerStays: true});
   } catch (error) {await captureFailure(view, "workbook-library-table-fr-failure"); throw error;}
 }, 30_000);
+
+test("File > Open recent lists other workbooks newest first in English and French, opens the newest from the keyboard, and shows an empty state", async () => {
+  await ensureWebviewTmpDir();
+  const long = "Consolidated quarterly budget forecast for the northern region";
+  const names = ["Travel", "Budget", long, "Quarterly report", "Invoices", "Budget"];
+  // Last saved, without the year in the current year: "Dec 14, 9:13 AM" (WebKit may join date and time with " at ").
+  const saved = / · \w{3} \d{1,2}(, 2\d{3})?(,| at) \d{1,2}:\d{2}\s[AP]M$/;
+  {
+    await using view = new Bun.WebView({width: 1280, height: 800, dataStore: "ephemeral"});
+    try {
+      const {rows, fits, opensRight, contained, ids} = await captureOpenRecent(view, origin, {language: "en", names, screenshot: "open-recent-en.png"});
+      expect(rows.map(row => row.split(" · ")[0])).toEqual(["Budget", "Invoices", "Quarterly report", long, "Budget", "Travel"]);
+      expect(rows.filter(row => !saved.test(row))).toEqual([]);
+      expect([fits, opensRight, contained]).toEqual([true, true, true]);
+      await openRecentWithKeyboard(view, ids[ids.length - 1]!);
+    } catch (error) {await captureFailure(view, "open-recent-en-failure"); throw error;}
+  }
+  {
+    await using view = new Bun.WebView({width: 1280, height: 800, dataStore: "ephemeral"});
+    try {
+      const {rows, fits, contained} = await captureOpenRecent(view, origin, {language: "fr", names, screenshot: "open-recent-fr.png"});
+      expect(rows.map(row => row.split(" · ")[0])).toEqual(["Budget", "Invoices", "Quarterly report", long, "Budget", "Travel"]);
+      expect(await view.evaluate(`document.querySelector('[data-testid="app-menu-submenu-file-open-recent"]').textContent`)).toBe("Classeurs récents");
+      expect([fits, contained]).toEqual([true, true]);
+    } catch (error) {await captureFailure(view, "open-recent-fr-failure"); throw error;}
+  }
+  await using view = new Bun.WebView({width: 1280, height: 800, dataStore: "ephemeral"});
+  try {
+    const {rows} = await captureOpenRecent(view, origin, {language: "en", names: [], screenshot: "open-recent-empty-en.png"});
+    expect(rows).toEqual(["No other workbooks (disabled)"]);
+  } catch (error) {await captureFailure(view, "open-recent-empty-failure"); throw error;}
+}, 60_000);
 
 test("IndexedDB transactions keep documents and metadata atomic and reject stale updates", async () => {
   await using view = new Bun.WebView({width: 800, height: 600, dataStore: "ephemeral"});

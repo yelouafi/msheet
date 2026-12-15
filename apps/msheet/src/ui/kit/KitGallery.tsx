@@ -7,7 +7,7 @@ import {Checkbox} from "./Checkbox";
 import {Choice, ChoiceList} from "./ChoiceList";
 import {Field} from "./Field";
 import {InlineError} from "./InlineError";
-import {Menu, MenuGroup, MenuItem, MenuSeparator, MenuSubmenu} from "./Menu";
+import {DynamicMenuSubmenu, Menu, MenuGroup, MenuItem, MenuSeparator, MenuSubmenu} from "./Menu";
 import {ModalDialog, type ModalDialogHandle} from "./ModalDialog";
 import {Popover} from "./Popover";
 import {PopoverMenu} from "./PopoverMenu";
@@ -93,7 +93,10 @@ function Dialogs() {
   </div>;
 }
 
-/** Menu items in each state, a submenu, and a menu in an anchored Popover. */
+/** Two workbooks of the same name, told apart by their secondary line; they arrive after a short load. */
+const loadRecent = () => new Promise<readonly [string, string][]>(resolve => setTimeout(() => resolve([["Budget", "Mar 5, 2026, 2:30 PM"], ["Budget", "Jan 2, 2026, 9:05 AM"]]), 300));
+
+/** Menu items in each state, a submenu, a submenu loaded when it opens, and a menu in an anchored Popover. */
 function Menus() {
   const anchor = useRef<HTMLButtonElement>(null), [open, setOpen] = useState(false);
   const dialogAnchor = useRef<HTMLButtonElement>(null), [dialogOpen, setDialogOpen] = useState(false);
@@ -104,6 +107,9 @@ function Menus() {
     <MenuItem destructive>Delete sheet</MenuItem>
     <MenuSeparator />
     <MenuSubmenu label="Paste special" icon={<CopyIcon />} openOnHover><MenuItem>Values only</MenuItem><MenuItem>Formats only</MenuItem></MenuSubmenu>
+    <DynamicMenuSubmenu label="Open recent" icon={null} openOnHover width={240} load={loadRecent}>{state => state.status === "ready"
+      ? state.value.map(([name, saved]) => <MenuItem key={saved} icon={<CopyIcon />} title={name} description={saved} typeaheadLabel={name}>{name}</MenuItem>)
+      : <MenuItem disabled>{state.status === "loading" ? "Loading…" : "Unavailable"}</MenuItem>}</DynamicMenuSubmenu>
   </>;
   return <div data-testid="kit-menu-demos" className="flex flex-col gap-3 p-4">
     <h2 className="text-control font-semibold text-fg">menus</h2>

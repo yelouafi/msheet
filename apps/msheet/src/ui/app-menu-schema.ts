@@ -21,6 +21,11 @@ export type AppMenuNode =
       id: string;
       labelKey: UiMessageKey;
       items: readonly AppMenuNode[];
+      /**
+       * Items the host provides each time the submenu opens (an `AppMenuItemSource` by this id), listed before `items`
+       * and a separator. Without that source the submenu is left out.
+       */
+      source?: string;
     };
 
 export interface AppMenuDefinition {
@@ -56,12 +61,22 @@ const submenu = (
   items: readonly AppMenuNode[],
 ): AppMenuNode => ({ kind: "submenu", id, labelKey, items });
 
+/** A submenu listing the host's `source` items when it opens, then `items`. */
+const sourcedSubmenu = (
+  id: string,
+  labelKey: UiMessageKey,
+  source: string,
+  items: readonly AppMenuNode[],
+): AppMenuNode => ({ kind: "submenu", id, labelKey, items, source });
+
 export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
   {
     category: "file",
     items: [
       command("file-new-workbook"),
       surface("file-open-workbook"),
+      // The most recently saved other workbooks in this browser (Workbooks… lists them all).
+      sourcedSubmenu("open-recent", "menu.openRecent", "recent-workbooks", []),
       surface("file-workbooks"),
       separator(),
       command("file-save"),

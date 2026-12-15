@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// File menu (New · Open… · Workbooks… | Save · Save as… · Make a copy | Import CSV/TSV… | Page setup · Print… | Settings…),
-// the Save as… dialog and Make a copy, with host callbacks standing in for the browser library (the mounted host:
+// File menu (New · Open… · Open recent ▸ · Workbooks… | Save · Save as… · Make a copy | Import CSV/TSV… | Page setup · Print… |
+// Settings…), the Save as… dialog and Make a copy (Open recent: WorkbookFileMenu.open-recent.dom.test.tsx), with host callbacks standing in for the browser library (the mounted host:
 // WorkbookWorkspace.files.dom.test.tsx).
 import {act, cleanup, fireEvent, render, waitFor, within} from "@testing-library/react";
 import {afterEach, beforeAll, expect, it, vi} from "vitest";
@@ -78,9 +78,9 @@ function recordDownloads() {
 }
 
 it.each([
-  ["en", ["New workbook Ctrl+N", "Open… Ctrl+O", "Workbooks…", "—", "Save Ctrl+S", "Save as… Ctrl+Shift+S", "Make a copy", "—",
+  ["en", ["New workbook Ctrl+N", "Open… Ctrl+O", "Open recent ▸", "Workbooks…", "—", "Save Ctrl+S", "Save as… Ctrl+Shift+S", "Make a copy", "—",
     "Import CSV/TSV…", "—", "Page setup ▸", "Print… Ctrl+P", "—", "Settings…"]],
-  ["fr", ["Nouveau classeur Ctrl+N", "Ouvrir… Ctrl+O", "Classeurs…", "—", "Enregistrer Ctrl+S", "Enregistrer sous… Ctrl+Shift+S", "Créer une copie", "—",
+  ["fr", ["Nouveau classeur Ctrl+N", "Ouvrir… Ctrl+O", "Classeurs récents ▸", "Classeurs…", "—", "Enregistrer Ctrl+S", "Enregistrer sous… Ctrl+Shift+S", "Créer une copie", "—",
     "Importer CSV/TSV…", "—", "Mise en page ▸", "Imprimer… Ctrl+P", "—", "Paramètres…"]],
 ] as const)("lists the %s File menu in order, without Save a copy or the Download submenu", async (language, expected) => {
   const host = await mount({displayLanguage: language});
@@ -385,3 +385,4 @@ it("gives Workbooks… a library icon distinct from Open…", async () => {
       ["tabler-icon tabler-icon-folder-open pointer-events-none shrink-0"], ["tabler-icon tabler-icon-books pointer-events-none shrink-0"]]);
   } finally {await host.dispose();}
 });
+

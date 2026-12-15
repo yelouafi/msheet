@@ -183,3 +183,61 @@ export async function captureWorkbookLibraryTable(view: Bun.WebView, origin: str
   await Bun.write(new URL(`../../../../.tmp/${screenshot}`, import.meta.url), await view.screenshot({format: "png"}));
   return layout;
 }
+
+/**
+ * Stores `names` as other workbooks, a day and a few hours apart ending yesterday (so the last is the newest), opens
+ * File > Open recent with the pointer and saves a screenshot. Returns the stored ids (in `names` order), the submenu's
+ * rows (label and last saved line joined by " · ", "(disabled)"), and whether the File menu and the submenu fit the
+ * window with the submenu opening to the right of its trigger.
+ */
+export async function captureOpenRecent(view: Bun.WebView, origin: string, {language, names, screenshot}: {language: "en" | "fr"; names: readonly string[]; screenshot: string}) {
+  if (language === "fr") {
+    await openWorkbookBrowser(view, origin);
+    await view.evaluate(`localStorage.setItem('msheet-ui-settings', JSON.stringify({displayLanguage: 'fr'}))`);
+  }
+  const ui = await openWorkbookBrowser(view, origin);
+  const ids = await view.evaluate(`(async () => {
+    const {IndexedDbWorkbookLibrary} = await import('/src/browser-persistence/workbook-library.ts');
+    const repository = new IndexedDbWorkbookLibrary(indexedDB), [current] = await repository.list(), {document} = await repository.get(current.id);
+    const now = Date.now, names = ${JSON.stringify(names)}, ids = [];
+    try {for (const [index, name] of names.entries()) {const at = now() - (names.length - index) * 26.5 * 3600_000; Date.now = () => at; ids.push((await repository.create(document, name)).entry.id);}}
+    finally {Date.now = now;}
+    return ids;
+  })()`) as string[];
+  await view.click('[data-testid="app-menu-bar"] button[aria-controls="app-menu-file"]');
+  await view.click('[data-testid="app-menu-submenu-file-open-recent"]');
+  const menu = `document.querySelector('[data-testid="app-menu-submenu-file-open-recent-menu"]')`;
+  await ui.wait(`!!${menu} && !${menu}.querySelector('[data-menu-status=loading]')`);
+  const result = await view.evaluate(`(() => {
+    const menu = ${menu}, file = document.querySelector('#app-menu-file');
+    const trigger = document.querySelector('[data-testid="app-menu-submenu-file-open-recent"]');
+    const inside = box => box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
+    const rows = Array.from(menu.querySelectorAll(':scope > [role=separator], :scope > [role^=menuitem]')).map(row => {
+      if (row.getAttribute('role') === 'separator') return '—';
+      const lines = Array.from(row.querySelectorAll(':scope > span.flex-col > span')).map(line => line.textContent);
+      const text = lines.length ? lines.join(' · ') : row.querySelector(':scope > span.flex-1').textContent;
+      return row.disabled ? text + ' (disabled)' : text;
+    });
+    // Each row stays inside the submenu (long names are truncated, not overflowing).
+    const contained = Array.from(menu.querySelectorAll('[role^=menuitem]')).every(row => row.scrollWidth <= row.clientWidth + 1
+      && row.getBoundingClientRect().right <= menu.getBoundingClientRect().right);
+    return {rows, contained, fits: inside(menu.getBoundingClientRect()) && inside(file.getBoundingClientRect()),
+      opensRight: menu.getBoundingClientRect().left >= trigger.getBoundingClientRect().right - 8};
+  })()`) as {rows: string[]; contained: boolean; fits: boolean; opensRight: boolean};
+  await Bun.write(new URL(`../../../../.tmp/ux/${screenshot}`, import.meta.url), await view.screenshot({format: "png"}));
+  return {...result, ids};
+}
+
+/**
+ * With File > Open recent open, moves focus to its trigger and presses ArrowRight, checks focus lands on `expectedId`'s
+ * row (the newest workbook), presses Enter, and waits for that workbook to open with its grid focused.
+ */
+export async function openRecentWithKeyboard(view: Bun.WebView, expectedId: string) {
+  const ui = {wait: (expression: string, expected = "true") => wait(view, expression, expected)};
+  await view.evaluate(`document.querySelector('[data-testid="app-menu-submenu-file-open-recent"]').focus()`);
+  await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true}))`);
+  await ui.wait(`document.activeElement?.getAttribute('data-source-item') ?? ''`, expectedId);
+  await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}))`);
+  await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId`, expectedId);
+  await ui.wait(`document.activeElement?.closest('[data-testid="workbook-workspace"]')?.dataset.workbookId === ${JSON.stringify(expectedId)} && document.activeElement?.dataset.testid === 'workbook-grid'`);
+}

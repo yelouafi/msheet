@@ -158,7 +158,7 @@ describe("workspace message area", () => {
     const warning = view.getByTestId("workbook-other-tab-warning");
     expect(warning.getAttribute("role")).toBe("status"); expect(warning.dataset.tone).toBe("warning");
     expect(within(warning).getByTestId("workbook-message-text").textContent)
-      .toBe("This workbook is also open in another tab. Changes made there can conflict with changes made here.");
+      .toBe("This workbook is open in another tab. Edits in either tab can overwrite each other. Close one tab to be safe.");
     fireEvent.click(within(warning).getByRole("button", {name: "Dismiss notification"}));
     expect(onDismiss).toHaveBeenCalledOnce();
     // The host clears the notice after a dismissal.
@@ -171,7 +171,7 @@ describe("workspace message area", () => {
     const view = render(element({displayLanguage: "fr", otherTabWarning: {id: 1, onDismiss: () => {}}}));
     const warning = view.getByTestId("workbook-other-tab-warning");
     expect(within(warning).getByTestId("workbook-message-text").textContent)
-      .toBe("Ce classeur est aussi ouvert dans un autre onglet. Les modifications faites là-bas peuvent entrer en conflit avec celles faites ici.");
+      .toBe("Ce classeur est ouvert dans un autre onglet. Les modifications de l'un peuvent écraser celles de l'autre. Fermez un onglet par précaution.");
     expect(within(warning).getByRole("button", {name: "Fermer la notification"})).toBeTruthy();
   });
 
