@@ -39,9 +39,10 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
   const adapter = new RuntimeMsheetFormatAdapter({...options.runtime, resultAgreement: "recompute"});
   const listeners = new Set<() => void>();
   let current: OpenWorkbook, busy = false, disposed = false;
+  let pristineBlankId: string | null = null;
   let importRequest = 0;
   let progress: WorkbookOpenProgress | null = null;
-  let opening: {cancel(): void; result: Promise<unknown>} | undefined;
+  let opening: {cancel(): void; readonly cancellable: boolean; result: Promise<unknown>} | undefined;
   const cancelOpening = async () => {const active = opening; if (active) {active.cancel(); await active.result;}};
 
   const publish = () => {if (!disposed) listeners.forEach(listener => listener());};
@@ -81,6 +82,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
   }
   try {if (activeId !== current.entry.id) await repository.setActive(current.entry.id);} catch (error) {current.persistence.dispose(); throw error;}
   current.position.activate();
+  if (!initial) pristineBlankId = current.entry.id;
   const ensureSaved = async () => {
     if (current.persistence.session.snapshot().editing || current.persistence.session.snapshot().pendingCommandCount)
       throw new Error("Finish the current edit before managing workbooks.");
@@ -115,7 +117,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
       }
       throw error;
     }
-    const previous = current; previous.position.dispose(); current = next; importRequest++; previous.persistence.dispose(); next.position.activate(); publish();
+    const previous = current; previous.position.dispose(); current = next; pristineBlankId = null; importRequest++; previous.persistence.dispose(); next.position.activate(); publish();
   };
   const adopt = async (record: StoredWorkbook) => adoptPrepared(await prepare(record));
   const renameSession = async (opened: OpenWorkbook, name: string) => {
@@ -124,6 +126,83 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     if (result.status !== "committed" && result.status !== "unchanged") throw new Error("Rename was cancelled.");
     await opened.persistence.flush();
     if (opened.persistence.state === "error") throw new WorkbookLibrarySaveError();
+  };
+  const removeEntry = async (entry: Pick<WorkbookLibraryEntry, "id" | "version">) => {
+    await repository.remove(entry.id, entry.version);
+    removeWorkbookPosition(entry.id, options.positionStorage);
+    try {localStorage.removeItem(`msheet-split-pane-preferences:${entry.id}`);} catch { /* Preferences are best effort. */ }
+  };
+  const importFile = async (file: File, old?: Pick<WorkbookLibraryEntry, "id" | "version">) => {
+    while (opening) await cancelOpening();
+    const request = ++importRequest, session = current.persistence.session, before = session.snapshot();
+    let staged: StoredWorkbook | undefined, abortRead: (() => void) | undefined;
+    let cancelled = false;
+    const validate = () => {
+      if (disposed || cancelled || request !== importRequest) throw new WorkbookOpenCancelledError();
+      const now = current.persistence.session.snapshot();
+      if (current.persistence.session !== session || now.workbook !== before.workbook || now.editing !== before.editing
+        || now.pendingCommandCount > 0)
+        throw new WorkbookFileOpenError("workbook-changed", "The workbook changed while the file was opening. Please open the file again.");
+    };
+    const reportProgress = (phase: string) => {
+      validate();
+      progress = Object.freeze({fileName: file.name, phase, stage: WORKBOOK_OPEN_PHASE_STAGES[phase] ?? progress?.stage ?? "reading"}); publish();
+    };
+    // The workspace is locked behind a progress notice while a file opens, so
+    // longer slices only need to keep Cancel and repaint responsive. 8 ms
+    // slices spent ~15% of a large open in clamped timer waits.
+    const schedule = createWorkbookPreparationScheduler(50);
+    const checkpoints = {
+      onProgress: reportProgress,
+      async yieldControl() {validate(); await (options.yieldControl ? options.yieldControl() : schedule()); validate();},
+    };
+    // Lock before any I/O, and retain it through rollback of a staged record.
+    const result = operate(async () => {
+      try {
+        reportProgress("reading");
+        await checkpoints.yieldControl();
+        const bytes = await Promise.race([readWorkbookFileBytes(file, options.runtime),
+          new Promise<never>((_resolve, reject) => {abortRead = () => reject(new WorkbookOpenCancelledError());})]);
+        abortRead = undefined;
+        validate();
+        const imported = workbookFileFormat(file) === "msheet"
+          ? await persistence.prepareNativeImport(bytes, checkpoints) : await persistence.prepareXlsxImport(bytes, {importSettings: options.newWorkbookSettings?.()}, checkpoints);
+        reportProgress("saving");
+        await checkpoints.yieldControl();
+        const record = staged = await repository.create(imported.bytes, imported.name, file.name, file);
+        validate();
+        const next = await prepare(record, async (backend, onState, navigation) => imported.open(backend, onState, navigation));
+        await adoptPrepared(next, validate);
+        let removalError: unknown = null;
+        if (old) {
+          try {await removeEntry(old);}
+          catch (error) {
+            removalError = error;
+            try {options.onError(error);} catch { /* Reporting must not turn a successful open into a failure. */ }
+          }
+        }
+        return {diagnostics: imported.diagnostics, removalError};
+      } catch (error) {
+        if (staged && current.entry.id !== staged.entry.id) {
+          // Retry once: a cancelled open must not finish clean while its staged record remains.
+          let cleanupError: unknown;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {await repository.remove(staged.entry.id, staged.entry.version); cleanupError = undefined; break;}
+            catch (failure) {cleanupError = failure; options.onError(failure);}
+          }
+          if (cleanupError !== undefined) throw new WorkbookOpenCleanupError(staged.entry.id, cleanupError);
+        }
+        if (cancelled || disposed || error instanceof WorkbookOpenCancelledError) return null;
+        throw error;
+      } finally {progress = null;}
+    });
+    // Adoption switches sessions atomically before publication. Cancellation ends
+    // at that same boundary, while the operation lock still covers old-copy removal.
+    const active = {result, get cancellable() {return current.persistence.session === session;},
+      cancel() {if (this.cancellable) {cancelled = true; abortRead?.();}}};
+    opening = active;
+    try {return await result;}
+    finally {if (opening === active) {opening = undefined; progress = null; publish();}}
   };
   return {
     get session() {return current.persistence.session;},
@@ -134,72 +213,17 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
     get progress() {return progress;},
     /** True from the moment a file open starts until it ends, including the lock acquisition before the first progress. */
     get opening() {return opening !== undefined;},
+    get canCancelOpen() {return opening?.cancellable ?? false;},
     cancelOpen() {opening?.cancel();},
     subscribe(listener: () => void) {listeners.add(listener); return () => {listeners.delete(listener);};},
     list: () => repository.list(),
-    async create() {if (opening) await cancelOpening(); return operate(async () => {await adopt(await blank());});},
+    async create() {if (opening) await cancelOpening(); return operate(async () => {
+      if (current.entry.id === pristineBlankId && current.entry.version === 1) return;
+      await adopt(await blank()); pristineBlankId = current.entry.id;
+    });},
     async open(id: string) {if (opening) await cancelOpening(); return operate(async () => {if (id !== current.entry.id) await adopt(await repository.get(id));});},
-    async import(file: File) {
-      while (opening) await cancelOpening();
-      const request = ++importRequest, session = current.persistence.session, before = session.snapshot();
-      let staged: StoredWorkbook | undefined, abortRead: (() => void) | undefined;
-      let cancelled = false;
-      const validate = () => {
-        if (disposed || cancelled || request !== importRequest) throw new WorkbookOpenCancelledError();
-        const now = current.persistence.session.snapshot();
-        if (current.persistence.session !== session || now.workbook !== before.workbook || now.editing !== before.editing
-          || now.pendingCommandCount > 0)
-          throw new WorkbookFileOpenError("workbook-changed", "The workbook changed while the file was opening. Please open the file again.");
-      };
-      const reportProgress = (phase: string) => {
-        validate();
-        progress = Object.freeze({fileName: file.name, phase, stage: WORKBOOK_OPEN_PHASE_STAGES[phase] ?? progress?.stage ?? "reading"}); publish();
-      };
-      // The workspace is locked behind a progress notice while a file opens, so
-      // longer slices only need to keep Cancel and repaint responsive. 8 ms
-      // slices spent ~15% of a large open in clamped timer waits.
-      const schedule = createWorkbookPreparationScheduler(50);
-      const checkpoints = {
-        onProgress: reportProgress,
-        async yieldControl() {validate(); await (options.yieldControl ? options.yieldControl() : schedule()); validate();},
-      };
-      // Lock before any I/O, and retain it through rollback of a staged record.
-      const result = operate(async () => {
-        try {
-          reportProgress("reading");
-          await checkpoints.yieldControl();
-          const bytes = await Promise.race([readWorkbookFileBytes(file, options.runtime),
-            new Promise<never>((_resolve, reject) => {abortRead = () => reject(new WorkbookOpenCancelledError());})]);
-          abortRead = undefined;
-          validate();
-          const imported = workbookFileFormat(file) === "msheet"
-            ? await persistence.prepareNativeImport(bytes, checkpoints) : await persistence.prepareXlsxImport(bytes, {importSettings: options.newWorkbookSettings?.()}, checkpoints);
-          reportProgress("saving");
-          await checkpoints.yieldControl();
-          const record = staged = await repository.create(imported.bytes, imported.name, file.name);
-          validate();
-          const next = await prepare(record, async (backend, onState, navigation) => imported.open(backend, onState, navigation));
-          await adoptPrepared(next, validate);
-          return imported.diagnostics;
-        } catch (error) {
-          if (staged && current.entry.id !== staged.entry.id) {
-            // Retry once: a cancelled open must not finish clean while its staged record remains.
-            let cleanupError: unknown;
-            for (let attempt = 0; attempt < 2; attempt++) {
-              try {await repository.remove(staged.entry.id, staged.entry.version); cleanupError = undefined; break;}
-              catch (failure) {cleanupError = failure; options.onError(failure);}
-            }
-            if (cleanupError !== undefined) throw new WorkbookOpenCleanupError(staged.entry.id, cleanupError);
-          }
-          if (cancelled || disposed || error instanceof WorkbookOpenCancelledError) return null;
-          throw error;
-        } finally {progress = null;}
-      });
-      const active = {result, cancel() {cancelled = true; abortRead?.();}};
-      opening = active;
-      try {return await result;}
-      finally {if (opening === active) {opening = undefined; progress = null; publish();}}
-    },
+    async import(file: File) {return (await importFile(file))?.diagnostics ?? null;},
+    importReplacing: (file: File, oldId: string, expectedVersion: number) => importFile(file, {id: oldId, version: expectedVersion}),
     async rename(id: string, name: string) {
       name = name.trim(); if (!name) throw new Error("A workbook name is required.");
       return operate(async () => {
@@ -239,9 +263,7 @@ export async function openWorkbookLibraryHost(repository: WorkbookLibraryReposit
           } else next = await prepare(await blank());
           await adoptPrepared(next);
         }
-        await repository.remove(id, entry.version);
-        removeWorkbookPosition(id, options.positionStorage);
-        try {localStorage.removeItem(`msheet-split-pane-preferences:${id}`);} catch { /* Preferences are best effort. */ }
+        await removeEntry(entry);
       });
     },
     async document(id: string) {

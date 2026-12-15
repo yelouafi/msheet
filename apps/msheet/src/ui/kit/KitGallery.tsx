@@ -2,6 +2,7 @@ import {useRef, useState, type ReactNode} from "react";
 import {Button, IconButton, type ButtonVariant} from "./Button";
 import {Spinner} from "./Spinner";
 import {Checkbox} from "./Checkbox";
+import {Choice, ChoiceList} from "./ChoiceList";
 import {Field} from "./Field";
 import {InlineError} from "./InlineError";
 import {Menu, MenuGroup, MenuItem, MenuSeparator, MenuSubmenu} from "./Menu";
@@ -49,13 +50,23 @@ function StateRow({state}: {state: KitGalleryState}) {
   </Row>;
 }
 
-type GalleryDialog = "form" | "confirmation" | "picking";
+type GalleryDialog = "form" | "confirmation" | "choices" | "picking";
 
 function DialogDemo({kind, onClose}: {kind: GalleryDialog; onClose: () => void}) {
   const dialog = useRef<ModalDialogHandle>(null), [name, setName] = useState("Sales");
   if (kind === "confirmation") return <ModalDialog ref={dialog} title="Delete sheet?" dismissOnBackdrop onClose={onClose}
     footer={<><Button onClick={() => dialog.current?.close()}>Cancel</Button><Button variant="danger" onClick={() => dialog.current?.close()}>Delete sheet</Button></>}>
     <p className="my-3">Delete "Budget"? This can be undone.</p>
+  </ModalDialog>;
+  if (kind === "choices") return <ModalDialog ref={dialog} title="Open workbook" dismissOnBackdrop onClose={onClose}
+    footer={<Button onClick={() => dialog.current?.close()}>Cancel</Button>}>
+    <p className="mt-3">"Plan.xlsx" is already saved in this browser.</p>
+    <ChoiceList className="mt-4">
+      <Choice action={<Button variant="primary" onClick={() => dialog.current?.close()}>Open saved copy</Button>} description="Keep working on the saved copy." />
+      <Choice action={<Button variant="danger-subtle" onClick={() => dialog.current?.close()}>Replace saved copy</Button>}
+        description="Open the file and remove the saved copy." warning="Changes made to the saved copy will be lost." />
+      <Choice action={<Button onClick={() => dialog.current?.close()}>Keep both</Button>} description="Open the file as a separate workbook." />
+    </ChoiceList>
   </ModalDialog>;
   return <ModalDialog ref={dialog} title={kind === "picking" ? "Create table (picking)" : "Create table"} description="Applies to A1:F340"
     collapsed={kind === "picking"} onClose={onClose} onSubmit={() => dialog.current?.close()}
@@ -65,7 +76,7 @@ function DialogDemo({kind, onClose}: {kind: GalleryDialog; onClose: () => void})
   </ModalDialog>;
 }
 
-/** ModalDialog in its three shapes: a form (no backdrop dismiss), a confirmation (backdrop dismisses) and picking. */
+/** ModalDialog in its shapes: a form (no backdrop dismiss), a confirmation (backdrop dismisses), a choice list and picking. */
 function Dialogs() {
   const [open, setOpen] = useState<GalleryDialog>();
   return <div data-testid="kit-dialog-demos" className="flex flex-col gap-3 p-4">
@@ -73,6 +84,7 @@ function Dialogs() {
     <div className="flex flex-wrap gap-2">
       <Button onClick={() => setOpen("form")}>Open form dialog</Button>
       <Button onClick={() => setOpen("confirmation")}>Open confirmation</Button>
+      <Button onClick={() => setOpen("choices")}>Open choices dialog</Button>
       <Button onClick={() => setOpen("picking")}>Open picking dialog</Button>
     </div>
     {open ? <DialogDemo key={open} kind={open} onClose={() => setOpen(undefined)} /> : null}

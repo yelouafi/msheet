@@ -81,3 +81,15 @@ it("words the browser-copy notice in French and shows none for a cancelled open"
   expect(rows()).toEqual({tier: "info", queued: "+1 de plus",
     text: "Vous modifiez une copie enregistrée dans ce navigateur. Le fichier d’origine « Budget.xlsx » n’est pas modifié."});
 });
+
+it("shows the replacement removal error before the successful-open notice and retains XLSX warnings", () => {
+  const view = render(element());
+  view.rerender(element({fileNotice: {fileName: "Budget.xlsx", operation: "open", diagnostics, replacementRemovalFailed: true}}));
+  expect(rows()).toEqual({tier: "error", text: "The file was opened, but the previous saved copy could not be removed.", queued: "+1 more"});
+  expect(view.getAllByTestId("workbook-replacement-error")).toHaveLength(1);
+  const dismiss = view.getByTestId("workbook-replacement-error").querySelector("button")!;
+  act(() => dismiss.click());
+  expect(view.queryByTestId("workbook-replacement-error")).toBeNull();
+  expect(view.getAllByTestId("workbook-file-warnings")).toHaveLength(1);
+  expect(rows()).toEqual({tier: "warning", text: "You are editing a copy saved in this browser. The original file “Budget.xlsx” is not changed.1 compatibility warningSales: One filter exported.", queued: null});
+});

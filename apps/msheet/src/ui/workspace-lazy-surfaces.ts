@@ -17,3 +17,5 @@ export {WorkbookSettingsDialog} from "./WorkbookSettingsDialog";
 export {WorkbookSlicerEditorPanel} from "./WorkbookSlicerEditorPanel";
 export {WorkbookTableDesignPanel} from "./WorkbookTableDesignPanel";
 export {WorkbookTextToColumnsDialog} from "./WorkbookTextToColumnsDialog";
+
+export {WorkbookReopenDialog} from "./WorkbookReopenDialog";

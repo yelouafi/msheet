@@ -1,6 +1,20 @@
 import type { UiMessageKey } from "./contract";
 
 export const EN_UI_MESSAGES = {
+    "fileReopen.title": "Open workbook",
+    "fileReopen.exact": "“{{fileName}}” is already saved in this browser (last saved {{date}}).",
+    "fileReopen.exactNamed": "“{{fileName}}” is already saved in this browser as “{{name}}” (last saved {{date}}).",
+    "fileReopen.different": "A different file named “{{fileName}}” is already saved in this browser (last saved {{date}}).",
+    "fileReopen.differentNamed": "A different file named “{{fileName}}” is already saved in this browser as “{{name}}” (last saved {{date}}).",
+    "fileReopen.openSaved": "Open saved copy",
+    "fileReopen.openSavedHint": "Keep working on the copy saved in this browser. The file is not read.",
+    "fileReopen.replaceSaved": "Replace saved copy",
+    "fileReopen.replaceHint": "Open the file and remove the saved copy.",
+    "fileReopen.keepBoth": "Keep both",
+    "fileReopen.keepBothHint": "Open the file as a separate workbook.",
+    "fileReopen.lossWarning": "Changes made to the saved copy in this browser will be lost.",
+    "fileReopen.removeFailed": "The file was opened, but the previous saved copy could not be removed.",
+
     "colorPicker.theme": "Theme colors",
     "colorPicker.hyperlink": "Hyperlink default",
     "colorPicker.rgb": "RGB color",

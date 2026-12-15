@@ -45,5 +45,59 @@ export async function exerciseWorkbookLibrary(view: Bun.WebView, origin: string)
   await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId !== '${first}'`);
   await ui.goTo("A1"); await ui.value(""); await libraryButton(view);
   await ui.wait(`document.querySelectorAll('[data-testid="library-entry"]').length`, "2");
+  const pristine = await activeId(view);
+  // New from the library also closes the view when it reuses the current pristine blank.
+  for (let repeat = 0; repeat < 2; repeat++) {
+    await view.evaluate(`Array.from(document.querySelector('[data-testid="workbook-library"]').querySelectorAll('button')).find(button => button.textContent.trim() === 'New workbook').click()`);
+    await ui.wait(`!document.querySelector('[role="dialog"]')`);
+    expect(await activeId(view)).toBe(pristine);
+    await ui.wait(`document.activeElement === document.querySelector('[data-testid="workbook-grid"]')`);
+    await libraryButton(view); await ui.wait(`document.querySelectorAll('[data-testid="library-entry"]').length`, "2");
+  }
   await Bun.write(new URL('../../../../.tmp/workbook-library.png', import.meta.url), await view.screenshot({format: "png"}));
+}
+
+
+export async function exerciseWorkbookFileReopen(view: Bun.WebView, origin: string) {
+  const ui = await openWorkbookBrowser(view, origin);
+  await view.evaluate(`window.__reopenFile = (async () => {
+    const db = await new Promise(resolve => {const request = indexedDB.open('msheet-workbook-library', 1); request.onsuccess = () => resolve(request.result);});
+    try {
+      const bytes = await new Promise(resolve => {const tx = db.transaction('documents'); const request = tx.objectStore('documents').getAll(); tx.oncomplete = () => resolve(request.result[0]);});
+      return new File([bytes], 'Plan.msheet', {lastModified: 1234});
+    } finally {db.close();}
+  })()`);
+  const count = () => view.evaluate(`(async () => {
+    const db = await new Promise(resolve => {const request = indexedDB.open('msheet-workbook-library', 1); request.onsuccess = () => resolve(request.result);});
+    try {return await new Promise(resolve => {const tx = db.transaction('metadata'); const request = tx.objectStore('metadata').count(); tx.oncomplete = () => resolve(request.result);});}
+    finally {db.close();}
+  })()`);
+  const open = async (differentSize = false) => {
+    await view.evaluate(`(async () => {
+      const original = await window.__reopenFile;
+      const file = ${differentSize} ? new File([original, ' '], original.name, {lastModified: 1234}) : original;
+      const input = document.querySelector('[data-testid="workbook-open-file"]'), data = new DataTransfer(); data.items.add(file);
+      input.files = data.files; input.dispatchEvent(new Event('change', {bubbles: true}));
+    })()`);
+  };
+  const choose = async (label: string) => {
+    await view.evaluate(`Array.from(document.querySelector('[data-testid="workbook-reopen-dialog"]').querySelectorAll('button')).find(button => button.textContent === ${JSON.stringify(label)}).click()`);
+    await ui.wait(`!document.querySelector('[role="dialog"]')`);
+  };
+  await open(); await ui.wait(`!!document.querySelector('[data-testid="workbook-file-opened"]')`);
+  const imported = await activeId(view); expect(await count()).toBe(2);
+  await open(); await ui.wait(`document.activeElement?.textContent`, "Open saved copy");
+  await Bun.write(new URL("../../../../.tmp/workbook-reopen.png", import.meta.url), await view.screenshot({format: "png"}));
+  await choose("Open saved copy"); expect(await activeId(view)).toBe(imported); expect(await count()).toBe(2);
+  // A byte-size difference is enough for a name-only match. Cancel avoids parsing the changed file.
+  await open(true); await ui.wait(`document.activeElement?.textContent`, "Keep both");
+  await choose("Cancel"); expect(await count()).toBe(2); expect(await activeId(view)).toBe(imported);
+  await open(); await ui.wait(`document.activeElement?.textContent`, "Open saved copy"); await choose("Keep both");
+  await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId !== '${imported}'`);
+  expect(await count()).toBe(3);
+  await open(); await ui.wait(`document.activeElement?.textContent`, "Open saved copy"); const previous = await activeId(view);
+  await choose("Replace saved copy");
+  await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId !== '${previous}'`);
+  expect(await count()).toBe(3);
+  await ui.wait(`!!document.querySelector('[data-testid="workbook-file-opened"]')`);
 }

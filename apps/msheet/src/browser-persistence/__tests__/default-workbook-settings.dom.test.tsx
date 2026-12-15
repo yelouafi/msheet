@@ -41,7 +41,7 @@ async function regionalXlsx() {
       {row: 0, col: 1, formula: {kind: "dynamic-array", reference: "B1", expression: "FIXED(1.5,2,TRUE())"}, value: {kind: "string", value: "1.50"}},
     ],
   }]});
-  return {name: "Regional.xlsx", size: bytes.length, arrayBuffer: async () => new Uint8Array(bytes).buffer} as File;
+  return {name: "Regional.xlsx", size: bytes.length, lastModified: 1234, arrayBuffer: async () => new Uint8Array(bytes).buffer} as File;
 }
 
 it("reads changed stored defaults for successive XLSX imports through one mounted host", async () => {
@@ -49,7 +49,7 @@ it("reads changed stored defaults for successive XLSX imports through one mounte
   const {workspace, dispose} = await mountImportWorkspace();
   try {
     const file = await regionalXlsx();
-    await workspace().onOpenFile!(file);
+    await workspace().onOpenFile!(file, async () => "both");
     const first = workspace().session;
     expect(first.snapshot().workbook.settings).toEqual({...french, workbookName: null});
     expect(first.snapshot().workbook.document().sheetOrder).toEqual(["sheet-1"]);
@@ -60,7 +60,7 @@ it("reads changed stored defaults for successive XLSX imports through one mounte
 
     // Simulate another tab updating the shared record between operations.
     localStorage.setItem("msheet-ui-settings", JSON.stringify({defaultWorkbookSettings: english}));
-    await workspace().onOpenFile!(file);
+    await workspace().onOpenFile!(file, async () => "both");
     const second = workspace().session;
     expect(second).not.toBe(first);
     expect(second.snapshot().workbook.settings).toEqual({...english, workbookName: null});
@@ -78,7 +78,7 @@ it("publishes and renders the regional-settings hint from a mounted XLSX import 
   updatePersistedUiSettings({defaultWorkbookSettings: french, displayLanguage: "en"});
   const {workspace, dispose} = await mountImportWorkspace();
   try {
-    await workspace().onOpenFile!(await regionalXlsx());
+    await workspace().onOpenFile!(await regionalXlsx(), async () => "both");
     const {session, fileNotice} = workspace();
     expect(session.snapshot().workbook.document().sheets["sheet-1"].cells).toHaveLength(2);
     expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.value).toBe("1,5");
@@ -112,6 +112,7 @@ it("wires browser defaults and operation-time preference reads into the mounted 
     expect(first.session.snapshot().workbook.settings).toEqual({locale: "en-US", functionLanguage: "", dateOrderPreference: "browser", decimalSeparator: ",", thousandsSeparator: ".", currencySymbol: "", workbookName: null});
     expect(localStorage.getItem("msheet-ui-settings")).toBeNull();
     updatePersistedUiSettings({defaultWorkbookSettings: {locale: "fr-FR", functionLanguage: "fr", dateOrderPreference: "dmy", decimalSeparator: "", thousandsSeparator: "", currencySymbol: "€"}});
+    expect((await first.session.pasteText("Existing workbook")).status).toBe("committed");
     await first.onNewWorkbook?.();
     const next = rendered.at(-1)!.props.children.props.children.props;
     expect(next.session).not.toBe(first.session);
@@ -134,12 +135,13 @@ it("uses the default saved from the Settings dialog for the next new workbook an
     await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
     view.unmount();
     const saved = {...english, functionLanguage: "fr", currencySymbol: "CHF", workbookName: null};
+    expect((await current.pasteText("Existing workbook")).status).toBe("committed");
     await workspace().onNewWorkbook!();
     const created = workspace().session;
     expect(created).not.toBe(current);
     expect(created.snapshot().workbook.settings).toEqual(saved);
     expect(created.snapshot().history).toEqual({undoDepth: 0, redoDepth: 0});
-    await workspace().onOpenFile!(await regionalXlsx());
+    await workspace().onOpenFile!(await regionalXlsx(), async () => "both");
     const imported = workspace().session;
     expect(imported).not.toBe(created);
     expect(imported.snapshot().workbook.settings).toEqual(saved);

@@ -30,10 +30,10 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
     const bytes = await view.evaluate(`window.__lifecycleDownloads[${index}].blob.arrayBuffer().then(buffer => Array.from(new Uint8Array(buffer)))`) as number[];
     return (await new RuntimeMsheetFormatAdapter({}).import(new Uint8Array(bytes))).document;
   };
-  const newWorkbook = async () => {
+  const newWorkbook = async (createsEntry = true) => {
     const previousId = await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);
     await key("n");
-    await wait(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId !== ${JSON.stringify(previousId)}`);
+    await wait(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId ${createsEntry ? "!==" : "==="} ${JSON.stringify(previousId)}`);
     await wait(`document.querySelector('textarea[aria-label="Formula bar"]')?.value === '' && document.querySelector('[data-testid="active-cell-label"]')?.value === 'A1' && Array.from(document.querySelectorAll('button')).find(button => (button.textContent === 'Undo' || button.getAttribute('aria-label') === 'Undo'))?.disabled === true`);
     await saved();
   };
@@ -123,7 +123,7 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   await wait(`!!document.querySelector('button[aria-keyshortcuts="Escape"]')`);
   await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))`);
   await wait(`!document.querySelector('[data-testid="workbook-workspace"]')?.closest('[inert]')`);
-  await newWorkbook(); await paste("New workbook edit"); await inputAt("A1", "New workbook edit");
+  await newWorkbook(false); await paste("New workbook edit"); await inputAt("A1", "New workbook edit");
   await view.evaluate(`(async () => {await window.__releaseLifecycleOpen(); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));})()`);
   await inputAt("A1", "New workbook edit"); await saved(); await saveCopy(5);
   expect(await view.evaluate(`window.__lifecycleDownloads[4].name`)).toBe("Untitled spreadsheet.msheet");

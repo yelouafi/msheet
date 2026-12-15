@@ -1,9 +1,11 @@
 import type {BrowserPersistenceBackend} from "./backend";
 
+export interface WorkbookLibrarySource {name: string; size: number; lastModified: number}
 export interface WorkbookLibraryEntry {
   id: string;
   name: string | null;
   fileName: string | null;
+  source: WorkbookLibrarySource | null;
   createdAt: number;
   updatedAt: number;
   version: number;
@@ -15,7 +17,7 @@ export class WorkbookLibraryConflict extends Error {
 export interface WorkbookLibraryRepository {
   list(): Promise<WorkbookLibraryEntry[]>;
   get(id: string): Promise<StoredWorkbook>;
-  create(document: Uint8Array, name?: string | null, fileName?: string | null): Promise<StoredWorkbook>;
+  create(document: Uint8Array, name?: string | null, fileName?: string | null, source?: File): Promise<StoredWorkbook>;
   save(id: string, version: number, document: Uint8Array, name?: string): Promise<WorkbookLibraryEntry>;
   remove(id: string, version: number): Promise<void>;
   active(): Promise<string | null>;
@@ -24,9 +26,17 @@ export interface WorkbookLibraryRepository {
 
 export const LIBRARY_DATABASE_NAME = "msheet-workbook-library";
 const sorted = (entries: WorkbookLibraryEntry[]) => entries.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
-function newWorkbook(document: Uint8Array, name: string | null = null, fileName: string | null = null): StoredWorkbook {
+const validSource = (source: Partial<Record<keyof WorkbookLibrarySource, unknown>>): source is WorkbookLibrarySource =>
+  typeof source.name === "string" && Number.isSafeInteger(source.size) && (source.size as number) >= 0 && Number.isFinite(source.lastModified);
+/** A File-like without a usable fingerprint (non-browser or synthetic files) is stored without one. */
+function fileSource(file: File | undefined): WorkbookLibrarySource | null {
+  if (!file) return null;
+  const source = {name: file.name, size: file.size, lastModified: file.lastModified};
+  return validSource(source) ? source : null;
+}
+function newWorkbook(document: Uint8Array, name: string | null = null, fileName: string | null = null, file?: File): StoredWorkbook {
   const now = Date.now();
-  return {entry: {id: crypto.randomUUID(), name, fileName, createdAt: now, updatedAt: now, version: 1}, document: new Uint8Array(document)};
+  return {entry: {id: crypto.randomUUID(), name, fileName, source: fileSource(file), createdAt: now, updatedAt: now, version: 1}, document: new Uint8Array(document)};
 }
 function checkedEntry(value: unknown): WorkbookLibraryEntry {
   const entry = value as WorkbookLibraryEntry | undefined;
@@ -34,13 +44,15 @@ function checkedEntry(value: unknown): WorkbookLibraryEntry {
     || !(entry.fileName === null || typeof entry.fileName === "string") || !Number.isFinite(entry.createdAt)
     || !Number.isFinite(entry.updatedAt) || !Number.isSafeInteger(entry.version) || entry.version < 1)
     throw new Error("Invalid workbook library metadata.");
-  return entry;
+  const source = entry.source;
+  if ("source" in entry && source !== null && (typeof source !== "object" || !source || !validSource(source)))
+    throw new Error("Invalid workbook library metadata.");
+  return {...entry, source: source ?? null};
 }
 function checkedWorkbook(value: unknown): StoredWorkbook {
   const record = value as StoredWorkbook | undefined;
   if (!record || !(record.document instanceof Uint8Array)) throw new Error("The saved workbook is missing or invalid.");
-  checkedEntry(record.entry);
-  return record;
+  return {...record, entry: checkedEntry(record.entry)};
 }
 function updated(record: StoredWorkbook, version: number, document: Uint8Array, name?: string): StoredWorkbook {
   if (record.entry.version !== version) throw new WorkbookLibraryConflict();
@@ -95,9 +107,9 @@ export class IndexedDbWorkbookLibrary implements WorkbookLibraryRepository {
       } catch (error) {fail(error);}};
     });
   }
-  async create(document: Uint8Array, name?: string | null, fileName?: string | null) {
+  async create(document: Uint8Array, name?: string | null, fileName?: string | null, source?: File) {
     if (!(document instanceof Uint8Array)) throw new Error("Workbook document must be a Uint8Array.");
-    const record = newWorkbook(document, name, fileName);
+    const record = newWorkbook(document, name, fileName, source);
     return this.transaction<StoredWorkbook>(["metadata", "documents"], "readwrite", (tx, result) => {
       tx.objectStore("metadata").add(record.entry, record.entry.id);
       tx.objectStore("documents").add(record.document, record.entry.id); result(record);

@@ -83,3 +83,59 @@ it("accepts current text paste when browser worker construction is blocked", asy
     expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("fallback");
   } finally {session.dispose(); executor.dispose();}
 });
+
+
+it("reuses a pristine blank twice, but New after a saved edit creates an entry", async () => {
+  installIndexedDb();
+  const {IndexedDbWorkbookLibrary} = await import("../browser-persistence/workbook-library");
+  const {openWorkbookLibraryHost} = await import("../browser-persistence/workbook-library-host");
+  const repository = new IndexedDbWorkbookLibrary(indexedDB);
+  const host = await openWorkbookLibraryHost(repository, {runtime: {rows: 10, cols: 5}, onError: error => {throw error;}});
+  try {
+    const entry = host.entry, session = host.session, snapshot = session.snapshot();
+    await host.create(); await host.create();
+    expect(await host.list()).toHaveLength(1); expect(host.entry).toBe(entry);
+    expect(host.session).toBe(session); expect(session.snapshot()).toBe(snapshot);
+    expect((await session.pasteText("Edited")).status).toBe("committed"); await host.flush();
+    expect(host.entry.version).toBe(2);
+    await host.create(); expect(await host.list()).toHaveLength(2); expect(host.entry.id).not.toBe(entry.id);
+    await host.create(); expect(await host.list()).toHaveLength(2);
+  } finally {host.dispose(); await host.flush();}
+});
+
+it("forgets pristine knowledge after saveAsNew, another adopt, and reload", async () => {
+  installIndexedDb();
+  const {IndexedDbWorkbookLibrary} = await import("../browser-persistence/workbook-library");
+  const {openWorkbookLibraryHost} = await import("../browser-persistence/workbook-library-host");
+  const repository = new IndexedDbWorkbookLibrary(indexedDB);
+  const options = {runtime: {rows: 10, cols: 5}, onError: (error: unknown) => {throw error;}};
+  const host = await openWorkbookLibraryHost(repository, options);
+  try {
+    await host.saveAsNew(); expect(await host.list()).toHaveLength(2);
+    await host.create(); expect(await host.list()).toHaveLength(3); const blank = host.entry.id;
+    const other = (await host.list()).find(entry => entry.id !== blank)!;
+    await host.open(other.id); await host.open(blank); await host.create();
+    expect(await host.list()).toHaveLength(4); expect(host.entry.id).not.toBe(blank);
+  } finally {host.dispose(); await host.flush();}
+  const reopened = await openWorkbookLibraryHost(repository, options);
+  try {await reopened.create(); expect(await reopened.list()).toHaveLength(5);}
+  finally {reopened.dispose(); await reopened.flush();}
+});
+
+it.each(["reloadSaved", "remove"] as const)("New adds an id after %s adopts a blank", async operation => {
+  installIndexedDb();
+  const {IndexedDbWorkbookLibrary} = await import("../browser-persistence/workbook-library");
+  const {openWorkbookLibraryHost} = await import("../browser-persistence/workbook-library-host");
+  const repository = new IndexedDbWorkbookLibrary(indexedDB);
+  const host = await openWorkbookLibraryHost(repository, {runtime: {rows: 10, cols: 5}, onError: error => {throw error;}});
+  try {
+    const startupId = host.entry.id;
+    if (operation === "reloadSaved") await host.reloadSaved(); else await host.remove(startupId);
+    const blankId = host.entry.id;
+    expect(await host.list()).toHaveLength(1);
+    expect(host.session.snapshot().workbook.document().sheets["sheet-1"].cells).toEqual([]);
+    await host.create();
+    expect(await host.list()).toHaveLength(2); expect(host.entry.id).not.toBe(blankId);
+    expect(await repository.active()).toBe(host.entry.id);
+  } finally {host.dispose(); await host.flush();}
+});

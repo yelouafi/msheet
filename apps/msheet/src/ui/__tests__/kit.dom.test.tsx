@@ -5,6 +5,7 @@ import {useState} from "react";
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "vitest";
 import {Button, IconButton} from "../kit/Button";
 import {Checkbox} from "../kit/Checkbox";
+import {Choice, ChoiceList} from "../kit/ChoiceList";
 import {Field} from "../kit/Field";
 import {InlineError} from "../kit/InlineError";
 import {NumberInput, Select, TextInput} from "../kit/inputs";
@@ -57,6 +58,21 @@ describe("IconButton", () => {
     const button = view.getByRole("button", {name: "Close panel"});
     expect(button.getAttribute("title")).toBe("Close panel");
     expect(button.getAttribute("type")).toBe("button");
+  });
+});
+
+describe("ChoiceList", () => {
+  const described = (element: HTMLElement) => (element.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean)
+    .map(id => document.getElementById(id)?.textContent);
+  it("describes each action by its own consequence and warning, merged with the action's own description", () => {
+    const view = render(<><p id="own">Own note</p><ChoiceList>
+      <Choice action={<Button aria-describedby="own">Replace</Button>} description="Removes the copy." warning="Edits are lost." />
+      <Choice action={<Button>Keep both</Button>} description="Opens a second workbook." />
+    </ChoiceList></>);
+    expect(view.getAllByRole("listitem")).toHaveLength(2);
+    expect(described(view.getByRole("button", {name: "Replace"}))).toEqual(["Own note", "Removes the copy.", "Edits are lost."]);
+    expect(described(view.getByRole("button", {name: "Keep both"}))).toEqual(["Opens a second workbook."]);
+    expect(view.getByText("Edits are lost.").closest("li")).toBe(view.getByRole("button", {name: "Replace"}).closest("li"));
   });
 });
 
@@ -288,6 +304,11 @@ describe("KitGallery", () => {
     expect(view.queryByRole("dialog")).toBeNull();
     fireEvent.click(dialogs.getByRole("button", {name: "Open confirmation"}));
     fireEvent.mouseDown(view.getByRole("dialog", {name: "Delete sheet?"}).parentElement!);
+    expect(view.queryByRole("dialog")).toBeNull();
+    fireEvent.click(dialogs.getByRole("button", {name: "Open choices dialog"}));
+    const choices = view.getByRole("dialog", {name: "Open workbook"});
+    expect(within(choices).getAllByRole("button").map(button => button.textContent)).toEqual(["Open saved copy", "Replace saved copy", "Keep both", "Cancel"]);
+    fireEvent.click(within(choices).getByRole("button", {name: "Cancel"}));
     expect(view.queryByRole("dialog")).toBeNull();
     fireEvent.click(dialogs.getByRole("button", {name: "Open picking dialog"}));
     expect(view.getByRole("dialog", {name: "Create table (picking)"}).hasAttribute("aria-modal")).toBe(false);

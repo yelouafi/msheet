@@ -68,8 +68,8 @@ export function instrumentOpenSource(source: string, id: string): string | undef
       '  const __xlsxRead = globalThis.__msheetOpenBench.begin("xlsxUnzipAndParse");\n  const raw = await readXlsx(bytes, checkpoints);\n  globalThis.__msheetOpenBench.end(__xlsxRead);');
   }
   if (id.endsWith("/apps/msheet/src/browser-persistence/workbook-library-host.ts")) {
-    source = replaceOnce(source, "const record = staged = await repository.create(imported.bytes, imported.name, file.name);",
-      'let record; const __create = globalThis.__msheetOpenBench.begin("repository.create"); try {record = staged = await repository.create(imported.bytes, imported.name, file.name);} finally {globalThis.__msheetOpenBench.end(__create);}');
+    source = replaceOnce(source, "const record = staged = await repository.create(imported.bytes, imported.name, file.name, file);",
+      'let record; const __create = globalThis.__msheetOpenBench.begin("repository.create"); try {record = staged = await repository.create(imported.bytes, imported.name, file.name, file);} finally {globalThis.__msheetOpenBench.end(__create);}');
     return source;
   }
   if (id.endsWith("/packages/workbook-runtime/src/features/calculation.ts")) {

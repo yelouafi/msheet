@@ -1,3 +1,4 @@
+import type {ChooseWorkbookReopen} from "./WorkbookReopenDialog";
 import {getWorkbookProtectionReadModel} from "./spreadsheet-ui-session";
 import {getWorkbookNoteReadModel} from "./spreadsheet-ui-session";
 import {MessageBanner, WorkbookMessageBanner} from "./WorkbookMessageBanner";
@@ -71,7 +72,7 @@ const namedRangePanel = createLazySurface(failures => (failures === 0 || import.
   : import(/* @vite-ignore */ retryChunkUrl("__msheet_lazy_chunk__src/ui/WorkbookNamedRangePanel.tsx__", import.meta.url)) as Promise<typeof import("./WorkbookNamedRangePanel")>)
   .then(module => module.WorkbookNamedRangePanel));
 const preloadLazySurfaces = () => Promise.all([preloadWorkspaceSurfaces(), dataValidationPanel.preload(), namedRangePanel.preload()]);
-const {WorkbookColorThemeDialog, WorkbookCreatePivotDialog, WorkbookFillSeriesDialog, WorkbookLibraryDialog, WorkbookNoteDialog, WorkbookPasteSpecialDialog,
+const {WorkbookColorThemeDialog, WorkbookCreatePivotDialog, WorkbookFillSeriesDialog, WorkbookLibraryDialog, WorkbookReopenDialog, WorkbookNoteDialog, WorkbookPasteSpecialDialog,
   WorkbookPrintPreview, WorkbookProtectionDialog, WorkbookRemoveDuplicatesDialog, WorkbookSettingsDialog, WorkbookTextToColumnsDialog,
   WorkbookChartEditorPanel, WorkbookConditionalFormatPanel, WorkbookPivotTablePanel, WorkbookSlicerEditorPanel, WorkbookTableDesignPanel} = workspaceSurfaces;
 /** Whether the panel kind's surface has loaded; panels not in the lazy chunk count as loaded. */
@@ -113,7 +114,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
    * everything is saved afterwards. The workspace commits an active cell edit first.
    */
   onSave?: () => Promise<boolean>;
-  onOpenFile?: (file: File) => Promise<void>;
+  onOpenFile?: (file: File, choose: ChooseWorkbookReopen) => Promise<void>;
   onSaveCopy?: () => Promise<void>;
   onDownloadXlsx?: () => Promise<void>;
   fileNotice?: WorkbookFileNotice;
@@ -132,10 +133,12 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const [seenFileNotice, setSeenFileNotice] = useState(fileNotice);
   const [fileWarnings, setFileWarnings] = useState(() => hasWorkbookFileWarnings(fileNotice) ? {notice: fileNotice, id: 0} : undefined);
   const [openCancelled, setOpenCancelled] = useState<number>();
+  const [replacementFailure, setReplacementFailure] = useState(() => fileNotice?.replacementRemovalFailed ? 0 : undefined);
   // A clean open ("you are editing a browser copy") or download ("Downloaded …"); with diagnostics the warning row says it.
   const [fileInfo, setFileInfo] = useState(() => fileInfoNotice(fileNotice, 0));
   if (fileNotice !== seenFileNotice) {
     setSeenFileNotice(fileNotice);
+    if (fileNotice?.replacementRemovalFailed) setReplacementFailure(++noticeIds.current);
     if (fileNotice?.operation === "cancel") setOpenCancelled(++noticeIds.current);
     if (hasWorkbookFileWarnings(fileNotice)) setFileWarnings({notice: fileNotice, id: ++noticeIds.current});
     const info = fileInfoNotice(fileNotice, noticeIds.current + 1);
@@ -345,12 +348,17 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     window.addEventListener("keydown", handle, true);
     return () => window.removeEventListener("keydown", handle, true);
   }, []);
-  const openFile = useWorkbookOpenFile({openFile: onOpenFile ?? noFileOperation, disabled: editing, displayLanguage, returnFocusToGrid: focusGrid});
+  const liveSurface = useRef(surface); liveSurface.current = surface;
+  const chooseReopen: ChooseWorkbookReopen = prompt => {
+    if (liveSurface.current.modal || !mounted.current) return Promise.resolve("cancel");
+    return new Promise(resolve => dispatchSurface({type: "openModal", modal: {id: "reopenFile", args: {prompt, resolve}}}));
+  };
+  const openFile = useWorkbookOpenFile({openFile: file => onOpenFile?.(file, chooseReopen) ?? noFileOperation(), disabled: editing, displayLanguage, returnFocusToGrid: focusGrid});
   const saveCopy = useWorkbookSaveCopy({saveCopy: onSaveCopy ?? noFileOperation, disabled: editing, displayLanguage});
   const downloadXlsx = useWorkbookSaveCopy({saveCopy: onDownloadXlsx ?? noFileOperation, disabled: editing, displayLanguage, noticeKey: "download-xlsx"});
   const chart = useWorkbookChartInsertion({session, snapshot, onOutcome: outcome, onError});
   const newWorkbook = {enabled: !editing && snapshot.pendingCommandCount === 0, run: () => {
-    if (onNewWorkbook) void (async () => {try {await onNewWorkbook();} catch (error) {onError(error); setMessage(t("file.newWorkbookFailed"));}})();
+    if (onNewWorkbook) void (async () => {try {await onNewWorkbook(); if (mounted.current) focusGrid();} catch (error) {onError(error); setMessage(t("file.newWorkbookFailed"));}})();
   }};
   const openPrint = () => dispatchSurface({type: "openFullscreen", fullscreen: {kind: "print"}});
   const runIfEnabled = (command: {enabled: boolean; run(): void}) => () => {if (command.enabled) command.run(); return command.enabled;};
@@ -506,6 +514,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       ? <Button size="sm" disabled={persistenceState === "saving"} onClick={onRetrySave}>{t("workbook.retrySave")}</Button> : undefined}>
       {t("feedback.saveFailed")}
     </MessageBanner>});
+  if (replacementFailure !== undefined) messageItems.push({id: `replacement-error:${replacementFailure}`, tier: "error", render: () =>
+    <MessageBanner tone="danger" testId="workbook-replacement-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setReplacementFailure(undefined)}>{t("fileReopen.removeFailed")}</MessageBanner>});
   if (message) messageItems.push({id: `operation-error:${message.id}`, tier: "error", render: () =>
     <MessageBanner tone="danger" testId="workbook-operation-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setMessage(undefined)}>{message.text}</MessageBanner>});
   for (const notice of [onOpenFile ? openFile.notice : null, saveCopy.notice, downloadXlsx.notice, delimitedText.notice]) if (notice) messageItems.push(notice);
@@ -645,6 +655,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     <WorkbookSheetTabs session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} />
     <WorkbookStatusBar session={session} view={view} displayLanguage={displayLanguage} />
 
+    {modal?.id === "reopenFile" ? <LazySurfaceBoundary kind="modal" title={t("fileReopen.title")} onClose={() => {closeModal("reopenFile"); modal.args.resolve("cancel");}} onReturnFocus={focusGrid}>
+      <WorkbookReopenDialog.Component prompt={modal.args.prompt} displayLanguage={displayLanguage} returnFocusToGrid={focusGrid}
+        onChoose={choice => {closeModal("reopenFile"); modal.args.resolve(choice);}} /></LazySurfaceBoundary> : null}
     {modal?.id === "cellShift" ? <WorkbookCellShiftDialog key={modal.args.mode} session={session} mode={modal.args.mode} displayLanguage={displayLanguage}
       onClose={() => closeModal("cellShift")} returnFocusToGrid={focusGrid} onOutcome={outcome} onError={onError} /> : null}
     {modal?.id === "createTable" ? <WorkbookCreateTableDialog session={session} displayLanguage={displayLanguage} onError={onError} returnFocusToGrid={focusGrid} onClose={() => closeModal("createTable")} /> : null}
@@ -653,7 +666,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     {modal?.id === "pivotCreation" ? <LazySurfaceBoundary kind="modal" title={t("pivotTable.title")} onClose={() => closeModal("pivotCreation")} onReturnFocus={focusGrid}>
       <WorkbookCreatePivotDialog.Component session={session} displayLanguage={displayLanguage} onClose={() => closeModal("pivotCreation")} returnFocusToGrid={focusGrid} /></LazySurfaceBoundary> : null}
     {modal?.id === "library" && library && onNewWorkbook ? <LazySurfaceBoundary kind="modal" title={t("library.title")} onClose={() => closeModal("library")} onReturnFocus={focusGrid}>
-      <WorkbookLibraryDialog.Component library={library} displayLanguage={displayLanguage} onClose={() => closeModal("library")} onNewWorkbook={onNewWorkbook} onImport={openFile.run} onRetrySave={onRetrySave} /></LazySurfaceBoundary> : null}
+      <WorkbookLibraryDialog.Component library={library} displayLanguage={displayLanguage} onClose={() => closeModal("library")} onNewWorkbook={async () => {await onNewWorkbook(); closeModal("library"); requestAnimationFrame(focusGrid);}} onImport={openFile.run} onRetrySave={onRetrySave} /></LazySurfaceBoundary> : null}
     {modal?.id === "colorTheme" ? <LazySurfaceBoundary kind="modal" title={t("colorThemes.title")} onClose={() => closeModal("colorTheme")} onReturnFocus={focusSheet}>
       <WorkbookColorThemeDialog.Component session={session} onClose={() => closeModal("colorTheme")} returnFocusToGrid={focusSheet} displayLanguage={displayLanguage} /></LazySurfaceBoundary> : null}
     {modal?.id === "settings" && onDisplayLanguageChange ? <LazySurfaceBoundary kind="modal" title={t("settings.title")} onClose={() => closeModal("settings")} onReturnFocus={focusSheet}>

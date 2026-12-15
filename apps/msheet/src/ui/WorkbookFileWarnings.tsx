@@ -5,6 +5,7 @@ import {MessageBanner} from "./WorkbookMessageBanner";
 import {ChevronRightIcon} from "./icons";
 export interface WorkbookFileNotice {
   readonly fileName: string;
+  readonly replacementRemovalFailed?: boolean;
   /** "cancel": the user cancelled opening the file; the workbook is unchanged. */
   readonly operation: "open" | "save" | "cancel";
   readonly diagnostics: readonly WorkbookFileDiagnostic[];

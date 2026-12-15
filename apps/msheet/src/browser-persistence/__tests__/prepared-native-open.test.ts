@@ -12,7 +12,7 @@ const hosts: WorkbookLibraryHost[] = [];
 afterEach(async () => {for (const host of hosts.splice(0)) {host.dispose(); await host.flush();} vi.restoreAllMocks();});
 const onError = (error: unknown) => {throw error;};
 const at = {row: 0, col: 0};
-const file = (bytes: Uint8Array) => ({name: "Prepared.msheet", size: bytes.length, arrayBuffer: async () => new Uint8Array(bytes).buffer}) as File;
+const file = (bytes: Uint8Array) => ({name: "Prepared.msheet", size: bytes.length, lastModified: 1234, arrayBuffer: async () => new Uint8Array(bytes).buffer}) as File;
 async function probe() {
   let evaluations = 0;
   const definition = {id: "probe", canonicalName: "PROBE", category: "test", impl: () => {evaluations++; return {kind: "number" as const, value: 7};}};

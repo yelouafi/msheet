@@ -1,3 +1,4 @@
+import type {ChooseWorkbookReopen} from "./ui/WorkbookReopenDialog";
 import {workbookNoticeReason} from "./workbook-open-error";
 import {getUiStrings} from "./ui/ui-messages";
 import {loadPersistedDisplayLanguage, loadPersistedUiSettings, savePersistedDefaultWorkbookSettings, savePersistedDisplayLanguage} from "./store/display-language-persistence";
@@ -85,11 +86,22 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
     if (disposed || host.entry.id !== id) return;
     fileNotice = {fileName: `${fileName}.${format}`, operation: "save", diagnostics}; render();
   };
-  const openFile = async (file: File) => {
-    const diagnostics = await host.import(file);
+  const openFile = async (file: File, choose: ChooseWorkbookReopen) => {
+    // Save a pending edit first so a match on the current workbook carries its up-to-date version.
+    await host.flush();
+    const matches = (await host.list()).filter(entry => (entry.source?.name ?? entry.fileName)?.toLowerCase() === file.name.toLowerCase())
+      .sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
+    if (disposed) return;
+    const match = matches[0];
+    const choice = match ? await choose({entry: match, fileName: file.name,
+      exact: match.source?.name === file.name && match.source.size === file.size && match.source.lastModified === file.lastModified}) : "both";
+    if (disposed || choice === "cancel") return;
+    if (choice === "open") {if (match.id !== host.entry.id) await host.open(match.id); return;}
+    const replacement = choice === "replace" ? await host.importReplacing(file, match.id, match.version) : undefined;
+    const diagnostics = choice === "replace" ? replacement?.diagnostics ?? null : await host.import(file);
     if (disposed) return;
     if (diagnostics === null) {fileNotice = {fileName: file.name, operation: "cancel", diagnostics: []}; render(); return;}
-    fileNotice = {fileName: file.name, operation: "open", diagnostics}; render();
+    fileNotice = {fileName: file.name, operation: "open", diagnostics, ...(replacement?.removalError != null ? {replacementRemovalFailed: true} : {})}; render();
     requestPersistence();
   };
   const render = () => {
@@ -99,7 +111,7 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
       controller = new WorkbookInteractionController(session, report);
       generation++; fileNotice = undefined;
     }
-    root.render(<StrictMode><WorkbookWorkspaceFrame busy={host.busy} progress={host.progress} onCancel={host.cancelOpen} displayLanguage={displayLanguage}>
+    root.render(<StrictMode><WorkbookWorkspaceFrame busy={host.busy} progress={host.progress} onCancel={host.canCancelOpen ? host.cancelOpen : undefined} displayLanguage={displayLanguage}>
       <WorkbookWorkspace position={host.position} workbookName={name()} workbookId={host.entry.id} onNewWorkbook={() => host.create()}
         library={{activeId: host.entry.id, list: host.list, open: id => host.open(id), rename: host.rename,
           duplicate: host.duplicate, remove: host.remove, download: id => download("msheet", id), reloadSaved: host.reloadSaved, saveAsNew: host.saveAsNew}}

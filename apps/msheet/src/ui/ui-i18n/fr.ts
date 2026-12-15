@@ -1,6 +1,20 @@
 import type { UiMessageKey } from "./contract";
 
 export const FR_UI_MESSAGES = {
+    "fileReopen.title": "Ouvrir un classeur",
+    "fileReopen.exact": "« {{fileName}} » est déjà enregistré dans ce navigateur (dernier enregistrement : {{date}}).",
+    "fileReopen.exactNamed": "« {{fileName}} » est déjà enregistré dans ce navigateur sous le nom « {{name}} » (dernier enregistrement : {{date}}).",
+    "fileReopen.different": "Un autre fichier nommé « {{fileName}} » est déjà enregistré dans ce navigateur (dernier enregistrement : {{date}}).",
+    "fileReopen.differentNamed": "Un autre fichier nommé « {{fileName}} » est déjà enregistré dans ce navigateur sous le nom « {{name}} » (dernier enregistrement : {{date}}).",
+    "fileReopen.openSaved": "Ouvrir la copie enregistrée",
+    "fileReopen.openSavedHint": "Continuer à travailler sur la copie enregistrée dans ce navigateur. Le fichier n’est pas lu.",
+    "fileReopen.replaceSaved": "Remplacer la copie enregistrée",
+    "fileReopen.replaceHint": "Ouvrir le fichier et supprimer la copie enregistrée.",
+    "fileReopen.keepBoth": "Conserver les deux",
+    "fileReopen.keepBothHint": "Ouvrir le fichier comme un classeur distinct.",
+    "fileReopen.lossWarning": "Les modifications apportées à la copie enregistrée dans ce navigateur seront perdues.",
+    "fileReopen.removeFailed": "Le fichier a été ouvert, mais la copie enregistrée précédente n’a pas pu être supprimée.",
+
     "colorPicker.theme": "Couleurs du thème",
     "colorPicker.hyperlink": "Valeur par défaut du lien hypertexte",
     "colorPicker.rgb": "Couleur RVB",

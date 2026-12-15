@@ -1,4 +1,4 @@
-import {exerciseWorkbookLibrary} from "./workbook-library-behavior";
+import {exerciseWorkbookLibrary, exerciseWorkbookFileReopen} from "./workbook-library-behavior";
 import {expect, test} from "bun:test";
 import {origin, captureFailure, ensureWebviewTmpDir} from "./harness";
 import {openWorkbookBrowser} from "./workbook-browser";
@@ -32,4 +32,11 @@ test("IndexedDB transactions keep documents and metadata atomic and reject stale
     return {successful, rejected, version: winner.entry.version, consistent: JSON.stringify(Array.from(winner.document)) === JSON.stringify(winner.entry.name === 'First' ? [0x1f, 0x8b, 0xff, 0x00] : [4, 5, 6]), rollbackUnchanged, resurrected};
   })()`);
   expect(result).toEqual({successful: 1, rejected: 1, version: 2, consistent: true, rollbackUnchanged: true, resurrected: false});
+}, 30_000);
+
+
+test("reopening a disk file offers saved, keep-both, replace and cancel choices", async () => {
+  await using view = new Bun.WebView({width: 1440, height: 900, dataStore: "ephemeral"});
+  try {await exerciseWorkbookFileReopen(view, origin);}
+  catch (error) {await captureFailure(view, "workbook-reopen-failure"); throw error;}
 }, 30_000);

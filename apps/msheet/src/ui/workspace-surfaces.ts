@@ -44,6 +44,7 @@ export const workspaceSurfaces: {readonly [K in WorkspaceSurfaceName]: Workspace
   WorkbookConditionalFormatPanel: surface("WorkbookConditionalFormatPanel"),
   WorkbookCreatePivotDialog: surface("WorkbookCreatePivotDialog"),
   WorkbookFillSeriesDialog: surface("WorkbookFillSeriesDialog"),
+  WorkbookReopenDialog: surface("WorkbookReopenDialog"),
   WorkbookLibraryDialog: surface("WorkbookLibraryDialog"),
   WorkbookNoteDialog: surface("WorkbookNoteDialog"),
   WorkbookPasteSpecialDialog: surface("WorkbookPasteSpecialDialog"),

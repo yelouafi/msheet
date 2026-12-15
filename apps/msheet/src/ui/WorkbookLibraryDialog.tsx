@@ -5,6 +5,7 @@ import type {WorkbookLibraryEntry} from "../browser-persistence/workbook-library
 import {WorkbookLibraryConflict} from "../browser-persistence/workbook-library";
 import {WorkbookLibrarySaveError} from "../browser-persistence/workbook-library-host";
 import {getUiStrings} from "./ui-messages";
+import {workbookLibraryLabel} from "./workbook-library-label";
 import type {DisplayLanguageSetting} from "./display-language";
 import {useMountedRef} from "./use-mounted-ref";
 import {ModalDialog, type ModalDialogHandle} from "./kit/ModalDialog";
@@ -35,7 +36,7 @@ export function WorkbookLibraryDialog({library, displayLanguage, onClose, onNewW
   const [deleteId, setDeleteId] = useState<string>();
   const [discard, setDiscard] = useState(false);
   const mounted = useMountedRef(), dialog = useRef<ModalDialogHandle>(null), first = useRef<HTMLButtonElement>(null);
-  const label = (entry: WorkbookLibraryEntry) => entry.name ?? entry.fileName?.replace(/\.(msheet|xlsx)$/i, "") ?? t("workbook.untitled");
+  const label = (entry: WorkbookLibraryEntry) => workbookLibraryLabel(entry, t("workbook.untitled"));
   const problem = (failure: unknown) => failure instanceof WorkbookLibraryConflict ? t("library.conflict")
     : failure instanceof WorkbookLibrarySaveError ? t("library.saveFailed") : workbookOpenErrorMessage(failure, t, "feedback.operationFailed");
   const submission = useSessionSubmit({toError: problem}), {busy, error, setError} = submission;
