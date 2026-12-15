@@ -682,6 +682,93 @@ describe("current workspace files and hyperlinks", () => {
     expect(await repository.active()).toBe(entries[0]!.id);
   });
 
+  /** A file drop on the grid as the browser fires it (jsdom has no DragEvent). */
+  const dropFiles = (files: File[]) => {
+    const event = new Event("drop", {bubbles: true, cancelable: true});
+    Object.defineProperty(event, "dataTransfer", {value: {types: ["Files"], files, items: files.map(file => ({kind: "file", getAsFile: () => file}))}});
+    act(() => {document.querySelector('[data-testid="workbook-grid"]')!.dispatchEvent(event);});
+    return event.defaultPrevented;
+  };
+  const nativeFile = async (name: string, input: string) => {
+    const runtime = createWorkbookRuntime({rows: 20, cols: 10, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
+    expect(await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input}]})).toMatchObject({status: "committed"});
+    const {bytes} = await native.export(runtime.snapshot().document()); runtime.dispose();
+    return new File([new Uint8Array(bytes)], name, {type: "application/vnd.msheet"});
+  };
+  const messageText = (container: HTMLElement) => within(container).queryByTestId("workbook-message-text")?.textContent ?? null;
+
+  it("opens the first supported dropped file like Open…, says so, and offers the reopen choice when it is dropped again", async () => {
+    const {container} = await mount(), repository = new IndexedDbWorkbookLibrary(indexedDB);
+    const plan = await nativeFile("Quarterly plan.msheet", "Dropped value");
+    expect(dropFiles([new File(["x"], "notes.txt"), plan])).toBe(true);
+    await waitFor(() => {
+      expect(cell(0, 0)?.input).toBe("Dropped value");
+      expect(within(container).getByTestId("workbook-name").textContent).toBe("Quarterly plan");
+    });
+    expect(messageText(container)).toBe("You are editing a copy saved in this browser. The original file “Quarterly plan.msheet” is not changed. Opened the first of 2 dropped files.");
+    expect((await activeStoredWorkbook()).entry.fileName).toBe("Quarterly plan.msheet");
+    await waitFor(async () => expect(await repository.list()).toHaveLength(2));
+    // The same file dropped again: the saved copy is offered, as after Open….
+    await act(async () => {await setCellInput(0, 0, "Edited");});
+    dropFiles([plan]);
+    const dialog = await within(container).findByRole("dialog", {name: "Open workbook"});
+    expect(dialog.textContent).toContain("“Quarterly plan.msheet” is already saved in this browser");
+    fireEvent.click(within(dialog).getByRole("button", {name: "Cancel"}));
+    await waitFor(() => expect(within(container).queryByRole("dialog")).toBeNull());
+    expect(cell(0, 0)?.input).toBe("Edited");
+    expect(await repository.list()).toHaveLength(2);
+  });
+
+  it("dropping a file saved as another workbook and choosing Open saved copy switches to it, focuses its grid and counts the drop", async () => {
+    const {container} = await mount();
+    const plan = await nativeFile("Quarterly plan.msheet", "Dropped value");
+    dropFiles([plan]);
+    await waitFor(() => expect(cell(0, 0)?.input).toBe("Dropped value"));
+    const planId = props.workbookId;
+    await act(async () => {await props.onNewWorkbook!();});
+    await waitFor(() => expect(props.workbookId).not.toBe(planId));
+    expect(cell(0, 0)).toBeUndefined();
+    dropFiles([plan, new File(["x"], "notes.txt")]);
+    const dialog = await within(container).findByRole("dialog", {name: "Open workbook"});
+    fireEvent.click(within(dialog).getByRole("button", {name: "Open saved copy"}));
+    await waitFor(() => expect(props.workbookId).toBe(planId));
+    expect(cell(0, 0)?.input).toBe("Dropped value");
+    await waitFor(() => expect(document.activeElement).toBe(within(container).getByTestId("workbook-grid")));
+    expect(messageText(container)).toBe("Opened the first of 2 dropped files.");
+  });
+
+  it("opens a dropped XLSX with its loss warnings and the dropped-files count, and refuses a malformed one", async () => {
+    const {container} = await mount();
+    const cells = legacyResultCells + `<row r="14">${formulaCell("C14", 'LEN("abc")', "9")}</row>`;
+    const bytes = await formulaResultFixture([{name: "S", cells}]);
+    dropFiles([new File([Uint8Array.from(bytes).buffer], "Legacy results.xlsx"), new File(["x"], "notes.txt")]);
+    const warnings = await within(container).findByTestId("workbook-file-warnings", {}, {timeout: 5000});
+    expect(cell(3, 2)?.value).toEqual({kind: "number", value: 15});
+    expect(cell(13, 2)?.value).toEqual({kind: "number", value: 3});
+    expect(within(warnings).getByTestId("workbook-file-copy-notice").textContent)
+      .toBe("You are editing a copy saved in this browser. The original file “Legacy results.xlsx” is not changed.");
+    expect(within(warnings).getByTestId("workbook-drop-info").textContent).toBe("Opened the first of 2 dropped files.");
+    expect(warnings.querySelectorAll("li")).toHaveLength(2);
+    const identity = props.session;
+    dropFiles([new File(["not a workbook"], "broken.xlsx")]);
+    await waitFor(() => expect(messageText(container)).toBe("broken.xlsx could not be opened: the file is not a valid XLSX workbook."));
+    expect(props.session).toBe(identity);
+    expect(cell(3, 2)?.value).toEqual({kind: "number", value: 15});
+  });
+
+  it("refuses a drop with no supported file and keeps the current workbook", async () => {
+    const {container} = await mount(), repository = new IndexedDbWorkbookLibrary(indexedDB);
+    await act(async () => {await setCellInput(0, 0, "Keep me");});
+    const identity = props.session, workbook = snapshot().workbook;
+    expect(dropFiles([new File(["x"], "notes.txt"), new File(["x"], "photo.png")])).toBe(true);
+    expect(messageText(container)).toBe("notes.txt could not be opened: this file type is not supported. Open an .xlsx, .msheet, .csv or .tsv file.");
+    await act(async () => {});
+    expect(props.session).toBe(identity);
+    expect(snapshot().workbook).toBe(workbook);
+    expect(cell(0, 0)?.input).toBe("Keep me");
+    expect(await repository.list()).toHaveLength(1);
+  });
+
   it("Make a copy saves the current workbook as “<name> (copy)” in this browser and switches to it", async () => {
     const {container} = await mount(), repository = new IndexedDbWorkbookLibrary(indexedDB);
     await act(async () => {

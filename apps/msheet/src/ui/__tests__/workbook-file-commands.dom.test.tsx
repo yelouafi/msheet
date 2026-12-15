@@ -104,13 +104,13 @@ it.each([
   expect(view.queryByRole("alert")).toBeNull();
 });
 
-function OpenWithImport({openFile, importDelimitedText}: {openFile: (file: File) => Promise<void>; importDelimitedText?: (file: File) => void}) {
+function OpenWithImport({openFile, importDelimitedText}: {openFile: (file: File) => Promise<void>; importDelimitedText?: (file: File) => Promise<boolean>}) {
   const command = useWorkbookOpenFile({openFile, importDelimitedText, displayLanguage: "en"});
   return <>{command.view}</>;
 }
 it("hands CSV/TSV files picked through Open to the delimited-text import and opens workbooks itself", async () => {
   const opened: string[] = [], imported: string[] = [];
-  const view = render(<OpenWithImport openFile={async file => {opened.push(file.name);}} importDelimitedText={file => {imported.push(file.name);}} />);
+  const view = render(<OpenWithImport openFile={async file => {opened.push(file.name);}} importDelimitedText={async file => {imported.push(file.name); return true;}} />);
   const input = view.getByTestId("workbook-open-file") as HTMLInputElement;
   expect(input.accept).toBe(".msheet,.xlsx,.csv,.tsv,text/csv,text/tab-separated-values");
   for (const file of [new File(["a"], "a.CSV"), new File(["b"], "b.tsv"), new File(["c"], "c", {type: "text/csv"}),

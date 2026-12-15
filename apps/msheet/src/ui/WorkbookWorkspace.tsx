@@ -27,7 +27,9 @@ import {useWorkbookDelimitedTextControls, WorkbookDelimitedTextControlsView} fro
 import {WorkbookBorderStylePopover} from "./WorkbookBorderStyleControls";
 import {WorkbookTextStylePopover} from "./WorkbookFontColorControls";
 import {WorkbookOutlinePopover} from "./WorkbookOutlineControls";
-import {useWorkbookOpenFile, useWorkbookSaveCopy} from "./workbook-file-commands";
+import {useWorkbookOpenFile, useWorkbookSaveCopy, type WorkbookOpenFileOptions} from "./workbook-file-commands";
+import {useWorkbookFileDrop} from "./use-workbook-file-drop";
+import {DropOverlay} from "./kit/DropOverlay";
 import {useMountedRef} from "./use-mounted-ref";
 import {getWorkbookTextToColumnsAvailability, getWorkbookTextToColumnsDisabledReason, getWorkbookObjectDuplicationReadModel, getWorkbookObjectDuplicationDisabledReason} from "./spreadsheet-ui-session";
 import {WorkbookHyperlinkDialog} from "./WorkbookHyperlinkDialog";
@@ -100,6 +102,15 @@ const WINDOW_SHORTCUTS = WORKSPACE_SHORTCUTS.filter(binding => binding.listener 
  */
 const fileInfoNotice = (notice: WorkbookFileNotice | undefined, id: number) => notice && !notice.diagnostics.length
   && (notice.operation === "open" || notice.operation === "save" || notice.operation === "copy") ? {notice, id} : undefined;
+/** "Opened the first of N dropped files." after a dropped file switched to its saved copy (no open row says it). */
+const switchDropNotice = (notice: WorkbookFileNotice | undefined, id: number) =>
+  notice?.operation === "switch" && (notice.droppedFiles ?? 0) > 1 ? {count: notice.droppedFiles ?? 0, id} : undefined;
+/** Whether keyboard focus is in a field that takes typed text (its value may be an uncommitted draft). */
+const textEntryFocused = () => {
+  const active = document.activeElement;
+  return active instanceof HTMLTextAreaElement || active instanceof HTMLElement && active.isContentEditable
+    || active instanceof HTMLInputElement && !["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"].includes(active.type);
+};
 const toKeyInput = (event: KeyboardEvent): KeyInput => ({key: event.key, code: event.code, ctrl: event.ctrlKey, meta: event.metaKey,
   shift: event.shiftKey, alt: event.altKey, composing: event.isComposing});
 /** Replacement app composition. The host owns runtime lifetime, dimensions and persistence. */
@@ -119,7 +130,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
    * everything is saved afterwards. The workspace commits an active cell edit first.
    */
   onSave?: () => Promise<boolean>;
-  onOpenFile?: (file: File, choose: ChooseWorkbookReopen) => Promise<void>;
+  /** Open… and a file dropped on the window; `options.droppedFiles` says how many were dropped when there were several. */
+  onOpenFile?: (file: File, choose: ChooseWorkbookReopen, options?: WorkbookOpenFileOptions) => Promise<void>;
   /** Downloads the workbook as .msheet, named `fileName` (without the extension) when given, else after the workbook. */
   onSaveCopy?: (fileName?: string) => Promise<void>;
   /** Downloads the workbook as .xlsx, named like `onSaveCopy`. */
@@ -150,6 +162,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const [replacementFailure, setReplacementFailure] = useState(() => fileNotice?.replacementRemovalFailed ? 0 : undefined);
   // A clean open ("you are editing a browser copy") or download ("Downloaded …"); with diagnostics the warning row says it.
   const [fileInfo, setFileInfo] = useState(() => fileInfoNotice(fileNotice, 0));
+  // "Opened the first of N dropped files." for a CSV/TSV import preview or a switch to a saved copy; a workbook open
+  // says it in its own notice row.
+  const [dropInfo, setDropInfo] = useState(() => switchDropNotice(fileNotice, 0));
   if (fileNotice !== seenFileNotice) {
     setSeenFileNotice(fileNotice);
     if (fileNotice?.replacementRemovalFailed) setReplacementFailure(++noticeIds.current);
@@ -157,6 +172,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     if (hasWorkbookFileWarnings(fileNotice)) setFileWarnings({notice: fileNotice, id: ++noticeIds.current});
     const info = fileInfoNotice(fileNotice, noticeIds.current + 1);
     if (info) {noticeIds.current++; setFileInfo(info);}
+    const dropped = switchDropNotice(fileNotice, noticeIds.current + 1);
+    if (dropped) {noticeIds.current++; setDropInfo(dropped);}
   }
   // "All changes are saved in this browser.": each confirmed Save posts it anew (restarting its timeout). It answers
   // that Save only: it goes as soon as another command commits or runs, or the save state leaves "saved".
@@ -277,8 +294,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   }, [viewport !== undefined]);
   const gridViewport = viewport ?? {...size, scrollLeft: 0, scrollTop: 0};
   const focusGrid = useCallback(() => root.current?.querySelector<HTMLElement>('[data-testid="workbook-grid"]')?.focus(), []);
-  // Make a copy switches to the copy (a new workspace, posted with its notice): keyboard focus continues on its grid.
-  useEffect(() => {if (fileNotice?.operation === "copy") focusGrid();}, [fileNotice, focusGrid]);
+  // Make a copy switches to the copy, and Open saved copy to the saved workbook (a new workspace, posted with its
+  // notice): keyboard focus continues on its grid.
+  useEffect(() => {if (fileNotice?.operation === "copy" || fileNotice?.operation === "switch") focusGrid();}, [fileNotice, focusGrid]);
   // Rarely used surfaces load once the browser is idle after the grid is usable (workspace-surfaces.ts).
   useEffect(() => scheduleWorkspaceSurfacePreload(preloadLazySurfaces), []);
   const collapseInspector = () => {dispatchSurface({type: "setPanelCollapsed", collapsed: true}); focusGrid();};
@@ -369,8 +387,19 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     if (liveSurface.current.modal || !mounted.current) return Promise.resolve("cancel");
     return new Promise(resolve => dispatchSurface({type: "openModal", modal: {id: "reopenFile", args: {prompt, resolve}}}));
   };
-  const openFile = useWorkbookOpenFile({openFile: file => onOpenFile?.(file, chooseReopen) ?? noFileOperation(), importDelimitedText: delimitedText.importFile,
-    disabled: editing, displayLanguage, returnFocusToGrid: focusGrid});
+  const openFile = useWorkbookOpenFile({openFile: (file, options) => onOpenFile?.(file, chooseReopen, options) ?? noFileOperation(),
+    importDelimitedText: delimitedText.importFile, disabled: editing, displayLanguage, returnFocusToGrid: focusGrid,
+    onDroppedPreview: count => {if (mounted.current) setDropInfo({count, id: ++noticeIds.current});}});
+  // Files dropped on the window open like Open… (the same handler), unless an edit, a focused text field (its draft
+  // would commit when the open flow's dialog takes focus), a modal, a full-screen view, the command finder, a pending
+  // open or import, or the host's lock (an inert root) holds the workspace.
+  const fileDrop = useWorkbookFileDrop({
+    canOpen: () => !!onOpenFile && openFile.enabled && !delimitedText.busy && !session.snapshot().editing && !textEntryFocused()
+      && !liveSurface.current.modal && !liveSurface.current.fullscreen && !liveSurface.current.finder
+      && !root.current?.closest("[inert]") && !document.querySelector(BLOCKING_DIALOG_SELECTOR),
+    // Focus moves only once the drop is taken; the open flow's dialog then takes it from the grid.
+    onDrop: (files, unsupported) => {openFile.openDropped(files, unsupported); focusGrid();},
+  });
   // One download at a time across the finder's downloads and the Save as dialog.
   const downloadActive = useRef(false), [downloading, setDownloading] = useState(false);
   const exclusiveDownload = async <T,>(task: () => Promise<T>): Promise<{done: T} | null> => {
@@ -597,7 +626,12 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       dismissLabel={t("feedback.dismiss")} onDismiss={() => setFileInfo(undefined)}>
       {t(fileInfo.notice.operation === "open" ? "feedback.openedBrowserCopy" : fileInfo.notice.operation === "copy" ? "feedback.madeCopy" : "feedback.downloaded",
         {name: fileInfo.notice.fileName, fileName: fileInfo.notice.fileName})}
+      {fileInfo.notice.operation === "open" && (fileInfo.notice.droppedFiles ?? 0) > 1
+        ? <> <span data-testid="workbook-drop-info">{t("fileDrop.firstOfMany", {count: fileInfo.notice.droppedFiles ?? 0})}</span></> : null}
     </MessageBanner>});
+  if (dropInfo) messageItems.push({id: `drop-info:${dropInfo.id}`, tier: "info", render: () =>
+    <MessageBanner tone="info" role="status" testId="workbook-drop-info" dismissLabel={t("feedback.dismiss")}
+      onDismiss={() => setDropInfo(undefined)}>{t("fileDrop.firstOfMany", {count: dropInfo.count})}</MessageBanner>});
   if (fileWarnings) messageItems.push({id: `file-warnings:${fileWarnings.id}`, tier: "warning", render: () =>
     <WorkbookFileWarnings notice={fileWarnings.notice} displayLanguage={displayLanguage} onDismiss={() => setFileWarnings(undefined)} />});
   if (unopenableNotice) messageItems.push({id: `unopenable:${unopenableNotice.name ?? ""}:${unopenableNotice.reason}`, tier: "warning", render: () =>
@@ -644,6 +678,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         <Separator />
       </>} />
     {onOpenFile ? openFile.view : null}{saveCopy.view}{downloadXlsx.view}
+    {fileDrop.shown ? <DropOverlay testId="workbook-drop-overlay" title={t("fileDrop.title")} hint={t("fileDrop.types")} /> : null}
     <WorkbookDelimitedTextControlsView controls={delimitedText} displayLanguage={displayLanguage} />
     <WorkbookBorderStylePopover session={session} displayLanguage={displayLanguage} onError={onError} open={commandPopover?.kind === "borderStyle"}
       anchorRef={commandPopoverAnchor} onClose={closeCommandPopover} onReturnFocus={focusGrid} />

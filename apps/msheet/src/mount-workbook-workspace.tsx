@@ -1,4 +1,5 @@
 import type {ChooseWorkbookReopen} from "./ui/WorkbookReopenDialog";
+import type {WorkbookOpenFileOptions} from "./ui/workbook-file-commands";
 import {workbookNoticeReason} from "./workbook-open-error";
 import {getUiStrings} from "./ui/ui-messages";
 import {loadPersistedDisplayLanguage, loadPersistedUiSettings, savePersistedDefaultWorkbookSettings, savePersistedDisplayLanguage} from "./store/display-language-persistence";
@@ -6,6 +7,7 @@ import {createWorkbookFileFormats, type WorkbookFileFormat} from "./workbook-fil
 import type {WorkbookFileNotice} from "./ui/WorkbookFileWarnings";
 import {downloadBytes} from "./workbook-file-download";
 import {StrictMode} from "react";
+import {installFileDragGuard} from "./file-drag-guard";
 import type {Root} from "react-dom/client";
 import {flushSync} from "react-dom";
 import {WorkbookInteractionController} from "@msheet/interaction";
@@ -29,6 +31,8 @@ export interface MountWorkbookWorkspaceOptions {
 
 /** Own the browser library and replace complete runtime sessions when opening a workbook. */
 export async function mountWorkbookWorkspace(root: Root, {requestPersistentStorage = requestBrowserPersistentStorage}: MountWorkbookWorkspaceOptions = {}): Promise<() => void> {
+  // Before the first wait: file drags are cancelled on every screen this mount shows (main.tsx also keeps one for the page).
+  const releaseDragGuard = installFileDragGuard();
   const report = (error: unknown) => console.error(error);
   let displayLanguage = loadPersistedDisplayLanguage();
   const storageUnavailable = (catalog = false) => {
@@ -40,7 +44,7 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
         <button type="button" className="rounded bg-accent px-3 py-1.5 text-sm text-accent-fg hover:bg-accent-hover" onClick={() => window.location.reload()}>{t("startup.reload")}</button>
       </div>
     </div></StrictMode>);
-    return () => root.unmount();
+    return () => {releaseDragGuard(); root.unmount();};
   };
   if (typeof indexedDB === "undefined") return storageUnavailable();
   const repository = new IndexedDbWorkbookLibrary(indexedDB);
@@ -87,7 +91,7 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
     if (disposed || host.entry.id !== id) return;
     fileNotice = {fileName: `${fileName}.${format}`, operation: "save", diagnostics}; render();
   };
-  const openFile = async (file: File, choose: ChooseWorkbookReopen) => {
+  const openFile = async (file: File, choose: ChooseWorkbookReopen, options?: WorkbookOpenFileOptions) => {
     // Save a pending edit first so a match on the current workbook carries its up-to-date version.
     await host.flush();
     const matches = (await host.list()).filter(entry => (entry.source?.name ?? entry.fileName)?.toLowerCase() === file.name.toLowerCase())
@@ -97,12 +101,18 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
     const choice = match ? await choose({entry: match, fileName: file.name,
       exact: match.source?.name === file.name && match.source.size === file.size && match.source.lastModified === file.lastModified}) : "both";
     if (disposed || choice === "cancel") return;
-    if (choice === "open") {if (match.id !== host.entry.id) await host.open(match.id); return;}
+    if (choice === "open") {
+      if (match.id !== host.entry.id) await host.open(match.id);
+      if (disposed) return;
+      fileNotice = {fileName: file.name, operation: "switch", diagnostics: [], ...(options?.droppedFiles ? {droppedFiles: options.droppedFiles} : {})}; render();
+      return;
+    }
     const replacement = choice === "replace" ? await host.importReplacing(file, match.id, match.version) : undefined;
     const diagnostics = choice === "replace" ? replacement?.diagnostics ?? null : await host.import(file);
     if (disposed) return;
     if (diagnostics === null) {fileNotice = {fileName: file.name, operation: "cancel", diagnostics: []}; render(); return;}
-    fileNotice = {fileName: file.name, operation: "open", diagnostics, ...(replacement?.removalError != null ? {replacementRemovalFailed: true} : {})}; render();
+    fileNotice = {fileName: file.name, operation: "open", diagnostics, ...(replacement?.removalError != null ? {replacementRemovalFailed: true} : {}),
+      ...(options?.droppedFiles ? {droppedFiles: options.droppedFiles} : {})}; render();
     requestPersistence();
   };
   // Make a copy: the copy of the current workbook becomes current; its notice names it.
@@ -157,7 +167,7 @@ export async function mountWorkbookWorkspace(root: Root, {requestPersistentStora
   render();
   return () => {
     if (disposed) return;
-    disposed = true; window.removeEventListener("beforeunload", beforeUnload);
+    disposed = true; releaseDragGuard(); window.removeEventListener("beforeunload", beforeUnload);
     window.removeEventListener("pagehide", flushPosition); document.removeEventListener("visibilitychange", visibility);
     stop(); root.unmount(); controller.dispose(); host.dispose();
     void host.flush().finally(() => exporter?.dispose()).catch(report);

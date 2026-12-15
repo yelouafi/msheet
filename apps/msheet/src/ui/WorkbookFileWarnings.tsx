@@ -8,17 +8,20 @@ export interface WorkbookFileNotice {
   readonly replacementRemovalFailed?: boolean;
   /**
    * "cancel": the user cancelled opening the file; the workbook is unchanged. "copy": Make a copy switched to the new
-   * browser copy named `fileName`.
+   * browser copy named `fileName`. "switch": opening `fileName` chose its copy already saved in this browser.
    */
-  readonly operation: "open" | "save" | "cancel" | "copy";
+  readonly operation: "open" | "save" | "cancel" | "copy" | "switch";
   readonly diagnostics: readonly WorkbookFileDiagnostic[];
+  /** An open or switch for the first of several dropped files: how many were dropped. */
+  readonly droppedFiles?: number;
 }
 /** Whether a file notice has loss diagnostics to show (a clean open or save shows nothing). */
 export const hasWorkbookFileWarnings = (notice?: WorkbookFileNotice): notice is WorkbookFileNotice => !!notice?.diagnostics.length;
 
 /**
  * XLSX loss diagnostics as a message-area row; it stays until dismissed. An opened file's row starts with the
- * browser-copy notice (one row: a separate information row would expire behind this warning).
+ * browser-copy notice, and for the first of several dropped files says so (one row: a separate information row would
+ * expire behind this warning).
  */
 export function WorkbookFileWarnings({notice, displayLanguage, onDismiss}: {notice?: WorkbookFileNotice; displayLanguage?: DisplayLanguageSetting; onDismiss?: () => void}) {
   const {t, language} = getUiStrings(displayLanguage);
@@ -26,11 +29,12 @@ export function WorkbookFileWarnings({notice, displayLanguage, onDismiss}: {noti
   const warnings = notice.diagnostics;
   const one = new Intl.PluralRules(language).select(warnings.length) === "one";
   // An opened file's row names the file in its first line; the summary then gives only the count.
-  const opened = notice.operation === "open";
+  const opened = notice.operation === "open", dropped = notice.droppedFiles ?? 0;
   const summary = opened ? t(one ? "file.xlsx.compatibilityWarningCountOne" : "file.xlsx.compatibilityWarningCount", {count: warnings.length})
     : t("feedback.xlsxSavedWithWarnings", {detail: t(one ? "file.xlsx.compatibilityWarningDetailOne" : "file.xlsx.compatibilityWarningDetail", {name: notice.fileName, count: warnings.length})});
   return <MessageBanner tone="warning" role="note" testId="workbook-file-warnings" onDismiss={onDismiss} dismissLabel={t("feedback.dismiss")}>
     {opened ? <p data-testid="workbook-file-copy-notice">{t("feedback.openedBrowserCopy", {name: notice.fileName})}</p> : null}
+    {opened && dropped > 1 ? <p data-testid="workbook-drop-info">{t("fileDrop.firstOfMany", {count: dropped})}</p> : null}
     <details className="group max-h-40 overflow-auto">
       {/* The kit chevron replaces the browser's disclosure triangle; it turns down while the list is open. */}
       <summary className="flex cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden">

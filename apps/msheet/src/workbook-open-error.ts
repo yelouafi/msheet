@@ -10,7 +10,10 @@ const errorLabels: Record<string, UiMessageKey> = {
   "calculationLimit": "file.openError.calculationLimit",
   "invalid-document": "file.openError.invalidDocument", "unsupported-version": "file.openError.unsupportedVersion",
   "workbook-changed": "file.openError.changed", "file-too-large": "file.openError.tooLarge",
+  "unsupported-file-type": "file.openError.unsupportedType",
 };
+/** Refused before reading: a dropped file or folder whose type Open does not accept. */
+export const UNSUPPORTED_FILE_TYPE = {code: "unsupported-file-type"} as const;
 /** Translate format and runtime refusal codes at the app boundary. */
 export function workbookOpenErrorMessageKey(error: unknown, fallback: UiMessageKey = "file.openError.generic"): UiMessageKey {
   const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : "";
@@ -44,6 +47,7 @@ const refusalReasons: Partial<Record<UiMessageKey, UiMessageKey>> = {
   "file.openError.generic": "file.openRefusalReason.generic",
   "file.xlsx.openError.emptyWorkbook": "file.openRefusalReason.xlsx.emptyWorkbook",
   "file.xlsx.openError.invalidFile": "file.openRefusalReason.xlsx.invalidFile",
+  "file.openError.unsupportedType": "file.openRefusalReason.unsupportedType",
 };
 const limitValues = {limit: NATIVE_WORKBOOK_MAX_FILE_BYTES / (1024 * 1024)};
 type Translate = ReturnType<typeof getUiStrings>["t"];

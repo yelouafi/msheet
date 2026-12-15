@@ -39,14 +39,15 @@ export function useWorkbookDelimitedTextControls(session: WorkbookSession, displ
   const parseError = (cause: unknown) => cause instanceof DelimitedTextParseError
     ? t(cause.code === "unterminatedQuotedField" ? "toolbar.importDelimitedTextInvalid" : "toolbar.delimitedTextLimit")
     : t("toolbar.importDelimitedTextError");
-  const importFile = async (file: File) => {
-    if (committing.current || session.snapshot().editing) return;
+  /** Reads `file` into the import preview; resolves whether the preview opened (failures post their own notice). */
+  const importFile = async (file: File): Promise<boolean> => {
+    if (committing.current || session.snapshot().editing) return false;
     setBusy(true); setError(null); setPreview(null);
     const request = ++generation.current;
     try {
       if (file.size > WORKBOOK_DELIMITED_TEXT_MAX_LENGTH) throw new DelimitedTextParseError("textLimit", 0);
       const text = await file.text();
-      if (generation.current !== request) return;
+      if (generation.current !== request) return false;
       // The sniffed delimiter, else the file type's; the preview offers an override.
       const body = text.replace(/^\uFEFF/, ""), delimiter = sniffDelimiter(body)
         ?? (/\.tsv$/i.test(file.name) || file.type === "text/tab-separated-values" ? "\t" : ",");
@@ -54,10 +55,12 @@ export function useWorkbookDelimitedTextControls(session: WorkbookSession, displ
       const fileName = file.name.split(/[\\/]/).pop() ?? "", name = fileName.replace(/\.(csv|tsv)$/i, "");
       // The slot holds one modal: a dialog opened while the file was read keeps it, and the file is not imported.
       const holder = latestHost.current.modal;
-      if (holder && holder.id !== "delimitedImport") {setError(t("delimitedImport.blockedByDialog", {name: fileName})); return;}
+      if (holder && holder.id !== "delimitedImport") {setError(t("delimitedImport.blockedByDialog", {name: fileName})); return false;}
       setPreview({name, fileName, text: body, delimiter, rows, request});
+      return true;
     } catch (cause) {
       if (generation.current === request) setError(parseError(cause));
+      return false;
     } finally {
       if (generation.current === request) setBusy(false);
     }
@@ -118,7 +121,7 @@ export function useWorkbookDelimitedTextControls(session: WorkbookSession, displ
     <MessageBanner tone="danger" testId="delimited-text-import-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setFailure(null)}>{failure.text}</MessageBanner>} : null;
   return {disabled, error, notice, preview, busy, applyImport, cancelImport, changeDelimiter, exportAs,
     /** The import preview for a picked file (File > Open hands CSV/TSV files here). */
-    importFile: (file: File) => {void importFile(file);}, commands: [
+    importFile, commands: [
     {id: "file-import-delimited", enabled: !disabled, run: () => input.current?.click()},
     {id: "file-export-csv", enabled: !disabled, run: () => exportFile("csv")},
     {id: "file-export-tsv", enabled: !disabled, run: () => exportFile("tsv")},
