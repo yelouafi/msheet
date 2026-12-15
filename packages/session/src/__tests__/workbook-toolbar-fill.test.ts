@@ -1,4 +1,4 @@
-import {expect, it} from "vitest";
+import {describe, expect, it} from "vitest";
 import {createWorkbookSession} from "../workbook-session";
 import {getWorkbookToolbarFillReadModel} from "../workbook-toolbar-fill";
 const id = "sheet-1";
@@ -73,4 +73,70 @@ it("bounds merge metadata inspection and fails closed after the scan limit", () 
     merges[0] = {start: {row: 0, col: 0}, end: {row: 1, col: 0}};
     expect(read()).toMatchObject({enabled: false, hasMerge: true, limitReached: false});
   } finally {session.dispose();}
+});
+describe("fill disabled reasons", () => {
+  type Model = ReturnType<typeof getWorkbookToolbarFillReadModel>;
+  /** Each direction's enabled flag and reason; enabled must be exactly "has no reason". */
+  const reasons = (model: Model) => {
+    expect(model.directions).toHaveLength(4);
+    for (const option of model.directions) expect(option.enabled).toBe(option.disabledReason === null);
+    return model.directions.map(({direction, enabled, disabledReason}) => [direction, enabled, disabledReason]);
+  };
+  const range = (top: number, left: number, bottom: number, right: number) => ({start: {row: top, col: left}, end: {row: bottom, col: right}});
+  const select = (session: ReturnType<typeof createWorkbookSession>, ...ranges: ReturnType<typeof range>[]) =>
+    session.select(id, {activeCell: ranges[0]!.start, ranges});
+  const all = (reason: string) => [["down", false, reason], ["up", false, reason], ["left", false, reason], ["right", false, reason]];
+
+  it("enables every direction of a block and states a reason per direction for a single cell, row or column", () => {
+    const session = createWorkbookSession({rows: 20, cols: 20}, () => {});
+    try {
+      expect(reasons(getWorkbookToolbarFillReadModel(session.snapshot()))).toEqual(all("singleCell"));
+      select(session, range(0, 0, 0, 3));
+      expect(reasons(getWorkbookToolbarFillReadModel(session.snapshot()))).toEqual([
+        ["down", false, "singleRow"], ["up", false, "singleRow"], ["left", true, null], ["right", true, null]]);
+      select(session, range(0, 0, 3, 0));
+      expect(reasons(getWorkbookToolbarFillReadModel(session.snapshot()))).toEqual([
+        ["down", true, null], ["up", true, null], ["left", false, "singleColumn"], ["right", false, "singleColumn"]]);
+      select(session, range(1, 1, 2, 2));
+      expect(reasons(getWorkbookToolbarFillReadModel(session.snapshot()))).toEqual([
+        ["down", true, null], ["up", true, null], ["left", true, null], ["right", true, null]]);
+    } finally {session.dispose();}
+  });
+
+  it("puts editing before fragmented selections, and fragmented selections before the selection's shape", () => {
+    const session = createWorkbookSession({rows: 20, cols: 20}, () => {});
+    try {
+      select(session, range(0, 0, 0, 0), range(5, 5, 5, 5));
+      expect(reasons(getWorkbookToolbarFillReadModel(session.snapshot()))).toEqual(all("multipleRanges"));
+      session.beginEdit("draft");
+      expect(reasons(getWorkbookToolbarFillReadModel(session.snapshot()))).toEqual(all("editing"));
+      session.cancelEdit();
+      select(session, range(0, 0, 0, 0));
+      session.beginEdit("draft");
+      expect(reasons(getWorkbookToolbarFillReadModel(session.snapshot()))).toEqual(all("editing"));
+    } finally {session.dispose();}
+  });
+
+  it("reports merged cells on every direction, before a single row's shape", async () => {
+    const session = createWorkbookSession({rows: 20, cols: 20}, () => {});
+    try {
+      expect((await session.execute({kind: "cells.merge", sheetId: id, range: range(0, 1, 0, 2), mode: "all", coveredContent: "reject"})).status).toBe("committed");
+      select(session, range(0, 0, 0, 3));
+      expect(reasons(getWorkbookToolbarFillReadModel(session.snapshot()))).toEqual(all("mergedCells"));
+      select(session, range(0, 0, 3, 3));
+      expect(reasons(getWorkbookToolbarFillReadModel(session.snapshot()))).toEqual(all("mergedCells"));
+    } finally {session.dispose();}
+  });
+
+  it("reports the merge scan limit when more than 10,000 merges precede any intersection", () => {
+    const session = createWorkbookSession({rows: 20_010, cols: 4}, () => {});
+    try {
+      select(session, range(0, 0, 0, 0));
+      const snapshot = session.snapshot(), sheet = snapshot.workbook.sheet(id);
+      const merges = Object.fromEntries(Array.from({length: 10_001}, (_, index) => [String(index), range(index + 3, 1, index + 3, 2)]));
+      // A single cell would otherwise report singleCell: the limit comes first.
+      expect(reasons(getWorkbookToolbarFillReadModel({...snapshot, workbook: {...snapshot.workbook, sheet: () => ({...sheet, merges})}})))
+        .toEqual(all("calculationLimit"));
+    } finally {session.dispose();}
+  });
 });

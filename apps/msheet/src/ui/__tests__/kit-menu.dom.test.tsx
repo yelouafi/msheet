@@ -3,12 +3,12 @@ import {act, cleanup, fireEvent, render, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {useRef, useState} from "react";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {Menu, MenuItem, MenuSubmenu} from "../kit/Menu";
+import {Menu, MenuItem, MenuSubmenu, SUBMENU_HOVER_DELAY_MS} from "../kit/Menu";
 import {ModalDialog} from "../kit/ModalDialog";
 import {Popover} from "../kit/Popover";
 import {PopoverMenu} from "../kit/PopoverMenu";
 
-afterEach(() => {cleanup(); vi.restoreAllMocks();});
+afterEach(() => {cleanup(); vi.useRealTimers(); vi.restoreAllMocks();});
 const nextFrame = () => act(async () => {await new Promise(resolve => requestAnimationFrame(resolve));});
 const focused = () => document.activeElement?.textContent?.trim();
 
@@ -83,12 +83,14 @@ describe("MenuSubmenu", () => {
   });
 
   it("keeps ArrowDown on the trigger in the parent menu, opens on hover and closes when another item is hovered", () => {
+    vi.useFakeTimers();
     const {view} = renderMenu();
     const trigger = view.getByRole("menuitem", {name: "More"}); act(() => trigger.focus());
     fireEvent.keyDown(trigger, {key: "ArrowDown"});
     expect(focused()).toBe("Cut"); expect(view.queryByRole("menu", {name: "More"})).toBeNull();
     fireEvent.mouseEnter(trigger); expect(view.getByTestId("more-menu")).toBeTruthy();
     fireEvent.mouseEnter(view.getByRole("menuitem", {name: "Paste"}));
+    act(() => {vi.advanceTimersByTime(SUBMENU_HOVER_DELAY_MS);});
     expect(view.queryByTestId("more-menu")).toBeNull();
   });
 
@@ -99,6 +101,237 @@ describe("MenuSubmenu", () => {
     fireEvent.click(trigger, {detail: 1});
     fireEvent.click(within(view.getByTestId("more-menu")).getByRole("menuitem", {name: "Formats"}));
     expect(ran()).toBe("Formats");
+  });
+});
+
+/** A menu with three hover submenus (Insert, Delete, Clear), a click-only one (Sort) and plain items. */
+function HoverMenu({cutDisabled = false, without = []}: {cutDisabled?: boolean; without?: readonly string[]}) {
+  const sub = (label: string, openOnHover = true) => without.includes(label) ? null
+    : <MenuSubmenu label={label} openOnHover={openOnHover} triggerTestId={`${label}-trigger`} menuTestId={`${label}-menu`}>
+      <MenuItem>{`${label} rows`}</MenuItem><MenuItem>{`${label} columns`}</MenuItem>
+    </MenuSubmenu>;
+  return <Menu label="Cell" testId="cell-menu"><MenuItem disabled={cutDisabled}>Cut</MenuItem>{sub("Insert")}{sub("Delete")}{sub("Clear")}{sub("Sort", false)}<MenuItem>Paste</MenuItem></Menu>;
+}
+/** A popover holding HoverMenu, for focus and Escape checks. */
+function HoverMenuInPopover(props: Parameters<typeof HoverMenu>[0]) {
+  const anchor = useRef<HTMLButtonElement>(null), [isOpen, setOpen] = useState(true);
+  return <><button ref={anchor} type="button">Cell</button><output data-testid="state">{isOpen ? "open" : "closed"}</output>
+    <Popover open={isOpen} anchorRef={anchor} onClose={() => setOpen(false)}><HoverMenu {...props} /></Popover></>;
+}
+describe("MenuSubmenu hover intent", () => {
+  const setup = (props: Parameters<typeof HoverMenu>[0] = {}) => {
+    vi.useFakeTimers();
+    const view = render(<HoverMenu {...props} />);
+    const trigger = (label: string) => view.getByTestId(`${label}-trigger`);
+    /** The labels of the open submenus, in document order. */
+    const open = () => view.queryAllByRole("menu").filter(menu => menu.getAttribute("aria-label") !== "Cell").map(menu => menu.getAttribute("aria-label"));
+    const advance = (ms: number) => act(() => {vi.advanceTimersByTime(ms);});
+    return {view, trigger, open, advance};
+  };
+
+  it("opens at once when no submenu is open, and switches to a hovered sibling only after the delay", () => {
+    const {trigger, open, advance} = setup();
+    fireEvent.mouseEnter(trigger("Insert"));
+    expect(open()).toEqual(["Insert"]);
+    fireEvent.mouseEnter(trigger("Delete"));
+    advance(SUBMENU_HOVER_DELAY_MS - 1);
+    expect(open()).toEqual(["Insert"]);
+    advance(1);
+    expect(open()).toEqual(["Delete"]);
+    expect([trigger("Insert").getAttribute("aria-expanded"), trigger("Delete").getAttribute("aria-expanded")]).toEqual(["false", "true"]);
+  });
+
+  it("keeps the open submenu when the pointer enters it or returns to its trigger, but not when it enters the parent surface", () => {
+    const {view, trigger, open, advance} = setup();
+    fireEvent.mouseEnter(trigger("Insert"));
+    fireEvent.mouseEnter(trigger("Delete")); fireEvent.mouseEnter(view.getByTestId("Insert-menu"));
+    advance(SUBMENU_HOVER_DELAY_MS * 2);
+    expect(open()).toEqual(["Insert"]);
+    fireEvent.mouseEnter(trigger("Delete")); fireEvent.mouseEnter(trigger("Insert"));
+    advance(SUBMENU_HOVER_DELAY_MS * 2);
+    expect(open()).toEqual(["Insert"]);
+    fireEvent.mouseEnter(trigger("Delete")); fireEvent.mouseEnter(view.getByTestId("cell-menu"));
+    advance(SUBMENU_HOVER_DELAY_MS);
+    expect(open()).toEqual(["Delete"]);
+  });
+
+  it("replaces a pending switch with a later hover and restarts the delay", () => {
+    const {trigger, open, advance} = setup();
+    fireEvent.mouseEnter(trigger("Insert"));
+    fireEvent.mouseEnter(trigger("Delete")); advance(SUBMENU_HOVER_DELAY_MS - 1);
+    fireEvent.mouseEnter(trigger("Clear")); advance(SUBMENU_HOVER_DELAY_MS - 1);
+    expect(open()).toEqual(["Insert"]);
+    advance(1);
+    expect(open()).toEqual(["Clear"]);
+    advance(SUBMENU_HOVER_DELAY_MS * 2);
+    expect(open()).toEqual(["Clear"]);
+  });
+
+  it("lets a key or a focus change act at once and drops the pending hover switch", () => {
+    const {view, trigger, open, advance} = setup();
+    // A key inside the open submenu keeps it and cancels the switch.
+    fireEvent.mouseEnter(trigger("Insert"));
+    act(() => view.getByRole("menuitem", {name: "Insert rows"}).focus());
+    fireEvent.mouseEnter(trigger("Delete"));
+    fireEvent.keyDown(document.activeElement!, {key: "ArrowDown"});
+    expect(focused()).toBe("Insert columns");
+    advance(SUBMENU_HOVER_DELAY_MS * 2);
+    expect(open()).toEqual(["Insert"]);
+    // ArrowDown from the trigger moves focus to the next trigger, which closes the submenu now; nothing opens later.
+    act(() => trigger("Insert").focus());
+    fireEvent.mouseEnter(trigger("Clear"));
+    fireEvent.keyDown(trigger("Insert"), {key: "ArrowDown"});
+    expect(document.activeElement).toBe(trigger("Delete"));
+    expect(open()).toEqual([]);
+    advance(SUBMENU_HOVER_DELAY_MS * 2);
+    expect(open()).toEqual([]);
+    // Focus reaching another trigger without a key does the same.
+    fireEvent.mouseEnter(trigger("Insert"));
+    fireEvent.mouseEnter(trigger("Delete"));
+    act(() => trigger("Clear").focus());
+    expect(open()).toEqual([]);
+    advance(SUBMENU_HOVER_DELAY_MS * 2);
+    expect(open()).toEqual([]);
+  });
+
+  it("closes an open submenu, hover-opened or clicked, only after an item has been hovered for the delay", () => {
+    const {view, trigger, open, advance} = setup();
+    const cut = view.getByRole("menuitem", {name: "Cut"});
+    fireEvent.mouseEnter(trigger("Sort"));
+    expect(open()).toEqual([]);
+    fireEvent.click(trigger("Sort"), {detail: 1});
+    expect(open()).toEqual(["Sort"]);
+    fireEvent.mouseEnter(cut); advance(SUBMENU_HOVER_DELAY_MS - 1);
+    expect(open()).toEqual(["Sort"]);
+    advance(1);
+    expect(open()).toEqual([]);
+    fireEvent.mouseEnter(trigger("Insert"));
+    fireEvent.mouseEnter(cut); advance(SUBMENU_HOVER_DELAY_MS - 1);
+    expect(open()).toEqual(["Insert"]);
+    advance(1);
+    expect(open()).toEqual([]);
+  });
+
+  it("clears a pending switch when the menu unmounts", () => {
+    const {view, trigger, open, advance} = setup();
+    const errors = vi.spyOn(console, "error");
+    fireEvent.mouseEnter(trigger("Insert")); fireEvent.mouseEnter(trigger("Delete"));
+    expect(open()).toEqual(["Insert"]);
+    expect(vi.getTimerCount()).toBe(1);
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    advance(SUBMENU_HOVER_DELAY_MS * 2);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("drops a pending switch to a submenu that became disabled", () => {
+    vi.useFakeTimers();
+    function Toggle() {
+      const [disabled, setDisabled] = useState(false);
+      return <><button type="button" onClick={() => setDisabled(true)}>Lock</button>
+        <Menu label="Cell"><MenuSubmenu label="Insert" openOnHover triggerTestId="insert"><MenuItem>Rows</MenuItem></MenuSubmenu>
+          <MenuSubmenu label="Delete" openOnHover disabled={disabled} triggerTestId="delete"><MenuItem>Rows</MenuItem></MenuSubmenu></Menu></>;
+    }
+    const view = render(<Toggle />);
+    fireEvent.mouseEnter(view.getByTestId("insert")); fireEvent.mouseEnter(view.getByTestId("delete"));
+    fireEvent.click(view.getByRole("button", {name: "Lock"}));
+    act(() => {vi.advanceTimersByTime(SUBMENU_HOVER_DELAY_MS * 2);});
+    expect(view.getByRole("menu", {name: "Insert"})).toBeTruthy();
+    expect(view.queryByRole("menu", {name: "Delete"})).toBeNull();
+  });
+
+  it("keeps a switch pending at 200 ms and applies it at 250 ms", () => {
+    const {trigger, open, advance} = setup();
+    fireEvent.mouseEnter(trigger("Insert")); fireEvent.mouseEnter(trigger("Delete"));
+    advance(200);
+    expect(open()).toEqual(["Insert"]);
+    advance(50);
+    expect(open()).toEqual(["Delete"]);
+  });
+
+  it("schedules an item's close when the item is entered in the same batch that opened the submenu", () => {
+    const {view, trigger, open, advance} = setup();
+    act(() => {fireEvent.mouseEnter(trigger("Insert")); fireEvent.mouseEnter(view.getByRole("menuitem", {name: "Cut"}));});
+    expect(open()).toEqual(["Insert"]);
+    advance(SUBMENU_HOVER_DELAY_MS - 1);
+    expect(open()).toEqual(["Insert"]);
+    advance(1);
+    expect(open()).toEqual([]);
+  });
+
+  it("keeps a click-opened submenu when the pointer returns to its trigger before the delay", () => {
+    const {view, trigger, open, advance} = setup();
+    fireEvent.click(trigger("Sort"), {detail: 1});
+    fireEvent.mouseEnter(view.getByRole("menuitem", {name: "Cut"})); advance(SUBMENU_HOVER_DELAY_MS - 1);
+    fireEvent.mouseEnter(trigger("Sort"));
+    advance(SUBMENU_HOVER_DELAY_MS * 2);
+    expect(open()).toEqual(["Sort"]);
+  });
+
+  it("resets the level when the open trigger is removed with a switch pending, and keeps it when only the pending trigger is removed", () => {
+    const {view, trigger, open, advance} = setup();
+    fireEvent.mouseEnter(trigger("Insert")); fireEvent.mouseEnter(trigger("Delete"));
+    view.rerender(<HoverMenu without={["Insert"]} />);
+    expect(open()).toEqual([]);
+    advance(SUBMENU_HOVER_DELAY_MS * 2);
+    expect(open()).toEqual([]);
+    expect(trigger("Delete").getAttribute("aria-expanded")).toBe("false");
+    view.rerender(<HoverMenu />);
+    fireEvent.mouseEnter(trigger("Insert"));
+    expect(open()).toEqual(["Insert"]);
+    fireEvent.mouseEnter(trigger("Delete"));
+    view.rerender(<HoverMenu without={["Delete"]} />);
+    advance(SUBMENU_HOVER_DELAY_MS * 2);
+    expect(open()).toEqual(["Insert"]);
+  });
+
+  it("cancels a switch queued inside a nested menu when a key is pressed there", () => {
+    vi.useFakeTimers();
+    const nested = (label: string) => <MenuSubmenu label={label} openOnHover triggerTestId={`${label}-trigger`}>
+      <MenuItem>{`${label} A`}</MenuItem><MenuItem>{`${label} B`}</MenuItem></MenuSubmenu>;
+    const view = render(<Menu label="Cell"><MenuItem>Cut</MenuItem>
+      <MenuSubmenu label="Insert" openOnHover triggerTestId="Insert-trigger">{nested("Rows")}{nested("Columns")}</MenuSubmenu></Menu>);
+    const open = () => view.queryAllByRole("menu").map(menu => menu.getAttribute("aria-label"));
+    fireEvent.mouseEnter(view.getByTestId("Insert-trigger")); fireEvent.mouseEnter(view.getByTestId("Rows-trigger"));
+    expect(open()).toEqual(["Cell", "Insert", "Rows"]);
+    act(() => view.getByRole("menuitem", {name: "Rows A"}).focus());
+    fireEvent.mouseEnter(view.getByTestId("Columns-trigger"));
+    fireEvent.keyDown(document.activeElement!, {key: "ArrowDown"});
+    expect(focused()).toBe("Rows B");
+    act(() => {vi.advanceTimersByTime(SUBMENU_HOVER_DELAY_MS * 2);});
+    expect(open()).toEqual(["Cell", "Insert", "Rows"]);
+  });
+
+  it("keeps focus in the menu when the hovered item that closes the focused submenu becomes disabled; Escape still closes the menu", async () => {
+    const view = render(<HoverMenuInPopover />);
+    await nextFrame();
+    vi.useFakeTimers();
+    const insert = view.getByTestId("Insert-trigger");
+    act(() => insert.focus()); fireEvent.keyDown(insert, {key: "ArrowRight"});
+    expect(focused()).toBe("Insert rows");
+    fireEvent.mouseEnter(view.getByRole("menuitem", {name: "Cut"}));
+    view.rerender(<HoverMenuInPopover cutDisabled />);
+    act(() => {vi.advanceTimersByTime(SUBMENU_HOVER_DELAY_MS);});
+    expect(view.queryByRole("menu", {name: "Insert"})).toBeNull();
+    expect(document.activeElement).toBe(insert);
+    fireEvent.keyDown(insert, {key: "Escape"});
+    expect(view.getByTestId("state").textContent).toBe("closed");
+  });
+
+  it("moves focus to the hovered trigger when the delayed switch closes the submenu holding focus; Escape still closes the menu", async () => {
+    const view = render(<HoverMenuInPopover />);
+    await nextFrame();
+    vi.useFakeTimers();
+    const insert = view.getByTestId("Insert-trigger"), remove = view.getByTestId("Delete-trigger");
+    act(() => insert.focus()); fireEvent.keyDown(insert, {key: "ArrowRight"});
+    expect(focused()).toBe("Insert rows");
+    fireEvent.mouseEnter(remove);
+    act(() => {vi.advanceTimersByTime(SUBMENU_HOVER_DELAY_MS);});
+    expect(view.queryByRole("menu", {name: "Insert"})).toBeNull();
+    expect(view.getByRole("menu", {name: "Delete"})).toBeTruthy();
+    expect(document.activeElement).toBe(remove);
+    fireEvent.keyDown(remove, {key: "Escape"});
+    expect(view.getByTestId("state").textContent).toBe("closed");
   });
 });
 

@@ -4,6 +4,8 @@ import {coordToLabel} from "@msheet/core/cell-address";
 import {ownData} from "@msheet/core/owned-data";
 import type {WorkbookSessionSnapshot} from "./workbook-session";
 
+export type WorkbookFillDisabledReason = "editing" | "multipleRanges" | "mergedCells" | "calculationLimit" | "singleCell" | "singleRow" | "singleColumn";
+
 /** Structural availability and series defaults. Workbook execution remains the
  * authority for protection, generated ownership and data validation. */
 export function getWorkbookToolbarFillReadModel(snapshot: WorkbookSessionSnapshot) {
@@ -20,12 +22,16 @@ export function getWorkbookToolbarFillReadModel(snapshot: WorkbookSessionSnapsho
       if (doBoundsIntersect(bounds, normalizeBounds(merges[key]))) {hasMerge = true; break;}
     }
   }
-  const available = single && !snapshot.editing && !hasMerge && !limitReached;
-  const directions = (["down", "up", "left", "right"] as const).map(direction => ({direction,
-    enabled: available && (direction === "down" || direction === "up"
-      ? bounds.bottomRight.row > bounds.topLeft.row : bounds.bottomRight.col > bounds.topLeft.col),
-    command: {kind: "session.fillSelection" as const, options: {kind: "copy" as const, direction}},
-  }));
+  const multipleRows = bounds.bottomRight.row > bounds.topLeft.row, multipleColumns = bounds.bottomRight.col > bounds.topLeft.col;
+  // Why each direction is unavailable, in priority order; a direction is enabled exactly when it has no reason.
+  const reason = (vertical: boolean): WorkbookFillDisabledReason | null => snapshot.editing ? "editing" : !single ? "multipleRanges"
+    : hasMerge ? "mergedCells" : limitReached ? "calculationLimit" : !multipleRows && !multipleColumns ? "singleCell"
+      : vertical ? multipleRows ? null : "singleRow" : multipleColumns ? null : "singleColumn";
+  const directions = (["down", "up", "left", "right"] as const).map(direction => {
+    const disabledReason = reason(direction === "down" || direction === "up");
+    return {direction, enabled: disabledReason === null, disabledReason,
+      command: {kind: "session.fillSelection" as const, options: {kind: "copy" as const, direction}}};
+  });
   // Excel's Series dialog fills by rows unless the selection is taller than wide (probe, Excel 16.114 Mac, 2026-10-22:
   // 3x5 and 3x3 by rows, 6x1 by columns). The step stays 1: Excel infers it only under Trend, which this dialog lacks.
   const defaultDirection = bounds.bottomRight.row - bounds.topLeft.row > bounds.bottomRight.col - bounds.topLeft.col ? "down" as const : "right" as const;

@@ -184,3 +184,16 @@ it("places pivot grouping after pivot selection when two groupable row labels ar
     ]);
   } finally {session.dispose();}
 });
+
+it("states why each Fill item is unavailable", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  try {
+    const fillItems = (model: WorkbookContextMenuReadModel) => model.sections.find(section => section.id === "fill")!.items
+      .map(({id, enabled, disabledReason}) => [id, enabled, disabledReason]);
+    expect(fillItems(await menu(session, {kind: "cell", row: 1, col: 1}))).toEqual([
+      ["fill.down", false, "singleCell"], ["fill.up", false, "singleCell"], ["fill.left", false, "singleCell"], ["fill.right", false, "singleCell"]]);
+    session.select(id, {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 2}}]});
+    expect(fillItems(await menu(session, {kind: "cell", row: 0, col: 1}))).toEqual([
+      ["fill.down", false, "singleRow"], ["fill.up", false, "singleRow"], ["fill.left", true, null], ["fill.right", true, null]]);
+  } finally {session.dispose();}
+});

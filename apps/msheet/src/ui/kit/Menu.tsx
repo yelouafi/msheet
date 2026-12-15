@@ -7,16 +7,33 @@ import {focusMenuItem, useMenu} from "./use-menu";
 
 export type MenuSize = "control" | "body";
 
+/** How long the pointer must rest on another item of a menu level before its open submenu switches or closes. */
+export const SUBMENU_HOVER_DELAY_MS = 250;
+
 interface MenuLevel {
   ownerId?: string;
   size: MenuSize;
   /** Called after any enabled item's click, so a popover host can close (a submenu's items inherit it). */
   onItemActivated?(): void;
-  /** The open submenu of this menu level: at most one; hovering or focusing another item closes it. */
+  /** The open submenu of this menu level: at most one. Focusing another item closes it at once; hovering another item
+   * closes or switches it after `SUBMENU_HOVER_DELAY_MS` (`hoverSubmenu`). */
   submenu: string | null;
+  /** Opens (an id) or closes (null) a submenu now, cancelling any pending hover change: keyboard, focus and clicks. */
   setSubmenu(id: string | null): void;
+  /** A pointer request for `id` (null closes): opens now when no submenu is open (a close then does nothing),
+   * otherwise applies after the hover delay unless cancelled first. A later request replaces a pending one;
+   * requesting the open submenu cancels it. */
+  hoverSubmenu(id: string | null, source: HTMLElement): void;
+  /** Cancels a pending hover change (the pointer reached the open submenu, or a key was pressed). */
+  cancelHover(): void;
+  /** Drops a submenu that can no longer open (disabled or unmounted): cancels a pending change to it; if it is the open
+   * one, closes it and cancels any pending change. */
+  forget(id: string): void;
 }
-const MenuContext = createContext<MenuLevel>({size: "control", submenu: null, setSubmenu: () => {}});
+const MenuContext = createContext<MenuLevel>({size: "control", submenu: null, setSubmenu: () => {}, hoverSubmenu: () => {}, cancelHover: () => {},
+  forget: () => {}});
+
+interface PendingHover {timer: ReturnType<typeof setTimeout>; target: string | null; source: HTMLElement}
 
 const surfaceClass = "rounded-popover border border-border bg-surface p-1 text-fg shadow-popover";
 const textSizes: Record<MenuSize, string> = {control: "text-control", body: "text-body"};
@@ -40,12 +57,46 @@ export type MenuProps = Omit<ComponentProps<"div">, "role" | "aria-label"> & {
  */
 export const Menu = forwardRef<HTMLDivElement, MenuProps>(function Menu({label, surface = true, size, ownerId, onItemActivated, testId, onKeyDown, className, children, ...props}, ref) {
   const parent = useContext(MenuContext), popoverOwner = useContext(PopoverOwner);
-  const [submenu, setSubmenu] = useState<string | null>(null);
+  const [submenu, setOpenSubmenu] = useState<string | null>(null);
+  // The open id at event time (state may lag a render behind) and the one pending hover change.
+  const current = useRef<string | null>(null), pending = useRef<PendingHover | null>(null);
   const keys = useMenu({onKeyDown});
+  const cancelHover = () => {if (pending.current) {clearTimeout(pending.current.timer); pending.current = null;}};
+  const apply = (id: string | null) => {current.current = id; setOpenSubmenu(id);};
+  const setSubmenu = (id: string | null) => {cancelHover(); apply(id);};
+  const hoverSubmenu = (target: string | null, source: HTMLElement) => {
+    if (current.current === null) {if (target !== null) setSubmenu(target); return;}
+    if (target === current.current) {cancelHover(); return;}
+    cancelHover();
+    pending.current = {target, source, timer: setTimeout(() => {
+      const change = pending.current; pending.current = null;
+      if (!change) return;
+      // Closing the submenu that holds focus would strand it on a removed element: focus the hovered item instead, or,
+      // when that cannot take focus (disabled or removed meanwhile), the closing submenu's trigger, else this menu's first item.
+      const closing = current.current === null ? null : document.getElementById(current.current);
+      if (closing?.contains(document.activeElement)) {
+        if (change.source.isConnected) change.source.focus({preventScroll: true});
+        if (closing.contains(document.activeElement)) {
+          const trigger = Array.from(document.querySelectorAll<HTMLElement>("[aria-controls]")).find(element => element.getAttribute("aria-controls") === closing.id);
+          trigger?.focus({preventScroll: true});
+          const surface = closing.parentElement?.closest<HTMLElement>('[role="menu"]');
+          if (closing.contains(document.activeElement)) focusMenuItem(surface, "first");
+        }
+      }
+      apply(change.target);
+    }, SUBMENU_HOVER_DELAY_MS)};
+  };
+  const forget = (id: string) => {
+    if (pending.current?.target === id) cancelHover();
+    // Losing the open submenu resets the level, including a switch queued away from it.
+    if (current.current === id) setSubmenu(null);
+  };
+  useEffect(() => cancelHover, []);
   const level: MenuLevel = {ownerId: ownerId ?? parent.ownerId ?? popoverOwner, size: size ?? parent.size,
-    onItemActivated: onItemActivated ?? parent.onItemActivated, submenu, setSubmenu};
+    onItemActivated: onItemActivated ?? parent.onItemActivated, submenu, setSubmenu, hoverSubmenu, cancelHover, forget};
   return <MenuContext.Provider value={level}>
     <div ref={ref} {...props} {...keys} aria-label={label} data-testid={testId} data-menu-owned-by={level.ownerId}
+      onKeyDownCapture={event => {cancelHover(); props.onKeyDownCapture?.(event);}}
       className={cx(surface && surfaceClass, textSizes[level.size], "outline-none", className)}>{children}</div>
   </MenuContext.Provider>;
 });
@@ -73,7 +124,8 @@ export function MenuItem({icon, shortcut, destructive = false, role = "menuitem"
   const level = useContext(MenuContext);
   return <button type="button" {...props} role={role} aria-checked={role === "menuitem" ? undefined : Boolean(checked)} data-testid={testId}
     data-typeahead-label={typeaheadLabel} className={cx(itemClass(destructive), className)}
-    onMouseEnter={() => level.setSubmenu(null)} onFocus={() => level.setSubmenu(null)}
+    // hoverSubmenu ignores the hover when no submenu is open (by the level's current state, not the last render).
+    onMouseEnter={event => level.hoverSubmenu(null, event.currentTarget)} onFocus={() => level.setSubmenu(null)}
     onClick={event => {onClick?.(event); if (!event.defaultPrevented) level.onItemActivated?.();}}>
     {icon !== undefined ? iconSlot(icon) : null}
     {children}
@@ -118,7 +170,9 @@ export function MenuSubmenu({label, icon, disabled = false, title, width = 176, 
   // The enclosing Menu keeps at most one submenu open.
   const open = level.submenu === id, setOpen = (next: boolean) => level.setSubmenu(next ? id : null);
   const focusFirst = useRef(false), [position, setPosition] = useState({left: 0, top: 0});
-  useEffect(() => {if (disabled && open) setOpen(false);}, [disabled, open]);
+  useEffect(() => {if (disabled && open) setOpen(false); else if (disabled) level.forget(id);}, [disabled, open]);
+  // A pending or open id must not outlive its trigger.
+  useEffect(() => () => level.forget(id), []);
   useLayoutEffect(() => {
     if (!open || !trigger.current) return;
     const surface = menu.current;
@@ -132,9 +186,12 @@ export function MenuSubmenu({label, icon, disabled = false, title, width = 176, 
     <button ref={trigger} type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined}
       disabled={disabled} title={title} data-testid={triggerTestId} className={itemClass(false)}
       onClick={event => {if (event.detail === 0 || disabled) return; setOpen(openOnHover ? true : !open);}}
-      onMouseEnter={() => {if (openOnHover && !disabled) setOpen(true);}}
-      // Focus reaching another trigger closes the open sibling submenu, as focusing an item does.
-      onFocus={() => {if (!open) level.setSubmenu(null);}}
+      // Returning to the open submenu's trigger cancels a pending change; hovering another trigger opens it (deferred
+      // while a sibling submenu is open).
+      onMouseEnter={event => {if (open || openOnHover && !disabled) level.hoverSubmenu(id, event.currentTarget);}}
+      // Focus reaching another trigger closes the open sibling submenu, as focusing an item does; reaching the open
+      // submenu's own trigger keeps it and cancels a pending hover switch.
+      onFocus={() => {if (open) level.cancelHover(); else level.setSubmenu(null);}}
       onKeyDown={event => {
         if (disabled) return;
         if (event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {event.preventDefault(); event.stopPropagation(); openAndFocus();}
@@ -146,6 +203,8 @@ export function MenuSubmenu({label, icon, disabled = false, title, width = 176, 
     </button>
     {open ? <Menu ref={menu} id={id} label={label} testId={menuTestId} data-menu-category={menuCategory} data-own-escape=""
       className="fixed z-(--layer-popover) max-h-[calc(100vh-16px)] overflow-auto" style={{left: position.left, top: position.top, width}}
+      // The pointer reached this submenu: keep it open (cancels a switch scheduled by crossing a sibling on the way).
+      onMouseEnter={() => level.cancelHover()}
       onKeyDown={event => {
         if (event.key === "ArrowLeft" || event.key === "Escape") {event.preventDefault(); event.stopPropagation(); close();}
       }}>{children}</Menu> : null}

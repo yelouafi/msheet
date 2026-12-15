@@ -159,3 +159,14 @@ it.each([["row", "rows", "hiddenRows", "rowGroups"], ["column", "columns", "hidd
     for (const id of [`hide-${noun}`, `show-${noun}`, `group-${noun}`, `ungroup-${noun}`]) expect(item(id).enabled).toBe(false);
     session.dispose();
   });
+
+it("carries each fill direction's disabled reason, and none for an enabled direction", () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  try {
+    const fill = () => getWorkbookCommandCatalogReadModel(session.snapshot()).items.filter(item => item.id.startsWith("fill-") && item.id !== "fill-series")
+      .map(({id, enabled, disabledReason}) => [id, enabled, disabledReason]);
+    expect(fill()).toEqual([["fill-down", false, "singleCell"], ["fill-up", false, "singleCell"], ["fill-left", false, "singleCell"], ["fill-right", false, "singleCell"]]);
+    session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 3, col: 0}}]});
+    expect(fill()).toEqual([["fill-down", true, undefined], ["fill-up", true, undefined], ["fill-left", false, "singleColumn"], ["fill-right", false, "singleColumn"]]);
+  } finally {session.dispose();}
+});

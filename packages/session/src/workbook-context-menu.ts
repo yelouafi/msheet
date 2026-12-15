@@ -33,10 +33,12 @@ type ContextCommand = ReturnType<typeof getWorkbookFilterReapplyReadModel>["comm
 export type WorkbookContextMenuItem = {readonly id: string; readonly enabled: boolean;
   readonly command: ContextCommand; readonly unavailableReason?: "threaded" | "protected" | "editing" | null; readonly clipboard?: "copy" | "cut" | "paste";
   /** Why the item is unavailable, from the read model that owns it: Paste Special (`getWorkbookPasteSpecialReadModel`),
-   * Create/Clear filter (`getWorkbookToolbarFilterReadModel`) or Reapply filter (`getWorkbookFilterReapplyReadModel`). */
+   * Create/Clear filter (`getWorkbookToolbarFilterReadModel`), Reapply filter (`getWorkbookFilterReapplyReadModel`) or Fill
+   * (`getWorkbookToolbarFillReadModel`). */
   readonly disabledReason?: ReturnType<typeof getWorkbookPasteSpecialReadModel>["disabledReason"]
     | ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["disabledReason"]
-    | ReturnType<typeof getWorkbookFilterReapplyReadModel>["disabledReason"];
+    | ReturnType<typeof getWorkbookFilterReapplyReadModel>["disabledReason"]
+    | ReturnType<typeof getWorkbookToolbarFillReadModel>["directions"][number]["disabledReason"];
   readonly effect?: {readonly kind:"openNoteDialog"; readonly mode:"view" | "edit"} | {readonly kind: "openPasteSpecialDialog" | "openRemoveDuplicatesDialog" | "openDataValidationPanel"} | {readonly kind: "openHyperlinkDialog"} | {readonly kind: "openHyperlink"; readonly destination: Extract<ReturnType<typeof getWorkbookHyperlinkDestination>, {ok: true}>}};
 
 /** The menu target changes selection only when it lies outside the corresponding
@@ -109,7 +111,7 @@ export function getWorkbookContextMenuReadModel(snapshot: WorkbookSessionSnapsho
     {id: filter.active ? "clearFilter" : "createFilter", enabled: filter.enabled, disabledReason: filter.disabledReason, command: filter.command},
     ...(reapply.disabledReason !== "noFilter" ? [{id: "reapplyFilter", enabled: reapply.enabled, disabledReason: reapply.disabledReason, command: reapply.command}] : [])]});
   sections.push({id: "fill", items: getWorkbookToolbarFillReadModel(snapshot).directions.map(option =>
-    ({id: `fill.${option.direction}`, enabled: option.enabled, command: option.command}))});
+    ({id: `fill.${option.direction}`, enabled: option.enabled, disabledReason: option.disabledReason, command: option.command}))});
   const trim = getWorkbookTrimWhitespaceReadModel(snapshot);
   sections.push({id: "dataTools", items: [{id: "trimWhitespace", enabled: trim.enabled, command: trim.command},
     {id: "removeDuplicates", enabled, command: null, effect: {kind: "openRemoveDuplicatesDialog"}},

@@ -258,6 +258,16 @@ only with tokens.
 - ModalDialog (backdrop, focus scope, Escape, footer actions, the backdrop rule
   above), Popover, Menu, PanelShell (header, close, sections, captured-target
   line), SwatchGrid.
+- Menu submenus: each menu level keeps at most one submenu open. Hovering a
+  hover-opening submenu trigger opens it at once when none of that level is
+  open; while one is open, hovering another trigger or item switches or closes
+  it only after `SUBMENU_HOVER_DELAY_MS` (250 ms), so the pointer can cross
+  siblings on its way to the open submenu. The pending change is cancelled when
+  the pointer enters the open submenu or returns to its trigger; a later hover
+  replaces it. Keys, focus moves and clicks act at once and cancel it. If the
+  delayed change closes the submenu holding focus, focus moves to the hovered
+  item, or to that submenu's trigger when the item cannot take focus. Removing
+  the open submenu's trigger resets the level. No geometric safe triangle.
 
 **Behavior hooks** (`apps/msheet/src/ui/kit/` or next to it): DOM, focus and
 draft mechanics only.

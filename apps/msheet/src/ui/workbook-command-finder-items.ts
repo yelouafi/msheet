@@ -105,14 +105,19 @@ export function getWorkbookCommandFinderKeywords(id: string): string {
   return [id.replaceAll("-", " "), searchKeywords[id] ?? "", family].join(" ").trim();
 }
 
-/** The message for a session-supplied disabled reason, by the command it belongs to. */
+/** The host Paste Special entry and the catalog's paste-type variants. */
+const pasteSpecialReasonIds = new Set(["paste-special", ...["values", "formula", "formats", "validation", "column-width"].map(mode => `paste-special-${mode}`)]);
+/** The message for a session-supplied disabled reason, by the command it belongs to; an unknown command throws. */
 export function getWorkbookDisabledReasonKey(id: string, reason: string): UiMessageKey {
-  if (id.startsWith("paste-special")) return `pasteSpecial.disabled.${reason as "editing" | "emptyClipboard"}`;
+  if (pasteSpecialReasonIds.has(id)) return `pasteSpecial.disabled.${reason as "editing" | "emptyClipboard"}`;
   if (id === "reapply-filter") return `filter.disabled.${reason as "editing" | "protected" | "noFilter" | "noCriteria"}`;
   if (id === "create-filter" || id === "clear-filter") return `filter.disabled.${reason as "editing" | "protected" | "calculationLimit" | "multipleRanges" | "noRange"}`;
   if (id === "text-to-columns") return `textToColumns.error.${reason as "editing" | "invalidSelection" | "multipleColumns" | "sourceTooLarge" | "mergedCells" | "emptySource"}`;
   if (id === "duplicate-object") return `object.duplicateDisabled.${reason as "noObject" | "editing" | "protected" | "unavailable"}`;
-  return `colorThemes.${reason as "editing" | "worksheetProtected" | "pending"}`;
+  if (id === "fill-down" || id === "fill-up" || id === "fill-left" || id === "fill-right")
+    return `fill.disabled.${reason as "editing" | "multipleRanges" | "mergedCells" | "calculationLimit" | "singleCell" | "singleRow" | "singleColumn"}`;
+  if (id === "workbook-color-themes") return `colorThemes.${reason as "editing" | "worksheetProtected" | "pending"}`;
+  throw new Error(`Missing disabled-reason messages for command ${id}`);
 }
 
 /** Presentation only: the session supplies identities, categories and availability. */

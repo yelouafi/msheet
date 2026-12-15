@@ -95,8 +95,9 @@ it("disables a cell submenu whose items are all unavailable, without a reason wh
   });
   try {
     const menu = await f.open({clientX: 60, clientY: 58});
+    // Every fill direction states the single-cell reason, so it labels the whole submenu.
     const fill = within(menu).getByTestId("workbook-context-fill-trigger") as HTMLButtonElement;
-    expect([fill.disabled, fill.title]).toEqual([true, ""]);
+    expect([fill.disabled, fill.title]).toEqual([true, "Select the cells to fill, including the source cell."]);
     fireEvent.click(fill, {detail: 1}); fireEvent.mouseEnter(fill); fireEvent.keyDown(fill, {key: "ArrowRight"});
     expect(submenu("fill")).toBeNull();
     // Filter by cell value states no reason, so the protected Create filter reason does not label the whole submenu.
@@ -130,6 +131,29 @@ it.each([
     const reapply = filtered.getByTestId("workbook-context-reapplyFilter") as HTMLButtonElement;
     expect([reapply.disabled, reapply.title]).toEqual([true, noCriteria]);
     expect((filtered.getByTestId("workbook-context-clearFilter") as HTMLButtonElement).title).toBe("");
+  } finally {f.dispose();}
+});
+
+it.each([
+  ["en", "Select the cells to fill, including the source cell.", "Select at least two rows to fill up or down.", "Select at least two columns to fill left or right."],
+  ["fr", "Sélectionnez les cellules à recopier, y compris la cellule source.", "Sélectionnez au moins deux lignes pour recopier vers le haut ou le bas.",
+    "Sélectionnez au moins deux colonnes pour recopier vers la gauche ou la droite."],
+] as const)("explains unavailable Fill directions on the trigger and items (%s)", async (language, singleCell, singleRow, singleColumn) => {
+  const f = await mount(filled, language);
+  try {
+    act(() => {f.session.goTo("A1");});
+    const fill = within(await f.open()).getByTestId("workbook-context-fill-trigger") as HTMLButtonElement;
+    expect([fill.disabled, fill.title]).toEqual([true, singleCell]);
+    fireEvent.keyDown(fill, {key: "Escape"});
+    const titles = (items: ReturnType<typeof opener>) => ["down", "up", "left", "right"].map(direction => {
+      const item = items.getByTestId(`workbook-context-fill.${direction}`) as HTMLButtonElement;
+      return [item.disabled, item.title];
+    });
+    act(() => {f.session.goTo("A1:C1");});
+    expect(titles(opener(await f.open(), "fill"))).toEqual([[true, singleRow], [true, singleRow], [false, ""], [false, ""]]);
+    fireEvent.keyDown(document.activeElement!, {key: "Escape"}); fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+    act(() => {f.session.goTo("A1:A3");});
+    expect(titles(opener(await f.open(), "fill"))).toEqual([[false, ""], [false, ""], [true, singleColumn], [true, singleColumn]]);
   } finally {f.dispose();}
 });
 
@@ -171,8 +195,8 @@ it("labels a disabled submenu only when all its items share one reason, and reje
   expect((view.getByTestId("workbook-context-filter-trigger") as HTMLButtonElement).title).toBe("");
   view.unmount();
   vi.spyOn(console, "error").mockImplementation(() => {});
-  expect(() => show([{id: "fill.down", enabled: false, disabledReason: "protected", command: null}]))
-    .toThrow("Missing disabled-reason messages for context menu item fill.down");
+  expect(() => show([{id: "filterByCellValue", enabled: false, disabledReason: "protected", command: null}]))
+    .toThrow("Missing disabled-reason messages for context menu item filterByCellValue");
 });
 
 const rootItems = (menu: HTMLElement) => Array.from(menu.querySelectorAll('[role="menuitem"]'), item => item.getAttribute("data-testid")!.replace(/^workbook-context-/, ""));

@@ -5,6 +5,7 @@ import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
+import {SUBMENU_HOVER_DELAY_MS} from "../kit/Menu";
 vi.mock("../../store/spreadsheet-store", () => {throw new Error("Application menus must not load the legacy store.");});
 afterEach(() => {cleanup(); vi.restoreAllMocks(); localStorage.clear();});
 async function mount() {
@@ -141,4 +142,33 @@ it("opens a submenu with a real mouse click and closes it when focus moves to th
     expect(bar.queryByRole("menu", {name: "Show"})).toBeNull();
     expect(freeze.getAttribute("aria-expanded")).toBe("false");
   } finally {host.dispose();}
+});
+it("shows why Edit > Fill items are unavailable on a single cell", async () => {
+  const host = await mount();
+  try {
+    act(() => {host.session.goTo("A1");});
+    const bar = within(host.view.getByRole("menubar", {name: "Application menus"}));
+    fireEvent.click(bar.getByRole("menuitem", {name: "Edit"}));
+    fireEvent.click(within(bar.getByRole("menu", {name: "Edit"})).getByRole("menuitem", {name: "Fill"}), {detail: 1});
+    const fill = within(bar.getByRole("menu", {name: "Fill"}));
+    const down = fill.getByRole("menuitem", {name: /^Fill down/}) as HTMLButtonElement;
+    expect([down.disabled, down.title]).toEqual([true, "Select the cells to fill, including the source cell."]);
+  } finally {host.dispose();}
+});
+it("keeps an open submenu whose trigger receives focus while the pointer has queued a switch", async () => {
+  const host = await mount();
+  try {
+    vi.useFakeTimers();
+    const bar = within(host.view.getByRole("menubar", {name: "Application menus"}));
+    fireEvent.click(bar.getByRole("menuitem", {name: "View"}));
+    const viewMenu = within(bar.getByRole("menu", {name: "View"}));
+    const mode = viewMenu.getByRole("menuitem", {name: "View mode"}), show = viewMenu.getByRole("menuitem", {name: "Show"});
+    fireEvent.mouseEnter(mode);
+    expect(mode.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.mouseEnter(show);
+    act(() => mode.focus());
+    act(() => {vi.advanceTimersByTime(SUBMENU_HOVER_DELAY_MS * 2);});
+    expect([mode.getAttribute("aria-expanded"), show.getAttribute("aria-expanded")]).toEqual(["true", "false"]);
+    expect(bar.queryByRole("menu", {name: "Show"})).toBeNull();
+  } finally {vi.useRealTimers(); host.dispose();}
 });

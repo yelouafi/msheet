@@ -551,12 +551,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total JS: 4,058,342 -> 4,060,490 B (+2,148).
 // - before-grid gzip: 832,349 -> 832,898 B (+549).
 // - total gzip: 1,097,209 -> 1,097,755 B (+546).
+// Owner decision, 2026-12-15: submenu hover-intent delay and Fill disabled reasons (HOVERFILL).
+// - largest JS: 1,653,754 -> 1,653,946 B (+192).
+// - largest JS gzip: 448,001 -> 448,071 B (+70).
+// - total JS: 4,060,490 -> 4,063,417 B (+2,927).
+// - before-grid gzip: 832,898 -> 833,730 B (+832).
+// - total gzip: 1,097,755 -> 1,098,583 B (+828).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_653_754,
-  largestJavaScriptGzipBytes: 448_001,
-  totalJavaScriptBytes: 4_060_490,
-  beforeGridUsableJavaScriptGzipBytes: 832_898,
-  totalJavaScriptGzipBytes: 1_097_755,
+  largestJavaScriptBytes: 1_653_946,
+  largestJavaScriptGzipBytes: 448_071,
+  totalJavaScriptBytes: 4_063_417,
+  beforeGridUsableJavaScriptGzipBytes: 833_730,
+  totalJavaScriptGzipBytes: 1_098_583,
   largestCssBytes: 60_083,
 });
 

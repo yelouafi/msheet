@@ -5,7 +5,7 @@ import {afterEach, expect, it, vi} from "vitest";
 import {createWorkbookSession, getWorkbookCommandCatalogReadModel} from "@msheet/session/runtime";
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookCommandFinder, type WorkbookFinderHostCommand} from "../WorkbookCommandFinder";
-import {getWorkbookCommandFinderItems} from "../workbook-command-finder-items";
+import {getWorkbookCommandFinderItems, getWorkbookDisabledReasonKey} from "../workbook-command-finder-items";
 
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals();});
 function fixture(hostCommands: WorkbookFinderHostCommand[] = [], onClose?: () => void) {
@@ -117,4 +117,43 @@ it("recaptures format painting through the finder and cancels with Escape", asyn
   await act(async () => {await f.controller.handleGridKey({key: "Escape"});});
   expect(f.session.snapshot().formatPainter).toBeNull();
   expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("explains unavailable fill directions and rejects a reason for a command without messages", () => {
+  const session = createWorkbookSession({rows: 10, cols: 5}, () => {});
+  try {
+    const fill = () => getWorkbookCommandFinderItems(getWorkbookCommandCatalogReadModel(session.snapshot()).items, "en")
+      .filter(item => ["fill-down", "fill-up", "fill-left", "fill-right"].includes(item.id)).map(({id, enabled, disabledReason}) => [id, enabled, disabledReason]);
+    const singleCell = "Select the cells to fill, including the source cell.";
+    expect(fill()).toEqual([["fill-down", false, singleCell], ["fill-up", false, singleCell], ["fill-left", false, singleCell], ["fill-right", false, singleCell]]);
+    session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 0, col: 2}}]});
+    const singleRow = "Select at least two rows to fill up or down.";
+    expect(fill()).toEqual([["fill-down", false, singleRow], ["fill-up", false, singleRow], ["fill-left", true, undefined], ["fill-right", true, undefined]]);
+    expect(getWorkbookDisabledReasonKey("workbook-color-themes", "pending")).toBe("colorThemes.pending");
+    expect(() => getWorkbookDisabledReasonKey("format-bold", "editing")).toThrow("Missing disabled-reason messages for command format-bold");
+    expect(["paste-special", "paste-special-values", "paste-special-formula", "paste-special-formats", "paste-special-validation", "paste-special-column-width"]
+      .map(id => getWorkbookDisabledReasonKey(id, "emptyClipboard"))).toEqual(Array(6).fill("pasteSpecial.disabled.emptyClipboard"));
+    expect(() => getWorkbookDisabledReasonKey("paste-special-typo", "editing")).toThrow("Missing disabled-reason messages for command paste-special-typo");
+  } finally {session.dispose();}
+});
+
+it("shows the exact Fill down disabled message in the rendered finder on a single cell and on merged cells", async () => {
+  const f = fixture();
+  try {
+    const result = (): HTMLButtonElement => {
+      fireEvent.change(f.view.getByRole("combobox"), {target: {value: "Fill down"}});
+      const options = f.view.getAllByRole("option").filter(option => option.getAttribute("data-command-id") === "fill-down");
+      expect(options).toHaveLength(1);
+      return options[0] as HTMLButtonElement;
+    };
+    const singleCell = "Select the cells to fill, including the source cell.";
+    expect([result().disabled, result().title, result().textContent]).toEqual([true, singleCell, `Fill down${singleCell}Ctrl+D`]);
+    await act(async () => {
+      expect((await f.session.execute({kind: "cells.merge", sheetId: "sheet-1", range: {start: {row: 0, col: 1}, end: {row: 0, col: 2}}, mode: "all", coveredContent: "reject"})).status).toBe("committed");
+      f.session.select("sheet-1", {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 3, col: 3}}]});
+    });
+    const merged = "Fill is unavailable on merged cells.";
+    await waitFor(() => expect(result().title).toBe(merged));
+    expect([result().disabled, result().textContent]).toEqual([true, `Fill down${merged}Ctrl+D`]);
+  } finally {f.dispose();}
 });

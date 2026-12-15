@@ -51,6 +51,7 @@ const disabledReasonCommandIds: Partial<Record<string, string>> = {
   "pasteSpecial.values": "paste-special", "pasteSpecial.formula": "paste-special", "pasteSpecial.formats": "paste-special",
   "pasteSpecial.validation": "paste-special", "pasteSpecial.column-width": "paste-special", "pasteSpecial.dialog": "paste-special",
   createFilter: "create-filter", clearFilter: "clear-filter", reapplyFilter: "reapply-filter",
+  "fill.down": "fill-down", "fill.up": "fill-up", "fill.left": "fill-left", "fill.right": "fill-right",
 };
 /** The message key for an item's disabled reason; an unmapped reason is a programming error, not a silent omission. */
 function disabledReasonKey(item: WorkbookContextMenuItem): UiMessageKey | undefined {

@@ -40,11 +40,12 @@ export type WorkbookCommandCatalogItem = {
   readonly id: string;
   readonly category: "edit" | "format" | "view" | "file" | "data" | "insert";
   readonly enabled: boolean;
-  /** Why the item is disabled, where its read model says (workbook color themes, Paste Special, filters). */
+  /** Why the item is disabled, where its read model says (workbook color themes, Paste Special, filters, fill). */
   readonly disabledReason?: ReturnType<typeof getWorkbookFilterReapplyReadModel>["disabledReason"]
     | ReturnType<typeof getWorkbookColorThemeReadModel>["disabledReason"]
     | ReturnType<typeof getWorkbookPasteSpecialReadModel>["disabledReason"]
-    | ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["disabledReason"];
+    | ReturnType<typeof getWorkbookToolbarFilterReadModel>["primary"]["disabledReason"]
+    | ReturnType<typeof getWorkbookToolbarFillReadModel>["directions"][number]["disabledReason"];
   readonly active?: boolean;
   /** The ordinary command rejects covered content. Dispatch this only after confirmation. */
   readonly confirmationCommand?: Immutable<WorkbookCatalogCommand> | null;

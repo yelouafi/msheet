@@ -121,7 +121,50 @@ export async function exerciseAxisContextMenus(view: Bun.WebView, origin: string
   await view.click('[data-testid="workbook-command-toolbar"] button[aria-label="Redo"]'); await ui.saved(); expect(await ui.document()).toEqual(hidden);
   await view.navigate(origin); await ui.wait(`!!document.querySelector('${ui.grid}')`); expect(await ui.document()).toEqual(hidden);
 }
+/** Moves the pointer to a viewport point as a browser reports it: the element under the point (by hit-testing, so a
+ * `pointer-events: none` element never receives it) gets mouseover after the previous one gets mouseout, then mousemove. */
+const movePointerTo = (view: Bun.WebView, x: number, y: number) => view.evaluate(`(() => {
+  const to = document.elementFromPoint(${x}, ${y}), from = window.__hoverIntentPointer ?? null;
+  if (!to) throw new Error('Nothing under the pointer at ${x},${y}');
+  const init = {bubbles: true, cancelable: true, clientX: ${x}, clientY: ${y}};
+  if (to !== from) {
+    from?.dispatchEvent(new MouseEvent('mouseout', {...init, relatedTarget: to}));
+    to.dispatchEvent(new MouseEvent('mouseover', {...init, relatedTarget: from}));
+  }
+  to.dispatchEvent(new MouseEvent('mousemove', init)); window.__hoverIntentPointer = to;
+  return to.closest('[data-testid]')?.getAttribute('data-testid') ?? '';})()`) as Promise<string>;
+const center = async (view: Bun.WebView, selector: string) => await view.evaluate(`(() => {const rect = document.querySelector('${selector}').getBoundingClientRect();
+  return [rect.left + rect.width / 2, rect.top + rect.height / 2];})()`) as [number, number];
+export async function exerciseSubmenuHoverIntent(view: Bun.WebView, origin: string) {
+  const ui = await openWorkbookBrowser(view, origin); await ui.paste("1"); await ui.value("1");
+  await ui.goTo("B2"); await cellMenu(view, 1, 1); await ready(ui, "Cell");
+  const trigger = (id: string) => `${menu} > [role="group"] > [data-testid="workbook-context-${id}-trigger"]`;
+  const submenu = (id: string) => `${menu} [data-testid="workbook-context-${id}-menu"]`;
+  const open = () => view.evaluate(`['insert', 'delete'].filter(id => document.querySelector('${menu} [data-testid="workbook-context-' + id + '-menu"]'))`);
+  const insertAt = await center(view, trigger("insert"));
+  expect(await movePointerTo(view, ...insertAt)).toBe("workbook-context-insert-trigger");
+  await present(view, `!!document.querySelector('${submenu("insert")}')`, "the Insert submenu");
+  // Diagonal: from the Insert trigger across the Delete trigger to Insert's lowest item, about 40 ms per step (well
+  // under the delay), hit-testing every point on the way.
+  const lower = `${submenu("insert")} > [data-testid="workbook-context-cellShift.insert.column"]`;
+  const deleteAt = await center(view, trigger("delete")), lowerAt = await center(view, lower);
+  const path: string[] = [];
+  for (const t of [0, 0.5, 1]) {
+    await Bun.sleep(40);
+    path.push(await movePointerTo(view, deleteAt[0] + (lowerAt[0] - deleteAt[0]) * t, deleteAt[1] + (lowerAt[1] - deleteAt[1]) * t));
+  }
+  expect(path[0]).toBe("workbook-context-delete-trigger");
+  expect(path[path.length - 1]).toBe("workbook-context-cellShift.insert.column");
+  await Bun.sleep(450);
+  expect(await open()).toEqual(["insert"]);
+  // Resting on Delete past the delay switches to it.
+  expect(await movePointerTo(view, ...deleteAt)).toBe("workbook-context-delete-trigger");
+  await Bun.sleep(450);
+  expect(await open()).toEqual(["delete"]);
+  await ui.key("Escape"); await ui.wait(`!document.querySelector('${menu}')`);
+}
 export const contextMenuScenarios = [
   ["shows a grid context menu with clipboard and structural commands", exerciseCellContextMenu],
   ["shows row and column scoped menus when right-clicking inside selected axes", exerciseAxisContextMenus],
+  ["keeps the open submenu while the pointer crosses a sibling trigger on its way, and switches after resting", exerciseSubmenuHoverIntent],
 ] as const;
