@@ -1153,6 +1153,9 @@ function* parseWorksheetPart(
   let sheetFormatPrSeen = false;
   let showGridlines = true;
   let showZeros = true;
+  let selectedSheetView: {zoomScale?: string; zoomScaleNormal?: string; view?: string} | undefined;
+  let primarySheetViewSeen = false;
+  let readingSelectedSheetView = false;
   let defaultRowHeight: number | undefined;
   let customHeight: boolean | undefined;
   let zeroHeight: boolean | undefined;
@@ -1242,10 +1245,22 @@ function* parseWorksheetPart(
         if (tabColorSeen) invalidFile("A worksheet contains more than one tab color.");
         tabColorSeen = true;
         tabColor = parseWorksheetTabColor(token, theme, warnings, name);
-      } else if (token.name.localName === "sheetView") {
-        showGridlines = parseBoolean(attribute(token, "showGridLines"), true);
-        showZeros = parseBoolean(attribute(token, "showZeros"), true);
-      } else if (token.name.localName === "pane") {
+      } else if (token.name.localName === "sheetView" && isSpreadsheetParent(parent, "sheetViews")) {
+        const primary = Number(attribute(token, "workbookViewId")) === 0;
+        readingSelectedSheetView = !selectedSheetView || primary && !primarySheetViewSeen;
+        if (readingSelectedSheetView) {
+          selectedSheetView = {
+            ...(attribute(token, "zoomScale") === undefined ? {} : {zoomScale: attribute(token, "zoomScale")}),
+            ...(attribute(token, "zoomScaleNormal") === undefined ? {} : {zoomScaleNormal: attribute(token, "zoomScaleNormal")}),
+            ...(attribute(token, "view") === undefined ? {} : {view: attribute(token, "view")}),
+          };
+          primarySheetViewSeen = primary;
+          showGridlines = parseBoolean(attribute(token, "showGridLines"), true);
+          showZeros = parseBoolean(attribute(token, "showZeros"), true);
+          frozenRows = 0;
+          frozenColumns = 0;
+        }
+      } else if (token.name.localName === "pane" && isSpreadsheetParent(parent, "sheetView") && readingSelectedSheetView) {
         const state = attribute(token, "state");
         if (state === "frozen" || state === "frozenSplit") {
           frozenColumns = parsePaneSplit(
@@ -1472,6 +1487,7 @@ function* parseWorksheetPart(
       ...(tabColor ? { tabColor } : {}),
       showGridlines,
       showZeros,
+      ...selectedSheetView,
       ...(defaultRowHeight !== undefined ? {defaultRowHeight} : {}),
       ...(customHeight !== undefined ? {customHeight} : {}),
       ...(zeroHeight !== undefined ? {zeroHeight} : {}),

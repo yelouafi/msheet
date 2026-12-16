@@ -690,6 +690,9 @@ function writeSheetViews(sheet: XlsxCoreWorksheetRecord): XmlElementNode {
       plainAttribute("workbookViewId", "0"),
       plainAttribute("showGridLines", sheet.showGridlines ? "1" : "0"),
       ...(sheet.showZeros === false ? [plainAttribute("showZeros", "0")] : []),
+      ...(sheet.zoomScale === undefined ? [] : [plainAttribute("zoomScale", sheet.zoomScale)]),
+      ...(sheet.zoomScaleNormal === undefined ? [] : [plainAttribute("zoomScaleNormal", sheet.zoomScaleNormal)]),
+      ...(sheet.view === undefined ? [] : [plainAttribute("view", sheet.view)]),
     ], pane ? [pane] : []),
   ]);
 }

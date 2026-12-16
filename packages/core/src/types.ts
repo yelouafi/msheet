@@ -1207,6 +1207,8 @@ export interface Worksheet {
   showGridlines?: boolean;
   /** Whether numeric zeros are displayed. Absent means true. */
   showZeros?: boolean;
+  /** Normal-view zoom percentage, integer 10–400. Absent means 100. */
+  zoom?: number;
   /** Normalized worksheet tab color. Legacy documents without this field have no color. */
   tabColor?: string;
   /** Visible grid dimensions for this worksheet. Legacy documents fall back to workbook config. */

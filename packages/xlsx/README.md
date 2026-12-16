@@ -236,7 +236,7 @@ It does not depend on an application-specific cell or document abstraction.
 | Area | Supported model records |
 | --- | --- |
 | Workbook | 1900/1904 date systems, calculation mode, recalc-on-load, custom colors, defined names |
-| Worksheets | Visibility, tab color, gridlines, frozen rows/columns, merges, row and column dimensions, outline groups |
+| Worksheets | Visibility, tab color, gridlines, frozen rows/columns, raw sheet-view zoom attributes (`zoomScale`, `zoomScaleNormal`, `view`), merges, row and column dimensions, outline groups |
 | Cells | Strings, finite numbers, booleans, strict ISO-8601 dates, error values, formulas, cached results, style references |
 | Formulas | Ordinary, shared, array, and dynamic-array records; imported data-table formulas |
 | Styles | Number formats, fonts, solid fills, alignment, borders, and cell protection |

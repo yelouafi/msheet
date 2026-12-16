@@ -945,6 +945,10 @@ export interface XlsxCoreWorksheetRecord {
   readonly zeroHeight?: boolean;
   readonly showGridlines: boolean;
   readonly showZeros?: boolean;
+  /** Raw attributes of the selected sheetView, without zoom policy or validation. */
+  readonly zoomScale?: string;
+  readonly zoomScaleNormal?: string;
+  readonly view?: string;
   readonly frozenRows: number;
   readonly frozenColumns: number;
   readonly columns: readonly XlsxCoreColumnDimensionRecord[];

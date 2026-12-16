@@ -9,6 +9,16 @@ source of truth for what exists — this file records only what is *missing or
 deliberately different*. Re-verify an item against the registry/tests before
 scheduling work on it.
 
+## Worksheet views
+
+- Per-sheet XLSX view mode (`pageLayout`/`pageBreakPreview`) is not imported;
+  worksheet view mode remains an app-global preference. A file saved in Page
+  Layout is exported with its imported Normal-view zoom in a Normal sheet view.
+- Per-sheet `showRowColHeaders` is not imported; headings remain app-global.
+- XLSX `topLeftCell`, selections and the active cell are not imported.
+- The UI does not yet show the stored per-sheet zoom; it still
+  uses the existing global view zoom.
+
 ## Near-zero cancellation
 
 NZ-1 implements the [root `+` / `-` rule](../packages/formula/README.md#near-zero-cancellation)

@@ -18,7 +18,7 @@ import {
   isValidNamedRangeName,
   resolveNamedRange,
 } from "@msheet/core/named-ranges";
-import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
+import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT, WORKSHEET_ZOOM_DEFAULT, normalizeWorksheetZoom } from "@msheet/core/spreadsheet-defaults";
 import type {
   CellData,
   CellRange,
@@ -412,6 +412,7 @@ function* coreWorksheetToWorksheet(
     })),
     "column",
   );
+  const zoom = importWorksheetZoom(source, warnings);
   const worksheet: XlsxBridgeWorksheet = {
     id: sheetId,
     name: source.name,
@@ -419,6 +420,7 @@ function* coreWorksheetToWorksheet(
     ...(tabColor ? { tabColor } : {}),
     showGridlines: source.showGridlines,
     showZeros: source.showZeros ?? true,
+    ...(zoom === WORKSHEET_ZOOM_DEFAULT ? {} : {zoom}),
     gridRows: Math.max(DEFAULT_ROWS, maxRow),
     gridCols: Math.max(DEFAULT_COLS, maxCol),
     cells,
@@ -1358,6 +1360,9 @@ function stateWorksheetToCore(
     ...(tabColor ? { tabColor } : {}),
     showGridlines: sheet.showGridlines !== false,
     showZeros: sheet.showZeros !== false,
+    ...(sheet.zoom === undefined || sheet.zoom === WORKSHEET_ZOOM_DEFAULT ? {} : {
+      zoomScale: String(sheet.zoom), zoomScaleNormal: String(sheet.zoom),
+    }),
     ...(sheet.defaultRowHeight !== undefined
       ? {defaultRowHeight: pixelsToExcelRowHeight(sheet.defaultRowHeight), customHeight: true}
       : {}),
@@ -1534,4 +1539,16 @@ export function mapDecodedXlsxWorkbook(decoded: Awaited<ReturnType<typeof readXl
   const plan = planMapDecodedXlsxWorkbook(decoded);
   let step = plan.next(); while (!step.done) step = plan.next();
   return step.value;
+}
+
+/** The document stores Normal zoom even when Excel saved another view mode. In Normal view Excel reads only
+ * zoomScale (a lone zoomScaleNormal opens at 100%); "0" means the default, as Excel writes it. */
+function importWorksheetZoom(source: XlsxCoreWorksheetRecord, warnings: WarningBag): number {
+  const raw = source.view === undefined || source.view === "normal" ? source.zoomScale : source.zoomScaleNormal;
+  if (raw === undefined || raw.trim() === "0") return WORKSHEET_ZOOM_DEFAULT;
+  const value = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw.trim()) ? Number(raw) : NaN;
+  const zoom = Number.isFinite(value) && value > 0 ? normalizeWorksheetZoom(value) : WORKSHEET_ZOOM_DEFAULT;
+  if (zoom !== value) warnings.add("unsupported-content",
+    `Worksheet zoom ${JSON.stringify(raw)} was approximated as ${zoom}%.`, source.name);
+  return zoom;
 }

@@ -7,7 +7,7 @@ import {readCellLayoutFacts} from "./read-cell-layout-facts";
 import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
 import {readRuleFormulaRuns, type WorkbookRuleFormulaRunsQuery} from "./read-rule-formula-runs";
 import {readAxisFormatRuns, type WorkbookAxisFormatRun} from "./read-axis-format-runs";
-import {resolveWorksheetDefaultRowHeight} from "@msheet/core/spreadsheet-defaults";
+import {WORKSHEET_ZOOM_DEFAULT, resolveWorksheetDefaultRowHeight} from "@msheet/core/spreadsheet-defaults";
 import {OFFICE_COLOR_THEME, type ColorTheme, type ColorSpec} from "@msheet/core/colors";
 import {resolveBorder} from "./model/resolved-format";
 import type {CellFormat, ResolvedCellFormat, ResolvedBorder} from "@msheet/core/types";
@@ -114,6 +114,7 @@ export type WorkbookSheetDetails = WorkbookSheetSnapshot & Immutable<Pick<Worksh
   readonly defaultRowHeight: number;
   readonly showGridlines: boolean;
   readonly showZeros: boolean;
+  readonly zoom: number;
   readonly tabColor: string | null;
   readonly frozenRows: number;
   readonly frozenColumns: number;
@@ -622,6 +623,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       const view = ownData({id: sheet.id, name: sheet.name, rows: sheet.gridRows, columns: sheet.gridCols,
         defaultRowHeight: resolveWorksheetDefaultRowHeight(sheet),
         visibility: sheet.visibility ?? "visible", showGridlines: sheet.showGridlines ?? true, showZeros: sheet.showZeros ?? true,
+        zoom: sheet.zoom ?? WORKSHEET_ZOOM_DEFAULT,
         tabColor: sheet.tabColor ?? null, frozenRows: sheet.frozenRows ?? 0, frozenColumns: sheet.frozenColumns ?? 0,
         borderEdges: sheet.borderEdges, merges: sheet.merges, columnWidths: sheet.columnWidths, rowHeights: sheet.rowHeights,
         hiddenRows: sheet.hiddenRows ?? {}, hiddenColumns: sheet.hiddenColumns ?? {},

@@ -601,10 +601,14 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // Owner decision, 2026-12-16: ship SUM / SUBTOTAL / AGGREGATE last-step near-zero cancellation (NZ-2). Raise the one
 // exceeded ceiling to exactly the measured value the owner approved:
 // - total raw JS: 4,150,310 -> 4,150,537 B (+227).
+// Owner decision, 2026-12-16: ship per-sheet zoom stored in the document with XLSX import/export (SHEETZOOM S1a).
+// Raise the two exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,657,124 -> 1,657,412 B (+288);
+// - total raw JS: 4,150,537 -> 4,151,893 B (+1,356).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_657_124,
+  largestJavaScriptBytes: 1_657_412,
   largestJavaScriptGzipBytes: 449_543,
-  totalJavaScriptBytes: 4_150_537,
+  totalJavaScriptBytes: 4_151_893,
   beforeGridUsableJavaScriptGzipBytes: 855_600,
   totalJavaScriptGzipBytes: 1_125_246,
   largestCssBytes: 60_083,
