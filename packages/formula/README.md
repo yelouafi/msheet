@@ -106,12 +106,20 @@ The syntax helper owns eligibility. The compiler stores `cancelsAtRoot` as an
 always-present boolean template constant: parenthesised and unparenthesised
 roots therefore cannot share executable templates. Both compiled execution and
 its instruction oracle honour the root instruction flag. The separate root
-entry keeps recursive evaluation, LET and LAMBDA bodies unchanged; no flag is
-inherited on evaluation contexts. Defined names use the root entry in value and
-reference consumers, including conditional formatting and data validation.
-CF/DV rule formulas themselves keep their existing behavior.
+entry keeps recursive evaluation, LET and LAMBDA bodies unchanged for the NZ-1
+arithmetic-root rule; no flag is inherited on evaluation contexts. Defined names
+use the root entry in value and reference consumers, including conditional
+formatting and data validation.
+CF/DV rule formulas themselves keep their existing NZ-1 arithmetic-root behavior.
+SUM inside CF/DV formulas and LET/LAMBDA bodies intrinsically snaps its last
+numeric addition under NZ-2.
 
 The shared `snapNearZeroSum` helper leaves the numeric backend and ordinary
-summation unchanged. SUM-family final-step cancellation is pending NZ-2;
-SUMIF(S), SUMPRODUCT and AVERAGE retain their current behavior. See
+summation unchanged. SUM, SUBTOTAL(9/109) and AGGREGATE(9, ...) now snap only
+their last collected numeric addition, intrinsically even inside another expression.
+Arguments retain left-to-right order and ranges row-major order; skipped blanks
+and referenced text are not steps. A numeric zero, including a coerced direct
+`FALSE` or `"0"`, is a step and never snaps. SUMIF(S) and SUMPRODUCT do not snap (Excel
+probed for SUMIF and SUMPRODUCT; SUMIFS inferred). AVERAGE, AVERAGEIF(S) and
+PERCENTOF remain unchanged (unprobed). SUBTOTAL 109 follows 9 (inferred). See
 [known gaps](../../docs/known-gaps.md#near-zero-cancellation) for remaining scope.

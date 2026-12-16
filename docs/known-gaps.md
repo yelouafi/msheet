@@ -17,17 +17,22 @@ value is consistent across cell, reference, conditional-formatting and
 validation readers. Excel 16.115.2 Mac probes on 2026-12-16 confirm the strict
 threshold and that binade straddles use the **maximum operand** exponent.
 
-- SUM, SUBTOTAL(9/109) and AGGREGATE(9, ...) final-step cancellation is pending
-  **NZ-2**. NZ-1 leaves their accumulation unchanged, along with SUMIF(S),
-  SUMPRODUCT, AVERAGE, AVERAGEIF(S) and PERCENTOF.
+- NZ-2 implements final-step cancellation in SUM, SUBTOTAL(9/109) and
+  AGGREGATE(9, ...), using the last collected numeric value in argument/row-major
+  range order. Skipped blanks and referenced text are not steps. SUMIF(S) and
+  SUMPRODUCT do not snap (probed for SUMIF and SUMPRODUCT; SUMIFS inferred).
+  SUBTOTAL 109 follows 9 (inferred). AVERAGE, AVERAGEIF(S) and PERCENTOF remain
+  unchanged (unprobed).
 - Excel comparison tolerance is separate: comparing a cell
   containing `0.3` with one containing `=0.1+0.2` yields TRUE in Excel; msheet
   still compares their exact numeric values.
 - Legacy XLSX `@(...)` lowering of array-shaped roots does not snap: the
   outermost operation is implicit intersection rather than binary arithmetic.
-- CF/DV **rule formulas**, LAMBDA bodies, calculated pivot formulas and
-  pivot/status-bar sums are unprobed and keep today's behavior. Defined-name
-  expressions read by CF/DV do use their own root rule.
+- CF/DV **rule formulas** and LAMBDA bodies keep their previous behavior for
+  NZ-1's arithmetic-root rule only. SUM inside them intrinsically snaps its
+  last numeric addition under NZ-2. Defined-name expressions read by CF/DV do
+  use their own root rule. Calculated pivot formulas and pivot/status-bar sums
+  remain unprobed and unchanged.
 
 ## Practical workflow blockers
 

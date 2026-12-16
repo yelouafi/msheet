@@ -10,6 +10,7 @@ import {
   type VectorizedFormulaFunctionDefinition,
 } from "@msheet/formula/function-runner";
 import { getCountArg, sumNumbers } from "@msheet/formula/function-groups/shared";
+import {snapNearZeroSum} from "@msheet/formula/near-zero";
 import {
   parseFormulaValueText,
   coerceScalarToNumeric,
@@ -751,7 +752,16 @@ function sumAggregate(
 ): CellValue {
   const nums = collectNumbersForAggregate(args, ctx, evaluate, options);
   if (isError(nums)) return nums;
-  return sumNumbers(nums, ctx);
+  if (nums.length < 2) return sumNumbers(nums, ctx);
+  let total = ctx.numeric.fromNumber(0);
+  for (let index = 0; index < nums.length - 1; index++) {
+    total = ctx.numeric.add(total, nums[index]);
+  }
+  // Only the last collected number can cancel; blanks and text are not steps.
+  const last = nums[nums.length - 1];
+  const result = ctx.numeric.add(total, last);
+  return snapNearZeroSum(total.value, last.value, result.value) === 0
+    ? ctx.numeric.fromNumber(0) : result;
 }
 
 function averageAggregate(
