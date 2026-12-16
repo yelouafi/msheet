@@ -216,3 +216,25 @@ it("shows old-native absent font0 as implicit concrete black while preserving ra
   expect(getWorkbookToolbarFormattingReadModel(session.snapshot()).colorPickers.textColor).toMatchObject({spec: "#000000", preview: "#000000", explicit: false});
   seed.dispose(); session.dispose();
 });
+
+it("steps the authored accounting format and restores exact tokens through undo", async () => {
+  const session = createWorkbookSession({settings: {locale: "en-US"}}, error => {throw error;});
+  try {
+    await session.pasteText("1234.5");
+    const original = String.raw`_-* #,##0.00\ _F_-;\-* #,##0.00\ _F_-;_-* "-"??\ _F_-;_-@_-`;
+    expect((await session.formatSelection({displayFormat: original})).status).toBe("committed");
+    const before = session.snapshot();
+    expect((await session.execute({kind: "session.stepDecimalPlaces", delta: 1})).status).toBe("committed");
+    expect(session.snapshot().workbook.authoredFormat("sheet-1", {row: 0, col: 0})?.displayFormat)
+      .toBe(String.raw`_-* #,##0.000\ _F_-;\-* #,##0.000\ _F_-;_-* "-"???\ _F_-;_-@_-`);
+    const increased = session.snapshot();
+    expect((await session.execute({kind: "session.stepDecimalPlaces", delta: -1})).status).toBe("committed");
+    expect(session.snapshot().workbook.authoredFormat("sheet-1", {row: 0, col: 0})?.displayFormat).toBe(original);
+    await session.undo();
+    expect(session.snapshot().workbook.document()).toEqual(increased.workbook.document());
+    await session.undo();
+    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().workbook.authoredFormat("sheet-1", {row: 0, col: 0})?.displayFormat).toBe(original);
+    expect(before.workbook.authoredFormat("sheet-1", {row: 0, col: 0})?.displayFormat).toBe(original);
+  } finally {session.dispose();}
+});

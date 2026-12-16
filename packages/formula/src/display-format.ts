@@ -7,7 +7,7 @@ import {
   type CompiledDisplayFormat,
   type CompiledDisplayFormatSection,
 } from "./display-format-compiler";
-import { parseDisplayFormat } from "./display-format-parser";
+import { tokenizeDisplayFormat, type DisplayFormatToken } from "./display-format-parser";
 import {
   type NumberValue,
   readNumberFormatScale,
@@ -271,33 +271,65 @@ function resolveCompiledDisplayFormatColor(
   return DISPLAY_FORMAT_COLOR_MAP[color.toLowerCase()] ?? undefined;
 }
 
-function stepNumericPatternFractionDigits(pattern: string, delta: number): string {
-  const nextScientific = pattern.match(/^([^#0?,.E%]*)(0+)(?:\.([#0?]+))?E(\+?)(0+)(%?)([^#0?,.E%]*)$/i);
-
-  if (nextScientific) {
-    const [, prefix, integerPart, fractionPart = "", exponentSign = "", exponentDigits, percentSuffix = "", suffix = ""] = nextScientific;
-    const fractionLength = Math.max(0, fractionPart.length + delta);
-    return `${prefix}${integerPart}${fractionLength > 0 ? `.${"0".repeat(fractionLength)}` : ""}E${exponentSign}${exponentDigits}${percentSuffix}${suffix}`;
-  }
-
-  const nextStandard = pattern.match(/^([^#0?,.E%]*)([?#,0]+)(?:\.([#0?]+))?(%?)([^#0?,.E%]*)$/);
-  if (!nextStandard) return pattern;
-
-  const [, prefix, integerPart, fractionPart = "", percentSuffix = "", suffix = ""] = nextStandard;
-  const fractionLength = Math.max(0, fractionPart.length + delta);
-  return `${prefix}${integerPart}${fractionLength > 0 ? `.${"0".repeat(fractionLength)}` : ""}${percentSuffix}${suffix}`;
+function isDigitPlaceholder(token: DisplayFormatToken): boolean {
+  return token.kind === "number" && /^[0#?]$/.test(token.raw);
 }
 
-function stepSectionFractionDigits(body: string, delta: number): string {
-  const compiled = getCompiledDisplayFormat(body);
-  if (!compiled || compiled.sections.length !== 1 || compiled.sections[0]?.kind !== "number") {
-    return body;
-  }
+function stepSectionFractionDigits(
+  section: CompiledDisplayFormatSection,
+  delta: number,
+): {raw: string; fractionDigits: number} | undefined {
+  if (section.kind !== "number") return undefined;
 
-  const pattern = compiled.sections[0].numericPattern ?? body;
-  if (!pattern.includes('"') && !pattern.includes("\\")) return stepNumericPatternFractionDigits(pattern, delta);
-  const literals = protectNumericFormatLiterals(pattern);
-  return literals.restore(stepNumericPatternFractionDigits(literals.pattern, delta));
+  // Use raw rather than compiled numericPattern: compilation consumes fill,
+  // spacing and escapes. Raw also retains whitespace before directives.
+  const tokens = tokenizeDisplayFormat(section.raw);
+  const digits = tokens.flatMap((token, index) => isDigitPlaceholder(token) ? [index] : []);
+  if (!digits.length) return undefined;
+  if (tokens.some((token, index) => token.kind === "literal" && token.raw === "/"
+    && index > digits[0])) return undefined;
+  const decimals = tokens.flatMap((token, index) => token.kind === "number" && token.raw === "." ? [index] : []);
+  if (decimals.length > 1) return undefined;
+
+  let start: number;
+  let end: number;
+  let oldLength = 0;
+  if (decimals.length > 0) {
+    start = decimals[0];
+    end = start + 1;
+    while (end < tokens.length && isDigitPlaceholder(tokens[end])) end++;
+    oldLength = end - start - 1;
+  } else {
+    const exponent = tokens.findIndex((token, index) => token.kind === "number" && /^[Ee][+-]$/.test(token.raw)
+      || token.kind === "literal" && /^[Ee]$/.test(token.raw) && tokens[index + 1] !== undefined && isDigitPlaceholder(tokens[index + 1]));
+    const integerDigits = digits.filter(index => exponent === -1 || index < exponent);
+    if (!integerDigits.length) return undefined;
+    const first = integerDigits[0], last = integerDigits[integerDigits.length - 1];
+    if (tokens.slice(first, last + 1).some(token => token.kind !== "number" || !/^[0#?,]$/.test(token.raw))) return undefined;
+    // The last placeholder precedes exponent digits and trailing scaling commas.
+    start = last + 1;
+    end = start;
+  }
+  const fractionDigits = Math.max(0, oldLength + delta);
+  const fraction = fractionDigits > 0 ? `.${"0".repeat(fractionDigits)}` : "";
+  return {raw: tokens.slice(0, start).map(token => token.raw).join("") + fraction
+    + tokens.slice(end).map(token => token.raw).join(""), fractionDigits};
+}
+
+/** undefined means an ordinary section; a returned raw string also covers an
+ * ineligible zero dash, which must not fall through to numeric stepping. */
+function stepAccountingZeroDash(section: CompiledDisplayFormatSection, fractionDigits: number | undefined): string | undefined {
+  if (section.kind !== "number" && section.kind !== "literal") return undefined;
+  const tokens = tokenizeDisplayFormat(section.raw);
+  if (tokens.some(token => token.kind === "number" && token.raw !== "?")) return undefined;
+  const dash = tokens.findIndex(token => token.kind === "quoted" && token.raw === '"-"'
+    || token.kind === "escape" && token.raw === "\\-" || token.kind === "literal" && token.raw === "-");
+  if (dash === -1) return undefined;
+  if (!tokens.some(token => token.kind === "fill") || fractionDigits === undefined) return section.raw;
+  const questions = tokens.flatMap((token, index) => token.kind === "number" && token.raw === "?" ? [index] : []);
+  if (questions.length && questions[questions.length - 1] - questions[0] + 1 !== questions.length) return section.raw;
+  return tokens.map((token, index) => (token.kind === "number" && token.raw === "?" ? "" : token.raw)
+    + (index === dash ? "?".repeat(fractionDigits) : "")).join("");
 }
 
 export function stepDisplayFormatFractionDigits(
@@ -311,16 +343,17 @@ export function stepDisplayFormatFractionDigits(
   const normalized = displayFormat === DISPLAY_FORMAT_PLAIN_TEXT
     ? DISPLAY_FORMAT_NUMBER
     : (displayFormat ?? DISPLAY_FORMAT_NUMBER);
-  const parsed = parseDisplayFormat(normalized);
+  const compiled = getCompiledDisplayFormat(normalized);
+  if (!compiled) return normalized;
+  const first = compiled.sections[0] && stepSectionFractionDigits(compiled.sections[0], delta);
   let changed = false;
 
-  const nextSections = parsed.sections.map((section) => {
-    const body = stepSectionFractionDigits(section.body, delta);
-    if (body !== section.body) {
-      changed = true;
-      return `${section.directivesRaw}${body}`;
-    }
-    return section.raw;
+  const nextSections = compiled.sections.map((section, index) => {
+    const zeroDash = index === 2 && compiled.sections.length >= 3
+      ? stepAccountingZeroDash(section, first?.fractionDigits) : undefined;
+    const raw = zeroDash ?? (index === 0 ? first : stepSectionFractionDigits(section, delta))?.raw ?? section.raw;
+    if (raw !== section.raw) changed = true;
+    return raw;
   });
 
   return changed ? nextSections.join(";") : normalized;
