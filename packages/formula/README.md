@@ -86,3 +86,32 @@ literal output keep their existing text and computed fill index; those Excel
 combinations remain unprobed. Non-BMP fill characters are consumed as full code
 points: `0*😀` on 5 produces text `"5"` (the former broken `"5\uDE00"` is not
 preserved).
+
+## Near-zero cancellation
+
+Cell formulas and defined-name expressions whose outermost syntax is an
+unparenthesised binary `+` or `-` apply Excel's near-zero cancellation after a
+successful numeric operation. For nonzero operands `a`, `b` and nonzero result
+`r`, snap to exactly positive zero when `abs(r) < 2^(e-49)`, where `e` is the
+exact binary exponent of `max(abs(a), abs(b))`. Zero operands and subnormal
+scales do not snap; the eight-ulp boundary is strict. Excel 16.115.2 Mac probes
+(2026-12-16) confirm that a binade straddle uses the larger operand.
+
+Only that final operation snaps, element-wise for arrays. Whole-formula
+parentheses disable it: `=0.5-0.4-0.1` stores zero, while
+`=(0.5-0.4-0.1)` retains `-2.7755575615628914e-17`. Operand parentheses do not
+disable it (`=(0.5-0.4)-0.1`). Dependants consume the stored zero.
+
+The syntax helper owns eligibility. The compiler stores `cancelsAtRoot` as an
+always-present boolean template constant: parenthesised and unparenthesised
+roots therefore cannot share executable templates. Both compiled execution and
+its instruction oracle honour the root instruction flag. The separate root
+entry keeps recursive evaluation, LET and LAMBDA bodies unchanged; no flag is
+inherited on evaluation contexts. Defined names use the root entry in value and
+reference consumers, including conditional formatting and data validation.
+CF/DV rule formulas themselves keep their existing behavior.
+
+The shared `snapNearZeroSum` helper leaves the numeric backend and ordinary
+summation unchanged. SUM-family final-step cancellation is pending NZ-2;
+SUMIF(S), SUMPRODUCT and AVERAGE retain their current behavior. See
+[known gaps](../../docs/known-gaps.md#near-zero-cancellation) for remaining scope.

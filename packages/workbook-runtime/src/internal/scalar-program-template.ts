@@ -105,7 +105,15 @@ export function scalarProgramTemplate(template: ProgramTemplate): ScalarProgramP
     if (result) memo.set(index, result);
     return result;
   }
-  const result = build(programField(template, ["ast"]));
+  let result = build(programField(template, ["ast"]));
+  const flag = programField(template, ["cancelsAtRoot"]);
+  if (flag?.[0] !== 1 || typeof flag[1] !== "boolean") {plans.set(template, null); return undefined;}
+  if (flag[1]) {
+    if (result?.type !== "binaryOp" || (result.op !== "+" && result.op !== "-")) {
+      plans.set(template, null); return undefined;
+    }
+    result = {...result, cancelAtRoot: true};
+  }
   if (!result) {plans.set(template, null); return undefined;}
   const instruction = ownData(result), calls: {functionId: string; sourceName: string}[] = [];
   function collect(node: ScalarInstruction): void {

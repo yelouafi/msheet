@@ -9,6 +9,26 @@ source of truth for what exists — this file records only what is *missing or
 deliberately different*. Re-verify an item against the registry/tests before
 scheduling work on it.
 
+## Near-zero cancellation
+
+NZ-1 implements the [root `+` / `-` rule](../packages/formula/README.md#near-zero-cancellation)
+for cells, arrays and defined names, with stored positive-zero results. A name's
+value is consistent across cell, reference, conditional-formatting and
+validation readers. Excel 16.115.2 Mac probes on 2026-12-16 confirm the strict
+threshold and that binade straddles use the **maximum operand** exponent.
+
+- SUM, SUBTOTAL(9/109) and AGGREGATE(9, ...) final-step cancellation is pending
+  **NZ-2**. NZ-1 leaves their accumulation unchanged, along with SUMIF(S),
+  SUMPRODUCT, AVERAGE, AVERAGEIF(S) and PERCENTOF.
+- Excel comparison tolerance is separate: comparing a cell
+  containing `0.3` with one containing `=0.1+0.2` yields TRUE in Excel; msheet
+  still compares their exact numeric values.
+- Legacy XLSX `@(...)` lowering of array-shaped roots does not snap: the
+  outermost operation is implicit intersection rather than binary arithmetic.
+- CF/DV **rule formulas**, LAMBDA bodies, calculated pivot formulas and
+  pivot/status-bar sums are unprobed and keep today's behavior. Defined-name
+  expressions read by CF/DV do use their own root rule.
+
 ## Practical workflow blockers
 
 The [public real-workbook rehearsal](practical-workflow-assessment.md#public-real-workbook-rehearsal-at-current-rust)

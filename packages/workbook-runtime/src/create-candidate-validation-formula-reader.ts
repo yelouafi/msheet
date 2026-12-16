@@ -1,3 +1,4 @@
+import {cancelsAtFormulaRoot} from "@msheet/formula/near-zero";
 import {readSheetFilteredRows, readSheetFilterMode} from "./read-sheet-filtered-rows";
 import { createNameFormulaReader } from "./features/name-formula-reader";
 import type { AuthoredName as NamedRange } from "./model/workbook";
@@ -9,7 +10,7 @@ import { isWorksheetOutlineIndexHidden } from "@msheet/core/worksheet-outline";
 import type { CellCoord, CellValue, SpreadsheetTable } from "@msheet/core/types";
 import { getFormulaExpression, translateFormulaReferences, parse, resolveStructuredReferenceBounds, serializeDefinedName, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { tokenize } from "@msheet/formula/tokenizer";
-import { evaluate, evaluateReferenceResult } from "@msheet/formula/evaluator";
+import { evaluate, evaluateReferenceResult, evaluateFormulaRootResult } from "@msheet/formula/evaluator";
 import { resolveValueConversion, coerceScalarToNumeric, isRuleFormulaResultTruthy } from "@msheet/formula/coercion";
 import { type FormulaResult, createReferenceValue, createDeferredReferenceValue, type FormulaReferenceBounds, isReferenceValue, isMultiAreaReferenceValue, isArrayLikeValue, getArrayLikeTopLeftValue, markBlankTail, materializeFormulaResult } from "@msheet/formula/reference-value";
 import type { EvalContext } from "@msheet/formula/eval-context";
@@ -129,7 +130,9 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
           charge("maxFormulaEvaluations"); activeNames.add(key);
           try {
             const ctx = context(expression.id, expression.current);
-            const result = referenceIntent ? evaluateReferenceResult(expression.node, ctx).value : evaluate(expression.node, ctx);
+            const cancelAtRoot = cancelsAtFormulaRoot(expression.node);
+            const result = cancelAtRoot ? evaluateFormulaRootResult(expression.node, ctx, true).value
+              : referenceIntent ? evaluateReferenceResult(expression.node, ctx).value : evaluate(expression.node, ctx);
             return result === undefined ? new SpreadsheetError(ErrorType.VALUE) : result;
           }
           finally {depth--; activeNames.delete(key);}

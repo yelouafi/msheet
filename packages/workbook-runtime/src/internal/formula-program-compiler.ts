@@ -1,3 +1,4 @@
+import {cancelsAtFormulaRoot} from "@msheet/formula/near-zero";
 import {tokenize} from "@msheet/formula/tokenizer";
 import {TokenType, type Token} from "@msheet/formula/tokens";
 import {parseCellReference} from "@msheet/formula/parser";
@@ -136,7 +137,7 @@ export class FormulaProgramCompiler {
     let program: FormulaProgram;
     try {
       const ast = parse(tokens, {functionRegistry: this.registry});
-      program = {kind: "compiled", ast, ...collectFormulaDependencies(ast)};
+      program = {kind: "compiled", ast, cancelsAtRoot: cancelsAtFormulaRoot(ast), ...collectFormulaDependencies(ast)};
     } catch (error) {return this.#invalid(error);}
     const capture = this.#graphs.capture(ownData(program));
     const binding = layout && templateBinding(program, capture, tokens, layout, this.registry);
