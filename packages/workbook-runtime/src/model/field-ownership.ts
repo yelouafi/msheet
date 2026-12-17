@@ -3,6 +3,7 @@ import type { Worksheet } from "@msheet/core/types";
 
 /** Compile-time accounting: new domain fields require an ownership decision. */
 export const CELL_FIELD_OWNERSHIP = {
+  richText: "content",
   input: "content",
   source: "content",
   value: "literal-or-calculated",

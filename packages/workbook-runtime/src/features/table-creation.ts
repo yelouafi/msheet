@@ -57,7 +57,8 @@ export function prepareTableCreation(input: {
   const requested = hasHeaders ? Array.from({length: width}, (_, index) => {
     budget.charge("maxCellReads", 1);
     const cell = readStoredCell<AuthoredCell>(input.sheet.cells, bounds.topLeft.row, bounds.topLeft.col + index);
-    return cell.present ? cell.value.content.kind === "formula" ? cell.value.content.formula : cell.value.content.input : undefined;
+    return cell.present ? cell.value.content.kind === "formula" ? cell.value.content.formula
+        : cell.value.content.source?.kind === "text" && typeof cell.value.content.value === "string" ? cell.value.content.value : cell.value.content.input : undefined;
   }) : [];
   return {status: "prepared", table: ownData({id: input.id, name, sheetId: command.sheetId,
     range: {start: bounds.topLeft, end: bounds.bottomRight}, hasHeaders,

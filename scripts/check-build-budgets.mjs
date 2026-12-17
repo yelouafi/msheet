@@ -620,12 +620,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 4,154,891 -> 4,157,406 B (+2,515);
 // - before-grid gzip: 856,315 -> 857,080 B (+765);
 // - total gzip: 1,126,118 -> 1,126,882 B (+764).
+// Owner decision, 2026-12-17: ship rich cell text storage (RICHTEXT RT-1a): text runs inside literal content,
+// native save and clipboard carry. Raise the five exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,662,391 -> 1,664,251 B (+1,860);
+// - largest JS gzip: 450,640 -> 451,173 B (+533);
+// - total raw JS: 4,157,406 -> 4,159,266 B (+1,860);
+// - before-grid gzip: 857,080 -> 857,610 B (+530);
+// - total gzip: 1,126,882 -> 1,127,404 B (+522).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_662_391,
-  largestJavaScriptGzipBytes: 450_640,
-  totalJavaScriptBytes: 4_157_406,
-  beforeGridUsableJavaScriptGzipBytes: 857_080,
-  totalJavaScriptGzipBytes: 1_126_882,
+  largestJavaScriptBytes: 1_664_251,
+  largestJavaScriptGzipBytes: 451_173,
+  totalJavaScriptBytes: 4_159_266,
+  beforeGridUsableJavaScriptGzipBytes: 857_610,
+  totalJavaScriptGzipBytes: 1_127_404,
   largestCssBytes: 60_083,
 });
 

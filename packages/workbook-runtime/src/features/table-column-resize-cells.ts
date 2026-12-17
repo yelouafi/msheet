@@ -3,6 +3,7 @@ import { normalizeBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableTotalRowIndex } from "@msheet/core/tables";
 import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { CellEditor, storedCellsInRange, type CellStore } from "../internal/cell-store";
+import {equalLiteralText} from "../model/equal-literal-text";
 import { equalData } from "../internal/equal-data";
 import type { Immutable } from "../internal/owned-data";
 import type { AuthoredCell } from "../model/workbook";
@@ -47,7 +48,7 @@ export function prepareTableColumnResizeCells(previous: Immutable<SpreadsheetTab
     const col = bounds.topLeft.col + column.index;
     const previousCell = editor.read(bounds.topLeft.row, col);
     const content = {kind: "literal" as const, input: column.name, value: column.name, source: {kind: "text" as const}};
-    if (previousCell.present && equalData(previousCell.value.content, content)) continue;
+    if (previousCell.present && equalLiteralText(previousCell.value.content, content)) continue;
     budget.charge("maxMaterializedCells", 1);
     editor.set(bounds.topLeft.row, col, {...(previousCell.present ? previousCell.value : {}), content});
   }

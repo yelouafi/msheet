@@ -66,6 +66,7 @@ export function readCandidateCell(input: CandidateCellLayers, row: number, col: 
   const formula = content?.kind === "formula" || calculated.present && calculated.value.spill !== undefined;
   return {...metadata, input: content?.kind === "formula" ? content.formula : content?.input ?? "",
     value: restoreValue(layer === "calculated" && calculated.present ? calculated.value.value : layer === "literal" && content?.kind === "literal" ? content.value : null),
+    ...(layer === "literal" && content?.kind === "literal" && content.runs ? {richText: detachData(content.runs)} : {}),
     ...(formula ? {source: {kind: "formula" as const}} : content?.kind === "literal" && content.source ? {source: detachData(content.source)} : {}),
     ...(calculated.present && calculated.value.hyperlinkTarget !== undefined ? {formulaHyperlinkTarget:calculated.value.hyperlinkTarget} : {}),
     ...(calculated.present && calculated.value.spill ? {spill: detachData(calculated.value.spill)} : {})};

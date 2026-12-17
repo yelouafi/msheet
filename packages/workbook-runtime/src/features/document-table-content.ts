@@ -4,7 +4,7 @@ import { prepareTableTotalCells } from "./table-totals";
 import { getSpreadsheetTableDataBodyBounds } from "@msheet/core/tables";
 import { translateFormulaReferences } from "@msheet/formula-language";
 import { CellEditor, readStoredCell, type CellStore } from "../internal/cell-store";
-import { equalData } from "../internal/equal-data";
+import {equalLiteralText} from "../model/equal-literal-text";
 import type { Immutable } from "../internal/owned-data";
 import type { AuthoredCell, AuthoredSheet } from "../model/workbook";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -73,7 +73,7 @@ export function validateDocumentTableContent(
       const col = table.range.start.col + column.index;
       if (table.hasHeaders) {
         const header = readStoredCell<AuthoredCell>(cells, table.range.start.row, col);
-        if (!header.present || !equalData(header.value.content,
+        if (!header.present || !equalLiteralText(header.value.content,
           {kind: "literal", input: column.name, value: column.name, source: {kind: "text"}})) {
           throw new TypeError("Table header cells disagree with column names.");
         }

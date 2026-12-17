@@ -1172,3 +1172,10 @@ Calendar fill steps by serial days and serial weekdays. Month steps clamp from
 the origin on the Excel calendar; origin day 60 alone steps as March 0
 (`buildDateSerial(1900, 3 + step, 0)`). Other origins gain no end-of-month
 stickiness. Descending fill continues through 0 into negative serials.
+
+Rich text runs belong inside authored literal content. They enter only through
+native documents, XLSX-adapter documents and clipboard range documents; there is
+no run-writing command. The cell read model derives `richText` only for the
+literal layer. Native packed authored pages carry runs through the complete
+content decoder. Input commands currently construct new content and drop runs;
+unchanged-input retention and first-run font promotion belong to RT-1b.

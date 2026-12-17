@@ -63,6 +63,7 @@ function* planCellInputEditor(
         : createCellDataFromInput(entry.input, options);
       // A leading apostrophe is editor syntax; explicit text owns its literal value.
       if (entry.interpretation !== "text" && entry.input.startsWith("'")) parsed.value = entry.input.slice(1);
+      // New input constructs new content and drops runs; promotion/unchanged edits belong to RT-1b.
       const content: CellContent = parsed.source?.kind === "formula"
         ? {kind: "formula", formula: parsed.input}
         : {kind: "literal", input: parsed.input, value: storeValue(parsed.value),

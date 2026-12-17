@@ -3,7 +3,7 @@ import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { createSpreadsheetTableColumnNames } from "@msheet/core/tables";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { CellEditor, readStoredCell, type CellChange, type CellStore } from "../internal/cell-store";
-import { equalData } from "../internal/equal-data";
+import {equalLiteralText} from "../model/equal-literal-text";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { AuthoredCell } from "../model/workbook";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -18,7 +18,7 @@ export function writeTableHeaderCells(editor: CellEditor<AuthoredCell>, table: I
     const col = topLeft.col + column.index;
     const previous = editor.read(topLeft.row, col);
     const content = {kind: "literal" as const, input: column.name, value: column.name, source: {kind: "text" as const}};
-    if (!previous.present || !equalData(previous.value.content, content)) editor.set(topLeft.row, col, {...(previous.present ? previous.value : {}), content});
+    if (!previous.present || !equalLiteralText(previous.value.content, content)) editor.set(topLeft.row, col, {...(previous.present ? previous.value : {}), content});
   }
 }
 
@@ -39,7 +39,8 @@ export function prepareTableHeaders(tables: Readonly<Record<string, Immutable<Sp
     const requested = Array.from({length: width}, (_, index) => {
       budget.charge("maxCellReads", 1);
       const cell = readStoredCell<AuthoredCell>(cells, bounds.topLeft.row, bounds.topLeft.col + index);
-      return cell.present ? cell.value.content.kind === "formula" ? cell.value.content.formula : cell.value.content.input : undefined;
+      return cell.present ? cell.value.content.kind === "formula" ? cell.value.content.formula
+        : cell.value.content.source?.kind === "text" && typeof cell.value.content.value === "string" ? cell.value.content.value : cell.value.content.input : undefined;
     });
     const names = createSpreadsheetTableColumnNames(width, requested);
     const renames = names.flatMap((name, index) => name === table.columns[index].name ? [] : [{oldColumnName: table.columns[index].name, newColumnName: name}]);

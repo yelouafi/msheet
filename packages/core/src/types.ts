@@ -944,10 +944,28 @@ export interface CellCommentThread {
   comments: ThreadedComment[];
 }
 
+/** Partial font overrides; absent fields inherit the cell font. */
+export interface CellTextRunFont {
+  readonly bold?: boolean;
+  readonly italic?: boolean;
+  readonly underline?: boolean;
+  readonly strikethrough?: boolean;
+  readonly fontFamily?: string;
+  readonly fontSize?: number;
+  readonly textColor?: ColorSpec;
+  readonly vertAlign?: "superscript" | "subscript";
+}
+export interface CellTextRun {
+  readonly text: string;
+  readonly font?: CellTextRunFont;
+}
+
 export interface CellData {
   input: string;
   value: CellValue;
   source?: CellSource;
+  /** Derived only from authored literal content. */
+  richText?: readonly CellTextRun[];
   format?: CellFormat;
   spill?: SpillState;
   hyperlink?: CellHyperlink;
