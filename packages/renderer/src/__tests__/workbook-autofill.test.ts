@@ -58,7 +58,8 @@ it("rejects revision and zoom changes and hides the handle for an editing source
   expect(drag.end(createWorkbookGridFrame(session.snapshot(), viewport), 1, {x: 100, y: 130})).toBeNull();
   const fresh = createWorkbookGridFrame(session.snapshot(), viewport);
   drag.begin(fresh, 1, {x: 150, y: 72});
-  drag.reconcile(createWorkbookGridFrame(session.snapshot(), viewport, {zoom: 2})); expect(drag.snapshot()).toBeNull();
+  await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 200});
+  drag.reconcile(createWorkbookGridFrame(session.snapshot(), viewport)); expect(drag.snapshot()).toBeNull();
   session.beginEdit();
   const editing = createWorkbookGridFrame(session.snapshot(), viewport);
   expect(drag.begin(editing, 1, {x: 150, y: 72})).toBe(false); expect(drag.snapshot()).toBeNull();

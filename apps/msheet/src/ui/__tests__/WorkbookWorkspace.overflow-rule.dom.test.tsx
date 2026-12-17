@@ -471,3 +471,15 @@ it.each([[true, 600], [false, 40]] as const)("anchors Border options to the tool
     await waitFor(() => expect(document.activeElement).toBe(within(host.view.container).getByTestId("workbook-grid")));
   } finally {await host.dispose();}
 });
+
+it.each([["zoom-in", 110], ["zoom-out", 90]] as const)("commits %s from the menu with the overflow closed and history preserved", async (id, percent) => {
+  const host = await mount();
+  try {
+    const before = host.session.snapshot();
+    runAppMenuCommand(host.view.container, id); await settle();
+    expect(host.session.snapshot().workbook.sheet(sheetId).zoom).toBe(percent);
+    expect(host.session.snapshot().workbook.revision).toBe(before.workbook.revision + 1);
+    expect(host.session.snapshot().history).toEqual(before.history);
+    expect(within(host.view.getByTestId("status-bar")).getByRole("button", {name: "Reset zoom to 100%"}).textContent).toBe(`${percent}%`);
+  } finally {await host.dispose();}
+});

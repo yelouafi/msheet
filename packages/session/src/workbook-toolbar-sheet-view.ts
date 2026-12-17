@@ -1,18 +1,19 @@
-import {normalizeWorksheetZoom, WORKSHEET_ZOOM_DEFAULT, WORKSHEET_ZOOM_MIN, WORKSHEET_ZOOM_MAX, WORKSHEET_ZOOM_STEP} from "@msheet/core/spreadsheet-defaults";
+import {normalizeWorksheetZoom, WORKSHEET_ZOOM_DEFAULT, WORKSHEET_ZOOM_MIN, WORKSHEET_ZOOM_MAX} from "@msheet/core/spreadsheet-defaults";
 import { ownData } from "@msheet/core/owned-data";
 import type { WorkbookSessionSnapshot } from "./workbook-session";
 
-/** Sheet-view controls describe explicit destinations and pane boundaries from
- * one captured session version. Hosts only render and dispatch the descriptors. */
+/** Sheet-view controls capture their target sheet; zoom steps resolve the current
+ * percent when executed. Hosts only render and dispatch the descriptors. */
 export function getWorkbookToolbarSheetViewReadModel(snapshot: WorkbookSessionSnapshot) {
   const sheetId = snapshot.activeSheetId, sheet = snapshot.workbook.sheet(sheetId);
   const {frozenRows, frozenColumns, showGridlines} = sheet;
   const enabled = !snapshot.editing, hasFrozenPanes = frozenRows > 0 || frozenColumns > 0;
   const freeze = (rows: number, cols: number) => ({kind: "sheet.setFreeze" as const, sheetId, rows, cols});
+  const stepZoom = (delta: -1 | 1) => ({kind: "session.stepZoom" as const, sheetId, delta});
   return ownData({
     zoom: {percent: sheet.zoom,
-      zoomIn: sheet.zoom >= WORKSHEET_ZOOM_MAX ? null : createWorkbookSheetZoomCommand(snapshot, sheet.zoom + WORKSHEET_ZOOM_STEP),
-      zoomOut: sheet.zoom <= WORKSHEET_ZOOM_MIN ? null : createWorkbookSheetZoomCommand(snapshot, sheet.zoom - WORKSHEET_ZOOM_STEP),
+      zoomIn: sheet.zoom >= WORKSHEET_ZOOM_MAX ? null : stepZoom(1),
+      zoomOut: sheet.zoom <= WORKSHEET_ZOOM_MIN ? null : stepZoom(-1),
       reset: sheet.zoom === WORKSHEET_ZOOM_DEFAULT ? null : createWorkbookSheetZoomCommand(snapshot, WORKSHEET_ZOOM_DEFAULT)},
     split: {enabled: !snapshot.editing || !hasFrozenPanes, prepareCommand: hasFrozenPanes ? freeze(0, 0) : null},
     freeze: {enabled, frozenRows, frozenColumns, hasFrozenPanes, options: [

@@ -326,10 +326,10 @@ export class WorkbookRuntime {
     return this.#coordinator.subscribe(wrapped);
   }
 
-  #snapshot(version: Version<WorkbookState>, committed = true): WorkbookSnapshot {
+  #snapshot(version: Version<WorkbookState>, committed = true, previousContent?: WorkbookSnapshot): WorkbookSnapshot {
     let snapshot = this.#snapshots.get(version);
     if (!snapshot) {
-      snapshot = createWorkbookSnapshot(version, this.#limits, this.#environment(version.state), this.#copyOrigins.read(version.state), committed);
+      snapshot = createWorkbookSnapshot(version, this.#limits, this.#environment(version.state), this.#copyOrigins.read(version.state), committed, false, previousContent);
       this.#snapshots.set(version, snapshot);
     }
     return snapshot;
@@ -384,7 +384,10 @@ export class WorkbookRuntime {
   #commit(commit: Commit<WorkbookState, WorkbookCommandEffects>): WorkbookCommit {
     let result = this.#commits.get(commit);
     if (!result) {
-      result = Object.freeze({before: this.#snapshot(commit.before), after: this.#snapshot(commit.after), history: commit.history, origin: commit.origin, ...(commit.historyRefresh ? {historyRefresh: commit.historyRefresh} : {}), ...(commit.effects?.historyTransparent ? {historyTransparent: true as const} : {}), structure: commit.effects?.structure ?? Object.freeze([]), ...(commit.effects?.duplicateRemovals ? {duplicateRemovals: commit.effects.duplicateRemovals} : {})});
+      const before = this.#snapshot(commit.before);
+      const content = commit.effects?.historyTransparent && sameWorkbookContent(commit.before.state, commit.after.state)
+        && this.#environment(commit.before.state) === this.#environment(commit.after.state) ? before : undefined;
+      result = Object.freeze({before, after: this.#snapshot(commit.after, true, content), history: commit.history, origin: commit.origin, ...(commit.historyRefresh ? {historyRefresh: commit.historyRefresh} : {}), ...(commit.effects?.historyTransparent ? {historyTransparent: true as const} : {}), structure: commit.effects?.structure ?? Object.freeze([]), ...(commit.effects?.duplicateRemovals ? {duplicateRemovals: commit.effects.duplicateRemovals} : {})});
       this.#commits.set(commit, result);
     }
     return result;
@@ -447,4 +450,22 @@ function carryHistoryExemptSheetFields(base: Immutable<WorkbookState>, target: I
     }
   }
   return sheets === target.document.sheets ? target : ownData({...target, document: {...target.document, sheets}});
+}
+
+/** Reference comparisons are sufficient: sealed commands structurally share
+ * unchanged data. Never carry semantic caches over an unrecognized change. */
+function sameWorkbookContent(before: Immutable<WorkbookState>, after: Immutable<WorkbookState>): boolean {
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)]) as Set<keyof WorkbookState>)
+    if (key !== "document" && before[key] !== after[key]) return false;
+  for (const key of new Set([...Object.keys(before.document), ...Object.keys(after.document)]) as Set<keyof WorkbookState["document"]>)
+    if (key !== "sheets" && before.document[key] !== after.document[key]) return false;
+  const beforeSheets = before.document.sheets, afterSheets = after.document.sheets;
+  if (Object.keys(beforeSheets).length !== Object.keys(afterSheets).length) return false;
+  for (const id of Object.keys(beforeSheets)) {
+    if (!Object.hasOwn(afterSheets, id)) return false;
+    const a = beforeSheets[id], b = afterSheets[id];
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof typeof a>)
+      if (!historyExemptSheetFields.some(field => field === key) && a[key] !== b[key]) return false;
+  }
+  return true;
 }

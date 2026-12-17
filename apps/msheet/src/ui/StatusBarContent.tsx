@@ -1,15 +1,13 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import {usePointerGesture} from "./kit/use-pointer-gesture";
 import { formatCellValue } from "./spreadsheet-ui-session";
 import type { SpreadsheetSettings, SpreadsheetStatusBarReadModel } from "./spreadsheet-ui-session";
 import type { getUiStrings } from "./ui-messages";
 import { MenuGroup, MenuItem } from "./kit/Menu";
 import { PopoverMenu } from "./kit/PopoverMenu";
 import { AddIcon, CheckIcon, MinusIcon } from "./icons";
-import {
-  MAX_SPREADSHEET_ZOOM,
-  MIN_SPREADSHEET_ZOOM,
-  stepSpreadsheetZoom,
-} from "./spreadsheet-zoom";
+import {WORKSHEET_ZOOM_MIN, WORKSHEET_ZOOM_MAX, WORKSHEET_ZOOM_DEFAULT} from "./spreadsheet-ui-session";
+
 import {
   loadStatusBarPreferences,
   saveStatusBarPreferences,
@@ -17,6 +15,15 @@ import {
   type StatusBarPreferences,
   type StatusBarSummaryKey,
 } from "./status-bar-preferences";
+
+// Equal slider halves give 100% the centre, matching Excel's zoom control.
+const SLIDER_MIDPOINT = 300;
+const zoomToSlider = (zoom: number) => zoom <= WORKSHEET_ZOOM_DEFAULT
+  ? (zoom - WORKSHEET_ZOOM_MIN) / (WORKSHEET_ZOOM_DEFAULT - WORKSHEET_ZOOM_MIN) * SLIDER_MIDPOINT
+  : SLIDER_MIDPOINT + (zoom - WORKSHEET_ZOOM_DEFAULT) / (WORKSHEET_ZOOM_MAX - WORKSHEET_ZOOM_DEFAULT) * SLIDER_MIDPOINT;
+const sliderToZoom = (value: number) => Math.round(value <= SLIDER_MIDPOINT
+  ? WORKSHEET_ZOOM_MIN + value / SLIDER_MIDPOINT * (WORKSHEET_ZOOM_DEFAULT - WORKSHEET_ZOOM_MIN)
+  : WORKSHEET_ZOOM_DEFAULT + (value - SLIDER_MIDPOINT) / SLIDER_MIDPOINT * (WORKSHEET_ZOOM_MAX - WORKSHEET_ZOOM_DEFAULT));
 
 function formatStatusNumber(
   value: number | null,
@@ -47,13 +54,27 @@ export interface StatusBarUiModel extends SpreadsheetStatusBarReadModel,
   Pick<SpreadsheetSettings, "dateOrderPreference" | "decimalSeparator" | "functionLanguage" | "locale" | "thousandsSeparator"> {}
 
 interface StatusBarContentProps {
+  sheetId: string;
   model: StatusBarUiModel;
   t: ReturnType<typeof getUiStrings>["t"];
   onZoomChange: (zoom: number) => void;
   zoom: number;
+  zoomIn: ((returnFocus?: boolean) => void) | null;
+  zoomOut: ((returnFocus?: boolean) => void) | null;
+  resetZoom: (() => void) | null;
 }
 
-export function StatusBarContent({ onZoomChange, zoom, model, t }: StatusBarContentProps) {
+export function StatusBarContent({ sheetId, onZoomChange, zoom, zoomIn, zoomOut, resetZoom, model, t }: StatusBarContentProps) {
+  const [draft, setDraft] = useState<{sheetId: string; zoom: number} | null>(null);
+  const drag = useRef<{zoom: number} | null>(null);
+  const shownZoom = draft?.sheetId === sheetId ? draft.zoom : zoom;
+  const finishDrag = () => {
+    const pending = drag.current;
+    drag.current = null; setDraft(null);
+    if (pending) onZoomChange(pending.zoom);
+  };
+  const gesture = usePointerGesture({onEnd: finishDrag, onCancel: () => {drag.current = null; setDraft(null);}}, {stopEscapePropagation: true});
+  useLayoutEffect(() => {gesture.cancel();}, [sheetId, gesture]);
   const selection = model.selection;
   const [preferences, setPreferences] = useState(loadStatusBarPreferences);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -221,8 +242,8 @@ export function StatusBarContent({ onZoomChange, zoom, model, t }: StatusBarCont
             className="flex h-5 w-5 items-center justify-center rounded text-heading leading-none text-fg-secondary hover:bg-surface-active disabled:text-fg-disabled"
             aria-label={t("status.zoomOut")}
             title={t("status.zoomOut")}
-            disabled={zoom <= MIN_SPREADSHEET_ZOOM}
-            onClick={() => onZoomChange(stepSpreadsheetZoom(zoom, -1))}
+            disabled={!zoomOut}
+            onClick={() => zoomOut?.()}
           >
             <MinusIcon />
           </button>
@@ -231,27 +252,47 @@ export function StatusBarContent({ onZoomChange, zoom, model, t }: StatusBarCont
             className="min-w-[44px] rounded px-1 py-0.5 text-center tabular-nums hover:bg-surface-active"
             aria-label={t("status.resetZoom")}
             title={t("status.resetZoom")}
-            onClick={() => onZoomChange(100)}
+            disabled={!resetZoom}
+            onClick={() => resetZoom?.()}
           >
-            {zoom}%
+            {shownZoom}%
           </button>
           <input
             type="range"
             className="hidden h-1 w-20 accent-accent lg:block"
             aria-label={t("status.zoomSlider")}
-            min={MIN_SPREADSHEET_ZOOM}
-            max={MAX_SPREADSHEET_ZOOM}
-            step={10}
-            value={zoom}
-            onChange={(event) => onZoomChange(Number(event.target.value))}
+            min={0}
+            max={SLIDER_MIDPOINT * 2}
+            step={1}
+            aria-valuemin={WORKSHEET_ZOOM_MIN}
+            aria-valuemax={WORKSHEET_ZOOM_MAX}
+            aria-valuenow={shownZoom}
+            aria-valuetext={`${shownZoom}%`}
+            value={zoomToSlider(shownZoom)}
+            onPointerDown={event => {
+              if (event.button !== 0) return;
+              if (gesture.begin(event.nativeEvent, event.currentTarget)) drag.current = {zoom};
+            }}
+            onChange={event => {
+              const value = sliderToZoom(Number(event.target.value));
+              if (drag.current) {drag.current.zoom = value; setDraft({sheetId, zoom: value});}
+              else onZoomChange(value);
+            }}
+            onKeyDown={event => {
+              const direction = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1
+                : event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1 : 0;
+              if (!direction) return;
+              event.preventDefault();
+              (direction > 0 ? zoomIn : zoomOut)?.(false);
+            }}
           />
           <button
             type="button"
             className="flex h-5 w-5 items-center justify-center rounded text-heading leading-none text-fg-secondary hover:bg-surface-active disabled:text-fg-disabled"
             aria-label={t("status.zoomIn")}
             title={t("status.zoomIn")}
-            disabled={zoom >= MAX_SPREADSHEET_ZOOM}
-            onClick={() => onZoomChange(stepSpreadsheetZoom(zoom, 1))}
+            disabled={!zoomIn}
+            onClick={() => zoomIn?.()}
           >
             <AddIcon />
           </button>

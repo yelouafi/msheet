@@ -57,10 +57,14 @@ it("loads persisted visibility, bounds zoom, and disables visibility changes dur
   try {
     expect(checked(host, "view-headings")).toBe("false");
     expect(host.view.queryByRole("textbox", {name: "Formula bar"})).toBeNull();
-    for (let step = 0; step < 20 && !disabled(host, "zoom-in"); step++) await run(host, "zoom-in");
+    for (let step = 0; step < 40 && !disabled(host, "zoom-in"); step++) await run(host, "zoom-in");
     expect(disabled(host, "zoom-in")).toBe(true);
-    expect(zoomLabel(host)).toBe("200%");
+    expect(zoomLabel(host)).toBe("400%");
+    await act(async () => {await host.session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 10});});
+    expect(disabled(host, "zoom-out")).toBe(true); expect(disabled(host, "zoom-in")).toBe(false);
+    expect(zoomLabel(host)).toBe("10%");
     await run(host, "zoom-reset");
+    expect(disabled(host, "zoom-reset")).toBe(true);
     expect(zoomLabel(host)).toBe("100%");
     await act(async () => {host.session.beginEdit("draft");});
     for (const id of ["view-formula-bar", "view-formulas", "view-headings"]) expect(disabled(host, id)).toBe(true);

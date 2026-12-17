@@ -46,11 +46,13 @@ it("scales exact session dimensions and restores unzoomed geometry", async () =>
     {kind: "sheet.setDimensions", sheetId, axis: "column", writes: [{index: 1, size: 150}]},
     {kind: "sheet.setDimensions", sheetId, axis: "row", writes: [{index: 1, size: 40}]},
   ]});
+  await session.execute({kind: "sheet.setZoom", sheetId, zoom: 150});
   const captured = session.snapshot();
-  const zoomed = createWorkbookGridWindowInput(captured, {zoom: 1.5}).layout;
+  const zoomed = createWorkbookGridWindowInput(captured).layout;
   expect(zoomed.columnBoundaries).toEqual([0, 150, 375]);
   expect(zoomed.rowBoundaries).toEqual([0, 36, 96]);
-  const reset = createWorkbookGridWindowInput(captured, {zoom: 1}).layout;
+  await session.execute({kind: "sheet.setZoom", sheetId, zoom: 100});
+  const reset = createWorkbookGridWindowInput(session.snapshot()).layout;
   expect(reset.columnBoundaries).toEqual([0, 100, 250]);
   expect(reset.rowBoundaries).toEqual([0, 24, 64]);
   expect(zoomed.columnBoundaries).toEqual([0, 150, 375]);
@@ -67,7 +69,8 @@ it("builds zoomed layout and frozen panes from one captured replacement session 
     {kind: "outline.create", sheetId, axis: "row", start: 3, end: 3, collapsed: true},
     {kind: "sheet.setFreeze", sheetId, rows: 2, cols: 2},
   ]})).status).toBe("committed");
-  const captured = session.snapshot(), input = createWorkbookGridWindowInput(captured, {zoom: 2});
+  await session.execute({kind: "sheet.setZoom", sheetId, zoom: 200});
+  const captured = session.snapshot(), input = createWorkbookGridWindowInput(captured);
   const width = DEFAULT_COL_WIDTH * 2, height = DEFAULT_ROW_HEIGHT * 2;
   expect(input.layout.columnBoundaries).toEqual([0, width, width + 300, width + 300, width * 2 + 300]);
   expect(input.layout.rowBoundaries).toEqual([0, height, height, height + 80, height + 80, height * 2 + 80]);
@@ -77,7 +80,7 @@ it("builds zoomed layout and frozen panes from one captured replacement session 
   expect(transaction.cellPanes.length).toBe(4);
   await session.undo();
   expect(createWorkbookGridWindowInput(session.snapshot()).freeze).toMatchObject({width: 0, height: 0});
-  expect(createWorkbookGridWindowInput(captured, {zoom: 2})).toEqual(input);
+  expect(createWorkbookGridWindowInput(captured)).toEqual(input);
   session.dispose();
 });
 
@@ -100,6 +103,5 @@ it("combines calculated filter visibility with authored hiding and follows the a
   expect(current.activeSheetId).toBe(session.snapshot().activeSheetId);
   expect(current.activeSheetId).not.toBe(sheetId);
   expect(createWorkbookGridWindowInput(captured).activeSheetId).toBe(sheetId);
-  for (const zoom of [0, -1, Infinity, NaN]) expect(() => createWorkbookGridWindowInput(captured, {zoom})).toThrow(RangeError);
   session.dispose();
 });

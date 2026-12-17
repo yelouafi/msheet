@@ -200,7 +200,10 @@ function findAxisResizeTarget(
     }
 
     const viewportBoundary = viewportStart + boundary - sheetOffset;
-    if (Math.abs(viewportCoordinate - viewportBoundary) <= HEADER_RESIZE_HIT_SLOP) {
+    const followingSize = getAxisItemSize(boundaries, candidate);
+    const tolerance = Math.min(HEADER_RESIZE_HIT_SLOP, (boundary - previousBoundary) / 4,
+      followingSize > 0 ? followingSize / 4 : HEADER_RESIZE_HIT_SLOP);
+    if (Math.abs(viewportCoordinate - viewportBoundary) <= tolerance) {
       return candidate - 1;
     }
   }

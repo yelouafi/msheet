@@ -1,5 +1,19 @@
 # Renderer
 
+## Worksheet zoom
+
+Frames derive zoom from the active sheet in their captured document snapshot,
+including same-sheet commits. View preferences contain no zoom. Headers, cells,
+editor and object overlays share that frame scale; layout caching keys include
+sheet identity and zoom. The status bar uses an Excel-style piecewise linear
+slider: 10–100% on the left half and 100–400% on the right. Pointer drags draft
+locally and commit on release; keyboard arrows commit steps of 10%.
+
+Viewport reconciliation preserves each pane's leading cell and fractional offset
+when worksheet zoom changes. Layout caches use the complete workbook snapshot;
+semantic consumers may use its `contentIdentity`, which the runtime retains only
+when a history-transparent commit changes exclusively history-exempt sheet fields.
+
 ## Selection tint
 
 The frame decorates every selected cell with `#e8f0fe`, except the active cell

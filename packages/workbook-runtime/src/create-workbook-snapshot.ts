@@ -126,6 +126,9 @@ export type WorkbookSheetDetails = WorkbookSheetSnapshot & Immutable<Pick<Worksh
   readonly filters: Immutable<Record<string, AuthoredRangeFilter>>;
 };
 export interface WorkbookSnapshot {
+  /** Stable across commits changing only history-exempt sheet presentation fields.
+   * Semantic caches may use this key; geometry must use the full snapshot. */
+  readonly contentIdentity: object;
   /** Whether this captured environment resolves a registered formula function. */
   isFormulaFunction(name: string): boolean;
   /** Cell formulas in the committed volatile dependency closure, in sheet/row/column order. */
@@ -253,20 +256,27 @@ export type WorkbookSerializationReadModel = Pick<WorkbookSnapshot,
   "document" | "sheets" | "cell" | "nonBlankCells" | "ruleFormulaRuns" |
   "definedNameFormula" | "staticNamedReference" | "chartSeriesDefinitions" | "isFormulaFunction">;
 
-/** Read authority over one published version. No stores, editors, calculation
- * caches, identity allocators or command preparation capabilities escape. */
-export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: CalculationLimits, registry: FormulaFunctionRegistryReadView, copyOrigins?: WorksheetCopyOrigins, committed = false, serialization = false): WorkbookSnapshot {
-  const {state, revision} = version;
-  const readBudget = () => serialization ? createUnmeteredBudget() : createCalculationBudget(limits);
-  // Chart definition reads materialize retained vectors, never evaluate formulas.
-  const traversalLimits = serialization ? {...limits, maxArrayCells: Number.MAX_SAFE_INTEGER} : limits;
-  const sheetViews = new Map<string, WorkbookSheetDetails>();
+/** Content-derived caches never depend on history-exempt presentation fields. */
+function createSnapshotContent(state: Immutable<WorkbookState>, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits) {
   const borderViews = new Map<string, Readonly<Record<string, Immutable<ResolvedBorder>>>>();
   // Share repeated toolbar queries without retaining unbounded navigation history.
   const mergeInspections = new Map<string, Immutable<WorkbookMergeOptions>>();
   const currentRegions = new Map<string, Readonly<CellRange> | null>();
   const withFormatReader = createSnapshotFormatReader(state, registry, limits);
   const cellViews = new Map<string, ReturnType<typeof createWeakValueCache<string, WorkbookCellSnapshot>>>();
+  return {identity: Object.freeze({}), borderViews, mergeInspections, currentRegions, withFormatReader, cellViews};
+}
+const snapshotContents = new WeakMap<WorkbookSnapshot, ReturnType<typeof createSnapshotContent>>();
+
+/** Read authority over one captured version; cache ownership stays private. */
+export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: CalculationLimits, registry: FormulaFunctionRegistryReadView, copyOrigins?: WorksheetCopyOrigins, committed = false, serialization = false, previousContent?: WorkbookSnapshot): WorkbookSnapshot {
+  const {state, revision} = version;
+  const readBudget = () => serialization ? createUnmeteredBudget() : createCalculationBudget(limits);
+  // Chart definition reads materialize retained vectors, never evaluate formulas.
+  const traversalLimits = serialization ? {...limits, maxArrayCells: Number.MAX_SAFE_INTEGER} : limits;
+  const sheetViews = new Map<string, WorkbookSheetDetails>();
+  const content = (previousContent ? snapshotContents.get(previousContent) : undefined) ?? createSnapshotContent(state, registry, limits);
+  const {borderViews, mergeInspections, currentRegions, withFormatReader, cellViews} = content;
   function requireSheet(sheetId: string) {
     if (!Object.hasOwn(state.document.sheets, sheetId)) throw new RangeError("Snapshot worksheet does not exist.");
     return state.document.sheets[sheetId];
@@ -294,7 +304,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     const sheet = state.document.sheets[id];
     return {id, name: sheet.name, rows: sheet.gridRows, columns: sheet.gridCols, visibility: sheet.visibility ?? "visible"};
   }));
-  return Object.freeze({revision, sheets,
+  const snapshot: WorkbookSnapshot = Object.freeze({revision, sheets, contentIdentity: content.identity,
     isFormulaFunction: (name: string) => registry.resolveFunctionId(name) !== null,
     volatileDependentFormulas() {
       return readVolatileDependentFormulas(state);
@@ -701,4 +711,6 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       return ownData(entries);
     },
   });
+  snapshotContents.set(snapshot, content);
+  return snapshot;
 }

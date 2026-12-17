@@ -612,12 +612,20 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 4,151,893 -> 4,154,891 B (+2,998);
 // - before-grid gzip: 855,600 -> 856,315 B (+715);
 // - total gzip: 1,125,246 -> 1,126,118 B (+872).
+// Owner decision, 2026-12-17: ship the per-sheet zoom UI (SHEETZOOM S2): the grid follows the sheet's stored zoom,
+// 10-400% slider, scroll anchoring and presentation-only cache sharing. Raise the five exceeded ceilings to exactly
+// the measured values the owner approved:
+// - largest raw JS: 1,660,891 -> 1,662,391 B (+1,500);
+// - largest JS gzip: 450,213 -> 450,640 B (+427);
+// - total raw JS: 4,154,891 -> 4,157,406 B (+2,515);
+// - before-grid gzip: 856,315 -> 857,080 B (+765);
+// - total gzip: 1,126,118 -> 1,126,882 B (+764).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_660_891,
-  largestJavaScriptGzipBytes: 450_213,
-  totalJavaScriptBytes: 4_154_891,
-  beforeGridUsableJavaScriptGzipBytes: 856_315,
-  totalJavaScriptGzipBytes: 1_126_118,
+  largestJavaScriptBytes: 1_662_391,
+  largestJavaScriptGzipBytes: 450_640,
+  totalJavaScriptBytes: 4_157_406,
+  beforeGridUsableJavaScriptGzipBytes: 857_080,
+  totalJavaScriptGzipBytes: 1_126_882,
   largestCssBytes: 60_083,
 });
 

@@ -25,8 +25,14 @@ it("places and culls slicers before reading members, reuses semantic labels, and
   const first = createWorkbookGridFrame(observed, viewport).slicers.objects[0];
   expect(first.rect).toEqual({left: 300, top: 0, width: 200, height: 100});
   expect(first.members.map(member => member.label)).toEqual(["3", "7"]);
-  expect(createWorkbookGridFrame(observed, viewport, {zoom: 2}).slicers.objects[0].rect).toEqual({left: 600, top: 0, width: 400, height: 200});
+  expect(createWorkbookGridFrame(observed, viewport).slicers.objects[0].members).toBe(first.members);
+  await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 200});
+  const zoomedFrame = createWorkbookGridFrame(session.snapshot(), viewport);
+  expect(zoomedFrame.slicers.objects).toHaveLength(1);
+  expect(zoomedFrame.slicers.objects[0].rect).toEqual({left: 600, top: 0, width: 400, height: 200});
+  expect(zoomedFrame.slicers.objects[0].members.map(member => member.label)).toEqual(["3", "7"]);
   expect(slicerMembers).toHaveBeenCalledTimes(1);
+  await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 100});
   await session.execute({kind: "sheet.setFreeze", sheetId: "sheet-1", rows: 2, cols: 4});
   expect(createWorkbookGridFrame(session.snapshot(), {...viewport, scrollLeft: 90, scrollTop: 80}).slicers.objects[0].rect).toEqual(first.rect);
   const failed = {...snapshot, workbook: {...snapshot.workbook, slicerMembers: () => {throw new Error("Read budget");}}};

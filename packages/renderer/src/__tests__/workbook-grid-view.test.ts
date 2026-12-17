@@ -4,34 +4,70 @@ import {expect, it} from "vitest";
 import {createWorkbookGridView} from "../workbook-grid-view";
 import {createWorkbookGridWindowInput} from "../workbook-grid-window";
 import {createWorkbookSession} from "@msheet/session/runtime";
-it("bounds zoom and publishes stable view options while isolating observers", () => {
+it("publishes stable view options while isolating observers", () => {
   const errors: unknown[] = [], view = createWorkbookGridView({}, error => errors.push(error));
-  const before = view.snapshot(); let calls = 0;
-  view.subscribe(() => {throw new Error("observer");}); view.subscribe(() => {calls++;});
-  view.setZoom(100); expect(view.snapshot()).toBe(before);
-  view.stepZoom(1); expect(view.snapshot()).toMatchObject({zoomPercent: 110, options: {zoom: 1.1}});
-  view.setZoom(1000); expect(view.snapshot()).toMatchObject({zoomPercent: 200, canZoomIn: false});
-  view.stepZoom(1); expect(calls).toBe(2);
-  view.setZoom(-10); expect(view.snapshot()).toMatchObject({zoomPercent: 50, canZoomOut: false});
+  const before = view.snapshot(), published: ReturnType<typeof view.snapshot>[] = [];
+  view.subscribe(() => {throw new Error("observer");});
+  view.subscribe(() => {published.push(view.snapshot());});
+  view.setShowHeadings(true); expect(view.snapshot()).toBe(before);
   view.setShowHeadings(false); view.setShowFormulas(true);
-  expect(view.snapshot().options).toEqual({zoom: 0.5, showHeadings: false, showFormulas: true});
-  expect(before.options).toEqual({zoom: 1, showHeadings: true, showFormulas: false});
-  expect(errors).toHaveLength(calls);
-  view.setZoom(NaN); expect(view.snapshot().zoomPercent).toBe(100);
+  expect(view.snapshot().options).toEqual({showHeadings: false, showFormulas: true});
+  expect(before.options).toEqual({showHeadings: true, showFormulas: false});
+  expect(errors).toHaveLength(2);
+  expect(published.map(snapshot => snapshot.options)).toEqual([
+    {showHeadings: false, showFormulas: false}, {showHeadings: false, showFormulas: true},
+  ]);
+});
+it("draws active-sheet snapshot zoom, including same-sheet commits without view reconciliation", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {}), view = createWorkbookGridView();
+  const viewport = {width: 800, height: 600, scrollLeft: 0, scrollTop: 0};
+  try {
+    view.reconcile(session.snapshot());
+    const options = view.snapshot().options;
+    const before = createWorkbookGridFrame(session.snapshot(), viewport, options);
+    await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 80});
+    const captured = session.snapshot(), scaled = createWorkbookGridFrame(captured, viewport, options);
+    expect(scaled.zoom).toBe(0.8);
+    expect(scaled.frame.layout.columnBoundaries[1]).toBe(80);
+    expect(scaled.frame.layout.rowBoundaries[1]).toBeCloseTo(19.2, 10);
+    expect(createWorkbookGridWindowInput(captured).chrome.columnHeaderHeight).toBeCloseTo(19.2, 10);
+    expect(before.zoom).toBe(1);
+    await session.createSheet("Other"); session.activateSheet("sheet-2");
+    expect(session.snapshot().workbook.sheets).toHaveLength(2);
+    const other = createWorkbookGridFrame(session.snapshot(), viewport, options);
+    expect(other.zoom).toBe(1);
+    expect(other.frame.layout.columnBoundaries[1]).toBe(100);
+    expect(other.frame.layout.rowBoundaries[1]).toBe(24);
+    session.activateSheet("sheet-1");
+    const returned = createWorkbookGridFrame(session.snapshot(), viewport, options);
+    expect(returned.zoom).toBe(0.8); expect(returned.frame.layout.columnBoundaries[1]).toBe(80);
+    expect(createWorkbookGridFrame(captured, viewport, options).frame.layout).toBe(scaled.frame.layout);
+    for (const [percent, scale, width, height] of [[10, 0.1, 10, 2.4], [400, 4, 400, 96]]) {
+      await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: percent});
+      const frame = createWorkbookGridFrame(session.snapshot(), viewport, options);
+      expect(frame.zoom).toBe(scale);
+      expect(frame.frame.layout.columnBoundaries[1]).toBe(width);
+      expect(frame.frame.layout.rowBoundaries[1]).toBeCloseTo(height, 10);
+      const chrome = createWorkbookGridWindowInput(session.snapshot()).chrome;
+      expect(chrome.rowHeaderWidth).toBeGreaterThan(0); expect(Number.isFinite(chrome.rowHeaderWidth)).toBe(true);
+      expect(chrome.columnHeaderHeight).toBeCloseTo(height, 10);
+    }
+  } finally {session.dispose();}
 });
 it("scales default headers with zoom and hides headers and outline gutters together", async () => {
   const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
   try {
     await session.execute({kind: "outline.create", sheetId: "sheet-1", axis: "row", start: 2, end: 4, collapsed: false});
+    await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 200});
     const captured = session.snapshot();
-    const visible = createWorkbookGridWindowInput(captured, {zoom: 2});
+    const visible = createWorkbookGridWindowInput(captured);
     expect(visible.chrome.columnHeaderHeight).toBe(48);
     expect(visible.chrome.rowHeaderWidth - (visible.chrome.rowOutlineGutterWidth ?? 0)).toBe(100);
     expect(visible.chrome.rowOutlineGutterWidth).toBeGreaterThan(0);
-    const hidden = createWorkbookGridWindowInput(captured, {zoom: 2, showHeadings: false});
+    const hidden = createWorkbookGridWindowInput(captured, {showHeadings: false});
     expect(hidden.chrome).toEqual({rowHeaderWidth: 0, columnHeaderHeight: 0, rowOutlineGutterWidth: 0, columnOutlineGutterHeight: 0});
     expect(hidden.layout).toBe(visible.layout);
-    const custom = createWorkbookGridWindowInput(captured, {zoom: 2, chrome: {rowHeaderWidth: 17, columnHeaderHeight: 19}}).chrome;
+    const custom = createWorkbookGridWindowInput(captured, {chrome: {rowHeaderWidth: 17, columnHeaderHeight: 19}}).chrome;
     expect(custom.rowHeaderWidth - (custom.rowOutlineGutterWidth ?? 0)).toBe(17);
     expect(custom.columnHeaderHeight).toBe(19);
     expect(session.snapshot()).toBe(captured);
@@ -88,7 +124,7 @@ it("derives and caches page views from print settings across navigation and zoom
   expect(page.breaks).toEqual(expect.arrayContaining([expect.objectContaining({axis: "row", index: 20, kind: "manual"})]));
   await session.selectCell("sheet-1", {row: 2, col: 2});
   expect(frame().frame.pageLayout).toBe(page);
-  view.setZoom(200);
+  await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 200});
   const zoomed = frame().frame.pageLayout;
   expect(zoomed.pageCount).toBe(page.pageCount);
   expect(zoomed.pages[0].rect.width).toBe(page.pages[0].rect.width * 2);

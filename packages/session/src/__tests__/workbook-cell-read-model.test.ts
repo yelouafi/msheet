@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createWorkbookSession } from "../workbook-session";
 import { getWorkbookCellReadModel, getWorkbookCellReadModels, getWorkbookCellTextReadModel } from "../workbook-cell-read-model";
 const sheetId = "sheet-1", cell = {row: 0, col: 0};
@@ -147,5 +147,39 @@ it("publishes the short Date display with a four-digit year for a fractional ser
     expect(await session.execute({kind: "cells.format", sheetId, writes: [{...cell, format: {displayFormat: "m/d/yyyy"}}]})).toMatchObject({status: "committed"});
     const model = getWorkbookCellReadModel(session.snapshot(), cell);
     expect(model).toMatchObject({display: {text: "1/1/2023"}, cell: {value: {kind: "number", value: 44927.5}, format: {displayFormat: "m/d/yyyy"}}});
+  } finally {session.dispose();}
+});
+
+it("carries cell projections and current-region caches across presentation commits and matches fresh reads", async () => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {});
+  try {
+    await session.pasteText("Amount\tDouble\n3\t=A2*2\n7\t=A3*2");
+    const before = session.snapshot(), bounds = {topLeft: cell, bottomRight: {row: 2, col: 1}};
+    const referenceCells = vi.fn(before.workbook.referenceCells);
+    const observed = (snapshot: ReturnType<typeof session.snapshot>) => ({...snapshot, workbook: {...snapshot.workbook, referenceCells}});
+    const models = getWorkbookCellReadModels(observed(before), bounds);
+    const region = before.workbook.currentRegion(sheetId, cell);
+    expect(region).toEqual({start: {row: 0, col: 0}, end: {row: 2, col: 1}});
+    const stored = before.workbook.cell(sheetId, {row: 1, col: 1});
+    referenceCells.mockClear();
+    await session.execute({kind: "sheet.setZoom", sheetId, zoom: 110});
+    const after = session.snapshot(), zoomed = getWorkbookCellReadModels(observed(after), bounds);
+    expect(zoomed).toHaveLength(6);
+    expect(zoomed.map(model => model.display.text)).toEqual(["Amount", "Double", "3", "6", "7", "14"]);
+    expect(zoomed).toEqual(models);
+    expect(referenceCells).not.toHaveBeenCalled();
+    expect(after.workbook.currentRegion(sheetId, cell)).toBe(region);
+    expect(after.workbook.cell(sheetId, {row: 1, col: 1})).toBe(stored);
+    expect(after.workbook.sheet(sheetId).zoom).toBe(110);
+    expect(before.workbook.sheet(sheetId).zoom).toBe(100);
+    const fresh = createWorkbookSession({rows: 20, cols: 10}, () => {});
+    try {
+      await fresh.pasteText("Amount\tDouble\n3\t=A2*2\n7\t=A3*2");
+      await fresh.execute({kind: "sheet.setZoom", sheetId, zoom: 110});
+      expect(zoomed).toEqual(getWorkbookCellReadModels(fresh.snapshot(), bounds));
+      expect(after.workbook.currentRegion(sheetId, cell)).toEqual(fresh.snapshot().workbook.currentRegion(sheetId, cell));
+    } finally {fresh.dispose();}
+    await session.execute({kind: "cells.write", sheetId, writes: [{row: 1, col: 0, input: "9"}]});
+    expect(getWorkbookCellReadModels(session.snapshot(), bounds).map(model => model.display.text)).toEqual(["Amount", "Double", "9", "18", "7", "14"]);
   } finally {session.dispose();}
 });

@@ -374,9 +374,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const outcome = useCallback((result: WorkbookInteractionResult) => {
     setMessage(result?.status === "rejected" && result.code !== "dataValidation" && result.code !== "canceled" ? result.message : undefined);
   }, [setMessage]);
-  const run = (operation: () => Promise<WorkbookInteractionResult>) => {
+  const run = (operation: () => Promise<WorkbookInteractionResult>, returnFocus = true) => {
     try {void operation().then(outcome).catch(onError);} catch (error) {onError(error);}
-    focusGrid();
+    if (returnFocus) focusGrid();
   };
   const clipboard = (mode: "copy" | "cut" | "paste") => {
     const captured = session.snapshot();
@@ -684,9 +684,10 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     for (const axis of outlineAxes) add(axis.axis === "row" ? "outline-rows" : "outline-columns", "data", axis.axis === "row" ? "menu.rowOutline" : "menu.columnOutline",
       axis.groups.length > 0 && axis.levels.some(level => level.enabled), () => openCommandPopover({kind: "outline", axis: axis.axis}, "data"));
     add("pivot-field-list", "data", "pivotTable.fieldListTitle", !!selectedPivotId, () => {if (selectedPivotId) dispatchSurface({type: "openPivotFields", pivotId: selectedPivotId});});
-    add("zoom-in", "view", "status.zoomIn", viewModel.canZoomIn, () => {view.stepZoom(1);});
-    add("zoom-out", "view", "status.zoomOut", viewModel.canZoomOut, () => {view.stepZoom(-1);});
-    add("zoom-reset", "view", "status.resetZoom", viewModel.canResetZoom, () => {view.setZoom(100);});
+    const zoom = getWorkbookToolbarSheetViewReadModel(snapshot).zoom;
+    for (const [id, label, command] of [["zoom-in", "status.zoomIn", zoom.zoomIn], ["zoom-out", "status.zoomOut", zoom.zoomOut],
+      ["zoom-reset", "status.resetZoom", zoom.reset]] as const) add(id, "view", label, command !== null,
+        () => {if (command) run(() => session.execute(command));});
     for (const mode of ["normal", "page-layout", "page-break-preview"] as const) add(`view-${mode}`, "view",
       mode === "normal" ? "view.normal" : mode === "page-layout" ? "view.pageLayout" : "view.pageBreakPreview", true, () => {view.setWorksheetViewMode(mode);});
     add("view-formula-bar", "view", "view.formulaBar", editable, () => setShowFormulaBar(!showFormulaBar));
@@ -915,7 +916,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     </InspectorRailView> : null}
     </div>
     <WorkbookSheetTabs session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} />
-    <WorkbookStatusBar session={session} view={view} displayLanguage={displayLanguage} />
+    <WorkbookStatusBar session={session} execute={(command, returnFocus) => run(() => session.execute(command), returnFocus)} displayLanguage={displayLanguage} />
 
     {modal?.id === "reopenFile" ? <LazySurfaceBoundary kind="modal" title={t("fileReopen.title")} onClose={() => {closeModal("reopenFile"); modal.args.resolve("cancel");}} onReturnFocus={focusGrid}>
       <WorkbookReopenDialog.Component prompt={modal.args.prompt} displayLanguage={displayLanguage} returnFocusToGrid={focusGrid}

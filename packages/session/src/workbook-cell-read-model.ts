@@ -63,7 +63,7 @@ export function getWorkbookSelectionSpillReadModel(snapshot: WorkbookSessionSnap
 
 const MAX_CACHED_CELLS = 50_000;
 const MAX_CACHED_BATCHES = 128;
-const contentBatchCaches = new WeakMap<WorkbookSnapshot, {cells: number; batches: Map<string, readonly ReturnType<typeof deriveWorkbookCellContentReadModel>[]>}>();
+const contentBatchCaches = new WeakMap<object, {cells: number; batches: Map<string, readonly ReturnType<typeof deriveWorkbookCellContentReadModel>[]>}>();
 const batchCaches = new WeakMap<WorkbookSessionSnapshot, {cells: number; batches: Map<string, readonly WorkbookCellReadModel[]>}>();
 
 /** Dense region reads share workbook budgets and conditional-format evaluation.
@@ -79,7 +79,7 @@ export function getWorkbookCellReadModels(snapshot: WorkbookSessionSnapshot, req
   let cache = batchCaches.get(snapshot);
   const cached = cache?.batches.get(key);
   if (cached) return cached;
-  let contentCache = contentBatchCaches.get(snapshot.workbook);
+  let contentCache = contentBatchCaches.get(snapshot.workbook.contentIdentity);
   let content = contentCache?.batches.get(key);
   if (!content) {
     const range = {start: bounds.topLeft, end: bounds.bottomRight};
@@ -95,7 +95,7 @@ export function getWorkbookCellReadModels(snapshot: WorkbookSessionSnapshot, req
     }
     content = Object.freeze(models);
     if (content.length <= MAX_CACHED_CELLS) {
-      if (!contentCache) {contentCache = {cells: 0, batches: new Map()}; contentBatchCaches.set(snapshot.workbook, contentCache);}
+      if (!contentCache) {contentCache = {cells: 0, batches: new Map()}; contentBatchCaches.set(snapshot.workbook.contentIdentity, contentCache);}
       while (contentCache.batches.size >= MAX_CACHED_BATCHES || contentCache.cells + content.length > MAX_CACHED_CELLS) {
         const oldest = contentCache.batches.entries().next().value!;
         contentCache.cells -= oldest[1].length; contentCache.batches.delete(oldest[0]);

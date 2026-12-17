@@ -240,9 +240,10 @@ test("compiled view controls scale hit testing and restore display preferences",
   await wait(view, `window.__viewText.includes('3')`);
   // View options are View menu commands; zoom is the status bar slider.
   await view.evaluate(`(() => {const slider = document.querySelector('[data-testid="status-bar"] input[type=range]');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '200');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '400');
     slider.dispatchEvent(new Event('input', {bubbles: true})); slider.dispatchEvent(new Event('change', {bubbles: true}));})()`);
-  await wait(view, `document.querySelector('[aria-label="Zoom in"]')?.disabled === true`);
+  await wait(view, `document.querySelector('[data-testid="status-bar"] input[type=range]')?.getAttribute('aria-valuenow') === '200'`);
+  expect(await view.evaluate(`document.querySelector('[aria-label="Zoom in"]').disabled`)).toBe(false);
   const point = async (x: number, y: number) => view.evaluate(`(() => {
     const grid = document.querySelector('[data-testid="workbook-grid"]'), rect = grid.getBoundingClientRect();
     for (const type of ['pointerdown', 'pointerup']) grid.dispatchEvent(new PointerEvent(type,
@@ -262,6 +263,11 @@ test("compiled view controls scale hit testing and restore display preferences",
   const saved = JSON.parse(String(await view.evaluate(`localStorage.getItem('msheet-ui-settings')`)));
   expect(saved).toMatchObject({showFormulaBar: false, showFormulas: true, showHeadings: false});
   expect(saved.zoomPercent).toBeUndefined();
+  await view.evaluate(`(() => {const slider = document.querySelector('[data-testid="status-bar"] input[type=range]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '600');
+    slider.dispatchEvent(new Event('input', {bubbles: true})); slider.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await wait(view, `document.querySelector('[aria-label="Zoom in"]')?.disabled === true`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   await Bun.write(resolve(artifacts, "workbook-view-controls-browser.png"), await view.screenshot({format: "png"}));
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
@@ -269,7 +275,7 @@ test("compiled view controls scale hit testing and restore display preferences",
   const shown = [];
   for (const id of ["view-formula-bar", "view-formulas", "view-headings"]) shown.push((await readMenuCommand(view, id)).checked);
   expect(shown).toEqual(["false", "true", "false"]);
-  expect(await view.evaluate(`document.querySelector('[data-testid="status-bar"] input[type=range]').value`)).toBe('100');
+  expect(await view.evaluate(`document.querySelector('[data-testid="status-bar"] input[type=range]').getAttribute('aria-valuenow')`)).toBe('400');
 }, 30_000);
 
 test("compiled split controls scroll independently, drag dividers and restore preferences", async () => {
@@ -687,7 +693,7 @@ test("compiled workspace shows selection summaries and saves status preferences"
   await wait(view, `document.querySelector('[data-testid="status-primary-summary"]')?.textContent === 'Maximum: 20'`);
   expect(await view.evaluate(`JSON.parse(localStorage.getItem('msheet-status-bar-preferences')).primarySummary`)).toBe("maximum");
   await view.evaluate(`document.querySelector('[data-testid="status-bar"] button[aria-label="Zoom in"]').click()`);
-  expect(await view.evaluate(`document.querySelector('[data-testid="status-bar"] button[aria-label="Reset zoom to 100%"]').textContent`)).toBe("110%");
+  await wait(view, `document.querySelector('[data-testid="status-bar"] button[aria-label="Reset zoom to 100%"]')?.textContent === '110%'`);
 }, 35_000);
 
 test("compiled application menus navigate by keyboard and insert rows with undo", async () => {

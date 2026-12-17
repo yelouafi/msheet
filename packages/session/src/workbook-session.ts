@@ -1,4 +1,5 @@
 import {getWholeAxisSelection, toWholeAxisCommandRanges, toRuntimeCellRange} from "./workbook-selection-axes";
+import {normalizeWorksheetZoom, WORKSHEET_ZOOM_DEFAULT, WORKSHEET_ZOOM_STEP} from "@msheet/core/spreadsheet-defaults";
 import {WorkbookSlicerCommandQueue} from "./workbook-slicer-command-queue";
 import {WorkbookSlicerCommandFeedback, type WorkbookSlicerCommandFeedbackReadModel} from "./workbook-slicer-command-feedback";
 import {WorkbookPivotCommandQueue} from "./workbook-pivot-command-queue";
@@ -257,6 +258,7 @@ export type WorkbookSessionCommand = WorkbookCommand
   | {readonly kind: "session.toggleTextStyle"; readonly style: "bold" | "italic" | "underline" | "strikethrough"}
   | {readonly kind: "session.stepDecimalPlaces"; readonly delta: -1 | 1}
   | {readonly kind: "session.stepFontSize"; readonly delta: -1 | 1}
+  | {readonly kind: "session.stepZoom"; readonly sheetId: string; readonly delta: -1 | 1}
   | {readonly kind: "session.borderPreset"; readonly preset: BorderPreset};
 export interface WorkbookSession {
   requestCellShiftAvailability(): Promise<void>;
@@ -410,6 +412,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
   type ReplacementTarget = Pick<WorkbookFindMatch, "sheetId" | "row" | "col">;
   type ReplaceOne = {options: WorkbookReplacementOptions; target?: ReplacementTarget; start: ReplacementTarget; epoch: number; edit: EditDraft | null; advance?: boolean};
   type Submission = {command: WorkbookCommand; autoFitEpoch?: number; autoFitRequest?: number; formatPainterEpoch?: number; detailsClipboardEpoch?: number; tableStructureEdit?: {command: WorkbookTableColumnCommand | WorkbookTableRowCommand; epoch: number}; duplicateRemovalEpoch?: number; duplicateRemovalClipboardEpoch?: number; namedRangeCommand?: boolean; outline?: {sheetId: string; selection: Immutable<SelectionState>; command: WorkbookOutlineCommand; epoch: number}; axisVisibility?: {sheetId: string; selection: Immutable<SelectionState>; command: WorkbookAxisVisibilityCommand; epoch: number}; structuralSelection?: {sheetId: string; selection: Immutable<SelectionState>; command: WorkbookSpliceSelectionCommand | WorkbookCellShiftSelectionCommand; epoch: number; clipboardEpoch: number}; pasteSpecial?: {source: WorkbookClipboardSource; sheetId: string; selection: Immutable<SelectionState>; options: WorkbookPasteSpecialOptions; epoch: number}; autofill?: {command: WorkbookAutofillCommand; epoch: number}; printSettings?: {command: WorkbookPrintSettingsCommand; epoch: number}; hyperlink?: {command: WorkbookHyperlinkCommand; epoch: number}; protection?: {command: WorkbookProtectionCommand; epoch: number}; note?: {command: WorkbookNoteCommand; epoch: number}; slicerSelection?: WorkbookSlicerSelectionCommand; slicerAnchor?: WorkbookSlicerAnchorCommand; slicerEditor?: WorkbookSlicerEditorCommand; timelineRange?: WorkbookTimelineRangeCommand; pivotChartConversion?: WorkbookPivotChartConversionCommand; pivotEditorEpoch?: number; pivotInsertion?: {sourceSheetId: string; epoch: number}; pivotEditor?: WorkbookPivotEditorCommand; chartCategoryColor?: WorkbookChartCategoryColorCommand; chartType?: WorkbookChartTypeCommand; chartSeriesEdit?: WorkbookChartSeriesEditCommand; chartSeriesPresentation?: WorkbookChartSeriesPresentationCommand; chartSource?: WorkbookChartSourceCommand; chartPresentation?: WorkbookChartPresentationCommand; imageAnchor?: WorkbookImageAnchorCommand; chartAnchor?: WorkbookChartAnchorCommand; pasteClipboard?: {selection?: Immutable<SelectionState>; insertShift?: "down" | "right"; source: WorkbookClipboardSource; sheetId: string; start: {row: number; col: number}; epoch: number; retainForSpecialAtClipboardEpoch?: number}; tableFilter?: WorkbookTableFilterCommand; rangeFilter?: WorkbookRangeFilterCommand; tableResize?: WorkbookTableResizeCommand; tableResizeEpoch?: number; pasteText?: {text: string; sheetId: string; start: {row: number; col: number}; epoch: number; clipboardEpoch: number}; checkbox?: WorkbookCheckboxCommand; checkboxEpoch?: number; validationList?: WorkbookValidationListCommand; selectionCompletion?: {target: WorkbookSessionSelection; epoch: number}; expectedRevision?: number; relativeFormat?: RelativeFormat & {readonly cell: {readonly row: number; readonly col: number}};
+    zoomStep?: {readonly delta: -1 | 1};
     textToColumns?: {command: WorkbookTextToColumnsCommand; epoch: number; clipboardEpoch: number};
     clipboardDismissalEpoch?: number; importedRowsClipboardEpoch?: number; selectCreatedObjectAtEpoch?: number; activateCreatedSheetAtEpoch?: number; editAtSheetCreation?: EditDraft | null; editCompletion?: EditCompletion; defineNewName?: boolean; nameBoxClipboardEpoch?: number; selectCreatedTableAtEpoch?: number; replaceAll?: WorkbookReplacementOptions; replaceOne?: ReplaceOne; formulaFunctions?: WorkbookFormulaFunctionPacks};
   type ReplacementCompletion = {match: WorkbookFindMatch; intent: Immutable<ReplaceOne>; nextMatch?: WorkbookFindMatch; selectionMatch?: WorkbookFindMatch};
@@ -770,6 +773,15 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
               : intent.kind === "session.stepFontSize" ? {fontSize: stepWorkbookFontSize(format?.fontSize, intent.delta)}
               : {displayFormat: stepDisplayFormatFractionDigits(format?.displayFormat, intent.delta)}};
           }
+        }
+        if (command.kind === "sheet.setZoom" && submission.zoomStep !== undefined) {
+          const {delta} = submission.zoomStep;
+          if (delta !== -1 && delta !== 1)
+            return {status: "rejected", code: "invalidZoomStep", message: "Expected a zoom step of -1 or 1."};
+          const workbook = runtime.snapshot();
+          const sheetId = command.sheetId;
+          if (workbook.sheets.some(sheet => sheet.id === sheetId))
+            command = {...command, zoom: normalizeWorksheetZoom(workbook.sheet(command.sheetId).zoom + delta * WORKSHEET_ZOOM_STEP)};
         }
         const ticket = runtime.submit(command);
         identity = ticket.identity;
@@ -1933,6 +1945,8 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       : command.kind === "session.pasteClipboard" ? pasteClipboard()
       : command.kind === "session.pasteSpecial" ? pasteSpecial(command.options)
       : command.kind === "session.pasteText" ? pasteText(command.text)
+      : command.kind === "session.stepZoom" ? owner.execute({command: {kind: "sheet.setZoom", sheetId: command.sheetId,
+        zoom: WORKSHEET_ZOOM_DEFAULT}, zoomStep: {delta: command.delta}})
       : command.kind === "session.duplicateSheet"
       ? duplicateSheet(command.sheetId, command.beforeSheetId)
       : (command.kind === "session.spliceTableColumns" || command.kind === "session.spliceTableRows") ? (() => {

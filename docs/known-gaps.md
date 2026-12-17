@@ -16,8 +16,6 @@ scheduling work on it.
   Layout is exported with its imported Normal-view zoom in a Normal sheet view.
 - Per-sheet `showRowColHeaders` is not imported; headings remain app-global.
 - XLSX `topLeftCell`, selections and the active cell are not imported.
-- The UI does not yet show the stored per-sheet zoom; it still
-  uses the existing global view zoom.
 
 ## Near-zero cancellation
 

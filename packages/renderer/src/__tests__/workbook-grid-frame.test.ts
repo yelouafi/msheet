@@ -4,6 +4,66 @@ import { createWorkbookGridFrame } from "../workbook-grid-frame";
 import { createSpreadsheetPrintPreviewViewModel } from "../print-preview-view-model";
 const sheetId = "sheet-1", viewport = {width: 600, height: 300, scrollLeft: 0, scrollTop: 0};
 
+it("reuses painted cells when returning to a zoom with unchanged content, and invalidates dimensions and provenance", async () => {
+  const session = createWorkbookSession({rows: 4, cols: 3}, error => {throw error;});
+  try {
+    await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "42"}]});
+    await session.execute({kind: "sheet.setZoom", sheetId, zoom: 110});
+    const first = createWorkbookGridFrame(session.snapshot(), viewport);
+    expect(first.frame.cellPanes).toHaveLength(1);
+    expect(first.frame.cellPanes[0].cells).toHaveLength(12);
+    expect(first.frame.cellPanes[0].cells[0]).toMatchObject({displayValue: "42", rect: {width: 110.00000000000001, height: 26.400000000000002}});
+    await session.execute({kind: "sheet.setZoom", sheetId, zoom: 100});
+    const normal = createWorkbookGridFrame(session.snapshot(), viewport);
+    expect(normal.frame.cellPanes[0].cells[0]).toMatchObject({displayValue: "42", rect: {width: 100, height: 24}});
+    await session.execute({kind: "sheet.setZoom", sheetId, zoom: 110});
+    const returned = createWorkbookGridFrame(session.snapshot(), viewport);
+    expect(returned.frame.cellPanes).toHaveLength(1);
+    expect(returned.frame.cellPanes[0].cells).toHaveLength(12);
+    expect(returned.frame.cellPanes[0].cells[0]).toBe(first.frame.cellPanes[0].cells[0]);
+    expect(returned.foregroundCacheKey).toBe(first.foregroundCacheKey);
+    expect(returned.frame.layout).toBe(first.frame.layout);
+    let baseSize: number | null = null;
+    session.attachRowHeightResolver(() => ({updates: [{sheetId, writes: [{index: 0, size: 52}]}],
+      automaticRows: [{sheetId, row: 0, baseSize, size: 52}]}));
+    expect((await session.refreshRowHeights().result).status).toBe("committed");
+    const measured = createWorkbookGridFrame(session.snapshot(), viewport);
+    expect(measured.foregroundCacheKey).not.toBe(returned.foregroundCacheKey);
+    expect(measured.frame.cellPanes[0].cells).toHaveLength(12);
+    expect(measured.frame.cellPanes[0].cells[0]).toMatchObject({displayValue: "42", rect: {width: 110.00000000000001, height: 57.2}});
+    baseSize = 24;
+    expect((await session.refreshRowHeights().result).status).toBe("committed");
+    const refreshed = createWorkbookGridFrame(session.snapshot(), viewport);
+    expect(refreshed.foregroundCacheKey).not.toBe(measured.foregroundCacheKey);
+    expect(refreshed.frame.cellPanes[0].cells).toHaveLength(12);
+    expect(refreshed.frame.cellPanes[0].cells).toEqual(measured.frame.cellPanes[0].cells);
+    expect(session.snapshot().workbook.document().results.automaticRows).toEqual([{sheetId: "sheet-1", row: 0, baseSize: 24, size: 52}]);
+    expect(first.frame.cellPanes[0].cells[0].rect.height).toBe(26.400000000000002);
+  } finally {session.dispose();}
+});
+
+it("keeps only the four most recently used zoom layouts and painted scopes per content version", async () => {
+  const session = createWorkbookSession({rows: 4, cols: 3}, error => {throw error;});
+  try {
+    await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "42"}]});
+    const frameAt = async (zoom: number) => {
+      await session.execute({kind: "sheet.setZoom", sheetId, zoom});
+      return createWorkbookGridFrame(session.snapshot(), viewport);
+    };
+    const at110 = await frameAt(110), at120 = await frameAt(120);
+    await frameAt(130); await frameAt(140);
+    // Touch 110 so 120 becomes the least recently used, then add a fifth zoom.
+    expect((await frameAt(110)).frame.layout).toBe(at110.frame.layout);
+    await frameAt(150);
+    const again110 = await frameAt(110), again120 = await frameAt(120);
+    expect(again110.frame.layout).toBe(at110.frame.layout);
+    expect(again110.frame.cellPanes[0].cells[0]).toBe(at110.frame.cellPanes[0].cells[0]);
+    expect(again120.frame.layout).not.toBe(at120.frame.layout);
+    expect(again120.frame.cellPanes[0].cells[0]).not.toBe(at120.frame.cellPanes[0].cells[0]);
+    expect(again120.frame.cellPanes[0].cells[0]).toEqual(at120.frame.cellPanes[0].cells[0]);
+  } finally {session.dispose();}
+});
+
 it("keeps exact number-format whitespace in grid and print cells through history", async () => {
   const session = createWorkbookSession({rows: 10, cols: 5, settings: {locale: 'en-US'}}, () => {});
   try {
@@ -42,7 +102,8 @@ it("reuses foreground content across selection and invalidates editing, display,
     session.cancelEdit();
     expect(createWorkbookGridFrame(session.snapshot(), viewport).foregroundCacheKey).toBe(first.foregroundCacheKey);
     expect(createWorkbookGridFrame(session.snapshot(), viewport, {showFormulas: true}).foregroundCacheKey).not.toBe(first.foregroundCacheKey);
-    expect(createWorkbookGridFrame(session.snapshot(), viewport, {zoom: 2}).foregroundCacheKey).not.toBe(first.foregroundCacheKey);
+    await session.execute({kind: "sheet.setZoom", sheetId, zoom: 200});
+    expect(createWorkbookGridFrame(session.snapshot(), viewport).foregroundCacheKey).not.toBe(first.foregroundCacheKey);
     await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "=4+5"}]});
     const edited = createWorkbookGridFrame(session.snapshot(), viewport);
     expect(edited.foregroundCacheKey).not.toBe(first.foregroundCacheKey);
@@ -186,7 +247,8 @@ it("reuses sealed layout across selection changes and invalidates it for geometr
   const resized = createWorkbookGridFrame(session.snapshot(), viewport);
   expect(resized.frame.layout).not.toBe(before.frame.layout);
   expect(resized.frame.layout.columnBoundaries[1]).toBe(140);
-  expect(createWorkbookGridFrame(session.snapshot(), viewport, {zoom: 2}).frame.layout.columnBoundaries[1]).toBe(280);
+  await session.execute({kind: "sheet.setZoom", sheetId, zoom: 200});
+  expect(createWorkbookGridFrame(session.snapshot(), viewport).frame.layout.columnBoundaries[1]).toBe(280);
   session.dispose();
 });
 

@@ -13,16 +13,18 @@ export interface WorkbookCanvasCellSourceOptions {
   readonly showFormulas?: boolean;
 }
 
-const scopes = new WeakMap<WorkbookSessionSnapshot["workbook"], Map<string, object>>();
+const scopes = new WeakMap<object, Map<string, object>>();
 
 function canvasContentScope(snapshot: WorkbookSessionSnapshot, sheetId: string, scale: number, showFormulas: boolean) {
-  let variants = scopes.get(snapshot.workbook);
-  if (!variants) {variants = new Map(); scopes.set(snapshot.workbook, variants);}
+  let variants = scopes.get(snapshot.workbook.contentIdentity);
+  if (!variants) {variants = new Map(); scopes.set(snapshot.workbook.contentIdentity, variants);}
   const editing = snapshot.editing?.sheetId === sheetId ? snapshot.editing.cell : null;
   const key = JSON.stringify([sheetId, scale, showFormulas, editing?.row, editing?.col]);
   let scope = variants.get(key);
-  if (!scope) {
-    if (variants.size >= 64) variants.clear();
+  if (scope) {variants.delete(key); variants.set(key, scope);}
+  else {
+    // Keep only the most recently used few scale/editing variants per content version.
+    if (variants.size >= 4) variants.delete(variants.keys().next().value!);
     scope = {}; variants.set(key, scope);
   }
   return scope;

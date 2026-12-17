@@ -151,21 +151,38 @@ for (const resolver of [false, true]) describe(`sheet zoom with row-height resol
   });
 });
 
+it("executes two captured zoom-in descriptors back to back against the latest committed zoom", async () => {
+  const session = createWorkbookSession({}, error => {throw error;});
+  try {
+    const before = session.snapshot(), command = getWorkbookToolbarSheetViewReadModel(before).zoom.zoomIn!;
+    const first = session.execute(command), second = session.execute(command);
+    expect((await first).status).toBe("committed");
+    expect((await second).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet("sheet-1").zoom).toBe(120);
+    expect(getWorkbookToolbarSheetViewReadModel(session.snapshot()).zoom.percent).toBe(120);
+    expect(session.snapshot().workbook.revision).toBe(before.workbook.revision + 2);
+    expect(session.snapshot().history).toEqual(before.history);
+    expect(session.snapshot().workbook.sheets).toHaveLength(1);
+  } finally {session.dispose();}
+});
+
 it("describes active-sheet zoom limits, clamped steps, reset and arbitrary slider destinations", async () => {
   const session = createWorkbookSession({}, error => {throw error;});
   try {
     expect(getWorkbookToolbarSheetViewReadModel(session.snapshot()).zoom).toEqual({percent: 100,
-      zoomIn: zoom(110), zoomOut: zoom(90), reset: null});
+      zoomIn: {kind: "session.stepZoom", sheetId: "sheet-1", delta: 1}, zoomOut: {kind: "session.stepZoom", sheetId: "sheet-1", delta: -1}, reset: null});
     await session.execute(zoom(400));
     expect(getWorkbookToolbarSheetViewReadModel(session.snapshot()).zoom).toEqual({percent: 400,
-      zoomIn: null, zoomOut: zoom(390), reset: zoom(100)});
+      zoomIn: null, zoomOut: {kind: "session.stepZoom", sheetId: "sheet-1", delta: -1}, reset: zoom(100)});
     await session.execute(zoom(10));
     expect(getWorkbookToolbarSheetViewReadModel(session.snapshot()).zoom).toEqual({percent: 10,
-      zoomIn: zoom(20), zoomOut: null, reset: zoom(100)});
+      zoomIn: {kind: "session.stepZoom", sheetId: "sheet-1", delta: 1}, zoomOut: null, reset: zoom(100)});
     await session.execute(zoom(395));
-    expect(getWorkbookToolbarSheetViewReadModel(session.snapshot()).zoom.zoomIn).toEqual(zoom(400));
+    expect((await session.execute(getWorkbookToolbarSheetViewReadModel(session.snapshot()).zoom.zoomIn!)).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet("sheet-1").zoom).toBe(400);
     await session.execute(zoom(15));
-    expect(getWorkbookToolbarSheetViewReadModel(session.snapshot()).zoom.zoomOut).toEqual(zoom(10));
+    expect((await session.execute(getWorkbookToolbarSheetViewReadModel(session.snapshot()).zoom.zoomOut!)).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet("sheet-1").zoom).toBe(10);
     const captured = createWorkbookSheetZoomCommand(session.snapshot(), 84.6);
     expect(captured).toEqual(zoom(85));
     await session.createSheet("Second");
@@ -173,6 +190,35 @@ it("describes active-sheet zoom limits, clamped steps, reset and arbitrary slide
     expect((await session.execute(captured)).status).toBe("committed");
     expect(session.snapshot().workbook.sheets).toHaveLength(2);
     expect(session.snapshot().workbook.sheet("sheet-1").zoom).toBe(85);
+    expect(getWorkbookToolbarSheetViewReadModel(session.snapshot()).zoom.percent).toBe(100);
+  } finally {session.dispose();}
+});
+it("clamps repeated relative zoom steps and retains the captured target sheet", async () => {
+  const session = createWorkbookSession({}, error => {throw error;});
+  try {
+    await session.execute(zoom(395));
+    const up = getWorkbookToolbarSheetViewReadModel(session.snapshot()).zoom.zoomIn!;
+    const first = session.execute(up), second = session.execute(up);
+    expect((await first).status).toBe("committed");
+    expect((await second).status).toBe("unchanged");
+    expect(session.snapshot().workbook.sheet("sheet-1").zoom).toBe(400);
+    const down = getWorkbookToolbarSheetViewReadModel(session.snapshot()).zoom.zoomOut!;
+    await session.createSheet("Other");
+    expect((await session.execute(down)).status).toBe("committed");
+    expect(session.snapshot().activeSheetId).toBe("sheet-2");
+    expect(session.snapshot().workbook.sheets).toHaveLength(2);
+    expect(session.snapshot().workbook.sheet("sheet-1").zoom).toBe(390);
+    expect(session.snapshot().workbook.sheet("sheet-2").zoom).toBe(100);
+  } finally {session.dispose();}
+});
+it.each([undefined, 0, 2])("rejects an invalid relative zoom step %s without a commit", async delta => {
+  const session = createWorkbookSession({}, error => {throw error;});
+  try {
+    const before = session.snapshot();
+    // @ts-expect-error Exercise untyped command admission.
+    expect(await session.execute({kind: "session.stepZoom", sheetId: "sheet-1", delta})).toMatchObject({status: "rejected", code: "invalidZoomStep"});
+    expect(session.snapshot().workbook).toBe(before.workbook);
+    expect(session.snapshot().history).toEqual(before.history);
     expect(getWorkbookToolbarSheetViewReadModel(session.snapshot()).zoom.percent).toBe(100);
   } finally {session.dispose();}
 });

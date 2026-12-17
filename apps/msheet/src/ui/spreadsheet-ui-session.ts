@@ -10,6 +10,10 @@ export {
   DEFAULT_BORDER_WIDTH,
   DEFAULT_CELL_FONT_SIZE,
   DEFAULT_COL_WIDTH,
+  WORKSHEET_ZOOM_MIN,
+  WORKSHEET_ZOOM_MAX,
+  WORKSHEET_ZOOM_DEFAULT,
+  WORKSHEET_ZOOM_STEP,
   DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL,
   DEFAULT_SPREADSHEET_TABLE_STYLE_OPTIONS,
   DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS,
@@ -143,7 +147,7 @@ export {getWorkbookToolbarFormattingReadModel, getWorkbookNumberFormatPreviewRea
 export {getWorkbookFormatOptionsReadModel, getWorkbookFontSizeSteps, parseWorkbookFontSizeDraft, stepWorkbookFontSize, type WorkbookFontSizeDraft} from "@msheet/session/runtime";
 export {getWorkbookToolbarBordersReadModel} from "@msheet/session/runtime";
 export {getWorkbookToolbarMergeReadModel, type WorkbookConfirmedMergeCommand} from "@msheet/session/runtime";
-export {getWorkbookToolbarSheetViewReadModel} from "@msheet/session/runtime";
+export {getWorkbookToolbarSheetViewReadModel, createWorkbookSheetZoomCommand} from "@msheet/session/runtime";
 export {getWorkbookToolbarClearReadModel} from "@msheet/session/runtime";
 export {getWorkbookToolbarFilterReadModel} from "@msheet/session/runtime";
 
