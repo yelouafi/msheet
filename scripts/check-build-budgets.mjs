@@ -605,12 +605,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // Raise the two exceeded ceilings to exactly the measured values the owner approved:
 // - largest raw JS: 1,657,124 -> 1,657,412 B (+288);
 // - total raw JS: 4,150,537 -> 4,151,893 B (+1,356).
+// Owner decision, 2026-12-17: ship sheet.setZoom as a history-transparent commit with the shared session panel
+// command queue (SHEETZOOM S1b). Raise the five exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,657,412 -> 1,660,891 B (+3,479);
+// - largest JS gzip: 449,543 -> 450,213 B (+670);
+// - total raw JS: 4,151,893 -> 4,154,891 B (+2,998);
+// - before-grid gzip: 855,600 -> 856,315 B (+715);
+// - total gzip: 1,125,246 -> 1,126,118 B (+872).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_657_412,
-  largestJavaScriptGzipBytes: 449_543,
-  totalJavaScriptBytes: 4_151_893,
-  beforeGridUsableJavaScriptGzipBytes: 855_600,
-  totalJavaScriptGzipBytes: 1_125_246,
+  largestJavaScriptBytes: 1_660_891,
+  largestJavaScriptGzipBytes: 450_213,
+  totalJavaScriptBytes: 4_154_891,
+  beforeGridUsableJavaScriptGzipBytes: 856_315,
+  totalJavaScriptGzipBytes: 1_126_118,
   largestCssBytes: 60_083,
 });
 

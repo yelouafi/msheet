@@ -159,12 +159,12 @@ function captureSelectionSource(workbook: WorkbookSnapshot, sheetId: string, sel
     throw error;
   }
 }
-export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source: WorkbookClipboardSource, sheetId: string, start: Readonly<CellCoord>, insertShift?: "down" | "right", selection?: Immutable<SelectionState>) {
+export function prepareWorkbookClipboardPaste(workbook: WorkbookSnapshot, source: WorkbookClipboardSource, sheetId: string, start: Readonly<CellCoord>, insertShift?: "down" | "right", selection?: Immutable<SelectionState>, historyTransparentRevisionBase = workbook.revision) {
   const sheet = workbook.sheets.find(sheet => sheet.id === sheetId && sheet.visibility === "visible");
   const model = source.readModel;
   if (insertShift !== undefined && (insertShift !== "down" && insertShift !== "right" || source.captures.length !== 1))
     return {status: "rejected" as const, code: "invalidInsertClipboard", message: "Cell insertion requires one clipboard range and a down or right shift."};
-  if (model.mode === "cut" && source.cutRevision !== workbook.revision)
+  if (model.mode === "cut" && !isCurrentCutRevision(source.cutRevision, historyTransparentRevisionBase, workbook.revision))
     return {status: "rejected" as const, code: "staleCutSource", message: "The workbook changed after cutting. Cut the range again before pasting."};
   const axis = source.captures.length === 1 ? source.captures[0].axis : undefined;
   if (axis && selection?.ranges.length === 1) {
@@ -246,7 +246,7 @@ export function getWorkbookInsertCutReadModel(snapshot: WorkbookSessionSnapshot)
   return ownData({options: (["down", "right"] as const).map(shift => {
     const end = {row: start.row + (source?.rows ?? 1) - 1, col: start.col + (source?.cols ?? 1) - 1};
     const lane = {topLeft: start, bottomRight: shift === "down" ? {row: sheet.rows - 1, col: end.col} : {row: end.row, col: sheet.columns - 1}};
-    const enabled = !snapshot.editing && source?.mode === "cut" && !source.axis && source.cutRevision === snapshot.workbook.revision
+    const enabled = !snapshot.editing && source?.mode === "cut" && !source.axis && isCurrentCutRevision(source.cutRevision, snapshot.historyTransparentRevisionBase, snapshot.workbook.revision)
       && end.row < sheet.rows && end.col < sheet.columns
       && (!sheet.protection || sheet.protection.permissions[shift === "down" ? "insertRows" : "insertColumns"])
       && (source.sheetId !== sheet.id || !doBoundsIntersect(normalizeBounds(source.range), lane));
@@ -257,4 +257,9 @@ export function getWorkbookInsertCutReadModel(snapshot: WorkbookSessionSnapshot)
 /** Paste completions share the capture's intent; the general selection pin owns extents. */
 export function completeWorkbookPasteRange(range: Immutable<CellRange>, whole: SelectionRange["whole"]): SelectionRange {
   return {...toRuntimeCellRange(range), ...(whole ? {whole} : {})};
+}
+
+// Only an uninterrupted transparent interval preserves the captured cut source.
+function isCurrentCutRevision(revision: number | undefined, first: number, current: number): boolean {
+  return revision !== undefined && revision >= first && revision <= current;
 }

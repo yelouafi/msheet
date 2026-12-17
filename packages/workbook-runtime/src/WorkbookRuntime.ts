@@ -1,3 +1,4 @@
+import {historyExemptSheetFields} from "./model/document-sheet-fields";
 import {runWorkbookOpenPlan} from "./internal/pivot-calculation-plan";
 import type {WorkbookOpenCheckpoints} from "./preparation-scheduler";
 import {prepareResolvedRowHeights} from "./prepare-resolved-row-heights";
@@ -38,7 +39,7 @@ import {createWorkbookFormulaEnvironment, resolveCapturedFormulaFunctionPacks, t
 type FormulaEnvironment = ReturnType<typeof createFormulaEnvironment>;
 type RuntimeCommand = WorkbookCommand | {readonly kind: "runtime.setFormulaEnvironment"; readonly environment: object}
   | {readonly kind: "runtime.refreshRowHeights"; readonly request: object}
-  | {readonly kind: "runtime.restoreMeasured"; readonly request: object};
+  | {readonly kind: "runtime.restoreHistory"; readonly request: object};
 type RuntimePreparation = Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>
   | BackgroundPreparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>;
 
@@ -89,7 +90,7 @@ export interface WorkbookCommandSubmission {
   cancel(): boolean;
 }
 export interface WorkbookCommit {
-  readonly rowHeightRefresh?: true;
+  readonly historyTransparent?: true;
   readonly historyRefresh?: ReversibleChange;
   readonly origin: CommitOrigin;
   readonly structure: readonly WorkbookStructuralChange[];
@@ -136,12 +137,13 @@ export class WorkbookRuntime {
     this.#copyOrigins = new WorksheetCopyOriginStore(initial);
     const prepare = (base: Version<WorkbookState>, command: Immutable<RuntimeCommand>): RuntimePreparation => {
       const current = this.#environment(base.state);
-      if (command?.kind === "runtime.restoreMeasured") {
+      if (command?.kind === "runtime.restoreHistory") {
         const request = command.request && this.#restorationRequests.get(command.request);
         if (!request) return {status: "rejected", code: "invalidRestoration", message: "History restoration requires a trusted host request."};
         const target = this.#coordinator.prepareRestoration(base, request.change, request.direction);
         if (!target.ok) return {status: "rejected", code: target.reason, message: "History does not apply to the current workbook version."};
-        const result = {status: "prepared" as const, state: target.target, restoration: target.handle};
+        const state = carryHistoryExemptSheetFields(base.state, target.target);
+        const result = this.#retainEnvironment({status: "prepared" as const, state, restoration: target.handle}, this.#environment(target.target), target.target);
         const resolver = this.#rowHeightResolver;
         return !resolver ? result : this.#resolveRowHeights(result, base, null, resolver,
           latest => prepare(latest, command), target.target);
@@ -151,7 +153,7 @@ export class WorkbookRuntime {
           return {status: "rejected", code: "invalidRowHeightRefresh", message: "Row measurement refresh requires a trusted host request."};
         const resolver = this.#rowHeightResolver;
         return !resolver ? {status: "unchanged"} : this.#resolveRowHeights(
-          {status: "prepared", state: base.state, effects: {structure: [], rowHeightRefresh: true}},
+          {status: "prepared", state: base.state, effects: {structure: [], historyTransparent: true}},
           base, null, resolver, latest => prepare(latest, command));
       }
 
@@ -168,15 +170,15 @@ export class WorkbookRuntime {
       const result = !pivotComputationExecutor && !preparationScheduler ? prepareWorkbookCommand(base, command, current, limits, undefined, undefined, this.#copyOrigins.read(base.state))
         : command?.kind === "pivot.refresh" ? preparePivotRefreshBackground(base, command, current, limits, pivotComputationExecutor, preparationScheduler)
         : prepareAuthoredCommandBackground(base, command, current, limits, pivotComputationExecutor, preparationScheduler, this.#copyOrigins.read(base.state));
-      const retained = this.#retainEnvironment(result, current, base.state);
+      const retained = this.#retainEnvironment(command?.kind === "sheet.setZoom" ? markHistoryTransparent(result) : result, current, base.state);
       const resolver = this.#rowHeightResolver;
-      return !resolver ? retained : this.#resolveRowHeights(retained, base, command, resolver, next => prepare(next, command));
+      return !resolver || command?.kind === "sheet.setZoom" ? retained : this.#resolveRowHeights(retained, base, command, resolver, next => prepare(next, command));
     };
     this.#coordinator = new CommandCoordinator(initial, prepare, onListenerError);
     this.#cellShiftAvailability = new CellShiftAvailability(() => this.#coordinator.read(), (base, command) =>
       prepareAuthoredCommandBackground(base, command, this.#environment(base.state), limits, pivotComputationExecutor, preparationScheduler));
     this.#coordinator.subscribe(commit => {
-      if (commit.effects?.rowHeightRefresh)
+      if (commit.effects?.historyTransparent)
         this.#refreshRevisionBases.set(commit.after, this.#refreshRevisionBases.get(commit.before) ?? commit.before.revision);
       this.#cellShiftAvailability.invalidate();
     });
@@ -307,12 +309,13 @@ export class WorkbookRuntime {
     }
     return this.#coordinator.restore(change, direction).then(result => this.#outcome(result));
   }
-  /** Session restoration may refresh derived geometry before one publication.
+  /** Session restoration carries history-exempt presentation fields and refreshes
+   * derived geometry before one publication.
    * Plain restore remains exact for callers holding original capabilities. */
-  restoreWithRowHeightRefresh(change: ReversibleChange, direction: "undo" | "redo"): Promise<WorkbookCommandOutcome> {
-    if (!this.#rowHeightResolver || direction !== "undo" && direction !== "redo") return this.restore(change, direction);
+  restoreWithHistoryRefresh(change: ReversibleChange, direction: "undo" | "redo"): Promise<WorkbookCommandOutcome> {
+    if (direction !== "undo" && direction !== "redo") return this.restore(change, direction);
     const request = ownData({}); this.#restorationRequests.set(request, {change, direction});
-    return this.#coordinator.execute({kind: "runtime.restoreMeasured", request}).then(result => this.#outcome(result));
+    return this.#coordinator.execute({kind: "runtime.restoreHistory", request}).then(result => this.#outcome(result));
   }
   subscribe(listener: (commit: WorkbookCommit) => void) {
     let wrapped = this.#listeners.get(listener);
@@ -371,17 +374,17 @@ export class WorkbookRuntime {
       if (cancellation.isCanceled()) return canceledOutcome;
       if (measured === null) throw new TypeError("Expected a row measurement result.");
       const resolved = prepareResolvedRowHeights(state, measured, this.#limits);
-      if (prepared.effects?.rowHeightRefresh && resolved.state === base.state) return {status: "unchanged" as const};
+      if (prepared.effects?.historyTransparent && resolved.state === base.state) return {status: "unchanged" as const};
       return this.#retainEnvironment({...prepared, state: resolved.state}, this.#environment(state), provenanceState);
     };
-    return {status: "pending", ...(result.status === "prepared" && result.effects?.rowHeightRefresh ? {maintenance: true as const} : {}), result: Promise.race([result.status === "pending" ? result.result : Promise.resolve(result), cancellation.promise]).then(resolve),
+    return {status: "pending", ...(result.status === "prepared" && result.effects?.historyTransparent ? {maintenance: true as const} : {}), result: Promise.race([result.status === "pending" ? result.result : Promise.resolve(result), cancellation.promise]).then(resolve),
       cancel: () => {cancellation.cancel(); if (result.status === "pending") result.cancel();},
       reprepare, restartOnPublication: result.status === "pending" ? result.restartOnPublication : () => true};
   }
   #commit(commit: Commit<WorkbookState, WorkbookCommandEffects>): WorkbookCommit {
     let result = this.#commits.get(commit);
     if (!result) {
-      result = Object.freeze({before: this.#snapshot(commit.before), after: this.#snapshot(commit.after), history: commit.history, origin: commit.origin, ...(commit.historyRefresh ? {historyRefresh: commit.historyRefresh} : {}), ...(commit.effects?.rowHeightRefresh ? {rowHeightRefresh: true as const} : {}), structure: commit.effects?.structure ?? Object.freeze([]), ...(commit.effects?.duplicateRemovals ? {duplicateRemovals: commit.effects.duplicateRemovals} : {})});
+      result = Object.freeze({before: this.#snapshot(commit.before), after: this.#snapshot(commit.after), history: commit.history, origin: commit.origin, ...(commit.historyRefresh ? {historyRefresh: commit.historyRefresh} : {}), ...(commit.effects?.historyTransparent ? {historyTransparent: true as const} : {}), structure: commit.effects?.structure ?? Object.freeze([]), ...(commit.effects?.duplicateRemovals ? {duplicateRemovals: commit.effects.duplicateRemovals} : {})});
       this.#commits.set(commit, result);
     }
     return result;
@@ -408,7 +411,7 @@ function createRowMeasurementCancellation() {
   return {promise, isCanceled: () => canceled, cancel: () => {canceled = true; finish(null);}};
 }
 
-// Measurements change geometry only. Optimistic cell edits captured at any
+// History-transparent commands change presentation only. Cell edits captured at any
 // version of the same uninterrupted refresh sequence remain valid. Restores
 // and authored commands end that sequence, retaining ordinary stale guards.
 function rebaseRefreshRevision(command: Immutable<WorkbookCommand>, first: number, revision: number): Immutable<WorkbookCommand> {
@@ -420,4 +423,28 @@ function rebaseCellRefreshRevision(command: Immutable<Exclude<WorkbookCommand, {
     && Number.isSafeInteger(command.expectedRevision) && command.expectedRevision! >= first && command.expectedRevision! < revision)
     return ownData({...command, expectedRevision: revision});
   return command;
+}
+
+function markHistoryTransparent(result: Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>): Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>;
+function markHistoryTransparent(result: RuntimePreparation): RuntimePreparation;
+function markHistoryTransparent(result: RuntimePreparation): RuntimePreparation {
+  if (result.status === "prepared") return {...result, effects: {...result.effects, structure: result.effects?.structure ?? [], historyTransparent: true}};
+  if (result.status === "pending") throw new Error("sheet.setZoom must prepare synchronously.");
+  return result;
+}
+
+function carryHistoryExemptSheetFields(base: Immutable<WorkbookState>, target: Immutable<WorkbookState>): Immutable<WorkbookState> {
+  let sheets = target.document.sheets;
+  for (const id of target.document.sheetOrder) {
+    if (!Object.hasOwn(base.document.sheets, id)) continue;
+    for (const field of historyExemptSheetFields) {
+      const value = base.document.sheets[id][field];
+      if (sheets[id][field] === value) continue;
+      const sheet = {...sheets[id]};
+      if (value === undefined) delete sheet[field];
+      else sheet[field] = value;
+      sheets = {...sheets, [id]: ownData(sheet)};
+    }
+  }
+  return sheets === target.document.sheets ? target : ownData({...target, document: {...target.document, sheets}});
 }

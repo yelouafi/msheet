@@ -9,7 +9,7 @@ it("exports semantic factories, prepared loads, document validation and provenan
   expect(validation.isCommittedWorkbookDocument).toBe(api.isCommittedWorkbookDocument);
   expect(validation.validateWorkbookDocument).toBe(api.validateWorkbookDocument);
   const runtime: WorkbookRuntime = api.createWorkbookRuntime({}, () => {});
-  expect(Object.keys(runtime).sort()).toEqual(["attachRowHeightResolver", "cancelPendingCommands", "checkCellShift", "composeHistory", "dispose", "execute", "pendingCommandCount", "refreshRowHeights", "restore", "restoreWithRowHeightRefresh", "setFormulaFunctionPacks", "snapshot", "submit", "subscribe", "subscribePendingCommands"]);
+  expect(Object.keys(runtime).sort()).toEqual(["attachRowHeightResolver", "cancelPendingCommands", "checkCellShift", "composeHistory", "dispose", "execute", "pendingCommandCount", "refreshRowHeights", "restore", "restoreWithHistoryRefresh", "setFormulaFunctionPacks", "snapshot", "submit", "subscribe", "subscribePendingCommands"]);
   expect(Object.getPrototypeOf(runtime)).toBe(Object.prototype);
   expect(Object.isFrozen(runtime)).toBe(true);
   expect(runtime).not.toHaveProperty("read");

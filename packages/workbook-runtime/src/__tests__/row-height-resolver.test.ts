@@ -97,7 +97,7 @@ it("refreshes current dimensions with no authored command and rejects forged ref
   const resolver: WorkbookRowHeightResolver = input => {expect(input.command).toBeNull(); expect(input.before.document()).toEqual(input.candidate.document()); return measured();};
   runtime.attachRowHeightResolver(resolver);
   const refresh = runtime.refreshRowHeights();
-  expect((await refresh.result)).toMatchObject({status: "committed", commit: {rowHeightRefresh: true}});
+  expect((await refresh.result)).toMatchObject({status: "committed", commit: {historyTransparent: true}});
   expect(before.sheet("sheet-1").rowHeights[0]).toBeUndefined();
   expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 0})?.input).toBe("loaded");
   expect((await runtime.refreshRowHeights().result).status).toBe("unchanged");

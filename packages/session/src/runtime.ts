@@ -37,7 +37,7 @@ export type {ColorSpec, ColorTheme, ColorThemeSlot} from "@msheet/core/colors";
 
 export { getWorkbookToolbarBordersReadModel } from "./workbook-toolbar-borders";
 
-export { getWorkbookToolbarSheetViewReadModel } from "./workbook-toolbar-sheet-view";
+export { getWorkbookToolbarSheetViewReadModel, createWorkbookSheetZoomCommand } from "./workbook-toolbar-sheet-view";
 
 export { getWorkbookToolbarMergeReadModel } from "./workbook-toolbar-merges";
 
@@ -271,3 +271,5 @@ export {WORKBOOK_PROTECTION_PERMISSIONS, getWorkbookProtectionReadModel, getWork
 export {getWorkbookColorThemeReadModel, createWorkbookColorThemeCommand, createWorkbookColorThemeEditor} from "./workbook-color-theme";
 
 export {getWorkbookFilterReapplyReadModel} from "./workbook-filter-reapply";
+
+export {createWorkbookPanelCommandQueue} from "./workbook-panel-command-queue";

@@ -166,6 +166,8 @@ export interface WorkbookSelectionFocus {readonly row: number; readonly col: num
 export interface WorkbookSessionSnapshot extends WorkbookSessionSelection {
   readonly cellShiftAvailability: WorkbookCellShiftAvailabilityReadModel | null;
   readonly pendingCommandCount: number;
+  /** Earliest revision connected to this head exclusively by transparent publications. */
+  readonly historyTransparentRevisionBase: number;
   readonly pendingSlicerSourceIds: readonly string[];
   readonly slicerCommandFeedback: readonly WorkbookSlicerCommandFeedbackReadModel[];
   readonly printScope: SpreadsheetPrintScope;
@@ -394,6 +396,14 @@ export function loadPreparedWorkbookSession(prepared: PreparedWorkbookLoad, mech
 function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown) => void, initialNavigation?: unknown): WorkbookSession {
   // Runtime-issued identities associate each publication with its captured intent,
   // including background commands that finish after a later foreground command.
+  // Presentation-only publications preserve revision-pinned semantic drafts.
+  // Any ordinary command or restoration ends this uninterrupted sequence.
+  let transparentRevisionBase: number | undefined;
+  function rebaseTransparentRevision<T extends {readonly expectedRevision?: number}>(command: T): T {
+    const revision = runtime.snapshot().revision, expected = command.expectedRevision;
+    return transparentRevisionBase !== undefined && Number.isSafeInteger(expected) && expected! >= transparentRevisionBase && expected! < revision
+      ? {...command, expectedRevision: revision} : command;
+  }
   type EditDraft = {readonly baseRevision: number; readonly view: WorkbookEditReadModel};
   type EditCompletion = {draft: EditDraft; epoch: number; target?: WorkbookSessionSelection; focus?: WorkbookSelectionFocus};
   type RelativeFormat = Extract<WorkbookSessionCommand, {kind: "session.toggleTextStyle" | "session.stepDecimalPlaces" | "session.stepFontSize"}>;
@@ -412,7 +422,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       if (commit.historyRefresh) historyStructure.set(commit.historyRefresh, []);
       listener(commit);
     }),
-    restore: (change, direction) => runtime.restoreWithRowHeightRefresh(change, direction),
+    restore: (change, direction) => runtime.restoreWithHistoryRefresh(change, direction),
     composeHistory: steps => {
       const composed = runtime.composeHistory(steps);
       if (!composed) return null;
@@ -430,9 +440,10 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       return composed;
     },
     execute: async submission => {
+      submission = rebaseTransparentRevision(submission);
       if (submission.autoFitEpoch !== undefined && (disposed || editing || submission.autoFitEpoch !== navigationEpoch || submission.autoFitRequest !== autoFitRequest || !!snapshot.formatPainter)) return {status: "unchanged", snapshot: runtime.snapshot()};
       if (submission.formulaFunctions) return runtime.setFormulaFunctionPacks(submission.formulaFunctions);
-      if (validationFeedback) {validationFeedback = null; publish();}
+      if (validationFeedback && submission.command.kind !== "sheet.setZoom") {validationFeedback = null; publish();}
       let executing: Immutable<Submission> = submission;
       let executingReplacement: ReplacementCompletion | null = null;
       let identity: WorkbookCommandIdentity | undefined;
@@ -472,7 +483,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
           return {status: "rejected", code: "unknownSheet", message: "A table dialog requires a visible target worksheet."};
         let command = submittedCommand, replacementCount: number | undefined;
         if (submission.textToColumns) {
-          const prepared = prepareWorkbookTextToColumns(session.snapshot(), submission.textToColumns.command);
+          const prepared = prepareWorkbookTextToColumns(session.snapshot(), rebaseTransparentRevision(submission.textToColumns.command));
           if (prepared.status === "rejected") return prepared;
           command = prepared.operation;
           executing = {...submission, selectionCompletion: {target: prepared.target, epoch: submission.textToColumns.epoch}};
@@ -483,7 +494,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
           command = {...command, name: getWorkbookImportedSheetName(runtime.snapshot(), command.name)};
         }
         if (submission.pivotEditor) {
-          const prepared = prepareWorkbookPivotEditor(session.snapshot(), submission.pivotEditor);
+          const prepared = prepareWorkbookPivotEditor(session.snapshot(), rebaseTransparentRevision(submission.pivotEditor));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command;
           if (command.kind === "pivot.duplicate" && submission.pivotEditorEpoch !== undefined)
@@ -495,74 +506,74 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
           }
         }
         if (submission.slicerSelection) {
-          const prepared = prepareWorkbookSlicerSelection(session.snapshot(), submission.slicerSelection);
+          const prepared = prepareWorkbookSlicerSelection(session.snapshot(), rebaseTransparentRevision(submission.slicerSelection));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command;
         }
         if (submission.pivotChartConversion) {
-          const prepared = prepareWorkbookPivotChartConversion(session.snapshot(), submission.pivotChartConversion);
+          const prepared = prepareWorkbookPivotChartConversion(session.snapshot(), rebaseTransparentRevision(submission.pivotChartConversion));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command as WorkbookCommand;
         }
         if (submission.timelineRange) {
-          const prepared = prepareWorkbookTimelineRange(session.snapshot(), submission.timelineRange);
+          const prepared = prepareWorkbookTimelineRange(session.snapshot(), rebaseTransparentRevision(submission.timelineRange));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command;
         }
         if (submission.slicerEditor) {
-          const prepared = prepareWorkbookSlicerEditor(session.snapshot(), submission.slicerEditor);
+          const prepared = prepareWorkbookSlicerEditor(session.snapshot(), rebaseTransparentRevision(submission.slicerEditor));
           if (prepared.status === "rejected") return prepared;
           if (prepared.status === "unchanged") return {status: "unchanged", snapshot: runtime.snapshot()};
           command = prepared.command;
         }
         if (submission.slicerAnchor) {
           if (editing) return {status: "rejected", code: "editing", message: "Finish cell editing before moving a slicer."};
-          const prepared = prepareWorkbookSlicerAnchor(runtime.snapshot(), submission.slicerAnchor);
+          const prepared = prepareWorkbookSlicerAnchor(runtime.snapshot(), rebaseTransparentRevision(submission.slicerAnchor));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command;
         }
         if (submission.chartCategoryColor) {
           if (editing) return {status: "rejected", code: "editing", message: "Finish cell editing before editing a chart."};
-          const prepared = prepareWorkbookChartCategoryColor(runtime.snapshot(), submission.chartCategoryColor);
+          const prepared = prepareWorkbookChartCategoryColor(runtime.snapshot(), rebaseTransparentRevision(submission.chartCategoryColor));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command as WorkbookCommand;
         }
         if (submission.chartType) {
           if (editing) return {status: "rejected", code: "editing", message: "Finish cell editing before editing a chart."};
-          const prepared = prepareWorkbookChartType(runtime.snapshot(), submission.chartType);
+          const prepared = prepareWorkbookChartType(runtime.snapshot(), rebaseTransparentRevision(submission.chartType));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command as WorkbookCommand;
         }
         if (submission.chartSeriesEdit) {
           if (editing) return {status: "rejected", code: "editing", message: "Finish cell editing before editing a chart."};
-          const prepared = prepareWorkbookChartSeriesEdit(runtime.snapshot(), submission.chartSeriesEdit);
+          const prepared = prepareWorkbookChartSeriesEdit(runtime.snapshot(), rebaseTransparentRevision(submission.chartSeriesEdit));
           if (prepared.status === "rejected") return prepared;
           if (prepared.status === "unchanged") return {status: "unchanged", snapshot: runtime.snapshot()};
           command = prepared.command as WorkbookCommand;
         }
         if (submission.chartSeriesPresentation) {
           if (editing) return {status: "rejected", code: "editing", message: "Finish cell editing before editing a chart."};
-          const prepared = prepareWorkbookChartSeriesPresentation(runtime.snapshot(), submission.chartSeriesPresentation);
+          const prepared = prepareWorkbookChartSeriesPresentation(runtime.snapshot(), rebaseTransparentRevision(submission.chartSeriesPresentation));
           if (prepared.status === "rejected") return prepared;
           if (prepared.status === "unchanged") return {status: "unchanged", snapshot: runtime.snapshot()};
           command = prepared.command as WorkbookCommand;
         }
         if (submission.chartSource) {
           if (editing) return {status: "rejected", code: "editing", message: "Finish cell editing before editing a chart."};
-          const prepared = prepareWorkbookChartSource(runtime.snapshot(), submission.chartSource);
+          const prepared = prepareWorkbookChartSource(runtime.snapshot(), rebaseTransparentRevision(submission.chartSource));
           if (prepared.status === "rejected") return prepared;
           // Runtime admission owns the immutable authored source and series data.
           command = prepared.command as WorkbookCommand;
         }
         if (submission.chartPresentation) {
           if (editing) return {status: "rejected", code: "editing", message: "Finish cell editing before editing a chart."};
-          const prepared = prepareWorkbookChartPresentation(runtime.snapshot(), submission.chartPresentation);
+          const prepared = prepareWorkbookChartPresentation(runtime.snapshot(), rebaseTransparentRevision(submission.chartPresentation));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command as WorkbookCommand;
         }
         if (submission.imageAnchor) {
           if (editing) return {status: "rejected", code: "editing", message: "Finish editing before moving an image."};
-          const prepared = prepareWorkbookImageAnchor(runtime.snapshot(), submission.imageAnchor);
+          const prepared = prepareWorkbookImageAnchor(runtime.snapshot(), rebaseTransparentRevision(submission.imageAnchor));
           if (prepared.status === "rejected") return prepared;
           // Runtime command admission owns its input; it never mutates the
           // captured image data retained by this placement-only command.
@@ -570,14 +581,14 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         }
         if (submission.chartAnchor) {
           if (editing) return {status: "rejected", code: "editing", message: "Finish editing before moving a chart."};
-          const prepared = prepareWorkbookChartAnchor(runtime.snapshot(), submission.chartAnchor);
+          const prepared = prepareWorkbookChartAnchor(runtime.snapshot(), rebaseTransparentRevision(submission.chartAnchor));
           if (prepared.status === "rejected") return prepared;
           // Runtime command admission owns its input; it never mutates the
           // captured chart arrays retained by this placement-only command.
           command = prepared.command as WorkbookCommand;
         }
         if (submission.tableResize) {
-          const prepared = prepareWorkbookTableResizeCommand(runtime.snapshot(), submission.tableResize);
+          const prepared = prepareWorkbookTableResizeCommand(runtime.snapshot(), rebaseTransparentRevision(submission.tableResize));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command;
           const table = runtime.snapshot().tables[submission.tableResize.tableId];
@@ -588,7 +599,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
           }}};
         }
         if (submission.rangeFilter) {
-          const prepared = prepareWorkbookRangeFilterCommand(runtime.snapshot(), submission.rangeFilter);
+          const prepared = prepareWorkbookRangeFilterCommand(runtime.snapshot(), rebaseTransparentRevision(submission.rangeFilter));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command;
         }
@@ -627,7 +638,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         }
         if (submission.pasteClipboard) {
           const intent = submission.pasteClipboard;
-          const prepared = prepareWorkbookClipboardPaste(runtime.snapshot(), intent.source, intent.sheetId, intent.start, intent.insertShift, intent.selection);
+          const prepared = prepareWorkbookClipboardPaste(runtime.snapshot(), intent.source, intent.sheetId, intent.start, intent.insertShift, intent.selection, transparentRevisionBase ?? runtime.snapshot().revision);
           if (prepared.status === "rejected") return prepared;
           command = prepared.command;
           executing = {...submission, selectionCompletion: {target: prepared.target, epoch: intent.epoch}};
@@ -642,32 +653,32 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         }
         if (submission.autofill) {
           if (submission.autofill.epoch !== navigationEpoch) return {status: "rejected", code: "selectionChanged", message: "The autofill selection changed."};
-          const prepared = prepareWorkbookAutofill(snapshot, submission.autofill.command);
+          const prepared = prepareWorkbookAutofill(snapshot, rebaseTransparentRevision(submission.autofill.command));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command;
           executing = {...submission, selectionCompletion: {target: prepared.target, epoch: submission.autofill.epoch}};
         }
         if (submission.printSettings) {
           if (submission.printSettings.epoch !== navigationEpoch) return {status: "rejected", code: "selectionChanged", message: "The print selection changed."};
-          const prepared = prepareWorkbookPrintSettings(snapshot, submission.printSettings.command);
+          const prepared = prepareWorkbookPrintSettings(snapshot, rebaseTransparentRevision(submission.printSettings.command));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command;
         }
         if (submission.protection) {
           if (submission.protection.epoch !== navigationEpoch) return {status:"rejected",code:"selectionChanged",message:"The protection selection changed."};
-          const prepared = prepareWorkbookProtection(snapshot,submission.protection.command);
+          const prepared = prepareWorkbookProtection(snapshot,rebaseTransparentRevision(submission.protection.command));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command;
         }
         if (submission.note) {
           if (submission.note.epoch !== navigationEpoch) return {status:"rejected",code:"notActiveCell",message:"The note selection changed."};
-          const prepared = prepareWorkbookNote(snapshot,submission.note.command);
+          const prepared = prepareWorkbookNote(snapshot,rebaseTransparentRevision(submission.note.command));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command;
         }
         if (submission.hyperlink) {
           if (submission.hyperlink.epoch !== navigationEpoch) return {status: "rejected", code: "notActiveCell", message: "The hyperlink selection changed."};
-          const prepared = prepareWorkbookHyperlink(snapshot, submission.hyperlink.command);
+          const prepared = prepareWorkbookHyperlink(snapshot, rebaseTransparentRevision(submission.hyperlink.command));
           if (prepared.status === "rejected") return prepared;
           command = prepared.command;
         }
@@ -846,7 +857,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     if (next.length !== previous.length || next.some((id, index) => id !== previous[index])) publish();
   });
   const slicerCommandFeedback = new WorkbookSlicerCommandFeedback(id => !disposed && runtime.snapshot().object(id)?.kind === "slicer", () => {if (!disposed) publish();});
-  let snapshot: WorkbookSessionSnapshot = Object.freeze({pendingSlicerSourceIds: pendingSlicerSourceIds(), slicerCommandFeedback: slicerCommandFeedback.read(), cellShiftAvailability: null, pendingCommandCount: runtime.pendingCommandCount(), printScope, chartReference, selectedSheetObjectId, validationFeedback, sheetCommandFeedback, conditionalFormatReference, referencePick, editing: null, clipboardOverlayVisible: false, formatPainter: null, clipboard: null, pasteSpecialClipboard: null, selectionFocus: selection.selection.activeCell, borderStyle, recentGoToTargets, workbook: runtime.snapshot(), history: owner.history(), ...selection});
+  let snapshot: WorkbookSessionSnapshot = Object.freeze({historyTransparentRevisionBase: transparentRevisionBase ?? runtime.snapshot().revision, pendingSlicerSourceIds: pendingSlicerSourceIds(), slicerCommandFeedback: slicerCommandFeedback.read(), cellShiftAvailability: null, pendingCommandCount: runtime.pendingCommandCount(), printScope, chartReference, selectedSheetObjectId, validationFeedback, sheetCommandFeedback, conditionalFormatReference, referencePick, editing: null, clipboardOverlayVisible: false, formatPainter: null, clipboard: null, pasteSpecialClipboard: null, selectionFocus: selection.selection.activeCell, borderStyle, recentGoToTargets, workbook: runtime.snapshot(), history: owner.history(), ...selection});
   let disposed = false;
   let navigationEpoch = 0;
   let autoFitRequest = 0;
@@ -858,7 +869,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     if (cellShiftCheck && (cellShiftCheck.workbook !== runtime.snapshot() || cellShiftCheck.epoch !== navigationEpoch || cellShiftCheck.edit !== editing)) cellShiftCheck = null;
     if (selectedSheetObjectId !== null && (editing || runtime.snapshot().object(selectedSheetObjectId)?.sheetId !== selection.activeSheetId)) selectedSheetObjectId = null;
     if (referencePick && !referencePick.moved && !sameWorkbookSessionSelection(referencePick.prior, selection)) referencePick = ownData({...referencePick, moved: true});
-    snapshot = Object.freeze({pendingSlicerSourceIds: pendingSlicerSourceIds(), slicerCommandFeedback: slicerCommandFeedback.read(), cellShiftAvailability: cellShiftCheck?.model ?? null, pendingCommandCount: runtime.pendingCommandCount(), printScope, chartReference, selectedSheetObjectId, validationFeedback, sheetCommandFeedback, conditionalFormatReference, referencePick, clipboardOverlayVisible: clipboard !== null && clipboardOverlayVisible, formatPainter: formatPainter?.readModel ?? null, clipboard: clipboard?.readModel ?? null, pasteSpecialClipboard: retainedPasteSpecialSource === undefined ? clipboard?.readModel ?? null : retainedPasteSpecialSource?.readModel ?? null, selectionFocus: navigationFocus?.selection === selection.selection ? navigationFocus.focus : selection.selection.activeCell, workbook: runtime.snapshot(), history: owner.history(), ...selection, borderStyle, recentGoToTargets, editing: editing?.view ?? null});
+    snapshot = Object.freeze({historyTransparentRevisionBase: transparentRevisionBase ?? runtime.snapshot().revision, pendingSlicerSourceIds: pendingSlicerSourceIds(), slicerCommandFeedback: slicerCommandFeedback.read(), cellShiftAvailability: cellShiftCheck?.model ?? null, pendingCommandCount: runtime.pendingCommandCount(), printScope, chartReference, selectedSheetObjectId, validationFeedback, sheetCommandFeedback, conditionalFormatReference, referencePick, clipboardOverlayVisible: clipboard !== null && clipboardOverlayVisible, formatPainter: formatPainter?.readModel ?? null, clipboard: clipboard?.readModel ?? null, pasteSpecialClipboard: retainedPasteSpecialSource === undefined ? clipboard?.readModel ?? null : retainedPasteSpecialSource?.readModel ?? null, selectionFocus: navigationFocus?.selection === selection.selection ? navigationFocus.focus : selection.selection.activeCell, workbook: runtime.snapshot(), history: owner.history(), ...selection, borderStyle, recentGoToTargets, editing: editing?.view ?? null});
     notifications.push(snapshot);
     if (notifying) return;
     notifying = true;
@@ -964,11 +975,15 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
     return true;
   }
   const unsubscribeWorkbook = runtime.subscribe(commit => {
-    if (commit.rowHeightRefresh) {
+    if (commit.historyTransparent) {
+      transparentRevisionBase ??= commit.before.revision;
+      pivotCommandQueue.acceptHistoryTransparentCommit(commit);
+      slicerCommandQueue.acceptHistoryTransparentCommit(commit);
       if (editing?.view.status === "editing" && editing.baseRevision === commit.before.revision)
         editing = ownData({...editing, baseRevision: commit.after.revision});
       publish(); return;
     }
+    transparentRevisionBase = undefined;
     const intent = commit.origin.kind === "command" && commit.origin.identity ? inFlight.get(commit.origin.identity) : undefined;
     const executing = intent?.submission ?? null;
     const executingReplacement = intent?.replacement ?? null;
@@ -1728,6 +1743,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
       if (disposed) throw new Error("Workbook session is disposed.");
       try {
         const captured = snapshot;
+        expectedRevision = rebaseTransparentRevision({expectedRevision}).expectedRevision;
         if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)) return ownData({ok: false, code: "invalidReference"});
         if (expectedRevision !== undefined && expectedRevision !== captured.workbook.revision) return ownData({ok: false, code: "staleRevision"});
         const prepared = prepareWorkbookNamedRangeCommand(captured, ownData(command));
@@ -1887,6 +1903,7 @@ function sessionRoot(runtime: WorkbookRuntime, onListenerError: (error: unknown)
         // or accessors, and rejected input must not reach session state changes.
         command = ownData(input) as WorkbookSessionCommand;
         if (!command || typeof command !== "object" || Array.isArray(command) || typeof command.kind !== "string") throw new TypeError("Invalid session command.");
+        if ("expectedRevision" in command) command = rebaseTransparentRevision(command);
       } catch {
         return Promise.resolve({status: "rejected" as const, code: "invalidCommand", message: "Expected a plain workbook session command."});
       }

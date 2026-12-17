@@ -1,3 +1,4 @@
+import {normalizeWorksheetZoom, WORKSHEET_ZOOM_DEFAULT} from "@msheet/core/spreadsheet-defaults";
 import type { CalculationBudget } from "../model/calculation-limits";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { ownData, type Immutable } from "../internal/owned-data";
@@ -6,7 +7,7 @@ import type { WorkbookCommand } from "../commands";
 import type { CommandRejection } from "../command-rejection";
 import { isValidWorksheetName } from "../model/sheet-name";
 
-type SheetCommand = Extract<WorkbookCommand, { kind: "sheet.setVisibility" | "sheet.setGridlines" | "sheet.setTabColor" | "sheet.setFreeze" }>;
+type SheetCommand = Extract<WorkbookCommand, { kind: "sheet.setVisibility" | "sheet.setZoom" | "sheet.setGridlines" | "sheet.setTabColor" | "sheet.setFreeze" }>;
 type SheetPreparation = { readonly status: "prepared"; readonly sheet: Immutable<AuthoredSheet> } | CommandRejection;
 
 function invalid(message: string): CommandRejection {
@@ -20,6 +21,13 @@ export function prepareSheetPresentation(sheet: Immutable<AuthoredSheet>, comman
       if (command.visibility !== "visible" && command.visibility !== "hidden") return invalid("Invalid sheet visibility.");
       return { status: "prepared", sheet: (sheet.visibility ?? "visible") === command.visibility
         ? sheet : ownData({ ...sheet, visibility: command.visibility }) };
+    case "sheet.setZoom": {
+      if (typeof command.zoom !== "number" || !Number.isFinite(command.zoom)) return invalid("Worksheet zoom must be a finite number.");
+      const zoom = normalizeWorksheetZoom(command.zoom);
+      if ((sheet.zoom ?? WORKSHEET_ZOOM_DEFAULT) === zoom) return {status: "prepared", sheet};
+      const {zoom: _previous, ...rest} = sheet;
+      return {status: "prepared", sheet: ownData(zoom === WORKSHEET_ZOOM_DEFAULT ? rest : {...rest, zoom})};
+    }
     case "sheet.setGridlines":
       if (typeof command.visible !== "boolean") return invalid("Gridline visibility must be boolean.");
       return { status: "prepared", sheet: (sheet.showGridlines ?? true) === command.visible

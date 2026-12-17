@@ -253,3 +253,5 @@ export {WORKBOOK_PROTECTION_PERMISSIONS, getWorkbookProtectionReadModel, getWork
 
 export {getWorkbookColorThemeReadModel, createWorkbookColorThemeCommand, createWorkbookColorThemeEditor} from "@msheet/session/runtime";
 export type {WorkbookColorPickerReadModel, ColorSpec, ColorTheme, ColorThemeSlot} from "@msheet/session/runtime";
+
+export {createWorkbookPanelCommandQueue} from "@msheet/session/runtime";

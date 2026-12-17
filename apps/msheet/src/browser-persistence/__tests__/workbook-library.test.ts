@@ -540,3 +540,25 @@ it("reports a copy it could not remove after a failed switch, and retries the re
   expect(await repository.list()).toEqual(entries);
   expect(errors.mock.calls.map(([error]) => (error as Error).message)).toEqual(["Remove failed once"]);
 });
+
+it("commits zoom immediately while unrelated row measurement is held and reopens the saved zoom", async () => {
+  const {host, repository} = await fixture();
+  await paste(host, "Edited"); await host.flush();
+  const id = host.entry.id, session = host.session;
+  let release!: () => void;
+  const held = new Promise<{updates: []; automaticRows: []}>(resolve => {release = () => resolve({updates: [], automaticRows: []});});
+  session.attachRowHeightResolver(() => held);
+  const refresh = session.refreshRowHeights();
+  const zoom = session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 80});
+  try {
+    await vi.waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").zoom).toBe(80));
+    expect((await zoom).status).toBe("committed");
+    expect(session.snapshot().pendingCommandCount).toBe(0);
+    await host.flush(); expect(host.state).toBe("saved");
+    await host.create(); await host.open(id);
+    expect(host.session.snapshot().workbook.sheet("sheet-1").zoom).toBe(80);
+    expect((await saved(repository, id)).sheets["sheet-1"].zoom).toBe(80);
+    expect(host.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("Edited");
+    expect(await host.list()).toHaveLength(2);
+  } finally {release(); await refresh.result; await zoom;}
+});

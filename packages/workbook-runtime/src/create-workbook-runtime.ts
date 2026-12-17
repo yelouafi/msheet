@@ -28,7 +28,7 @@ export interface WorkbookRuntime {
    * no mutation authority and survives private background re-preparation. */
   submit(command: WorkbookCommand): WorkbookCommandSubmission;
   restore(change: ReversibleChange, direction: "undo" | "redo"): Promise<WorkbookCommandOutcome>;
-  restoreWithRowHeightRefresh(change: ReversibleChange, direction: "undo" | "redo"): Promise<WorkbookCommandOutcome>;
+  restoreWithHistoryRefresh(change: ReversibleChange, direction: "undo" | "redo"): Promise<WorkbookCommandOutcome>;
   subscribe(listener: (commit: WorkbookCommit) => void): () => void;
   pendingCommandCount(): number;
   subscribePendingCommands(listener: (count: number) => void): () => void;
@@ -140,7 +140,7 @@ function facade(runtime: RuntimeImplementation): WorkbookRuntime {
     execute: (command: WorkbookCommand) => runtime.execute(command),
     submit: (command: WorkbookCommand) => runtime.submit(command),
     restore: (change: ReversibleChange, direction: "undo" | "redo") => runtime.restore(change, direction),
-    restoreWithRowHeightRefresh: (change: ReversibleChange, direction: "undo" | "redo") => runtime.restoreWithRowHeightRefresh(change, direction),
+    restoreWithHistoryRefresh: (change: ReversibleChange, direction: "undo" | "redo") => runtime.restoreWithHistoryRefresh(change, direction),
     subscribe: (listener: (commit: WorkbookCommit) => void) => {
       if (typeof listener !== "function") throw new TypeError("Expected a workbook commit listener.");
       return runtime.subscribe(listener);

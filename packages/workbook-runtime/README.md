@@ -10,6 +10,25 @@ this package.
 returns a frozen facade. The error reporter is required: observer failures are
 reported after publication and cannot roll back an installed version.
 
+## History-transparent presentation commits
+
+Row-height refresh and `sheet.setZoom` publish history-transparent commits: they
+advance the document revision for persistence without adding undo entries or
+clearing redo. The runtime determines this marker from the command kind;
+`sheet.setZoom` is rejected inside `workbook.batch`. Zoom retains the committed
+evaluation seed and calculated results, and bypasses row-height measurement;
+it publishes as an ordinary foreground command and must prepare synchronously.
+Finite zoom inputs clamp and round to 10–400; non-numbers, NaN and Infinity
+(including negative Infinity) are rejected with `invalidSheetCommand`.
+
+Session restoration uses `restoreWithHistoryRefresh`: it carries the declared
+`historyExemptSheetFields` (currently `zoom`) from the current version to sheets
+present in both versions before optional row-height resolution. Only presentation
+fields with no calculation or row-height effects, or effects on anything a
+revision-pinned draft depends on, belong in that list. Restoration
+publishes the adjusted target once and records `historyRefresh` for timeline
+composition. Public `restore` retains its exact-history contract.
+
 ## Worksheet row defaults
 
 Native worksheets may retain `defaultRowHeight` in pixels; absence resolves to
