@@ -658,12 +658,21 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 4,173,979 -> 4,175,526 B (+1,547);
 // - before-grid gzip: 860,562 -> 861,106 B (+544);
 // - total gzip: 1,132,501 -> 1,133,050 B (+549).
+// Owner decision, 2026-12-18: ship rich cell text in print and print preview (RICHTEXT RT-3b2): the print read model
+// carries resolved runs and the display colour, the print view model builds per-run segments through the shared grid
+// merge helper, and the preview renders one styled span per run. Raise the five exceeded ceilings to exactly the
+// measured values the owner approved:
+// - largest raw JS: 1,669,683 -> 1,669,779 B (+96);
+// - largest JS gzip: 453,099 -> 453,122 B (+23);
+// - total raw JS: 4,175,526 -> 4,176,587 B (+1,061);
+// - before-grid gzip: 861,106 -> 861,366 B (+260);
+// - total gzip: 1,133,050 -> 1,133,379 B (+329).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_669_683,
-  largestJavaScriptGzipBytes: 453_099,
-  totalJavaScriptBytes: 4_175_526,
-  beforeGridUsableJavaScriptGzipBytes: 861_106,
-  totalJavaScriptGzipBytes: 1_133_050,
+  largestJavaScriptBytes: 1_669_779,
+  largestJavaScriptGzipBytes: 453_122,
+  totalJavaScriptBytes: 4_176_587,
+  beforeGridUsableJavaScriptGzipBytes: 861_366,
+  totalJavaScriptGzipBytes: 1_133_379,
   largestCssBytes: 60_083,
 });
 

@@ -1,3 +1,4 @@
+import type {ResolvedCellTextRun} from "./resolve-cell-text-runs";
 import type {FormattedCellDisplay} from "./cell-display";
 import type {Immutable} from "@msheet/core/owned-data";
 import type { ChartPointRenderData, ChartPointPresentation } from "@msheet/charts";
@@ -20,6 +21,7 @@ export interface SpreadsheetPrintCellReadModel {
   col: number;
   text: string;
   fill?: FormattedCellDisplay["fill"];
+  runs?: readonly ResolvedCellTextRun[];
   hasContent: boolean;
   hidden?: boolean;
   isNumeric?: boolean;
@@ -27,6 +29,8 @@ export interface SpreadsheetPrintCellReadModel {
   centerAcrossSelection?: true;
   hyperlink?: boolean;
   format?: ConcreteCellFormat;
+  /** Resolved display/explicit colour, before structured-style and default fallbacks. */
+  textColor?: string;
   defaultTextColor?: string;
   pivotTableStyle?: PivotTableCellStyleReadModel;
 }

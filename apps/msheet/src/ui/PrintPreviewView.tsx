@@ -1004,7 +1004,7 @@ function PrintText({text}: {text: SpreadsheetPrintPreviewTextViewModel}) {
           paddingLeft: `${text.textPaddingMm}mm`,
           paddingRight: `${text.textPaddingMm}mm`,
           font: getPrintTextFontCss({family: text.fontFamily, sizePt: text.fontSizePt, weight: text.fontWeight, style: text.fontStyle}, 1.25),
-          textDecoration: text.textDecoration,
+          textDecoration: text.segments ? "none" : text.textDecoration,
           justifyContent: text.paintTextAlign === "center" ? "center" : text.paintTextAlign === "right" ? "flex-end" : "flex-start",
           alignItems: text.verticalAlign === "top" ? "flex-start" : text.verticalAlign === "bottom" ? "flex-end" : "center",
           textAlign: text.paintTextAlign,
@@ -1025,7 +1025,10 @@ function PrintText({text}: {text: SpreadsheetPrintPreviewTextViewModel}) {
             width: text.wrapStyle === "wrap" ? "100%" : undefined,
           }}
         >
-          {text.text}
+          {text.segments ? text.segments.map((segment, index) => <span key={index} style={{
+            font: getPrintTextFontCss(segment.font, segment.lineHeightPt / segment.font.sizePt), color: segment.textColor,
+            textDecoration: segment.textDecoration, verticalAlign: `${segment.baselineShiftPt}pt`,
+          }}>{segment.text}</span>) : text.text}
         </span>}
       </div>
     </div>

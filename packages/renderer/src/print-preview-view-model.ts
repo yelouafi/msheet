@@ -1,6 +1,8 @@
 import {getRepeatFillLayout, type RepeatFillLayout} from "./repeat-fill-layout";
 import {SHEET_CELL_PADDING_X, SHEET_CELL_INDENT_WIDTH} from "./sheet-canvas-types";
 import {getCellTextLineLayout, getHiddenGridBoundaries, type PaintedTextSpan} from "./cell-text-line-layout";
+import {getCanvasCellTextSize, resolveCanvasCellTextSegments} from "./sheet-canvas-cell-style";
+import {getCanvasRichTextLines} from "./sheet-canvas-rich-text";
 import {CANVAS_CELL_FONT_FAMILY} from "./cell-text-font";
 import {PRINT_TEXT_PADDING_MM, type PrintTextFont} from "./print-text-font";
 import type {Immutable} from "@msheet/core/owned-data";
@@ -94,6 +96,16 @@ export interface SpreadsheetPrintPreviewHeaderFooterItemViewModel {
   heightMm: number;
 }
 
+export interface SpreadsheetPrintPreviewTextSegment {
+  text: string;
+  font: PrintTextFont;
+  textColor: string;
+  textDecoration: string;
+  baselineShiftPt: number;
+  /** Print uses 1.25 times nominal size, including for reduced script glyphs. */
+  lineHeightPt: number;
+}
+
 export interface SpreadsheetPrintPreviewCellViewModel {
   key: string;
   hasContent: boolean;
@@ -102,6 +114,7 @@ export interface SpreadsheetPrintPreviewCellViewModel {
   col: number;
   text: string;
   fill?: SpreadsheetPrintCellReadModel["fill"];
+  segments?: readonly SpreadsheetPrintPreviewTextSegment[];
   leftMm: number;
   topMm: number;
   widthMm: number;
@@ -126,7 +139,7 @@ export interface SpreadsheetPrintPreviewCellViewModel {
 
 /** Non-merged text has independent sheet placement and a page-window clip. */
 export interface SpreadsheetPrintPreviewTextViewModel extends Pick<SpreadsheetPrintPreviewCellViewModel,
-  "key" | "row" | "col" | "text" | "fill" | "topMm" | "heightMm" | "textColor" | "fontFamily" | "fontSizePt" |
+  "key" | "row" | "col" | "text" | "fill" | "segments" | "topMm" | "heightMm" | "textColor" | "fontFamily" | "fontSizePt" |
   "fontWeight" | "fontStyle" | "textDecoration" | "verticalAlign" | "wrapStyle"> {
   fillLayout?: RepeatFillLayout;
   paintTextAlign: "left" | "center" | "right";
@@ -158,6 +171,7 @@ function projectCell(layout: PrintCellLayout): SpreadsheetPrintPreviewCellViewMo
     textClipLeftMm, textClipWidthMm, textInsetLeftMm: _inset, fillInsetLeftMm: _fillInset, fillPaddingMm: _fillPadding, fillLayout, ...cell} = layout;
   return {...cell, ...(cell.isMerged ? {mergedText: {
     key: cell.key, row: cell.row, col: cell.col, text: cell.text, topMm: 0, heightMm: cell.heightMm,
+    ...(cell.segments ? {segments: cell.segments} : {}),
     textColor: cell.textColor, fontFamily: cell.fontFamily, fontSizePt: cell.fontSizePt,
     fontWeight: cell.fontWeight, fontStyle: cell.fontStyle, textDecoration: cell.textDecoration,
     verticalAlign: cell.verticalAlign, wrapStyle: cell.wrapStyle, paintTextAlign, textPaddingMm,
@@ -534,13 +548,28 @@ function createCellViewModel(
     : createIconSetViewModel(format, heightMm, scale);
   const textInsetLeftMm = iconSet ? iconSet.offsetLeftMm + iconSet.sizeMm : 0;
   const hideText = hidden || options.hideText === true || format.dataBar?.showValue === false || format.iconSet?.showValue === false;
+  const text = hideText ? "" : options.text ?? cell.text;
+  const textColor = hidden ? "#111827" : cell.textColor ?? format.textColor ?? structuredStyle?.textColor
+    ?? cell.defaultTextColor ?? (cell.hyperlink ? DEFAULT_HYPERLINK_TEXT_COLOR : "#111827");
+  const baseCell = {input: "", value: null, format, hyperlink: cell.hyperlink};
+  const segments: SpreadsheetPrintPreviewTextSegment[] | undefined = cell.runs && !hideText && !cell.fill && text === cell.text
+    ? resolveCanvasCellTextSegments(baseCell, cell.runs, textColor, !!structuredStyle?.bold, scale).map(segment => ({
+      text: segment.text,
+      font: {family: segment.fontFamily, sizePt: segment.fontSize * 0.75,
+        weight: segment.fontWeight === 700 ? "bold" : "normal", style: segment.fontStyle},
+      textColor: segment.textColor,
+      textDecoration: [segment.underline ? "underline" : "", segment.strikethrough ? "line-through" : ""].filter(Boolean).join(" ") || "none",
+      baselineShiftPt: segment.baselineShift * 0.75,
+      lineHeightPt: segment.nominalSize * 0.75 * 1.25,
+    })) : undefined;
   return {
     key: options.key ?? `${cell.row},${cell.col}`,
     row: cell.row,
     col: cell.col,
     hasContent: cell.hasContent,
     hidden,
-    text: hideText ? "" : options.text ?? cell.text,
+    text,
+    ...(segments ? {segments} : {}),
     ...(cell.fill && !hideText
       && (options.text ?? cell.text) === cell.text ? {fill: cell.fill} : {}),
     leftMm,
@@ -552,19 +581,14 @@ function createCellViewModel(
       : format.bgColor
         ?? structuredStyle?.backgroundColor
         ?? (isMerged ? "#ffffff" : "transparent"),
-    textColor: hidden
-      ? "#111827"
-      : format.textColor
-        ?? structuredStyle?.textColor
-        ?? cell.defaultTextColor
-        ?? (cell.hyperlink ? DEFAULT_HYPERLINK_TEXT_COLOR : "#111827"),
+    textColor,
     fontFamily: format.fontFamily ?? CANVAS_CELL_FONT_FAMILY,
     isNumeric: cell.isNumeric,
     paintTextAlign: cell.textAlign,
     textPaddingMm: PRINT_TEXT_PADDING_MM,
     textBoxLeftMm: leftMm + textInsetLeftMm,
     textBoxWidthMm: Math.max(0, widthMm - textInsetLeftMm),
-    fontSizePt: (format.fontSize ?? 13) * 0.75 * scale,
+    fontSizePt: getCanvasCellTextSize(baseCell) * 0.75 * scale,
     fontWeight: format.bold || structuredStyle?.bold ? "bold" : "normal",
     fontStyle: format.italic ? "italic" : "normal",
     textDecoration: [
@@ -776,6 +800,7 @@ function createMergedCellViewModels(
         sheet.columnWidths, sheet.hiddenColumns, DEFAULT_COL_WIDTH, false)) * scale * MM_PER_CSS_PIXEL;
       const shift = left - precedingWidth;
       cell.text = fillOwner.text;
+      delete cell.segments;
       cell.fill = fillOwner.fill;
       cell.fillLayout = shiftRepeatFillLayout(fillOwner.fillLayout!, shift);
       cell.paintTextAlign = fillOwner.paintTextAlign;
@@ -1060,7 +1085,10 @@ function createSheetTextLayout(sheet: SpreadsheetPrintSheetReadModel, region: Sp
     };
     setClip(scan(cell.textAlign));
     const font: PrintTextFont = {family: cell.fontFamily, sizePt: cell.fontSizePt, weight: cell.fontWeight, style: cell.fontStyle};
-    const widths = cell.text.split(/\r?\n/).map(text => measure(text, font) * MM_PER_CSS_PIXEL);
+    const widths = cell.segments
+      ? getCanvasRichTextLines(cell.text, cell.segments.map(segment => ({...segment, lineHeight: 0})), 0)
+        .map(line => line.pieces.reduce((width, piece) => width + measure(piece.text, piece.segment.font), 0) * MM_PER_CSS_PIXEL)
+      : cell.text.split(/\r?\n/).map(text => measure(text, font) * MM_PER_CSS_PIXEL);
     const placement = (align: typeof cell.textAlign, lineWidth: number) => getCellTextLineLayout({
       align, wrapStyle: cell.wrapStyle, left: rect.left, width: rect.width, paddingX: cell.textPaddingMm,
       indent: 0, iconSlot: cell.textInsetLeftMm, clipLeft: cell.textClipLeftMm,
@@ -1119,6 +1147,7 @@ function projectPrintTexts(layout: ReturnType<typeof createSheetTextLayout>, win
       if (right <= left) continue;
       const shift = window.first.leftMm - sheetLeft;
       texts.push({key: `${cell.key}:text:${index}`, row: cell.row, col: cell.col, text: cell.text,
+        ...(cell.segments ? {segments: cell.segments} : {}),
         ...(cell.fillLayout ? {fillLayout: shiftRepeatFillLayout(cell.fillLayout, shift), fill: cell.fill} : {}),
         topMm: row.top, heightMm: row.height, textColor: cell.textColor, fontFamily: cell.fontFamily, fontSizePt: cell.fontSizePt,
         fontWeight: cell.fontWeight, fontStyle: cell.fontStyle, textDecoration: cell.textDecoration, verticalAlign: cell.verticalAlign,
