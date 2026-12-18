@@ -494,3 +494,13 @@ npm --workspace @msheet/xlsx run test:xlsx:external
 
 Corpus files and their provenance are pinned under `test-data/xlsx-corpus`; the
 test suite performs no fixture downloads at runtime.
+
+Cell strings expose raw `runs` for shared and inline rich text. A missing run
+`font` means no rPr; an empty `font` is an rPr with no recognised properties. Excel treats both
+as cell-font inheritance before the first non-empty rPr and font-0 inheritance
+afterwards; strings with only missing or empty rPr use the cell font throughout.
+The decoded workbook exposes resolved `defaultFont` (font 0) alongside the existing `defaultFontColor`; decoded `styleFonts` records
+the source font selected by each cell XF, including empty fonts and font 0; interpreting overrides and
+approximating unsupported effects belongs to adapters. Phonetic runs are ignored,
+as are rPr numeric family, charset and scheme (scheme is also ignored for cell
+fonts). Export preserves run boundaries and writes no run-font scheme.

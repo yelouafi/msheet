@@ -1,3 +1,4 @@
+import {colorSpecKey} from "@msheet/color";
 import {dateGroupFields, isFilterDateGroup} from "./filter-date-groups";
 import {writeXstringAttribute, xstringUnsupportedFields, writeXstringXml as writeXml} from "./spreadsheetml-xstring";
 import {pivotNameKey} from "./spreadsheetml-pivot-tables";
@@ -35,11 +36,12 @@ import type {
   XlsxCorePivotTableRecord,
   XlsxCoreRowDimensionRecord,
   XlsxCoreTableRecord,
+  XlsxCoreTextRun,
   XlsxCoreWorkbookRecord,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
 import { serializeSpreadsheetFormula } from "./spreadsheetml-formulas";
-import { writeSpreadsheetMlStyles } from "./spreadsheetml-styles";
+import { colorElement, writeSpreadsheetMlStyles } from "./spreadsheetml-styles";
 import { writeSpreadsheetMlConditionalFormats } from "./spreadsheetml-conditional-formats";
 import { writeSpreadsheetMlDataValidations } from "./spreadsheetml-data-validations";
 import { writeSpreadsheetMlHyperlinks } from "./spreadsheetml-hyperlinks";
@@ -130,7 +132,7 @@ const MAX_UNSIGNED_INT = 4_294_967_295;
 
 interface SharedStringTable {
   count: number;
-  entries: string[];
+  entries: Extract<XlsxCoreCellValue, {kind: "string"}>[];
   indexByValue: ReadonlyMap<string, number>;
 }
 
@@ -411,18 +413,67 @@ function assertText(value: string): void {
   }
 }
 
+/** Fixed field order keeps deduplication independent of caller object construction. */
+function sharedStringKey(value: Extract<XlsxCoreCellValue, {kind: "string"}>): string {
+  return JSON.stringify([value.value, value.runs?.map(run => [run.text, run.font === undefined ? null : [
+    run.font.bold, run.font.italic, run.font.strikethrough, run.font.underline, run.font.vertAlign,
+    run.font.size, run.font.color === undefined ? null : colorSpecKey(run.font.color), run.font.family,
+    run.font.outline, run.font.shadow, run.font.condense, run.font.extend,
+  ]])]);
+}
+
+function validateTextRuns(cell: XlsxCoreCellRecord): void {
+  const value = cell.value;
+  const runs = (value as {runs?: readonly XlsxCoreTextRun[]} | undefined)?.runs;
+  if (runs === undefined) return;
+  if (cell.formula !== undefined || value?.kind !== "string") invalidFile("Rich text runs require a literal string cell.");
+  let text = "";
+  for (const run of runs) {
+    if (typeof run.text !== "string" || run.text.length === 0) invalidFile("Rich text runs must have non-empty text.");
+    if (run.font?.size !== undefined && (!Number.isFinite(run.font.size) || run.font.size <= 0)) invalidFile("A rich text font size must be finite and positive.");
+    text += run.text;
+  }
+  if (text !== value.value) invalidFile("Rich text runs disagree with the cell string.");
+}
+
+function stringText(value: Extract<XlsxCoreCellValue, {kind: "string"}>): XmlWriteNode[] {
+  const text = (value: string): XmlElementNode => ({...textElement("t", value), attributes: [
+    {name: {prefix: "xml", localName: "space", namespaceUri: "http://www.w3.org/XML/1998/namespace"}, value: "preserve"},
+  ]});
+  if (value.runs === undefined) return [text(value.value)];
+  return value.runs.map(run => {
+    const font = run.font;
+    return element("r", [], [
+      ...(font === undefined ? [] : [element("rPr", [], [
+        ...(font.bold ? [element("b")] : []),
+        ...(font.italic ? [element("i")] : []),
+        ...(font.strikethrough ? [element("strike")] : []),
+        ...(font.underline && font.underline !== "none" ? [element("u", font.underline === "single" ? [] : [plainAttribute("val", font.underline)])] : []),
+        ...(font.vertAlign && font.vertAlign !== "baseline" ? [element("vertAlign", [plainAttribute("val", font.vertAlign)])] : []),
+        ...(font.size !== undefined ? [element("sz", [plainAttribute("val", String(font.size))])] : []),
+        ...(font.color !== undefined ? [colorElement("color", font.color)] : []),
+        ...(font.family !== undefined ? [element("rFont", [plainAttribute("val", font.family)])] : []),
+        ...(["outline", "shadow", "condense", "extend"] as const).flatMap(key => font[key] ? [element(key)] : []),
+      ])]),
+      text(run.text),
+    ]);
+  });
+}
+
 function collectSharedStrings(workbook: XlsxCoreWorkbookRecord): SharedStringTable {
-  const entries: string[] = [];
+  const entries: SharedStringTable["entries"] = [];
   const indexByValue = new Map<string, number>();
   let count = 0;
   for (const sheet of workbook.sheets) {
     for (const cell of sheet.cells) {
+      validateTextRuns(cell);
       if (cell.formula || cell.value?.kind !== "string" || cell.stringStorage === "inline") continue;
       assertText(cell.value.value);
       count += 1;
-      if (!indexByValue.has(cell.value.value)) {
-        indexByValue.set(cell.value.value, entries.length);
-        entries.push(cell.value.value);
+      const key = sharedStringKey(cell.value);
+      if (!indexByValue.has(key)) {
+        indexByValue.set(key, entries.length);
+        entries.push(cell.value);
       }
     }
   }
@@ -453,7 +504,7 @@ function serializedCellValue(
     case "string": {
       assertText(value.value);
       if (formula) return { type: "str", text: value.value };
-      const index = sharedStrings.indexByValue.get(value.value);
+      const index = sharedStrings.indexByValue.get(sharedStringKey(value));
       if (index === undefined) return invalidFile("A shared string was not registered.");
       return { type: "s", text: String(index) };
     }
@@ -497,8 +548,8 @@ function writeCell(
   }
   if (cell.stringStorage === "inline" && (cell.formula || cell.value?.kind !== "string"))
     invalidFile("Inline string storage requires a literal string cell.");
-  const inlineValue = cell.stringStorage === "inline" && cell.value?.kind === "string" ? cell.value.value : undefined;
-  if (inlineValue !== undefined) assertText(inlineValue);
+  const inlineValue = cell.stringStorage === "inline" && cell.value?.kind === "string" ? cell.value : undefined;
+  if (inlineValue !== undefined) assertText(inlineValue.value);
   const serializedValue = cell.value && inlineValue === undefined
     ? serializedCellValue(cell.value, cell.formula !== undefined, sharedStrings)
     : undefined;
@@ -521,10 +572,7 @@ function writeCell(
         : [{ type: "text", value: formulaExpression ?? "" }],
     ));
   }
-  if (inlineValue !== undefined) children.push(element("is", [], [{
-    ...textElement("t", inlineValue),
-    attributes: [{name: {prefix: "xml", localName: "space", namespaceUri: "http://www.w3.org/XML/1998/namespace"}, value: "preserve"}],
-  }]));
+  if (inlineValue !== undefined) children.push(element("is", [], stringText(inlineValue)));
   if (serializedValue) children.push(textElement("v", serializedValue.text));
   return element("c", attributes, children);
 }
@@ -1126,19 +1174,7 @@ function writeSharedStrings(table: SharedStringTable): Uint8Array {
   return writeXml(element("sst", [
     plainAttribute("count", String(table.count)),
     plainAttribute("uniqueCount", String(table.entries.length)),
-  ], table.entries.map((value) => element("si", [], [
-    {
-      ...textElement("t", value),
-      attributes: [{
-        name: {
-          prefix: "xml",
-          localName: "space",
-          namespaceUri: "http://www.w3.org/XML/1998/namespace",
-        },
-        value: "preserve",
-      }],
-    },
-  ]))));
+  ], table.entries.map(value => element("si", [], stringText(value)))));
 }
 
 export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord, onWarning?: (warning: XlsxWarning) => void): OoxmlPackage {

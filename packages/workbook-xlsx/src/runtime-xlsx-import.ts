@@ -22,13 +22,15 @@ export type RuntimeXlsxImportOptions = WorkbookLoadOptions & {
 
 type AuthoredCell = WorkbookDocument["sheets"][string]["cells"][number]["data"];
 function authoredCell(cell: CellData): AuthoredCell {
-  const {input, value, source, spill, ...metadata} = cell;
+  const {input, value, source, spill, richText, ...metadata} = cell;
   const stored = isError(value) ? {kind: "error" as const, type: value.type, message: value.message} : value;
   const content: AuthoredCell["content"] = spill?.kind === "child"
     ? {kind: "literal", input: "", value: null}
     : source?.kind === "formula" || source === undefined && input.startsWith("=")
       ? {kind: "formula", formula: input}
       : {kind: "literal", input, value: stored, ...(source === undefined ? {} : {source: source as Exclude<CellData["source"], {kind: "formula"}>})};
+  if (content.kind === "literal" && content.source?.kind === "text" && typeof content.value === "string" && richText)
+    return ownData({...metadata, content: {...content, runs: richText}});
   return ownData({...metadata, content});
 }
 

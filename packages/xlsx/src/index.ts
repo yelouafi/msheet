@@ -30,3 +30,5 @@ export {
   normalizeSpreadsheetFormula,
   serializeSpreadsheetFormula,
 } from "./spreadsheetml-formulas";
+
+export {XLSX_DEFAULT_FONT_FAMILY, XLSX_DEFAULT_FONT_SIZE} from "./xlsx-core-records";

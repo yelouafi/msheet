@@ -1,3 +1,4 @@
+import {SpreadsheetMlTextBuilder} from "./spreadsheetml-text-reader";
 import {dateGroupFields, isFilterDateGroup} from "./filter-date-groups";
 import type {XlsxCoreFilterDateGroupRecord} from "./xlsx-core-records";
 import {readXstringAttribute, readXstringText} from "./spreadsheetml-xstring";
@@ -29,6 +30,7 @@ import type {
   XlsxCoreFilterCriterionRecord,
   XlsxCoreDefinedNameRecord,
   XlsxCoreFormulaKind,
+  XlsxCoreFontRecord,
   XlsxCoreImageContentType,
   XlsxCoreMergeRecord,
   XlsxCoreRowDimensionRecord,
@@ -128,10 +130,7 @@ interface MutableDefinedName {
   comment?: string;
 }
 
-interface SharedStringEntry {
-  text: string;
-  richText: boolean;
-}
+type SharedStringEntry = ReturnType<SpreadsheetMlTextBuilder["result"]>;
 
 interface ElementFrame {
   localName: string;
@@ -151,7 +150,7 @@ interface MutableCell {
   valueSeen: boolean;
   valueText: string;
   inlineText: string;
-  richInlineText: boolean;
+  inlineRuns?: SharedStringEntry["runs"];
   metadataIndex?: number;
 }
 
@@ -235,10 +234,6 @@ function isSpreadsheetParent(
 ): boolean {
   return frame?.localName === localName
     && isSpreadsheetMlNamespace(frame.namespaceUri);
-}
-
-function hasSpreadsheetAncestor(stack: readonly ElementFrame[], localName: string): boolean {
-  return stack.some((frame) => isSpreadsheetParent(frame, localName));
 }
 
 function attribute(
@@ -750,69 +745,29 @@ function parseWorkbookPart(bytes: Uint8Array, warnings: WarningBag): ParsedWorkb
   return { calculationMode, dateSystem, definedNames, fullCalculationOnLoad, pivotCaches, sheets };
 }
 
-function parseSharedStrings(bytes: Uint8Array): SharedStringEntry[] {
+function parseSharedStrings(bytes: Uint8Array, theme: SpreadsheetMlTheme | undefined, indexed: readonly (string | undefined)[], warnings: WarningBag): SharedStringEntry[] {
   const strings: SharedStringEntry[] = [];
   const stack: ElementFrame[] = [];
   let rootSeen = false;
-  let currentText: string | null = null;
-  let currentRichText = false;
-  let captureText = false;
-  let elementText = "";
-
+  let builder: SpreadsheetMlTextBuilder | undefined;
+  let builderDepth = 0;
   for (const token of tokenizeXml(bytes)) {
-    if (token.type === "text" || token.type === "cdata") {
-      if (captureText && currentText !== null) elementText += token.value;
-      continue;
-    }
+    builder?.consume(token);
     if (token.type === "end-element") {
       const ended = stack.pop();
-      if (isSpreadsheetParent(ended, "t") && captureText) {
-        currentText += readXstringText(ended, elementText);
-        elementText = "";
-        captureText = false;
+      if (isSpreadsheetParent(ended, "si") && builder && stack.length === builderDepth) { strings.push(builder.result()); builder = undefined; }
+    } else if (token.type === "start-element") {
+      const parent = stack[stack.length - 1];
+      if (stack.length === 0) {
+        if (rootSeen || token.name.localName !== "sst" || !isSpreadsheetMlNamespace(token.name.namespaceUri)) invalidFile("The shared-strings part has an invalid root element.");
+        rootSeen = true;
+      } else if (token.name.localName === "si" && isSpreadsheetMlNamespace(token.name.namespaceUri) && isSpreadsheetParent(parent, "sst")) {
+        builderDepth = stack.length;
+        builder = new SpreadsheetMlTextBuilder(theme, indexed, warnings);
+        builder.consume(token);
       }
-      if (isSpreadsheetParent(ended, "si")) {
-        strings.push({ text: currentText ?? "", richText: currentRichText });
-        currentText = null;
-        currentRichText = false;
-      }
-      continue;
+      stack.push({localName: token.name.localName, namespaceUri: token.name.namespaceUri});
     }
-    if (token.type !== "start-element") continue;
-    const parent = stack[stack.length - 1];
-    if (stack.length === 0) {
-      if (
-        rootSeen
-        || token.name.localName !== "sst"
-        || !isSpreadsheetMlNamespace(token.name.namespaceUri)
-      ) {
-        invalidFile("The shared-strings part has an invalid root element.");
-      }
-      rootSeen = true;
-    } else if (isSpreadsheetMlNamespace(token.name.namespaceUri)) {
-      if (
-        token.name.localName === "si"
-        && isSpreadsheetParent(parent, "sst")
-      ) {
-        currentText = "";
-        currentRichText = false;
-      } else if (currentText !== null && token.name.localName === "r") {
-        currentRichText = true;
-      } else if (
-        currentText !== null
-        && token.name.localName === "t"
-        && (
-          isSpreadsheetParent(parent, "si")
-          || isSpreadsheetParent(parent, "r")
-        )
-      ) {
-        captureText = true;
-      }
-    }
-    stack.push({
-      localName: token.name.localName,
-      namespaceUri: token.name.namespaceUri,
-    });
   }
   if (!rootSeen) invalidFile("The shared-strings part is empty.");
   return strings;
@@ -886,7 +841,7 @@ function parseCellValue(
   sharedStrings: readonly SharedStringEntry[],
 ): XlsxCoreCellValue | undefined {
   if (cell.type === "inlineStr") {
-    return { kind: "string", value: cell.inlineText, ...(cell.richInlineText ? { richText: true } : {}) };
+    return { kind: "string", value: cell.inlineText, ...(cell.inlineRuns ? { runs: cell.inlineRuns } : {}) };
   }
   if (!cell.valueSeen) return undefined;
   switch (cell.type) {
@@ -894,7 +849,7 @@ function parseCellValue(
       const index = parseUnsignedInteger(cell.valueText, "The shared-string index");
       const shared = index === undefined ? undefined : sharedStrings[index];
       if (!shared) return invalidFile("A cell references a missing shared string.");
-      return { kind: "string", value: shared.text, ...(shared.richText ? { richText: true } : {}) };
+      return { kind: "string", value: shared.text, ...(shared.runs ? { runs: shared.runs } : {}) };
     }
     case "str":
       return { kind: "string", value: cell.valueText };
@@ -930,15 +885,10 @@ function parseCellValue(
 function finishCell(
   cell: MutableCell,
   sharedStrings: readonly SharedStringEntry[],
-  warnings: WarningBag,
-  sheetName: string,
   styleCount: number,
   dynamicArrayMetadataIndexes: ReadonlySet<number>,
 ): XlsxCoreCellRecord | null {
   const value = parseCellValue(cell, sharedStrings);
-  if (value?.kind === "string" && value.richText) {
-    warnings.add("rich-text", "Rich text is imported as plain text.", sheetName);
-  }
   if ((cell.styleIndex ?? 0) >= styleCount) {
     invalidFile("A cell references a missing cell style.");
   }
@@ -1138,6 +1088,7 @@ function* parseWorksheetPart(
   dynamicArrayMetadataIndexes: ReadonlySet<number>,
   theme: SpreadsheetMlTheme | undefined,
   warnings: WarningBag,
+  indexedColors: readonly (string | undefined)[],
 ): Generator<void, ParsedWorksheetPart, unknown> {
   const cells: XlsxCoreCellRecord[] = [];
   const merges: XlsxCoreMergeRecord[] = [];
@@ -1172,12 +1123,21 @@ function* parseWorksheetPart(
   let currentRow = -1;
   let nextColumn = 0;
   let currentCell: MutableCell | null = null;
-  let capture: "formula" | "value" | "inline" | null = null;
+  let inlineBuilder: SpreadsheetMlTextBuilder | undefined;
+  let inlineDepth = 0;
+  let capture: "formula" | "value" | null = null;
   let capturedText = "";
 
   let work = 0;
   for (const token of tokenizeXml(bytes)) {
     if (++work % 4096 === 0) yield;
+    inlineBuilder?.consume(token);
+    if (token.type === "end-element" && token.name.localName === "is" && isSpreadsheetMlNamespace(token.name.namespaceUri) && stack.length === inlineDepth + 1 && inlineBuilder && currentCell) {
+      const result = inlineBuilder.result();
+      currentCell.inlineText = result.text;
+      currentCell.inlineRuns = result.runs;
+      inlineBuilder = undefined;
+    }
     if (token.type === "text" || token.type === "cdata") {
       if (currentCell && capture) capturedText += token.value;
       continue;
@@ -1193,7 +1153,6 @@ function* parseWorksheetPart(
         const value = readXstringText(ended, capturedText);
         if (currentCell && capture === "formula") currentCell.formulaText += value;
         if (currentCell && capture === "value") currentCell.valueText += value;
-        if (currentCell && capture === "inline") currentCell.inlineText += value;
         capturedText = "";
         capture = null;
       }
@@ -1201,8 +1160,6 @@ function* parseWorksheetPart(
         const record = finishCell(
           currentCell,
           sharedStrings,
-          warnings,
-          name,
           styleCount,
           dynamicArrayMetadataIndexes,
         );
@@ -1390,7 +1347,6 @@ function* parseWorksheetPart(
           valueSeen: false,
           valueText: "",
           inlineText: "",
-          richInlineText: false,
         };
       } else if (currentCell && token.name.localName === "f" && isSpreadsheetParent(parent, "c")) {
         if (currentCell.formulaSeen) invalidFile("A cell contains more than one formula element.");
@@ -1406,22 +1362,10 @@ function* parseWorksheetPart(
         if (currentCell.valueSeen) invalidFile("A cell contains more than one value element.");
         currentCell.valueSeen = true;
         capture = "value";
-      } else if (
-        currentCell
-        && token.name.localName === "r"
-        && hasSpreadsheetAncestor(stack, "is")
-      ) {
-        currentCell.richInlineText = true;
-      } else if (
-        currentCell
-        && token.name.localName === "t"
-        && hasSpreadsheetAncestor(stack, "is")
-        && (
-          isSpreadsheetParent(parent, "is")
-          || isSpreadsheetParent(parent, "r")
-        )
-      ) {
-        capture = "inline";
+      } else if (currentCell && token.name.localName === "is" && isSpreadsheetParent(parent, "c")) {
+        inlineDepth = stack.length;
+        inlineBuilder = new SpreadsheetMlTextBuilder(theme, indexedColors, warnings);
+        inlineBuilder.consume(token);
       } else if (
         token.name.localName === "mergeCell"
         && isSpreadsheetParent(parent, "mergeCells")
@@ -1928,7 +1872,7 @@ export function* planDecodeXlsxCoreWorkbook(pkg: OoxmlPackage): Generator<void, 
   }
   let styles: XlsxCoreStyleRecord[] = [{}];
   let differentialStyles: XlsxCoreConcreteStyleRecord[] = [];
-  const styleMetadata: {defaultFontColor?: ColorSpec; automaticFontStyleIndexes?: number[]} = {};
+  const styleMetadata: {defaultFontColor?: ColorSpec; defaultFont?: XlsxCoreFontRecord; indexedColors?: readonly (string | undefined)[]; automaticFontStyleIndexes?: number[]; styleFonts?: readonly XlsxCoreFontRecord[]} = {};
   let customTableStyles: XlsxCoreCustomTableStyleRecord[] = [];
   let customColors: string[] = [];
   let numberFormats = parseSpreadsheetMlNumberFormats();
@@ -1963,7 +1907,7 @@ export function* planDecodeXlsxCoreWorkbook(pkg: OoxmlPackage): Generator<void, 
     if (sharedStringsTarget.fragment !== null) invalidFile("The shared-strings relationship contains a fragment.");
     const bytes = pkg.parts.get(sharedStringsTarget.partName);
     if (!bytes) invalidFile("The shared-strings part is missing.");
-    sharedStrings = parseSharedStrings(bytes);
+    sharedStrings = parseSharedStrings(bytes, theme, styleMetadata.indexedColors ?? [], warnings);
   }
 
   const pivotCaches: ParsedSpreadsheetMlPivotCache[] = [];
@@ -2095,6 +2039,7 @@ export function* planDecodeXlsxCoreWorkbook(pkg: OoxmlPackage): Generator<void, 
       dynamicArrayMetadataIndexes,
       theme,
       warnings,
+      styleMetadata.indexedColors ?? [],
     );
     yield;
     const conditionalFormats = parseSpreadsheetMlConditionalFormats(
@@ -2522,6 +2467,7 @@ export function* planDecodeXlsxCoreWorkbook(pkg: OoxmlPackage): Generator<void, 
       ...(customColors.length > 0 ? { customColors } : {}),
       ...(commentPersons.length > 0 ? { commentPersons } : {}),
       styles,
+      ...(styleMetadata.defaultFont === undefined ? {} : {defaultFont: styleMetadata.defaultFont}),
       ...(styleMetadata.defaultFontColor === undefined ? {} : {defaultFontColor: styleMetadata.defaultFontColor}),
       ...(spreadsheetMlColorTheme(theme) ? {colorTheme: spreadsheetMlColorTheme(theme)} : {}),
       ...(customTableStyles.length ? {customTableStyles} : {}),
@@ -2540,6 +2486,7 @@ export function* planDecodeXlsxCoreWorkbook(pkg: OoxmlPackage): Generator<void, 
           }
         : {}),
     },
+    ...(styleMetadata.styleFonts ? {styleFonts: styleMetadata.styleFonts} : {}),
     ...(styleMetadata.automaticFontStyleIndexes?.length ? {automaticFontStyleIndexes: styleMetadata.automaticFontStyleIndexes} : {}),
     warnings: warnings.values(),
   };

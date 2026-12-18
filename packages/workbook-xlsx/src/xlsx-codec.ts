@@ -1,3 +1,4 @@
+import {importCellTextRuns} from "./xlsx-cell-text-runs";
 import {resolveAuthoredCellFormat} from "@msheet/core/axis-formats";
 import {axisImportWork, importAxisFormats, exportColumnFormats, axisStyleIndex, publishAxisExportLosses} from "./xlsx-codec-axis-formats";
 import {planMapRuntimeXlsxFormulas, renameXlsxSheetReferences} from "./runtime-xlsx-formulas";
@@ -47,6 +48,7 @@ import {
   type XlsxCoreProtectionRecord,
   type XlsxCoreStyleRecord,
   type XlsxCoreTableRecord,
+  type XlsxCoreFontRecord,
   type XlsxCoreWorkbookRecord,
   type XlsxCoreWorksheetRecord,
 } from "@msheet/xlsx";
@@ -62,6 +64,7 @@ import {
   cellToCoreStyle,
   materializeInheritedFontColor,
   coreCellToCellData,
+  coreStyleToCellFormat,
   coreConditionalFormatsToState,
   excelColumnWidthToPixels,
   excelRowHeightToPixels,
@@ -825,6 +828,7 @@ function* coreWorkbookToState(
   source: XlsxCoreWorkbookRecord,
   warnings: WarningBag,
   automaticFontStyleIndexes: readonly number[],
+  styleFonts: readonly XlsxCoreFontRecord[] | undefined,
 ): Generator<void, XlsxBridgeDocument, unknown> {
   const automaticAxisFonts = new Set(source.defaultFontColor === undefined ? [] : automaticFontStyleIndexes);
   const sheets: Record<string, XlsxBridgeWorksheet> = {};
@@ -893,6 +897,21 @@ function* coreWorkbookToState(
   });
   const tables = coreTablesToState(source, sheetOrder, sheets, warnings, Object.values(namedRanges).map(name => name.name));
   const pivots = corePivotsToState(source, sheetOrder, sheets, tables, warnings);
+  // Spill and supported pivot classification has removed generated text by now.
+  // Only retained authored literals may contribute runs or their diagnostics.
+  let richTextWork = 0;
+  for (const [index, sourceSheet] of source.sheets.entries()) {
+    const sheet = sheets[sheetOrder[index]];
+    for (const cell of sourceSheet.cells) {
+      if (++richTextWork % 1024 === 0) yield;
+      const key = cellKey(cell.row, cell.col), data = sheet.cells[key];
+      if (!data || data.spill || cell.formula !== undefined || cell.value?.kind !== "string" || !cell.value.runs || typeof data.value !== "string") continue;
+      const styleIndex = cell.styleIndex ?? 0;
+      const style = source.styles[styleIndex] ?? {};
+      const richText = importCellTextRuns(cell.value.runs, data.value, coreStyleToCellFormat(style), source.defaultFont, warnings, sourceSheet.name, styleFonts?.[styleIndex] ?? style.font);
+      if (richText) sheet.cells[key] = {...data, richText};
+    }
+  }
   const sheetObjects = {
     ...coreChartsToState(
       source,
@@ -1175,9 +1194,10 @@ function stateWorksheetToCore(
     const format = resolveAuthoredCellFormat(cell?.format, sheet.rowFormats, sheet.columnFormats, coord.row, coord.col);
     const styledCell = format ? {...(cell ?? {input: "", value: null}),
       format: cell?.format ? format : materializeInheritedFontColor(format, state.defaultTextColor)} : cell;
-    const styleIndex = styleRegistry.add(cellToCoreStyle(styledCell, border, warnings, sheet.name));
+    const style = cellToCoreStyle(styledCell, border, warnings, sheet.name);
+    const styleIndex = styleRegistry.add(style);
     const record = cell
-      ? stateCellToCore(cell, coord.row, coord.col, styleIndex)
+      ? stateCellToCore(cell, coord.row, coord.col, styleIndex, style.font, state.defaultTextColor)
       : styleIndex > 0 ? { row: coord.row, col: coord.col, styleIndex } : null;
     if (record) cells.push(record);
   }
@@ -1490,7 +1510,7 @@ export async function parseXlsxWorkbook(
 export function* planMapDecodedXlsxWorkbook(decoded: Awaited<ReturnType<typeof readXlsx>>): Generator<void, ParsedXlsxWorkbook, unknown> {
   const warnings = new WarningBag();
   warnings.addAll(decoded.warnings);
-  const document = yield* coreWorkbookToState(decoded.workbook, warnings, decoded.automaticFontStyleIndexes ?? []);
+  const document = yield* coreWorkbookToState(decoded.workbook, warnings, decoded.automaticFontStyleIndexes ?? [], decoded.styleFonts);
   applyImportedAutomaticFontColors(decoded, document, warnings);
   // Resolve format references against their original names first; IDs then keep
   // those bindings stable while the runtime receives acceptable sheet names.

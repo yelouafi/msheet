@@ -635,12 +635,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 4,159,266 -> 4,163,398 B (+4,132);
 // - before-grid gzip: 857,610 -> 859,047 B (+1,437);
 // - total gzip: 1,127,404 -> 1,128,844 B (+1,440).
+// Owner decision, 2026-12-18: ship rich cell text XLSX import and export (RICHTEXT RT-2): shared and inline string
+// runs are read and completed against Excel's run-position rules, written with complete rPr after the first formatted
+// run, and deduped by text plus runs. Raise the four exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,668,383 -> 1,668,392 B (+9);
+// - largest JS gzip: 452,612 -> 452,617 B (+5);
+// - total raw JS: 4,163,398 -> 4,169,539 B (+6,141);
+// - total gzip: 1,128,844 -> 1,130,982 B (+2,138).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_668_383,
-  largestJavaScriptGzipBytes: 452_612,
-  totalJavaScriptBytes: 4_163_398,
+  largestJavaScriptBytes: 1_668_392,
+  largestJavaScriptGzipBytes: 452_617,
+  totalJavaScriptBytes: 4_169_539,
   beforeGridUsableJavaScriptGzipBytes: 859_047,
-  totalJavaScriptGzipBytes: 1_128_844,
+  totalJavaScriptGzipBytes: 1_130_982,
   largestCssBytes: 60_083,
 });
 
