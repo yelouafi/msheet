@@ -667,12 +667,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 4,175,526 -> 4,176,587 B (+1,061);
 // - before-grid gzip: 861,106 -> 861,366 B (+260);
 // - total gzip: 1,133,050 -> 1,133,379 B (+329).
+// Owner decision, 2026-12-18: ship print line height that follows the grid line rule (PLH): print text uses the grid
+// line height for plain, rich, repeat-fill and merged text, scale-aware text padding, and script runs shifted without
+// growing the line box. Raise the three exceeded ceilings to exactly the measured values the owner approved:
+// - total raw JS: 4,176,587 -> 4,177,111 B (+524);
+// - before-grid gzip: 861,366 -> 861,400 B (+34);
+// - total gzip: 1,133,379 -> 1,133,469 B (+90).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_669_779,
   largestJavaScriptGzipBytes: 453_122,
-  totalJavaScriptBytes: 4_176_587,
-  beforeGridUsableJavaScriptGzipBytes: 861_366,
-  totalJavaScriptGzipBytes: 1_133_379,
+  totalJavaScriptBytes: 4_177_111,
+  beforeGridUsableJavaScriptGzipBytes: 861_400,
+  totalJavaScriptGzipBytes: 1_133_469,
   largestCssBytes: 60_083,
 });
 

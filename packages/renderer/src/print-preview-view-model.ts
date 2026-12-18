@@ -1,10 +1,10 @@
 import {getRepeatFillLayout, type RepeatFillLayout} from "./repeat-fill-layout";
 import {SHEET_CELL_PADDING_X, SHEET_CELL_INDENT_WIDTH} from "./sheet-canvas-types";
 import {getCellTextLineLayout, getHiddenGridBoundaries, type PaintedTextSpan} from "./cell-text-line-layout";
-import {getCanvasCellTextSize, resolveCanvasCellTextSegments} from "./sheet-canvas-cell-style";
+import {getCanvasCellLineHeight, getCanvasCellTextSize, resolveCanvasCellTextSegments} from "./sheet-canvas-cell-style";
 import {getCanvasRichTextLines} from "./sheet-canvas-rich-text";
 import {CANVAS_CELL_FONT_FAMILY} from "./cell-text-font";
-import {PRINT_TEXT_PADDING_MM, type PrintTextFont} from "./print-text-font";
+import type {PrintTextFont} from "./print-text-font";
 import type {Immutable} from "@msheet/core/owned-data";
 import { colToLetter } from "@msheet/core/cell-address";
 import {
@@ -102,7 +102,9 @@ export interface SpreadsheetPrintPreviewTextSegment {
   textColor: string;
   textDecoration: string;
   baselineShiftPt: number;
-  /** Print uses 1.25 times nominal size, including for reduced script glyphs. */
+  /** Nominal run size, including the print scale, before script glyph reduction. */
+  nominalSizePt: number;
+  /** Grid rule on nominal size, scaled; script glyphs do not reduce the line height. */
   lineHeightPt: number;
 }
 
@@ -124,6 +126,7 @@ export interface SpreadsheetPrintPreviewCellViewModel {
   fontFamily: string;
   mergedText?: SpreadsheetPrintPreviewTextViewModel;
   fontSizePt: number;
+  lineHeightPt: number;
   fontWeight: "normal" | "bold";
   fontStyle: "normal" | "italic";
   textDecoration: string;
@@ -139,7 +142,7 @@ export interface SpreadsheetPrintPreviewCellViewModel {
 
 /** Non-merged text has independent sheet placement and a page-window clip. */
 export interface SpreadsheetPrintPreviewTextViewModel extends Pick<SpreadsheetPrintPreviewCellViewModel,
-  "key" | "row" | "col" | "text" | "fill" | "segments" | "topMm" | "heightMm" | "textColor" | "fontFamily" | "fontSizePt" |
+  "key" | "row" | "col" | "text" | "fill" | "segments" | "topMm" | "heightMm" | "textColor" | "fontFamily" | "fontSizePt" | "lineHeightPt" |
   "fontWeight" | "fontStyle" | "textDecoration" | "verticalAlign" | "wrapStyle"> {
   fillLayout?: RepeatFillLayout;
   paintTextAlign: "left" | "center" | "right";
@@ -172,7 +175,7 @@ function projectCell(layout: PrintCellLayout): SpreadsheetPrintPreviewCellViewMo
   return {...cell, ...(cell.isMerged ? {mergedText: {
     key: cell.key, row: cell.row, col: cell.col, text: cell.text, topMm: 0, heightMm: cell.heightMm,
     ...(cell.segments ? {segments: cell.segments} : {}),
-    textColor: cell.textColor, fontFamily: cell.fontFamily, fontSizePt: cell.fontSizePt,
+    textColor: cell.textColor, fontFamily: cell.fontFamily, fontSizePt: cell.fontSizePt, lineHeightPt: cell.lineHeightPt,
     fontWeight: cell.fontWeight, fontStyle: cell.fontStyle, textDecoration: cell.textDecoration,
     verticalAlign: cell.verticalAlign, wrapStyle: cell.wrapStyle, paintTextAlign, textPaddingMm,
     ...(fillLayout ? {fillLayout: shiftRepeatFillLayout(fillLayout, -cell.leftMm), fill: cell.fill} : {}),
@@ -560,7 +563,8 @@ function createCellViewModel(
       textColor: segment.textColor,
       textDecoration: [segment.underline ? "underline" : "", segment.strikethrough ? "line-through" : ""].filter(Boolean).join(" ") || "none",
       baselineShiftPt: segment.baselineShift * 0.75,
-      lineHeightPt: segment.nominalSize * 0.75 * 1.25,
+      nominalSizePt: segment.nominalSize * 0.75,
+      lineHeightPt: segment.lineHeight * 0.75,
     })) : undefined;
   return {
     key: options.key ?? `${cell.row},${cell.col}`,
@@ -585,10 +589,11 @@ function createCellViewModel(
     fontFamily: format.fontFamily ?? CANVAS_CELL_FONT_FAMILY,
     isNumeric: cell.isNumeric,
     paintTextAlign: cell.textAlign,
-    textPaddingMm: PRINT_TEXT_PADDING_MM,
+    textPaddingMm: SHEET_CELL_PADDING_X * scale * MM_PER_CSS_PIXEL,
     textBoxLeftMm: leftMm + textInsetLeftMm,
     textBoxWidthMm: Math.max(0, widthMm - textInsetLeftMm),
     fontSizePt: getCanvasCellTextSize(baseCell) * 0.75 * scale,
+    lineHeightPt: getCanvasCellLineHeight(baseCell) * 0.75 * scale,
     fontWeight: format.bold || structuredStyle?.bold ? "bold" : "normal",
     fontStyle: format.italic ? "italic" : "normal",
     textDecoration: [
@@ -1149,7 +1154,7 @@ function projectPrintTexts(layout: ReturnType<typeof createSheetTextLayout>, win
       texts.push({key: `${cell.key}:text:${index}`, row: cell.row, col: cell.col, text: cell.text,
         ...(cell.segments ? {segments: cell.segments} : {}),
         ...(cell.fillLayout ? {fillLayout: shiftRepeatFillLayout(cell.fillLayout, shift), fill: cell.fill} : {}),
-        topMm: row.top, heightMm: row.height, textColor: cell.textColor, fontFamily: cell.fontFamily, fontSizePt: cell.fontSizePt,
+        topMm: row.top, heightMm: row.height, textColor: cell.textColor, fontFamily: cell.fontFamily, fontSizePt: cell.fontSizePt, lineHeightPt: cell.lineHeightPt,
         fontWeight: cell.fontWeight, fontStyle: cell.fontStyle, textDecoration: cell.textDecoration, verticalAlign: cell.verticalAlign,
         wrapStyle: cell.wrapStyle, paintTextAlign: cell.paintTextAlign, textPaddingMm: cell.textPaddingMm,
         textBoxLeftMm: cell.textBoxLeftMm + shift, textBoxWidthMm: cell.textBoxWidthMm,
