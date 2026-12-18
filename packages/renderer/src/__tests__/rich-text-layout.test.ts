@@ -1,5 +1,6 @@
 import {expect, it} from "vitest";
 import type {ResolvedCellTextRun} from "@msheet/session";
+import {getTextWidth} from "../sheet-canvas-text";
 import {buildGridLayoutMetrics} from "@msheet/grid-layout";
 import {createCanvasCellModel, createCanvasCellModelSource} from "../sheet-canvas-cell-model";
 import type {CanvasCellPaintData} from "../sheet-canvas-cell-style";
@@ -64,16 +65,23 @@ it("lowers subscript while retaining the nominal line-height contribution", () =
   expect(model.textRuns![0]).toMatchObject({fontSize: 14.666666666666666, lineHeight: 34, baselineShift: -3.6666666666666665});
   expect(paint(model).textPaints[0].y).toBeCloseTo(24.333333333333332, 12);
 });
-it.each(["overflow", "wrap", "clip"] as const)("matches plain geometry for a fontless segment in %s", wrapStyle => {
-  for (const textAlign of ["left", "center", "right"] as const) {
-    for (const indentLevel of [0, 1]) {
-      const options = {wrapStyle, textAlign, indentLevel, rect: {left: 0, top: 0, width: 64, height: 100}, displayValue: "Hello world\nZ"};
-      const plain = cell(undefined, options), rich = cell([{text: "Hello world\nZ"}], options);
-      const summary = (model: CanvasCell) => layout(model).lines.map(line => [line.text, line.width, line.baselineY, line.left, line.right, line.unclippedLeft]);
-      expect(summary(rich)).toEqual(summary(plain));
-      const richPaints = paint(rich).textPaints, plainPaints = paint(plain).textPaints;
-      expect(richPaints).toHaveLength(plainPaints.length);
-      expect(richPaints.map(record => [record.text, record.x, record.y])).toEqual(layout(plain).lines.filter(line => line.text).map(line => [line.text, line.unclippedLeft, line.baselineY]));
+it.each([
+  {text: "Hello world\nZ", explicit: ["Hello world", "Z"], wrapped: ["Hello ", "world", "Z"], indented: ["Hello", " ", "world", "Z"]},
+  {text: "  Hello world\nZ", explicit: ["  Hello world", "Z"], wrapped: ["  Hello", " world", "Z"], indented: ["  ", "Hello", " ", "world", "Z"]},
+  {text: "Supercalifragilistic\nZ", explicit: ["Supercalifragilistic", "Z"], wrapped: ["Superca", "lifragi", "listic", "Z"], indented: ["Super", "calif", "ragil", "istic", "Z"]},
+])("matches plain geometry for a fontless segment with $text", ({text, explicit, wrapped, indented}) => {
+  for (const wrapStyle of ["overflow", "wrap", "clip"] as const) {
+    for (const textAlign of ["left", "center", "right"] as const) {
+      for (const indentLevel of [0, 1]) {
+        const options = {wrapStyle, textAlign, indentLevel, rect: {left: 0, top: 0, width: 64, height: 100}, displayValue: text};
+        const plain = cell(undefined, options), rich = cell([{text}], options);
+        expect(layout(rich).lines.map(line => line.text)).toEqual(wrapStyle === "wrap" ? textAlign === "left" && indentLevel ? indented : wrapped : explicit);
+        const summary = (model: CanvasCell) => layout(model).lines.map(line => [line.text, line.width, line.baselineY, line.left, line.right, line.unclippedLeft]);
+        expect(summary(rich)).toEqual(summary(plain));
+        const richPaints = paint(rich).textPaints, plainPaints = paint(plain).textPaints;
+        expect(richPaints).toHaveLength(plainPaints.length);
+        expect(richPaints.map(record => [record.text, record.x, record.y])).toEqual(layout(plain).lines.filter(line => line.text).map(line => [line.text, line.unclippedLeft, line.baselineY]));
+      }
     }
   }
 });
@@ -196,5 +204,19 @@ it("paints different decorated sizes, families and italic with per-segment coord
     {left: 20, top: 17, width: 8, height: 12, color: "#abcdef"},
     {left: 20, top: 23.5, width: 8, height: 1, color: "#abcdef"},
     {left: 20, top: 28.2, width: 8, height: 1, color: "#abcdef"},
+  ]);
+});
+
+it("retains a plain cached width and caches only whole runs while wrapping a large rich cell", () => {
+  const caches = createSheetCanvasPaintCaches(), ctx = new CanvasRasterFake(11);
+  expect(getTextWidth(ctx, caches.textWidths, "400 11px Arial", "sentinel")).toBe(64);
+  expect([...caches.textWidths]).toEqual([["400 11px Arial:sentinel", 64]]);
+  const runs = [{text: "many words ".repeat(2000), font: {bold: true}}, {text: "overwideword".repeat(2000)}];
+  const result = layout(cell(runs, {wrapStyle: "wrap", rect: {left: 0, top: 0, width: 88, height: 100}}), caches, ctx);
+  expect(result.lines).toHaveLength(6400);
+  expect([...caches.textWidths]).toEqual([
+    ["400 11px Arial:sentinel", 64],
+    [`700 11px Arial:${"many words ".repeat(2000)}`, 264000],
+    [`400 11px Arial:${"overwideword".repeat(2000)}`, 192000],
   ]);
 });

@@ -23,7 +23,7 @@ import type {
 import {
   type CanvasCellPaintData,
   getCanvasCellFont,
-  resolveCanvasCellTextRun,
+  resolveCanvasCellTextSegments,
   getCanvasCellIndentLevel,
   getCanvasCellLineHeight,
   getCanvasCellTextDecorations,
@@ -342,8 +342,7 @@ export function createCanvasCellModel(
     ...(source.dataBar && !hiddenByTable ? { dataBar: source.dataBar } : {}),
     ...(source.iconSet && !hiddenByTable ? { iconSet: source.iconSet } : {}),
     displayValue: hideText ? "" : source.displayText,
-    ...(!hideText && source.textRuns ? {textRuns: source.textRuns.map(run =>
-      resolveCanvasCellTextRun(source.baseCell, run, textColor, !!structuredStyle?.bold, source.scale ?? 1))} : {}),
+    ...(!hideText && source.textRuns ? {textRuns: resolveCanvasCellTextSegments(source.baseCell, source.textRuns, textColor, !!structuredStyle?.bold, source.scale ?? 1)} : {}),
     ...(!hideText && source.fill ? {fill: source.fill} : {}),
     isNumeric: source.isNumeric,
     font: hiddenByTable

@@ -120,7 +120,10 @@ export function resolveCanvasCellTextRun(cell: CanvasCellPaintData | undefined, 
   const fontSize = nominalSize * (override.vertAlign ? SCRIPT_SIZE_RATIO : 1) * scale;
   const baselineShift = nominalSize * (override.vertAlign === "superscript" ? SUPERSCRIPT_RAISE_RATIO
     : override.vertAlign === "subscript" ? SUBSCRIPT_RAISE_RATIO : 0) * scale;
-  return {text: run.text, font: getCanvasCellFont(merged, forceBold && override.bold === undefined, scale, fontSize),
+  const fontFamily = getCanvasCellFontFamily(merged), fontStyle = getCanvasCellFontStyle(merged);
+  const fontWeight = forceBold && override.bold === undefined ? 700 : getCanvasCellFontWeight(merged);
+  return {text: run.text, fontFamily, fontStyle, fontWeight, nominalSize: nominalSize * scale,
+    font: `${fontStyle === "italic" ? "italic " : ""}${fontWeight} ${fontSize}px ${fontFamily}`,
     fontSize, lineHeight: getCanvasCellLineHeightForSize(nominalSize) * scale,
     textColor: override.textColor ?? textColor, baselineShift, ...getCanvasCellTextDecorations(merged)};
 }
@@ -129,4 +132,10 @@ export function resolveCanvasCellTextRun(cell: CanvasCellPaintData | undefined, 
 export function getCanvasCellInputFontStyle(cell: CanvasCellPaintData | undefined, scale = 1) {
   return {fontFamily: getCanvasCellFontFamily(cell), fontSize: `${getCanvasCellTextSize(cell) * scale}px`,
     fontStyle: getCanvasCellFontStyle(cell), fontWeight: `${getCanvasCellFontWeight(cell)}`};
+}
+
+/** Shared segment projection; attribute precedence stays in the run resolver. */
+export function resolveCanvasCellTextSegments(cell: CanvasCellPaintData | undefined, runs: readonly ResolvedCellTextRun[],
+  textColor: string, forceBold: boolean, scale: number) {
+  return runs.map(run => resolveCanvasCellTextRun(cell, run, textColor, forceBold, scale));
 }

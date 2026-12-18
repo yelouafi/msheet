@@ -14,7 +14,6 @@ import {
 } from "./sheet-canvas-types";
 import {
   getDisplayLines,
-  getRichTextLineRanges,
   getFontVerticalMetrics,
   getTextWidth,
   type FontVerticalMetrics,
@@ -24,6 +23,8 @@ import {
   getConditionalFormatIconSlotWidth,
   type ConditionalFormatIconPrimitive,
 } from "./conditional-format-icon";
+
+import {getCanvasRichTextLines} from "./sheet-canvas-rich-text";
 
 const GRID_STROKE_COLOR = "#e5e7eb";
 const GRID_STROKE_WIDTH = 1;
@@ -324,8 +325,10 @@ export function getCanvasCellPaintedTextLayout(
     };
     const measurePiece = (index: number, start: number, end: number) => {
       const run = runs[index]!;
-      return start <= run.start && end >= run.end ? widths[index]!
-        : getTextWidth(ctx, caches.textWidths, run.font, run.text.slice(Math.max(0, start - run.start), end - run.start));
+      if (start <= run.start && end >= run.end) return widths[index]!;
+      // Wrap candidates and painted partial pieces must not evict shared widths.
+      ctx.font = run.font;
+      return ctx.measureText(run.text.slice(Math.max(0, start - run.start), end - run.start)).width;
     };
     const measure = (start: number, end: number) => {
       if (start === end) return 0;
@@ -334,29 +337,15 @@ export function getCanvasCellPaintedTextLayout(
       return measurePiece(first, start, runs[first]!.end) + prefixWidths[last]! - prefixWidths[first + 1]!
         + measurePiece(last, runs[last]!.start, end);
     };
-    let pieceIndex = 0;
-    const pieces = (start: number, end: number) => {
-      const result: Array<(typeof runs)[number] & {width: number}> = [];
-      if (start === end) return result;
-      while (pieceIndex < runs.length && runs[pieceIndex]!.end <= start) pieceIndex++;
-      for (let index = pieceIndex; index < runs.length && runs[index]!.start < end; index++) {
-        const run = runs[index]!;
-        const text = run.text.slice(Math.max(start - run.start, 0), Math.min(end - run.start, run.text.length));
-        if (text) result.push({...run, text, width: measurePiece(index, start, end)});
-      }
-      return result;
-    };
-    const ranges = getRichTextLineRanges(cell.displayValue, maxTextWidth, cell.wrapStyle === "wrap", measure);
-    const measured = ranges.map(range => {
-      const segments = pieces(range.start, range.end);
-      // Empty explicit lines still occupy the cell's normal line height.
-      const lineHeight = segments.length ? Math.max(...segments.map(seg => seg.lineHeight)) : cell.lineHeight;
+    const measured = getCanvasRichTextLines(cell.displayValue, runs, cell.lineHeight, maxTextWidth, cell.wrapStyle === "wrap", measure).map(line => {
+      const segments = line.pieces.map(piece => ({...piece.segment, text: piece.text, width: measurePiece(piece.index, piece.start, piece.end)}));
+      const lineHeight = line.lineHeight;
       const ascent = segments.length ? Math.max(...segments.map(seg => seg.ascent + seg.baselineShift))
         : getFontVerticalMetrics(ctx, caches.fontMetrics, cell.font, cell.fontSize).ascent;
       const descent = segments.length ? Math.max(...segments.map(seg => seg.descent - seg.baselineShift))
         : getFontVerticalMetrics(ctx, caches.fontMetrics, cell.font, cell.fontSize).descent;
       return {segments, lineHeight, ascent, descent, width: segments.reduce((sum, seg) => sum + seg.width, 0),
-        text: cell.displayValue.slice(range.start, range.end)};
+        text: line.text};
     });
     const {top} = getCanvasCellVerticalInsets(cell.rect.height, measured.reduce((sum, line) => sum + line.lineHeight, 0), cell.verticalAlign);
     let lineTop = cell.rect.top + top;

@@ -650,12 +650,20 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 4,169,539 -> 4,173,979 B (+4,440);
 // - before-grid gzip: 859,047 -> 860,562 B (+1,515);
 // - total gzip: 1,130,982 -> 1,132,501 B (+1,519).
+// Owner decision, 2026-12-18: ship automatic row height and header auto-fit for rich cell text (RICHTEXT RT-3b1):
+// the non-blank scan finds rich literals, one shared rich line-height rule, DOM measurement spans per run. Raise the
+// five exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,669,355 -> 1,669,683 B (+328);
+// - largest JS gzip: 453,001 -> 453,099 B (+98);
+// - total raw JS: 4,173,979 -> 4,175,526 B (+1,547);
+// - before-grid gzip: 860,562 -> 861,106 B (+544);
+// - total gzip: 1,132,501 -> 1,133,050 B (+549).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_669_355,
-  largestJavaScriptGzipBytes: 453_001,
-  totalJavaScriptBytes: 4_173_979,
-  beforeGridUsableJavaScriptGzipBytes: 860_562,
-  totalJavaScriptGzipBytes: 1_132_501,
+  largestJavaScriptBytes: 1_669_683,
+  largestJavaScriptGzipBytes: 453_099,
+  totalJavaScriptBytes: 4_175_526,
+  beforeGridUsableJavaScriptGzipBytes: 861_106,
+  totalJavaScriptGzipBytes: 1_133_050,
   largestCssBytes: 60_083,
 });
 

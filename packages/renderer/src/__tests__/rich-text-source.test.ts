@@ -41,8 +41,8 @@ it("run colour beats CF, hyperlink and number-format colour while unset bold inh
   const result = cells(session); expect(result).toHaveLength(1);
   expect(result[0].textColor).toBe("#ff0000");
   expect(result[0].textRuns).toEqual([
-    {text: "He", font: '700 11px Arial', fontSize: 11, lineHeight: 17, baselineShift: 0, textColor: "#123456", underline: false, strikethrough: false},
-    {text: "llo", font: '700 11px Arial', fontSize: 11, lineHeight: 17, baselineShift: 0, textColor: "#ff0000", underline: true, strikethrough: false},
+    {text: "He", fontFamily: "Arial", fontWeight: 700, fontStyle: "normal", nominalSize: 11, font: '700 11px Arial', fontSize: 11, lineHeight: 17, baselineShift: 0, textColor: "#123456", underline: false, strikethrough: false},
+    {text: "llo", fontFamily: "Arial", fontWeight: 700, fontStyle: "normal", nominalSize: 11, font: '700 11px Arial', fontSize: 11, lineHeight: 17, baselineShift: 0, textColor: "#ff0000", underline: true, strikethrough: false},
   ]);
   const ctx = paint(result[0]); expect(ctx.textPaints).toHaveLength(2);
   expect(ctx.textPaints.map(record => [record.text, record.font, record.color])).toEqual([
