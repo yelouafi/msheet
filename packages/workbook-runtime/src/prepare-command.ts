@@ -1,3 +1,4 @@
+import {prepareTableTotalOverrides} from "./features/table-total-overrides";
 import {clearManualRowsInBody, clearSnapshotRows, filterBody} from "./features/filter-snapshot-rows";
 import {isSpreadsheetTableHeaderRowVisible} from "@msheet/core/tables";
 import {classifyCriteriaChange, prepareFilterSnapshot, resolveFilterReapplyTarget} from "./prepare-filter-snapshot";
@@ -276,7 +277,8 @@ function prepareFormattedSheet(state: Immutable<WorkbookState>, sheet: Immutable
   if (axes.columnFormats) next.columnFormats = axes.columnFormats; else delete next.columnFormats;
   const document = state.document, sheets = {...document.sheets, [sheet.id]: next};
   const namedRanges = prepareNameGridGrowth(document.namedRanges, document.sheets, sheets, budget);
-  return {status: "prepared", state: {...state, document: {...document, sheets, namedRanges}}};
+  const tables = prepareTableTotalOverrides(document.tables, sheet.id, formatted.changes, budget, true);
+  return {status: "prepared", state: {...state, document: {...document, sheets, namedRanges, tables}}};
 }
 
 function* planCommandCore(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView,
@@ -789,7 +791,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         if (prepared.status === "rejected") return prepared;
         const sheet = document.sheets[command.sheetId];
         const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
-        writeTableHeaderCells(editor, prepared.table, budget);
+        writeTableHeaderCells(editor, prepared.table, budget, sheet);
         const headers = editor.finish();
         return (yield* planCalculatedState(ownData({...base.state, identities: {...base.state.identities, nextTable: next + 1},
           document: {...document, sheets: {...document.sheets, [sheet.id]: {...sheet, cells: headers.cells}},
@@ -1185,7 +1187,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
             if (doBoundsIntersect(range, normalizeBounds(region.range)))
               return {status: "rejected", code: "pivotResultCell", message: "Edit the PivotTable definition or source to change generated results."};
           }
-          const prepared = yield* planSparseClearCells(sheet.cells, bounds, budget);
+          const prepared = yield* planSparseClearCells(sheet.cells, bounds, budget, sheet);
           const validationSteps = ownData([{command}]);
           if (!prepared.changed) return {status: "unchanged", validationSteps};
           const operation = yield* planCalculatedState({...base.state, document: {...document,

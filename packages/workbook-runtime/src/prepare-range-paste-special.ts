@@ -80,7 +80,7 @@ export function *planRangePasteSpecial(state: Immutable<WorkbookState>, command:
         }
         const refusal = checkWholeAxisPivot(current, sheet.id, {topLeft: at, bottomRight: geometry.end}, budget);
         if (refusal) return refusal;
-        const prepared = preparePasteSpecialCells({sources, destination: target.cells, target: {start: at, end: {row: at.row + from.end.row - from.start.row, col: at.col + from.end.col - from.start.col}},
+        const prepared = preparePasteSpecialCells({sources, destination: target.cells, destinationAxes: target, target: {start: at, end: {row: at.row + from.end.row - from.start.row, col: at.col + from.end.col - from.start.col}},
           wholeAxis: {bounds: geometry.bounds, blankBounds: geometry.bounds, blankTarget: {topLeft: at, bottomRight: geometry.end}},
           options: {...command.options, mode: command.options.mode}, readDestinationValue: () => null}, budget);
         const denied = checkPasteSpecialContentOwnership({...target, calculated: current.calculation.cells[sheet.id] ?? null,
@@ -137,7 +137,7 @@ export function *planRangePasteSpecial(state: Immutable<WorkbookState>, command:
       return {...(yield* planAuthoredCellChanges(candidate, sheet.id, {cells: sheet.cells, changes: [], requiredRows: sheet.gridRows,
         requiredCols: dimensions.requiredCols}, registry, limits, budget, {visibilityChanged})), validationSteps};
     }
-    const prepared = preparePasteSpecialCells({sources, destination: sheet.cells, target: command.targetRange, options: {...command.options, mode: command.options.mode},
+    const prepared = preparePasteSpecialCells({sources, destination: sheet.cells, destinationAxes: sheet, target: command.targetRange, options: {...command.options, mode: command.options.mode},
       readDestinationValue: (row, col) => storeValue(readCandidateCell({cells: sheet.cells, calculated: state.calculation.cells[sheet.id] ?? null,
         generated: state.calculation.generated[sheet.id]}, row, col, budget)?.value ?? null)}, budget);
     const denied = checkPasteSpecialContentOwnership({rowFormats: sheet.rowFormats, columnFormats: sheet.columnFormats, cells: sheet.cells, merges: sheet.merges, protection: sheet.protection,

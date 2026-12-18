@@ -31,10 +31,21 @@ export function decodeDocumentTextRuns(input: unknown, value: string, budget: Ca
     budget.charge("maxExpressionSteps", run.text.length);
     text += run.text;
     const font = run.font === undefined ? undefined : decodeFont(run.font);
+    runs.push({text: run.text, ...(font === undefined ? {} : {font})});
+  }
+  if (text !== value) throw new TypeError("Rich text runs disagree with the literal value.");
+  return canonicalizeTextRuns(runs);
+}
+
+/** Shared command/decode normal form. Commands supply valid run text and fonts. */
+export function canonicalizeTextRuns(input: readonly CellTextRun[]): readonly CellTextRun[] | undefined {
+  const runs: CellTextRun[] = [];
+  for (const run of input) {
+    if (!run.text) continue;
+    const font = run.font && Object.keys(run.font).length ? run.font : undefined;
     const previous = runs.at(-1);
     if (previous && equalData(previous.font, font)) runs[runs.length - 1] = {...previous, text: previous.text + run.text};
     else runs.push({text: run.text, ...(font === undefined ? {} : {font})});
   }
-  if (text !== value) throw new TypeError("Rich text runs disagree with the literal value.");
-  return runs.length === 1 && !runs[0].font ? undefined : runs;
+  return runs.length === 0 || runs.length === 1 && !runs[0].font ? undefined : runs;
 }

@@ -27,7 +27,7 @@ export function reconcileDocumentTableContent(tables: Readonly<Record<string, Im
   const nextSheets = {...sheets}, nextTables = {...tables};
   for (const id of ids) {
     const table = tables[id], sheet = nextSheets[table.sheetId], editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
-    writeTableHeaderCells(editor, table, budget);
+    writeTableHeaderCells(editor, table, budget, sheet);
     const cells = editor.finish().cells, body = getSpreadsheetTableDataBodyBounds(table);
     const totalChanges = new Map(prepareTableTotalCells(table, cells, budget).changes.map(change => [change.col, change]));
     const columns = table.columns.map(column => {

@@ -1,3 +1,5 @@
+import {promoteAndSettle} from "../model/rich-cell-text";
+import {equalLiteralText} from "../model/equal-literal-text";
 import { isCellCoordinate } from "@msheet/core/cell-address";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import {readEnvironmentNumeric} from "../formula-environment";
@@ -40,9 +42,10 @@ function* planCellInputEditor(
     requiredRows = Math.max(requiredRows, entry.row + 1);
     requiredCols = Math.max(requiredCols, entry.col + 1);
     const previous = editor.read(entry.row, entry.col);
-    // Exact empty input removes a content-only cell. Formatting and annotations
-    // still require the normal parser/metadata path below.
-    if (entry.input === "" && (!previous.present || Object.keys(previous.value).every(key => key === "content"))) {
+    const rich = previous.present && previous.value.content.kind === "literal" && previous.value.content.runs;
+    // Exact empty input removes a plain content-only cell. Rich text must first
+    // promote its first-run font through the normal parser/metadata path.
+    if (entry.input === "" && !rich && (!previous.present || Object.keys(previous.value).every(key => key === "content"))) {
       editor.delete(entry.row, entry.col);
       continue;
     }
@@ -63,7 +66,6 @@ function* planCellInputEditor(
         : createCellDataFromInput(entry.input, options);
       // A leading apostrophe is editor syntax; explicit text owns its literal value.
       if (entry.interpretation !== "text" && entry.input.startsWith("'")) parsed.value = entry.input.slice(1);
-      // New input constructs new content and drops runs; promotion/unchanged edits belong to RT-1b.
       const content: CellContent = parsed.source?.kind === "formula"
         ? {kind: "formula", formula: parsed.input}
         : {kind: "literal", input: parsed.input, value: storeValue(parsed.value),
@@ -73,11 +75,18 @@ function* planCellInputEditor(
     }
     // Share only owned, coordinate-independent parsed data. Settle destination
     // formatting after lookup so explicit default formats still mask axes.
-    const settled = (!previous.present || previous.value.format === undefined) && equalData(parsedCell.format, format)
-      ? undefined : settleRecordFormat(parsedCell.format, axisBaseAt(formatSource, entry.row, entry.col));
+    const unchanged = rich && equalLiteralText(previous.value.content, parsedCell.content);
+    const axisBase = axisBaseAt(formatSource, entry.row, entry.col);
+    const promotion = rich && !unchanged ? promoteAndSettle(previous.value.content, parsedCell.format, axisBase) : undefined;
+    const promoted = promotion ? promotion.promoted : parsedCell.format;
+    // Parsing may drop inferred formats. Compare against the original effective
+    // format before omitting the record, so changed promotion still masks axes.
+    const settled = (!previous.present || previous.value.format === undefined) && equalData(promoted, format)
+      ? undefined : promotion ? promotion.settled : settleRecordFormat(parsedCell.format, axisBase);
     let next = parsedCell;
     if (previous.present || settled !== parsedCell.format) {
       const combined = {...(previous.present ? previous.value : {}), ...parsedCell};
+      if (unchanged && previous.present) combined.content = previous.value.content;
       if (settled === undefined) delete combined.format;
       else combined.format = settled;
       next = combined;

@@ -6,3 +6,9 @@ export function equalLiteralText(left: Immutable<CellContent>, right: Immutable<
   return left.kind === "literal" && right.kind === "literal" && left.source?.kind === "text" && right.source?.kind === "text"
     && typeof left.value === "string" && typeof right.value === "string" && left.value === right.value;
 }
+
+/** Formula spelling, literal text value, then editor input: one table-label rule. */
+export function readHeaderLabel(content: Immutable<CellContent> | undefined): string | undefined {
+  return content?.kind === "formula" ? content.formula
+    : content?.source?.kind === "text" && typeof content.value === "string" ? content.value : content?.input;
+}

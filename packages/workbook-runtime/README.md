@@ -1177,5 +1177,31 @@ Rich text runs belong inside authored literal content. They enter only through
 native documents, XLSX-adapter documents and clipboard range documents; there is
 no run-writing command. The cell read model derives `richText` only for the
 literal layer. Native packed authored pages carry runs through the complete
-content decoder. Input commands currently construct new content and drop runs;
-unchanged-input retention and first-run font promotion belong to RT-1b.
+content decoder. Run count is charged to `maxMaterializedCells`; run text length
+is charged to `maxExpressionSteps`.
+
+Command semantics (Excel X1, X4–X5, X7–X14):
+- Whole-cell font patches remove the patched keys from all runs, including null
+  deletions; other formatting leaves runs intact, including whole-axis commands.
+- Unchanged literal text retains runs. Changed input (including formulas, empty
+  editor commits and Clear Contents) drops runs and promotes the first run's font
+  over the current cell format. Clear All removes content and formatting.
+- Clear Formats drops run overrides and restores the default cell format.
+- Paste Special Values/Formulas sources are plain. Values onto rich destinations
+  retain unchanged text or promote the destination's first run for changed text.
+  Ordinary copy/paste and fill-copy carry runs. Drag autofill copies text exactly,
+  keeping its runs.
+- Paste Formats promotes the source's first run before copying default text color.
+  Fonted destination runs freeze only changed effective old font fields; fontless
+  runs follow the new format. An absent old size means the default 13pt and is
+  frozen explicitly as 13 when the new size differs. Default booleans are false;
+  default text color is the workbook default (black when absent), except hyperlinks.
+- Fill Series rewrites the final digit span in text, preserves prefix/suffix runs,
+  and gives the entire rewritten number the font at its old first digit, mapping
+  editor apostrophes onto values.
+  Unrepresentable text results fall back to first-run promotion.
+
+Known losses: `vertAlign` cannot promote (there is no cell-format field). An
+absent default font family cannot be frozen, so such runs follow the new family.
+Runs win over a table's forced bold (B9); converting a table to a range makes its
+implicit cell formats permanent without stripping run overrides.

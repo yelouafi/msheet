@@ -1,3 +1,4 @@
+import {readHeaderLabel} from "./model/equal-literal-text";
 import {clearManualRowsInBody} from "./features/filter-snapshot-rows";
 import {PackedCellCodec} from "./internal/packed-cell-codec";
 import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
@@ -36,8 +37,7 @@ export function *planTableColumnResizeCommand(state: Immutable<WorkbookState>, c
     const additions = Array.from({length: count}, (_, index) => {
       budget.charge("maxCellReads", 1);
       const cell = table.hasHeaders ? readStoredCell<AuthoredCell>(sheet.cells, bounds.topLeft.row, bounds.bottomRight.col + index + 1) : undefined;
-      return {id: `column-${nextId + index}`, name: cell?.present ? cell.value.content.kind === "formula" ? cell.value.content.formula
-        : cell.value.content.source?.kind === "text" && typeof cell.value.content.value === "string" ? cell.value.content.value : cell.value.content.input : undefined};
+      return {id: `column-${nextId + index}`, name: readHeaderLabel(cell?.present ? cell.value.content : undefined)};
     });
     const droppedBodies: {top: number; bottom: number}[] = [];
     const plan = prepareTableColumnResize(table, command.columns, additions, {rows: sheet.gridRows, cols: sheet.gridCols}, budget, droppedBodies);
@@ -63,7 +63,7 @@ export function *planTableColumnResizeCommand(state: Immutable<WorkbookState>, c
       }
     }
     const sheetObjects = prepareChartTableColumnRemoval(document.sheetObjects, table.id, removed, budget);
-    const contents = prepareTableColumnResizeCells(table, plan.table, sheet.cells, budget);
+    const contents = prepareTableColumnResizeCells(table, plan.table, sheet.cells, budget, sheet);
     const released = prepareReleasedTableCellReferences(table, plan.table, contents.cells, budget);
     const removedNames = plan.removedColumns.map(column => column.name);
     const rewritten = prepareFormulaRewrite({sheets: {...document.sheets, [sheet.id]: {...sheet, cells: released.cells}},

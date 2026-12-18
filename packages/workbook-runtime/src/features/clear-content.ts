@@ -1,3 +1,6 @@
+import {equalData} from "../internal/equal-data";
+import {promoteAndSettle, promoteFirstRunFont} from "../model/rich-cell-text";
+import {readAuthoredFormat, axisBaseAt, type AuthoredFormatSource} from "./authored-format-base";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { CellCoord, CellRange } from "@msheet/core/types";
 import { CellEditor, readStoredCell, storedCellFieldsInRange, storedCellsInRange, type CellStore, type CellChange } from "../internal/cell-store";
@@ -10,7 +13,7 @@ import type { CellInputWrite } from "./cell-input";
 /** Ordinary unmerged, unprotected selections retain rectangles for validation.
  * Content edits visit only stored cells; blank selected cells still belong to
  * the retained command even though they need no input write. */
-export function* planSparseClearCells(cells: CellStore<AuthoredCell>, bounds: readonly RectBounds[], budget: CalculationBudget) {
+export function* planSparseClearCells(cells: CellStore<AuthoredCell>, bounds: readonly RectBounds[], budget: CalculationBudget, axes: Pick<AuthoredFormatSource, "rowFormats" | "columnFormats"> = {}) {
   const editor = new CellEditor<AuthoredCell>(cells, new PackedCellCodec<AuthoredCell>());
   let changed = false;
   let work = 0;
@@ -23,10 +26,17 @@ export function* planSparseClearCells(cells: CellStore<AuthoredCell>, bounds: re
     // The editor deduplicates overlapping rectangles and retains destination
     // metadata verbatim, including number formats inferred from prior content.
     budget.charge("maxMaterializedCells", 1);
-    if (read.hasOnly([], ["content"])) editor.delete(row, col);
+    const rich = read(["content", "runs"]) !== undefined;
+    if (!rich && read.hasOnly([], ["content"])) editor.delete(row, col);
     else {
       const cell = readStoredCell(cells, row, col); if (!cell.present) throw Error("Missing clear candidate.");
-      editor.set(row, col, {...cell.value, content: {kind: "literal", input: "", value: null}});
+      const source = {cells, ...axes};
+      const base = rich ? readAuthoredFormat(source, row, col, cell) : undefined;
+      const promotion = rich ? promoteAndSettle(cell.value.content, base, axisBaseAt(source, row, col)) : undefined;
+      const format = promotion && !equalData(promotion.promoted, base) ? promotion.settled : cell.value.format;
+      const {format: _format, ...rest} = cell.value;
+      if (read.hasOnly([], ["content"]) && !format) editor.delete(row, col);
+      else editor.set(row, col, {...(rich ? rest : cell.value), ...(format ? {format} : {}), content: {kind: "literal", input: "", value: null}});
     }
   }
   const next = yield* editor.planFinishCells();
@@ -108,7 +118,7 @@ export function retainClearedCellFormats(before: CellStore<AuthoredCell>, after:
     const current = editor.read(row, col);
     if (current.present && current.value.format === original.value.format) continue;
     budget.charge("maxMaterializedCells", 1);
-    editor.set(row, col, {...(current.present ? current.value : {content: {kind: "literal" as const, input: "", value: null}}), format: original.value.format});
+    editor.set(row, col, {...(current.present ? current.value : {content: {kind: "literal" as const, input: "", value: null}}), format: promoteFirstRunFont(original.value.content, original.value.format)});
   }
   return editor.finish().cells;
 }

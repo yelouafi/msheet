@@ -1,3 +1,4 @@
+import {prepareTableTotalOverrides} from "./features/table-total-overrides";
 import {MAX_ROWS, MAX_COLS} from "@msheet/core/cell-address";
 import type {prepareWholeAxisPaste} from "./prepare-whole-axis-paste";
 import {prepareCopyRangeBorders} from "./features/copy-range-borders";
@@ -22,7 +23,7 @@ export function* planPasteSpecialFormats(state: Immutable<WorkbookState>, source
   limits: CalculationLimits, budget: CalculationBudget, axisPaste?: ReturnType<typeof prepareWholeAxisPaste>) {
   const sheet = state.document.sheets[sheetId];
   const formatSources = axisPaste ? sources.map(source => ({...source, sheet: {...source.sheet, gridRows: Math.max(source.sheet.gridRows, axisPaste.rows), gridCols: Math.max(source.sheet.gridCols, axisPaste.cols)}, range: {start: axisPaste.bounds.topLeft, end: axisPaste.bounds.bottomRight}})) : sources;
-  const cells = preparePasteSpecialCells({sources: formatSources, ...(axisPaste ? {wholeAxis: {bounds: axisPaste.bounds, ...axisPaste.axes}} : {}), defaultTextColor: state.document.defaultTextColor, destination: sheet.cells, destinationAxes: axisPaste?.sheet ?? sheet, target, options: {...options, mode: "formats"}, readDestinationValue: () => null}, budget);
+  const cells = preparePasteSpecialCells({sources: formatSources, ...(axisPaste ? {wholeAxis: {bounds: axisPaste.bounds, ...axisPaste.axes}} : {}), defaultTextColor: state.document.defaultTextColor, destination: sheet.cells, oldDestinationAxes: sheet, destinationAxes: axisPaste?.sheet ?? sheet, target, options: {...options, mode: "formats"}, readDestinationValue: () => null}, budget);
   if (!axisPaste && !cells.hasFormatTargets) return {status: "unchanged" as const, validationSteps: []};
   const transfers = preparePasteSpecialTransfers(formatSources, target, options, budget);
   const ruleTransfers = axisPaste ? transfers.map(transfer => ({...transfer, source: {...transfer.source, sheet: {...transfer.source.sheet, gridRows: MAX_ROWS, gridCols: MAX_COLS}},
@@ -61,8 +62,9 @@ export function* planPasteSpecialFormats(state: Immutable<WorkbookState>, source
   }
   if (!axisPaste?.changed && !cells.changes.length && !rulesChanged && borders.edges === sheet.borderEdges && requiredRows <= sheet.gridRows && requiredCols <= sheet.gridCols)
     return {status: "unchanged" as const, validationSteps: []};
+  const tables = prepareTableTotalOverrides(state.document.tables, sheetId, cells.changes, budget, true);
   const candidate = ownData({...axisPaste?.rowState ?? state, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder, nextObject: axisPaste?.nextObject ?? state.identities.nextObject},
-    document: {...state.document, sheets: {...state.document.sheets, [sheetId]: {...axisPaste?.sheet ?? sheet, borderEdges: borders.edges,
+    document: {...state.document, tables, sheets: {...state.document.sheets, [sheetId]: {...axisPaste?.sheet ?? sheet, borderEdges: borders.edges,
       ...(rulesChanged ? {conditionalFormats: rules.rules as readonly Immutable<AuthoredConditionalFormatRule>[]} : {})}}}});
   return {...(yield* planAuthoredCellChanges(candidate, sheetId, {...cells, requiredRows, requiredCols, tableOverrideChanges: []}, registry, limits, budget, {visibilityChanged: axisPaste?.visibilityChanged})), validationSteps: []};
 }
