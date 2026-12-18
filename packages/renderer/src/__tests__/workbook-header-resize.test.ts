@@ -1,5 +1,6 @@
 import {expect, it, vi} from "vitest";
 import {createWorkbookSession} from "@msheet/session";
+import {hitTestGridHeader} from "../header-hit-testing";
 import {createWorkbookGridFrame} from "../workbook-grid-frame";
 import {createWorkbookHeaderResize, getWorkbookHeaderResizeCursor} from "../workbook-header-resize";
 
@@ -8,8 +9,9 @@ const viewport = {width: 600, height: 300, scrollLeft: 0, scrollTop: 0}, sheetId
 it("derives resize cursors from the same frozen and zoomed hits used to begin dragging", async () => {
   const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), resize = createWorkbookHeaderResize(() => {});
   await session.execute({kind: "sheet.setFreeze", sheetId, rows: 1, cols: 1});
+  await session.execute({kind: "sheet.setZoom", sheetId, zoom: 200});
   const before = session.snapshot();
-  const frame = createWorkbookGridFrame(before, {...viewport, scrollLeft: 200, scrollTop: 240}, {zoom: 2});
+  const frame = createWorkbookGridFrame(before, {...viewport, scrollLeft: 200, scrollTop: 240});
   for (const [point, cursor] of [[{x: 299, y: 10}, "col-resize"], [{x: 20, y: 95}, "row-resize"],
     [{x: 20, y: 10}, undefined], [{x: 595, y: 10}, undefined], [{x: 250, y: 150}, undefined]] as const) {
     expect(getWorkbookHeaderResizeCursor(frame, point)).toBe(cursor);
@@ -47,7 +49,8 @@ it("previews a column resize without writes and emits one undoable dimension com
 it("converts frozen header movement from zoomed pixels and clamps shrinking to a positive size", async () => {
   const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), resize = createWorkbookHeaderResize(() => {});
   await session.execute({kind: "sheet.setFreeze", sheetId, rows: 1, cols: 1});
-  const frame = createWorkbookGridFrame(session.snapshot(), {...viewport, scrollLeft: 200, scrollTop: 240}, {zoom: 2});
+  await session.execute({kind: "sheet.setZoom", sheetId, zoom: 200});
+  const frame = createWorkbookGridFrame(session.snapshot(), {...viewport, scrollLeft: 200, scrollTop: 240});
   const top = frame.frame.renderTransaction.sheetSurfaceRect.top;
   expect(resize.begin(frame, 3, {x: 20, y: top + 48 - 1})).toBe(true);
   resize.move(frame, 3, {x: 20, y: top + 48 + 19});
@@ -138,4 +141,49 @@ it("keeps the size badge inside the viewport while a resize leaves its bounds", 
     resize.cancel(); expect(resize.snapshot()).toBeNull();
   }
   session.dispose();
+});
+
+it.each(["row", "column"] as const)("selects a %s centre at 10 percent and resizes the row or column above its boundary", async axis => {
+  const session = createWorkbookSession({rows: 100, cols: 30}, () => {}), resize = createWorkbookHeaderResize(() => {});
+  try {
+    await session.execute({kind: "sheet.setZoom", sheetId, zoom: 10});
+    if (axis === "column") await session.execute({kind: "sheet.setDimensions", sheetId, axis, writes: [{index: 0, size: 30}, {index: 1, size: 30}]});
+    let frame = createWorkbookGridFrame(session.snapshot(), viewport);
+    const centre = axis === "row" ? {x: 2, y: 6} : {x: 9.5, y: 1};
+    expect(resize.begin(frame, 1, centre)).toBe(false);
+    const hit = hitTestGridHeader({layout: frame.frame.layout, renderTransaction: frame.frame.renderTransaction, point: centre});
+    expect(hit).toMatchObject(axis === "row" ? {kind: "row", row: 1, resizeRow: null} : {kind: "column", col: 1, resizeCol: null});
+    await session.selectHeader(sheetId, {kind: axis, index: 1});
+    expect(session.snapshot().selection.ranges).toEqual([axis === "row" ? {start: {row: 1, col: 0}, end: {row: 1, col: 29}, whole: "rows"} : {start: {row: 0, col: 1}, end: {row: 99, col: 1}, whole: "columns"}]);
+    frame = createWorkbookGridFrame(session.snapshot(), viewport);
+    const boundary = axis === "row" ? {x: 2, y: 7.2} : {x: 11, y: 1};
+    expect(resize.begin(frame, 2, boundary)).toBe(true);
+    resize.move(frame, 2, axis === "row" ? {x: 2, y: 9.6} : {x: 16, y: 1});
+    const command = resize.end(frame, 2)!;
+    expect(command).toEqual({kind: "sheet.setDimensions", sheetId, axis, writes: [{index: 1, size: axis === "row" ? 48 : 80}]});
+    await session.execute(command);
+    expect(axis === "row" ? session.snapshot().workbook.sheet(sheetId).rowHeights : session.snapshot().workbook.sheet(sheetId).columnWidths).toEqual(axis === "row" ? {1: 48} : {0: 30, 1: 80});
+  } finally {session.dispose();}
+});
+
+it.each(["row", "column"] as const)("keeps a small %s selectable beside a larger predecessor at 10 percent", async axis => {
+  const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), resize = createWorkbookHeaderResize(() => {});
+  try {
+    await session.execute({kind: "sheet.setZoom", sheetId, zoom: 10});
+    await session.execute({kind: "sheet.setDimensions", sheetId, axis,
+      writes: axis === "row" ? [{index: 0, size: 240}, {index: 1, size: 25}] : [{index: 0, size: 300}, {index: 1, size: 30}]});
+    const frame = createWorkbookGridFrame(session.snapshot(), viewport);
+    const centre = axis === "row" ? {x: 2, y: 27.65} : {x: 36.5, y: 1};
+    expect(resize.begin(frame, 1, centre)).toBe(false);
+    const hit = hitTestGridHeader({layout: frame.frame.layout, renderTransaction: frame.frame.renderTransaction, point: centre});
+    expect(hit).toMatchObject(axis === "row" ? {kind: "row", row: 1, resizeRow: null} : {kind: "column", col: 1, resizeCol: null});
+    const boundary = axis === "row" ? {x: 2, y: 28.9} : {x: 38, y: 1};
+    expect(resize.begin(frame, 2, boundary)).toBe(true);
+    resize.move(frame, 2, axis === "row" ? {x: 2, y: 31.4} : {x: 43, y: 1});
+    const command = resize.end(frame, 2)!;
+    expect(command).toEqual({kind: "sheet.setDimensions", sheetId, axis, writes: [{index: 1, size: axis === "row" ? 50 : 80}]});
+    await session.execute(command);
+    expect(axis === "row" ? session.snapshot().workbook.sheet(sheetId).rowHeights : session.snapshot().workbook.sheet(sheetId).columnWidths)
+      .toEqual(axis === "row" ? {0: 240, 1: 50} : {0: 300, 1: 80});
+  } finally {session.dispose();}
 });

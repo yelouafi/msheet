@@ -10,6 +10,25 @@ this package.
 returns a frozen facade. The error reporter is required: observer failures are
 reported after publication and cannot roll back an installed version.
 
+## History-transparent presentation commits
+
+Row-height refresh and `sheet.setZoom` publish history-transparent commits: they
+advance the document revision for persistence without adding undo entries or
+clearing redo. The runtime determines this marker from the command kind;
+`sheet.setZoom` is rejected inside `workbook.batch`. Zoom retains the committed
+evaluation seed and calculated results, and bypasses row-height measurement;
+it publishes as an ordinary foreground command and must prepare synchronously.
+Finite zoom inputs clamp and round to 10–400; non-numbers, NaN and Infinity
+(including negative Infinity) are rejected with `invalidSheetCommand`.
+
+Session restoration uses `restoreWithHistoryRefresh`: it carries the declared
+`historyExemptSheetFields` (currently `zoom`) from the current version to sheets
+present in both versions before optional row-height resolution. Only presentation
+fields with no calculation or row-height effects, or effects on anything a
+revision-pinned draft depends on, belong in that list. Restoration
+publishes the adjusted target once and records `historyRefresh` for timeline
+composition. Public `restore` retains its exact-history contract.
+
 ## Worksheet row defaults
 
 Native worksheets may retain `defaultRowHeight` in pixels; absence resolves to
@@ -1153,3 +1172,36 @@ Calendar fill steps by serial days and serial weekdays. Month steps clamp from
 the origin on the Excel calendar; origin day 60 alone steps as March 0
 (`buildDateSerial(1900, 3 + step, 0)`). Other origins gain no end-of-month
 stickiness. Descending fill continues through 0 into negative serials.
+
+Rich text runs belong inside authored literal content. They enter only through
+native documents, XLSX-adapter documents and clipboard range documents; there is
+no run-writing command. The cell read model derives `richText` only for the
+literal layer. Native packed authored pages carry runs through the complete
+content decoder. Run count is charged to `maxMaterializedCells`; run text length
+is charged to `maxExpressionSteps`.
+
+Command semantics (Excel X1, X4–X5, X7–X14):
+- Whole-cell font patches remove the patched keys from all runs, including null
+  deletions; other formatting leaves runs intact, including whole-axis commands.
+- Unchanged literal text retains runs. Changed input (including formulas, empty
+  editor commits and Clear Contents) drops runs and promotes the first run's font
+  over the current cell format. Clear All removes content and formatting.
+- Clear Formats drops run overrides and restores the default cell format.
+- Paste Special Values/Formulas sources are plain. Values onto rich destinations
+  retain unchanged text or promote the destination's first run for changed text.
+  Ordinary copy/paste and fill-copy carry runs. Drag autofill copies text exactly,
+  keeping its runs.
+- Paste Formats promotes the source's first run before copying default text color.
+  Fonted destination runs freeze only changed effective old font fields; fontless
+  runs follow the new format. An absent old size means the default 13pt and is
+  frozen explicitly as 13 when the new size differs. Default booleans are false;
+  default text color is the workbook default (black when absent), except hyperlinks.
+- Fill Series rewrites the final digit span in text, preserves prefix/suffix runs,
+  and gives the entire rewritten number the font at its old first digit, mapping
+  editor apostrophes onto values.
+  Unrepresentable text results fall back to first-run promotion.
+
+Known losses: `vertAlign` cannot promote (there is no cell-format field). An
+absent default font family cannot be frozen, so such runs follow the new family.
+Runs win over a table's forced bold (B9); converting a table to a range makes its
+implicit cell formats permanent without stripping run overrides.

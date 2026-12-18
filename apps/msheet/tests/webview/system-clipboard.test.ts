@@ -119,7 +119,7 @@ async function runSystemClipboardScenario(scenario: "rich" | "external") {
       await application.evaluate(`document.querySelector('[data-testid="workbook-grid"]').focus()`);
       await native("assert-owned"); await paste(application);
       await waitForExpression(application, `document.querySelector('textarea[aria-label="Formula bar"]')?.value`, marker);
-      await waitForExpression(application, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+      await waitForExpression(application, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`, "saved");
       const waitForSavedCells = async (count: number) => {
         const deadline = Date.now() + 5_000;
         let document = await savedDocument();
@@ -138,10 +138,10 @@ async function runSystemClipboardScenario(scenario: "rich" | "external") {
       } finally {loaded.runtime.dispose();}
       expect(await application.evaluate(`document.querySelector('button[aria-label="Undo"]').disabled`)).toBe(false);
       await application.click('button[aria-label="Undo"]');
-      await waitForExpression(application, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+      await waitForExpression(application, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`, "saved");
       expect((await waitForSavedCells(0)).sheets["sheet-1"].cells).toEqual([]);
       await application.click('button[aria-label="Redo"]');
-      await waitForExpression(application, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+      await waitForExpression(application, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`, "saved");
       expect(await waitForSavedCells(3)).toEqual(afterPaste);
       await application.navigate(applicationOrigin);
       await waitForExpression(application, `String(!!document.querySelector('[data-testid="workbook-grid"]'))`, "true");
@@ -180,7 +180,7 @@ async function runSystemClipboardScenario(scenario: "rich" | "external") {
     })()`);
     await application.click('[data-testid="native-paste"]');
     await waitForExpression(application, `document.querySelector('textarea[aria-label="Formula bar"]')?.value`, marker);
-    await waitForExpression(application, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+    await waitForExpression(application, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`, "saved");
     const richDocument = await savedDocument(), loaded = loadWorkbookRuntime(richDocument, {}, error => {throw error;});
     expect(loaded.status).toBe("loaded");
     if (loaded.status !== "loaded") throw new Error(loaded.message);

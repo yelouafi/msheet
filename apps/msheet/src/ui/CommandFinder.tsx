@@ -13,6 +13,8 @@ export interface CommandFinderItem {
   readonly shortcut?: string;
   readonly enabled: boolean;
   readonly disabledReason?: string;
+  /** What the command acts on, when that varies (File > Save names its linked file): its tooltip. */
+  readonly hint?: string;
 }
 
 interface CommandFinderProps {
@@ -118,7 +120,7 @@ function CommandFinderDialog({ commands, displayLanguage, onExecute, onClose }: 
               aria-selected={index === visibleIndex}
               data-command-id={command.id}
               disabled={!command.enabled}
-              title={command.disabledReason}
+              title={command.disabledReason ?? command.hint}
               className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left ${
                 index === visibleIndex ? "bg-accent-subtle" : "hover:bg-surface-muted"
               } disabled:cursor-not-allowed disabled:opacity-40`}

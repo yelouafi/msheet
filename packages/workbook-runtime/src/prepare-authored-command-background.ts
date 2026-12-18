@@ -14,6 +14,7 @@ import {createPivotCalculationCache} from "./features/pivot-calculation-cache";
 import {CalculationLimitError, createCommandBudget, type CalculationLimits} from "./model/calculation-limits";
 import type {WorkbookState} from "./model/workbook";
 import type {WorkbookCommandFeedback} from "./command-feedback";
+import {historyExemptSheetFields} from "./model/document-sheet-fields";
 import {planWorkbookCommand} from "./prepare-command";
 
 type Result = Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>;
@@ -45,9 +46,9 @@ export function prepareAuthoredCommandBackground(initialBase: Version<WorkbookSt
     for (const id of document.sheetOrder) {
       const before = document.sheets[id], after = base.state.document.sheets[id];
       if (!after || after.gridRows < before.gridRows || after.gridCols < before.gridCols) return false;
-      for (const key of Object.keys(before) as (keyof typeof before)[]) {
+      for (const key of new Set([...Object.keys(before), ...Object.keys(after)]) as Set<keyof typeof before>) {
         budget.charge("maxCellReads", 1);
-        if (key !== "gridRows" && key !== "gridCols" && before[key] !== after[key]) return false;
+        if (key !== "gridRows" && key !== "gridCols" && !historyExemptSheetFields.some(field => field === key) && before[key] !== after[key]) return false;
       }
     }
     return true;
@@ -94,7 +95,13 @@ export function prepareAuthoredCommandBackground(initialBase: Version<WorkbookSt
     // sheetOrder identity above also proves the sheet identity set unchanged.
     for (const id of document.sheetOrder) {
       budget.charge("maxCellReads", 1);
-      if (document.sheets[id] !== base.state.document.sheets[id]) return false;
+      const before = document.sheets[id], after = base.state.document.sheets[id];
+      if (!after) return false;
+      if (before === after) continue;
+      for (const key of new Set([...Object.keys(before), ...Object.keys(after)]) as Set<keyof typeof before>) {
+        budget.charge("maxCellReads", 1);
+        if (!historyExemptSheetFields.some(field => field === key) && before[key] !== after[key]) return false;
+      }
     }
     return true;
   };

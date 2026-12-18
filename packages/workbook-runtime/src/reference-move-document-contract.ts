@@ -15,7 +15,7 @@ export type ReferenceMoveDocumentFields = Immutable<Pick<AuthoredWorkbook, Moved
 
 /** Reference rewriting is separate from physical cell/border transfer. */
 export const REFERENCE_MOVE_SHEET_FIELD_POLICY = ownData({
-  id: "preserve", name: "preserve", visibility: "preserve", showGridlines: "preserve", showZeros: "preserve", tabColor: "preserve",
+  id: "preserve", name: "preserve", visibility: "preserve", showGridlines: "preserve", showZeros: "preserve", zoom: "preserve", tabColor: "preserve",
   gridRows: "preserve", gridCols: "preserve", cells: "rewrite", borderEdges: "preserve", merges: "guard",
   rowFormats: "preserve", columnFormats: "preserve",
   columnWidths: "preserve", rowHeights: "preserve", defaultRowHeight: "preserve", hiddenColumns: "preserve", hiddenRows: "preserve",

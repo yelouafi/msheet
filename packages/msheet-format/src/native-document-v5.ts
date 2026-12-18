@@ -35,7 +35,7 @@ function recordStream(input: unknown, allowUndefined = false): Iterable<RecordCe
     }
   }};
 }
-/** Native v5 shares detached authored pages with runtime storage. Calculation
+/** Native v5 shares detached authored pages (including literal text runs) with runtime storage. Calculation
  * results remain absent; all retained v5 semantic replay inputs remain exact. */
 export function encodeNativeDocumentV5(document: ReturnType<WorkbookSnapshot["document"]>) {
   const {sheets, results, ...workbook} = document;

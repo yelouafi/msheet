@@ -1,3 +1,5 @@
+import {freezeRunFonts, promoteAndSettle, promoteFirstRunFont} from "../model/rich-cell-text";
+import {equalLiteralText} from "../model/equal-literal-text";
 import type {RectBounds} from "@msheet/core/bounds";
 import {literal} from "./literal-cell-content";
 import {planBlankTransferFormats} from "./blank-transfer-formats";
@@ -45,6 +47,8 @@ export function preparePasteSpecialCells(input: {
   readonly sources: readonly CapturedRangeCopySource[];
   readonly destination: CellStore<AuthoredCell>;
   readonly wholeAxis?: {readonly bounds: Immutable<RectBounds>; readonly blankBounds: Immutable<RectBounds>; readonly blankTarget: Immutable<RectBounds>};
+  /** Original axes for run freezing when the transfer replaces whole axes. */
+  readonly oldDestinationAxes?: Omit<CellTransferDestination, "cells">;
   readonly destinationAxes?: Omit<CellTransferDestination, "cells">;
   readonly defaultTextColor?: ColorSpec;
   readonly target: Immutable<CellRange>;
@@ -82,10 +86,13 @@ export function preparePasteSpecialCells(input: {
     const previous = readStoredCell(input.destination, to.row, to.col), old = previous.present ? previous.value : undefined;
     const {format: _format, ...rest} = old ?? {content: literal(null)};
     const transferred = createCellTransferRecord({operation: "copy", source: cell, destination: old, content: rest.content,
-      sourceBase: copyDefaultText(readAuthoredFormat(formatSource, row, col), source.colorContext?.defaultTextColor, input.defaultTextColor, !!cell?.hyperlink || formulaLinksBySource.get(source)!.has(`${row}:${col}`)),
+      sourceBase: copyDefaultText(promoteFirstRunFont(cell?.content, readAuthoredFormat(formatSource, row, col)), source.colorContext?.defaultTextColor, input.defaultTextColor, !!cell?.hyperlink || formulaLinksBySource.get(source)!.has(`${row}:${col}`)),
       destinationAxisBase: axisBaseAt({cells: input.destination, ...input.destinationAxes}, to.row, to.col),
       destinationBase: readAuthoredFormat({cells: input.destination, ...input.destinationAxes}, to.row, to.col, previous), destinationProtection: input.destinationAxes?.protection});
-    const next = ownData({...rest, ...(transferred.format === undefined ? {} : {format: transferred.format})});
+    const oldFormat = readAuthoredFormat({cells: input.destination, ...(input.oldDestinationAxes ?? input.destinationAxes)}, to.row, to.col, previous);
+    const newFormat = transferred.format ?? axisBaseAt({cells: input.destination, ...input.destinationAxes}, to.row, to.col);
+    const content = freezeRunFonts(rest.content, oldFormat, newFormat, input.defaultTextColor, !!old?.hyperlink);
+    const next = ownData({...rest, content, ...(transferred.format === undefined ? {} : {format: transferred.format})});
     budget.charge("maxMaterializedCells", 2); affected.push(to);
     if (next.content.kind === "literal" && next.content.value === null && next.content.input === "" && next.content.source === undefined && Object.keys(next).length === 1) editor.delete(to.row, to.col);
     else if (!previous.present || !equalData(previous.value, next)) editor.set(to.row, to.col, next);
@@ -160,7 +167,13 @@ export function preparePasteSpecialCells(input: {
               : options.mode === "values" ? cell?.content.kind === "literal" && equalData(cell.content.value, value)
                 && (cell.content.source?.kind === "text" || cell.content.source?.kind === "boolean") ? cell.content : literal(value)
               : cell ? copyCellContent(cell.content, {row, col}, to, source.sheet.name, budget) : literal(null);
-          const next = ownData({...old, content});
+          const plain = content.kind === "literal" ? (({runs: _runs, ...rest}) => rest)(content) : content;
+          const rich = old?.content.kind === "literal" && old.content.runs;
+          const unchanged = rich && equalLiteralText(old.content, plain);
+          const format = rich && !unchanged ? promoteAndSettle(old.content,
+            readAuthoredFormat({cells: input.destination, ...input.destinationAxes}, to.row, to.col, previous),
+            axisBaseAt({cells: input.destination, ...input.destinationAxes}, to.row, to.col)).settled : old?.format;
+          const next = ownData({...old, content: unchanged ? old.content : plain, ...(format === undefined ? {} : {format})});
           if (next.content.kind === "literal" && next.content.value === null && next.content.input === "" && next.content.source === undefined
             && Object.keys(next).length === 1) editor.delete(to.row, to.col);
           else if (!previous.present || !equalData(previous.value, next)) editor.set(to.row, to.col, next);

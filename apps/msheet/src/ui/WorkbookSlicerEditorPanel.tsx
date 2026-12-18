@@ -33,7 +33,7 @@ export function WorkbookSlicerEditorPanel({session, objectId, displayLanguage, o
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
   const owner = useMemo(() => ({session, objectId}), [session, objectId]), active = useRef<typeof owner | null>(owner); active.current = owner;
   const busy = useRef<typeof owner | null>(null), close = useRef(onClose), lost = useRef(onTargetLost);
-  const queue = useMemo(() => createPanelCommandQueue(() => session.snapshot().workbook.revision), [owner]);
+  const queue = useMemo(() => createPanelCommandQueue(session), [owner]);
   close.current = onClose; lost.current = onTargetLost;
   const [pending, setPending] = useState<typeof owner | null>(null), [failure, setFailure] = useState<{owner: typeof owner; message: string}>();
   useEffect(() => {active.current = owner; return () => {if (active.current === owner) active.current = null;};}, [owner]);

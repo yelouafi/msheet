@@ -13,16 +13,18 @@ export interface WorkbookCanvasCellSourceOptions {
   readonly showFormulas?: boolean;
 }
 
-const scopes = new WeakMap<WorkbookSessionSnapshot["workbook"], Map<string, object>>();
+const scopes = new WeakMap<object, Map<string, object>>();
 
 function canvasContentScope(snapshot: WorkbookSessionSnapshot, sheetId: string, scale: number, showFormulas: boolean) {
-  let variants = scopes.get(snapshot.workbook);
-  if (!variants) {variants = new Map(); scopes.set(snapshot.workbook, variants);}
+  let variants = scopes.get(snapshot.workbook.contentIdentity);
+  if (!variants) {variants = new Map(); scopes.set(snapshot.workbook.contentIdentity, variants);}
   const editing = snapshot.editing?.sheetId === sheetId ? snapshot.editing.cell : null;
   const key = JSON.stringify([sheetId, scale, showFormulas, editing?.row, editing?.col]);
   let scope = variants.get(key);
-  if (!scope) {
-    if (variants.size >= 64) variants.clear();
+  if (scope) {variants.delete(key); variants.set(key, scope);}
+  else {
+    // Keep only the most recently used few scale/editing variants per content version.
+    if (variants.size >= 4) variants.delete(variants.keys().next().value!);
     scope = {}; variants.set(key, scope);
   }
   return scope;
@@ -68,8 +70,8 @@ export function createWorkbookCanvasCellSource(snapshot: WorkbookSessionSnapshot
         plainCenter: plainCenter(model.cell?.format)};
     },
   });
-  const displayText = (model: WorkbookCellReadModel) => model.isEditing || model.hidden || model.checkbox && model.checkbox.state !== "invalid" ? ""
-    : showFormulas && /^[=+]/.test(model.cell?.input.trimStart() ?? "") ? model.cell!.input : model.display.text;
+  const display = (model: WorkbookCellReadModel) => model.isEditing || model.hidden || model.checkbox && model.checkbox.state !== "invalid" ? {text: ""}
+    : showFormulas && /^[=+]/.test(model.cell?.input.trimStart() ?? "") ? {text: model.cell!.input} : model.display;
   const scope = canvasContentScope(snapshot, sheetId, scale, showFormulas);
   const provider = createCanvasCellSourceProvider({layout, scale, cacheScope: scope, renderKey: scope,
     reader: {
@@ -104,7 +106,7 @@ export function createWorkbookCanvasCellSource(snapshot: WorkbookSessionSnapshot
         return expanded;
       },
     },
-    resolveDisplayText: displayText,
+    resolveDisplay: display,
     resolveTextAlign: model => model.textAlign,
     resolveTextColorOverride: model => model.textColor || ((model.cell?.hyperlink || model.cell?.formulaHyperlinkTarget!==undefined) ? DEFAULT_HYPERLINK_TEXT_COLOR : null),
     resolveTextClipRect: ({model, rect, resolveCellReadModel, window}) => {

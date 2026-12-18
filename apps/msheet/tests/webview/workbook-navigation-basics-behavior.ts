@@ -171,5 +171,7 @@ export async function exerciseGlobalNavigation(view: Bun.WebView, origin: string
   await ui.wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, "B2");
   await ui.wait(`document.querySelector('[role="dialog"]')?.getAttribute('aria-modal')`, "false");
   await Bun.write(new URL("../../../../.tmp/global-navigation-preview.png", import.meta.url), await view.screenshot({format: "png"}));
-  expect(await ui.document()).toEqual(before);
+  const after = await ui.document();
+  expect(after).toEqual({...before, sheets: {...before.sheets,
+    [before.sheetOrder[0]]: {...before.sheets[before.sheetOrder[0]], zoom: 110}}});
 }

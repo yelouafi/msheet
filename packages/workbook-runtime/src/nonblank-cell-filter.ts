@@ -14,6 +14,7 @@ import {objectField, type CellFieldReader} from "./internal/cell-field";
 export interface WorkbookNonBlankCellFilter {
   readonly formatFields?: readonly (keyof CellFormat)[];
   readonly multilineText?: boolean;
+  readonly richText?: boolean;
   readonly multilineDisplayFormat?: boolean;
   readonly includeRanges?: readonly CellRange[];
 }
@@ -35,8 +36,8 @@ export function createNonBlankCellFilter(source: Parameters<typeof readCandidate
   const fields = filter.formatFields ?? [], ranges = (filter.includeRanges ?? []).map(normalizeBounds);
   if (!Array.isArray(fields) || fields.some(field => typeof field !== "string")) throw new TypeError("Expected formatting field names.");
   budget.charge("maxExpressionSteps", fields.length + ranges.length);
-  const retained = queryCaches(JSON.stringify([[...new Set(fields)].sort(), !!filter.multilineText, !!filter.multilineDisplayFormat]));
-  const paths = ownData({format: ["format"], displayFormat: ["format", "displayFormat"], contentKind: ["content", "kind"], contentValue: ["content", "value"], value: ["value"], fields: fields.map(field => ["format", field])});
+  const retained = queryCaches(JSON.stringify([[...new Set(fields)].sort(), !!filter.multilineText, !!filter.multilineDisplayFormat, !!filter.richText]));
+  const paths = ownData({format: ["format"], displayFormat: ["format", "displayFormat"], contentKind: ["content", "kind"], contentValue: ["content", "value"], contentRuns: ["content", "runs"], value: ["value"], fields: fields.map(field => ["format", field])});
   const formatMatches = (format: Readonly<CellFormat> | undefined) => {
     if (!format) return false;
     budget.charge("maxExpressionSteps", fields.length);
@@ -50,9 +51,22 @@ export function createNonBlankCellFilter(source: Parameters<typeof readCandidate
       || !!filter.multilineDisplayFormat && hasLineBreak(read(paths.displayFormat));
   };
   const iterators = [
-    iterator(source.cells, value => formatMatches(value.format)
-      || !!filter.multilineText && value.content?.kind === "literal" && hasLineBreak(value.content.value), retained[0],
-    read => formatFieldsMatch(read) || !!filter.multilineText && read(paths.contentKind) === "literal" && hasLineBreak(read(paths.contentValue))),
+    iterator(source.cells, value => {
+      if (formatMatches(value.format)) return true;
+      if (!filter.richText && !filter.multilineText) return false;
+      const content = value.content;
+      if (content?.kind !== "literal" || typeof content.value !== "string") return false;
+      return !!filter.richText && content.runs !== undefined
+        || !!filter.multilineText && hasLineBreak(content.value);
+    }, retained[0], read => {
+      if (formatFieldsMatch(read)) return true;
+      if (!filter.richText && !filter.multilineText) return false;
+      if (read(paths.contentKind) !== "literal") return false;
+      const value = read(paths.contentValue);
+      if (typeof value !== "string") return false;
+      return !!filter.richText && read(paths.contentRuns) === objectField
+        || !!filter.multilineText && hasLineBreak(value);
+    }),
     iterator(source.calculated, value => !!filter.multilineText && hasLineBreak(value.value), retained[1], read => !!filter.multilineText && hasLineBreak(read(paths.value))),
     iterator<GeneratedCell>(source.generated?.cells ?? null, value => !!filter.multilineText && hasLineBreak(value.value)
       || formatMatches(value.displayFormat === undefined ? undefined : {displayFormat: value.displayFormat}), retained[2]),
@@ -88,6 +102,7 @@ export function createNonBlankCellFilter(source: Parameters<typeof readCandidate
     matches: (row: number, col: number, cell: CellData) => formatMatches(readAuthoredFormat(source, row, col))
       || fields.includes("displayFormat") && cell.format?.displayFormat !== undefined
       || !!filter.multilineDisplayFormat && hasLineBreak(cell.format?.displayFormat)
+      || !!filter.richText && cell.richText !== undefined
       || !!filter.multilineText && hasLineBreak(cell.value)
       || ranges.some(bounds => isCoordInBounds(bounds, {row, col})),
   };

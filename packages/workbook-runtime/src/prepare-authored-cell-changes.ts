@@ -55,7 +55,7 @@ export function* planAuthoredWorkbookChanges(state: Immutable<WorkbookState>, pr
       const overrideChanges = input.tableOverrideChanges ?? input.changes;
       const totals = prepareTableTotalOverrides(tables, sheetId, overrideChanges, budget);
       const overrides = prepareTableFormulaOverrides(totals, sheetId, overrideChanges, budget);
-      const headers = prepareTableHeaders(overrides, sheetId, input.cells, input.changes, budget);
+      const headers = prepareTableHeaders(overrides, sheetId, input.cells, input.changes, budget, sheet);
       if (sheet.protection && headers.renamed.length)
         return {status: "rejected", code: "worksheetProtected", message: "Worksheet protection does not permit changing table headers."};
       tables = headers.tables; renamed.push(...headers.renamed);

@@ -252,7 +252,7 @@ it("E9 silently opens a stamp 1 IndexedDB autosave without rewriting it, then st
 
 it("opens authored native inputs recalculated through the library host's file import", async () => {
   const bytes = await replayDocument();
-  const file = {name: "stale.msheet", size: bytes.byteLength, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)} as unknown as File;
+  const file = {name: "stale.msheet", size: bytes.byteLength, lastModified: 1234, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)} as unknown as File;
   const host = await openWorkbookLibraryHost(new IndexedDbWorkbookLibrary(indexedDB), {runtime: packs, onError: error => {throw error;}});
   const initial = host.entry.id;
   expect(await host.import(file)).toEqual([]);

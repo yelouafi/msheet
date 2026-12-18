@@ -44,7 +44,7 @@ test("replacement table column controls include boundary columns through undo an
     await inputAt("D1", "");
     await view.click('button[aria-label="Undo"]');
     await inputAt("D1", "Column4");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`, "saved");
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await inputAt("A1", "Column1"); await inputAt("D1", "Column4"); await inputAt("C3", "3");

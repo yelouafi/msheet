@@ -1,3 +1,4 @@
+import {importCellTextRuns} from "./xlsx-cell-text-runs";
 import {resolveAuthoredCellFormat} from "@msheet/core/axis-formats";
 import {axisImportWork, importAxisFormats, exportColumnFormats, axisStyleIndex, publishAxisExportLosses} from "./xlsx-codec-axis-formats";
 import {planMapRuntimeXlsxFormulas, renameXlsxSheetReferences} from "./runtime-xlsx-formulas";
@@ -18,7 +19,7 @@ import {
   isValidNamedRangeName,
   resolveNamedRange,
 } from "@msheet/core/named-ranges";
-import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
+import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT, WORKSHEET_ZOOM_DEFAULT, normalizeWorksheetZoom } from "@msheet/core/spreadsheet-defaults";
 import type {
   CellData,
   CellRange,
@@ -47,6 +48,7 @@ import {
   type XlsxCoreProtectionRecord,
   type XlsxCoreStyleRecord,
   type XlsxCoreTableRecord,
+  type XlsxCoreFontRecord,
   type XlsxCoreWorkbookRecord,
   type XlsxCoreWorksheetRecord,
 } from "@msheet/xlsx";
@@ -62,6 +64,7 @@ import {
   cellToCoreStyle,
   materializeInheritedFontColor,
   coreCellToCellData,
+  coreStyleToCellFormat,
   coreConditionalFormatsToState,
   excelColumnWidthToPixels,
   excelRowHeightToPixels,
@@ -412,6 +415,7 @@ function* coreWorksheetToWorksheet(
     })),
     "column",
   );
+  const zoom = importWorksheetZoom(source, warnings);
   const worksheet: XlsxBridgeWorksheet = {
     id: sheetId,
     name: source.name,
@@ -419,6 +423,7 @@ function* coreWorksheetToWorksheet(
     ...(tabColor ? { tabColor } : {}),
     showGridlines: source.showGridlines,
     showZeros: source.showZeros ?? true,
+    ...(zoom === WORKSHEET_ZOOM_DEFAULT ? {} : {zoom}),
     gridRows: Math.max(DEFAULT_ROWS, maxRow),
     gridCols: Math.max(DEFAULT_COLS, maxCol),
     cells,
@@ -823,6 +828,7 @@ function* coreWorkbookToState(
   source: XlsxCoreWorkbookRecord,
   warnings: WarningBag,
   automaticFontStyleIndexes: readonly number[],
+  styleFonts: readonly XlsxCoreFontRecord[] | undefined,
 ): Generator<void, XlsxBridgeDocument, unknown> {
   const automaticAxisFonts = new Set(source.defaultFontColor === undefined ? [] : automaticFontStyleIndexes);
   const sheets: Record<string, XlsxBridgeWorksheet> = {};
@@ -891,6 +897,21 @@ function* coreWorkbookToState(
   });
   const tables = coreTablesToState(source, sheetOrder, sheets, warnings, Object.values(namedRanges).map(name => name.name));
   const pivots = corePivotsToState(source, sheetOrder, sheets, tables, warnings);
+  // Spill and supported pivot classification has removed generated text by now.
+  // Only retained authored literals may contribute runs or their diagnostics.
+  let richTextWork = 0;
+  for (const [index, sourceSheet] of source.sheets.entries()) {
+    const sheet = sheets[sheetOrder[index]];
+    for (const cell of sourceSheet.cells) {
+      if (++richTextWork % 1024 === 0) yield;
+      const key = cellKey(cell.row, cell.col), data = sheet.cells[key];
+      if (!data || data.spill || cell.formula !== undefined || cell.value?.kind !== "string" || !cell.value.runs || typeof data.value !== "string") continue;
+      const styleIndex = cell.styleIndex ?? 0;
+      const style = source.styles[styleIndex] ?? {};
+      const richText = importCellTextRuns(cell.value.runs, data.value, coreStyleToCellFormat(style), source.defaultFont, warnings, sourceSheet.name, styleFonts?.[styleIndex] ?? style.font);
+      if (richText) sheet.cells[key] = {...data, richText};
+    }
+  }
   const sheetObjects = {
     ...coreChartsToState(
       source,
@@ -1173,9 +1194,10 @@ function stateWorksheetToCore(
     const format = resolveAuthoredCellFormat(cell?.format, sheet.rowFormats, sheet.columnFormats, coord.row, coord.col);
     const styledCell = format ? {...(cell ?? {input: "", value: null}),
       format: cell?.format ? format : materializeInheritedFontColor(format, state.defaultTextColor)} : cell;
-    const styleIndex = styleRegistry.add(cellToCoreStyle(styledCell, border, warnings, sheet.name));
+    const style = cellToCoreStyle(styledCell, border, warnings, sheet.name);
+    const styleIndex = styleRegistry.add(style);
     const record = cell
-      ? stateCellToCore(cell, coord.row, coord.col, styleIndex)
+      ? stateCellToCore(cell, coord.row, coord.col, styleIndex, style.font, state.defaultTextColor)
       : styleIndex > 0 ? { row: coord.row, col: coord.col, styleIndex } : null;
     if (record) cells.push(record);
   }
@@ -1358,6 +1380,9 @@ function stateWorksheetToCore(
     ...(tabColor ? { tabColor } : {}),
     showGridlines: sheet.showGridlines !== false,
     showZeros: sheet.showZeros !== false,
+    ...(sheet.zoom === undefined || sheet.zoom === WORKSHEET_ZOOM_DEFAULT ? {} : {
+      zoomScale: String(sheet.zoom), zoomScaleNormal: String(sheet.zoom),
+    }),
     ...(sheet.defaultRowHeight !== undefined
       ? {defaultRowHeight: pixelsToExcelRowHeight(sheet.defaultRowHeight), customHeight: true}
       : {}),
@@ -1485,7 +1510,7 @@ export async function parseXlsxWorkbook(
 export function* planMapDecodedXlsxWorkbook(decoded: Awaited<ReturnType<typeof readXlsx>>): Generator<void, ParsedXlsxWorkbook, unknown> {
   const warnings = new WarningBag();
   warnings.addAll(decoded.warnings);
-  const document = yield* coreWorkbookToState(decoded.workbook, warnings, decoded.automaticFontStyleIndexes ?? []);
+  const document = yield* coreWorkbookToState(decoded.workbook, warnings, decoded.automaticFontStyleIndexes ?? [], decoded.styleFonts);
   applyImportedAutomaticFontColors(decoded, document, warnings);
   // Resolve format references against their original names first; IDs then keep
   // those bindings stable while the runtime receives acceptable sheet names.
@@ -1534,4 +1559,16 @@ export function mapDecodedXlsxWorkbook(decoded: Awaited<ReturnType<typeof readXl
   const plan = planMapDecodedXlsxWorkbook(decoded);
   let step = plan.next(); while (!step.done) step = plan.next();
   return step.value;
+}
+
+/** The document stores Normal zoom even when Excel saved another view mode. In Normal view Excel reads only
+ * zoomScale (a lone zoomScaleNormal opens at 100%); "0" means the default, as Excel writes it. */
+function importWorksheetZoom(source: XlsxCoreWorksheetRecord, warnings: WarningBag): number {
+  const raw = source.view === undefined || source.view === "normal" ? source.zoomScale : source.zoomScaleNormal;
+  if (raw === undefined || raw.trim() === "0") return WORKSHEET_ZOOM_DEFAULT;
+  const value = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw.trim()) ? Number(raw) : NaN;
+  const zoom = Number.isFinite(value) && value > 0 ? normalizeWorksheetZoom(value) : WORKSHEET_ZOOM_DEFAULT;
+  if (zoom !== value) warnings.add("unsupported-content",
+    `Worksheet zoom ${JSON.stringify(raw)} was approximated as ${zoom}%.`, source.name);
+  return zoom;
 }

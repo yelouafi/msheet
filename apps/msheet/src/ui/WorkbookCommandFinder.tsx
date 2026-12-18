@@ -1,4 +1,4 @@
-import {AppMenuBarContent, type AppMenuCommand} from "./AppMenuBarContent";
+import {AppMenuBarContent, type AppMenuCommand, type AppMenuItemSource} from "./AppMenuBarContent";
 import {APP_MENU_SURFACE_COMMANDS, appMenuLabel} from "./app-menu-schema";
 import {getUiStrings} from "./ui-messages";
 import {useMemo, useEffect, useRef, useState, useSyncExternalStore} from "react";
@@ -21,8 +21,10 @@ export interface WorkbookFinderHostCommand extends CommandFinderItem {
 }
 
 /** Remain mounted while closed so merge confirmation and async dispatch retain their lifetime. */
-export function WorkbookCommandFinder({session, controller, open, onClose, hostCommands, displayLanguage, onOutcome, onError, returnFocusToSheet, showMenuBar = false, onEditColorTheme}: {
+export function WorkbookCommandFinder({session, controller, open, onClose, hostCommands, menuSources, displayLanguage, onOutcome, onError, returnFocusToSheet, showMenuBar = false, onEditColorTheme}: {
   showMenuBar?: boolean; onEditColorTheme?: () => void;
+  /** Items the menu bar's sourced submenus load when they open (File > Open recent). */
+  menuSources?: ReadonlyMap<string, AppMenuItemSource>;
   session: WorkbookSession; controller: WorkbookInteractionController; open: boolean; onClose: () => void;
   hostCommands: readonly WorkbookFinderHostCommand[]; displayLanguage?: DisplayLanguageSetting;
   onOutcome: (result: WorkbookInteractionResult) => void; onError: (error: unknown) => void; returnFocusToSheet: () => void;
@@ -105,7 +107,7 @@ export function WorkbookCommandFinder({session, controller, open, onClose, hostC
       run: () => {returnFocusToSheet(); void execute(command.id);}};
   });
   return <>
-    {showMenuBar ? <AppMenuBarContent commands={menuCommands} t={t} onOpenChange={setMenuOpen} /> : null}
+    {showMenuBar ? <AppMenuBarContent commands={menuCommands} sources={menuSources} t={t} onOpenChange={setMenuOpen} /> : null}
     <CommandFinder open={open} commands={commands} displayLanguage={displayLanguage}
       onClose={() => {onClose(); returnFocusToSheet();}} onExecute={id => {void execute(id);}} />
     {confirmation ? <WorkbookMergeConfirmation session={session} command={confirmation} displayLanguage={displayLanguage}

@@ -22,18 +22,21 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
     const data = new DataTransfer(); data.setData('text/plain', ${JSON.stringify(text)});
     grid.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));})()`);};
   const inputAt = async (cell: string, value: string) => {await goTo(cell); await wait(`document.querySelector('textarea[aria-label="Formula bar"]')?.value`, value);};
-  const saved = () => wait(`document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+  const saved = () => wait(`document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`, "saved");
   const saveCopy = async (count: number) => {
-    await key("s", true); await wait(`String(window.__lifecycleDownloads.length)`, String(count));
+    // Shift+mod+S opens Save as…; its defaults (the workbook's name and source format) are downloaded.
+    await key("s", true);
+    await wait(`!!document.querySelector('[data-testid="workbook-save-as-download"]') && !document.querySelector('[data-testid="lazy-surface-frame"]')`);
+    await view.click('[data-testid="workbook-save-as-download"]'); await wait(`String(window.__lifecycleDownloads.length)`, String(count));
   };
   const downloadedDocument = async (index: number) => {
     const bytes = await view.evaluate(`window.__lifecycleDownloads[${index}].blob.arrayBuffer().then(buffer => Array.from(new Uint8Array(buffer)))`) as number[];
     return (await new RuntimeMsheetFormatAdapter({}).import(new Uint8Array(bytes))).document;
   };
-  const newWorkbook = async () => {
+  const newWorkbook = async (createsEntry = true) => {
     const previousId = await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);
     await key("n");
-    await wait(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId !== ${JSON.stringify(previousId)}`);
+    await wait(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId ${createsEntry ? "!==" : "==="} ${JSON.stringify(previousId)}`);
     await wait(`document.querySelector('textarea[aria-label="Formula bar"]')?.value === '' && document.querySelector('[data-testid="active-cell-label"]')?.value === 'A1' && Array.from(document.querySelectorAll('button')).find(button => (button.textContent === 'Undo' || button.getAttribute('aria-label') === 'Undo'))?.disabled === true`);
     await saved();
   };
@@ -123,7 +126,7 @@ export async function exerciseWorkbookFileLifecycle(view: Bun.WebView, origin: s
   await wait(`!!document.querySelector('button[aria-keyshortcuts="Escape"]')`);
   await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))`);
   await wait(`!document.querySelector('[data-testid="workbook-workspace"]')?.closest('[inert]')`);
-  await newWorkbook(); await paste("New workbook edit"); await inputAt("A1", "New workbook edit");
+  await newWorkbook(false); await paste("New workbook edit"); await inputAt("A1", "New workbook edit");
   await view.evaluate(`(async () => {await window.__releaseLifecycleOpen(); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));})()`);
   await inputAt("A1", "New workbook edit"); await saved(); await saveCopy(5);
   expect(await view.evaluate(`window.__lifecycleDownloads[4].name`)).toBe("Untitled spreadsheet.msheet");

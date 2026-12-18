@@ -24,8 +24,9 @@ it("places member controls in the same captured frame and commits their descript
 });
 it("pins frozen member controls, clips scrollbars, and suppresses hidden rows", async () => {
   const session = await fixture(); await session.execute({kind: "sheet.setFreeze", sheetId: "sheet-1", rows: 2, cols: 5});
-  const snapshot = session.snapshot(), initial = createWorkbookGridFrame(snapshot, {...viewport, width: 1000}, {zoom: 1.5});
-  const scrolled = createWorkbookGridFrame(snapshot, {...viewport, width: 1000, scrollLeft: 60, scrollTop: 70}, {zoom: 1.5});
+  await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 150});
+  const snapshot = session.snapshot(), initial = createWorkbookGridFrame(snapshot, {...viewport, width: 1000});
+  const scrolled = createWorkbookGridFrame(snapshot, {...viewport, width: 1000, scrollLeft: 60, scrollTop: 70});
   const east = (frame: typeof initial) => frame.pivotMembers.find(item => item.readModel.label === "East")!;
   expect(east(initial)).toBeDefined(); expect(east(scrolled).buttonRect).toEqual(east(initial).buttonRect); expect(east(scrolled).paneRect).toEqual(east(initial).paneRect);
   expect(new Set(scrolled.pivotMembers.map(item => item.id)).size).toBe(scrolled.pivotMembers.length);

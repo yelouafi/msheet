@@ -13,7 +13,7 @@ export async function openWorkbookBrowser(view: Bun.WebView, origin: string) {
   };
   const formula = 'textarea[aria-label="Formula bar"]', grid = '[data-testid="workbook-grid"]';
   const value = (input: string) => wait(`document.querySelector('${formula}')?.value`, input);
-  const saved = () => wait(`['Saved locally', 'Enregistré localement'].includes(document.querySelector('[role="status"]')?.textContent)`);
+  const saved = () => wait(`document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   const key = async (key: string) => {await view.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: ${JSON.stringify(key)}, bubbles: true, cancelable: true}))`);};
   const goTo = async (reference: string) => {
     await view.evaluate(`(() => {const input = document.querySelector('[data-testid="active-cell-label"]'); input.focus();

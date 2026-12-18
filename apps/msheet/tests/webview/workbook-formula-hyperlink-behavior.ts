@@ -5,6 +5,7 @@ import {join} from "node:path";
 import {loadWorkbookRuntime} from "@msheet/workbook-runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {nativeWorkbookBrowser} from "./native-browser";
+import {openDiskWorkbook,runFinderCommand,saveAsWithDefaults} from "./workbook-test-controls";
 
 export async function exerciseFormulaHyperlinks(view:Bun.WebView,origin:string){
  const directory=await mkdtemp(join(tmpdir(),'msheet-hyperlink-')),visits:string[]=[];
@@ -69,13 +70,11 @@ export async function exerciseFormulaHyperlinks(view:Bun.WebView,origin:string){
   const download=async(name:string)=>{const path=join(directory,name),deadline=Date.now()+8000;do{if(await Bun.file(path).exists())return path;await Bun.sleep(50);}while(Date.now()<deadline);throw Error('Missing '+name);};
   const blank=async()=>{const previous=await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);await view.press('n',{modifiers:['Meta']});await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId!==${JSON.stringify(previous)}`);await ui.goTo('B1');await ui.value('');};
   const open=async(path:string)=>{
-   const previous=await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`),{root}=await view.cdp('DOM.getDocument');
-   const {nodeId}=await view.cdp('DOM.querySelector',{nodeId:root.nodeId,selector:'[data-testid="workbook-open-file"]'});await view.cdp('DOM.setFileInputFiles',{nodeId,files:[path]});
-   await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId!==${JSON.stringify(previous)} && !!document.querySelector('[data-testid="workbook-grid"]')`);
+   await openDiskWorkbook(view,path);
    await ui.goTo('B1');await ui.value(formula);await ui.saved();expect((await cell(0,1)).formulaHyperlinkTarget).toBe(`${base}/two`);expect((await cell(2,1)).formulaHyperlinkTarget).toBe(`${base}/three`);
   };
-  await view.press('s',{modifiers:['Meta','Shift']});const native=await download('Untitled spreadsheet.msheet');await blank();await open(native);await click(2,1);await visited(['/one','/two','/one','/two','/three']);
-  await view.click('[aria-controls="app-menu-file"]');await ui.wait(`!!document.querySelector('[data-testid="app-menu-submenu-file-download"]')`);await view.click('[data-testid="app-menu-submenu-file-download"]');await ui.wait(`!!document.querySelector('[data-command-id="file-download-xlsx"]')`);await view.click('[data-command-id="file-download-xlsx"]');
+  await saveAsWithDefaults(view);const native=await download('Untitled spreadsheet.msheet');await blank();await open(native);await click(2,1);await visited(['/one','/two','/one','/two','/three']);
+  await runFinderCommand(view,'file-download-xlsx');
   const xlsx=await download('Untitled spreadsheet.xlsx');await blank();await open(xlsx);await click(0,1);await visited(['/one','/two','/one','/two','/three','/two']);
   await view.reload();await ui.goTo('B1');await ui.value(formula);await click(2,1);await visited(['/one','/two','/one','/two','/three','/two','/three']);
   await edit('C1','FALSE');await click(0,1);await Bun.sleep(100);expect(visits).toHaveLength(7);expect((await cell(0,1)).hyperlink).toBeUndefined();

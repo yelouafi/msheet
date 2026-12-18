@@ -115,7 +115,8 @@ export function getWorkbookPrintReadModel(snapshot: WorkbookSessionSnapshot, opt
       if (read.isMerged) {
         if (!mergeHasVisibleAxes({start: read.bounds.topLeft, end: read.bounds.bottomRight}, hiddenRows, sheet.filteredRows, hiddenColumns)) return undefined;
       } else if (hiddenRows[coord.row] || hiddenColumns[coord.col] || sheet.filteredRows[coord.row]) return undefined;
-      return {...coord, ...(read.defaultTextColor ? {defaultTextColor: read.defaultTextColor} : {}), text: read.display.text, hasContent: read.hasContent, textAlign: read.textAlign,
+      return {...coord, ...(read.textColor ? {textColor: read.textColor} : {}), ...(read.defaultTextColor ? {defaultTextColor: read.defaultTextColor} : {}), text: read.display.text, ...(read.display.fill ? {fill: read.display.fill} : {}), hasContent: read.hasContent, textAlign: read.textAlign,
+        ...(read.display.runs && !read.hidden ? {runs: read.display.runs} : {}),
         ...(read.centerAcrossSelection ? {centerAcrossSelection: true as const} : {}),
         ...(read.hidden ? {hidden: true} : {}), ...(isNumericValue(read.cell?.value) ? {isNumeric: true} : {}),
         ...(read.cell?.hyperlink ? {hyperlink: true} : {}), ...(read.cell?.format ? {format: read.cell.format} : {}),

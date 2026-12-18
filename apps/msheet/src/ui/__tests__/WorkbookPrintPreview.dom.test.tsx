@@ -251,3 +251,21 @@ it("passes nonsquare fill geometry to CSS on both column pages", async () => {
     view.unmount();
   } finally {session.dispose();}
 });
+
+it("renders measured repeat fill as fixed before/after spans and a clipped flexible leader", async () => {
+  const session = createWorkbookSession({rows: 2, cols: 2}, error => {throw error;});
+  try {
+    expect((await session.execute({kind: "workbook.batch", commands: [
+      {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "1235"}]},
+      {kind: "cells.format", sheetId: "sheet-1", writes: [{row: 0, col: 0, format: {displayFormat: '"x"*.0', align: "center", wrapStyle: "wrap"}}]},
+    ]})).status).toBe("committed");
+    const view = render(<WorkbookPrintPreview session={session} onClose={() => {}} measureTextWidthPx={text => text.length * 8} />);
+    expect(view.getAllByTestId("print-cell-text")).toHaveLength(1);
+    const text = view.getByTestId("print-cell-text"), spans = Array.from(text.querySelectorAll("span"));
+    expect(spans.map(span => span.textContent)).toEqual(["x", ".......", "1235"]);
+    expect(spans.map(span => span.style.flexShrink)).toEqual(["0", "1", "0"]);
+    expect(spans[1].style.overflow).toBe("hidden"); expect(spans[1].style.whiteSpace).toBe("pre");
+    expect(text.style.justifyContent).toBe("flex-start");
+    view.unmount();
+  } finally {session.dispose();}
+});

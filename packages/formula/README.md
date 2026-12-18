@@ -65,3 +65,61 @@ Untagged literal names stay English, independent of workbook locale. `mmmmm`
 displays the first letter of the chosen month name (`J` for 45292, or `j` with
 `[$-fr-FR]mmmmm`). Out-of-range literal date display remains a known gap;
 Excel shows `####`.
+
+## Repeat fill in number formats
+
+`*x` repeats one full Unicode code point to fill the available text width. The
+last fill in a section wins; earlier fills and their characters disappear.
+`FormattedCellDisplay.text` remains fill-free, including ordinary `_x` spacing.
+Its optional `fill: {char, index}` identifies the repeat character and its UTF-16
+insertion offset. Canvas and print lay out the surrounding text at opposite
+edges, including single-line wrapped text and centre-across runs. Multiline or
+over-wide content keeps its ordinary layout without fill. Numeric patterns and
+scaling remain unchanged; numeric fill metadata is accepted only when a marked
+second pass reproduces the unmarked text exactly. `TEXT()` and other string
+consumers (clipboard, CSV, previews and auto-fit) drop the fill and its character.
+
+Numeric marker templates are built from the compiled section and cached per
+resolved decimal/grouping separator pair. A leading fill before `General` on a
+signed negative value sits after the sign. General sections with preceding
+literal output keep their existing text and computed fill index; those Excel
+combinations remain unprobed. Non-BMP fill characters are consumed as full code
+points: `0*😀` on 5 produces text `"5"` (the former broken `"5\uDE00"` is not
+preserved).
+
+## Near-zero cancellation
+
+Cell formulas and defined-name expressions whose outermost syntax is an
+unparenthesised binary `+` or `-` apply Excel's near-zero cancellation after a
+successful numeric operation. For nonzero operands `a`, `b` and nonzero result
+`r`, snap to exactly positive zero when `abs(r) < 2^(e-49)`, where `e` is the
+exact binary exponent of `max(abs(a), abs(b))`. Zero operands and subnormal
+scales do not snap; the eight-ulp boundary is strict. Excel 16.115.2 Mac probes
+(2026-12-16) confirm that a binade straddle uses the larger operand.
+
+Only that final operation snaps, element-wise for arrays. Whole-formula
+parentheses disable it: `=0.5-0.4-0.1` stores zero, while
+`=(0.5-0.4-0.1)` retains `-2.7755575615628914e-17`. Operand parentheses do not
+disable it (`=(0.5-0.4)-0.1`). Dependants consume the stored zero.
+
+The syntax helper owns eligibility. The compiler stores `cancelsAtRoot` as an
+always-present boolean template constant: parenthesised and unparenthesised
+roots therefore cannot share executable templates. Both compiled execution and
+its instruction oracle honour the root instruction flag. The separate root
+entry keeps recursive evaluation, LET and LAMBDA bodies unchanged for the NZ-1
+arithmetic-root rule; no flag is inherited on evaluation contexts. Defined names
+use the root entry in value and reference consumers, including conditional
+formatting and data validation.
+CF/DV rule formulas themselves keep their existing NZ-1 arithmetic-root behavior.
+SUM inside CF/DV formulas and LET/LAMBDA bodies intrinsically snaps its last
+numeric addition under NZ-2.
+
+The shared `snapNearZeroSum` helper leaves the numeric backend and ordinary
+summation unchanged. SUM, SUBTOTAL(9/109) and AGGREGATE(9, ...) now snap only
+their last collected numeric addition, intrinsically even inside another expression.
+Arguments retain left-to-right order and ranges row-major order; skipped blanks
+and referenced text are not steps. A numeric zero, including a coerced direct
+`FALSE` or `"0"`, is a step and never snaps. SUMIF(S) and SUMPRODUCT do not snap (Excel
+probed for SUMIF and SUMPRODUCT; SUMIFS inferred). AVERAGE, AVERAGEIF(S) and
+PERCENTOF remain unchanged (unprobed). SUBTOTAL 109 follows 9 (inferred). See
+[known gaps](../../docs/known-gaps.md#near-zero-cancellation) for remaining scope.

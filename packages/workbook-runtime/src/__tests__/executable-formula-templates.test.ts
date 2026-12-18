@@ -1,3 +1,4 @@
+import {cancelsAtFormulaRoot} from "@msheet/formula/near-zero";
 import {captureEvaluationClock} from "@msheet/core/temporal";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import {expect, it, vi} from "vitest";
@@ -22,7 +23,7 @@ import type {FormulaFunctionRegistryReadView} from "@msheet/formula/function-reg
 
 const registry = createFormulaEnvironment(FORMULA_FUNCTION_PACKS);
 function logical(expression: string): FormulaProgram {
-  try {const ast = parse(tokenize(expression), {functionRegistry: registry}); return {kind: "compiled", ast, ...collectFormulaDependencies(ast)};}
+  try {const ast = parse(tokenize(expression), {functionRegistry: registry}); return {kind: "compiled", ast, cancelsAtRoot: cancelsAtFormulaRoot(ast), ...collectFormulaDependencies(ast)};}
   catch (error) {return {kind: "invalid", message: error instanceof Error ? error.message : "Invalid formula."};}
 }
 function finish<T>(plan: Generator<void, T>): T {let step = plan.next(); while (!step.done) step = plan.next(); return step.value;}

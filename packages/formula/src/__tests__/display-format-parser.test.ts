@@ -81,6 +81,7 @@ describe("display format parser", () => {
       { kind: "date", raw: "mm" },
       { kind: "literal", text: " " },
       { kind: "date", raw: "A/P" },
+      { kind: "fill", char: "-" },
     ]);
   });
 });

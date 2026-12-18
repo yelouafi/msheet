@@ -13,14 +13,15 @@ const controller = new WorkbookInteractionController(session, error => {throw er
 session.beginEdit("short");
 function Fixture() {
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
-  const [zoom, setZoom] = useState(1), [error, setError] = useState("");
+  const [error, setError] = useState("");
+  const zoom = snapshot.workbook.sheet(snapshot.activeSheetId).zoom / 100;
   const b2Value = snapshot.workbook.cell("sheet-1", {row: 1, col: 1})?.value;
 
   return <main style={{padding: 24}}>
     <div style={{display: "flex", gap: 16, marginBottom: 24, flexWrap: "wrap"}}>
       <button onClick={() => session.setEditInput("A long first line that must remain fully visible\nA second line\nA third line")}>Long draft</button>
       <button onClick={() => session.setEditInput("short")}>Short draft</button>
-      <button onClick={() => setZoom(value => value === 1 ? 2 : 1)}>Toggle zoom</button>
+      <button onClick={() => {void session.execute({kind: "sheet.setZoom", sheetId: snapshot.activeSheetId, zoom: zoom === 1 ? 200 : 100});}}>Toggle zoom</button>
       <button data-testid="completion-draft" onClick={() => session.setEditInput("=SU")}>Completion draft</button>
       <button data-testid="autofill-setup" onClick={async () => {session.cancelEdit(); await session.pasteText("1\n3");}}>Autofill setup</button>
       <button data-testid="clipboard-setup" onClick={async () => {session.cancelEdit(); await session.pasteText("3\t=A1*2");}}>Clipboard setup</button>
@@ -94,7 +95,7 @@ function Fixture() {
     </div>
     {new URLSearchParams(location.search).has("pasteSpecial") ? <PasteSpecialLauncher session={session}
       onOutcome={outcome => {if (outcome?.status === "rejected") setError(outcome.code);}} onError={value => setError(String(value))} /> : null}
-    <WorkbookGrid session={session} controller={controller} viewport={{width: 1000, height: 480, scrollLeft: 0, scrollTop: 0}} options={{zoom}}
+    <WorkbookGrid session={session} controller={controller} viewport={{width: 1000, height: 480, scrollLeft: 0, scrollTop: 0}}
       onOutcome={outcome => {if (outcome?.status === "rejected") setError(outcome.code);}}
       onError={value => setError(String(value))} />
   </main>;

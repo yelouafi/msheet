@@ -1,6 +1,7 @@
 import {writeActiveLibraryDocument} from "./workbook-library-storage";
 import {expect, test} from "bun:test";
 import {origin, waitForExpression} from "./harness";
+import {LIBRARY_DATABASE_VERSION} from "../../src/browser-persistence/workbook-library";
 
 // Deliberately seed obsolete storage to prove startup ignores it and preserves its records.
 test("startup ignores obsolete saves without changing their stored records", async () => {
@@ -46,7 +47,7 @@ test("a non-byte native record starts a blank workbook without overwriting saved
   await waitForExpression(view, `document.querySelector('[data-testid="unopenable-workbook-notice"]')?.textContent.includes('could not be opened')`, "true");
   expect(await view.evaluate(`!!document.querySelector('[data-testid="workbook-grid"]')`)).toBe(true);
   expect(await view.evaluate(`new Promise(resolve => {
-    const open = indexedDB.open('msheet-workbook-library', 1);
+    const open = indexedDB.open('msheet-workbook-library', ${LIBRARY_DATABASE_VERSION});
     open.onsuccess = () => {const db = open.result, request = db.transaction('documents').objectStore('documents').getAll();
       request.onsuccess = () => {db.close(); resolve(request.result.filter(value => value?.unexpected === true));};};
   })`)).toEqual([{unexpected: true}]);
@@ -61,7 +62,7 @@ test("an unopenable stored workbook starts a new one with a notice and keeps the
   await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
   expect(await view.evaluate(`document.querySelector('[data-testid="unopenable-workbook-notice"]')?.textContent.includes('could not be opened')`)).toBe(true);
   expect(await view.evaluate(`(async () => {
-    const open = indexedDB.open('msheet-workbook-library', 1);
+    const open = indexedDB.open('msheet-workbook-library', ${LIBRARY_DATABASE_VERSION});
     const db = await new Promise(resolve => {open.onsuccess = () => resolve(open.result);});
     const values = await new Promise(resolve => {const request = db.transaction('documents').objectStore('documents').getAll(); request.onsuccess = () => resolve(request.result);});
     db.close(); return values.includes('not a workbook') && values.length;

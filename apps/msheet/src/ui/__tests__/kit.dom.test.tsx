@@ -5,6 +5,7 @@ import {useState} from "react";
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "vitest";
 import {Button, IconButton} from "../kit/Button";
 import {Checkbox} from "../kit/Checkbox";
+import {Choice, ChoiceList} from "../kit/ChoiceList";
 import {Field} from "../kit/Field";
 import {InlineError} from "../kit/InlineError";
 import {NumberInput, Select, TextInput} from "../kit/inputs";
@@ -57,6 +58,21 @@ describe("IconButton", () => {
     const button = view.getByRole("button", {name: "Close panel"});
     expect(button.getAttribute("title")).toBe("Close panel");
     expect(button.getAttribute("type")).toBe("button");
+  });
+});
+
+describe("ChoiceList", () => {
+  const described = (element: HTMLElement) => (element.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean)
+    .map(id => document.getElementById(id)?.textContent);
+  it("describes each action by its own consequence and warning, merged with the action's own description", () => {
+    const view = render(<><p id="own">Own note</p><ChoiceList>
+      <Choice action={<Button aria-describedby="own">Replace</Button>} description="Removes the copy." warning="Edits are lost." />
+      <Choice action={<Button>Keep both</Button>} description="Opens a second workbook." />
+    </ChoiceList></>);
+    expect(view.getAllByRole("listitem")).toHaveLength(2);
+    expect(described(view.getByRole("button", {name: "Replace"}))).toEqual(["Own note", "Removes the copy.", "Edits are lost."]);
+    expect(described(view.getByRole("button", {name: "Keep both"}))).toEqual(["Opens a second workbook."]);
+    expect(view.getByText("Edits are lost.").closest("li")).toBe(view.getByRole("button", {name: "Replace"}).closest("li"));
   });
 });
 
@@ -199,6 +215,16 @@ describe("RadioGroup", () => {
     expect(ids.map(id => document.getElementById(id)!.textContent)).toEqual(["Pick one", "Choose a direction"]);
     expect(view.getByRole("alert").textContent).toBe("Choose a direction");
   });
+
+  it("describes an option by its own description line only", () => {
+    const view = render(<RadioGroup legend="Format" value="xlsx" onChange={() => {}}
+      options={[{value: "xlsx", label: "Excel workbook (.xlsx)", description: "Opens in Excel."}, {value: "csv", label: "CSV"}]} />);
+    const radios = view.getAllByRole("radio") as HTMLInputElement[];
+    expect(radios).toHaveLength(2);
+    expect(view.getByRole("radio", {name: "Excel workbook (.xlsx)"})).toBe(radios[0]);
+    expect(document.getElementById(radios[0]!.getAttribute("aria-describedby")!)!.textContent).toBe("Opens in Excel.");
+    expect(radios[1]!.hasAttribute("aria-describedby")).toBe(false);
+  });
 });
 
 describe("InlineError", () => {
@@ -289,18 +315,47 @@ describe("KitGallery", () => {
     fireEvent.click(dialogs.getByRole("button", {name: "Open confirmation"}));
     fireEvent.mouseDown(view.getByRole("dialog", {name: "Delete sheet?"}).parentElement!);
     expect(view.queryByRole("dialog")).toBeNull();
+    fireEvent.click(dialogs.getByRole("button", {name: "Open choices dialog"}));
+    const choices = view.getByRole("dialog", {name: "Open workbook"});
+    expect(within(choices).getAllByRole("button").map(button => button.textContent)).toEqual(["Open saved copy", "Replace saved copy", "Keep both", "Cancel"]);
+    fireEvent.click(within(choices).getByRole("button", {name: "Cancel"}));
+    expect(view.queryByRole("dialog")).toBeNull();
     fireEvent.click(dialogs.getByRole("button", {name: "Open picking dialog"}));
     expect(view.getByRole("dialog", {name: "Create table (picking)"}).hasAttribute("aria-modal")).toBe(false);
   });
 
-  it("shows menu item states, a submenu and a menu in a popover", () => {
+  it("shows a sortable table with badges whose header button toggles the order and aria-sort", () => {
+    const view = render(<KitGallery />);
+    const table = within(view.getByTestId("kit-table-demos")).getByRole("table", {name: "Workbooks"});
+    const names = () => within(table).getAllByRole("row").slice(1).map(row => row.querySelector("td")!.textContent);
+    expect(within(table).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Name", "Source", "Size", "Actions"]);
+    const name = within(table).getAllByRole("columnheader")[0];
+    expect(name.getAttribute("aria-sort")).toBe("ascending");
+    expect(within(table).getAllByRole("columnheader").slice(1).map(cell => cell.hasAttribute("aria-sort"))).toEqual([false, false, false]);
+    expect(names()).toEqual(["BudgetCurrent", "Plan", "Scratch"]);
+    fireEvent.click(within(name).getByRole("button", {name: "Name"}));
+    expect(name.getAttribute("aria-sort")).toBe("descending");
+    expect(names()).toEqual(["Scratch", "Plan", "BudgetCurrent"]);
+    // Only sortable headers are buttons; a hidden header label still names its column.
+    expect(within(table).getAllByRole("columnheader").map(cell => cell.querySelector("button") !== null)).toEqual([true, false, false, false]);
+    expect(within(table).getAllByRole("columnheader")[3].querySelector(".sr-only")?.textContent).toBe("Actions");
+  });
+
+  it("shows menu item states, a submenu and a menu in a popover", async () => {
     const view = render(<KitGallery />);
     const demos = within(view.getByTestId("kit-menu-demos"));
     const inline = demos.getByRole("menu", {name: "Menu items"});
     expect([...inline.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]')].map(item => [item.textContent, item.getAttribute("role"), item.disabled]))
-      .toEqual([["CopyCtrl+C", "menuitem", false], ["Wrap", "menuitemradio", false], ["Unavailable", "menuitem", true], ["Delete sheet", "menuitem", false], ["Paste special", "menuitem", false]]);
+      .toEqual([["CopyCtrl+C", "menuitem", false], ["Wrap", "menuitemradio", false], ["Unavailable", "menuitem", true], ["Delete sheet", "menuitem", false], ["Paste special", "menuitem", false], ["Open recent", "menuitem", false]]);
     fireEvent.mouseEnter(within(inline).getByRole("menuitem", {name: "Paste special"}));
     expect(within(inline).getByRole("menu", {name: "Paste special"})).toBeTruthy();
+    // A submenu loaded when it opens: loading first, then two items of the same name told apart by their second line.
+    fireEvent.click(within(inline).getByRole("menuitem", {name: "Open recent"}), {detail: 1});
+    const recent = within(inline).getByRole("menu", {name: "Open recent"});
+    expect(within(recent).getAllByRole("menuitem").map(item => [item.textContent, (item as HTMLButtonElement).disabled])).toEqual([["Loading…", true]]);
+    expect(await within(recent).findByRole("menuitem", {name: "Budget Jan 2, 2026, 9:05 AM"})).toBeTruthy();
+    expect(within(recent).getAllByRole("menuitem").map(item => item.textContent))
+      .toEqual(["Budget Mar 5, 2026, 2:30 PM", "Budget Jan 2, 2026, 9:05 AM"]);
     expect(demos.queryByRole("menu", {name: "Popover menu"})).toBeNull();
     fireEvent.click(demos.getByRole("button", {name: "Open popover menu"}));
     fireEvent.click(within(demos.getByRole("menu", {name: "Popover menu"})).getByRole("menuitemradio", {name: "Wrap"}));

@@ -158,8 +158,9 @@ export default defineConfig(({ mode }) => {
     test: {
       // Large DOM suites load both workbook implementations; bound file contention.
       maxWorkers: 2,
-      // DOM files start with the lazy workspace surfaces loaded (src/test-utils/preload-workspace-surfaces.ts).
-      setupFiles: ["./src/test-utils/preload-workspace-surfaces.ts"],
+      // DOM files start with the lazy workspace surfaces loaded (src/test-utils/preload-workspace-surfaces.ts); fake
+      // IndexedDB key ranges are global, as in a browser.
+      setupFiles: ["./src/test-utils/preload-workspace-surfaces.ts", "./src/browser-persistence/__tests__/indexeddb-key-range.ts"],
       exclude: [...configDefaults.exclude, "tests/webview/**", ".claude/worktrees/**"],
     },
   };

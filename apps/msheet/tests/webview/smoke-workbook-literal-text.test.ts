@@ -14,7 +14,7 @@ test("replacement literal text survives reopening the cell editor and persisted 
     await waitForExpression(view, `document.querySelector(${JSON.stringify(editor)})?.value`, "'=North");
     await view.evaluate(`document.querySelector(${JSON.stringify(editor)}).dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}))`);
     await waitForExpression(view, `!!document.querySelector(${JSON.stringify(editor)})`, "false");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`, "saved");
     await view.navigate(origin + "/");
     // Reload restores the local working position: Enter left the active cell on A2.
     await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value`, "A2");

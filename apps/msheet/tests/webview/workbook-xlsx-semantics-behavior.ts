@@ -3,6 +3,7 @@ import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runt
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {DEFAULT_WORKSHEET_PRINT_SETTINGS} from "@msheet/core/print-settings";
 import {openWorkbookBrowser} from "./workbook-browser";
+import {runFinderCommand} from "./workbook-test-controls";
 
 export async function exerciseXlsxWorkbookSemantics(view: Bun.WebView, origin: string) {
   const ui = await openWorkbookBrowser(view, origin), sheetId = "sheet-1", tableId = "table-1", range = {start: {row: 0, col: 0}, end: {row: 1, col: 1}};
@@ -31,9 +32,7 @@ export async function exerciseXlsxWorkbookSemantics(view: Bun.WebView, origin: s
   await view.evaluate(`(() => {window.__semanticsDownloads = []; const urls = new Map(), create = URL.createObjectURL, click = HTMLAnchorElement.prototype.click;
     URL.createObjectURL = blob => {const url = create(blob); urls.set(url, blob); return url;};
     HTMLAnchorElement.prototype.click = function() {if (this.download && urls.has(this.href)) {window.__semanticsDownloads.push({blob: urls.get(this.href), name: this.download}); return;} return click.call(this);};})()`);
-  await view.click('[aria-controls="app-menu-file"]'); await ui.wait(`!!document.querySelector('[data-testid="app-menu-submenu-file-download"]')`);
-  await view.click('[data-testid="app-menu-submenu-file-download"]'); await ui.wait(`!!document.querySelector('[data-command-id="file-download-xlsx"]')`);
-  await view.click('[data-command-id="file-download-xlsx"]'); await ui.wait(`window.__semanticsDownloads.length`, "1");
+  await runFinderCommand(view, "file-download-xlsx"); await ui.wait(`window.__semanticsDownloads.length`, "1");
   expect(await view.evaluate(`(async () => {const entry = window.__semanticsDownloads[0], bytes = new Uint8Array(await entry.blob.arrayBuffer());
     return {name: entry.name, mimeType: entry.blob.type, zip: String.fromCharCode(bytes[0], bytes[1])};})()`)).toEqual({name: "Workbook semantics.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", zip: "PK"});
   await ui.wait(`document.querySelector('[data-testid="workbook-file-warnings"] summary')?.textContent.includes('1 compatibility warning')`);

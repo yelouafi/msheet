@@ -36,8 +36,9 @@ it("keeps the frame available when optional header discovery fails", async () =>
 it("keeps frozen headers pinned and removes hidden or clipped controls", async () => {
   const session = await fixture();
   await session.execute({kind: "sheet.setFreeze", sheetId: "sheet-1", rows: 1, cols: 5});
-  const snapshot = session.snapshot(), initial = createWorkbookGridFrame(snapshot, viewport, {zoom: 1.5});
-  const scrolled = createWorkbookGridFrame(snapshot, {...viewport, scrollLeft: 65, scrollTop: 120}, {zoom: 1.5});
+  await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 150});
+  const snapshot = session.snapshot(), initial = createWorkbookGridFrame(snapshot, viewport);
+  const scrolled = createWorkbookGridFrame(snapshot, {...viewport, scrollLeft: 65, scrollTop: 120});
   const region = (frame: typeof initial) => frame.pivotFields.find(model => model.readModel.fieldId === "region")!;
   expect(region(initial)).toBeDefined(); expect(region(scrolled).buttonRect).toEqual(region(initial).buttonRect);
   expect(region(scrolled).paneRect).toEqual(region(initial).paneRect);
@@ -55,12 +56,13 @@ it("places report filters at the retained top-right corner across frozen panes",
     {kind: "items", id: "city-filter", fieldId: "city", mode: "exclude", items: []},
   ]}}]});
   await session.execute({kind: "sheet.setFreeze", sheetId: "sheet-1", rows: 1, cols: 8});
+  await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 150});
   const snapshot = session.snapshot(), wide = {...viewport, width: 1500};
-  expect(createWorkbookGridFrame(snapshot, viewport, {zoom: 1.5}).pivotReportFilters).toEqual([]);
-  const initial = createWorkbookGridFrame(snapshot, wide, {zoom: 1.5});
+  expect(createWorkbookGridFrame(snapshot, viewport).pivotReportFilters).toEqual([]);
+  const initial = createWorkbookGridFrame(snapshot, wide);
   expect(initial.pivotReportFilters.map(model => model.readModel.filterId)).toEqual(["region-filter", "city-filter"]);
   expect(initial.pivotReportFilters[0].buttonRect.left - initial.pivotReportFilters[1].buttonRect.left).toBe(26);
-  const scrolled = createWorkbookGridFrame(snapshot, {...wide, scrollLeft: 150, scrollTop: 100}, {zoom: 1.5});
+  const scrolled = createWorkbookGridFrame(snapshot, {...wide, scrollLeft: 150, scrollTop: 100});
   expect(scrolled.pivotReportFilters).toEqual(initial.pivotReportFilters);
   for (const model of scrolled.pivotReportFilters) {
     expect(model.buttonRect.left).toBeGreaterThanOrEqual(0);

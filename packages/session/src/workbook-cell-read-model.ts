@@ -1,3 +1,5 @@
+import {resolveCellTextRuns, type ResolvedCellTextRun} from "./resolve-cell-text-runs";
+import type {FormattedCellDisplay} from "./cell-display";
 import {presentCellFormat} from "@msheet/core/cell-format";
 import {packCellKey, type CellKey} from "@msheet/core/cell-address";
 import { deriveWorkbookCheckboxReadModel, type WorkbookCheckboxReadModel } from "./workbook-checkbox";
@@ -63,7 +65,7 @@ export function getWorkbookSelectionSpillReadModel(snapshot: WorkbookSessionSnap
 
 const MAX_CACHED_CELLS = 50_000;
 const MAX_CACHED_BATCHES = 128;
-const contentBatchCaches = new WeakMap<WorkbookSnapshot, {cells: number; batches: Map<string, readonly ReturnType<typeof deriveWorkbookCellContentReadModel>[]>}>();
+const contentBatchCaches = new WeakMap<object, {cells: number; batches: Map<string, readonly ReturnType<typeof deriveWorkbookCellContentReadModel>[]>}>();
 const batchCaches = new WeakMap<WorkbookSessionSnapshot, {cells: number; batches: Map<string, readonly WorkbookCellReadModel[]>}>();
 
 /** Dense region reads share workbook budgets and conditional-format evaluation.
@@ -79,7 +81,7 @@ export function getWorkbookCellReadModels(snapshot: WorkbookSessionSnapshot, req
   let cache = batchCaches.get(snapshot);
   const cached = cache?.batches.get(key);
   if (cached) return cached;
-  let contentCache = contentBatchCaches.get(snapshot.workbook);
+  let contentCache = contentBatchCaches.get(snapshot.workbook.contentIdentity);
   let content = contentCache?.batches.get(key);
   if (!content) {
     const range = {start: bounds.topLeft, end: bounds.bottomRight};
@@ -95,7 +97,7 @@ export function getWorkbookCellReadModels(snapshot: WorkbookSessionSnapshot, req
     }
     content = Object.freeze(models);
     if (content.length <= MAX_CACHED_CELLS) {
-      if (!contentCache) {contentCache = {cells: 0, batches: new Map()}; contentBatchCaches.set(snapshot.workbook, contentCache);}
+      if (!contentCache) {contentCache = {cells: 0, batches: new Map()}; contentBatchCaches.set(snapshot.workbook.contentIdentity, contentCache);}
       while (contentCache.batches.size >= MAX_CACHED_BATCHES || contentCache.cells + content.length > MAX_CACHED_CELLS) {
         const oldest = contentCache.batches.entries().next().value!;
         contentCache.cells -= oldest[1].length; contentCache.batches.delete(oldest[0]);
@@ -232,7 +234,9 @@ function deriveWorkbookCellText(workbook: WorkbookSnapshot, sheetId: string, sto
   const displayInput = cell && {input: cell.input, source: cell.source, format: cell.format,
     value: value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value ?? null};
   const settings = workbook.settings;
-  const display = presentation.hidden ? {text: ""} : applySheetZeroDisplay(formatCellDisplay(displayInput, settings.locale, settings.dateOrderPreference,
+  const plainDisplay = presentation.hidden ? {text: ""} : applySheetZeroDisplay(formatCellDisplay(displayInput, settings.locale, settings.dateOrderPreference,
     settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage), displayInput, workbook.sheet(sheetId).showZeros);
+  const runs = resolveCellTextRuns(cell, plainDisplay, workbook.colorTheme);
+  const display: FormattedCellDisplay & {readonly runs?: readonly ResolvedCellTextRun[]} = runs ? {...plainDisplay, runs} : plainDisplay;
   return {cell, display, defaultTextColor, ...getCellDisplayAlignment(displayInput), textColor: getCellDisplayTextColor(displayInput, display, "")};
 }

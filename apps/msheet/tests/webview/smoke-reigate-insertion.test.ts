@@ -57,14 +57,15 @@ test("Reigate safe insertion preserves every asset through production UI, exact 
     await preserve(); await summary(75);
     await rm(columnNative);
     const authored = await ui.document(), native = await ui.download(downloads, ".msheet", "file-save-copy", "Save copy");
-    await ui.open(native); expect(await ui.document()).toEqual(authored);
+    // Both downloads share their names with files opened earlier (the first native download, the source XLSX).
+    await ui.open(native, "Keep both"); expect(await ui.document()).toEqual(authored);
     expect((await ui.document()).sheets[id]).toMatchObject({gridRows: 484, gridCols: 27});
     await ui.edit("H3", "Redhill"); await summary(74);
     const external = await ui.download(downloads, ".xlsx", "file-download-xlsx", "XLSX");
     const parsed = await readXlsx(new Uint8Array(await Bun.file(external).arrayBuffer()));
     expect(parsed.workbook.sheets[0].cells.find(cell => cell.row === 483 && cell.col === 0)?.value).toEqual({kind: "string", value: "Returned 474 rows (from 1 to 474) of 556 rows."});
     expect(parsed.workbook.sheets[0].cells.find(cell => cell.row === 1 && cell.col === 22)?.formula).toMatchObject({expression: 'COUNTIF(H2:H483,"Banstead")'});
-    await ui.open(external); await preserve(); await summary(74);
+    await ui.open(external, "Keep both"); await preserve(); await summary(74);
     expect((await ui.document()).sheets[id]).toMatchObject({gridRows: 484, gridCols: 26});
     await ui.edit("H3", "Banstead"); await summary(75); await preserve();
     const final = await ui.document(); await view.reload(); await ui.saved(); expect(await ui.document()).toEqual(final);

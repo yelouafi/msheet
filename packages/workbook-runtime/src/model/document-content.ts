@@ -1,4 +1,7 @@
 import type { CellSource } from "@msheet/core/types";
+import {createUnmeteredBudget} from "./calculation-limits";
+import type { CalculationBudget } from "./calculation-limits";
+import { decodeDocumentTextRuns } from "./document-text-runs";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { CellContent } from "./workbook";
 import type { StoredValue } from "./value";
@@ -34,14 +37,14 @@ function decodeSource(input: unknown, value: Immutable<StoredValue>): Exclude<Ce
 /** Validate authored content without reparsing literals under the host locale or
  * evaluating formula text. Syntactically invalid formulas can legitimately have
  * saved error results; formula/result coherence is a separate loading step. */
-export function decodeDocumentContent(input: unknown): Immutable<CellContent> {
-  const fields = decodeDocumentContentFields(input);
+export function decodeDocumentContent(input: unknown, budget: CalculationBudget = createUnmeteredBudget()): Immutable<CellContent> {
+  const fields = decodeDocumentContentFields(input, budget);
   return typeof fields === "string" ? ownData({kind: "formula", formula: fields}) : fields;
 }
 
 /** Formula text is a validated field, before allocating its logical wrapper. */
-export function decodeDocumentContentFields(input: unknown): string | Immutable<Extract<CellContent, {kind: "literal"}>> {
-  const content = readDocumentRecord(input, ["kind", "formula", "input", "value", "source"]);
+export function decodeDocumentContentFields(input: unknown, budget: CalculationBudget = createUnmeteredBudget()): string | Immutable<Extract<CellContent, {kind: "literal"}>> {
+  const content = readDocumentRecord(input, ["kind", "formula", "input", "value", "source", "runs"]);
   if (content.kind === "formula") {
     if (Object.keys(content).some(key => key !== "kind" && key !== "formula")) throw new TypeError("Invalid document formula content.");
     validateDocumentFormula(content.formula);
@@ -52,5 +55,9 @@ export function decodeDocumentContentFields(input: unknown): string | Immutable<
   }
   const value = decodeDocumentValue(content.value);
   const source = content.source === undefined ? undefined : decodeSource(content.source, value);
-  return ownData({kind: "literal", input: content.input, value, ...(source === undefined ? {} : {source})});
+  if (content.runs !== undefined && (typeof value !== "string" || source?.kind !== "text"))
+    throw new TypeError("Rich text requires a text literal.");
+  const runs = content.runs === undefined ? undefined : decodeDocumentTextRuns(content.runs, value as string, budget);
+  return ownData({kind: "literal", input: content.input, value, ...(source === undefined ? {} : {source}),
+    ...(runs === undefined ? {} : {runs})});
 }

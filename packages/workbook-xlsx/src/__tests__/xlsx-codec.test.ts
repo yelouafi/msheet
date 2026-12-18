@@ -266,7 +266,7 @@ describe("XLSX workbook mapping", () => {
     expect(personsXml).toContain(`id="{${adaId.toUpperCase()}}"`);
     expect(commentsXml).toContain(`parentId="{${rootId.toUpperCase()}}"`);
     expect(commentsXml).toContain("mentionpersonId=");
-    expect(decoded.workbook).toEqual({...source, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true})), colorTheme: expectedOfficePalette, defaultFontColor: "#000000"});
+    expect(decoded.workbook).toEqual({...source, sheets: source.sheets.map(sheet => ({...sheet, showZeros: true})), colorTheme: expectedOfficePalette, defaultFont: {family: "Calibri", size: 11, color: "#000000"}, defaultFontColor: "#000000"});
     expect(decoded.warnings).toEqual([]);
 
     const runtime = createRuntime(), sheetId = "sheet-1";
@@ -3020,7 +3020,7 @@ describe("XLSX workbook mapping", () => {
     })).toThrowError(/import-only/i);
   });
 
-  it("flattens inline rich text and rejects invalid shared-string references", async () => {
+  it("canonicalises fontless inline rich text and rejects invalid shared-string references", async () => {
     const base = encodeXlsxCoreWorkbook({
       dateSystem: "1900",
       calculationMode: "automatic",
@@ -3052,7 +3052,9 @@ describe("XLSX workbook mapping", () => {
     await expectRuntimeAdapterParity("xlsx-codec.test:3160", richBytes);
     const rich = await parseXlsxWorkbook(richBytes);
     expect(rich.state.sheets["sheet-1"]?.cells["0,0"]?.value).toBe("Rich text");
-    expect(rich.warnings.map((warning) => warning.code)).toContain("rich-text");
+    expect(Object.keys(rich.state.sheets["sheet-1"].cells)).toEqual(["0,0"]);
+    expect(rich.state.sheets["sheet-1"].cells["0,0"].richText).toBeUndefined();
+    expect(rich.warnings).toEqual([]);
 
     const invalidWorksheet = new TextEncoder().encode(
       `<?xml version="1.0" encoding="UTF-8"?>`

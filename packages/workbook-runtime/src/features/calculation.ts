@@ -1,3 +1,4 @@
+import {cancelsAtFormulaRoot} from "@msheet/formula/near-zero";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import {MAX_ROWS, MAX_COLS, isCellCoordinate} from "@msheet/core/cell-address";
 import {LocationCodec, type LocationKey} from "../internal/location-codec";
@@ -31,7 +32,7 @@ import { resolveStoredName } from "./names";
 import type { CellValue, MergeRegion, SpreadsheetTable } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import {readEnvironmentNumeric} from "../formula-environment";
-import { evaluateReferenceResult, evaluate, evaluateResult } from "@msheet/formula/evaluator";
+import { evaluateReferenceResult, evaluate, evaluateFormulaRootResult } from "@msheet/formula/evaluator";
 import type { ASTNode, StructuredReferenceNode } from "@msheet/formula/ast";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { formulaValue, formulaResult, createReferenceValue, createDeferredReferenceValue, markBlankTail, type FormulaReferenceBounds, isArrayLikeValue, isReferenceValue, isMultiAreaReferenceValue } from "@msheet/formula/reference-value";
@@ -865,7 +866,9 @@ export function* planCalculation(input: {
               activeNames.add(key);
               try {
                 const context = makeContext(expression.location, evaluationLocation);
-                const result = referenceResult ? evaluateReferenceResult(expression.node, context).value : evaluate(expression.node, context);
+                const cancelAtRoot = cancelsAtFormulaRoot(expression.node);
+                const result = cancelAtRoot ? evaluateFormulaRootResult(expression.node, context, true).value
+                  : referenceResult ? evaluateReferenceResult(expression.node, context).value : evaluate(expression.node, context);
                 // undefined means "name not found" to the domain evaluator;
                 // a resolved definition returning it is instead an invalid value.
                 return result === undefined ? new SpreadsheetError(ErrorType.VALUE) : result;
@@ -1031,8 +1034,8 @@ export function* planCalculation(input: {
           const result = logical.kind === "invalid"
           ? new SpreadsheetError(ErrorType.NAME, logical.message)
           // Eligibility excludes all paths that expose AST nodes to extensions.
-          : evaluateResult(logical.canEvaluateOwnedAst ? logical.ast as ASTNode
-            : detachData<ASTNode>(logical.ast), context);
+          : evaluateFormulaRootResult(logical.canEvaluateOwnedAst ? logical.ast as ASTNode
+            : detachData<ASTNode>(logical.ast), context, logical.cancelsAtRoot);
           // Final references become published values here, while this formula is
           // still on the active path. Reading later in project() would discover
           // selected-cell cycles after cycle membership had already been checked.

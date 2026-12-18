@@ -31,6 +31,8 @@ export type FocusScopeOptions = {
   active?: boolean;
   /** Also return focus when the host removes the scope without `close()` (e.g. a session switch). */
   returnFocusOnUnmount?: boolean;
+  /** Escape from inside an element matching this selector is left to that element (modal and popover). */
+  escapeIgnoreSelector?: string;
 } & ({
   mode: "card";
 } | {
@@ -44,8 +46,6 @@ export type FocusScopeOptions = {
 } | {
   mode: "popover";
   ownerId: string;
-  /** Escape from inside an element matching this selector is left to that element. */
-  escapeIgnoreSelector?: string;
 });
 
 export interface FocusScope {
@@ -150,7 +150,7 @@ export function useFocusScope(options: FocusScopeOptions): FocusScope {
         if (event.isComposing || event.keyCode === 229) return;
         // A card closes on any Escape that reaches the document, as the Find card always has.
         if (event.defaultPrevented && current.mode !== "card") return;
-        if (current.mode === "popover" && current.escapeIgnoreSelector && event.target instanceof Element
+        if (current.mode !== "card" && current.escapeIgnoreSelector && event.target instanceof Element
           && event.target.closest(current.escapeIgnoreSelector)) return;
         event.preventDefault();
         // A modal's Escape is its own: surfaces below it (the Find card's document listener) must not close as well.

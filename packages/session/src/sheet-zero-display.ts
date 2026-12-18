@@ -11,5 +11,6 @@ export function applySheetZeroDisplay(display: FormattedCellDisplay, cell: DeepR
   if (showZeros || !isNumericValue(cell?.value) || cell.value.value !== 0) return display;
   const compiled = getCompiledDisplayFormat(cell.format?.displayFormat);
   if (compiled?.sections[2] && selectDisplayFormatSection(compiled, 0)?.section === compiled.sections[2]) return display;
-  return {...display, text: ""};
+  const {fill: _fill, ...plain} = display;
+  return {...plain, text: ""};
 }

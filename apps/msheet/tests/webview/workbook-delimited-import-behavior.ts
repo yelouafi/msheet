@@ -3,6 +3,7 @@ import {mkdtemp, readFile, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import {nativeWorkbookBrowser} from "./native-browser";
+import {runFinderCommand, saveAsWithDefaults} from "./workbook-test-controls";
 
 /** Real file inputs, keyboard history and filesystem downloads. Evaluation only
  * observes the UI; authored changes use Chrome input through Bun.WebView. */
@@ -43,7 +44,7 @@ export async function exerciseDelimitedTextImport(view: Bun.WebView, origin: str
         .toMatchObject({kind: "literal", value, source: {kind: "text"}});
     await view.press("z", {modifiers: ["Meta"]}); await ui.saved(); expect(await ui.document()).toEqual(before);
     await view.press("z", {modifiers: ["Meta", "Shift"]}); await ui.saved(); expect(await ui.document()).toEqual(imported);
-    await view.press("s", {modifiers: ["Meta", "Shift"]});
+    await saveAsWithDefaults(view);
     const native = await download("Untitled spreadsheet.msheet");
     const previousId = await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);
     await view.press("n", {modifiers: ["Meta"]});
@@ -52,11 +53,7 @@ export async function exerciseDelimitedTextImport(view: Bun.WebView, origin: str
     await ui.wait(`!!document.querySelector('[role="tab"][data-sheet-id="${id}"]')`);
     await view.click(`[role="tab"][data-sheet-id="${id}"]`); await ui.saved();
     expect((await ui.document()).sheets[id].cells).toEqual(cells);
-    await view.click('[aria-controls="app-menu-file"]');
-    await ui.wait(`!!document.querySelector('[data-testid="app-menu-submenu-file-download"]')`);
-    await view.click('[data-testid="app-menu-submenu-file-download"]');
-    await ui.wait(`!!document.querySelector('[data-command-id="file-export-csv"]')`);
-    await view.click('[data-command-id="file-export-csv"]');
+    await runFinderCommand(view, "file-export-csv");
     const csv = await download("contacts.csv");
     expect(await readFile(csv, "utf8")).toBe((await readFile(fixture, "utf8")).trimEnd());
     await selectFile(csv); await selectTextColumns();

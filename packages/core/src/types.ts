@@ -944,10 +944,28 @@ export interface CellCommentThread {
   comments: ThreadedComment[];
 }
 
+/** Partial font overrides; absent fields inherit the cell font. */
+export interface CellTextRunFont {
+  readonly bold?: boolean;
+  readonly italic?: boolean;
+  readonly underline?: boolean;
+  readonly strikethrough?: boolean;
+  readonly fontFamily?: string;
+  readonly fontSize?: number;
+  readonly textColor?: ColorSpec;
+  readonly vertAlign?: "superscript" | "subscript";
+}
+export interface CellTextRun {
+  readonly text: string;
+  readonly font?: CellTextRunFont;
+}
+
 export interface CellData {
   input: string;
   value: CellValue;
   source?: CellSource;
+  /** Derived only from authored literal content. */
+  richText?: readonly CellTextRun[];
   format?: CellFormat;
   spill?: SpillState;
   hyperlink?: CellHyperlink;
@@ -1207,6 +1225,8 @@ export interface Worksheet {
   showGridlines?: boolean;
   /** Whether numeric zeros are displayed. Absent means true. */
   showZeros?: boolean;
+  /** Normal-view zoom percentage, integer 10–400. Absent means 100. */
+  zoom?: number;
   /** Normalized worksheet tab color. Legacy documents without this field have no color. */
   tabColor?: string;
   /** Visible grid dimensions for this worksheet. Legacy documents fall back to workbook config. */

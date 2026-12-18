@@ -1,6 +1,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import {installFileDragGuard} from "./file-drag-guard";
+
+// For the page's whole life, a file dropped anywhere never makes the browser navigate to or download it.
+installFileDragGuard();
 
 if (import.meta.env.DEV) performance.mark("msheet:entry");
 const root = createRoot(document.getElementById("root")!);

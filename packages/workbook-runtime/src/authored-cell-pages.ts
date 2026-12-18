@@ -203,6 +203,7 @@ function ordinaryTemplate(template: Template): boolean {
   if (!record([], ["content"])) return false;
   const kind = graphs.field(pack, 0, ["content", "kind"]);
   if (kind === "formula") return record(["content"], ["kind", "formula"]) && template.nodes.length === seen.size;
+  // Runs are deliberately excluded: their pages require the complete content decoder.
   if (kind !== "literal" || !record(["content"], ["kind", "input", "value"], ["source"])) return false;
   const value = graphs.field(pack, 0, ["content", "value"]);
   if (typeof value === "symbol") {

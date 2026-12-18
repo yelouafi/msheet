@@ -29,6 +29,7 @@ import {
   IconClipboardText,
   IconClipboardTypography,
   IconClock,
+  IconHistory,
   IconColorFilter,
   IconColumnInsertLeft,
   IconColumnInsertRight,
@@ -55,6 +56,7 @@ import {
   IconFilter,
   IconFilterOff,
   IconFolderOpen,
+  IconBooks,
   IconFreezeRowColumn,
   IconFunction,
   IconGripVertical,
@@ -421,9 +423,12 @@ export const BorderAllIcon = /* @__PURE__ */ toolbarIcon(IconBorderAll);
 export const BracesIcon = /* @__PURE__ */ toolbarIcon(IconBraces);
 export const CalendarIcon = /* @__PURE__ */ toolbarIcon(IconCalendar);
 export const ClockIcon = /* @__PURE__ */ toolbarIcon(IconClock);
+export const HistoryIcon = /* @__PURE__ */ toolbarIcon(IconHistory);
 export const CropIcon = /* @__PURE__ */ toolbarIcon(IconCrop);
 export const CurrencyDollarIcon = /* @__PURE__ */ toolbarIcon(IconCurrencyDollar);
 export const DeviceFloppyIcon = /* @__PURE__ */ toolbarIcon(IconDeviceFloppy);
+/** File > Save a copy: a file leaving the browser, distinct from Save's floppy. */
+export const FileDownloadIcon = /* @__PURE__ */ toolbarIcon(IconFileDownload);
 export const DownloadIcon = /* @__PURE__ */ toolbarIcon(IconDownload);
 export const EyeIcon = /* @__PURE__ */ toolbarIcon(IconEye);
 export const FilePlusIcon = /* @__PURE__ */ toolbarIcon(IconFilePlus);
@@ -432,6 +437,7 @@ export const FileTextIcon = /* @__PURE__ */ toolbarIcon(IconFileText);
 export const FileTypeCsvIcon = /* @__PURE__ */ toolbarIcon(IconFileTypeCsv);
 export const FileTypeXlsIcon = /* @__PURE__ */ toolbarIcon(IconFileTypeXls);
 export const FolderOpenIcon = /* @__PURE__ */ toolbarIcon(IconFolderOpen);
+export const LibraryIcon = /* @__PURE__ */ toolbarIcon(IconBooks);
 export const HeadingIcon = /* @__PURE__ */ toolbarIcon(IconHeading);
 export const LayoutBoardIcon = /* @__PURE__ */ toolbarIcon(IconLayoutBoard);
 export const LayoutGridIcon = /* @__PURE__ */ toolbarIcon(IconLayoutGrid);

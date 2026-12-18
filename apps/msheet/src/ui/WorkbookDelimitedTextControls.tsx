@@ -39,22 +39,28 @@ export function useWorkbookDelimitedTextControls(session: WorkbookSession, displ
   const parseError = (cause: unknown) => cause instanceof DelimitedTextParseError
     ? t(cause.code === "unterminatedQuotedField" ? "toolbar.importDelimitedTextInvalid" : "toolbar.delimitedTextLimit")
     : t("toolbar.importDelimitedTextError");
-  const importFile = async (file: File) => {
-    if (committing.current || session.snapshot().editing) return;
+  /** Reads `file` into the import preview; resolves whether the preview opened (failures post their own notice). */
+  const importFile = async (file: File): Promise<boolean> => {
+    if (committing.current || session.snapshot().editing) return false;
     setBusy(true); setError(null); setPreview(null);
     const request = ++generation.current;
     try {
       if (file.size > WORKBOOK_DELIMITED_TEXT_MAX_LENGTH) throw new DelimitedTextParseError("textLimit", 0);
       const text = await file.text();
-      if (generation.current !== request) return;
+      if (generation.current !== request) return false;
       // The sniffed delimiter, else the file type's; the preview offers an override.
       const body = text.replace(/^\uFEFF/, ""), delimiter = sniffDelimiter(body)
         ?? (/\.tsv$/i.test(file.name) || file.type === "text/tab-separated-values" ? "\t" : ",");
       const rows = parse(body, delimiter);
       const fileName = file.name.split(/[\\/]/).pop() ?? "", name = fileName.replace(/\.(csv|tsv)$/i, "");
+      // The slot holds one modal: a dialog opened while the file was read keeps it, and the file is not imported.
+      const holder = latestHost.current.modal;
+      if (holder && holder.id !== "delimitedImport") {setError(t("delimitedImport.blockedByDialog", {name: fileName})); return false;}
       setPreview({name, fileName, text: body, delimiter, rows, request});
+      return true;
     } catch (cause) {
       if (generation.current === request) setError(parseError(cause));
+      return false;
     } finally {
       if (generation.current === request) setBusy(false);
     }
@@ -85,28 +91,37 @@ export function useWorkbookDelimitedTextControls(session: WorkbookSession, displ
     if (committing.current) return;
     generation.current++; setPreview(null); setBusy(false); setError(null);
   };
-  const exportFile = (kind: "csv" | "tsv") => {
-    if (busy || preview || session.snapshot().editing) return;
+  /**
+   * Downloads the active sheet as `{fileName}.{kind}` (default: the sheet name). Returns the failure message, or null
+   * once the download started; nothing runs while editing, importing or previewing an import.
+   */
+  const exportAs = (kind: "csv" | "tsv", fileName?: string): string | null => {
+    if (busy || preview || session.snapshot().editing) return t("toolbar.exportDelimitedTextError");
     try {
       const model = getWorkbookDelimitedTextExportReadModel(session.snapshot(), kind === "csv" ? "," : "\t");
-      if (model.status !== "available") {
-        setError(t(model.reason === "textLimit" || model.reason === "calculationLimit"
-          ? "toolbar.delimitedTextLimit" : "toolbar.exportDelimitedTextError")); return;
-      }
-      const name = model.sheetName.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim() || "Sheet";
+      if (model.status !== "available") return t(model.reason === "textLimit" || model.reason === "calculationLimit"
+        ? "toolbar.delimitedTextLimit" : "toolbar.exportDelimitedTextError");
+      const name = fileName ?? (model.sheetName.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim() || "Sheet");
       const url = URL.createObjectURL(new Blob([model.text], {type: kind === "csv" ? "text/csv;charset=utf-8" : "text/tab-separated-values;charset=utf-8"}));
       const anchor = document.createElement("a");
       try {
         anchor.href = url; anchor.download = `${name}.${kind}`; anchor.style.display = "none";
-        document.body.appendChild(anchor); anchor.click(); setError(null);
+        document.body.appendChild(anchor); anchor.click();
       } finally {anchor.remove(); URL.revokeObjectURL(url);}
-    } catch {setError(t("toolbar.exportDelimitedTextError"));}
+      return null;
+    } catch {return t("toolbar.exportDelimitedTextError");}
+  };
+  const exportFile = (kind: "csv" | "tsv") => {
+    if (busy || preview || session.snapshot().editing) return;
+    setError(exportAs(kind));
   };
   const disabled = !!snapshot.editing || busy || preview !== null;
   // The import/export error goes to the message area; while the preview is open the dialog shows it instead.
   const notice: MessageAreaItem | null = failure && !preview ? {id: `delimited-text-error:${failure.id}`, tier: "error", render: () =>
     <MessageBanner tone="danger" testId="delimited-text-import-error" dismissLabel={t("feedback.dismiss")} onDismiss={() => setFailure(null)}>{failure.text}</MessageBanner>} : null;
-  return {disabled, error, notice, preview, busy, applyImport, cancelImport, changeDelimiter, commands: [
+  return {disabled, error, notice, preview, busy, applyImport, cancelImport, changeDelimiter, exportAs,
+    /** The import preview for a picked file (File > Open hands CSV/TSV files here). */
+    importFile, commands: [
     {id: "file-import-delimited", enabled: !disabled, run: () => input.current?.click()},
     {id: "file-export-csv", enabled: !disabled, run: () => exportFile("csv")},
     {id: "file-export-tsv", enabled: !disabled, run: () => exportFile("tsv")},
@@ -121,7 +136,7 @@ export function WorkbookDelimitedTextControlsView({controls, displayLanguage}: {
   controls: ReturnType<typeof useWorkbookDelimitedTextControls>; displayLanguage?: DisplayLanguageSetting;
 }) {
   return <>{controls.fileInput}
-    {controls.preview ? <ToolbarFloatingContent><WorkbookDelimitedTextImportDialog key={controls.preview.request} name={controls.preview.fileName} rows={controls.preview.rows}
+    {controls.preview ? <ToolbarFloatingContent><WorkbookDelimitedTextImportDialog key={controls.preview.request} name={controls.preview.fileName} sheetName={controls.preview.name} rows={controls.preview.rows}
       delimiter={controls.preview.delimiter} onDelimiterChange={controls.changeDelimiter} busy={controls.busy} error={controls.error} onImport={options => {void controls.applyImport(options);}} onCancel={controls.cancelImport} displayLanguage={displayLanguage} /></ToolbarFloatingContent> : null}</>;
 }
 

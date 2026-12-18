@@ -34,7 +34,7 @@ test("replacement print preview edits settings, prints, undoes and persists", as
     expect(await view.evaluate(`document.querySelector('[data-testid="print-gridlines"]')?.checked`)).toBe(false);
     expect(await view.evaluate(`document.querySelector('[data-testid="print-scope"]')?.value`)).toBe("selection");
     await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`);
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await runMenuCommand(view, "print"); await ready();

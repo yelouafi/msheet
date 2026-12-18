@@ -332,8 +332,9 @@ export function formatDisplayFormatPreview(
     functionLanguage,
   );
 
+  const {fill: _fill, ...plain} = display;
   return {
-    ...display,
+    ...plain,
     text: normalizePreviewWhitespace(display.text, locale, decimalSeparator, thousandsSeparator),
   };
 }

@@ -42,7 +42,7 @@ function buildCells(
         };
       },
     },
-    resolveDisplayText: cell => String(cell.cell?.value ?? ""),
+    resolveDisplay: cell => ({text: String(cell.cell?.value ?? "")}),
     resolveTextAlign: () => textAlign,
     resolveTextColorOverride: () => null,
     resolveTextClipRect: ({ model: cell, rect, resolveCellReadModel, window: paneWindow }) =>

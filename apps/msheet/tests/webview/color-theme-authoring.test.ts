@@ -1,11 +1,11 @@
 import {test, expect} from "bun:test";
 import {mkdir, readdir} from "node:fs/promises";
-import {resolve} from "node:path";
+import {basename, resolve} from "node:path";
 import {nativeWorkbookBrowser} from "./native-browser";
 import {startCompiledWorkbookServer} from "./compiled-workbook-server";
 import {assertColorThemePdf} from "./color-theme-print-pdf";
 import {readActiveLibraryBytes} from "./workbook-library-storage";
-import {runMenuCommand} from "./workbook-test-controls";
+import {openDiskWorkbook, runMenuCommand} from "./workbook-test-controls";
 
 const root = resolve(import.meta.dir, "../../../..");
 const source = resolve(root, "packages/workbook-xlsx/test-data/color-themes/custom-source.xlsx");
@@ -114,12 +114,9 @@ for (const width of [1280, 900]) test(`theme authoring and native/XLSX continuat
       await view.press("Enter");
       await ui.wait(`!document.querySelector('[data-testid="command-finder-layer"]')`);
     };
+    // A download named like the source file opened first is reopened as a separate workbook.
     const open = async (path: string) => {
-      const previous = await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId`);
-      const {root} = await view.cdp("DOM.getDocument");
-      const {nodeId} = await view.cdp("DOM.querySelector", {nodeId: root.nodeId, selector: '[data-testid="workbook-open-file"]'});
-      await view.cdp("DOM.setFileInputFiles", {nodeId, files: [path]});
-      await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId!==${JSON.stringify(previous)}`);
+      await openDiskWorkbook(view, path, {reopen: path !== source && basename(path) === basename(source) ? "Keep both" : undefined});
       await ui.saved();
     };
     const download = async (extension: string, id: string, query: string, name: string) => {

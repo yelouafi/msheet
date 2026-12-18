@@ -7,7 +7,7 @@ import {createWorkbookSession, type WorkbookSession} from "@msheet/session/runti
 import {WorkbookInteractionController} from "@msheet/interaction";
 import {WorkbookWorkspace} from "../WorkbookWorkspace";
 import {mockGridLayout} from "./grid-canvas-dom-test-harness";
-import {runAppMenuCommand} from "./workbook-toolbar-test-helpers";
+import {runAppMenuCommand, runFinderCommand} from "./workbook-toolbar-test-helpers";
 vi.mock("../../store/spreadsheet-store", () => {throw Error("Message area tests must not load the legacy store.");});
 
 // docs/ui-shell.md "Shell layout": one message area under the formula bar, priority save failure > errors > validation >
@@ -132,7 +132,8 @@ describe("workspace message area", () => {
     const view = render(element(props));
     if (kind === "delimited-text-import-error") fireEvent.change(view.getByTestId("delimited-text-file-input"),
       {target: {files: [{name: "bad.csv", size: 13, type: "text/csv", text: async () => "\"unterminated"}]}});
-    if (kind === "save-copy") runAppMenuCommand(view.container, "file-save-copy");
+    // Save a copy stays a command finder entry (File > Save as… replaced it in the menu).
+    if (kind === "save-copy") await runFinderCommand(view.container, "file-save-copy");
     if (kind === "workbook-operation-error") runAppMenuCommand(view.container, "file-new-workbook");
     if (kind === "workbook-validation-feedback") await act(async () => {await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "B"}]});});
     await waitFor(() => expect(view.queryByTestId("workbook-message-area")).not.toBeNull());
@@ -142,6 +143,54 @@ describe("workspace message area", () => {
     expect(document.activeElement).toBe(view.getByTestId("workbook-grid"));
     await user.keyboard("x");
     await waitFor(() => expect(session.snapshot().editing?.input).toBe("x"));
+  });
+
+  it("queues the also-open-in-another-tab warning with the file warnings, ahead of the copy notice, until dismissed", async () => {
+    vi.useFakeTimers({toFake: ["Date"]});
+    const onDismiss = vi.fn(), otherTabWarning = {id: 1, onDismiss};
+    const view = render(element({fileNotice: xlsxWarnings, otherTabWarning}));
+    view.rerender(element({fileNotice: {fileName: "Budget (copy)", operation: "copy", diagnostics: []}, otherTabWarning}));
+    const visible = () => [area(view).dataset.tier, view.getByTestId("workbook-message-area").querySelector("[data-testid]")!.getAttribute("data-testid")];
+    const shown = [visible()];
+    for (let index = 0; index < 2; index++) {fireEvent.click(view.getByRole("button", {name: /^Show next message/})); shown.push(visible());}
+    expect(shown).toEqual([["warning", "workbook-other-tab-warning"], ["warning", "workbook-file-warnings"], ["info", "workbook-copy-made"]]);
+    fireEvent.click(view.getByRole("button", {name: /^Show next message/}));
+    const warning = view.getByTestId("workbook-other-tab-warning");
+    expect(warning.getAttribute("role")).toBe("status"); expect(warning.dataset.tone).toBe("warning");
+    expect(within(warning).getByTestId("workbook-message-text").textContent)
+      .toBe("This workbook is open in another tab. Changes saved in one tab can make saving fail in the other. Close one tab to be safe.");
+    fireEvent.click(within(warning).getByRole("button", {name: "Dismiss notification"}));
+    expect(onDismiss).toHaveBeenCalledOnce();
+    // The host clears the notice after a dismissal.
+    view.rerender(element({fileNotice: {fileName: "Budget (copy)", operation: "copy", diagnostics: []}}));
+    expect(view.queryByTestId("workbook-other-tab-warning")).toBeNull();
+    expect(visible()).toEqual(["warning", "workbook-file-warnings"]);
+  });
+
+  it("words the also-open-in-another-tab warning in French", () => {
+    const view = render(element({displayLanguage: "fr", otherTabWarning: {id: 1, onDismiss: () => {}}}));
+    const warning = view.getByTestId("workbook-other-tab-warning");
+    expect(within(warning).getByTestId("workbook-message-text").textContent)
+      .toBe("Ce classeur est ouvert dans un autre onglet. Les modifications enregistrées dans un onglet peuvent empêcher l'enregistrement dans l'autre. Fermez un onglet par précaution.");
+    expect(within(warning).getByRole("button", {name: "Fermer la notification"})).toBeTruthy();
+  });
+
+  it.each([
+    {language: "en" as const, dismiss: "Dismiss notification",
+      text: "A version of this workbook could not be kept in its version history (browser storage may be full). Your changes are saved."},
+    {language: "fr" as const, dismiss: "Fermer la notification",
+      text: "Une version de ce classeur n’a pas pu être conservée dans son historique des versions (le stockage du navigateur est peut-être plein). Vos modifications sont enregistrées."},
+  ])("shows the version-history warning as a dismissible warning ($language)", ({language, dismiss, text}) => {
+    const onDismiss = vi.fn();
+    const view = render(element({displayLanguage: language, persistenceState: "saved", historyWarning: {id: 1, onDismiss}}));
+    expect(area(view).dataset.tier).toBe("warning");
+    const warning = view.getByTestId("workbook-history-warning");
+    expect(warning.dataset.tone).toBe("warning"); expect(warning.getAttribute("role")).toBe("status");
+    expect(within(warning).getByTestId("workbook-message-text").textContent).toBe(text);
+    fireEvent.click(within(warning).getByRole("button", {name: dismiss}));
+    expect(onDismiss).toHaveBeenCalledOnce();
+    view.rerender(element({displayLanguage: language, persistenceState: "saved"}));
+    expect(view.queryByTestId("workbook-history-warning")).toBeNull();
   });
 
   it("shows sheet operations as information notices queued behind a save failure, without replaying on mount", async () => {

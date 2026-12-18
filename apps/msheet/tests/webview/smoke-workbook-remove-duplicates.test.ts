@@ -40,7 +40,7 @@ test("replacement duplicate dialog selects keys and persists compaction through 
     await expectInput("A3", "tea"); await expectInput("A4", "Coffee");
     await view.click('button[aria-label="Redo"]');
     await expectInput("A3", "Coffee");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`, "saved");
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await expectInput("A3", "Coffee"); await expectInput("A4", "");

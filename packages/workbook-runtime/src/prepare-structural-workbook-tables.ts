@@ -99,7 +99,7 @@ export function* planStructuralWorkbookTables(document: Immutable<AuthoredWorkbo
     const formulas = prepareStructuralTableFormulas(table, geometry.table, host, target, axis, base.splice, budget, generatedRegions);
     const contents = prepareStructuralTableCells(formulas, host.cells, sheetId, axis, base.splice, budget);
     const headerEditor = new CellEditor<AuthoredCell>(contents.cells, new PackedCellCodec<AuthoredCell>());
-    if (geometry.addedColumns.length) writeTableHeaderCells(headerEditor, contents.table, budget);
+    if (geometry.addedColumns.length) writeTableHeaderCells(headerEditor, contents.table, budget, host);
     const headers = headerEditor.finish();
     const totals = prepareTableTotalCells(contents.table, headers.cells, budget);
     const final = reconcileCellChanges(document.sheets[host.id].cells, totals.cells,

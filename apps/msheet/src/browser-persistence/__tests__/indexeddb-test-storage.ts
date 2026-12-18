@@ -1,6 +1,6 @@
 import {IDBFactory} from "fake-indexeddb";
 import {vi} from "vitest";
-import {LIBRARY_DATABASE_NAME} from "../workbook-library";
+import {LIBRARY_DATABASE_NAME, LIBRARY_DATABASE_VERSION} from "../workbook-library";
 
 export function installIndexedDb() {
   const factory = new IDBFactory();
@@ -18,7 +18,7 @@ export function installIndexedDb() {
 
 export async function storedDocument(factory: IDBFactory, id: string, replacement?: unknown) {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = factory.open(LIBRARY_DATABASE_NAME, 1);
+    const request = factory.open(LIBRARY_DATABASE_NAME, LIBRARY_DATABASE_VERSION);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
@@ -37,7 +37,7 @@ export async function storedDocument(factory: IDBFactory, id: string, replacemen
 /** Inspect raw stores even when catalog validation rejects a metadata record. */
 export async function storedLibraryContents(factory: IDBFactory, metadata?: {id: string}) {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = factory.open(LIBRARY_DATABASE_NAME, 1);
+    const request = factory.open(LIBRARY_DATABASE_NAME, LIBRARY_DATABASE_VERSION);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });

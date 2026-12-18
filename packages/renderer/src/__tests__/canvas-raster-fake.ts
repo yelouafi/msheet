@@ -19,6 +19,14 @@ export class CanvasRasterFake implements GridCanvasContext2D, GridCanvasSurface 
   paints: RasterPaint[] = [];
   texts: { text: string; x: number; align: GridCanvasTextAlign }[] = [];
   measurements = 0;
+  textPaints: {text: string; x: number; y: number; font: string; color: unknown; align: GridCanvasTextAlign}[] = [];
+  constructor(private readonly referenceFontSize = 12) {}
+  private textMetrics(text: string) {
+    const size = Number(/([\d.]+)px/.exec(this.font)?.[1] ?? this.referenceFontSize);
+    const scale = size / this.referenceFontSize;
+    return {width: text.length * (/\b700\b/.test(this.font) ? 12 : 8) * scale,
+      fontBoundingBoxAscent: 10 * scale, fontBoundingBoxDescent: 2 * scale};
+  }
   private tx = 0;
   private ty = 0;
   private scale = 1;
@@ -28,7 +36,7 @@ export class CanvasRasterFake implements GridCanvasContext2D, GridCanvasSurface 
   getContext() { return this; }
   measureText(text: string) {
     this.measurements++;
-    return { width: text.length * (this.font.startsWith("700") ? 12 : 8), fontBoundingBoxAscent: 10, fontBoundingBoxDescent: 2 };
+    return this.textMetrics(text);
   }
   private transformed(x: number, y: number, width: number, height: number): Rect {
     return { left: x * this.scale + this.tx, top: y * this.scale + this.ty, width: width * this.scale, height: height * this.scale };
@@ -59,10 +67,11 @@ export class CanvasRasterFake implements GridCanvasContext2D, GridCanvasSurface 
   }
   fillText(text: string, x: number, y: number) {
     this.texts.push({text, x, align: this.textAlign});
+    this.textPaints.push({text, x, y, font: this.font, color: this.fillStyle, align: this.textAlign});
     // Do not count rasterization itself as a layout measurement.
-    const width = text.length * (this.font.startsWith("700") ? 12 : 8);
+    const {width, fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent} = this.textMetrics(text);
     const left = this.textAlign === "right" ? x - width : this.textAlign === "center" ? x - width / 2 : x;
-    this.fillRect(left, y - 10, width, 12);
+    this.fillRect(left, y - ascent, width, ascent + descent);
   }
   drawImage(image: unknown, dx: number, dy: number, dWidth?: number, dHeight?: number) {
     const source = image as CanvasRasterFake;

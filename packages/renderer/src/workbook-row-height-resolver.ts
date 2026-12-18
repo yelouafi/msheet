@@ -1,17 +1,20 @@
 import {createCenterAcrossRunWidthReader} from "./center-across-run-width";
 import {plainCenter} from "./center-across-selection";
+import {getCanvasRichTextLines} from "./sheet-canvas-rich-text";
+import {getWorkbookTextMeasurementSegments} from "./workbook-text-measurement";
 import {splitCanvasTextLines} from "./sheet-canvas-text";
 import {isCoordInBounds, normalizeBounds} from "@msheet/core/bounds";
 import type {CellFormat, CellRange} from "@msheet/core/types";
 import {getWorkbookCellTextReadModel, type WorkbookRowHeightResolver, type WorkbookAutomaticRowHeight} from "@msheet/session/runtime";
 import {DEFAULT_COL_WIDTH} from "@msheet/core/spreadsheet-defaults";
 import {getCanvasCellFontFamily, getCanvasCellFontStyle, getCanvasCellFontWeight, getCanvasCellLineHeight,
-  getCanvasCellTextSize, getCanvasCellWrapStyle, getCanvasCellIndentLevel} from "./sheet-canvas-cell-style";
+  resolveCanvasCellTextSegments, getCanvasCellTextSize, getCanvasCellWrapStyle, getCanvasCellIndentLevel} from "./sheet-canvas-cell-style";
 import {SHEET_CELL_PADDING_X, SHEET_CELL_PADDING_Y, SHEET_CELL_INDENT_WIDTH} from "./sheet-canvas-types";
 
 /** Browser hosts render this hidden measurement element mechanically. */
 export interface WorkbookTextMeasurementViewModel {
   readonly text: string;
+  readonly segments?: readonly {readonly text: string; readonly style: Readonly<Record<string, string>>}[];
   readonly availableTextWidth: number;
   readonly wrapStyle: "wrap" | "overflow";
   readonly style: Readonly<Record<string, string>>;
@@ -48,7 +51,7 @@ export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasureme
         }));
       const scanStarted = host.now?.();
       const cells = candidate.nonBlankCells(sheet.id, [{start: {row: 0, col: 0}, end: {row: sheet.rows - 1, col: sheet.columns - 1}}], undefined,
-        {formatFields: ["wrapStyle", "fontSize"], multilineText: true, multilineDisplayFormat: true,
+        {formatFields: ["wrapStyle", "fontSize"], multilineText: true, multilineDisplayFormat: true, richText: true,
           includeRanges: conditionalRanges.map(bounds => ({start: bounds.topLeft, end: bounds.bottomRight}))});
       // A cold sparse-filter scan must not extend the following measurement
       // and publication task. Let input and an observed frame run between them.
@@ -60,7 +63,7 @@ export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasureme
       for (const entry of cells) {
         if (isCanceled()) return {updates: [], automaticRows: []};
         if (++traversed % 2048 === 0) {await host.yieldExecution(); if (isCanceled()) return {updates: [], automaticRows: []};}
-        if (!mayRequireHeight(candidate.authoredFormat(sheet.id, entry)) && !hasLineBreak(entry.cell.value)
+        if (!mayRequireHeight(candidate.authoredFormat(sheet.id, entry)) && entry.cell.richText === undefined && !hasLineBreak(entry.cell.value)
           && !conditionalRanges.some(bounds => isCoordInBounds(bounds, entry))) continue;
         if (++work >= 128) {work -= 128; await host.yieldExecution(); if (isCanceled()) return {updates: [], automaticRows: []};}
         const model = getWorkbookCellTextReadModel(candidate, sheet.id, entry);
@@ -69,6 +72,7 @@ export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasureme
         const row = entry.row, cell = model.cell, text = model.display.text;
         const baseSize = bases.has(row) ? bases.get(row)! : sheet.rowHeights[row] ?? null;
         const base = baseSize ?? sheet.defaultRowHeight, lineHeight = getCanvasCellLineHeight(cell);
+        const segments = model.display.runs ? resolveCanvasCellTextSegments(cell, model.display.runs, "", false, 1) : undefined;
         let required = base;
         if (getCanvasCellWrapStyle(cell) === "wrap") {
           let width = 0;
@@ -85,7 +89,7 @@ export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasureme
           if (width === 0) continue;
           const indent = getCanvasCellIndentLevel(cell) * SHEET_CELL_INDENT_WIDTH;
           const availableTextWidth = Math.max(0, width - SHEET_CELL_PADDING_X * 2 - indent);
-          const measured = host.measureText({text, availableTextWidth, wrapStyle: "wrap",
+          const measured = host.measureText({text, ...(segments ? {segments: getWorkbookTextMeasurementSegments(segments)} : {}), availableTextWidth, wrapStyle: "wrap",
             style: {position: "fixed", left: "-99999px", top: "0", visibility: "hidden", pointerEvents: "none",
               display: "inline-flex", boxSizing: "content-box", width: `${availableTextWidth}px`, height: "auto",
               minWidth: "0", minHeight: "0", maxHeight: "none", overflow: "visible",
@@ -93,7 +97,7 @@ export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasureme
               fontWeight: `${getCanvasCellFontWeight(cell)}`, fontStyle: getCanvasCellFontStyle(cell), lineHeight: `${lineHeight}px`,
               paddingLeft: `${SHEET_CELL_PADDING_X + indent}px`, paddingRight: `${SHEET_CELL_PADDING_X}px`,
               paddingTop: `${SHEET_CELL_PADDING_Y}px`, paddingBottom: `${SHEET_CELL_PADDING_Y}px`},
-            contentStyle: {width: "100%", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: `${lineHeight}px`}});
+            contentStyle: {width: "100%", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: segments ? "0" : `${lineHeight}px`}});
           if (measured === null) {
             // Lack of a host measurement cannot shrink a previously measured row.
             required = sheet.rowHeights[row] ?? base;
@@ -103,8 +107,9 @@ export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasureme
             required = Math.max(base, Math.ceil(sheet.defaultRowHeight + (measured.height - getCanvasCellLineHeight(undefined) - SHEET_CELL_PADDING_Y * 2)));
           }
         } else {
-          const lines = Math.max(1, splitCanvasTextLines(text).length);
-          required = Math.max(base, sheet.defaultRowHeight + (lines * lineHeight - getCanvasCellLineHeight(undefined)));
+          const height = segments ? getCanvasRichTextLines(text, segments, lineHeight).reduce((sum, line) => sum + line.lineHeight, 0)
+            : Math.max(1, splitCanvasTextLines(text).length) * lineHeight;
+          required = Math.max(base, sheet.defaultRowHeight + height - getCanvasCellLineHeight(undefined));
         }
         if (required > base || bases.has(row)) {
           bases.set(row, baseSize); heights.set(row, Math.max(heights.get(row) ?? base, required));

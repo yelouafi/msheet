@@ -233,6 +233,24 @@ No budget or capacity ceiling was relaxed.
 Run-to-run sizing noise reached about 15% on sparse rows; retain that spread
 when interpreting small differences.
 
+## Rich cell text load
+
+Measured 2026-12-18 on `rust` at RT-1b (`73a58755`), decoding 50,000 authored text
+cells through `planAuthoredCellPages` (median of 7, Node, M-series laptop):
+
+| Rich cells | Median |
+| --- | --- |
+| none | 36 ms |
+| 1 in 1,000 | 50 ms |
+| 1 in 256 (about one per page) | 96 ms |
+| all | 602 ms |
+
+One rich cell sends its whole page through full per-cell decoding instead of the
+ordinary-template fast path, so sparse rich text costs about 2.7x per affected
+page. Real files have few rich cells (the owner's benchmark workbook has 8), so
+this is accepted. Decoding only the rich cells on the slow path is a possible
+later slice; remeasure before choosing it.
+
 ## Reproduction and provenance
 
 The commands above use tracked source to generate fixtures, builds and

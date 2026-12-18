@@ -38,7 +38,7 @@ test("compiled wrapping expands the row in one save and restores exact dimension
   await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
     const data = new DataTransfer(); data.setData('text/plain', ${JSON.stringify(text)});
     grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));})()`);
-  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   const saved = async () => {
     const bytes = await readSavedBytes(view); expect(bytes).not.toBeNull();
     return (await new RuntimeMsheetFormatAdapter({}).import(bytes!)).document;
@@ -47,7 +47,7 @@ test("compiled wrapping expands the row in one save and restores exact dimension
   expect(before.sheets["sheet-1"].rowHeights[0]).toBeUndefined();
   await clickToolbarControl(view, 'button[aria-label="Text wrapping"][aria-haspopup="menu"]');
   await view.evaluate(`Array.from(document.querySelector('[role="menu"][aria-label="Text wrapping"]').querySelectorAll('button')).find(button => button.textContent.trim() === 'Wrap').click()`);
-  await wait(view, `document.querySelector('[role="menu"][aria-label="Text wrapping"] button[aria-checked="true"]')?.textContent.trim() === 'Wrap' && document.querySelector('[role="status"]')?.textContent === 'Saved locally' && window.__releaseWorkers.saves > ${saves}`);
+  await wait(view, `document.querySelector('[role="menu"][aria-label="Text wrapping"] button[aria-checked="true"]')?.textContent.trim() === 'Wrap' && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && window.__releaseWorkers.saves > ${saves}`);
   const wrapped = await saved();
   await Bun.write(resolve(artifacts, "workbook-automatic-row-height-browser.png"), await view.screenshot({format: "png"}));
   expect(wrapped.sheets["sheet-1"].rowHeights[0]).toBeGreaterThan(24);
@@ -59,10 +59,10 @@ test("compiled wrapping expands the row in one save and restores exact dimension
   await view.evaluate(`document.querySelector('textarea[aria-label="Cell editor"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`);
   await wait(view, `!document.querySelector('textarea[aria-label="Cell editor"]')`);
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
-  await wait(view, `document.querySelector('[role="menu"][aria-label="Text wrapping"] button[aria-checked="true"]')?.textContent.trim() === 'Overflow' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('[role="menu"][aria-label="Text wrapping"] button[aria-checked="true"]')?.textContent.trim() === 'Overflow' && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   expect(await saved()).toEqual(before);
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
-  await wait(view, `document.querySelector('[role="menu"][aria-label="Text wrapping"] button[aria-checked="true"]')?.textContent.trim() === 'Wrap' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('[role="menu"][aria-label="Text wrapping"] button[aria-checked="true"]')?.textContent.trim() === 'Wrap' && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   expect(await saved()).toEqual(wrapped);
   await view.navigate(origin);
   await wait(view, `document.querySelector('[role="menu"][aria-label="Text wrapping"] button[aria-checked="true"]')?.textContent.trim() === 'Wrap'`);
@@ -82,7 +82,7 @@ test("compiled initial and font-loaded row reflow saves geometry without adding 
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   await writeRecord(view, "workbook-runtime-v2-autosave", await readNativeTestFile(seed.bytes));
   await view.navigate(origin);
-  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[role="status"]')?.textContent === 'Saved locally' && window.__releaseWorkers.saves > 0`);
+  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && window.__releaseWorkers.saves > 0`);
   const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   const initial = await saved(), height = initial.sheets["sheet-1"].rowHeights[0];
   expect(height).toBeGreaterThan(24);
@@ -97,7 +97,7 @@ test("compiled initial and font-loaded row reflow saves geometry without adding 
     await document.fonts.ready; probe.remove();
     if (!document.fonts.check('13px ReflowBrowserFixture')) throw new Error('Fixture font did not load');
   })()`);
-  await wait(view, `window.__releaseWorkers.saves > ${saves} && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `window.__releaseWorkers.saves > ${saves} && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   const reflowed = await saved();
   expect(reflowed.sheets["sheet-1"].rowHeights[0]).toBeGreaterThan(height!);
   expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`)).toBe(true);
@@ -107,14 +107,14 @@ test("compiled initial and font-loaded row reflow saves geometry without adding 
   await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
     const data = new DataTransfer(); data.setData('text/plain', 'short');
     grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: data}));})()`);
-  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'short' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'short' && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   const edited = await saved();
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
-  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   expect(await saved()).toEqual(reflowed);
   expect(await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`)).toBe(true);
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
-  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'short' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'short' && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   expect(await saved()).toEqual(edited);
   expect(await view.evaluate(`!!document.querySelector('[role="alert"]')`)).toBe(false);
 }, 30_000);
@@ -130,7 +130,7 @@ test("compiled undo remeasures older font geometry in one save and preserves red
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   await writeRecord(view, "workbook-runtime-v2-autosave", await readNativeTestFile(seed.bytes));
   await view.navigate(origin);
-  const settled = (text: string) => wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  const settled = (text: string) => wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   await settled(original); await wait(view, `window.__releaseWorkers.saves > 0`);
   const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   const initial = await saved();
@@ -174,7 +174,7 @@ test("compiled native reload retains automatic row minimum through shrink undo a
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   await writeRecord(view, "workbook-runtime-v2-autosave", await readNativeTestFile(seed.bytes));
   await view.navigate(origin);
-  const settled = (text: string) => wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  const settled = (text: string) => wait(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === ${JSON.stringify(text)} && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   await settled(original); await wait(view, `window.__releaseWorkers.saves > 0`);
   const expanded = await saved();
@@ -206,24 +206,24 @@ test("compiled color pickers apply presets remember custom colors and reset", as
   await clickToolbarControl(view, 'button[aria-label="Text color"]');
   await wait(view, `!!document.querySelector('[aria-label="Use text color #34a853"]')`);
   await view.evaluate(`document.querySelector('[aria-label="Use text color #34a853"]').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   expect((await saved()).sheets["sheet-1"].cells[0].data.format?.textColor).toBe("#34a853");
   await clickToolbarControl(view, 'button[aria-label="Text color"]');
   await wait(view, `!!document.querySelector('[data-testid="text-color-more-input"]')`);
   await view.evaluate(`(() => {const input = document.querySelector('[data-testid="text-color-more-input"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '#123456'); input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new Event('change', {bubbles: true}));})()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !document.querySelector('[data-testid="text-color-more-input"]')`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && !document.querySelector('[data-testid="text-color-more-input"]')`);
   expect((await saved()).customColors).toContain("#123456");
   await clickToolbarControl(view, 'button[aria-label="Background color"]');
   await wait(view, `!!document.querySelector('[aria-label="Use background color #123456"]')`);
   expect(await view.evaluate(`document.querySelector('[aria-label="Use background color #123456"]').getBoundingClientRect().width > 0`)).toBe(true);
   await Bun.write(resolve(artifacts, "workbook-custom-color-picker.png"), await view.screenshot({format: "png"}));
   await view.evaluate(`document.querySelector('[aria-label="Use background color #123456"]').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   expect((await saved()).sheets["sheet-1"].cells[0].data.format?.bgColor).toBe("#123456");
   await clickToolbarControl(view, 'button[aria-label="Background color"]');
   await wait(view, `!!document.querySelector('[role="menu"]:not([hidden])')`);
   await view.evaluate(`Array.from(document.querySelectorAll('[role="menu"] button')).find(button => button.textContent === 'Reset').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   expect((await saved()).sheets["sheet-1"].cells[0].data.format?.bgColor).toBeUndefined();
 }, 20_000);
 
@@ -249,13 +249,13 @@ test("compiled conditional formatting retains drag references and persists new-r
   await view.evaluate(`(() => {const input = document.querySelector(${JSON.stringify(panel + ' input[aria-label="Threshold"]')}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '3'); input.dispatchEvent(new Event('input', {bubbles: true}));})()`);
   const beforeSaves = await view.evaluate(`window.__releaseWorkers.saves`);
   await clickText("Add rule");
-  await wait(view, `document.querySelectorAll(${JSON.stringify(panel + ' button[aria-label^="Edit rule"]')}).length === 2 && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelectorAll(${JSON.stringify(panel + ' button[aria-label^="Edit rule"]')}).length === 2 && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   const after = await saved();
   expect(after.sheets["sheet-1"].conditionalFormats?.map(rule => [rule.id, rule.priority])).toEqual([["rule-2", 0], ["rule-1", 1]]);
   expect(await view.evaluate(`window.__releaseWorkers.saves`)).toBe(Number(beforeSaves) + 1);
-  await clickText("Undo", "body"); await wait(view, `document.querySelectorAll(${JSON.stringify(panel + ' button[aria-label^="Edit rule"]')}).length === 1 && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await clickText("Undo", "body"); await wait(view, `document.querySelectorAll(${JSON.stringify(panel + ' button[aria-label^="Edit rule"]')}).length === 1 && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   expect(await saved()).toEqual(initial);
-  await clickText("Redo", "body"); await wait(view, `document.querySelectorAll(${JSON.stringify(panel + ' button[aria-label^="Edit rule"]')}).length === 2 && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await clickText("Redo", "body"); await wait(view, `document.querySelectorAll(${JSON.stringify(panel + ' button[aria-label^="Edit rule"]')}).length === 2 && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   expect(await saved()).toEqual(after);
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   await clickToolbarControl(view, '[data-testid="workbook-conditional-format-open"]');
@@ -301,7 +301,7 @@ test("compiled Ctrl and Command drags preserve disjoint cell and header ranges t
   await gesture([25, 178], [25, 178], "ctrlKey"); // Add row 7.
   await Bun.write(resolve(artifacts, "workbook-disjoint-selection.png"), await view.screenshot({format: "png"}));
   await clickToolbarControl(view, `button[aria-label="${await pageShortcutTitle(view, "Bold", "format-bold")}"]`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   const after = await saved(), expected = new Set(["0,0", "2,2", "2,3", "3,2", "3,3"]);
   for (let row = 0; row < 20; row++) expected.add(`${row},4`);
@@ -314,10 +314,10 @@ test("compiled Ctrl and Command drags preserve disjoint cell and header ranges t
     expect(styled.sort()).toEqual([...expected].sort());
   } finally {restored.runtime.dispose();}
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   expect((await saved()).sheets["sheet-1"].cells).toEqual([]);
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
   expect(await saved()).toEqual(after);
 }, 20_000);
 
@@ -340,15 +340,15 @@ test("compiled selected-column resize previews before one saved undoable commit"
   expect(await view.evaluate(`document.querySelector('[data-testid="workbook-resize-size"]')?.textContent`)).toBe("120px");
   await Bun.write(resolve(artifacts, "workbook-selected-resize.png"), await view.screenshot({format: "png"}));
   await pointer("pointerup", 470);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   const after = await saved();
   expect(after.sheets["sheet-1"].columnWidths).toEqual({1: 120, 3: 120});
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   expect((await saved()).sheets["sheet-1"].columnWidths).toEqual({});
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
   expect(await saved()).toEqual(after);
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   expect(await saved()).toEqual(after);
@@ -371,30 +371,30 @@ test("compiled header double-click auto-fits disjoint columns and multiline rows
     await event("pointerdown", x, 12, add); await event("pointerup", x, 12, add);
   }
   await event("dblclick", 310, 12);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   const saved = async () => (await adapter.import((await readSavedBytes(view))!)).document;
   const columns = await saved();
   expect(columns.sheets["sheet-1"].columnWidths[0]).toBe(30);
   expect(columns.sheets["sheet-1"].columnWidths[2]).toBeGreaterThan(100);
   expect(columns.sheets["sheet-1"].columnWidths[2]).toBeLessThan(260);
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   expect((await saved()).sheets["sheet-1"].columnWidths).toEqual({0: 260, 2: 260});
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
   expect(await saved()).toEqual(columns);
   await event("dblclick", 25, 152);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
   // The save worker can finish after the event resolves; wait for the actual stored dimension.
   let after = await saved();
   for (let attempt = 0; after.sheets["sheet-1"].rowHeights[2] !== 44 && attempt < 100; attempt++) {await Bun.sleep(20); after = await saved();}
   expect(after.sheets["sheet-1"].rowHeights[2]).toBe(44);
   await Bun.write(resolve(artifacts, "workbook-header-auto-fit.png"), await view.screenshot({format: "png"}));
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
   expect(await saved()).toEqual(columns);
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
   expect(await saved()).toEqual(after);
   await view.navigate(origin); await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   expect(await saved()).toEqual(after);
@@ -421,7 +421,7 @@ test("compiled rapid off-grid selection and formula autofill preserve validation
   };
   await drag([60, 30], [1600, 1000]); // All events precede the next animation frame.
   await clickToolbarControl(view, `button[aria-label="${await pageShortcutTitle(view, "Bold", "format-bold")}"]`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   const selected = loadWorkbookRuntime(await saved(), {}, () => {});
   expect(selected.status).toBe("loaded"); if (selected.status !== "loaded") throw Error(selected.message);
   try {
@@ -430,11 +430,11 @@ test("compiled rapid off-grid selection and formula autofill preserve validation
     expect(count).toBe(200);
   } finally {selected.runtime.dispose();}
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   expect(await saved()).toEqual(before);
   await drag([60, 30], [60, 30]);
   await drag([149, 47], [149, 54]);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && !Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   const after = await saved(), loaded = loadWorkbookRuntime(after, {}, () => {});
   expect(loaded.status).toBe("loaded"); if (loaded.status !== "loaded") throw Error(loaded.message);
   try {
@@ -444,10 +444,10 @@ test("compiled rapid off-grid selection and formula autofill preserve validation
   } finally {loaded.runtime.dispose();}
   await Bun.write(resolve(artifacts, "workbook-formula-autofill.png"), await view.screenshot({format: "png"}));
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Undo').disabled`);
   expect(await saved()).toEqual(before);
   await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').click()`);
-  await wait(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved' && Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Redo').disabled`);
   expect(await saved()).toEqual(after);
 }, 20_000);
 

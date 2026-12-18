@@ -5,8 +5,30 @@ export type XlsxCoreDateSystem = "1900" | "1904";
 export type XlsxCoreCalculationMode = "automatic" | "automatic-except-tables" | "manual";
 export type XlsxCoreSheetVisibility = "visible" | "hidden" | "very-hidden";
 
+export const XLSX_DEFAULT_FONT_FAMILY = "Calibri";
+export const XLSX_DEFAULT_FONT_SIZE = 11;
+
+export interface XlsxCoreTextRunFontRecord {
+  readonly bold?: boolean;
+  readonly italic?: boolean;
+  readonly strikethrough?: boolean;
+  readonly underline?: "single" | "double" | "singleAccounting" | "doubleAccounting" | "none";
+  readonly vertAlign?: "superscript" | "subscript" | "baseline";
+  readonly size?: number;
+  readonly family?: string;
+  readonly color?: ColorSpec;
+  readonly outline?: boolean;
+  readonly shadow?: boolean;
+  readonly condense?: boolean;
+  readonly extend?: boolean;
+}
+export interface XlsxCoreTextRun {
+  readonly text: string;
+  readonly font?: XlsxCoreTextRunFontRecord;
+}
+
 export type XlsxCoreCellValue =
-  | { readonly kind: "string"; readonly value: string; readonly richText?: boolean }
+  | { readonly kind: "string"; readonly value: string; readonly runs?: readonly XlsxCoreTextRun[] }
   | { readonly kind: "number"; readonly value: number }
   | { readonly kind: "boolean"; readonly value: boolean }
   | { readonly kind: "date"; readonly value: string }
@@ -945,6 +967,10 @@ export interface XlsxCoreWorksheetRecord {
   readonly zeroHeight?: boolean;
   readonly showGridlines: boolean;
   readonly showZeros?: boolean;
+  /** Raw attributes of the selected sheetView, without zoom policy or validation. */
+  readonly zoomScale?: string;
+  readonly zoomScaleNormal?: string;
+  readonly view?: string;
   readonly frozenRows: number;
   readonly frozenColumns: number;
   readonly columns: readonly XlsxCoreColumnDimensionRecord[];
@@ -982,6 +1008,7 @@ export interface XlsxCoreWorkbookRecord {
   /** Workbook-level most-recently-used custom colors, normalized as RGB hex. */
   readonly customColors?: readonly string[];
   readonly colorTheme?: ColorTheme;
+  readonly defaultFont?: XlsxCoreFontRecord;
   readonly defaultFontColor?: ColorSpec;
   readonly customTableStyles?: readonly XlsxCoreCustomTableStyleRecord[];
   readonly commentPersons?: readonly XlsxCoreCommentPersonRecord[];
@@ -993,6 +1020,10 @@ export interface XlsxCoreWorkbookRecord {
 }
 
 export interface DecodedXlsxCoreWorkbook {
+  /** Resolved source font selected by each cell XF, including font 0 and empty
+   * fonts. Absent boolean properties are raw absences, not inherited values.
+   * Read-only provenance, indexed exactly like workbook.styles. */
+  readonly styleFonts?: readonly XlsxCoreFontRecord[];
   readonly workbook: XlsxCoreWorkbookRecord;
   readonly warnings: readonly XlsxCompatibilityWarning[];
   /** Read-only source provenance: XFs selecting a nonzero font whose source

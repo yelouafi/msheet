@@ -45,7 +45,7 @@ const dialogNames = () => within(document.body).queryAllByRole("dialog").map(dia
 /** Lets a menu or finder command settle before the next user action (they run one at a time). */
 const settle = () => act(async () => {});
 
-it("runs File New, Open, Save a copy, Download XLSX and Print, and finder Insert chart, with the overflow closed", async () => {
+it("runs File New, Open, Save as (native and XLSX) and Print, and finder Insert chart, with the overflow closed", async () => {
   const host = await mount();
   try {
     const {container} = host.view;
@@ -57,10 +57,15 @@ it("runs File New, Open, Save a copy, Download XLSX and Print, and finder Insert
     runAppMenuCommand(container, "file-open-workbook");
     expect(picks).toEqual(["click"]);
     await settle();
-    runAppMenuCommand(container, "file-save-copy"); await settle();
-    expect(host.onSaveCopy).toHaveBeenCalledTimes(1);
-    runAppMenuCommand(container, "file-download-xlsx"); await settle();
-    expect(host.onDownloadXlsx).toHaveBeenCalledTimes(1);
+    for (const format of ["msheet workbook (.msheet)", "Excel workbook (.xlsx)"]) {
+      runAppMenuCommand(container, "file-save-as");
+      const saveAs = await within(document.body).findByRole("dialog", {name: "Save a copy to your computer"});
+      fireEvent.click(within(saveAs).getByRole("radio", {name: format}));
+      fireEvent.click(within(saveAs).getByRole("button", {name: "Download"}));
+      await waitFor(() => expect(dialogNames()).toEqual([]));
+    }
+    expect(host.onSaveCopy.mock.calls).toEqual([["Untitled spreadsheet"]]);
+    expect(host.onDownloadXlsx.mock.calls).toEqual([["Untitled spreadsheet"]]);
     runAppMenuCommand(container, "print"); await settle();
     expect(within(container).getByTestId("print-preview")).toBeTruthy();
     fireEvent.keyDown(document.activeElement!, {key: "Escape"});
@@ -82,7 +87,8 @@ type Shortcut = [name: string, key: {key: string; ctrlKey?: boolean; shiftKey?: 
 const shortcuts: Shortcut[] = [
   ["Ctrl+N", {key: "n", ctrlKey: true}, host => expect(host.onNewWorkbook).toHaveBeenCalledTimes(1)],
   ["Ctrl+O", {key: "o", ctrlKey: true}, (_host, picks) => expect(picks).toEqual(["keydown"])],
-  ["Ctrl+Shift+S", {key: "S", ctrlKey: true, shiftKey: true}, async host => {await settle(); expect(host.onSaveCopy).toHaveBeenCalledTimes(1);}],
+  ["Ctrl+Shift+S", {key: "S", ctrlKey: true, shiftKey: true}, async host => {
+    await waitFor(() => expect(dialogNames()).toEqual(["Save a copy to your computer"])); expect(host.onSaveCopy).not.toHaveBeenCalled();}],
   ["Ctrl+P", {key: "p", ctrlKey: true}, host => expect(within(host.view.container).getByTestId("print-preview")).toBeTruthy()],
   ["Alt+/", {key: "/", altKey: true}, () => expect(dialogNames()).toEqual(["Command finder"])],
   ["Ctrl+Shift+P", {key: "P", ctrlKey: true, shiftKey: true}, () => expect(dialogNames()).toEqual(["Command finder"])],
@@ -126,11 +132,9 @@ const inventory: InventoryEntry[] = [
   ["Workbooks", "File", "file-workbooks"],
   ["New workbook", "File", "file-new-workbook"],
   ["Open workbook", "File", "file-open-workbook"],
-  ["Save a copy", "File", "file-save-copy"],
-  ["Download XLSX", "File > Download", "file-download-xlsx"],
+  // Save as… replaced Save a copy, Download XLSX and Export CSV/TSV (their commands stay in the command finder).
+  ["Save a copy, Download XLSX, CSV/TSV menu: Export CSV and Export TSV", "File", "file-save-as"],
   ["CSV/TSV menu: Import", "File", "file-import-delimited"],
-  ["CSV/TSV menu: Export CSV", "File > Download", "file-export-csv"],
-  ["CSV/TSV menu: Export TSV", "File > Download", "file-export-tsv"],
   ["Print settings", "File", "print"],
   ["Protect sheet", "Format > Protection", "protect-sheet"],
   ["Unprotect sheet", "Format > Protection", "unprotect-sheet", protect],
@@ -214,8 +218,8 @@ const inventory: InventoryEntry[] = [
   ["Gridlines", "View > Show", "view-gridlines"],
 ];
 it("pins the inventory of former overflow controls", () => {
-  expect(inventory).toHaveLength(77);
-  expect(new Set(inventory.map(([, , id]) => id)).size).toBe(77);
+  expect(inventory).toHaveLength(74);
+  expect(new Set(inventory.map(([, , id]) => id)).size).toBe(74);
 });
 it.each(inventory)("reaches the former overflow control %s from %s as an enabled menu command", async (_control, location, commandId, setup) => {
   const host = await mount(setup);
@@ -465,5 +469,17 @@ it.each([[true, 600], [false, 40]] as const)("anchors Border options to the tool
     fireEvent.click(within(surface).getByRole("button", {name: "Close"}));
     expect(within(document.body).queryByRole("dialog", {name: "Border options"})).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(within(host.view.container).getByTestId("workbook-grid")));
+  } finally {await host.dispose();}
+});
+
+it.each([["zoom-in", 110], ["zoom-out", 90]] as const)("commits %s from the menu with the overflow closed and history preserved", async (id, percent) => {
+  const host = await mount();
+  try {
+    const before = host.session.snapshot();
+    runAppMenuCommand(host.view.container, id); await settle();
+    expect(host.session.snapshot().workbook.sheet(sheetId).zoom).toBe(percent);
+    expect(host.session.snapshot().workbook.revision).toBe(before.workbook.revision + 1);
+    expect(host.session.snapshot().history).toEqual(before.history);
+    expect(within(host.view.getByTestId("status-bar")).getByRole("button", {name: "Reset zoom to 100%"}).textContent).toBe(`${percent}%`);
   } finally {await host.dispose();}
 });

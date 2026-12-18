@@ -9,6 +9,39 @@ source of truth for what exists — this file records only what is *missing or
 deliberately different*. Re-verify an item against the registry/tests before
 scheduling work on it.
 
+## Worksheet views
+
+- Per-sheet XLSX view mode (`pageLayout`/`pageBreakPreview`) is not imported;
+  worksheet view mode remains an app-global preference. A file saved in Page
+  Layout is exported with its imported Normal-view zoom in a Normal sheet view.
+- Per-sheet `showRowColHeaders` is not imported; headings remain app-global.
+- XLSX `topLeftCell`, selections and the active cell are not imported.
+
+## Near-zero cancellation
+
+NZ-1 implements the [root `+` / `-` rule](../packages/formula/README.md#near-zero-cancellation)
+for cells, arrays and defined names, with stored positive-zero results. A name's
+value is consistent across cell, reference, conditional-formatting and
+validation readers. Excel 16.115.2 Mac probes on 2026-12-16 confirm the strict
+threshold and that binade straddles use the **maximum operand** exponent.
+
+- NZ-2 implements final-step cancellation in SUM, SUBTOTAL(9/109) and
+  AGGREGATE(9, ...), using the last collected numeric value in argument/row-major
+  range order. Skipped blanks and referenced text are not steps. SUMIF(S) and
+  SUMPRODUCT do not snap (probed for SUMIF and SUMPRODUCT; SUMIFS inferred).
+  SUBTOTAL 109 follows 9 (inferred). AVERAGE, AVERAGEIF(S) and PERCENTOF remain
+  unchanged (unprobed).
+- Excel comparison tolerance is separate: comparing a cell
+  containing `0.3` with one containing `=0.1+0.2` yields TRUE in Excel; msheet
+  still compares their exact numeric values.
+- Legacy XLSX `@(...)` lowering of array-shaped roots does not snap: the
+  outermost operation is implicit intersection rather than binary arithmetic.
+- CF/DV **rule formulas** and LAMBDA bodies keep their previous behavior for
+  NZ-1's arithmetic-root rule only. SUM inside them intrinsically snaps its
+  last numeric addition under NZ-2. Defined-name expressions read by CF/DV do
+  use their own root rule. Calculated pivot formulas and pivot/status-bar sums
+  remain unprobed and unchanged.
+
 ## Practical workflow blockers
 
 The [public real-workbook rehearsal](practical-workflow-assessment.md#public-real-workbook-rehearsal-at-current-rust)
@@ -202,6 +235,71 @@ a new session (including normal load calculation and fresh history); position
 restoration adds no content operation. Session owns validated navigation memory;
 renderer owns scroll/pane geometry; the app owns storage and lifecycle timing.
 
+## Workbook files
+
+Workbooks live in this browser's library; disk files are imports and downloads,
+except a .msheet file linked through File System Access (Chromium).
+
+- Save flushes the browser copy. For a linked .msheet file it then also writes
+  the stored current version to that file (autosave never does); elsewhere it
+  writes no disk file. Save as downloads XLSX, CSV and TSV and leaves the
+  library workbook unchanged.
+- Where File System Access exists, a .msheet file is linked when Open… picks it,
+  when it is dropped with a file handle, and when Save as saves to it through
+  the save picker (XLSX and CSV are never linked: those saves are lossy). Save
+  as links only when the browser copy is saved and current; otherwise (a failed
+  browser save, another tab's newer version) it writes a copy of this tab's
+  content and links nothing. A picker that fails other than by being cancelled
+  is not used again until the page reloads (Open… then uses the file input,
+  Save as downloads).
+- Reopening a file and choosing "Open saved copy" relinks the saved copy to
+  that file; unless the file's bytes are the stored version, the first Save
+  asks before overwriting it. The stored copy is msheet's own encoding of the
+  opened file, so a file msheet did not write is usually asked about too. A moved or deleted linked file can be
+  unlinked from the Save failure notice. Two entries linked to the same file
+  are not detected.
+- Each link has an identity. A tab writes, updates or unlinks only the link it
+  loaded: when another tab linked the workbook to another file, Save writes
+  nothing, names the new file and saves to it on the next Save.
+- A linked file is written only from the stored version: a stale tab or a
+  failed browser save refuses, and the file keeps what it held. A file changed
+  on disk since msheet last read or wrote it (size or last-modified time) is
+  overwritten only after the user confirms. A failed write leaves the original
+  file intact and the edit committed in the browser. Real Chromium behaviour
+  (permission prompts, the swap-file commit) is exercised only by a fake in
+  tests.
+- Opening a disk file creates a browser copy. Opening the same file again is
+  detected by file name (case-insensitive); size and last-modified time only
+  choose the wording of the question.
+- Make a copy drops the source-file information and the file link.
+- Version history (File > Version history…) keeps snapshots of the stored
+  native bytes in this browser: on Save when the saved version differs from
+  the newest snapshot, and on autosave when the newest snapshot is at least 10
+  minutes old and holds another version. Per workbook it keeps the newest 20
+  and at most 50 MB, dropping the oldest first (the newest is always kept,
+  even alone above the cap). Snapshots are deleted with the workbook and are
+  not copied by Make a copy, Save as new or a replacing open. A snapshot
+  failure never fails a save: a full quota drops the oldest snapshot and
+  retries once, then a warning says the version was not kept. Free space is
+  not checked before writing.
+- Restoring a version first checks that it opens under the current workbook
+  name (or no name); a version with a sheet of that name is refused. It is
+  then saved as the workbook's next version in one transaction with a "Before
+  restore" version of the current content (unless the newest snapshot already
+  holds it): both are stored or neither. It reopens with undo history cleared;
+  the id, source and file link stay (a linked file then no longer holds the
+  current version until the next Save). A tab that another tab saved since
+  refuses to restore. Restoring may prune the oldest snapshot, even the one
+  restored. "Open as copy" makes a new workbook with no link and no history.
+  Replacing a saved copy from the reopen question deletes its history; the
+  question says so, also when the history cannot be read.
+- A CSV or TSV picked through Open… goes to the import preview and adds a sheet
+  to the current workbook.
+- The same workbook open in two tabs only shows a warning (Web Locks; no warning
+  where they are unavailable). The versioned save remains the guard: a stale
+  tab's save fails rather than overwrites.
+- F12 is not bound to Save as (browsers keep it for developer tools).
+
 ## Loading and calculation limits (M1 S4)
 
 Each cell formula has its own calculation limits. Exceeding them shows `#CALC!`
@@ -240,8 +338,15 @@ one million all-formula cells remain M3-deferred.
 - A worksheet XML part over 1,000,000 XML tokens (roughly 150k formula cells with cached values) is rejected on import.
 - Number-format source and literal whitespace survive native/XLSX persistence
   and display interpretation. The quarterly-report escaped trailing space no
-  longer renders as a backslash. Width-dependent accounting spacing and general
-  Excel number-format display parity remain outside this bounded correction.
+  longer renders as a backslash. Width-dependent `*x` accounting/leader fill is
+  supported in canvas and print, including single-line wrap and centre-across
+  runs. Multiline content ignores fill (unprobed). A merged fill split by a column
+  page break shows its slice on each page; non-fill merged text appears only on
+  the anchor page. Print fill uses scaled canvas padding and indent, while
+  non-fill print text uses fixed 1 mm padding and ignores indent. Excel's `####`
+  for numbers wider than the cell is still missing, including fill cells. Increase/Decrease
+  Decimal preserving fill is a separate follow-up; general Excel number-format
+  display parity remains incomplete.
 - Exported XLSX pivot cache field names for numeric source headers stay canonical
   (`1e20`). Excel likely writes `1E+20`; that Excel output is unprobed.
 

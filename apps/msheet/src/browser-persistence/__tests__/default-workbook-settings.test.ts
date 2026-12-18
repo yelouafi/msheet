@@ -21,7 +21,7 @@ async function setup(extra = {}, repository = new IndexedDbWorkbookLibrary(new I
   const host = await openWorkbookLibraryHost(repository, {runtime, onError: error => {errors.push(error);}, ...extra});
   hosts.push(host); return {host, repository, errors};
 }
-const file = (name: string, bytes: Uint8Array) => ({name, size: bytes.length, arrayBuffer: async () => new Uint8Array(bytes).buffer}) as File;
+const file = (name: string, bytes: Uint8Array) => ({name, size: bytes.length, lastModified: 1234, arrayBuffer: async () => new Uint8Array(bytes).buffer}) as File;
 function expectBlank(host: WorkbookLibraryHost, settings: typeof english | typeof french) {
   const state = host.session.snapshot();
   expect(state.workbook.document().settings).toEqual({...settings, workbookName: null});
@@ -34,6 +34,7 @@ it("copies the live preference on first boot, create and remove-active without h
   const {host, errors} = await setup({newWorkbookSettings: () => settings});
   expectBlank(host, french);
   settings = english;
+  expect((await host.session.pasteText("Existing workbook")).status).toBe("committed");
   await host.create(); expectBlank(host, english);
   await host.remove((await host.list()).find(entry => entry.id !== host.entry.id)!.id);
   settings = french;

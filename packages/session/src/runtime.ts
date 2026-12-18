@@ -16,7 +16,7 @@ export {CHART_COLOR_PALETTE_PRESETS, CHART_RENDER_COLORS, DEFAULT_CHART_MARKER_L
 export {DEFAULT_COLOR_SCALE_MAX_COLOR, DEFAULT_COLOR_SCALE_MID_COLOR, DEFAULT_COLOR_SCALE_MIN_COLOR, DEFAULT_DATA_BAR_AXIS_COLOR, DEFAULT_DATA_BAR_COLOR, DEFAULT_DATA_BAR_NEGATIVE_COLOR, DEFAULT_HIGHLIGHT_FILL_COLOR, DEFAULT_HIGHLIGHT_TEXT_COLOR} from "@msheet/conditional-formatting";
 export {colToLetter as getSpreadsheetColumnLabel} from "@msheet/core/cell-address";
 export {normalizeBounds} from "@msheet/core/bounds";
-export {DEFAULT_COL_WIDTH, MIN_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
+export {DEFAULT_COL_WIDTH, MIN_ROW_HEIGHT, WORKSHEET_ZOOM_MIN, WORKSHEET_ZOOM_MAX, WORKSHEET_ZOOM_DEFAULT, WORKSHEET_ZOOM_STEP} from "@msheet/core/spreadsheet-defaults";
 export {DEFAULT_SPREADSHEET_TABLE_STYLE_OPTIONS, getSpreadsheetTableVisibleBounds, isSpreadsheetTableHeaderRowVisible, normalizeSpreadsheetTableStyleOptions} from "@msheet/core/tables";
 export {buildDateSerial, formatTemporalInput, getSerialDateParts, getSerialEntryDateParts} from "@msheet/core/temporal";
 
@@ -37,7 +37,7 @@ export type {ColorSpec, ColorTheme, ColorThemeSlot} from "@msheet/core/colors";
 
 export { getWorkbookToolbarBordersReadModel } from "./workbook-toolbar-borders";
 
-export { getWorkbookToolbarSheetViewReadModel } from "./workbook-toolbar-sheet-view";
+export { getWorkbookToolbarSheetViewReadModel, createWorkbookSheetZoomCommand } from "./workbook-toolbar-sheet-view";
 
 export { getWorkbookToolbarMergeReadModel } from "./workbook-toolbar-merges";
 
@@ -271,3 +271,7 @@ export {WORKBOOK_PROTECTION_PERMISSIONS, getWorkbookProtectionReadModel, getWork
 export {getWorkbookColorThemeReadModel, createWorkbookColorThemeCommand, createWorkbookColorThemeEditor} from "./workbook-color-theme";
 
 export {getWorkbookFilterReapplyReadModel} from "./workbook-filter-reapply";
+
+export {createWorkbookPanelCommandQueue} from "./workbook-panel-command-queue";
+
+export {resolveCellTextRuns, type ResolvedCellTextRun} from "./resolve-cell-text-runs";

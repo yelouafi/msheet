@@ -91,7 +91,7 @@ it("measures the actual grid host and disconnects observation on unmount", async
 // docs/ui-shell.md "Shell layout": the identity header carries the save state; there is no separate status row.
 it.each([
   ["saving", "Saving…"],
-  ["saved", "Saved locally"],
+  ["saved", "Saved in this browser"],
   ["error", "Save failed"],
 ] as const)("shows the %s save state in the identity header", (persistenceState, text) => {
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});

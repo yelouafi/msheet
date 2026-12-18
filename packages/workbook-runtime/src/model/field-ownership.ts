@@ -3,6 +3,7 @@ import type { Worksheet } from "@msheet/core/types";
 
 /** Compile-time accounting: new domain fields require an ownership decision. */
 export const CELL_FIELD_OWNERSHIP = {
+  richText: "content",
   input: "content",
   source: "content",
   value: "literal-or-calculated",
@@ -20,6 +21,7 @@ export const SHEET_FIELD_OWNERSHIP = {
   visibility: "authored",
   showGridlines: "authored",
   showZeros: "authored",
+  zoom: "authored",
   tabColor: "authored",
   gridRows: "authored",
   gridCols: "authored",

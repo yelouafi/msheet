@@ -44,3 +44,22 @@ it("yields during large measurements and cancels without partial dimensions", as
   expect(session.snapshot().workbook.sheet("sheet-1").columnWidths).toEqual({});
   expect(session.snapshot().history.undoDepth).toBe(before); session.dispose();
 });
+
+it("auto-fits fill-free text only for both column width and row height", async () => {
+  const session = createWorkbookSession({rows: 2, cols: 2}, error => {throw error;});
+  try {
+    expect((await session.execute({kind: "workbook.batch", commands: [
+      {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "1235"}, {row: 1, col: 1, input: "1235"}]},
+      {kind: "cells.format", sheetId: "sheet-1", writes: [{row: 0, col: 0, format: {displayFormat: "*-0"}}, {row: 1, col: 1, format: {displayFormat: "0"}}]},
+    ]})).status).toBe("committed");
+    const text: string[] = [];
+    const resolver = createWorkbookHeaderAutoFitResolver({measureText: model => {
+      text.push(model.text); return {width: model.text.length * 8 + 8, height: 20};
+    }, yieldExecution: async () => {}});
+    await session.autoFitHeader("column", 0, resolver); await session.autoFitHeader("column", 1, resolver);
+    await session.autoFitHeader("row", 0, resolver); await session.autoFitHeader("row", 1, resolver);
+    expect(text).toEqual(["1235", "1235", "1235", "1235"]);
+    expect(session.snapshot().workbook.sheet("sheet-1").columnWidths).toEqual({0: 40, 1: 40});
+    expect(session.snapshot().workbook.sheet("sheet-1").rowHeights).toEqual({0: 24, 1: 24});
+  } finally {session.dispose();}
+});

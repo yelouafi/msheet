@@ -1,8 +1,11 @@
+import {promoteAndSettle} from "../model/rich-cell-text";
+import {readAuthoredFormat, axisBaseAt, type AuthoredFormatSource} from "./authored-format-base";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { getSpreadsheetTableTotalRowIndex } from "@msheet/core/tables";
 import type {AuthoredTable as SpreadsheetTable} from "../model/workbook";
 import { CellEditor, storedCellsInRange, type CellStore } from "../internal/cell-store";
+import {equalLiteralText} from "../model/equal-literal-text";
 import { equalData } from "../internal/equal-data";
 import type { Immutable } from "../internal/owned-data";
 import type { AuthoredCell } from "../model/workbook";
@@ -13,7 +16,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
  * newly admitted headers become canonical text and new totals begin blank.
  * Retained columns, cell presentation and annotations are not rewritten. */
 export function prepareTableColumnResizeCells(previous: Immutable<SpreadsheetTable>, next: Immutable<SpreadsheetTable>,
-  cells: CellStore<AuthoredCell>, budget: CalculationBudget) {
+  cells: CellStore<AuthoredCell>, budget: CalculationBudget, axes: Pick<AuthoredFormatSource, "rowFormats" | "columnFormats"> = {}) {
   const oldBounds = normalizeBounds(previous.range), bounds = normalizeBounds(next.range);
   if (previous.id !== next.id || previous.sheetId !== next.sheetId || previous.hasHeaders !== next.hasHeaders
     || Boolean(previous.showTotals) !== Boolean(next.showTotals) || !equalData(oldBounds.topLeft, bounds.topLeft)
@@ -47,9 +50,16 @@ export function prepareTableColumnResizeCells(previous: Immutable<SpreadsheetTab
     const col = bounds.topLeft.col + column.index;
     const previousCell = editor.read(bounds.topLeft.row, col);
     const content = {kind: "literal" as const, input: column.name, value: column.name, source: {kind: "text" as const}};
-    if (previousCell.present && equalData(previousCell.value.content, content)) continue;
+    if (previousCell.present && equalLiteralText(previousCell.value.content, content)) continue;
     budget.charge("maxMaterializedCells", 1);
-    editor.set(bounds.topLeft.row, col, {...(previousCell.present ? previousCell.value : {}), content});
+    const record = {...(previousCell.present ? previousCell.value : {}), content};
+    if (previousCell.present && previousCell.value.content.kind === "literal" && previousCell.value.content.runs) {
+      const source = {cells, ...axes}, base = readAuthoredFormat(source, bounds.topLeft.row, col, previousCell);
+      const {promoted, settled} = promoteAndSettle(previousCell.value.content, base, axisBaseAt(source, bounds.topLeft.row, col));
+      const format = equalData(promoted, base) ? previousCell.value.format : settled;
+      if (format) record.format = format; else delete record.format;
+    }
+    editor.set(bounds.topLeft.row, col, record);
   }
   return editor.finish();
 }

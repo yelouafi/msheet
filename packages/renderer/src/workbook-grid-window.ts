@@ -13,7 +13,6 @@ export interface WorkbookGridWindowOptions {
   readonly overscan?: LayoutOverscan;
   readonly splitPane?: GridRenderTransactionOptions["splitPane"];
   readonly splitPaneSheetId?: string;
-  readonly zoom?: number;
   readonly showHeadings?: boolean;
 }
 
@@ -32,24 +31,33 @@ export interface WorkbookGridWindowInput {
 
 const DEFAULT_WORKBOOK_GRID_WINDOW_OVERSCAN: LayoutOverscan = {x: 240, y: 96};
 
-const layouts = new WeakMap<WorkbookSessionSnapshot["workbook"], {sheetId: string; zoom: number; layout: GridLayoutMetrics}>();
+// Presentation commits retain content identity. Keep bounded zoom variants so a
+// return to a painted scale can reuse both its geometry and canvas projections.
+const layouts = new WeakMap<object, Map<string, GridLayoutMetrics>>();
 
 export function createWorkbookGridWindow(snapshot: WorkbookSessionSnapshot, viewport: GridViewportState, options: WorkbookGridWindowOptions = {}) {
   return createGridWindowModel({...createWorkbookGridWindowInput(snapshot, options), viewport: {...viewport}});
 }
 
+const MAX_LAYOUT_VARIANTS = 4;
+
 /** All worksheet geometry comes from the same captured semantic version. */
 export function createWorkbookGridWindowInput(snapshot: WorkbookSessionSnapshot, options: WorkbookGridWindowOptions = {}): WorkbookGridWindowInput {
-  const zoom = options.zoom ?? 1;
-  if (!Number.isFinite(zoom) || zoom <= 0) throw new RangeError("Grid zoom must be positive and finite.");
   const sheet = snapshot.workbook.sheet(snapshot.activeSheetId);
-  let cached = layouts.get(snapshot.workbook);
-  if (!cached || cached.sheetId !== sheet.id || cached.zoom !== zoom) {
-    const layout = createGridRendererLayoutMetrics(sheet.rows, sheet.columns, sheet, zoom);
+  const zoom = sheet.zoom / 100;
+  if (!Number.isFinite(zoom) || zoom <= 0) throw new RangeError("Grid zoom must be positive and finite.");
+  let variants = layouts.get(snapshot.workbook.contentIdentity);
+  if (!variants) {variants = new Map(); layouts.set(snapshot.workbook.contentIdentity, variants);}
+  const key = JSON.stringify([sheet.id, zoom]);
+  let layout = variants.get(key);
+  if (layout) {variants.delete(key); variants.set(key, layout);}
+  else {
+    layout = createGridRendererLayoutMetrics(sheet.rows, sheet.columns, sheet, zoom);
     Object.freeze(layout.rowBoundaries); Object.freeze(layout.columnBoundaries); Object.freeze(layout);
-    cached = {sheetId: sheet.id, zoom, layout}; layouts.set(snapshot.workbook, cached);
+    // Layouts hold per-row boundary arrays; keep only the most recently used few zoom/sheet variants.
+    if (variants.size >= MAX_LAYOUT_VARIANTS) variants.delete(variants.keys().next().value!);
+    variants.set(key, layout);
   }
-  const layout = cached.layout;
   const resolvedChrome = resolveGridOutlineChrome(options.chrome ?? {
     rowHeaderWidth: DEFAULT_GRID_RENDER_SURFACE_CHROME.rowHeaderWidth * zoom,
     columnHeaderHeight: DEFAULT_GRID_RENDER_SURFACE_CHROME.columnHeaderHeight * zoom,

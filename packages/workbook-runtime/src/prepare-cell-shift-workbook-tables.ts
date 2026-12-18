@@ -40,7 +40,7 @@ export function prepareCellShiftWorkbookTables(document: Immutable<AuthoredWorkb
     const formulas = prepareCellShiftTableFormulas(previous, projected, host, target, shift, budget);
     const contents = prepareCellShiftTableCells(previous, formulas, host.cells, sheetId, shift, budget);
     const headerEditor = new CellEditor<AuthoredCell>(contents.cells, new PackedCellCodec<AuthoredCell>());
-    if (geometry.projections[id]?.addedColumns.length) writeTableHeaderCells(headerEditor, contents.table, budget);
+    if (geometry.projections[id]?.addedColumns.length) writeTableHeaderCells(headerEditor, contents.table, budget, host);
     const headers = headerEditor.finish();
     const totals = prepareTableTotalCells(contents.table, headers.cells, budget);
     const final = reconcileCellChanges(document.sheets[host.id].cells, totals.cells,

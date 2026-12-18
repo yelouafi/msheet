@@ -45,6 +45,21 @@ export function WorkbookMessageArea({items, displayLanguage, returnFocus, onVisi
   const {visible, queued, nextExpiry} = selectMessageAreaEntry(entries, now, currentId);
   const visibleId = visible?.id ?? null;
   useEffect(() => {onVisibleChange?.(visibleId);}, [visibleId, onVisibleChange]);
+  // Whether focus was last inside the area and has not moved anywhere else since (a browser may report a blur with no
+  // new target when the focused button is removed).
+  const focusInside = useRef(false);
+  // A notice that goes away by itself (its source cleared it) takes its focused button along, and an area that
+  // collapses under the pointer gets no mouseleave: return focus to the grid so typing edits again, and end the pause
+  // so later information notices still time out. A dismissal has already done both (`afterDismiss`).
+  useEffect(() => {
+    const active = document.activeElement, focusLost = focusInside.current && (!active || active === document.body);
+    const hoverLost = hovered.current && visibleId === null;
+    if (!focusLost && !hoverLost) return;
+    if (focusLost) focused.current = focusInside.current = false;
+    if (hoverLost) hovered.current = false;
+    setPaused();
+    if (focusLost) returnFocus?.();
+  }, [visibleId]);
   useEffect(() => {
     if (nextExpiry === null || pausedAt.current !== null) return;
     const timer = setTimeout(refresh, Math.max(0, nextExpiry - Date.now()));
@@ -66,11 +81,15 @@ export function WorkbookMessageArea({items, displayLanguage, returnFocus, onVisi
     onClick={() => setCurrentId(nextMessageAreaEntry(entries, now, visible.id)?.id ?? null)}>{t("messageArea.more", {count: queued})}</button> : null;
   return <div data-testid="workbook-message-area" data-tier={visible.tier} className="shrink-0 bg-surface"
     onMouseEnter={() => {hovered.current = true; setPaused();}} onMouseLeave={() => {hovered.current = false; setPaused();}}
-    onFocus={() => {focused.current = true; setPaused();}}
-    onBlur={event => {if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {focused.current = false; setPaused();}}}>
+    onFocus={() => {focused.current = focusInside.current = true; setPaused();}}
+    onBlur={event => {
+      if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+      if (event.relatedTarget) focusInside.current = false;
+      focused.current = false; setPaused();
+    }}>
     <MessageAreaSlotContext.Provider value={{queueControl, afterDismiss: () => {
       // The banner and its focused button are gone; leaving the area ends any focus pause.
-      focused.current = false; hovered.current = false; setPaused(); returnFocus?.();
+      focused.current = focusInside.current = false; hovered.current = false; setPaused(); returnFocus?.();
     }}}>{visible.render()}</MessageAreaSlotContext.Provider>
   </div>;
 }

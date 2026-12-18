@@ -17,6 +17,7 @@ it("keeps stored gzip bytes intact for webview adapter imports and exposes JSON 
     expect(await repository.list()).toHaveLength(1);
     const record = await evaluate(readActiveLibraryRecord);
     expect(record.entry.name).toBe("Budget");
+    expect(record.entry.size).toBe(exported.bytes.byteLength);
     expect(record.document).toEqual(exported.bytes);
     expect((await adapter.import(record.document)).document).toEqual(document);
     const bytes = await evaluate(readActiveLibraryBytes);

@@ -50,7 +50,7 @@ test("replacement table row controls append body rows through deletion undo and 
     await view.click('button[aria-label="Undo"]');
     await inputAt("A5", "");
     await waitForMenuCommandEnabled(view, "table-options", true);
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`, "saved");
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await inputAt("A1", "Name"); await inputAt("B3", "3"); await inputAt("A5", "");

@@ -1,5 +1,5 @@
-import {act, fireEvent, within} from "@testing-library/react";
-import {vi} from "vitest";
+import {act, fireEvent, waitFor, within} from "@testing-library/react";
+import {expect, vi} from "vitest";
 import {APP_MENU_DEFINITIONS, type AppMenuNode} from "../app-menu-schema";
 
 /**
@@ -107,4 +107,21 @@ export function runAppMenuCommand(container: HTMLElement, commandId: string) {
   if ((item as HTMLButtonElement).disabled) throw new Error(`Menu command ${commandId} is disabled`);
   fireEvent.click(item);
   return item;
+}
+
+/**
+ * Runs a command from the command finder as a user would (toolbar button, query by the id's words, click), for
+ * commands the finder reaches but the menu bar does not (Save a copy, Download as XLSX, Export CSV/TSV).
+ */
+export async function runFinderCommand(container: HTMLElement, commandId: string) {
+  fireEvent.click(within(container).getByTestId("workbook-command-finder-open"));
+  const finder = await waitFor(() => within(document.body).getByTestId("command-finder-layer"));
+  fireEvent.change(within(finder).getByTestId("command-finder-input"), {target: {value: commandId.replaceAll("-", " ")}});
+  const option = finder.querySelector<HTMLButtonElement>(`[role="option"][data-command-id="${commandId}"]`);
+  if (!option) throw new Error(`The command finder does not offer ${commandId}`);
+  if (option.disabled) throw new Error(`Finder command ${commandId} is disabled`);
+  const label = option.textContent;
+  fireEvent.click(option);
+  await waitFor(() => expect(within(document.body).queryByTestId("command-finder-layer")).toBeNull());
+  return label;
 }

@@ -50,12 +50,14 @@ describe("bench-only opening instrumentation", () => {
     let resolve!: (value: string) => void, reject!: (error: Error) => void;
     const pending = new Promise<string>((yes, no) => {resolve = yes; reject = no;});
     const source = `async function open() {let staged;
-      const record = staged = await repository.create(imported.bytes, imported.name, file.name);
+      const record = staged = await repository.create(imported.bytes, imported.name, file.name, file, link);
       return record;} return open;`;
     const instrumented = instrumentOpenSource(source, "/apps/msheet/src/browser-persistence/workbook-library-host.ts")!;
     const js = ts.transpileModule(instrumented, {compilerOptions: {target: ts.ScriptTarget.ES2022}}).outputText;
-    const open = new Function("globalThis", "repository", "bytes", "imported", "file", js)(
-      {__msheetOpenBench: probe}, {create: () => pending}, new Uint8Array(), {name: null, bytes: new Uint8Array()}, {name: "fixture.xlsx"},
+    const open = new Function("globalThis", "repository", "bytes", "imported", "file", "link", js)(
+      {__msheetOpenBench: probe}, {create: (_bytes: Uint8Array, _name: string | null, _fileName: string, source: unknown) => {
+        expect(source).toEqual({name: "fixture.xlsx", size: 3, lastModified: 1234}); return pending;
+      }}, new Uint8Array(), {name: null, bytes: new Uint8Array()}, {name: "fixture.xlsx", size: 3, lastModified: 1234},
     ) as () => Promise<string>;
     const opening = open();
     expect(phases).toEqual([{phase: "repository.create", ended: false}]);

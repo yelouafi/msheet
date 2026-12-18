@@ -1,3 +1,4 @@
+import type {ResolvedCellTextRun} from "@msheet/session";
 import {isNumericValue} from "@msheet/core/numeric";
 import {presentationColor} from "./presentation-color";
 import type { RectBounds } from "@msheet/core/bounds";
@@ -22,6 +23,7 @@ import type {
 import {
   type CanvasCellPaintData,
   getCanvasCellFont,
+  resolveCanvasCellTextSegments,
   getCanvasCellIndentLevel,
   getCanvasCellLineHeight,
   getCanvasCellTextDecorations,
@@ -40,6 +42,10 @@ export interface CanvasCellModelSource {
   iconSet?: CanvasCell["iconSet"];
   hasNote?: boolean;
   displayText: string;
+  textRuns?: readonly ResolvedCellTextRun[];
+  baseCell?: CanvasCellPaintData;
+  scale?: number;
+  fill?: CanvasCell["fill"];
   isNumeric?: boolean;
   explicitBackgroundColor: string | null;
   font: string;
@@ -91,6 +97,8 @@ export interface CreateCanvasCellModelSourceInput {
   checkbox?: CanvasCheckboxReadModel;
   cell: CanvasCellPaintData | undefined;
   displayText: string;
+  textRuns?: readonly ResolvedCellTextRun[];
+  fill?: CanvasCell["fill"];
   isActive: boolean;
   isEditing: boolean;
   isSelected: boolean;
@@ -150,7 +158,7 @@ export interface CreateCanvasCellSourceProviderInput<
   reader: CanvasCellSourceReader<TReadModel, TReadContext>;
   renderKey?: unknown;
   scale?: number;
-  resolveDisplayText: (model: TReadModel) => string;
+  resolveDisplay: (model: TReadModel) => {text: string; fill?: CanvasCell["fill"]; runs?: readonly ResolvedCellTextRun[]};
   resolveTextAlign: (model: TReadModel) => CanvasCell["textAlign"];
   resolveTextClipRect: (
     input: CanvasCellSourceProviderTextClipInput<TReadModel, TReadContext>,
@@ -163,6 +171,8 @@ export function createCanvasCellModelSource({
   checkbox,
   cell,
   displayText,
+  textRuns,
+  fill,
   isActive,
   isEditing,
   isSelected,
@@ -183,6 +193,8 @@ export function createCanvasCellModelSource({
     dataBar: cell?.format?.dataBar,
     iconSet: cell?.format?.iconSet,
     displayText,
+    ...(textRuns ? {textRuns, baseCell: cell, scale} : {}),
+    ...(fill ? {fill} : {}),
     isNumeric: isNumericValue(cell?.value),
     explicitBackgroundColor: presentationColor(cell?.format?.bgColor) ?? null,
     font: getCanvasCellFont(cell, false, scale),
@@ -215,7 +227,7 @@ export function createCanvasCellSourceProvider<
   reader,
   renderKey,
   scale = 1,
-  resolveDisplayText,
+  resolveDisplay,
   resolveTextAlign,
   resolveTextClipRect,
   resolveTextColorOverride,
@@ -227,11 +239,13 @@ export function createCanvasCellSourceProvider<
   return {
     ...(cacheScope ? { cacheScope } : {}),
     createSource: (model, rect, window) => {
-      const displayText = resolveDisplayText(model);
+      const {text: displayText, fill, runs: textRuns} = resolveDisplay(model);
       return createCanvasCellModelSource({
         bounds: model.bounds,
         cell: model.cell,
         displayText,
+        textRuns,
+        fill,
         isActive: model.isActive,
         isEditing: model.isEditing,
         isSelected: model.isSelected,
@@ -314,6 +328,9 @@ export function createCanvasCellModel(
     ?? (hiddenByTable ? null : structuredStyle?.backgroundColor)
     ?? null;
 
+  const hideText = hiddenByTable || source.isEditing || source.dataBar?.showValue === false || source.iconSet?.showValue === false;
+  const textColor = hiddenByTable ? "#000"
+    : source.textColorOverride ?? structuredStyle?.textColor ?? source.defaultTextColor ?? "#000";
   return {
     backgroundColor,
     backgroundPaintLayer: explicitBackgroundColor
@@ -324,12 +341,9 @@ export function createCanvasCellModel(
     ...(source.checkbox && !source.isEditing && !hiddenByTable ? { checkbox: source.checkbox } : {}),
     ...(source.dataBar && !hiddenByTable ? { dataBar: source.dataBar } : {}),
     ...(source.iconSet && !hiddenByTable ? { iconSet: source.iconSet } : {}),
-    displayValue: hiddenByTable
-      || source.isEditing
-      || source.dataBar?.showValue === false
-      || source.iconSet?.showValue === false
-      ? ""
-      : source.displayText,
+    displayValue: hideText ? "" : source.displayText,
+    ...(!hideText && source.textRuns ? {textRuns: resolveCanvasCellTextSegments(source.baseCell, source.textRuns, textColor, !!structuredStyle?.bold, source.scale ?? 1)} : {}),
+    ...(!hideText && source.fill ? {fill: source.fill} : {}),
     isNumeric: source.isNumeric,
     font: hiddenByTable
       ? source.hiddenFont
@@ -347,9 +361,7 @@ export function createCanvasCellModel(
     textClipRect: source.textClipRect,
     ...(source.textLayoutRect ? {textLayoutRect: source.textLayoutRect} : {}),
     ...(source.centerAcrossRun ? {centerAcrossRun: source.centerAcrossRun} : {}),
-    textColor: hiddenByTable
-      ? "#000"
-      : source.textColorOverride ?? structuredStyle?.textColor ?? source.defaultTextColor ?? "#000",
+    textColor,
     underline: source.underline,
     verticalAlign: source.verticalAlign,
     wrapStyle: source.wrapStyle,

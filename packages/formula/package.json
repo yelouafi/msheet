@@ -30,6 +30,7 @@
     "./function-runner": "./src/function-runner.ts",
     "./lambda": "./src/lambda.ts",
     "./localization": "./src/localization.ts",
+    "./near-zero": "./src/near-zero.ts",
     "./parser": "./src/parser.ts",
     "./function-signature-synthesis": "./src/function-signature-synthesis.ts",
     "./function-signature-registry": "./src/function-signature-registry.ts",

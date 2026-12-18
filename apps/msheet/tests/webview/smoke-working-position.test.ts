@@ -57,7 +57,7 @@ test("compiled working position: independent workbooks, sheets, reload, dimensio
     await edit("B3","First sheet");await ui.goTo("B3");
     await view.click('button[aria-label="Add sheet"]');await ui.saved();expect(await selectedSheet()).toBe("sheet-2");
     await edit("M80","Return here");const before = await stored();await ui.goTo("M80:N81");
-    await ui.wait(`JSON.parse(localStorage.getItem('msheet-working-position:'+${JSON.stringify(first)})??'null')?.navigation.selections['sheet-2']?.activeCell.row`,79);
+    await ui.wait(`JSON.parse(localStorage.getItem('msheet-working-position:'+${JSON.stringify(first)})??'null')?.navigation.selections['sheet-2']?.ranges?.[0]?.end.row`,80);
     const saved = await position(first);expect(saved.navigation.activeSheetId).toBe("sheet-2");
     expect(saved.navigation.selections['sheet-2'].ranges).toEqual([{start:{row:79,col:12},end:{row:80,col:13}}]);
     expect(saved.positions['sheet-2'].scrollTop).toBeGreaterThan(1000);expect(saved.positions['sheet-2'].scrollLeft).toBeGreaterThan(0);

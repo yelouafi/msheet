@@ -1,6 +1,7 @@
 import {expect, test} from 'bun:test';
 import {mkdir, readdir, rm} from 'node:fs/promises';
-import {resolve} from 'node:path';
+import {basename, resolve} from 'node:path';
+import {openDiskWorkbook, type WorkbookReopenChoice} from './workbook-test-controls';
 import {loadWorkbookRuntime} from '@msheet/workbook-runtime';
 import {FORMULA_FUNCTION_PACKS} from '@msheet/formula-packs-full-preset';
 import {startCompiledWorkbookServer} from './compiled-workbook-server';
@@ -34,12 +35,8 @@ test('compiled original Orders partial cut: history, native/XLSX reopen and cont
   try {
     const ui = await nativeWorkbookBrowser(view, server.origin);
     await view.cdp('Browser.setDownloadBehavior', {behavior: 'allow', downloadPath: downloads});
-    const open = async (path: string) => {
-      const previous = await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);
-      const {root} = await view.cdp('DOM.getDocument');
-      const {nodeId} = await view.cdp('DOM.querySelector', {nodeId: root.nodeId, selector: '[data-testid="workbook-open-file"]'});
-      await view.cdp('DOM.setFileInputFiles', {nodeId, files: [path]});
-      await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId !== ${JSON.stringify(previous)}`);
+    const open = async (path: string, reopen?: WorkbookReopenChoice) => {
+      await openDiskWorkbook(view, path, {reopen});
       await ui.saved();
       const doc = await ui.document(), id = doc.sheetOrder.find(id => doc.sheets[id].name === 'Orders')!;
       await view.click(`[role="tab"][data-sheet-id="${id}"]`); await ui.goTo('H4');
@@ -76,7 +73,8 @@ test('compiled original Orders partial cut: history, native/XLSX reopen and cont
       } finally {loaded.runtime.dispose();}
       return doc;
     };
-    await open(resolve(import.meta.dir, '../../../../docs/fixtures/practical-workflows/operations.xlsx'));
+    const source = resolve(import.meta.dir, '../../../../docs/fixtures/practical-workflows/operations.xlsx');
+    await open(source);
     const before = await ui.document();
     await ui.goTo('F2:H2'); await chord('x', 'Cut'); await clipboard('claim');
     await ui.goTo('F4'); await chord('v', 'Paste'); await ui.value('=LET(g,C2*D2,g*(1-E2))'); await ui.saved();
@@ -93,7 +91,8 @@ test('compiled original Orders partial cut: history, native/XLSX reopen and cont
     }
     for (const extension of ['msheet', 'xlsx']) {
       const file = (await readdir(downloads)).find(name => name.endsWith('.' + extension))!;
-      await open(resolve(downloads, file)); const reopened = await check();
+      // A download named like the opened source file is reopened as a separate workbook.
+      await open(resolve(downloads, file), file === basename(source) ? 'Keep both' : undefined); const reopened = await check();
       if (extension === 'msheet') expect(reopened).toEqual(moved);
       await ui.goTo('C2'); await view.click(ui.formula); await chord('a', 'SelectAll'); await view.type('2'); await view.press('Enter'); await ui.saved();
       await check(true); await ui.goTo('H4'); await Bun.write(resolve(output, `reopened-${extension}.png`), await view.screenshot({format: 'png'}));

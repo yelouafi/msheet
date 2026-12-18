@@ -66,6 +66,14 @@ describe("selectMessageAreaEntry", () => {
     expect(selectMessageAreaEntry([failure, validation], 0, "validation:1")).toEqual({visible: validation, queued: 1, nextExpiry: null});
     expect(selectMessageAreaEntry([failure], 0, "validation:1")).toEqual({visible: failure, queued: 0, nextExpiry: null});
   });
+
+  it("shows a command confirmation at once on top of sticky notices, even over a cycled-to one, until it times out", () => {
+    const warning = at("file-warnings:1", "warning", 0), saved = at("save-confirmation:2", "confirmation", 1_000);
+    expect(selectMessageAreaEntry([warning, failure, saved], 1_000)).toEqual({visible: saved, queued: 2, nextExpiry: 6_000});
+    expect(selectMessageAreaEntry([warning, saved], 1_000, "file-warnings:1")).toEqual({visible: saved, queued: 1, nextExpiry: 6_000});
+    expect(selectMessageAreaEntry([warning, saved], 5_999).visible).toBe(saved);
+    expect(selectMessageAreaEntry([warning, saved], 6_000)).toEqual({visible: warning, queued: 0, nextExpiry: null});
+  });
 });
 
 describe("nextMessageAreaEntry", () => {

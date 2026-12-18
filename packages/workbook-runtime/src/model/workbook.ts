@@ -9,7 +9,7 @@ import type { ConditionalFormatRule, DataValidationRule } from "@msheet/core/typ
 import type { RuleFormulaBindingSlot } from "./rule-formula-binding";
 import type { ReadIndex } from "../internal/read-index";
 import type { CalculationDependencies } from "./calculation-dependencies";
-import type { CellCoord, CellSource, NamedRange, SpreadsheetTable, Worksheet, WorksheetFilter } from "@msheet/core/types";
+import type { CellCoord, CellTextRun, CellSource, NamedRange, SpreadsheetTable, Worksheet, WorksheetFilter } from "@msheet/core/types";
 import type { NormalizedPivotDefinition } from "@msheet/core/pivot-definition";
 import type { PivotComputationOutput, PivotTabularLayout, ResolvedPivotSource } from "@msheet/pivot";
 import type { DateOrderPreference } from "@msheet/core/temporal";
@@ -25,10 +25,11 @@ export type CellContent =
       readonly kind: "literal";
       readonly value: StoredValue;
       readonly input: string;
+      readonly runs?: readonly CellTextRun[];
       readonly source?: Exclude<CellSource, { kind: "formula" }>;
     };
 
-export interface AuthoredCell extends Omit<CellData, "input" | "value" | "source" | "spill" | "formulaHyperlinkTarget"> {
+export interface AuthoredCell extends Omit<CellData, "input" | "value" | "source" | "spill" | "formulaHyperlinkTarget" | "richText"> {
   content: CellContent;
 }
 

@@ -1,3 +1,4 @@
+import {getRepeatFillLayout} from "./repeat-fill-layout";
 import {getCellTextLineLayout, getHiddenGridBoundaries} from "./cell-text-line-layout";
 import {
   getBoundsSideLayoutRect,
@@ -19,8 +20,11 @@ import {
 } from "./sheet-canvas-text";
 import {
   getConditionalFormatIconViewModel,
+  getConditionalFormatIconSlotWidth,
   type ConditionalFormatIconPrimitive,
 } from "./conditional-format-icon";
+
+import {getCanvasRichTextLines} from "./sheet-canvas-rich-text";
 
 const GRID_STROKE_COLOR = "#e5e7eb";
 const GRID_STROKE_WIDTH = 1;
@@ -95,7 +99,7 @@ export function drawCellDataBar(
 }
 
 export function getCanvasCellIconSlotWidth(cell: CanvasCell): number {
-  return cell.iconSet ? Math.min(20, Math.max(14, cell.rect.height - 2)) : 0;
+  return cell.iconSet ? getConditionalFormatIconSlotWidth(cell.rect.height) : 0;
 }
 
 export function drawCellIconSet(
@@ -287,11 +291,78 @@ export function getCanvasCellPaintedTextLayout(
   const rect = cell.textLayoutRect ?? cell.rect;
   const iconSlotWidth = getCanvasCellIconSlotWidth(cell);
   const maxTextWidth = Math.max(0, rect.width - SHEET_CELL_PADDING_X * 2 - indentWidth - iconSlotWidth);
-  const clipLeft = iconSlotWidth > 0
+  const fillLayout = getRepeatFillLayout(cell.displayValue, cell.fill,
+    rect.left + SHEET_CELL_PADDING_X + iconSlotWidth + (cell.indentLevel ?? 0) * SHEET_CELL_INDENT_WIDTH,
+    rect.left + rect.width - SHEET_CELL_PADDING_X,
+    text => getTextWidth(ctx, caches.textWidths, cell.font, text));
+  const clipLeft = fillLayout ? rect.left : iconSlotWidth > 0
     ? Math.max(cell.textClipRect.left, cell.rect.left + iconSlotWidth) : cell.textClipRect.left;
-  const clipRight = cell.textClipRect.left + cell.textClipRect.width;
+  const clipRight = fillLayout ? rect.left + rect.width : cell.textClipRect.left + cell.textClipRect.width;
   const clip = { left: clipLeft, top: cell.rect.top, width: Math.max(0, clipRight - clipLeft), height: cell.rect.height };
-  const displayLines = getDisplayLines(ctx, caches.textLayout, cell.font, cell.displayValue, maxTextWidth, cell.wrapStyle);
+  if (cell.textRuns) {
+    let offset = 0;
+    const runs = cell.textRuns.map(run => {
+      const start = offset; offset += run.text.length;
+      return {...run, start, end: offset, ...getFontVerticalMetrics(ctx, caches.fontMetrics, run.font, run.fontSize)};
+    });
+    // Whole-run prefix widths answer interior spans without scanning or allocating
+    // pieces for every wrap candidate. Independent moving cursors handle the start
+    // and end of a candidate; a word's character fallback rewinds its end only once.
+    const widths = runs.map(run => getTextWidth(ctx, caches.textWidths, run.font, run.text));
+    const prefixWidths = [0];
+    for (const width of widths) prefixWidths.push(prefixWidths[prefixWidths.length - 1]! + width);
+    const startCursor = {index: 0}, endCursor = {index: 0};
+    // Candidate and word measurements revisit the same line starts. Remember
+    // those boundaries so they do not rewind the cursor for every fitting word.
+    const runIndices = new Map<number, number>();
+    const locate = (position: number, cursor: {index: number}) => {
+      const known = runIndices.get(position);
+      if (known !== undefined) return known;
+      while (cursor.index > 0 && runs[cursor.index]!.start > position) cursor.index--;
+      while (cursor.index < runs.length - 1 && runs[cursor.index]!.end <= position) cursor.index++;
+      runIndices.set(position, cursor.index);
+      return cursor.index;
+    };
+    const measurePiece = (index: number, start: number, end: number) => {
+      const run = runs[index]!;
+      if (start <= run.start && end >= run.end) return widths[index]!;
+      // Wrap candidates and painted partial pieces must not evict shared widths.
+      ctx.font = run.font;
+      return ctx.measureText(run.text.slice(Math.max(0, start - run.start), end - run.start)).width;
+    };
+    const measure = (start: number, end: number) => {
+      if (start === end) return 0;
+      const first = locate(start, startCursor), last = locate(end - 1, endCursor);
+      if (first === last) return measurePiece(first, start, end);
+      return measurePiece(first, start, runs[first]!.end) + prefixWidths[last]! - prefixWidths[first + 1]!
+        + measurePiece(last, runs[last]!.start, end);
+    };
+    const measured = getCanvasRichTextLines(cell.displayValue, runs, cell.lineHeight, maxTextWidth, cell.wrapStyle === "wrap", measure).map(line => {
+      const segments = line.pieces.map(piece => ({...piece.segment, text: piece.text, width: measurePiece(piece.index, piece.start, piece.end)}));
+      const lineHeight = line.lineHeight;
+      const ascent = segments.length ? Math.max(...segments.map(seg => seg.ascent + seg.baselineShift))
+        : getFontVerticalMetrics(ctx, caches.fontMetrics, cell.font, cell.fontSize).ascent;
+      const descent = segments.length ? Math.max(...segments.map(seg => seg.descent - seg.baselineShift))
+        : getFontVerticalMetrics(ctx, caches.fontMetrics, cell.font, cell.fontSize).descent;
+      return {segments, lineHeight, ascent, descent, width: segments.reduce((sum, seg) => sum + seg.width, 0),
+        text: line.text};
+    });
+    const {top} = getCanvasCellVerticalInsets(cell.rect.height, measured.reduce((sum, line) => sum + line.lineHeight, 0), cell.verticalAlign);
+    let lineTop = cell.rect.top + top;
+    const lines = measured.map(line => {
+      const baselineY = lineTop + (line.lineHeight - (line.ascent + line.descent)) / 2 + line.ascent;
+      lineTop += line.lineHeight;
+      const placement = getCellTextLineLayout({align: cell.textAlign, wrapStyle: cell.wrapStyle, left: rect.left, width: rect.width,
+        paddingX: SHEET_CELL_PADDING_X, indent: indentWidth, iconSlot: iconSlotWidth, clipLeft, clipRight,
+        isNumeric: cell.isNumeric, canOverflowLeft: cell.textClipRect.left < cell.rect.left, lineWidth: line.width});
+      let x = 0;
+      const segments = line.segments.map(segment => {const result = {...segment, x}; x += segment.width; return result;});
+      return {...line, ...placement, textAlign: placement.paintAlign, baselineY, segments, fillLayout: null,
+        top: Math.max(clip.top, baselineY - line.ascent), bottom: Math.min(clip.top + clip.height, baselineY + line.descent)};
+    });
+    return {clip, lines, ascent: Math.max(0, ...measured.map(line => line.ascent)), descent: Math.max(0, ...measured.map(line => line.descent))};
+  }
+  const displayLines = fillLayout ? [cell.displayValue] : getDisplayLines(ctx, caches.textLayout, cell.font, cell.displayValue, maxTextWidth, cell.wrapStyle);
   const { top: topInset } = getCanvasCellVerticalInsets(cell.rect.height, displayLines.length * cell.lineHeight, cell.verticalAlign);
   const { ascent, descent } = getFontVerticalMetrics(ctx, caches.fontMetrics, cell.font, cell.fontSize);
   const textHeight = Math.max(1, ascent + descent);
@@ -304,8 +375,10 @@ export function getCanvasCellPaintedTextLayout(
       paddingX: SHEET_CELL_PADDING_X, indent: indentWidth, iconSlot: iconSlotWidth,
       clipLeft, clipRight, isNumeric: cell.isNumeric, canOverflowLeft: cell.textClipRect.left < cell.rect.left, lineWidth: width,
     });
-    return { text, width, textAlign, anchorX, unclippedLeft, baselineY,
-      top: Math.max(clip.top, baselineY - ascent), bottom: Math.min(clip.top + clip.height, baselineY + descent), left, right };
+    return { text, segments: undefined, width: fillLayout ? fillLayout.right - fillLayout.beforeLeft : width,
+      textAlign, anchorX, unclippedLeft: fillLayout?.beforeLeft ?? unclippedLeft, baselineY, fillLayout,
+      top: Math.max(clip.top, baselineY - ascent), bottom: Math.min(clip.top + clip.height, baselineY + descent),
+      left: fillLayout?.beforeLeft ?? left, right: fillLayout?.right ?? right };
   });
   return { clip, lines, ascent, descent };
 }
@@ -328,7 +401,7 @@ export function getCanvasOverflowHiddenGridBoundaries(
 ): CanvasHiddenGridBoundaries {
   const rowSpans = new Map<number, CanvasPaintedTextSpan[]>();
   for (const cell of cells) {
-    if (cell.displayValue === "" || cell.bounds.topLeft.row !== cell.bounds.bottomRight.row
+    if (cell.displayValue === "" && !cell.fill || cell.bounds.topLeft.row !== cell.bounds.bottomRight.row
       || cell.bounds.topLeft.col !== cell.bounds.bottomRight.col) continue;
     const spans: CanvasPaintedTextSpan[] = [];
     if (cell.centerAcrossRun) spans.push({left: cell.centerAcrossRun.left, right: cell.centerAcrossRun.left + cell.centerAcrossRun.width});
@@ -362,7 +435,7 @@ export function drawCellText(
   scrollLeft: number,
   scrollTop: number,
 ) {
-  if (cell.displayValue === "") return;
+  if (cell.displayValue === "" && cell.fill?.index !== 0) return;
 
   ctx.save();
   const { clip, lines, ascent, descent } = getCanvasCellPaintedTextLayout(ctx, {
@@ -377,8 +450,29 @@ export function drawCellText(
   for (const line of lines) {
     const baselineY = line.baselineY - scrollTop;
     const { width: lineWidth, textAlign } = line;
-    ctx.textAlign = textAlign;
-    ctx.fillText(line.text, line.anchorX - scrollLeft, baselineY);
+    if (line.segments) {
+      ctx.textAlign = "left";
+      for (const segment of line.segments) {
+        ctx.font = segment.font;
+        ctx.fillStyle = segment.textColor;
+        const x = line.unclippedLeft + segment.x - scrollLeft;
+        const y = baselineY - segment.baselineShift;
+        ctx.fillText(segment.text, x, y);
+        if (segment.strikethrough && segment.width > 0) ctx.fillRect(x, y - segment.ascent * 0.35, segment.width, 1);
+        if (segment.underline && segment.width > 0) ctx.fillRect(x, y + Math.max(1, segment.descent * 0.6), segment.width, 1);
+      }
+      continue;
+    }
+    if (line.fillLayout) {
+      ctx.textAlign = "left";
+      for (const [text, x] of [[line.fillLayout.before, line.fillLayout.beforeLeft],
+        [line.fillLayout.repeat, line.fillLayout.fillLeft], [line.fillLayout.after, line.fillLayout.afterLeft]] as const) {
+        if (text) ctx.fillText(text, x - scrollLeft, baselineY);
+      }
+    } else {
+      ctx.textAlign = textAlign;
+      ctx.fillText(line.text, line.anchorX - scrollLeft, baselineY);
+    }
 
     if (lineWidth <= 0) continue;
     const lineLeft = line.unclippedLeft - scrollLeft;

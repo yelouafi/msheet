@@ -216,3 +216,24 @@ it.each([
     expect(session.snapshot().history.undoDepth).toBe(2);
   } finally {session.dispose();}
 });
+
+
+it("retains multiline automatic-height provenance across zoom and restores the default after clearing", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 5}, error => {throw error;});
+  session.attachRowHeightResolver(createWorkbookRowHeightResolver({
+    measureText: () => {throw Error("Unwrapped content uses renderer line metrics");}, yieldExecution: async () => {},
+  }));
+  try {
+    await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "hello\nworld"}]});
+    expect(session.snapshot().workbook.sheet("sheet-1").rowHeights).toEqual({0: 44});
+    expect(session.snapshot().workbook.document().results.automaticRows).toEqual([{sheetId: "sheet-1", row: 0, baseSize: null, size: 44}]);
+    expect((await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 80})).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet("sheet-1").rowHeights).toEqual({0: 44});
+    expect(session.snapshot().workbook.document().results.automaticRows).toEqual([{sheetId: "sheet-1", row: 0, baseSize: null, size: 44}]);
+    await session.execute({kind: "cells.clearContent", sheetId: "sheet-1", ranges: [range]});
+    expect(session.snapshot().workbook.sheet("sheet-1").rowHeights).toEqual({});
+    expect(session.snapshot().workbook.sheet("sheet-1").defaultRowHeight).toBe(24);
+    expect(session.snapshot().workbook.document().results).not.toHaveProperty("automaticRows");
+    expect(session.snapshot().history).toEqual({undoDepth: 2, redoDepth: 0});
+  } finally {session.dispose();}
+});

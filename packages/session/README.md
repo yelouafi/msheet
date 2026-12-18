@@ -113,3 +113,37 @@ locale-baked `d/m/yyyy` is no longer the Date preset. Time and Date time menu
 presets are unchanged. Formula `TEXT` format strings remain literal, including
 `TEXT(45293,"m/d/yy")` → `1/2/24`. F2 derives temporal input spelling separately:
 fr-FR grid `02/01/2024` becomes editor `2/1/2024`.
+
+## History-transparent commits
+
+Row-height refresh and `sheet.setZoom` advance workbook revisions while keeping
+both undo and redo depths unchanged. The timeline composes their transitions
+into adjacent history boundaries. Session restoration carries runtime-declared
+history-exempt sheet fields (`zoom`) and refreshes row heights before publishing;
+zoom therefore survives undo/redo even without a row-height resolver.
+
+A history-transparent producer must not change anything a revision-pinned draft depends on.
+
+These presentation commits retain selection, clipboard marquees, feedback and
+open cell edits. Revision-pinned panel commands (including named ranges and
+charts) and queued intents may rebase across an uninterrupted sequence of such
+commits; ordinary edits and restoration end that sequence and retain stale guards.
+The shared panel command queue lives in session so validated draft revisions
+remain valid through later commands queued by the same panel. Its contiguous
+revision interval includes every transparent publication, but an external edit
+breaks the interval even when a pending background command later succeeds.
+A measured undo interrupted only by a transparent publication retries the
+recomposed history head within the same request.
+The toolbar sheet-view read model exposes active-sheet zoom destinations for
+steps, reset and arbitrary slider values; hosts dispatch those descriptors.
+
+### Rich cell text display
+
+`display.runs` contains text and validated run overrides, with run colours resolved
+against the captured workbook theme. Run-set attributes win over all cell sources
+(including conditional formatting, table/pivot bold and colour, hyperlinks and
+number-format colours); absent attributes inherit the final plain-cell style.
+This Excel precedence rule is owner-specified; probe X6 remains unprobed.
+Session chooses segments from the formatter's explicit sole-`@` offset, never a
+substring heuristic. Renderer owns the single merge and all geometry. Editing and
+other grid text substitutions structurally drop runs; the editor uses plain input.

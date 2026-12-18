@@ -39,12 +39,9 @@ export function readFillSeriesInput(seed: FillSeriesSeed, distance: number, opti
   if (options.seriesType === "text-number") {
     // Locate the final digit run with a backwards scan, avoiding regex backtracking.
     budget.charge("maxExpressionSteps", seed.input.length);
-    const digit = (index: number) => seed.input.charCodeAt(index) >= 48 && seed.input.charCodeAt(index) <= 57;
-    let end = seed.input.length;
-    while (end > 0 && !digit(end - 1)) end--;
-    if (end === 0) return null;
-    let start = end;
-    while (start > 0 && digit(start - 1)) start--;
+    const span = readTextNumberSpan(seed.input);
+    if (!span) return null;
+    const {start, end} = span;
     const value = Number(seed.input.slice(start, end)) + offset;
     if (!Number.isFinite(value) || exceedsStop(value)) return null;
     budget.charge("maxExpressionSteps", seed.input.length + 32);
@@ -147,3 +144,14 @@ function addMonths(serial: number, count: number): number | null {
   return getValidSerialDateParts(result) ? result : null;
 }
 
+
+/** Final number span, shared with rich-text rewriting (input may have an apostrophe). */
+export function readTextNumberSpan(input: string): {start: number; end: number} | undefined {
+  const digit = (index: number) => input.charCodeAt(index) >= 48 && input.charCodeAt(index) <= 57;
+  let end = input.length;
+  while (end > 0 && !digit(end - 1)) end--;
+  if (end === 0) return undefined;
+  let start = end;
+  while (start > 0 && digit(start - 1)) start--;
+  return {start, end};
+}
