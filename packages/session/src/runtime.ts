@@ -273,3 +273,5 @@ export {getWorkbookColorThemeReadModel, createWorkbookColorThemeCommand, createW
 export {getWorkbookFilterReapplyReadModel} from "./workbook-filter-reapply";
 
 export {createWorkbookPanelCommandQueue} from "./workbook-panel-command-queue";
+
+export {resolveCellTextRuns, type ResolvedCellTextRun} from "./resolve-cell-text-runs";

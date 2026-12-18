@@ -1,3 +1,4 @@
+import type {resolveCanvasCellTextRun} from "./sheet-canvas-cell-style";
 import type { RectBounds } from "@msheet/core/bounds";
 import type { CellFormatDataBar, CellFormatIconSet, CellWrapStyle } from "@msheet/core/types";
 import type { LayoutRect } from "@msheet/grid-layout";
@@ -32,6 +33,7 @@ export interface CanvasCell {
   iconSet?: CellFormatIconSet;
   hasNote?: boolean;
   displayValue: string;
+  textRuns?: readonly ReturnType<typeof resolveCanvasCellTextRun>[];
   fill?: FormattedCellDisplay["fill"];
   isNumeric?: boolean;
   font: string;

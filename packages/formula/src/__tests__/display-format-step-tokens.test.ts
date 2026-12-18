@@ -91,7 +91,7 @@ it.each([
 ] as const)("publishes accounting digits, alignment and fill: %s / %s", (delta, value, text, fill) => {
   const displayFormat = step(accounting, delta);
   expect(formatCellDisplay({input: String(value), value: typeof value === "number" ? {kind: "number", value} : value,
-    format: {displayFormat}}, "en-US")).toEqual(fill ? {text, fill} : {text});
+    format: {displayFormat}}, "en-US")).toEqual(fill ? {text, fill} : {text, valueOffset: 1});
 });
 
 it.each([
@@ -172,5 +172,5 @@ it.each([
     .toEqual({text: negative, fill: {char: " ", index: 1}});
   expect(formatCellDisplay({input: "0", value: {kind: "number", value: 0}, format: {displayFormat}}, "en-US"))
     .toEqual({text: zero, fill: {char: " ", index: 1}});
-  expect(formatCellDisplay({input: "abc", value: "abc", format: {displayFormat}}, "en-US")).toEqual({text: " abc "});
+  expect(formatCellDisplay({input: "abc", value: "abc", format: {displayFormat}}, "en-US")).toEqual({text: " abc ", valueOffset: 1});
 });

@@ -136,3 +136,14 @@ A measured undo interrupted only by a transparent publication retries the
 recomposed history head within the same request.
 The toolbar sheet-view read model exposes active-sheet zoom destinations for
 steps, reset and arbitrary slider values; hosts dispatch those descriptors.
+
+### Rich cell text display
+
+`display.runs` contains text and validated run overrides, with run colours resolved
+against the captured workbook theme. Run-set attributes win over all cell sources
+(including conditional formatting, table/pivot bold and colour, hyperlinks and
+number-format colours); absent attributes inherit the final plain-cell style.
+This Excel precedence rule is owner-specified; probe X6 remains unprobed.
+Session chooses segments from the formatter's explicit sole-`@` offset, never a
+substring heuristic. Renderer owns the single merge and all geometry. Editing and
+other grid text substitutions structurally drop runs; the editor uses plain input.

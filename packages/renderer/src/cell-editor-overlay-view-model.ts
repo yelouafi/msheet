@@ -10,12 +10,9 @@ import {
   type LayoutRect,
 } from "@msheet/grid-layout";
 import {
-  getCanvasCellFontFamily,
-  getCanvasCellFontStyle,
-  getCanvasCellFontWeight,
+  getCanvasCellInputFontStyle,
   getCanvasCellLineHeight,
   getCanvasCellTextDecorationLine,
-  getCanvasCellTextSize,
   getCanvasCellVerticalAlign,
   type CanvasCellTextDecorationLine,
   type CanvasCellPaintData,
@@ -324,10 +321,7 @@ export function createGridCellEditorTextStyle({
   );
 
   return {
-    fontFamily: getCanvasCellFontFamily(cell),
-    fontSize: `${getCanvasCellTextSize(cell) * scale}px`,
-    fontStyle: getCanvasCellFontStyle(cell),
-    fontWeight: `${getCanvasCellFontWeight(cell)}`,
+    ...getCanvasCellInputFontStyle(cell, scale),
     lineHeight: `${getCanvasCellLineHeight(cell) * scale}px`,
     paddingBottom: `${verticalInsets.bottom}px`,
     paddingLeft: `${textInsets.x}px`,

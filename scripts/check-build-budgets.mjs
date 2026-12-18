@@ -642,12 +642,20 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - largest JS gzip: 452,612 -> 452,617 B (+5);
 // - total raw JS: 4,163,398 -> 4,169,539 B (+6,141);
 // - total gzip: 1,128,844 -> 1,130,982 B (+2,138).
+// Owner decision, 2026-12-18: ship rich cell text drawing in the grid (RICHTEXT RT-3a): per-run fonts, colours,
+// decorations and superscript/subscript, laid out across runs for overflow, alignment and wrapping. Raise the five
+// exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,668,392 -> 1,669,355 B (+963);
+// - largest JS gzip: 452,617 -> 453,001 B (+384);
+// - total raw JS: 4,169,539 -> 4,173,979 B (+4,440);
+// - before-grid gzip: 859,047 -> 860,562 B (+1,515);
+// - total gzip: 1,130,982 -> 1,132,501 B (+1,519).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_668_392,
-  largestJavaScriptGzipBytes: 452_617,
-  totalJavaScriptBytes: 4_169_539,
-  beforeGridUsableJavaScriptGzipBytes: 859_047,
-  totalJavaScriptGzipBytes: 1_130_982,
+  largestJavaScriptBytes: 1_669_355,
+  largestJavaScriptGzipBytes: 453_001,
+  totalJavaScriptBytes: 4_173_979,
+  beforeGridUsableJavaScriptGzipBytes: 860_562,
+  totalJavaScriptGzipBytes: 1_132_501,
   largestCssBytes: 60_083,
 });
 

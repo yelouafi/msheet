@@ -69,6 +69,8 @@ const compiledDisplayFormatCache = new Map<string, CompiledDisplayFormat>();
 export interface FormattedCellDisplay {
   text: string;
   color?: string;
+  /** UTF-16 position of the sole text placeholder, absent for substituted text. */
+  valueOffset?: number;
   fill?: {char: string; index: number};
 }
 
@@ -385,6 +387,7 @@ function renderLiteralSection(
   section: CompiledDisplayFormatSection,
   textValue = "",
   onFill?: (char: string, index: number) => void,
+  onText?: (index: number) => void,
 ): string {
   let output = "";
 
@@ -395,6 +398,7 @@ function renderLiteralSection(
         output += part.text;
         break;
       case "text":
+        onText?.(output.length);
         output += textValue;
         break;
       case "number":
@@ -739,12 +743,14 @@ function formatCellScalarDisplay(
     const selection = selectDisplayFormatSection(compiledDisplayFormat, value);
     if (selection && (selection.section.kind === "text" || selection.section.kind === "literal")) {
       let fill: FormattedCellDisplay["fill"];
-      const text = renderLiteralSection(selection.section, value, (char, index) => {fill = {char, index};});
-      return createFormattedCellDisplay(text, resolveCompiledDisplayFormatColor(selection.section.color), fill);
+      const offsets: number[] = [];
+      const text = renderLiteralSection(selection.section, value, (char, index) => {fill = {char, index};}, index => offsets.push(index));
+      return {...createFormattedCellDisplay(text, resolveCompiledDisplayFormatColor(selection.section.color), fill),
+        ...(!fill && offsets.length === 1 ? {valueOffset: offsets[0]} : {})};
     }
   }
 
-  return createFormattedCellDisplay(String(value));
+  return {...createFormattedCellDisplay(String(value)), ...(typeof value === "string" ? {valueOffset: 0} : {})};
 }
 
 export function formatCellScalarValue(

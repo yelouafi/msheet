@@ -14,6 +14,7 @@ import {
 } from "./sheet-canvas-types";
 import {
   getDisplayLines,
+  getRichTextLineRanges,
   getFontVerticalMetrics,
   getTextWidth,
   type FontVerticalMetrics,
@@ -297,6 +298,81 @@ export function getCanvasCellPaintedTextLayout(
     ? Math.max(cell.textClipRect.left, cell.rect.left + iconSlotWidth) : cell.textClipRect.left;
   const clipRight = fillLayout ? rect.left + rect.width : cell.textClipRect.left + cell.textClipRect.width;
   const clip = { left: clipLeft, top: cell.rect.top, width: Math.max(0, clipRight - clipLeft), height: cell.rect.height };
+  if (cell.textRuns) {
+    let offset = 0;
+    const runs = cell.textRuns.map(run => {
+      const start = offset; offset += run.text.length;
+      return {...run, start, end: offset, ...getFontVerticalMetrics(ctx, caches.fontMetrics, run.font, run.fontSize)};
+    });
+    // Whole-run prefix widths answer interior spans without scanning or allocating
+    // pieces for every wrap candidate. Independent moving cursors handle the start
+    // and end of a candidate; a word's character fallback rewinds its end only once.
+    const widths = runs.map(run => getTextWidth(ctx, caches.textWidths, run.font, run.text));
+    const prefixWidths = [0];
+    for (const width of widths) prefixWidths.push(prefixWidths[prefixWidths.length - 1]! + width);
+    const startCursor = {index: 0}, endCursor = {index: 0};
+    // Candidate and word measurements revisit the same line starts. Remember
+    // those boundaries so they do not rewind the cursor for every fitting word.
+    const runIndices = new Map<number, number>();
+    const locate = (position: number, cursor: {index: number}) => {
+      const known = runIndices.get(position);
+      if (known !== undefined) return known;
+      while (cursor.index > 0 && runs[cursor.index]!.start > position) cursor.index--;
+      while (cursor.index < runs.length - 1 && runs[cursor.index]!.end <= position) cursor.index++;
+      runIndices.set(position, cursor.index);
+      return cursor.index;
+    };
+    const measurePiece = (index: number, start: number, end: number) => {
+      const run = runs[index]!;
+      return start <= run.start && end >= run.end ? widths[index]!
+        : getTextWidth(ctx, caches.textWidths, run.font, run.text.slice(Math.max(0, start - run.start), end - run.start));
+    };
+    const measure = (start: number, end: number) => {
+      if (start === end) return 0;
+      const first = locate(start, startCursor), last = locate(end - 1, endCursor);
+      if (first === last) return measurePiece(first, start, end);
+      return measurePiece(first, start, runs[first]!.end) + prefixWidths[last]! - prefixWidths[first + 1]!
+        + measurePiece(last, runs[last]!.start, end);
+    };
+    let pieceIndex = 0;
+    const pieces = (start: number, end: number) => {
+      const result: Array<(typeof runs)[number] & {width: number}> = [];
+      if (start === end) return result;
+      while (pieceIndex < runs.length && runs[pieceIndex]!.end <= start) pieceIndex++;
+      for (let index = pieceIndex; index < runs.length && runs[index]!.start < end; index++) {
+        const run = runs[index]!;
+        const text = run.text.slice(Math.max(start - run.start, 0), Math.min(end - run.start, run.text.length));
+        if (text) result.push({...run, text, width: measurePiece(index, start, end)});
+      }
+      return result;
+    };
+    const ranges = getRichTextLineRanges(cell.displayValue, maxTextWidth, cell.wrapStyle === "wrap", measure);
+    const measured = ranges.map(range => {
+      const segments = pieces(range.start, range.end);
+      // Empty explicit lines still occupy the cell's normal line height.
+      const lineHeight = segments.length ? Math.max(...segments.map(seg => seg.lineHeight)) : cell.lineHeight;
+      const ascent = segments.length ? Math.max(...segments.map(seg => seg.ascent + seg.baselineShift))
+        : getFontVerticalMetrics(ctx, caches.fontMetrics, cell.font, cell.fontSize).ascent;
+      const descent = segments.length ? Math.max(...segments.map(seg => seg.descent - seg.baselineShift))
+        : getFontVerticalMetrics(ctx, caches.fontMetrics, cell.font, cell.fontSize).descent;
+      return {segments, lineHeight, ascent, descent, width: segments.reduce((sum, seg) => sum + seg.width, 0),
+        text: cell.displayValue.slice(range.start, range.end)};
+    });
+    const {top} = getCanvasCellVerticalInsets(cell.rect.height, measured.reduce((sum, line) => sum + line.lineHeight, 0), cell.verticalAlign);
+    let lineTop = cell.rect.top + top;
+    const lines = measured.map(line => {
+      const baselineY = lineTop + (line.lineHeight - (line.ascent + line.descent)) / 2 + line.ascent;
+      lineTop += line.lineHeight;
+      const placement = getCellTextLineLayout({align: cell.textAlign, wrapStyle: cell.wrapStyle, left: rect.left, width: rect.width,
+        paddingX: SHEET_CELL_PADDING_X, indent: indentWidth, iconSlot: iconSlotWidth, clipLeft, clipRight,
+        isNumeric: cell.isNumeric, canOverflowLeft: cell.textClipRect.left < cell.rect.left, lineWidth: line.width});
+      let x = 0;
+      const segments = line.segments.map(segment => {const result = {...segment, x}; x += segment.width; return result;});
+      return {...line, ...placement, textAlign: placement.paintAlign, baselineY, segments, fillLayout: null,
+        top: Math.max(clip.top, baselineY - line.ascent), bottom: Math.min(clip.top + clip.height, baselineY + line.descent)};
+    });
+    return {clip, lines, ascent: Math.max(0, ...measured.map(line => line.ascent)), descent: Math.max(0, ...measured.map(line => line.descent))};
+  }
   const displayLines = fillLayout ? [cell.displayValue] : getDisplayLines(ctx, caches.textLayout, cell.font, cell.displayValue, maxTextWidth, cell.wrapStyle);
   const { top: topInset } = getCanvasCellVerticalInsets(cell.rect.height, displayLines.length * cell.lineHeight, cell.verticalAlign);
   const { ascent, descent } = getFontVerticalMetrics(ctx, caches.fontMetrics, cell.font, cell.fontSize);
@@ -310,7 +386,7 @@ export function getCanvasCellPaintedTextLayout(
       paddingX: SHEET_CELL_PADDING_X, indent: indentWidth, iconSlot: iconSlotWidth,
       clipLeft, clipRight, isNumeric: cell.isNumeric, canOverflowLeft: cell.textClipRect.left < cell.rect.left, lineWidth: width,
     });
-    return { text, width: fillLayout ? fillLayout.right - fillLayout.beforeLeft : width,
+    return { text, segments: undefined, width: fillLayout ? fillLayout.right - fillLayout.beforeLeft : width,
       textAlign, anchorX, unclippedLeft: fillLayout?.beforeLeft ?? unclippedLeft, baselineY, fillLayout,
       top: Math.max(clip.top, baselineY - ascent), bottom: Math.min(clip.top + clip.height, baselineY + descent),
       left: fillLayout?.beforeLeft ?? left, right: fillLayout?.right ?? right };
@@ -385,6 +461,19 @@ export function drawCellText(
   for (const line of lines) {
     const baselineY = line.baselineY - scrollTop;
     const { width: lineWidth, textAlign } = line;
+    if (line.segments) {
+      ctx.textAlign = "left";
+      for (const segment of line.segments) {
+        ctx.font = segment.font;
+        ctx.fillStyle = segment.textColor;
+        const x = line.unclippedLeft + segment.x - scrollLeft;
+        const y = baselineY - segment.baselineShift;
+        ctx.fillText(segment.text, x, y);
+        if (segment.strikethrough && segment.width > 0) ctx.fillRect(x, y - segment.ascent * 0.35, segment.width, 1);
+        if (segment.underline && segment.width > 0) ctx.fillRect(x, y + Math.max(1, segment.descent * 0.6), segment.width, 1);
+      }
+      continue;
+    }
     if (line.fillLayout) {
       ctx.textAlign = "left";
       for (const [text, x] of [[line.fillLayout.before, line.fillLayout.beforeLeft],

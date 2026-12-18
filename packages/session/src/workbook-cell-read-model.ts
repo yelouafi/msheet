@@ -1,3 +1,5 @@
+import {resolveCellTextRuns, type ResolvedCellTextRun} from "./resolve-cell-text-runs";
+import type {FormattedCellDisplay} from "./cell-display";
 import {presentCellFormat} from "@msheet/core/cell-format";
 import {packCellKey, type CellKey} from "@msheet/core/cell-address";
 import { deriveWorkbookCheckboxReadModel, type WorkbookCheckboxReadModel } from "./workbook-checkbox";
@@ -232,7 +234,9 @@ function deriveWorkbookCellText(workbook: WorkbookSnapshot, sheetId: string, sto
   const displayInput = cell && {input: cell.input, source: cell.source, format: cell.format,
     value: value && typeof value === "object" && value.kind === "error" ? new SpreadsheetError(value.type, value.message) : value ?? null};
   const settings = workbook.settings;
-  const display = presentation.hidden ? {text: ""} : applySheetZeroDisplay(formatCellDisplay(displayInput, settings.locale, settings.dateOrderPreference,
+  const plainDisplay = presentation.hidden ? {text: ""} : applySheetZeroDisplay(formatCellDisplay(displayInput, settings.locale, settings.dateOrderPreference,
     settings.decimalSeparator, settings.thousandsSeparator, settings.functionLanguage), displayInput, workbook.sheet(sheetId).showZeros);
+  const runs = resolveCellTextRuns(cell, plainDisplay, workbook.colorTheme);
+  const display: FormattedCellDisplay & {readonly runs?: readonly ResolvedCellTextRun[]} = runs ? {...plainDisplay, runs} : plainDisplay;
   return {cell, display, defaultTextColor, ...getCellDisplayAlignment(displayInput), textColor: getCellDisplayTextColor(displayInput, display, "")};
 }

@@ -17,7 +17,7 @@ function cell(overrides: Partial<CanvasCell> = {}): CanvasCell {
     lineHeight: 16, rect: {left: 0, top: 0, width: 100, height: 24}, strikethrough: false, textAlign: "right",
     textClipRect: {left: 0, width: 200}, textColor: "#000", underline: false, verticalAlign: "middle", wrapStyle: "overflow", ...overrides};
 }
-function paint(model: CanvasCell, raster = new CanvasRasterFake()) {
+function paint(model: CanvasCell, raster = new CanvasRasterFake(13)) {
   raster.width = 400; raster.height = 48; raster.clearRect(0, 0, 400, 48);
   const cache = caches();
   drawCellText(raster, cache.textLayout, cache.fontMetrics, cache.textWidths, model, 0, 0);
@@ -42,7 +42,7 @@ it("fills wrapped single-line text, leaves sub-character slack before the fill a
   const model = cell({wrapStyle: "wrap"});
   expect(paint(model).texts).toEqual([{text: "-------", x: 8, align: "left"}, {text: "1235", x: 64, align: "left"}]);
   const exact = cell({rect: {left: 0, top: 0, width: 40, height: 24}});
-  const layout = getCanvasCellPaintedTextLayout(new CanvasRasterFake(), caches(), exact);
+  const layout = getCanvasCellPaintedTextLayout(new CanvasRasterFake(13), caches(), exact);
   expect(layout.lines).toHaveLength(1);
   expect(layout.lines[0].fillLayout).toEqual({before: "", repeat: "", after: "1235", beforeLeft: 4, fillLeft: 4, afterLeft: 4, right: 36, repeatCount: 0});
   expect(paint(exact).texts).toEqual([{text: "1235", x: 4, align: "left"}]);
@@ -57,7 +57,7 @@ it.each([
   const model = cell(overrides);
   expect(paint(model).texts).toEqual(expected);
   expect(paint(model).texts).toEqual(paint({...model, fill: undefined}).texts);
-  expect(getCanvasCellPaintedTextLayout(new CanvasRasterFake(), caches(), model).lines.map(line => line.fillLayout))
+  expect(getCanvasCellPaintedTextLayout(new CanvasRasterFake(13), caches(), model).lines.map(line => line.fillLayout))
     .toEqual(model.displayValue === "a\nb" ? [undefined, undefined] : [undefined]);
 });
 
@@ -74,7 +74,7 @@ it.each([0, Number.POSITIVE_INFINITY, Number.NaN])("does not divide or repeat on
   class ZeroWidthRaster extends CanvasRasterFake {
     override measureText(text: string) {return {...super.measureText(text), ...(text === "\u200b" ? {width} : {})};}
   }
-  expect(paint(cell({fill: {char: "\u200b", index: 0}}), new ZeroWidthRaster()).texts)
+  expect(paint(cell({fill: {char: "\u200b", index: 0}}), new ZeroWidthRaster(13)).texts)
     .toEqual([{text: "1235", x: 64, align: "left"}]);
 });
 
@@ -91,8 +91,8 @@ it("threads canvas fill through real session reads and clears it for formula dis
     expect(cells).toHaveLength(3);
     expect(cells[0].fill).toEqual({char: "-", index: 0});
     expect(paint(cells[0]).texts).toEqual([{text: "-------", x: 8, align: "left"}, {text: "1235", x: 64, align: "left"}]);
-    expect(getCanvasOverflowHiddenGridBoundaries(new CanvasRasterFake(), caches(), layout, cells).size).toBe(0);
-    expect(getCanvasOverflowHiddenGridBoundaries(new CanvasRasterFake(), caches(), layout, cells.map(c => ({...c, fill: undefined}))).size).toBe(0);
+    expect(getCanvasOverflowHiddenGridBoundaries(new CanvasRasterFake(13), caches(), layout, cells).size).toBe(0);
+    expect(getCanvasOverflowHiddenGridBoundaries(new CanvasRasterFake(13), caches(), layout, cells.map(c => ({...c, fill: undefined}))).size).toBe(0);
     const formulas = buildWorkbookCanvasCells(snapshot, layout, window, {showFormulas: true});
     expect(formulas).toHaveLength(3); expect(formulas[0]).toMatchObject({displayValue: "=1235"}); expect(formulas[0].fill).toBeUndefined();
     await session.selectCell(sheetId, {row: 0, col: 0}); session.beginEdit();
@@ -141,7 +141,7 @@ it.each([
     const snapshot = session.snapshot(), {layout} = createWorkbookGridWindowInput(snapshot);
     const canvas = buildWorkbookCanvasCells(snapshot, layout, {rowStart: 0, rowEnd: 0, colStart: 0, colEnd: 0});
     expect(canvas).toHaveLength(1);
-    const canvasLines = getCanvasCellPaintedTextLayout(new CanvasRasterFake(), caches(), canvas[0]).lines;
+    const canvasLines = getCanvasCellPaintedTextLayout(new CanvasRasterFake(13), caches(), canvas[0]).lines;
     expect(canvasLines).toHaveLength(1);
     expect(canvasLines[0].fillLayout).toMatchObject({before, repeat, after, beforeLeft, fillLeft, afterLeft, right});
     const print = createSpreadsheetPrintPreviewViewModel(getWorkbookPrintReadModel(snapshot), {measureTextWidthPx: text => text.length * 8});
@@ -295,7 +295,7 @@ it.each([
     expect((fill.beforeLeft - page.cells[0].leftMm) / (25.4 / 96)).toBeCloseTo(left * percentage / 100, 8);
     const canvas = cell({rect: {left: 0, top: 0, width: 100, height},
       iconSet: {iconSet: "3Arrows", iconIndex: 0, showValue: true}});
-    const lines = getCanvasCellPaintedTextLayout(new CanvasRasterFake(), caches(), canvas).lines;
+    const lines = getCanvasCellPaintedTextLayout(new CanvasRasterFake(13), caches(), canvas).lines;
     expect(lines).toHaveLength(1);
     expect(lines[0].fillLayout?.beforeLeft).toBe(left);
   } finally {session.dispose();}
@@ -312,7 +312,7 @@ it("clips one merge-wide fill across a print break after 100 pixels", async () =
     const snapshot = session.snapshot(), {layout} = createWorkbookGridWindowInput(snapshot);
     const canvas = buildWorkbookCanvasCells(snapshot, layout, {rowStart: 0, rowEnd: 0, colStart: 0, colEnd: 2});
     expect(canvas).toHaveLength(1);
-    const lines = getCanvasCellPaintedTextLayout(new CanvasRasterFake(), caches(), canvas[0]).lines;
+    const lines = getCanvasCellPaintedTextLayout(new CanvasRasterFake(13), caches(), canvas[0]).lines;
     expect(lines).toHaveLength(1);
     expect(lines[0].fillLayout).toMatchObject({repeat: "--------------------------------", afterLeft: 264, right: 296});
     const read = getWorkbookPrintReadModel(snapshot);
@@ -354,7 +354,7 @@ it("suppresses both internal gridlines for a fill-only centre-across owner", asy
     const cells = buildWorkbookCanvasCells(snapshot, layout, {rowStart: 0, rowEnd: 0, colStart: 0, colEnd: 2});
     expect(cells).toHaveLength(3); expect(cells[0].displayValue).toBe("");
     expect(paint(cells[0]).texts).toEqual([{text: "....................................", x: 4, align: "left"}]);
-    const hidden = getCanvasOverflowHiddenGridBoundaries(new CanvasRasterFake(), caches(), layout, cells);
+    const hidden = getCanvasOverflowHiddenGridBoundaries(new CanvasRasterFake(13), caches(), layout, cells);
     expect([...hidden].map(([row, boundaries]) => [row, [...boundaries]])).toEqual([[0, [100, 200]]]);
   } finally {session.dispose();}
 });

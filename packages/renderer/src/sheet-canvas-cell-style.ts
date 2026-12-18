@@ -1,3 +1,4 @@
+import type {ResolvedCellTextRun} from "@msheet/session";
 import {CANVAS_CELL_FONT_FAMILY} from "./cell-text-font";
 import {
   DEFAULT_CELL_FONT_SIZE,
@@ -95,10 +96,37 @@ export function getCanvasCellFont(
   cell: CanvasCellPaintData | undefined,
   forceBold: boolean = false,
   scale: number = 1,
+  fontSize: number = getCanvasCellTextSize(cell) * scale,
 ): string {
   const style = getCanvasCellFontStyle(cell);
   const weight = forceBold ? 700 : getCanvasCellFontWeight(cell);
-  return `${style === "italic" ? "italic " : ""}${weight} ${getCanvasCellTextSize(cell) * scale}px ${
+  return `${style === "italic" ? "italic " : ""}${weight} ${fontSize}px ${
     getCanvasCellFontFamily(cell)
   }`;
+}
+
+// Nominal sizes contribute line height even when the glyph is reduced.
+const SCRIPT_SIZE_RATIO = 2 / 3;
+const SUPERSCRIPT_RAISE_RATIO = 1 / 3;
+const SUBSCRIPT_RAISE_RATIO = -1 / 6;
+
+/** The only run/base merge. Presence, including false, beats every cell source. */
+export function resolveCanvasCellTextRun(cell: CanvasCellPaintData | undefined, run: ResolvedCellTextRun,
+  textColor: string, forceBold: boolean, scale: number) {
+  const override = run.font ?? {};
+  const merged = {...cell, input: cell?.input ?? "", value: cell?.value,
+    format: {...cell?.format, ...override}};
+  const nominalSize = getCanvasCellTextSize(merged);
+  const fontSize = nominalSize * (override.vertAlign ? SCRIPT_SIZE_RATIO : 1) * scale;
+  const baselineShift = nominalSize * (override.vertAlign === "superscript" ? SUPERSCRIPT_RAISE_RATIO
+    : override.vertAlign === "subscript" ? SUBSCRIPT_RAISE_RATIO : 0) * scale;
+  return {text: run.text, font: getCanvasCellFont(merged, forceBold && override.bold === undefined, scale, fontSize),
+    fontSize, lineHeight: getCanvasCellLineHeightForSize(nominalSize) * scale,
+    textColor: override.textColor ?? textColor, baselineShift, ...getCanvasCellTextDecorations(merged)};
+}
+
+/** Plain input controls use the cell font, independent of rich display runs. */
+export function getCanvasCellInputFontStyle(cell: CanvasCellPaintData | undefined, scale = 1) {
+  return {fontFamily: getCanvasCellFontFamily(cell), fontSize: `${getCanvasCellTextSize(cell) * scale}px`,
+    fontStyle: getCanvasCellFontStyle(cell), fontWeight: `${getCanvasCellFontWeight(cell)}`};
 }

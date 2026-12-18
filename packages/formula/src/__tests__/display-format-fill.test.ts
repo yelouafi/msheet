@@ -19,7 +19,7 @@ it.each([
   [0, " -     ", {char: " ", index: 1}],
   ["abc", " abc ", undefined],
 ] as const)("keeps accounting text and fill for %s", (value, text, fill) => {
-  expect(display(value, accounting)).toEqual(fill ? {text, fill} : {text});
+  expect(display(value, accounting)).toEqual(fill ? {text, fill} : {text, valueOffset: 1});
 });
 
 it.each([

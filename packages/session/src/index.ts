@@ -475,3 +475,5 @@ export type {ChartEditorAxisKey, ChartEditorDisplayOptionsPatch, ChartEditorSeri
 export {getWorkbookColorThemeReadModel, createWorkbookColorThemeCommand, createWorkbookColorThemeEditor} from "./workbook-color-theme";
 
 export {getWorkbookFilterReapplyReadModel} from "./workbook-filter-reapply";
+
+export {resolveCellTextRuns, type ResolvedCellTextRun} from "./resolve-cell-text-runs";
