@@ -34,6 +34,17 @@ describe("print preview", () => {
     vi.restoreAllMocks();
   });
 
+  it("renders a right-aligned indent box inset from the right edge", async () => {
+    await execute({kind: "cells.format", sheetId, writes: [{row: 0, col: 0, format: {align: "right", indent: 2, wrapStyle: "wrap"}}]});
+    const {container} = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);
+    const boxes = container.querySelectorAll<HTMLElement>('[data-testid="print-cell-text-clip"][data-row="0"][data-col="0"] [data-testid="print-cell-text"]');
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0].style.left).toBe("0mm");
+    expect(parseFloat(boxes[0].style.width)).toBeCloseTo(20.108333, 6);
+    expect(boxes[0].style.textAlign).toBe("right");
+    expect(parseFloat(boxes[0].style.paddingRight)).toBeCloseTo(1.058333, 6);
+  });
+
   it("renders renderer-owned pages and updates durable page setup", async () => {
     const user = userEvent.setup();
     const { container } = render(<WorkbookPrintPreview measureTextWidthPx={(text, font) => text.length * font.sizePt} session={session} displayLanguage="en" onClose={() => {}} />);

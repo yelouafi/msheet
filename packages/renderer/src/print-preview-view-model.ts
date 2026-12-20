@@ -1,7 +1,7 @@
 import {normalizeCellIndent} from "@msheet/core/cell-format";
 import {getRepeatFillLayout, type RepeatFillLayout} from "./repeat-fill-layout";
 import {SHEET_CELL_PADDING_X, SHEET_CELL_INDENT_WIDTH} from "./sheet-canvas-types";
-import {getCellTextLineLayout, getCellTextIndentWidth, getHiddenGridBoundaries, type PaintedTextSpan} from "./cell-text-line-layout";
+import {getCellTextLineLayout, getCellTextIndentSide, getCellTextIndentWidth, type CellTextIndentSide, getHiddenGridBoundaries, type PaintedTextSpan} from "./cell-text-line-layout";
 import {getCanvasCellLineHeight, getCanvasCellTextSize, resolveCanvasCellTextSegments} from "./sheet-canvas-cell-style";
 import {getCanvasRichTextLines} from "./sheet-canvas-rich-text";
 import {CANVAS_CELL_FONT_FAMILY} from "./cell-text-font";
@@ -522,6 +522,13 @@ export function partitionAxis(
   return partitions;
 }
 
+/** Text padding is applied inside this box by PrintText. Icons always occupy
+ * its left side; indent removes width from its resolved side. */
+function getPrintTextBox(rect: {left: number; width: number}, iconInset: number, indent: number, side: CellTextIndentSide) {
+  return {textBoxLeftMm: rect.left + iconInset + (side === "left" ? indent : 0),
+    textBoxWidthMm: Math.max(0, rect.width - iconInset - indent)};
+}
+
 function createCellViewModel(
   cell: SpreadsheetPrintCellReadModel,
   leftMm: number,
@@ -555,7 +562,7 @@ function createCellViewModel(
   const textInsetLeftMm = format.iconSet
     ? getConditionalFormatIconSlotWidth(options.iconSlotHeightPx ?? heightMm / (scale * MM_PER_CSS_PIXEL)) * scale * MM_PER_CSS_PIXEL : 0;
   // The icon slot clips ink; indent moves text within that clip.
-  const textIndentMm = getCellTextIndentWidth(cell.textAlign, format.indent) * scale * MM_PER_CSS_PIXEL;
+  const textIndentMm = getCellTextIndentWidth(getCellTextIndentSide(cell.textAlign, format.align), format.indent) * scale * MM_PER_CSS_PIXEL;
   const hideText = hidden || options.hideText === true || format.dataBar?.showValue === false || format.iconSet?.showValue === false;
   const text = hideText ? "" : options.text ?? cell.text;
   const textColor = hidden ? "#111827" : cell.textColor ?? format.textColor ?? structuredStyle?.textColor
@@ -596,8 +603,8 @@ function createCellViewModel(
     isNumeric: cell.isNumeric,
     paintTextAlign: cell.textAlign,
     textPaddingMm: SHEET_CELL_PADDING_X * scale * MM_PER_CSS_PIXEL,
-    textBoxLeftMm: leftMm + textInsetLeftMm + textIndentMm,
-    textBoxWidthMm: Math.max(0, widthMm - textInsetLeftMm - textIndentMm),
+    ...getPrintTextBox({left: leftMm, width: widthMm}, textInsetLeftMm, textIndentMm,
+      getCellTextIndentSide(cell.textAlign, format.align)),
     fontSizePt: getCanvasCellTextSize(baseCell) * 0.75 * scale,
     lineHeightPt: getCanvasCellLineHeight(baseCell) * 0.75 * scale,
     fontWeight: format.bold || structuredStyle?.bold ? "bold" : "normal",
@@ -716,14 +723,23 @@ function countVisibleAxisItems(
   return count;
 }
 
-/** Fill belongs to the full merge; page fragments only project and clip it. */
-function createMergedFillLayouts(sheet: SpreadsheetPrintSheetReadModel, hiddenRows: Record<number, boolean>,
+function hasRightTextIndent(cell: SpreadsheetPrintCellReadModel): boolean {
+  return getCellTextIndentSide(cell.textAlign, cell.format?.align) === "right"
+    && getCellTextIndentWidth("right", cell.format?.indent) > 0;
+}
+
+/** Right indent and fill belong to the full merge; page fragments project and clip them. */
+function createMergedTextLayouts(sheet: SpreadsheetPrintSheetReadModel, hiddenRows: Record<number, boolean>,
   scale: number, measure: SpreadsheetPrintPreviewContext["measureTextWidthPx"]) {
   const layouts = new Map<string, PrintCellLayout>();
   const cells = new Map(sheet.cells.map(cell => [`${cell.row},${cell.col}`, cell]));
   for (const [key, merge] of Object.entries(sheet.merges)) {
     const bounds = normalizeBounds(merge), anchor = cells.get(`${bounds.topLeft.row},${bounds.topLeft.col}`);
-    if (!anchor?.fill || hiddenRows[anchor.row] || sheet.hiddenColumns[anchor.col]) continue;
+    if (!anchor || hiddenRows[anchor.row]) continue;
+    const rightIndented = hasRightTextIndent(anchor);
+    const numericOverflow = anchor.isNumeric && anchor.textAlign === "right" && anchor.format?.wrapStyle === "overflow"
+      && !/[\r\n]/.test(anchor.text);
+    if (!anchor.fill && !rightIndented && !numericOverflow) continue;
     const width = sumAxis(getAxisItems(bounds.topLeft.col, bounds.bottomRight.col,
       sheet.columnWidths, sheet.hiddenColumns, DEFAULT_COL_WIDTH, false)) * scale * MM_PER_CSS_PIXEL;
     const height = sumAxis(getAxisItems(bounds.topLeft.row, bounds.bottomRight.row,
@@ -731,7 +747,17 @@ function createMergedFillLayouts(sheet: SpreadsheetPrintSheetReadModel, hiddenRo
     const cell = createCellViewModel(anchor, 0, 0, width, height, scale,
       {isMerged: true, structuredStyle: getStructuredCellStyle(sheet, anchor)});
     applyPrintRepeatFill(cell, {left: 0, width}, measure);
-    if (cell.fillLayout) layouts.set(key, cell);
+    if (anchor.fill && (sheet.hiddenColumns[anchor.col] || !cell.fillLayout)) continue;
+    if (numericOverflow && !cell.fill) {
+      cell.paintTextAlign = getCellTextLineLayout({align: cell.textAlign, wrapStyle: cell.wrapStyle,
+        left: 0, width, paddingX: cell.textPaddingMm, indent: cell.textIndentMm, iconSlot: cell.textInsetLeftMm,
+        clipLeft: cell.textClipLeftMm, clipRight: cell.textClipLeftMm + cell.textClipWidthMm,
+        canOverflowLeft: false, isNumeric: cell.isNumeric, lineWidth: Math.max(...getPrintLineWidths(cell, measure)),
+      }).paintAlign;
+      if (cell.paintTextAlign !== cell.textAlign) Object.assign(cell, getPrintTextBox({left: 0, width}, cell.textInsetLeftMm, 0, null));
+    }
+    if (!anchor.fill && !rightIndented && cell.paintTextAlign === cell.textAlign) continue;
+    layouts.set(key, cell);
   }
   return layouts;
 }
@@ -744,7 +770,7 @@ function createMergedCellViewModels(
   columnPositions: ReadonlyMap<number, { left: number; width: number }>,
   hiddenRows: Record<number, boolean>,
   scale: number,
-  mergedFillLayouts: ReadonlyMap<string, PrintCellLayout>,
+  mergedTextLayouts: ReadonlyMap<string, PrintCellLayout>,
 ): PrintCellLayout[] {
   const cellsByKey = new Map(sheet.cells.map((cell) => [`${cell.row},${cell.col}`, cell]));
   return Object.entries(sheet.merges).flatMap(([key, merge]) => {
@@ -757,19 +783,6 @@ function createMergedCellViewModels(
     ));
     if (fragmentRows.length === 0 || fragmentColumns.length === 0) return [];
 
-    const rowRects = fragmentRows.flatMap((row) => {
-      const rect = rowPositions.get(row.index);
-      return rect ? [rect] : [];
-    });
-    const columnRects = fragmentColumns.flatMap((column) => {
-      const rect = columnPositions.get(column.index);
-      return rect ? [rect] : [];
-    });
-    if (rowRects.length === 0 || columnRects.length === 0) return [];
-    const left = Math.min(...columnRects.map((rect) => rect.left));
-    const right = Math.max(...columnRects.map((rect) => rect.left + rect.width));
-    const top = Math.min(...rowRects.map((rect) => rect.top));
-    const bottom = Math.max(...rowRects.map((rect) => rect.top + rect.height));
     const anchor = cellsByKey.get(`${bounds.topLeft.row},${bounds.topLeft.col}`) ?? {
       row: bounds.topLeft.row,
       col: bounds.topLeft.col,
@@ -777,57 +790,84 @@ function createMergedCellViewModels(
       hasContent: false,
       textAlign: "left" as const,
     };
-    const anchorVisible = rowPositions.has(bounds.topLeft.row)
-      && columnPositions.has(bounds.topLeft.col);
-    const totalVisibleRows = countVisibleAxisItems(
-      bounds.topLeft.row,
-      bounds.bottomRight.row,
-      hiddenRows,
-    );
-    const totalVisibleColumns = countVisibleAxisItems(
-      bounds.topLeft.col,
-      bounds.bottomRight.col,
-      sheet.hiddenColumns,
-    );
-    const cell = createCellViewModel(
-      anchor,
-      left,
-      top,
-      right - left,
-      bottom - top,
-      scale,
-      {
-        key: `${key}:merge`,
-        hideText: !anchorVisible,
-        isMerged: true,
-        mergeClipped: fragmentRows.length < totalVisibleRows
-          || fragmentColumns.length < totalVisibleColumns,
-        // Text reserves the full merge's icon slot; the page fragment still clips vertically.
-        iconSlotHeightPx: sumAxis(getAxisItems(bounds.topLeft.row, bounds.bottomRight.row,
-          sheet.rowHeights, hiddenRows, sheet.defaultRowHeight, false)),
-        structuredStyle: getStructuredCellStyle(sheet, anchor),
-      },
-    );
-    const fillOwner = mergedFillLayouts.get(key);
-    if (fillOwner && rowPositions.has(bounds.topLeft.row)) {
-      const precedingWidth = sumAxis(getAxisItems(bounds.topLeft.col, fragmentColumns[0]!.index - 1,
-        sheet.columnWidths, sheet.hiddenColumns, DEFAULT_COL_WIDTH, false)) * scale * MM_PER_CSS_PIXEL;
-      const shift = left - precedingWidth;
-      cell.text = fillOwner.text;
-      delete cell.segments;
-      cell.fill = fillOwner.fill;
-      cell.fillLayout = shiftRepeatFillLayout(fillOwner.fillLayout!, shift);
-      cell.paintTextAlign = fillOwner.paintTextAlign;
-      cell.textPaddingMm = fillOwner.textPaddingMm;
-      cell.textInsetLeftMm = fillOwner.textInsetLeftMm;
-      cell.textIndentMm = fillOwner.textIndentMm;
-      cell.textBoxLeftMm = fillOwner.textBoxLeftMm + shift;
-      cell.textBoxWidthMm = fillOwner.textBoxWidthMm;
-      cell.textClipLeftMm = Math.max(left, fillOwner.textClipLeftMm + shift);
-      cell.textClipWidthMm = Math.max(0, Math.min(right,
-        fillOwner.textClipLeftMm + fillOwner.textClipWidthMm + shift) - cell.textClipLeftMm);
+    const rightIndented = !anchor.fill && hasRightTextIndent(anchor);
+    const rowRects = fragmentRows.flatMap((row) => {
+      const rect = rowPositions.get(row.index);
+      return rect ? [rect] : [];
+    });
+    const columnGroups: PrintAxisItem[][] = [];
+    for (const column of fragmentColumns) {
+      const previous = columnGroups.at(-1);
+      const gap = previous && sumAxis(getAxisItems(previous.at(-1)!.index + 1, column.index - 1,
+        sheet.columnWidths, sheet.hiddenColumns, DEFAULT_COL_WIDTH, false));
+      if (previous && (!rightIndented || gap === 0)) previous.push(column);
+      else columnGroups.push([column]);
     }
-    return [cell];
+    return columnGroups.flatMap((fragmentColumns, fragmentIndex) => {
+      const columnRects = fragmentColumns.flatMap((column) => {
+        const rect = columnPositions.get(column.index);
+        return rect ? [rect] : [];
+      });
+      if (rowRects.length === 0 || columnRects.length === 0) return [];
+      const left = Math.min(...columnRects.map((rect) => rect.left));
+      const right = Math.max(...columnRects.map((rect) => rect.left + rect.width));
+      const top = Math.min(...rowRects.map((rect) => rect.top));
+      const bottom = Math.max(...rowRects.map((rect) => rect.top + rect.height));
+      const anchorVisible = rowPositions.has(bounds.topLeft.row)
+        && columnPositions.has(bounds.topLeft.col);
+      const totalVisibleRows = countVisibleAxisItems(
+        bounds.topLeft.row,
+        bounds.bottomRight.row,
+        hiddenRows,
+      );
+      const totalVisibleColumns = countVisibleAxisItems(
+        bounds.topLeft.col,
+        bounds.bottomRight.col,
+        sheet.hiddenColumns,
+      );
+      const cell = createCellViewModel(
+        anchor,
+        left,
+        top,
+        right - left,
+        bottom - top,
+        scale,
+        {
+          key: columnGroups.length === 1 ? `${key}:merge` : `${key}:merge:${fragmentIndex}`,
+          hideText: !anchorVisible && !(rightIndented && rowPositions.has(bounds.topLeft.row)),
+          isMerged: true,
+          mergeClipped: fragmentRows.length < totalVisibleRows
+            || fragmentColumns.length < totalVisibleColumns,
+          // Text reserves the full merge's icon slot; the page fragment still clips vertically.
+          iconSlotHeightPx: sumAxis(getAxisItems(bounds.topLeft.row, bounds.bottomRight.row,
+            sheet.rowHeights, hiddenRows, sheet.defaultRowHeight, false)),
+          structuredStyle: getStructuredCellStyle(sheet, anchor),
+        },
+      );
+      if (!fragmentColumns.some(column => column.index === bounds.topLeft.col)) delete cell.iconSet;
+      const textOwner = mergedTextLayouts.get(key);
+      if (textOwner && rowPositions.has(bounds.topLeft.row)) {
+        const precedingWidth = sumAxis(getAxisItems(bounds.topLeft.col, fragmentColumns[0]!.index - 1,
+          sheet.columnWidths, sheet.hiddenColumns, DEFAULT_COL_WIDTH, false)) * scale * MM_PER_CSS_PIXEL;
+        const shift = left - precedingWidth;
+        if (textOwner.fillLayout) {
+          cell.text = textOwner.text;
+          delete cell.segments;
+          cell.fill = textOwner.fill;
+          cell.fillLayout = shiftRepeatFillLayout(textOwner.fillLayout, shift);
+        }
+        cell.paintTextAlign = textOwner.paintTextAlign;
+        cell.textPaddingMm = textOwner.textPaddingMm;
+        cell.textInsetLeftMm = textOwner.textInsetLeftMm;
+        cell.textIndentMm = textOwner.textIndentMm;
+        cell.textBoxLeftMm = textOwner.textBoxLeftMm + shift;
+        cell.textBoxWidthMm = textOwner.textBoxWidthMm;
+        cell.textClipLeftMm = Math.max(left, textOwner.textClipLeftMm + shift);
+        cell.textClipWidthMm = Math.max(0, Math.min(right,
+          textOwner.textClipLeftMm + textOwner.textClipWidthMm + shift) - cell.textClipLeftMm);
+      }
+      return [cell];
+    });
   });
 }
 
@@ -932,7 +972,7 @@ function createPageCellViewModels(
   hiddenRows: Record<number, boolean>,
   scale: number,
   fillRunsByRow: ReadonlyMap<number, readonly SpreadsheetPrintSheetReadModel["fillRuns"][number][]>,
-  mergedFillLayouts: ReadonlyMap<string, PrintCellLayout>,
+  mergedTextLayouts: ReadonlyMap<string, PrintCellLayout>,
 ): PrintCellLayout[] {
   const cells: PrintCellLayout[] = [];
   const representedCoords = new Set<string>();
@@ -1000,7 +1040,7 @@ function createPageCellViewModels(
     columnPositions,
     hiddenRows,
     scale,
-    mergedFillLayouts,
+    mergedTextLayouts,
   ));
   return cells;
 }
@@ -1033,6 +1073,14 @@ function applyPrintRepeatFill(cell: PrintCellLayout, rect: {left: number; width:
   cell.textBoxWidthMm = Math.max(0, rect.width - cell.textInsetLeftMm);
   cell.textClipLeftMm = cell.textBoxLeftMm;
   cell.textClipWidthMm = cell.textBoxWidthMm;
+}
+
+function getPrintLineWidths(cell: PrintCellLayout, measure: SpreadsheetPrintPreviewContext["measureTextWidthPx"]) {
+  const font: PrintTextFont = {family: cell.fontFamily, sizePt: cell.fontSizePt, weight: cell.fontWeight, style: cell.fontStyle};
+  return cell.segments
+    ? getCanvasRichTextLines(cell.text, cell.segments.map(segment => ({...segment, lineHeight: 0})), 0)
+      .map(line => line.pieces.reduce((width, piece) => width + measure(piece.text, piece.segment.font), 0) * MM_PER_CSS_PIXEL)
+    : cell.text.split(/\r?\n/).map(text => measure(text, font) * MM_PER_CSS_PIXEL);
 }
 
 interface PrintSheetTextLayout {
@@ -1088,8 +1136,8 @@ function createSheetTextLayout(sheet: SpreadsheetPrintSheetReadModel, region: Sp
     if (!cell.text && !cell.fill) continue;
     const run = runs.ownerRun(cell.row, cell.col);
     const rect = run ?? {left: cell.leftMm, width: cell.widthMm};
-    cell.textBoxLeftMm = rect.left + cell.textInsetLeftMm + cell.textIndentMm;
-    cell.textBoxWidthMm = Math.max(0, rect.width - cell.textInsetLeftMm - cell.textIndentMm);
+    Object.assign(cell, getPrintTextBox(rect, cell.textInsetLeftMm, cell.textIndentMm,
+      getCellTextIndentSide(cell.textAlign, readCells.get(`${cell.row},${cell.col}`)?.format?.align)));
     if (run) rowSpans.set(cell.row, [...(rowSpans.get(cell.row) ?? []), {left: run.left, right: run.left + run.width}]);
     const scan = (textAlign: typeof cell.textAlign) => getSheetTextOverflowClipRect({
       columnBoundaries: boundaries, bounds: {topLeft: {row: cell.row, col: cell.col}, bottomRight: {row: cell.row, col: run?.endCol ?? cell.col}},
@@ -1102,20 +1150,19 @@ function createSheetTextLayout(sheet: SpreadsheetPrintSheetReadModel, region: Sp
     };
     const overflowClip = scan(cell.textAlign);
     setClip(overflowClip);
-    const font: PrintTextFont = {family: cell.fontFamily, sizePt: cell.fontSizePt, weight: cell.fontWeight, style: cell.fontStyle};
-    const widths = cell.segments
-      ? getCanvasRichTextLines(cell.text, cell.segments.map(segment => ({...segment, lineHeight: 0})), 0)
-        .map(line => line.pieces.reduce((width, piece) => width + measure(piece.text, piece.segment.font), 0) * MM_PER_CSS_PIXEL)
-      : cell.text.split(/\r?\n/).map(text => measure(text, font) * MM_PER_CSS_PIXEL);
+    const widths = getPrintLineWidths(cell, measure);
     const placement = (align: typeof cell.textAlign, lineWidth: number) => getCellTextLineLayout({
       align, wrapStyle: cell.wrapStyle, left: rect.left, width: rect.width, paddingX: cell.textPaddingMm,
       indent: cell.textIndentMm, iconSlot: cell.textInsetLeftMm, clipLeft: cell.textClipLeftMm,
       clipRight: cell.textClipLeftMm + cell.textClipWidthMm, canOverflowLeft: overflowClip.left < cell.leftMm, isNumeric: cell.isNumeric, lineWidth,
     });
     cell.paintTextAlign = placement(cell.textAlign, Math.max(...widths)).paintAlign;
+    if (cell.paintTextAlign !== cell.textAlign) {
+      Object.assign(cell, getPrintTextBox(rect, cell.textInsetLeftMm, 0, null));
+    }
     applyPrintRepeatFill(cell, rect, measure);
     const spans = cell.fillLayout ? [{left: cell.fillLayout.beforeLeft, right: cell.fillLayout.right}]
-      : widths.map(width => placement(cell.paintTextAlign, width)).filter(span => span.right > span.left);
+      : widths.map(width => placement(cell.textAlign, width)).filter(span => span.right > span.left);
     layouts.push({cell, spans});
     if (cell.wrapStyle === "overflow" && spans.some(span => span.left < rect.left || span.right > rect.left + rect.width)
       && Math.max(...widths) > Math.max(0, rect.width - cell.textPaddingMm * 2 - cell.textInsetLeftMm - cell.textIndentMm)) {
@@ -1435,7 +1482,7 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel, charge: (kind: 
 
     charge("pages", rowPages.length * columnPages.length);
     const textLayout = createSheetTextLayout(sheet, region, scale, measure);
-    const mergedFillLayouts = createMergedFillLayouts(sheet, hiddenRows, scale, measure);
+    const mergedTextLayouts = createMergedTextLayouts(sheet, hiddenRows, scale, measure);
     for (const [rowPageIndex, rowPage] of rowPages.entries()) {
       for (const [columnPageIndex, columnPage] of columnPages.entries()) {
         const pageRows = [...repeatRows, ...rowPage.items];
@@ -1471,7 +1518,7 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel, charge: (kind: 
           return model;
         });
         const cells = createPageCellViewModels(sheet, pageRows, pageColumns, rowPositions, columnPositions,
-          hiddenRows, scale, fillRunsByRow, mergedFillLayouts).map(projectCell);
+          hiddenRows, scale, fillRunsByRow, mergedTextLayouts).map(projectCell);
         const windows = createPrintWindows(textLayout.boundaries, columnViewModels);
         const texts = projectPrintTexts(textLayout, windows, rowPositions);
         const fills = projectPrintFills(textLayout.boundaries, windows, rowPositions, fillRunsByRow);

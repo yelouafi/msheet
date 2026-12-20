@@ -1,4 +1,5 @@
 import {getHiddenGridBoundaries} from "../cell-text-line-layout";
+import * as renderer from "../index";
 import { describe, expect, it } from "vitest";
 import type { SpreadsheetPrintReadModel } from "@msheet/session";
 import { createSpreadsheetPrintPreviewViewModel } from "../print-preview-view-model";
@@ -1917,12 +1918,12 @@ describe("print wrap width parity", () => {
     it.each([
       {align: "left" as const, percentage: 100, left: 11.641667, width: 13.758333, clip: 5.291667, clipWidth: 20.108333},
       {align: "left" as const, percentage: 50, left: 5.820833, width: 6.879167, clip: 2.645833, clipWidth: 10.054167},
-      {align: "right" as const, percentage: 100, left: 5.291667, width: 20.108333, clip: 5.291667, clipWidth: 20.108333},
+      {align: "right" as const, percentage: 100, left: 5.291667, width: 13.758333, clip: 5.291667, clipWidth: 20.108333},
       {align: "center" as const, percentage: 100, left: 5.291667, width: 20.108333, clip: 5.291667, clipWidth: 20.108333},
     ])(`keeps indent separate from the icon clip for ${rich ? "rich" : "plain"} ${wrapStyle} $align at $percentage percent`, ({align, percentage, left, width, clip, clipWidth}) => {
       const model = overflowFixture(), sheet = model.sheets[0];
       sheet.settings.scaling = {kind: "percentage", percentage};
-      sheet.cells = [{...textCell(0, 0, align, "90"), format: {indent: 2, wrapStyle, iconSet},
+      sheet.cells = [{...textCell(0, 0, align, "90"), format: {align, indent: 2, wrapStyle, iconSet},
         ...(rich ? {runs: [{text: "90", font: {bold: true}}]} : {})}];
       const preview = printOverflow(model); expect(preview.pages).toHaveLength(1);
       const page = preview.pages[0]; expect(page.texts).toHaveLength(1); expect(page.cells).toHaveLength(1);
@@ -1958,7 +1959,7 @@ describe("print wrap width parity", () => {
 
   it("does not indent a numeric right-aligned cell that flips to left paint", () => {
     const model = overflowFixture();
-    model.sheets[0].cells = [{...textCell(1, 0, "right", "123456789012"), isNumeric: true, format: {indent: 2}}];
+    model.sheets[0].cells = [{...textCell(1, 0, "right", "123456789012"), isNumeric: true, format: {align: "right", indent: 2}}];
     const page = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8}).pages[0];
     expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
     expect(page.texts[0]).toMatchObject({paintTextAlign: "left", textBoxLeftMm: 0, textBoxWidthMm: 25.4, clipLeftMm: 0, clipWidthMm: 25.4});
@@ -1992,4 +1993,226 @@ describe("print wrap width parity", () => {
     expect(text.textBoxLeftMm).toBeCloseTo(left, 6);
     expect(text.textBoxWidthMm).toBeCloseTo(width, 6);
   });
+});
+
+
+it("keeps indent-side resolution internal to renderer", () => {
+  expect(renderer).not.toHaveProperty("getCellTextIndentSide");
+  expect(renderer.getCellTextIndentWidth("right", 1)).toBe(12);
+});
+
+it.each([
+  {name: "General text", textAlign: "left" as const, align: undefined, boxLeft: 12, boxWidth: 88},
+  {name: "General number", textAlign: "right" as const, align: undefined, boxLeft: 0, boxWidth: 100},
+  {name: "authored right", textAlign: "right" as const, align: "right" as const, boxLeft: 0, boxWidth: 88},
+  {name: "center", textAlign: "center" as const, align: "center" as const, boxLeft: 0, boxWidth: 100},
+])("preserves the shared indent side for unmerged $name print text", ({textAlign, align, boxLeft, boxWidth}) => {
+  const model = overflowFixture(), sheet = model.sheets[0];
+  sheet.columnWidths = {0: 100};
+  sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 0}}];
+  sheet.cells = [{...textCell(0, 0, textAlign, "42"), isNumeric: true, format: {align, indent: 1, wrapStyle: "clip"}}];
+  const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8});
+  expect(preview.pages).toHaveLength(1);
+  expect(preview.pages[0].cells).toHaveLength(1);
+  expect(preview.pages[0].texts).toHaveLength(1);
+  const text = preview.pages[0].texts[0], px = 96 / 25.4;
+  expect(text).toMatchObject({text: "42", paintTextAlign: textAlign});
+  expect([Math.round(text.textBoxLeftMm * px), Math.round(text.textBoxWidthMm * px)])
+    .toEqual([boxLeft, boxWidth]);
+  expect([Math.round(text.clipLeftMm * px), Math.round(text.clipWidthMm * px)]).toEqual([0, 100]);
+});
+
+it.each([
+  {name: "authored right", format: {align: "right" as const, wrapStyle: "overflow" as const}},
+  {name: "General", format: {wrapStyle: "overflow" as const}},
+])("prints fitting $name numeric overflow on the anchor page of a split merge", ({format}) => {
+  const model = overflowFixture(), sheet = model.sheets[0];
+  sheet.columnWidths = {0: 100, 1: 100};
+  sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 1}}];
+  sheet.cells = [{...textCell(0, 0, "right", "42"), isNumeric: true, format}];
+  sheet.merges = {"0,0": {start: {row: 0, col: 0}, end: {row: 0, col: 1}}};
+  sheet.settings.manualColumnBreaks = [1];
+  const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8});
+  expect(preview.pages).toHaveLength(2);
+  expect(preview.pages.map(page => page.cells.length)).toEqual([1, 1]);
+  expect(preview.pages.map(page => page.texts.length)).toEqual([0, 0]);
+  const texts = preview.pages.map(page => page.cells[0].mergedText!);
+  expect(texts.map(text => text.text)).toEqual(["42", ""]);
+  expect(texts.map(text => text.paintTextAlign)).toEqual(["right", "right"]);
+  const px = 96 / 25.4;
+  expect(texts.map(text => Math.round((text.textBoxLeftMm + text.textBoxWidthMm - text.textPaddingMm) * px)))
+    .toEqual([96, 96]);
+  expect(texts.map(text => [Math.round(text.clipLeftMm * px), Math.round(text.clipWidthMm * px)]))
+    .toEqual([[0, 100], [0, 100]]);
+  expect(texts.map(text => {
+    if (!text.text) return 0;
+    const right = (text.textBoxLeftMm + text.textBoxWidthMm - text.textPaddingMm) * px;
+    const clipLeft = text.clipLeftMm * px, clipRight = clipLeft + text.clipWidthMm * px;
+    return Math.round(Math.max(0, Math.min(right, clipRight) - Math.max(right - 16, clipLeft)));
+  })).toEqual([16, 0]);
+});
+
+it("prints hidden-anchor right-indented merge ink exactly once across a column break", () => {
+  const model = overflowFixture(), sheet = model.sheets[0];
+  sheet.columnWidths = {0: 100, 1: 100, 2: 100};
+  sheet.hiddenColumns = {0: true};
+  sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 2}}];
+  sheet.cells = [{...textCell(0, 0, "right", "abc"), format: {align: "right", indent: 1}}];
+  sheet.merges = {"0,0": {start: {row: 0, col: 0}, end: {row: 0, col: 2}}};
+  sheet.settings.manualColumnBreaks = [2];
+  const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8});
+  expect(preview.pages).toHaveLength(2);
+  expect(preview.pages.map(page => page.columns.map(column => column.index))).toEqual([[1], [2]]);
+  expect(preview.pages.map(page => page.cells.length)).toEqual([1, 1]);
+  expect(preview.pages.map(page => page.texts.length)).toEqual([0, 0]);
+  const texts = preview.pages.map(page => page.cells[0].mergedText!);
+  expect(texts.map(text => text.text)).toEqual(["abc", "abc"]);
+  const px = 96 / 25.4;
+  expect(texts.map(text => Math.round((text.textBoxLeftMm + text.textBoxWidthMm - text.textPaddingMm) * px)))
+    .toEqual([184, 84]);
+  expect(texts.map(text => [Math.round(text.clipLeftMm * px), Math.round(text.clipWidthMm * px)]))
+    .toEqual([[0, 100], [0, 100]]);
+  // A fixed 24px word intersects only the second page's clip.
+  expect(texts.map(text => {
+    const right = (text.textBoxLeftMm + text.textBoxWidthMm - text.textPaddingMm) * px;
+    const clipLeft = text.clipLeftMm * px, clipRight = clipLeft + text.clipWidthMm * px;
+    return Math.round(Math.max(0, Math.min(right, clipRight) - Math.max(right - 24, clipLeft)));
+  })).toEqual([0, 24]);
+});
+
+it("preserves split merge fragments and anchors for left indent-1 and unindented right", () => {
+  const model = overflowFixture(), sheet = model.sheets[0];
+  sheet.columnWidths = {0: 100, 1: 100};
+  sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 1, col: 1}}];
+  sheet.cells = [
+    {...textCell(0, 0, "left", "abc"), format: {align: "left", indent: 1}},
+    {...textCell(1, 0, "right", "abc"), format: {align: "right"}},
+  ];
+  sheet.merges = {
+    "0,0": {start: {row: 0, col: 0}, end: {row: 0, col: 1}},
+    "1,0": {start: {row: 1, col: 0}, end: {row: 1, col: 1}},
+  };
+  sheet.settings.manualColumnBreaks = [1];
+  const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8});
+  expect(preview.pages).toHaveLength(2);
+  expect(preview.pages.map(page => page.cells.length)).toEqual([2, 2]);
+  expect(preview.pages.map(page => page.texts.length)).toEqual([0, 0]);
+  const px = 96 / 25.4;
+  expect(preview.pages.map(page => page.cells.map(cell => {
+    const text = cell.mergedText!;
+    const anchor = text.paintTextAlign === "left" ? text.textBoxLeftMm + text.textPaddingMm
+      : text.textBoxLeftMm + text.textBoxWidthMm - text.textPaddingMm;
+    return {key: cell.key, row: cell.row, col: cell.col, text: text.text, clipped: cell.mergeClipped,
+      left: Math.round(cell.leftMm * px), width: Math.round(cell.widthMm * px),
+      boxLeft: Math.round(text.textBoxLeftMm * px), boxWidth: Math.round(text.textBoxWidthMm * px),
+      clipLeft: Math.round(text.clipLeftMm * px), clipWidth: Math.round(text.clipWidthMm * px),
+      align: text.paintTextAlign, anchor: Math.round(anchor * px)};
+  }))).toEqual([
+    [
+      {key: "0,0:merge", row: 0, col: 0, text: "abc", clipped: true, left: 0, width: 100,
+        boxLeft: 12, boxWidth: 88, clipLeft: 0, clipWidth: 100, align: "left", anchor: 16},
+      {key: "1,0:merge", row: 1, col: 0, text: "abc", clipped: true, left: 0, width: 100,
+        boxLeft: 0, boxWidth: 100, clipLeft: 0, clipWidth: 100, align: "right", anchor: 96},
+    ],
+    [
+      {key: "0,0:merge", row: 0, col: 0, text: "", clipped: true, left: 0, width: 100,
+        boxLeft: 12, boxWidth: 88, clipLeft: 0, clipWidth: 100, align: "left", anchor: 16},
+      {key: "1,0:merge", row: 1, col: 0, text: "", clipped: true, left: 0, width: 100,
+        boxLeft: 0, boxWidth: 100, clipLeft: 0, clipWidth: 100, align: "right", anchor: 96},
+    ],
+  ]);
+});
+
+it("anchors split merged right indent at the full merge right edge", () => {
+  const model = overflowFixture(), sheet = model.sheets[0];
+  sheet.cells = [{...textCell(0, 0, "right", "Rich"), format: {align: "right", indent: 2, wrapStyle: "wrap"}}];
+  sheet.merges = {"0,0": {start: {row: 0, col: 0}, end: {row: 0, col: 1}}};
+  sheet.settings.manualColumnBreaks = [1];
+  const preview = printOverflow(model);
+  expect(preview.pages).toHaveLength(2);
+  expect(preview.pages.map(page => page.cells.length)).toEqual([1, 1]);
+  const texts = preview.pages.map(page => page.cells[0].mergedText!);
+  expect(texts.map(text => text.text)).toEqual(["Rich", "Rich"]);
+  expect(texts.map(text => Number(text.textBoxLeftMm.toFixed(6)))).toEqual([0, -25.4]);
+  expect(texts.map(text => Number(text.textBoxWidthMm.toFixed(6)))).toEqual([44.45, 44.45]);
+  expect(texts.map(text => Number((text.textBoxLeftMm + text.textBoxWidthMm - text.textPaddingMm).toFixed(6))))
+    .toEqual([43.391667, 17.991667]);
+});
+
+
+it("projects right-indented merge ink separately into repeated A and disjoint D", () => {
+  const model = overflowFixture(), sheet = model.sheets[0];
+  sheet.columnWidths = {0: 100, 1: 100, 2: 100, 3: 100};
+  sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 3}}];
+  sheet.cells = [{...textCell(0, 0, "right", "Rich"), format: {align: "right", indent: 2, wrapStyle: "wrap"}}];
+  sheet.merges = {"0,0": {start: {row: 0, col: 0}, end: {row: 0, col: 3}}};
+  sheet.settings = {...sheet.settings, repeatColumns: {start: 0, end: 0}, manualColumnBreaks: [3]};
+  const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8});
+  expect(preview.pages).toHaveLength(2);
+  expect(preview.pages.map(page => page.columns.map(column => column.index))).toEqual([[0, 1, 2], [0, 3]]);
+  expect(preview.pages.map(page => page.cells.length)).toEqual([1, 2]);
+  expect(preview.pages.map(page => page.texts.length)).toEqual([0, 0]);
+  const fragments = preview.pages.flatMap(page => page.cells);
+  expect(new Set(preview.pages[1].cells.map(cell => cell.key)).size).toBe(2);
+  expect(fragments.map(cell => cell.mergedText!.text)).toEqual(["Rich", "Rich", "Rich"]);
+  const px = 96 / 25.4;
+  expect(fragments.map(cell => Math.round((cell.leftMm + cell.mergedText!.textBoxLeftMm
+    + cell.mergedText!.textBoxWidthMm - cell.mergedText!.textPaddingMm) * px))).toEqual([372, 372, 172]);
+  expect(fragments.map(cell => [Math.round((cell.leftMm + cell.mergedText!.clipLeftMm) * px),
+    Math.round(cell.mergedText!.clipWidthMm * px)])).toEqual([[0, 300], [0, 100], [100, 100]]);
+  // The measured 32px word paints only [140,172] in D; neither A fragment receives ink.
+  expect(fragments.map(cell => {
+    const text = cell.mergedText!, right = cell.leftMm + text.textBoxLeftMm + text.textBoxWidthMm - text.textPaddingMm;
+    const clipLeft = cell.leftMm + text.clipLeftMm;
+    return Math.round(Math.max(0, Math.min(right, clipLeft + text.clipWidthMm) - Math.max(right - 32 / px, clipLeft)) * px);
+  })).toEqual([0, 0, 32]);
+});
+
+it("reserves a split merge icon slot only at the full merge left edge", () => {
+  const model = overflowFixture(), sheet = model.sheets[0];
+  sheet.columnWidths = {0: 100, 1: 100}; sheet.rowHeights = {0: 24};
+  sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 1}}];
+  sheet.cells = [{...textCell(0, 0, "right", "iiiiiiii"), format: {align: "right", indent: 2, wrapStyle: "wrap",
+    iconSet: {iconSet: "3Arrows", iconIndex: 1, showValue: true}}}];
+  sheet.merges = {"0,0": {start: {row: 0, col: 0}, end: {row: 0, col: 1}}};
+  sheet.settings.manualColumnBreaks = [1];
+  const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8});
+  expect(preview.pages).toHaveLength(2);
+  expect(preview.pages.map(page => page.cells.length)).toEqual([1, 1]);
+  expect(preview.pages.map(page => page.texts.length)).toEqual([0, 0]);
+  const cells = preview.pages.map(page => page.cells[0]);
+  expect(cells.map(cell => cell.iconSet !== undefined)).toEqual([true, false]);
+  expect(cells.map(cell => cell.mergedText!.text)).toEqual(["iiiiiiii", "iiiiiiii"]);
+  const text = cells[1].mergedText!;
+  expect(text.textBoxLeftMm).toBeCloseTo(-21.166667, 6);
+  expect(text.textBoxWidthMm).toBeCloseTo(41.275, 6);
+  expect(text.clipLeftMm).toBe(0);
+  expect(text.clipWidthMm).toBeCloseTo(26.458333, 6);
+  expect((text.textBoxLeftMm + text.textBoxWidthMm - text.textPaddingMm) * 96 / 25.4).toBeCloseTo(72, 6);
+});
+
+it("prints indent-2 right overflow across A|B and carries its fragment onto A's page", () => {
+  const model = overflowFixture(), sheet = model.sheets[0];
+  sheet.columnWidths = {0: 100, 1: 100}; sheet.rowHeights = {0: 24};
+  sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 1}}];
+  sheet.cells = [{...textCell(0, 1, "right", "iiiiiiiiii"), format: {align: "right", indent: 2}}];
+  const context = {measureTextWidthPx: (text: string) => text.length * 8};
+  const preview = createSpreadsheetPrintPreviewViewModel(model, context);
+  expect(preview.pages).toHaveLength(1);
+  expect(preview.pages[0].texts).toHaveLength(1);
+  const text = preview.pages[0].texts[0];
+  expect((text.textBoxLeftMm + text.textBoxWidthMm - text.textPaddingMm) * 96 / 25.4).toBeCloseTo(172, 6);
+  expect(preview.pages[0].gridlines.vertical.map(line => line.key)).toEqual(["v:0:0", "v:2:0"]);
+  sheet.settings.manualColumnBreaks = [1];
+  const split = createSpreadsheetPrintPreviewViewModel(model, context);
+  expect(split.pages).toHaveLength(2);
+  expect(split.pages.map(page => page.cells.length)).toEqual([0, 1]);
+  expect(split.pages.map(page => page.texts.length)).toEqual([1, 1]);
+  expect(split.pages[0].texts[0]).toMatchObject({text: "iiiiiiiiii", row: 0, col: 1});
+  expect(split.pages[0].texts[0].clipLeftMm).toBe(0);
+  expect(split.pages[0].texts[0].clipWidthMm).toBeCloseTo(26.458333, 6);
+  const fragment = split.pages[0].texts[0];
+  const right = (fragment.textBoxLeftMm + fragment.textBoxWidthMm - fragment.textPaddingMm) * 96 / 25.4;
+  expect(right).toBeCloseTo(172, 6);
+  expect(Math.max(0, Math.min(right, 100) - Math.max(right - 80, 0))).toBeCloseTo(8, 6);
 });

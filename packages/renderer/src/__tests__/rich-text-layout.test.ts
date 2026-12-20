@@ -14,7 +14,7 @@ function cell(runs?: readonly ResolvedCellTextRun[], options: Partial<CanvasCell
   const result = createCanvasCellModel(createCanvasCellModelSource({bounds, cell: base,
     displayText: runs?.map(run => run.text).join("") ?? "Hello", textRuns: runs,
     isActive: false, isEditing: false, isSelected: false, rect: {left: 0, top: 0, width: 100, height: 100},
-    scale, textAlign: "left", textClipRect: {left: 0, width: 400}, textColorOverride: "#111111"}));
+    scale, textAlign: options.textAlign ?? "left", textClipRect: {left: 0, width: 400}, textColorOverride: "#111111"}));
   return {...result, ...options};
 }
 function layout(model: CanvasCell, caches = createSheetCanvasPaintCaches(), ctx = new CanvasRasterFake(11)) {

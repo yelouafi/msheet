@@ -1,3 +1,4 @@
+import type {CellTextIndentSide} from "./cell-text-line-layout";
 import type {resolveCanvasCellTextRun} from "./sheet-canvas-cell-style";
 import type { RectBounds } from "@msheet/core/bounds";
 import type { CellFormatDataBar, CellFormatIconSet, CellWrapStyle } from "@msheet/core/types";
@@ -39,6 +40,7 @@ export interface CanvasCell {
   font: string;
   fontSize: number;
   indentLevel?: number;
+  indentSide?: CellTextIndentSide;
   lineHeight: number;
   rect: LayoutRect;
   selectionBackgroundColor?: string;

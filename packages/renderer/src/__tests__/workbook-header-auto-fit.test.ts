@@ -63,3 +63,34 @@ it("auto-fits fill-free text only for both column width and row height", async (
     expect(session.snapshot().workbook.sheet("sheet-1").rowHeights).toEqual({0: 24, 1: 24});
   } finally {session.dispose();}
 });
+
+it.each([
+  {name: "right", align: "right", input: "iiiiiiiiiiiiiiiiiiii", available: 68, width: 192, height: 64},
+  {name: "centre", align: "center", input: "iiiiiiiiiiiiiiiiiiii", available: 92, width: 168, height: 44},
+  {name: "General number", align: undefined, input: "9", available: 92, width: 168, height: 44},
+  {name: "left", align: "left", input: "iiiiiiiiiiiiiiiiiiii", available: 68, width: 192, height: 64},
+] as const)("auto-fits $name indent using the shared available width and natural column width", async ({align, input, available, width, height}) => {
+  const session = createWorkbookSession({rows: 1, cols: 1}, error => {throw error;});
+  try {
+    expect((await session.execute({kind: "workbook.batch", commands: [
+      {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input}]},
+      {kind: "cells.format", sheetId: "sheet-1", writes: [{row: 0, col: 0, format: {
+        align, indent: 2, wrapStyle: "wrap", displayFormat: '"iiiiiiiiiiiiiiiiiiii"',
+      }}]},
+    ]})).status).toBe("committed");
+    const measured: {available: number; cssWidth: string}[] = [];
+    const resolver = createWorkbookHeaderAutoFitResolver({yieldExecution: async () => {}, measureText: model => {
+      measured.push({available: model.availableTextWidth, cssWidth: model.style.width});
+      const contentWidth = model.style.width === "max-content" ? model.text.length * 8 : parseFloat(model.style.width);
+      return {width: contentWidth + parseFloat(model.style.paddingLeft) + parseFloat(model.style.paddingRight),
+        height: Math.ceil(model.text.length * 8 / Math.max(1, contentWidth)) * parseFloat(model.style.lineHeight)
+          + parseFloat(model.style.paddingTop) + parseFloat(model.style.paddingBottom)};
+    }});
+    await session.autoFitHeader("row", 0, resolver);
+    expect(session.snapshot().workbook.sheet("sheet-1").rowHeights).toEqual({0: height});
+    expect(measured).toEqual([{available, cssWidth: `${available}px`}]);
+    await session.autoFitHeader("column", 0, resolver);
+    expect(measured).toEqual([{available, cssWidth: `${available}px`}, {available: 0, cssWidth: "max-content"}]);
+    expect(session.snapshot().workbook.sheet("sheet-1").columnWidths).toEqual({0: width});
+  } finally {session.dispose();}
+});

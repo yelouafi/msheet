@@ -286,7 +286,7 @@ export function getCanvasCellPaintedTextLayout(
 ) {
   // Width-cache keys include the font, but measureText uses the context font.
   ctx.font = cell.font;
-  const indentWidth = getCellTextIndentWidth(cell.textAlign, cell.indentLevel);
+  const indentWidth = getCellTextIndentWidth(cell.indentSide ?? null, cell.indentLevel);
   const rect = cell.textLayoutRect ?? cell.rect;
   const iconSlotWidth = getCanvasCellIconSlotWidth(cell);
   const maxTextWidth = Math.max(0, rect.width - SHEET_CELL_PADDING_X * 2 - indentWidth - iconSlotWidth);

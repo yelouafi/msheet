@@ -138,7 +138,7 @@ for (const path of ["automatic", "header"] as const) describe(`${path} centre-ac
     {name: "cell-level left B breaks the run", change: "leftB", width: 52, height: 144},
     {name: "conditional left B breaks the run", change: "conditionalLeft", width: 52, height: 144},
     {name: "ordinary wrapped cell uses its own width", change: "ordinary", width: 52, height: 144},
-    {name: "indent is deducted from the run", change: "indent", width: 220, height: 44},
+    {name: "centre-across ignores indent on the run", change: "indent", width: 232, height: 44},
   ])("$name", async ({change, width, height}) => {
     const f = await setup(path);
     try {

@@ -11,7 +11,7 @@ function cell(col: number, overrides: Partial<CanvasCell> = {}): CanvasCell {
   return {
     bounds: {topLeft: {row: 0, col}, bottomRight: {row: 0, col}},
     rect: {left: col * 100, top: 0, width: 100, height: 24}, textClipRect: {left: 0, width: 400},
-    displayValue: "", textAlign: "left", wrapStyle: "overflow", font: "400 12px sans-serif", fontSize: 12,
+    displayValue: "", textAlign: "left", indentSide: "left", wrapStyle: "overflow", font: "400 12px sans-serif", fontSize: 12,
     lineHeight: 20, textColor: "#111", verticalAlign: "middle", underline: false, strikethrough: false,
     backgroundColor: null, backgroundPaintLayer: "under-grid", ...overrides,
   };

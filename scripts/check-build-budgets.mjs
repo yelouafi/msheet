@@ -680,12 +680,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 4,177,111 -> 4,177,503 B (+392);
 // - before-grid gzip: 861,400 -> 861,508 B (+108);
 // - total gzip: 1,133,469 -> 1,133,589 B (+120).
+// Owner decision, 2026-12-20: ship right-aligned indent that follows Excel (RAI): one shared indent-side rule for grid,
+// print, automatic row height and column auto-fit (authored right indents from the right edge; General numbers and
+// centre stay unindented), plus print fixes for right-indented and numeric merges split across pages. Raise the three
+// exceeded ceilings to exactly the measured values the owner approved:
+// - total raw JS: 4,177,503 -> 4,179,072 B (+1,569);
+// - before-grid gzip: 861,508 -> 861,985 B (+477);
+// - total gzip: 1,133,589 -> 1,134,069 B (+480).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_669_779,
   largestJavaScriptGzipBytes: 453_122,
-  totalJavaScriptBytes: 4_177_503,
-  beforeGridUsableJavaScriptGzipBytes: 861_508,
-  totalJavaScriptGzipBytes: 1_133_589,
+  totalJavaScriptBytes: 4_179_072,
+  beforeGridUsableJavaScriptGzipBytes: 861_985,
+  totalJavaScriptGzipBytes: 1_134_069,
   largestCssBytes: 60_083,
 });
 

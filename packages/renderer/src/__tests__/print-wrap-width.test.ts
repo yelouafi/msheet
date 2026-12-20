@@ -15,10 +15,10 @@ it.each([
   {align: "left" as const, level: -2, width: 0},
   {align: "left" as const, level: undefined, width: 0},
   {align: "left" as const, level: Number.NaN, width: 0},
-  {align: "right" as const, level: 2, width: 0},
+  {align: "right" as const, level: 2, width: 24},
   {align: "center" as const, level: 2, width: 0},
 ])("normalizes authored $align indent $level to $width grid pixels", ({align, level, width}) => {
-  expect(getCellTextIndentWidth(align, level)).toBe(width);
+  expect(getCellTextIndentWidth(align === "center" ? null : align, level)).toBe(width);
 });
 
 it.each([

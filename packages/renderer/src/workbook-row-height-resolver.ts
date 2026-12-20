@@ -1,3 +1,4 @@
+import {getCellTextIndentSide, getCellTextIndentWidth} from "./cell-text-line-layout";
 import {createCenterAcrossRunWidthReader} from "./center-across-run-width";
 import {plainCenter} from "./center-across-selection";
 import {getCanvasRichTextLines} from "./sheet-canvas-rich-text";
@@ -9,7 +10,7 @@ import {getWorkbookCellTextReadModel, type WorkbookRowHeightResolver, type Workb
 import {DEFAULT_COL_WIDTH} from "@msheet/core/spreadsheet-defaults";
 import {getCanvasCellFontFamily, getCanvasCellFontStyle, getCanvasCellFontWeight, getCanvasCellLineHeight,
   resolveCanvasCellTextSegments, getCanvasCellTextSize, getCanvasCellWrapStyle, getCanvasCellIndentLevel} from "./sheet-canvas-cell-style";
-import {SHEET_CELL_PADDING_X, SHEET_CELL_PADDING_Y, SHEET_CELL_INDENT_WIDTH} from "./sheet-canvas-types";
+import {SHEET_CELL_PADDING_X, SHEET_CELL_PADDING_Y} from "./sheet-canvas-types";
 
 /** Browser hosts render this hidden measurement element mechanically. */
 export interface WorkbookTextMeasurementViewModel {
@@ -87,7 +88,8 @@ export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasureme
             if (isCanceled()) return {updates: [], automaticRows: []};
           }
           if (width === 0) continue;
-          const indent = getCanvasCellIndentLevel(cell) * SHEET_CELL_INDENT_WIDTH;
+          const indentSide = getCellTextIndentSide(model.textAlign, cell?.format?.align);
+          const indent = getCellTextIndentWidth(indentSide, getCanvasCellIndentLevel(cell));
           const availableTextWidth = Math.max(0, width - SHEET_CELL_PADDING_X * 2 - indent);
           const measured = host.measureText({text, ...(segments ? {segments: getWorkbookTextMeasurementSegments(segments)} : {}), availableTextWidth, wrapStyle: "wrap",
             style: {position: "fixed", left: "-99999px", top: "0", visibility: "hidden", pointerEvents: "none",
@@ -95,7 +97,8 @@ export function createWorkbookRowHeightResolver(host: WorkbookRowHeightMeasureme
               minWidth: "0", minHeight: "0", maxHeight: "none", overflow: "visible",
               fontFamily: getCanvasCellFontFamily(cell), fontSize: `${getCanvasCellTextSize(cell)}px`,
               fontWeight: `${getCanvasCellFontWeight(cell)}`, fontStyle: getCanvasCellFontStyle(cell), lineHeight: `${lineHeight}px`,
-              paddingLeft: `${SHEET_CELL_PADDING_X + indent}px`, paddingRight: `${SHEET_CELL_PADDING_X}px`,
+              paddingLeft: `${SHEET_CELL_PADDING_X + (indentSide === "left" ? indent : 0)}px`,
+              paddingRight: `${SHEET_CELL_PADDING_X + (indentSide === "right" ? indent : 0)}px`,
               paddingTop: `${SHEET_CELL_PADDING_Y}px`, paddingBottom: `${SHEET_CELL_PADDING_Y}px`},
             contentStyle: {width: "100%", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: segments ? "0" : `${lineHeight}px`}});
           if (measured === null) {

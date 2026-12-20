@@ -1,3 +1,4 @@
+import {getCellTextIndentSide, getCellTextIndentWidth} from "./cell-text-line-layout";
 import {createCenterAcrossRunWidthReader} from "./center-across-run-width";
 import {getCanvasRichTextLines} from "./sheet-canvas-rich-text";
 import {getWorkbookTextMeasurementSegments} from "./workbook-text-measurement";
@@ -6,7 +7,7 @@ import {getWorkbookCellTextReadModel, type WorkbookHeaderAutoFitResolver} from "
 import {DEFAULT_COL_WIDTH} from "@msheet/core/spreadsheet-defaults";
 import {getCanvasCellFontFamily, getCanvasCellFontStyle, getCanvasCellFontWeight, getCanvasCellLineHeight,
   resolveCanvasCellTextSegments, getCanvasCellTextSize, getCanvasCellWrapStyle, getCanvasCellIndentLevel} from "./sheet-canvas-cell-style";
-import {SHEET_CELL_PADDING_X, SHEET_CELL_PADDING_Y, SHEET_CELL_INDENT_WIDTH} from "./sheet-canvas-types";
+import {SHEET_CELL_PADDING_X, SHEET_CELL_PADDING_Y} from "./sheet-canvas-types";
 import type {WorkbookTextMeasurementViewModel} from "./workbook-row-height-resolver";
 
 export function createWorkbookHeaderAutoFitResolver(host: {
@@ -27,7 +28,8 @@ export function createWorkbookHeaderAutoFitResolver(host: {
       if (model.isCovered || model.hidden || !model.display.text
         || (horizontal ? bounds.topLeft.col !== bounds.bottomRight.col : bounds.topLeft.row !== bounds.bottomRight.row)) continue;
       const cell = model.cell, index = horizontal ? entry.col : entry.row;
-      const indent = getCanvasCellIndentLevel(cell) * SHEET_CELL_INDENT_WIDTH, lineHeight = getCanvasCellLineHeight(cell);
+      const indentSide = getCellTextIndentSide(model.textAlign, cell?.format?.align);
+      const indent = getCellTextIndentWidth(indentSide, getCanvasCellIndentLevel(cell)), lineHeight = getCanvasCellLineHeight(cell);
       const wrap = !horizontal && getCanvasCellWrapStyle(cell) === "wrap";
       const segments = model.display.runs ? resolveCanvasCellTextSegments(cell, model.display.runs, "", false, 1) : undefined;
       if (!horizontal && !wrap && segments) {
@@ -51,7 +53,8 @@ export function createWorkbookHeaderAutoFitResolver(host: {
           boxSizing: "content-box", width: wrap ? `${availableTextWidth}px` : "max-content", height: "auto", minWidth: "0", minHeight: "0",
           maxWidth: "none", maxHeight: "none", overflow: "visible", fontFamily: getCanvasCellFontFamily(cell), fontSize: `${getCanvasCellTextSize(cell)}px`,
           fontWeight: `${getCanvasCellFontWeight(cell)}`, fontStyle: getCanvasCellFontStyle(cell), lineHeight: `${lineHeight}px`,
-          paddingLeft: `${SHEET_CELL_PADDING_X + indent}px`, paddingRight: `${SHEET_CELL_PADDING_X}px`,
+          paddingLeft: `${SHEET_CELL_PADDING_X + (indentSide === "left" ? indent : 0)}px`,
+          paddingRight: `${SHEET_CELL_PADDING_X + (indentSide === "right" ? indent : 0)}px`,
           paddingTop: `${SHEET_CELL_PADDING_Y}px`, paddingBottom: `${SHEET_CELL_PADDING_Y}px`},
         contentStyle: {width: wrap ? "100%" : "max-content", whiteSpace: wrap ? "pre-wrap" : "pre", overflowWrap: wrap ? "anywhere" : "normal", lineHeight: segments ? "0" : `${lineHeight}px`}});
       // Failed host measurement must not replace content dimensions with an empty-cell default.

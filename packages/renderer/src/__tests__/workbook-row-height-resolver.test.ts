@@ -48,7 +48,7 @@ function setup() {
   const error = vi.fn(), session = createWorkbookSession({rows: 20, cols: 8}, error);
   const measureText = vi.fn((model: WorkbookTextMeasurementViewModel) => {
     const size = parseFloat(model.style.fontSize), lineHeight = parseFloat(model.style.lineHeight);
-    const lines = model.text.split(/\r?\n/).reduce((count, text) => count + Math.max(1, Math.ceil(text.length * 8 * size / 13 / Math.max(1, model.availableTextWidth))), 0);
+    const lines = model.text.split(/\r?\n/).reduce((count, text) => count + Math.max(1, Math.ceil(text.length * 8 * size / 13 / Math.max(1, parseFloat(model.style.width)))), 0);
     return {height: 12 + lines * lineHeight};
   });
   session.attachRowHeightResolver(createWorkbookRowHeightResolver({measureText, yieldExecution: async () => {}}));
@@ -235,5 +235,33 @@ it("retains multiline automatic-height provenance across zoom and restores the d
     expect(session.snapshot().workbook.sheet("sheet-1").defaultRowHeight).toBe(24);
     expect(session.snapshot().workbook.document().results).not.toHaveProperty("automaticRows");
     expect(session.snapshot().history).toEqual({undoDepth: 2, redoDepth: 0});
+  } finally {session.dispose();}
+});
+
+it.each([
+  {name: "right", align: "right", input: "iiiiiiiiiiiiiiiiiiii", width: 68, height: 64},
+  {name: "centre", align: "center", input: "iiiiiiiiiiiiiiiiiiii", width: 92, height: 44},
+  {name: "General number", align: undefined, input: "9", width: 92, height: 44},
+  {name: "left", align: "left", input: "iiiiiiiiiiiiiiiiiiii", width: 68, height: 64},
+] as const)("reserves indent only for the applicable alignment in automatic rows: $name", async ({align, input, width, height}) => {
+  const session = createWorkbookSession({rows: 1, cols: 1}, error => {throw error;});
+  const measured: {available: number; cssWidth: string}[] = [];
+  session.attachRowHeightResolver(createWorkbookRowHeightResolver({yieldExecution: async () => {}, measureText: model => {
+    measured.push({available: model.availableTextWidth, cssWidth: model.style.width});
+    return {height: Math.ceil(model.text.length * 8 / parseFloat(model.style.width)) * parseFloat(model.style.lineHeight)
+      + parseFloat(model.style.paddingTop) + parseFloat(model.style.paddingBottom)};
+  }}));
+  try {
+    expect((await session.execute({kind: "workbook.batch", commands: [
+      {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input}]},
+      {kind: "cells.format", sheetId: "sheet-1", writes: [{row: 0, col: 0, format: {
+        align, indent: 2, wrapStyle: "wrap", displayFormat: '"iiiiiiiiiiiiiiiiiiii"',
+      }}]},
+    ]})).status).toBe("committed");
+    expect(session.snapshot().workbook.sheet("sheet-1").rowHeights).toEqual({0: height});
+    expect(measured).toEqual([{available: width, cssWidth: `${width}px`}]);
+    expect(session.snapshot().workbook.document().results.automaticRows).toEqual([
+      {sheetId: "sheet-1", row: 0, baseSize: null, size: height},
+    ]);
   } finally {session.dispose();}
 });

@@ -1,3 +1,4 @@
+import {getCellTextIndentSide} from "./cell-text-line-layout";
 import type {ResolvedCellTextRun} from "@msheet/session";
 import {isNumericValue} from "@msheet/core/numeric";
 import {presentationColor} from "./presentation-color";
@@ -53,6 +54,7 @@ export interface CanvasCellModelSource {
   forcedBoldFont: string;
   hiddenFont: string;
   indentLevel?: number;
+  indentSide?: CanvasCell["indentSide"];
   isActive: boolean;
   isEditing: boolean;
   isSelected: boolean;
@@ -202,6 +204,7 @@ export function createCanvasCellModelSource({
     forcedBoldFont: getCanvasCellFont(cell, true, scale),
     hiddenFont: getCanvasCellFont(undefined, false, scale),
     indentLevel: getCanvasCellIndentLevel(cell),
+    indentSide: getCellTextIndentSide(textAlign, cell?.format?.align),
     isActive,
     isEditing,
     isSelected,
@@ -354,6 +357,7 @@ export function createCanvasCellModel(
     ...((source.indentLevel ?? 0) > 0
       ? { indentLevel: source.indentLevel }
       : {}),
+    indentSide: source.indentSide,
     lineHeight: source.lineHeight,
     rect: source.rect,
     strikethrough: source.strikethrough,
