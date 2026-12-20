@@ -1,10 +1,13 @@
 import {useRef, useState, type ReactNode} from "react";
+import {Badge} from "./Badge";
 import {Button, IconButton, type ButtonVariant} from "./Button";
+import {DataTable, DataTableCell, DataTableHead, DataTableHeaderCell, DataTableRow, type SortDirection} from "./DataTable";
 import {Spinner} from "./Spinner";
 import {Checkbox} from "./Checkbox";
+import {Choice, ChoiceList} from "./ChoiceList";
 import {Field} from "./Field";
 import {InlineError} from "./InlineError";
-import {Menu, MenuGroup, MenuItem, MenuSeparator, MenuSubmenu} from "./Menu";
+import {DynamicMenuSubmenu, Menu, MenuGroup, MenuItem, MenuSeparator, MenuSubmenu} from "./Menu";
 import {ModalDialog, type ModalDialogHandle} from "./ModalDialog";
 import {Popover} from "./Popover";
 import {PopoverMenu} from "./PopoverMenu";
@@ -44,18 +47,28 @@ function StateRow({state}: {state: KitGalleryState}) {
     <Field label="Select" error={error}><Select disabled={disabled} defaultValue="b"><option value="a">Alpha</option><option value="b">Beta</option></Select></Field>
     <Checkbox label="Checkbox" disabled={disabled} defaultChecked />
     <RadioGroup legend="Radio group" value={radio} onChange={setRadio} disabled={disabled} error={error}
-      options={[{value: "left", label: "Left"}, {value: "right", label: "Right"}]} />
+      options={[{value: "left", label: "Left", description: "An option with a one-line description"}, {value: "right", label: "Right"}]} />
     {error ? <InlineError>Inline error</InlineError> : null}
   </Row>;
 }
 
-type GalleryDialog = "form" | "confirmation" | "picking";
+type GalleryDialog = "form" | "confirmation" | "choices" | "picking";
 
 function DialogDemo({kind, onClose}: {kind: GalleryDialog; onClose: () => void}) {
   const dialog = useRef<ModalDialogHandle>(null), [name, setName] = useState("Sales");
   if (kind === "confirmation") return <ModalDialog ref={dialog} title="Delete sheet?" dismissOnBackdrop onClose={onClose}
     footer={<><Button onClick={() => dialog.current?.close()}>Cancel</Button><Button variant="danger" onClick={() => dialog.current?.close()}>Delete sheet</Button></>}>
     <p className="my-3">Delete "Budget"? This can be undone.</p>
+  </ModalDialog>;
+  if (kind === "choices") return <ModalDialog ref={dialog} title="Open workbook" dismissOnBackdrop onClose={onClose}
+    footer={<Button onClick={() => dialog.current?.close()}>Cancel</Button>}>
+    <p className="mt-3">"Plan.xlsx" is already saved in this browser.</p>
+    <ChoiceList className="mt-4">
+      <Choice action={<Button variant="primary" onClick={() => dialog.current?.close()}>Open saved copy</Button>} description="Keep working on the saved copy." />
+      <Choice action={<Button variant="danger-subtle" onClick={() => dialog.current?.close()}>Replace saved copy</Button>}
+        description="Open the file and remove the saved copy." warning="Changes made to the saved copy will be lost." />
+      <Choice action={<Button onClick={() => dialog.current?.close()}>Keep both</Button>} description="Open the file as a separate workbook." />
+    </ChoiceList>
   </ModalDialog>;
   return <ModalDialog ref={dialog} title={kind === "picking" ? "Create table (picking)" : "Create table"} description="Applies to A1:F340"
     collapsed={kind === "picking"} onClose={onClose} onSubmit={() => dialog.current?.close()}
@@ -65,7 +78,7 @@ function DialogDemo({kind, onClose}: {kind: GalleryDialog; onClose: () => void})
   </ModalDialog>;
 }
 
-/** ModalDialog in its three shapes: a form (no backdrop dismiss), a confirmation (backdrop dismisses) and picking. */
+/** ModalDialog in its shapes: a form (no backdrop dismiss), a confirmation (backdrop dismisses), a choice list and picking. */
 function Dialogs() {
   const [open, setOpen] = useState<GalleryDialog>();
   return <div data-testid="kit-dialog-demos" className="flex flex-col gap-3 p-4">
@@ -73,13 +86,17 @@ function Dialogs() {
     <div className="flex flex-wrap gap-2">
       <Button onClick={() => setOpen("form")}>Open form dialog</Button>
       <Button onClick={() => setOpen("confirmation")}>Open confirmation</Button>
+      <Button onClick={() => setOpen("choices")}>Open choices dialog</Button>
       <Button onClick={() => setOpen("picking")}>Open picking dialog</Button>
     </div>
     {open ? <DialogDemo key={open} kind={open} onClose={() => setOpen(undefined)} /> : null}
   </div>;
 }
 
-/** Menu items in each state, a submenu, and a menu in an anchored Popover. */
+/** Two workbooks of the same name, told apart by their secondary line; they arrive after a short load. */
+const loadRecent = () => new Promise<readonly [string, string][]>(resolve => setTimeout(() => resolve([["Budget", "Mar 5, 2026, 2:30 PM"], ["Budget", "Jan 2, 2026, 9:05 AM"]]), 300));
+
+/** Menu items in each state, a submenu, a submenu loaded when it opens, and a menu in an anchored Popover. */
 function Menus() {
   const anchor = useRef<HTMLButtonElement>(null), [open, setOpen] = useState(false);
   const dialogAnchor = useRef<HTMLButtonElement>(null), [dialogOpen, setDialogOpen] = useState(false);
@@ -90,6 +107,9 @@ function Menus() {
     <MenuItem destructive>Delete sheet</MenuItem>
     <MenuSeparator />
     <MenuSubmenu label="Paste special" icon={<CopyIcon />} openOnHover><MenuItem>Values only</MenuItem><MenuItem>Formats only</MenuItem></MenuSubmenu>
+    <DynamicMenuSubmenu label="Open recent" icon={null} openOnHover width={240} load={loadRecent}>{state => state.status === "ready"
+      ? state.value.map(([name, saved]) => <MenuItem key={saved} icon={<CopyIcon />} title={name} description={saved} typeaheadLabel={name}>{name}</MenuItem>)
+      : <MenuItem disabled>{state.status === "loading" ? "Loading…" : "Unavailable"}</MenuItem>}</DynamicMenuSubmenu>
   </>;
   return <div data-testid="kit-menu-demos" className="flex flex-col gap-3 p-4">
     <h2 className="text-control font-semibold text-fg">menus</h2>
@@ -158,6 +178,32 @@ function LazyPanels() {
   </div>;
 }
 
+/** A sortable DataTable with badges; its body scrolls under the header once it holds more rows than fit. */
+const tableRows = [{name: "Budget", kind: "Excel file", size: "12.3 kB", current: true}, {name: "Plan", kind: "msheet file", size: "1.5 MB", current: false},
+  {name: "Scratch", kind: "Created here", size: "—", current: false}];
+
+function Tables() {
+  const [direction, setDirection] = useState<SortDirection>("ascending");
+  const rows = [...tableRows].sort((a, b) => (direction === "ascending" ? 1 : -1) * a.name.localeCompare(b.name));
+  return <div data-testid="kit-table-demos" className="flex flex-col gap-3 p-4">
+    <h2 className="text-control font-semibold text-fg">tables</h2>
+    <DataTable label="Workbooks" className="max-h-80 w-full max-w-md">
+      <DataTableHead>
+        <DataTableHeaderCell sort={direction} onSort={() => setDirection(value => value === "ascending" ? "descending" : "ascending")}>Name</DataTableHeaderCell>
+        <DataTableHeaderCell>Source</DataTableHeaderCell>
+        <DataTableHeaderCell numeric>Size</DataTableHeaderCell>
+        <DataTableHeaderCell hideLabel>Actions</DataTableHeaderCell>
+      </DataTableHead>
+      <tbody>{rows.map(row => <DataTableRow key={row.name} tabIndex={0}>
+        <DataTableCell><span className="flex items-center gap-2">{row.name}{row.current ? <Badge tone="accent">Current</Badge> : null}</span></DataTableCell>
+        <DataTableCell><Badge>{row.kind}</Badge></DataTableCell>
+        <DataTableCell numeric>{row.size}</DataTableCell>
+        <DataTableCell><Button size="sm">Open</Button></DataTableCell>
+      </DataTableRow>)}</tbody>
+    </DataTable>
+  </div>;
+}
+
 /** Every kit component in default, focus, disabled and error states, for review screenshots. */
 export function KitGallery() {
   return <main aria-label="Kit gallery" className="h-full overflow-auto bg-surface text-fg">
@@ -165,6 +211,7 @@ export function KitGallery() {
     {kitGalleryStates.map(state => <StateRow key={state} state={state} />)}
     <Dialogs />
     <Menus />
+    <Tables />
     {/* The panel demo's body overflows its frame downward: the lazy slots go first so it covers nothing. */}
     <LazyPanels />
     <Panels />

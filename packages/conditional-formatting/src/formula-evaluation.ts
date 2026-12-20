@@ -1,3 +1,4 @@
+import {cancelsAtFormulaRoot} from "@msheet/formula/near-zero";
 import { readConditionalFormatCell, runConditionalFormatRead } from "./cell-reader";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
@@ -28,7 +29,7 @@ import {
   coerceScalarToText,
   isRuleFormulaResultTruthy,
 } from "@msheet/formula/coercion";
-import { evaluate, evaluateReferenceResult } from "@msheet/formula/evaluator";
+import { evaluate, evaluateReferenceResult, evaluateFormulaRootResult } from "@msheet/formula/evaluator";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula/function-registry";
 import { resolveNamedRangeFormulaResult } from "@msheet/formula/grid-runtime";
@@ -255,7 +256,8 @@ function buildConditionalFormulaEvalContext(
           ctx.currentSheet = sheetIdToName[evaluationSheetId] ?? evaluationSheetId;
           resolvingDefinedNames.add(storageKey);
           try {
-            return referenceIntent ? evaluateReferenceResult(definedNameAst, ctx).value : evaluate(definedNameAst, ctx);
+            return cancelsAtFormulaRoot(definedNameAst) ? evaluateFormulaRootResult(definedNameAst, ctx, true).value
+              : referenceIntent ? evaluateReferenceResult(definedNameAst, ctx).value : evaluate(definedNameAst, ctx);
           } finally {
             resolvingDefinedNames.delete(storageKey);
             ctx.currentSheet = previousSheet;

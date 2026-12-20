@@ -66,7 +66,8 @@ it("retains the live numeric-only blocked-left fallback without expanding its cl
       {row: 1, col: 0, input: "block"}, {row: 1, col: 1, input: "123456789012345"},
     ]})).status).toBe("committed");
     expect((await session.execute({kind: "cells.format", sheetId, writes: [
-      {row: 1, col: 1, format: {displayFormat: "0.00"}},
+      {row: 0, col: 1, format: {indent: 2}},
+      {row: 1, col: 1, format: {displayFormat: "0.00", indent: 2}},
     ]})).status).toBe("committed");
     expect((await session.execute({kind: "sheet.setPrintSettings", sheetId, settings: {...settings,
       printArea: [{start: {row: 0, col: 0}, end: {row: 1, col: 3}}]}})).status).toBe("committed");
@@ -74,6 +75,8 @@ it("retains the live numeric-only blocked-left fallback without expanding its cl
     const cells = buildWorkbookCanvasCells(snapshot, layout, {rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 3});
     expect(cells).toHaveLength(8);
     const numbers = cells.filter(cell => cell.bounds.topLeft.col === 1);
+    expect(numbers).toHaveLength(2);
+    expect(numbers.map(cell => [cell.textAlign, cell.indentLevel])).toEqual([["right", 2], ["right", 2]]);
     expect(numbers.map(cell => cell.displayValue)).toEqual(["123456789012345", "123456789012345.00"]);
     const ctx = new CanvasRasterFake(), caches = createSheetCanvasPaintCaches();
     expect(numbers.map(cell => getCanvasCellPaintedTextLayout(ctx, caches, cell)).map(text => ({clip: text.clip, lines: text.lines.map(line => [line.textAlign, line.anchorX, line.left, line.right])}))).toEqual([

@@ -78,8 +78,13 @@ export function createWorkbookGridViewport(initial: GridViewportState, onListene
       const key = +horizontal * 2 + +vertical;
       let saved = paneStates.get(snapshot.activeSheetId);
       if (saved?.key !== key) saved = undefined;
+      // Sheet coordinates scale with zoom; keep the leading cell and its fraction
+      // in every pane, including panes that are not currently active.
+      const ratio = frame?.sheetId === snapshot.activeSheetId ? snapshot.workbook.sheet(snapshot.activeSheetId).zoom / 100 / frame.zoom : 1;
+      const scaleScroll = (position: {scrollLeft: number; scrollTop: number}) => ({scrollLeft: position.scrollLeft * ratio, scrollTop: position.scrollTop * ratio});
+      if (saved && ratio !== 1) saved = {...saved, scrolls: Object.fromEntries(Object.entries(saved.scrolls).map(([id, position]) => [id, scaleScroll(position!)]))};
       const viewport = restoring.has(snapshot.activeSheetId) || frame && frame.sheetId !== snapshot.activeSheetId
-        ? {...state, ...(sheetScroll.get(snapshot.activeSheetId) ?? {scrollLeft: 0, scrollTop: 0})} : state;
+        ? {...state, ...(sheetScroll.get(snapshot.activeSheetId) ?? {scrollLeft: 0, scrollTop: 0})} : {...state, ...scaleScroll(state)};
       let next = createWorkbookGridFrame(snapshot, viewport, {...options, splitPane: requested ? {...requested,
         ...(saved ? {activePaneId: saved.activePaneId, scrolls: saved.scrolls} : {})} : null}, tablePreview, fillPreview);
       const split = next.frame.renderTransaction.splitPane;
@@ -134,6 +139,8 @@ export function createWorkbookGridViewport(initial: GridViewportState, onListene
       return publish(next);
     },
     reconcile: (next: Frame) => {
+      const ratio = frame?.sheetId === next.sheetId ? next.zoom / frame.zoom : 1;
+      const anchored = {scrollLeft: state.scrollLeft * ratio, scrollTop: state.scrollTop * ratio};
       const liveSheets = new Set(next.sheetIds);
       for (const id of sheetScroll.keys()) if (!liveSheets.has(id)) sheetScroll.delete(id);
       for (const id of restoring) if (!liveSheets.has(id)) restoring.delete(id);
@@ -177,7 +184,7 @@ export function createWorkbookGridViewport(initial: GridViewportState, onListene
         return scrollTo(!editorStarted && next.selectionFocus.axis === "row" ? state.scrollLeft : target.scrollLeft,
           !editorStarted && next.selectionFocus.axis === "column" ? state.scrollTop : target.scrollTop);
       }
-      return scrollTo(panePosition?.scrollLeft ?? state.scrollLeft, panePosition?.scrollTop ?? state.scrollTop);
+      return scrollTo(panePosition?.scrollLeft ?? anchored.scrollLeft, panePosition?.scrollTop ?? anchored.scrollTop);
     },
     wheel: (wheel: GridRootWheelScrollIntent) => {
       if (!frame || !Number.isFinite(wheel.deltaX) || !Number.isFinite(wheel.deltaY)) return false;

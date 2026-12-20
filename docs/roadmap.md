@@ -226,7 +226,12 @@ Follow-ups:
   cell-shift-projection); they pass alone;
 - flaky: app WorkbookPivotTablePanel.dom "moves area items by keyboard through
   their options menu, within and between areas" lands focus on the wrong
-  button under load; it passes alone.
+  button under load; it passes alone;
+- flaky: app WorkbookWorkspace.*.dom tests (lazy-surfaces, pivot, charts,
+  conditional-formatting) hit the 5 s timeout under full verify:change load, a
+  different set each run (seen 2026-12-18); they pass with --maxWorkers=1;
+- flaky: webview smoke-workbook-shell failed once in a full sequential smoke
+  run and passed alone (10/10, seen 2026-12-20); cause unknown.
 
 Separate features, not part of this cleanup: double-click drill-down on pivot
 values (T3: creates a sheet), data validation "apply to all cells with the same

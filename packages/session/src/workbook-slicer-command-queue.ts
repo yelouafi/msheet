@@ -1,10 +1,11 @@
 import {ownData} from "@msheet/core/owned-data";
-import type {WorkbookCommandOutcome, WorkbookSnapshot} from "@msheet/workbook-runtime";
+import type {WorkbookCommit, WorkbookCommandOutcome, WorkbookSnapshot} from "@msheet/workbook-runtime";
 
 type Ticket = {sources: readonly string[]; expected: WorkbookSnapshot; canceled: boolean};
 /** Selections and explicit refreshes sharing a source execute in submission order.
- * Only this queue's own contiguous commits may advance an admitted descriptor. */
+ * This queue's own contiguous commits and history-transparent commits may advance an admitted descriptor. */
 export class WorkbookSlicerCommandQueue {
+  readonly #transparentSuccessors = new WeakMap<WorkbookSnapshot, WorkbookSnapshot>();
   readonly #tails = new Map<string, Promise<void>>();
   readonly #tickets = new Set<Ticket>();
   #sources: readonly string[] = Object.freeze([]);
@@ -23,7 +24,7 @@ export class WorkbookSlicerCommandQueue {
       // Captured descriptors remain input-only; dispatch owns its admission copy.
       const outcome = await dispatch({...captured, expectedRevision: ticket.expected.revision} as T);
       if (outcome.status === "committed") {
-        for (const waiting of this.#tickets) if (waiting.expected === outcome.commit.before) waiting.expected = outcome.commit.after;
+        for (const waiting of this.#tickets) if (waiting.expected === outcome.commit.before) waiting.expected = this.#afterTransparent(outcome.commit.after);
       }
       return outcome;
     });
@@ -35,6 +36,17 @@ export class WorkbookSlicerCommandQueue {
       for (const id of sources) if (this.#tails.get(id) === tail) this.#tails.delete(id);
       this.#capture(); this.publish();
     });
+  }
+  /** Presentation-only publications preserve every admitted lane's semantic base. */
+  acceptHistoryTransparentCommit(commit: WorkbookCommit): void {
+    if (!commit.historyTransparent) return;
+    this.#transparentSuccessors.set(commit.before, commit.after);
+    for (const pending of this.#tickets) if (pending.expected === commit.before) pending.expected = commit.after;
+  }
+  #afterTransparent(snapshot: WorkbookSnapshot): WorkbookSnapshot {
+    let next: WorkbookSnapshot | undefined;
+    while ((next = this.#transparentSuccessors.get(snapshot))) snapshot = next;
+    return snapshot;
   }
   cancel(): boolean {
     const pending = this.#tickets.size > 0;

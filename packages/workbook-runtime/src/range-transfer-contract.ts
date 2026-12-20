@@ -10,7 +10,7 @@ export const RANGE_TRANSFER_SHEET_FIELD_POLICY = ownData({
   // Axis captures separately include transferred runs and the full cross-axis
   // catalog; finite captures retain only clipped context, never sheet ownership.
   rowFormats: "exclude", columnFormats: "exclude",
-  merges: "guard", visibility: "exclude", showGridlines: "exclude", showZeros: "exclude", tabColor: "exclude", rowHeights: "axis-only", defaultRowHeight: "exclude",
+  merges: "guard", visibility: "exclude", showGridlines: "exclude", showZeros: "exclude", zoom: "exclude", tabColor: "exclude", rowHeights: "axis-only", defaultRowHeight: "exclude",
   hiddenColumns: "axis-only", hiddenRows: "axis-only",
   // Axis captures and portable documents own an id-less top-level axisOutlines family, like axisFormats.
   rowGroups: "exclude", columnGroups: "exclude",

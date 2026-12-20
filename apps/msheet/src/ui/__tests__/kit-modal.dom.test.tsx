@@ -3,6 +3,7 @@ import {act, cleanup, fireEvent, render, renderHook, waitFor} from "@testing-lib
 import {useRef, useState} from "react";
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {ModalDialog, ModalPickSurface, PICK_FIELD_ATTRIBUTE, PICK_TARGET_ATTRIBUTE, type ModalDialogHandle} from "../kit/ModalDialog";
+import {OWN_ESCAPE_ATTRIBUTE} from "../kit/Popover";
 import {useFocusScope} from "../kit/use-focus-scope";
 import {useSessionSubmit} from "../kit/use-session-submit";
 
@@ -255,6 +256,25 @@ describe("useSessionSubmit", () => {
     expect(await succeeding).toBeUndefined();
     expect(onError.mock.calls).toEqual([]);
     expect(consoleError.mock.calls).toEqual([]);
+  });
+});
+
+describe("ModalDialog own Escape", () => {
+  it("leaves Escape to a control marked as handling its own, and closes on Escape elsewhere", async () => {
+    let closes = 0;
+    function Search() {
+      const [query, setQuery] = useState("draft");
+      return <ModalDialog title="Find workbook" onClose={() => {closes++;}}>
+        <input aria-label="Search" value={query} onChange={event => setQuery(event.target.value)} {...(query ? {[OWN_ESCAPE_ATTRIBUTE]: ""} : {})}
+          onKeyDown={event => {if (event.key === "Escape" && query) setQuery("");}} />
+      </ModalDialog>;
+    }
+    const view = render(<Search />), input = view.getByRole("textbox", {name: "Search"}) as HTMLInputElement;
+    fireEvent.keyDown(input, {key: "Escape"});
+    expect(input.value).toBe("");
+    expect(closes).toBe(0);
+    fireEvent.keyDown(input, {key: "Escape"});
+    expect(closes).toBe(1);
   });
 });
 

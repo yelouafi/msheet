@@ -8,7 +8,7 @@ import {openWorkbookLibraryHost, type WorkbookLibraryHost, type WorkbookOpenProg
 import {WorkbookWorkspaceFrame} from "../WorkbookWorkspaceFrame";
 
 let host: WorkbookLibraryHost | undefined;
-afterEach(async () => {cleanup(); host?.dispose(); await host?.flush(); host = undefined; vi.unstubAllGlobals();});
+afterEach(async () => {cleanup(); host?.dispose(); await host?.flush(); host = undefined; vi.restoreAllMocks(); vi.unstubAllGlobals();});
 
 it.each([
   ["en", "Opening Large.msheet — Reading file", "Opening Large.msheet", "Reading file", "Preparing workbook", "Calculating", "Saving", "Cancel"],
@@ -90,4 +90,41 @@ it("keeps the file extension visible when the name truncates and anchors the not
   expect(name.children).toHaveLength(2);
   expect(name.children[0]!.className).toContain("truncate"); expect(name.children[0]!.textContent).toBe("Annual budget 2026 (final, reviewed)");
   expect(name.children[1]!.className).toContain("shrink-0"); expect(name.children[1]!.textContent).toBe(".xlsx");
+});
+
+it("disables Cancel and Escape after replacement adoption while deletion keeps the workspace locked", async () => {
+  const repository = new IndexedDbWorkbookLibrary(installIndexedDb());
+  host = await openWorkbookLibraryHost(repository, {runtime: {}, onError: error => {throw error;}});
+  const opened = host, old = host.entry, stored = await repository.get(old.id);
+  let release!: () => void;
+  const remove = repository.remove.bind(repository);
+  vi.spyOn(repository, "remove").mockImplementationOnce(async (...args) => {
+    await new Promise<void>(resolve => {release = resolve;}); await remove(...args);
+  });
+  function Host() {
+    useSyncExternalStore(opened.subscribe, () => `${opened.busy}:${opened.canCancelOpen}:${opened.progress?.phase}`);
+    return <WorkbookWorkspaceFrame busy={opened.busy} progress={opened.progress} onCancel={opened.canCancelOpen ? opened.cancelOpen : undefined} displayLanguage="en">
+      <div data-testid="workbook-grid-region"><div data-testid="workbook-grid" tabIndex={0} /></div>
+    </WorkbookWorkspaceFrame>;
+  }
+  const view = render(<Host />);
+  const result = opened.importReplacing({name: "Plan.msheet", size: stored.document.length, lastModified: 1234,
+    arrayBuffer: async () => new Uint8Array(stored.document).buffer} as File, old.id, old.version);
+  try {
+    await waitFor(() => expect(release).toBeTypeOf("function"));
+    expect(opened.entry.id).not.toBe(old.id); expect(await repository.active()).toBe(opened.entry.id);
+    expect(await opened.list()).toHaveLength(2);
+    expect(opened.busy).toBe(true); expect(view.getByTestId("workbook-workspace-root").hasAttribute("inert")).toBe(true);
+    await expect(opened.rename(opened.entry.id, "Competing rename")).rejects.toThrow("The workbook library is busy.");
+    const cancel = view.queryByRole("button", {name: "Cancel"});
+    expect(cancel === null || (cancel as HTMLButtonElement).disabled).toBe(true);
+    if (cancel) fireEvent.click(cancel);
+    expect(fireEvent.keyDown(document.body, {key: "Escape"})).toBe(true);
+    opened.cancelOpen();
+    expect(opened.busy).toBe(true); expect(view.getByTestId("workbook-open-lock")).toBeDefined();
+  } finally {release();}
+  expect(await result).toEqual({diagnostics: [], removalError: null});
+  await waitFor(() => expect(view.getByTestId("workbook-workspace-root").hasAttribute("inert")).toBe(false));
+  expect(view.queryByTestId("workbook-open-lock")).toBeNull(); expect(opened.busy).toBe(false);
+  expect(await opened.list()).toEqual([opened.entry]); expect(await repository.active()).toBe(opened.entry.id);
 });

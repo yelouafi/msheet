@@ -1,5 +1,5 @@
 import { isGridSize, MAX_SHEET_COUNT } from "@msheet/core/cell-address";
-import { MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
+import { WORKSHEET_ZOOM_MIN, WORKSHEET_ZOOM_MAX, WORKSHEET_ZOOM_DEFAULT, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import { documentSheetFields } from "../model/document-sheet-fields";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { ownData } from "../internal/owned-data";
@@ -9,7 +9,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
 
 export interface DocumentSheetHeader {
   id: string; name: string; gridRows: number; gridCols: number;
-  defaultRowHeight?: number;
+  defaultRowHeight?: number; zoom?: number;
   visibility?: "visible" | "hidden"; showGridlines?: boolean; showZeros?: boolean;
   frozenRows?: number; frozenColumns?: number; tabColor?: string;
 }
@@ -40,6 +40,9 @@ export function decodeDocumentSheetHeaders(sheetsInput: unknown, orderInput: unk
     if (visibility !== "visible" && visibility !== "hidden" || typeof showGridlines !== "boolean") throw new TypeError("Invalid document sheet visibility.");
     const showZeros = sheet.showZeros === undefined ? true : sheet.showZeros;
     if (typeof showZeros !== "boolean") throw new TypeError("Invalid document sheet showZeros.");
+    const zoom = sheet.zoom;
+    if (zoom !== undefined && (typeof zoom !== "number" || !Number.isInteger(zoom)
+      || zoom < WORKSHEET_ZOOM_MIN || zoom > WORKSHEET_ZOOM_MAX)) throw new TypeError("Invalid document sheet zoom.");
     const frozenRows = sheet.frozenRows === undefined ? 0 : sheet.frozenRows, frozenColumns = sheet.frozenColumns === undefined ? 0 : sheet.frozenColumns;
     if (typeof frozenRows !== "number" || !Number.isSafeInteger(frozenRows) || frozenRows < 0 || frozenRows >= rows
       || typeof frozenColumns !== "number" || !Number.isSafeInteger(frozenColumns) || frozenColumns < 0 || frozenColumns >= cols) throw new TypeError("Invalid document frozen panes.");
@@ -50,6 +53,7 @@ export function decodeDocumentSheetHeaders(sheetsInput: unknown, orderInput: unk
       ...(sheet.visibility === undefined ? {} : {visibility}),
       ...(sheet.showGridlines === undefined ? {} : {showGridlines}),
       ...(sheet.showZeros === undefined ? {} : {showZeros}),
+      ...(zoom === undefined || zoom === WORKSHEET_ZOOM_DEFAULT ? {} : {zoom}),
       ...(sheet.frozenRows === undefined ? {} : {frozenRows}),
       ...(sheet.frozenColumns === undefined ? {} : {frozenColumns}),
       ...(typeof tabColor === "string" ? {tabColor} : {})};

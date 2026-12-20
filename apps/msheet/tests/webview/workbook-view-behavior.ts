@@ -22,7 +22,7 @@ async function setup(view: Bun.WebView, origin: string, input: string) {
   };
   const focus = () => wait(`document.activeElement?.getAttribute('data-testid')`, "workbook-grid");
   const active = (cell: string) => wait(`document.querySelector('[data-testid="active-cell-label"]')?.value`, cell);
-  const saved = () => wait(`document.querySelector('[role="status"]')?.textContent`, "Saved locally");
+  const saved = () => wait(`document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState`, "saved");
   const document = async () => {
     await saved();
     const raw = await view.evaluate(readActiveLibraryBytes);

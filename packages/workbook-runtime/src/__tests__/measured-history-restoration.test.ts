@@ -17,7 +17,7 @@ it("measures the historical target before one atomic restoration publication", a
     started.resolve(); return gate.promise;
   });
   const listener = vi.fn(); runtime.subscribe(listener);
-  const restore = runtime.restoreWithRowHeightRefresh(edit.commit.history, "undo"); await started.promise;
+  const restore = runtime.restoreWithHistoryRefresh(edit.commit.history, "undo"); await started.promise;
   expect(runtime.snapshot()).toBe(current); expect(listener).not.toHaveBeenCalled();
   gate.resolve(measured(72)); const result = await restore;
   if (result.status !== "committed") throw Error("Expected restoration");
@@ -38,7 +38,7 @@ it.each(["cancel", "invalid", "stale"] as const)("rejects %s measurement without
   const edit = await runtime.execute(write("second")); if (edit.status !== "committed") throw Error("Expected edit");
   const current = runtime.snapshot(), gate = deferred<WorkbookResolvedRowHeights>(), started = deferred<void>();
   runtime.attachRowHeightResolver(input => {if (input.command) return measured(52); started.resolve(); return gate.promise;});
-  const pending = runtime.restoreWithRowHeightRefresh(edit.commit.history, "undo"); await started.promise;
+  const pending = runtime.restoreWithHistoryRefresh(edit.commit.history, "undo"); await started.promise;
   if (mode === "cancel") {
     expect(runtime.cancelPendingCommands()).toBe(true);
     expect(await pending).toMatchObject({status: "rejected", code: "canceled"});

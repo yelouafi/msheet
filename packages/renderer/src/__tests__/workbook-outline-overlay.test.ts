@@ -33,8 +33,9 @@ it("keeps frozen controls stationary while scrolling and suppresses children of 
   for (const [start, end] of [[0, 1], [3, 9], [4, 5]])
     await session.execute({kind: "outline.create", sheetId, axis: "row", start, end, collapsed: false});
   await session.execute({kind: "sheet.setFreeze", sheetId, rows: 2, cols: 1});
-  const snapshot = session.snapshot(), first = createWorkbookGridFrame(snapshot, {...viewport, height: 500}, {zoom: 1.5});
-  const scrolled = createWorkbookGridFrame(snapshot, {...viewport, height: 500, scrollTop: 120, scrollLeft: 50}, {zoom: 1.5});
+  await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 150});
+  const snapshot = session.snapshot(), first = createWorkbookGridFrame(snapshot, {...viewport, height: 500});
+  const scrolled = createWorkbookGridFrame(snapshot, {...viewport, height: 500, scrollTop: 120, scrollLeft: 50});
   expect(scrolled.outlines.controls[0].rect).toEqual(first.outlines.controls[0].rect);
   expect(scrolled.outlines.controls.find(control => control.groupId === "outline-2")?.rect.top)
     .toBeLessThan(first.outlines.controls.find(control => control.groupId === "outline-2")!.rect.top);

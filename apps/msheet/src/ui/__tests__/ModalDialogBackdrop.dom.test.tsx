@@ -68,7 +68,7 @@ const formDialogs: Case[] = [
     onClose={onClose} returnFocusToGrid={ignore} />],
   ["color themes", "Workbook color themes", (session, onClose) => <WorkbookColorThemeDialog session={session} displayLanguage="en"
     onClose={onClose} returnFocusToGrid={ignore} />],
-  ["CSV import", "Import CSV/TSV", (_session, onClose) => <WorkbookDelimitedTextImportDialog name="people" rows={[["Ada", "Linus"]]} delimiter="," onDelimiterChange={ignore} busy={false} error={null}
+  ["CSV import", "Import CSV/TSV", (_session, onClose) => <WorkbookDelimitedTextImportDialog name="people" sheetName="people" rows={[["Ada", "Linus"]]} delimiter="," onDelimiterChange={ignore} busy={false} error={null}
     displayLanguage="en" onImport={ignore} onCancel={onClose} />],
   // The library is a management view (rename drafts, confirmations): it closes only by Close or Escape, as before.
   ["workbook library", "Workbooks", (_session, onClose) => <WorkbookLibraryDialog displayLanguage="en" onClose={onClose} onNewWorkbook={ignore} onImport={ignore}

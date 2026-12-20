@@ -1,3 +1,4 @@
+import {prepareTableTotalOverrides} from "./features/table-total-overrides";
 import {WHOLE_AXIS_END} from "@msheet/core/cell-address";
 import {prepareNameGridGrowth} from "./features/name-grid-growth";
 import {prepareClearAxisFormats} from "./features/clear-axis-formats";
@@ -92,5 +93,6 @@ export function prepareClearRangeMetadata(state: Immutable<WorkbookState>, sheet
     ...(dataValidationRules === currentValidation ? {} : {dataValidationRules}),
   }};
   const namedRanges = prepareNameGridGrowth(document.namedRanges, document.sheets, sheets, budget);
-  return {status: "prepared", cellChanges: cells.changes, state: ownData({...state, document: {...document, sheets, namedRanges}})};
+  const tables = prepareTableTotalOverrides(document.tables, sheetId, cells.changes, budget, true);
+  return {status: "prepared", cellChanges: cells.changes, state: ownData({...state, document: {...document, sheets, namedRanges, tables}})};
 }

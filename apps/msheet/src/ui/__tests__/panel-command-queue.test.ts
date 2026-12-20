@@ -12,11 +12,11 @@ function workbook() {
     const before = revision++;
     return {status: "committed", commit: {before: {revision: before}, after: {revision}}};
   };
-  return {execute, sent, revision: () => revision, external: () => {revision++;}};
+  return {snapshot: () => ({workbook: {revision}, historyTransparentRevisionBase: revision}), subscribe: () => () => {}, execute, sent, revision: () => revision, external: () => {revision++;}};
 }
 
 it("rebases a command queued behind the panel's own commit onto the revision that commit published", async () => {
-  const book = workbook(), run = createPanelCommandQueue(book.revision);
+  const book = workbook(), run = createPanelCommandQueue(book);
   const first = run({expectedRevision: 1}, book.execute), second = run({expectedRevision: 1}, book.execute);
   expect((await first).status).toBe("committed");
   expect((await second).status).toBe("committed");
@@ -25,7 +25,7 @@ it("rebases a command queued behind the panel's own commit onto the revision tha
 });
 
 it("keeps the stale guard for a publication from elsewhere", async () => {
-  const book = workbook(), run = createPanelCommandQueue(book.revision);
+  const book = workbook(), run = createPanelCommandQueue(book);
   book.external();
   expect((await run({expectedRevision: 1}, book.execute)).status).toBe("rejected");
   const first = run({expectedRevision: 2}, book.execute);

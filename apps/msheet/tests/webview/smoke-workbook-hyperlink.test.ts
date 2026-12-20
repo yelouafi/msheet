@@ -29,7 +29,7 @@ test("replacement hyperlinks edit, follow, undo, remove and persist", async () =
     await waitForExpression(view, `!document.querySelector('[role="dialog"]')`, "true");
     await runMenuCommand(view, "activate-hyperlink");
     await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'C4'`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.navigate(origin + "/");
     // Reload restores the local working position: following the range link left the active cell on C4.
     await waitForExpression(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'C4'`, "true");
@@ -82,7 +82,7 @@ test("replacement cell menus open the hyperlink dialog and trim literal text", a
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value`, "  tea   house  ");
     await openMenu(); await clickMenu('trimWhitespace');
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value`, "tea house");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await captureFailure(view, "workbook-context-cleanup");
     await view.navigate(origin + "/");
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value`, "tea house");

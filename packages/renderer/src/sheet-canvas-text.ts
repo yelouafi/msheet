@@ -18,6 +18,8 @@ export function getTextWidth(
   const cached = cache.get(key);
   if (cached !== undefined) return cached;
 
+  // Set the font only on a miss: a cache hit costs no context font read/write.
+  ctx.font = font;
   const width = ctx.measureText(text).width;
   if (cache.size >= MAX_TEXT_WIDTH_CACHE_SIZE) cache.clear();
   cache.set(key, width);
@@ -79,6 +81,7 @@ function getWrappedLines(
   const cached = cache.get(cacheKey);
   if (cached) return cached;
 
+  ctx.font = font;
   const wrapped = splitCanvasTextLines(text)
     .flatMap((line) => wrapCanvasLine(ctx, line, maxWidth));
 
@@ -115,6 +118,7 @@ export function getFontVerticalMetrics(
   const cached = cache.get(font);
   if (cached) return cached;
 
+  ctx.font = font;
   const sample = ctx.measureText("Hg");
   const metrics = {
     ascent: sample.fontBoundingBoxAscent || sample.actualBoundingBoxAscent || fontSize,
@@ -122,4 +126,30 @@ export function getFontVerticalMetrics(
   };
   cache.set(font, metrics);
   return metrics;
+}
+
+/** UTF-16 line ranges preserve words across style boundaries. Rich lines bypass the plain layout cache. */
+export function getRichTextLineRanges(text: string, maxWidth: number, wrap: boolean,
+  measure: (start: number, end: number) => number): {start: number; end: number}[] {
+  const result: {start: number; end: number}[] = [];
+  let offset = 0;
+  for (const line of splitCanvasTextLines(text)) {
+    const end = offset + line.length;
+    if (!wrap || maxWidth <= 0 || measure(offset, end) <= maxWidth) result.push({start: offset, end});
+    else {
+      let start = offset, cursor = offset;
+      for (const word of line.split(/(\s+)/)) {
+        const wordEnd = cursor + word.length;
+        if (cursor > start && measure(start, wordEnd) > maxWidth) {result.push({start, end: cursor}); start = cursor;}
+        if (measure(cursor, wordEnd) <= maxWidth) cursor = wordEnd;
+        else for (const char of word) {
+          if (cursor > start && measure(start, cursor + char.length) > maxWidth) {result.push({start, end: cursor}); start = cursor;}
+          cursor += char.length;
+        }
+      }
+      if (cursor > start) result.push({start, end: cursor});
+    }
+    offset = end + (text.slice(end, end + 2) === "\r\n" ? 2 : 1);
+  }
+  return result;
 }

@@ -437,10 +437,10 @@ it("uses the renderer viewport instead of DOM scroll/header shell elements", () 
     });
   });
 
-  it("zooms the renderer from status-bar controls", async () => {
+  it("commits sheet zoom and redraws geometry from status-bar controls", async () => {
     const user = userEvent.setup();
     const { container } = mount();
-    const before = session.snapshot().workbook.document(), history = session.snapshot().history;
+    const revision = session.snapshot().workbook.revision, before = session.snapshot().workbook.document(), history = session.snapshot().history;
     const statusBar = within(container).getByTestId("status-bar");
 
     expect(within(statusBar).getByRole("button", { name: "Reset zoom to 100%" }).textContent)
@@ -464,6 +464,7 @@ it("uses the renderer viewport instead of DOM scroll/header shell elements", () 
     clickPoint(container, 160, 51);
     expect(session.snapshot().selection.activeCell).toEqual({row: 1, col: 1});
     expect(session.snapshot().workbook.document()).toEqual(before);
+    expect(session.snapshot().workbook.revision).toBe(revision + 2);
     expect(session.snapshot().history).toEqual(history);
   });
 

@@ -4,6 +4,7 @@ import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runt
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
 import {cellMenu, openContextItem} from "./workbook-context-menu-behavior";
+import {currentWorkbookId, settleOpenedWorkbook, type WorkbookReopenChoice} from "./workbook-test-controls";
 
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 const thread = {persons: [{id: "11111111-1111-4111-8111-111111111111", displayName: "Ada"}],
@@ -13,7 +14,8 @@ const metadata = {hyperlink: {kind: "external" as const, target: "https://exampl
 const source = {input: "=B1+1", value: 5, format: {bgColor: "#fef3c7", bold: true}, ...metadata};
 const plain = (input: string) => ({input, value: input, format: null, hyperlink: null, note: null, commentThread: null});
 
-async function fixture(view: Bun.WebView, origin: string, mode: "copyMove" | "insertCut" | "insertCopy" | "rejectCopy" | "deleteUp" | "deleteLeft" | "guardDelete", protectedLane = false) {
+/** `reopen` answers File > Open when this view already holds an earlier fixture (they share the file name). */
+async function fixture(view: Bun.WebView, origin: string, mode: "copyMove" | "insertCut" | "insertCopy" | "rejectCopy" | "deleteUp" | "deleteLeft" | "guardDelete", protectedLane = false, reopen?: WorkbookReopenChoice) {
   const ui = await openWorkbookBrowser(view, origin), sheetId = "sheet-1", name = `Rich clipboard ${mode}`;
   const runtime = createWorkbookRuntime({rows: 100, cols: 26}, error => {throw error;}); let bytes: Uint8Array;
   try {
@@ -44,8 +46,10 @@ async function fixture(view: Bun.WebView, origin: string, mode: "copyMove" | "in
     for (const command of commands) expect((await runtime.execute(command)).status).toBe("committed");
     bytes = (await new RuntimeMsheetFormatAdapter({}).export(runtime.snapshot().document())).bytes;
   } finally {runtime.dispose();}
+  const previous = await currentWorkbookId(view);
   await view.evaluate(`(() => {const data = new DataTransfer(); data.items.add(new File([new Uint8Array(${JSON.stringify([...bytes])})], 'Rich clipboard.msheet'));
     const input = document.querySelector('[data-testid="workbook-open-file"]'); input.files = data.files; input.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await settleOpenedWorkbook(view, previous, {reopen});
   await ui.wait(`document.querySelector('[data-testid="workbook-name"]')?.textContent`, name); await ui.saved(); return ui;
 }
 async function project(ui: Browser, row: number, col: number) {
@@ -143,7 +147,8 @@ export async function exerciseRejectedRichCopy(view: Bun.WebView, origin: string
 
 export async function exerciseRichDelete(view: Bun.WebView, origin: string) {
   for (const mode of ["deleteUp", "deleteLeft"] as const) {
-    const ui = await fixture(view, origin, mode), rich = mode === "deleteUp" ? [4, 3] : [3, 4];
+    // The second pass opens another Rich clipboard.msheet in the same browser.
+    const ui = await fixture(view, origin, mode, false, mode === "deleteLeft" ? "Keep both" : undefined), rich = mode === "deleteUp" ? [4, 3] : [3, 4];
     const before = await ui.document();
     expect(await project(ui, 3, 3)).toEqual(plain("delete")); expect(await project(ui, rich[0], rich[1])).toEqual(source);
     await command(view, ui, "A1", 0, 0, "copy");
@@ -189,7 +194,7 @@ export async function exerciseStaleRichCut(view: Bun.WebView, origin: string) {
 
 export async function exerciseProtectedLaneDelete(view: Bun.WebView, origin: string) {
   for (const mode of ["deleteUp", "deleteLeft"] as const) {
-    const ui = await fixture(view, origin, mode, true), rich = mode === "deleteUp" ? [4, 3] : [3, 4];
+    const ui = await fixture(view, origin, mode, true, mode === "deleteLeft" ? "Keep both" : undefined), rich = mode === "deleteUp" ? [4, 3] : [3, 4];
     const before = await ui.document();
     expect(await project(ui, 3, 3)).toEqual(plain("delete"));
     expect(await project(ui, rich[0], rich[1])).toEqual(source);

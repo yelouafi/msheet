@@ -24,12 +24,12 @@ test("replacement validation panel persists rules and restores clearing through 
     await waitForExpression(view, `!!document.querySelector('[data-testid="data-validation-values-input"]')`, "true");
     await setValue("data-validation-values-input", "HTMLTextAreaElement", "Red\nBlue", "input");
     await click("Save");
-    await waitForExpression(view, `!!${panel} && document.activeElement === document.querySelector('[data-testid="workbook-grid"]') && document.querySelector('[role=status]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `!!${panel} && document.activeElement === document.querySelector('[data-testid="workbook-grid"]') && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.click('[data-testid="workbook-validation-dropdown"]');
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-validation-menu"]')`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-validation-menu-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(button => button.textContent.trim() === 'Blue').click()`);
-    await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Blue' && !document.querySelector('[data-testid="workbook-validation-menu"]') && document.querySelector('[role=status]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Blue' && !document.querySelector('[data-testid="workbook-validation-menu"]') && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
     await open();

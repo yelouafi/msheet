@@ -1,7 +1,8 @@
+import type {resolveCanvasCellTextRun} from "./sheet-canvas-cell-style";
 import type { RectBounds } from "@msheet/core/bounds";
 import type { CellFormatDataBar, CellFormatIconSet, CellWrapStyle } from "@msheet/core/types";
 import type { LayoutRect } from "@msheet/grid-layout";
-import type { WorkbookCheckboxReadModel } from "@msheet/session";
+import type { FormattedCellDisplay, WorkbookCheckboxReadModel } from "@msheet/session";
 
 export type CanvasCheckboxReadModel = WorkbookCheckboxReadModel;
 
@@ -32,6 +33,8 @@ export interface CanvasCell {
   iconSet?: CellFormatIconSet;
   hasNote?: boolean;
   displayValue: string;
+  textRuns?: readonly ReturnType<typeof resolveCanvasCellTextRun>[];
+  fill?: FormattedCellDisplay["fill"];
   isNumeric?: boolean;
   font: string;
   fontSize: number;

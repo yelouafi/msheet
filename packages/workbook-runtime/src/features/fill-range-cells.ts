@@ -1,3 +1,4 @@
+import {freezeRunFonts, promoteFirstRunFont, rewriteTextRunSpan} from "../model/rich-cell-text";
 import {createSeriesCellContent} from "./series-cell-content";
 import {planBlankTransferFormats} from "./blank-transfer-formats";
 import {axisBaseAt, readAuthoredFormat} from "./authored-format-base";
@@ -16,7 +17,7 @@ import {storeValue} from "../model/value";
 import {copyCellContent} from "./copy-cell-content";
 import {createCellTransferRecord, createFormatOnlyTransferRecord, settleCellTransferFormat, type CellTransferDestination} from "./cell-transfer-record";
 import {prepareFillRangeGeometry, type FillDirection} from "./fill-range-geometry";
-import {readFillSeriesInput, type FillSeriesOptions, type FillSeriesSeed} from "./fill-series-input";
+import {readFillSeriesInput, readTextNumberSpan, type FillSeriesOptions, type FillSeriesSeed} from "./fill-series-input";
 
 type Fill = {readonly kind: "copy"} | {
   readonly kind: "series";
@@ -74,13 +75,25 @@ export function* planFillRangeCells(sheet: CellTransferDestination & {readonly c
           budget.charge("maxExpressionSteps", input.length);
           const format = settleCellTransferFormat({sourceBase, destinationAxisBase, destinationBase, destinationProtection: sheet.protection}) ?? destinationAxisBase;
           const parsed = createCellDataFromInput(input, {...fill.settings, numericBackend, format});
+          // Rich runs cover the value without editor apostrophe syntax. Plain
+          // cells retain the existing parser value, including its spelling.
+          const value = cell.content.kind === "literal" && cell.content.runs && input.startsWith("'") ? input.slice(1) : parsed.value;
           content = parsed.source?.kind === "formula" ? {kind: "formula", formula: parsed.input}
-            : {kind: "literal", input: parsed.input, value: storeValue(parsed.value), ...(parsed.source ? {source: parsed.source} : {})};
+            : {kind: "literal", input: parsed.input, value: storeValue(value), ...(parsed.source ? {source: parsed.source} : {})};
         }
       }
       budget.charge("maxMaterializedCells", 1);
+      let seriesBase = sourceBase;
+      if (fill.kind === "series" && cell.content.kind === "literal" && cell.content.runs) {
+        const span = readTextNumberSpan(cell.content.input);
+        const offset = typeof cell.content.value === "string" && cell.content.input === "'" + cell.content.value ? 1 : 0;
+        const carried = fill.options.seriesType === "text-number" && span
+          ? rewriteTextRunSpan(cell.content, content, span.start - offset, span.end - offset) : undefined;
+        if (carried) content = carried;
+        else seriesBase = promoteFirstRunFont(cell.content, sourceBase);
+      }
       let next = createCellTransferRecord({operation: fill.kind === "copy" ? "fillCopy" : "fillSeries",
-        source: cell, destination: previous.present ? previous.value : undefined, content, sourceBase, destinationAxisBase, destinationBase, destinationProtection: sheet.protection});
+        source: cell, destination: previous.present ? previous.value : undefined, content, sourceBase: seriesBase, destinationAxisBase, destinationBase, destinationProtection: sheet.protection});
       if (fill.kind === "copy" && next.commentThread && copyCommentThread) next = {...next, commentThread: copyCommentThread(next.commentThread)};
       editor.set(destination.row, destination.col, previous.present && equalData(previous.value, next) ? previous.value : next);
     }
@@ -94,6 +107,7 @@ export function* planFillRangeCells(sheet: CellTransferDestination & {readonly c
       const previous = readStoredCell(sheet.cells, cell.row, cell.col);
       if (previous.present) {
         const {format: _format, ...rest} = previous.value;
+        rest.content = freezeRunFonts(rest.content, readAuthoredFormat(sheet, cell.row, cell.col, previous), cell.format ?? axisBaseAt(sheet, cell.row, cell.col));
         editor.set(cell.row, cell.col, cell.format === undefined ? rest : {...rest, format: cell.format});
       } else if (cell.format !== undefined) editor.set(cell.row, cell.col, createFormatOnlyTransferRecord(cell.format));
       const run = blankLanes.get(cell[other]);

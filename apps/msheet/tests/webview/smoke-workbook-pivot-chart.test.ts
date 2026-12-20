@@ -35,7 +35,7 @@ test("replacement PivotChart creation and conversion persist", async () => {
     await waitForExpression(view, `!!document.querySelector('[data-testid="pivot-chart-convert"]')`, "true");
     await view.click('[data-testid="pivot-chart-convert"]');
     await waitForExpression(view, `!document.querySelector('[data-testid="pivot-chart-managed-data"]') && !!document.querySelector('[data-testid="workbook-chart-object-1"]')`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-pivot-chart-convert-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-chart-object-1"]')`, "true");

@@ -16,6 +16,7 @@ export type CompiledDisplayFormatKind =
 
 export type CompiledDisplayFormatPart =
   | { kind: "literal"; text: string }
+  | { kind: "fill"; char: string; backtrack?: number }
   | { kind: "general" }
   | { kind: "fractional-second"; width: number }
   | { kind: "text"; raw: "@" }
@@ -32,6 +33,8 @@ export interface CompiledDisplayFormatSection {
   kind: CompiledDisplayFormatKind;
   parts: CompiledDisplayFormatPart[];
   numericPattern?: string;
+  /** Numeric syntax on either side of the fill, compiled with the same literal rules. */
+  numericFillPattern?: {before: string; after: string};
   dateNameLocale?: string;
   invalid?: boolean;
 }
@@ -58,13 +61,13 @@ function isTimeContextCandidate(part: DisplayFormatPart): boolean {
 function hasAdjacentTimeContext(parts: DisplayFormatPart[], index: number): boolean {
   for (let cursor = index - 1; cursor >= 0; cursor--) {
     const part = parts[cursor];
-    if (part.kind === "literal" && /^[\s:]+$/.test(part.text)) continue;
+    if (part.kind === "fill" || part.kind === "literal" && /^[\s:]+$/.test(part.text)) continue;
     return isTimeContextCandidate(part);
   }
 
   for (let cursor = index + 1; cursor < parts.length; cursor++) {
     const part = parts[cursor];
-    if (part.kind === "literal" && /^[\s:]+$/.test(part.text)) continue;
+    if (part.kind === "fill" || part.kind === "literal" && /^[\s:]+$/.test(part.text)) continue;
     return isTimeContextCandidate(part);
   }
 
@@ -73,6 +76,7 @@ function hasAdjacentTimeContext(parts: DisplayFormatPart[], index: number): bool
 
 function rawFromPart(part: DisplayFormatPart): string {
   switch (part.kind) {
+    case "fill": return "";
     case "literal":
       return part.raw ?? part.text;
     case "general":
@@ -150,6 +154,7 @@ function compileDurationPart(
 function compilePlainParts(parts: DisplayFormatPart[]): CompiledDisplayFormatPart[] {
   return parts.map((part, index) => {
     switch (part.kind) {
+      case "fill": return {kind: "fill", char: part.char};
       case "general": return {kind: "general"};
       case "literal":
         return { kind: "literal", text: part.text };
@@ -166,7 +171,18 @@ function compilePlainParts(parts: DisplayFormatPart[]): CompiledDisplayFormatPar
 }
 
 function buildNumericPattern(parts: DisplayFormatPart[]): string {
-  return parts.map((part) => rawFromPart(part)).join("");
+  // Ignoring fill must retain the old literal coalescing and pattern bytes.
+  const plain: DisplayFormatPart[] = [];
+  for (const part of parts) {
+    if (part.kind === "fill") continue;
+    const previous = plain[plain.length - 1];
+    if (part.kind === "literal" && previous?.kind === "literal"
+      && (part.raw !== undefined) === (previous.raw !== undefined)) {
+      previous.text += part.text;
+      if (previous.raw !== undefined) previous.raw = `"${previous.text.replace(/"/g, '"\\""')}"`;
+    } else plain.push({...part});
+  }
+  return plain.map(rawFromPart).join("");
 }
 
 /** Section precedence shared with regional TEXT translation. */
@@ -181,19 +197,30 @@ export function getDisplayFormatSectionKind(section: DisplayFormatSectionAst): C
 function compileSection(section: DisplayFormatSectionAst): CompiledDisplayFormatSection {
   const kind = getDisplayFormatSectionKind(section);
   const parts = compilePlainParts(section.parts);
+  const numericFillIndex = kind === "number" ? section.parts.findIndex(part => part.kind === "fill") : -1;
   let invalid = kind === "general" && section.parts.some(part => part.kind === "number" && /[0#?]/.test(part.raw));
   if (kind === "date-time" || kind === "duration") {
     for (let index = 0; index < parts.length; index++) {
       const part = parts[index];
       if (!((part.kind === "date" && part.field === "second") || (part.kind === "duration" && part.unit === "s"))) continue;
-      const decimal = parts[index + 1];
+      const decimalIndex = parts[index + 1]?.kind === "fill" ? index + 2 : index + 1;
+      const decimal = parts[decimalIndex];
       if (decimal?.kind !== "number" || decimal.raw !== ".") continue;
-      let end = index + 2;
-      while (parts[end]?.kind === "number" && (parts[end] as {raw: string}).raw === "0") end++;
-      const width = end - index - 2;
-      // A bare separator stays literal; only following zeros request precision.
-      if (width === 0) parts.splice(index + 1, 1, {kind: "literal", text: "."});
-      else if (width <= 3) parts.splice(index + 1, width + 1, {kind: "fractional-second", width});
+      let end = decimalIndex + 1, width = 0, fillOffset = 0;
+      let fill: Extract<CompiledDisplayFormatPart, {kind: "fill"}> | undefined;
+      while (end < parts.length) {
+        const next = parts[end];
+        if (next.kind === "number" && next.raw === "0") width++;
+        else if (next.kind === "fill") {fill = next; fillOffset = width;}
+        else break;
+        end++;
+      }
+      // Fill is transparent to precision. A fill inside the fraction records its
+      // position after rendering the complete rounded digits, before the tail.
+      if (width === 0) parts.splice(decimalIndex, 1, {kind: "literal", text: "."});
+      else if (width <= 3) parts.splice(index + 1, end - index - 1,
+        ...parts.slice(index + 1, decimalIndex), {kind: "fractional-second", width},
+        ...(fill ? [{...fill, backtrack: width - fillOffset}] : []));
       else invalid = true;
     }
   }
@@ -201,7 +228,13 @@ function compileSection(section: DisplayFormatSectionAst): CompiledDisplayFormat
     raw: section.raw, body: section.body, directivesRaw: section.directivesRaw,
     condition: section.condition, color: section.color, kind, parts,
     ...(kind === "date-time" ? {dateNameLocale: section.body.match(/\[\$-([a-z]{2,3}(?:-[a-z0-9]+)+)\]/i)?.[1]} : {}),
-    ...(kind === "number" ? {numericPattern: buildNumericPattern(section.parts)} : {}),
+    ...(kind === "number" ? {
+      numericPattern: buildNumericPattern(section.parts),
+      ...(numericFillIndex >= 0 ? {numericFillPattern: {
+        before: buildNumericPattern(section.parts.slice(0, numericFillIndex)),
+        after: buildNumericPattern(section.parts.slice(numericFillIndex + 1)),
+      }} : {}),
+    } : {}),
     ...(invalid ? {invalid: true} : {}),
   };
 }

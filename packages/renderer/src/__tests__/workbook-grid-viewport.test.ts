@@ -3,6 +3,29 @@ import { createWorkbookSession } from "@msheet/session";
 import { createWorkbookGridFrame, hitTestWorkbookGridCell } from "../workbook-grid-frame";
 import { createWorkbookGridViewport } from "../workbook-grid-viewport";
 const viewport = {width: 600, height: 300, scrollLeft: 0, scrollTop: 0};
+it("anchors row 2000 through zoom out and back when the old offset exceeds the smaller scroll extent", async () => {
+  const session = createWorkbookSession({rows: 3000, cols: 20}, () => {});
+  const scroll = createWorkbookGridViewport({...viewport, scrollTop: 48006}, () => {});
+  const frame = () => scroll.createFrame(session.snapshot());
+  const leading = () => {
+    const current = frame(), surface = current.frame.renderTransaction.sheetSurfaceRect;
+    expect(current.frame.renderTransaction.cellPanes).toHaveLength(1);
+    return hitTestWorkbookGridCell(current, {x: surface.left + 0.01, y: surface.top + 0.01});
+  };
+  try {
+    scroll.reconcile(frame());
+    expect(leading()).toEqual({row: 2000, col: 0});
+    await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 50});
+    expect(frame().scrollbarModel.vertical!.maxScroll).toBeLessThan(48006);
+    scroll.reconcile(frame());
+    expect(scroll.snapshot().scrollTop).toBe(24003);
+    expect(leading()).toEqual({row: 2000, col: 0});
+    await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 100});
+    scroll.reconcile(frame());
+    expect(scroll.snapshot().scrollTop).toBe(48006);
+    expect(leading()).toEqual({row: 2000, col: 0});
+  } finally {session.dispose();}
+});
 function setup() {
   const session = createWorkbookSession({rows: 100, cols: 30}, () => {});
   const errors = vi.fn(), scroll = createWorkbookGridViewport(viewport, errors);
@@ -299,4 +322,49 @@ it("retains split scroll and active pane when sheet options arrive after the ses
   scroll.reconcile(scroll.createFrame(session.snapshot(), firstOptions));
   expect(scroll.createFrame(session.snapshot(), firstOptions).frame.renderTransaction.splitPane!.activePaneId).toBe("top-left");
   session.dispose();
+});
+
+it.each(["ordinary", "frozen", "split"])("anchors each %s pane and a live editor at the same cell and fraction across zoom", async mode => {
+  const session = createWorkbookSession({rows: 1000, cols: 100}, () => {});
+  const scroll = createWorkbookGridViewport({...viewport, width: 1200, height: 600, scrollLeft: 1012.5, scrollTop: 2406}, () => {});
+  const options = mode === "split" ? {splitPane: {preference: {horizontalRatio: 0.5, verticalRatio: 0.5},
+    scrolls: {"top-left": {scrollLeft: 1012.5, scrollTop: 2406}, "top-right": {scrollLeft: 2012.5, scrollTop: 2406},
+      "bottom-left": {scrollLeft: 1012.5, scrollTop: 3606}, "bottom-right": {scrollLeft: 2012.5, scrollTop: 3606}}}} : {};
+  const frame = () => scroll.createFrame(session.snapshot(), options);
+  try {
+    if (mode === "frozen") await session.execute({kind: "sheet.setFreeze", sheetId: "sheet-1", rows: 2, cols: 2});
+    scroll.reconcile(frame());
+    // The editor is within the leading pane, leaving enough room at 200%.
+    await session.selectCell("sheet-1", {row: mode === "frozen" ? 105 : 103, col: mode === "frozen" ? 13 : 11});
+    scroll.reconcile(frame()); session.beginEdit("ongoing draft"); scroll.reconcile(frame());
+    const before = frame(), editing = session.snapshot().editing;
+    expect(before.editor).not.toBeNull();
+    await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 200});
+    scroll.reconcile(frame());
+    const after = frame();
+    expect(scroll.snapshot()).toMatchObject({scrollLeft: 2025, scrollTop: 4812});
+    const panes = after.frame.renderTransaction.cellPanes;
+    expect(panes).toHaveLength(mode === "ordinary" ? 1 : 4);
+    const leading = Object.fromEntries(panes.map(pane => [pane.id,
+      hitTestWorkbookGridCell(after, {x: pane.viewportRect.left + 0.01, y: pane.viewportRect.top + 0.01})]));
+    expect(leading).toEqual(mode === "ordinary" ? {body: {row: 100, col: 10}} : mode === "frozen" ? {
+      corner: {row: 0, col: 0}, "frozen-rows": {row: 0, col: 12}, "frozen-columns": {row: 102, col: 0}, body: {row: 102, col: 12},
+    } : {"split:top-left": {row: 100, col: 10}, "split:top-right": {row: 100, col: 20},
+      "split:bottom-left": {row: 150, col: 10}, "split:bottom-right": {row: 150, col: 20}});
+    if (mode === "split") expect(after.frame.renderTransaction.splitPane!.panes.map(pane => pane.scroll)).toEqual([
+      {scrollLeft: 2025, scrollTop: 4812}, {scrollLeft: 4025, scrollTop: 4812},
+      {scrollLeft: 2025, scrollTop: 7212}, {scrollLeft: 4025, scrollTop: 7212}]);
+    const pane = panes.find(pane => pane.id === "body" || pane.splitPaneId === "top-left") ?? panes[0];
+    expect(hitTestWorkbookGridCell(after, {x: pane.viewportRect.left + 0.01, y: pane.viewportRect.top + 0.01}))
+      .toEqual({row: mode === "frozen" ? 102 : 100, col: mode === "frozen" ? 12 : 10});
+    expect(session.snapshot().editing).toEqual(editing);
+    expect(session.snapshot().editing?.input).toBe("ongoing draft");
+    expect(after.editor).toMatchObject({id: before.editor!.id});
+    expect(after.editor!.anchorRect.top).toBeGreaterThanOrEqual(pane.sheetViewport.top);
+    expect(after.editor!.anchorRect.top + after.editor!.anchorRect.height).toBeLessThanOrEqual(pane.sheetViewport.top + pane.sheetViewport.height);
+    expect(after.editor!.anchorRect.left).toBeGreaterThanOrEqual(pane.sheetViewport.left);
+    expect(after.editor!.anchorRect.left + after.editor!.anchorRect.width).toBeLessThanOrEqual(pane.sheetViewport.left + pane.sheetViewport.width);
+    await session.commitEdit();
+    expect(session.snapshot().workbook.cell("sheet-1", {row: mode === "frozen" ? 105 : 103, col: mode === "frozen" ? 13 : 11})?.input).toBe("ongoing draft");
+  } finally {session.dispose();}
 });

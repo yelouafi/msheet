@@ -354,3 +354,92 @@ it("includes filled repeated title rows and their disjoint corner outside the re
     expect(() => getWorkbookPrintReadModel(session.snapshot(), {maxCells: 1})).toThrow("Print preview exceeds 1 cells. Choose a smaller print area.");
   } finally {session.dispose();}
 });
+
+
+it("publishes resolved print runs only for visible non-fill rich text", async () => {
+  const seed = createWorkbookSession({rows: 5, cols: 2}, error => {throw error;});
+  expect((await seed.execute({kind: "cells.write", sheetId, writes: [0, 1, 2, 3].map(row => ({row, col: 0, input: "Hello"}))})).status).toBe("committed");
+  const document = JSON.parse(JSON.stringify(seed.snapshot().workbook.document())); seed.dispose();
+  for (const cell of document.sheets[sheetId].cells) if (cell.row !== 3)
+    cell.data.content.runs = [{text: "He", font: {bold: true}}, {text: "llo"}];
+  const loaded = loadWorkbookSession(document, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session;
+  try {
+    expect((await session.execute({kind: "cells.format", sheetId, writes: [
+      {row: 1, col: 0, format: {displayFormat: ";;;"}},
+      {row: 2, col: 0, format: {displayFormat: '0;0;0;*x@'}},
+    ]})).status).toBe("committed");
+    const before = session.snapshot(), model = getWorkbookPrintReadModel(before);
+    expect(model.sheets).toHaveLength(1);
+    expect(model.sheets[0].cells).toHaveLength(4);
+    expect(model.sheets[0].cells.map(cell => ({text: cell.text, runs: cell.runs}))).toEqual([
+      {text: "Hello", runs: [{text: "He", font: {bold: true}}, {text: "llo"}]},
+      {text: "", runs: undefined}, {text: "Hello", runs: undefined}, {text: "Hello", runs: undefined},
+    ]);
+    expect(model.sheets[0].cells[2].fill).toEqual({char: "x", index: 0});
+    expect(session.snapshot()).toBe(before);
+  } finally {session.dispose();}
+});
+
+
+it("publishes display-format colour for fontless print runs while retaining explicit blue", async () => {
+  const seed = createWorkbookSession({rows: 2, cols: 5}, error => {throw error;});
+  expect((await seed.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 2, input: "RedBlue"}]})).status).toBe("committed");
+  const document = JSON.parse(JSON.stringify(seed.snapshot().workbook.document())); seed.dispose();
+  document.sheets[sheetId].cells[0].data.format = {displayFormat: "0;0;0;[Red]@", textColor: "#000000"};
+  document.sheets[sheetId].cells[0].data.content.runs = [{text: "Red"}, {text: "Blue", font: {textColor: "#0000ff"}}];
+  const loaded = loadWorkbookSession(document, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session;
+  try {
+    const before = session.snapshot(), model = getWorkbookPrintReadModel(before);
+    expect(model.sheets).toHaveLength(1); expect(model.sheets[0].cells).toHaveLength(1);
+    expect(model.sheets[0].cells[0]).toMatchObject({text: "RedBlue", textColor: "#ff0000",
+      runs: [{text: "Red"}, {text: "Blue", font: {textColor: "#0000ff"}}]});
+    expect(session.snapshot()).toBe(before);
+  } finally {session.dispose();}
+});
+
+it("retains both styled runs on a context owner to the left of print area D1", async () => {
+  const seed = createWorkbookSession({rows: 2, cols: 5}, error => {throw error;});
+  expect((await seed.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 2, input: "OverflowBlue"}]})).status).toBe("committed");
+  const document = JSON.parse(JSON.stringify(seed.snapshot().workbook.document())); seed.dispose();
+  document.sheets[sheetId].cells[0].data.content.runs = [
+    {text: "Overflow", font: {bold: true}}, {text: "Blue", font: {italic: true, textColor: "#0000ff"}},
+  ];
+  const loaded = loadWorkbookSession(document, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session;
+  try {
+    expect((await session.execute(createWorkbookPrintSettingsCommand(session.snapshot(), {kind: "setActiveSheetPrintSettings",
+      settings: {printArea: [{start: {row: 0, col: 3}, end: {row: 0, col: 3}}]}}))).status).toBe("committed");
+    const before = session.snapshot(), model = getWorkbookPrintReadModel(before);
+    expect(model.sheets).toHaveLength(1); expect(model.sheets[0].cells).toHaveLength(0);
+    expect(model.sheets[0].contextCells).toHaveLength(1);
+    expect(model.sheets[0].contextCells[0]).toMatchObject({row: 0, col: 2, text: "OverflowBlue", runs: [
+      {text: "Overflow", font: {bold: true}}, {text: "Blue", font: {italic: true, textColor: "#0000ff"}},
+    ]});
+    expect(session.snapshot()).toBe(before);
+  } finally {session.dispose();}
+});
+
+it("prints plain [Red] negatives and error values in the grid's display colours", async () => {
+  const seed = createWorkbookSession({rows: 2, cols: 5}, error => {throw error;});
+  expect((await seed.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "-5"}, {row: 0, col: 1, input: "=1/0"}]})).status).toBe("committed");
+  const document = JSON.parse(JSON.stringify(seed.snapshot().workbook.document())); seed.dispose();
+  const negative = document.sheets[sheetId].cells.find((cell: {row: number; col: number}) => cell.row === 0 && cell.col === 0);
+  negative.data.format = {displayFormat: "0;[Red]-0", textColor: "#000000"};
+  const loaded = loadWorkbookSession(document, {}, error => {throw error;});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  const session = loaded.session;
+  try {
+    const model = getWorkbookPrintReadModel(session.snapshot());
+    expect(model.sheets).toHaveLength(1);
+    const cells = model.sheets[0].cells;
+    expect(cells).toHaveLength(2);
+    expect(cells[0]).toMatchObject({row: 0, col: 0, text: "-5", textColor: "#ff0000"});
+    expect(cells[0]).not.toHaveProperty("runs");
+    expect(cells[1]).toMatchObject({row: 0, col: 1, text: "#DIV/0!", textColor: "#cc0000"});
+  } finally {session.dispose();}
+});

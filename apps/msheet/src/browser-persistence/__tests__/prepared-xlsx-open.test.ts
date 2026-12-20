@@ -21,7 +21,7 @@ async function fixture() {
       {row: 0, col: 3, input: "=NOW()"}, {row: 1, col: 3, input: "=RAND()"},
     ]})).status).toBe("committed");
     const {bytes} = await new RuntimeWorkbookXlsxAdapter(options).export(runtime.snapshot().document());
-    return {name: "Prepared.xlsx", size: bytes.length, arrayBuffer: async () => new Uint8Array(bytes).buffer} as File;
+    return {name: "Prepared.xlsx", size: bytes.length, lastModified: 1234, arrayBuffer: async () => new Uint8Array(bytes).buffer} as File;
   } finally {runtime.dispose();}
 }
 async function setup(extra = {}) {

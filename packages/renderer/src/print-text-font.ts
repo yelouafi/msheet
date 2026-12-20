@@ -5,9 +5,8 @@ export interface PrintTextFont {
   weight: "normal" | "bold";
   style: "normal" | "italic";
 }
-export const PRINT_TEXT_PADDING_MM = 1;
-export function getPrintTextFontCss(font: PrintTextFont, lineHeight?: number): string {
+export function getPrintTextFontCss(font: PrintTextFont, lineHeightPt?: number): string {
   const family = /[,"']/.test(font.family) ? font.family : `"${font.family}"`;
-  const size = `${font.sizePt}pt${lineHeight === undefined ? "" : `/${lineHeight}`}`;
+  const size = `${font.sizePt}pt${lineHeightPt === undefined ? "" : `/${lineHeightPt}pt`}`;
   return `${font.style} ${font.weight} ${size} ${family}`;
 }

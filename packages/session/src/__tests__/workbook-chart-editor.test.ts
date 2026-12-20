@@ -107,3 +107,31 @@ it("does not redirect a captured series style after an earlier queued series reo
   expect(session.snapshot().workbook.object(objectId)?.chart?.series).toEqual([{sourceLine: {sheetId, range: {start: {row: 1, col: 2}, end: {row: 2, col: 2}}}, color: "#34a853"}, {sourceLine: {sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 1}}}, color: "#4285f4"}]);
   editor.dispose(); session.dispose();
 });
+
+it("does not publish a captured chart draft when disposed before queued dispatch", async () => {
+  const session = await fixture(), editor = createWorkbookChartEditor(session, objectId);
+  try {
+    editor.read();
+    const before = session.snapshot();
+    const pending = editor.commands.setTitle(objectId, "Canceled draft");
+    editor.dispose();
+    expect(await pending).toBe(false);
+    expect(session.snapshot().workbook).toBe(before.workbook);
+    expect(session.snapshot().history).toEqual({undoDepth: 2, redoDepth: 0});
+    expect(session.snapshot().workbook.object(objectId)?.chart?.title).toBeUndefined();
+    expect(session.snapshot().workbook.objects(sheetId)).toHaveLength(1);
+  } finally {editor.dispose(); session.dispose();}
+});
+
+it("keeps sequential awaited presentation drafts on the displayed chart revision", async () => {
+  const session = await fixture(), editor = createWorkbookChartEditor(session, objectId);
+  try {
+    editor.read();
+    expect(await editor.commands.setSeriesColor(objectId, 0, "#111111")).toBe(true);
+    expect(await editor.commands.setSeriesColor(objectId, 1, "#222222")).toBe(true);
+    const series = session.snapshot().workbook.object(objectId)?.chart?.series;
+    expect(series).toHaveLength(2);
+    expect(series?.map(item => item.color)).toEqual(["#111111", "#222222"]);
+    expect(session.snapshot().history).toEqual({undoDepth: 4, redoDepth: 0});
+  } finally {editor.dispose(); session.dispose();}
+});

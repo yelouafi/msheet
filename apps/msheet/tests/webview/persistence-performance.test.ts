@@ -56,7 +56,7 @@ async function wait(view: Bun.WebView, expression: string) {
   }
   throw Error(`Timed out: ${expression}; page: ${await view.evaluate("JSON.stringify({body: document.body.innerText, inputs: Array.from(document.querySelectorAll('input, textarea')).map(input => [input.getAttribute('aria-label'), input.value, input.getAttribute('aria-invalid')])})")}`);
 }
-const saved = `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`;
+const saved = `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`;
 
 test("keeps VLRP-scale autosave responsive and restores it from IndexedDB", async () => {
   await using view = new Bun.WebView({width: 1_000, height: 700, dataStore: "ephemeral"});

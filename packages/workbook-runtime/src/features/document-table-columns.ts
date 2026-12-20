@@ -50,7 +50,7 @@ export function decodeDocumentTableColumns(input: unknown, width: number, body: 
     columns.push({id: value.id, name: value.name, index,
       ...(calculatedFormula === undefined ? {} : {calculatedFormula}),
       ...(overrides === undefined ? {} : {calculatedFormulaOverrides: overrides}), ...(total === undefined ? {} : {total}),
-      ...(value.totalOverride === undefined ? {} : {totalOverride: decodeDocumentContent(value.totalOverride)})});
+      ...(value.totalOverride === undefined ? {} : {totalOverride: decodeDocumentContent(value.totalOverride, budget)})});
   }
   return ownData(columns);
 }

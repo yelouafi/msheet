@@ -169,6 +169,7 @@ export type SingleWorkbookCommand =
   /** One grouped user edit, including table inference across all written cells. */
   | { readonly kind: "cells.editMany"; readonly expectedRevision?: number; readonly sheetId: string; readonly writes: readonly {readonly row: number; readonly col: number; readonly input: string}[] }
   | { readonly kind: "sheet.setVisibility"; readonly sheetId: string; readonly visibility: "visible" | "hidden" }
+  | { readonly kind: "sheet.setZoom"; readonly sheetId: string; readonly zoom: number }
   | { readonly kind: "sheet.setGridlines"; readonly sheetId: string; readonly visible: boolean }
   | { readonly kind: "sheet.setTabColor"; readonly sheetId: string; readonly color: string | null }
   | { readonly kind: "sheet.setFreeze"; readonly sheetId: string; readonly rows: number; readonly cols: number }

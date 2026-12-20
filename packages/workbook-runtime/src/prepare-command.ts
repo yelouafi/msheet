@@ -1,3 +1,4 @@
+import {prepareTableTotalOverrides} from "./features/table-total-overrides";
 import {clearManualRowsInBody, clearSnapshotRows, filterBody} from "./features/filter-snapshot-rows";
 import {isSpreadsheetTableHeaderRowVisible} from "@msheet/core/tables";
 import {classifyCriteriaChange, prepareFilterSnapshot, resolveFilterReapplyTarget} from "./prepare-filter-snapshot";
@@ -134,6 +135,13 @@ export function prepareWorkbookCommand(...args: Parameters<typeof planWorkbookCo
 }
 
 export function* planWorkbookCommand(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS, clock: EvaluationClock = captureEvaluationClock(new Date()), budget: CalculationBudget = createCommandBudget(limits), copyOrigins?: WorksheetCopyOrigins): PivotCalculationPlan<Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>> {
+  // Presentation-only commands retain the complete committed evaluation state.
+  // They must not settle calculation or capture a new volatile clock/seed.
+  if (command?.kind === "sheet.setZoom") {
+    const prepared = yield* planCommand(base, command, registry, limits, budget, base.state, copyOrigins);
+    return prepared.status === "rejected" ? ownCommandRejection(prepared)
+      : prepared.status === "prepared" ? {status: "prepared", state: prepared.state} : {status: "unchanged"};
+  }
   const evaluation = {...clock, randomSeed: Math.floor(Math.random() * 4294967296)};
   const captured = ownData({...base.state, evaluation});
   const prepared = yield* planCommand({...base, state: captured}, command, registry, limits, budget, base.state, copyOrigins);
@@ -223,7 +231,7 @@ function* planCommand(base: Version<WorkbookState>, command: Immutable<WorkbookC
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     throw error;
   }
-  if (prepared.status === "rejected") return prepared;
+  if (prepared.status === "rejected" || command.kind === "sheet.setZoom") return prepared;
   // Derived commands retain their concrete write intents for final validation,
   // including when later batch members move or overwrite the affected cells.
   const validationSteps = prepared.validationSteps ?? (command.kind === "workbook.batch" ? prepared.validationSteps
@@ -269,7 +277,8 @@ function prepareFormattedSheet(state: Immutable<WorkbookState>, sheet: Immutable
   if (axes.columnFormats) next.columnFormats = axes.columnFormats; else delete next.columnFormats;
   const document = state.document, sheets = {...document.sheets, [sheet.id]: next};
   const namedRanges = prepareNameGridGrowth(document.namedRanges, document.sheets, sheets, budget);
-  return {status: "prepared", state: {...state, document: {...document, sheets, namedRanges}}};
+  const tables = prepareTableTotalOverrides(document.tables, sheet.id, formatted.changes, budget, true);
+  return {status: "prepared", state: {...state, document: {...document, sheets, namedRanges, tables}}};
 }
 
 function* planCommandCore(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView,
@@ -782,7 +791,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         if (prepared.status === "rejected") return prepared;
         const sheet = document.sheets[command.sheetId];
         const editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
-        writeTableHeaderCells(editor, prepared.table, budget);
+        writeTableHeaderCells(editor, prepared.table, budget, sheet);
         const headers = editor.finish();
         return (yield* planCalculatedState(ownData({...base.state, identities: {...base.state.identities, nextTable: next + 1},
           document: {...document, sheets: {...document.sheets, [sheet.id]: {...sheet, cells: headers.cells}},
@@ -938,6 +947,8 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
       if (!Array.isArray(command.commands) || command.commands.some(child => child && Object.is(child.kind, "workbook.batch"))) {
         return { status: "rejected", code: "invalidBatch", message: "Expected a flat list of workbook commands." };
       }
+      if (command.commands.some(child => child?.kind === "sheet.setZoom"))
+        return {status: "rejected", code: "invalidBatch", message: "History-transparent commands cannot be batched."};
       let state = base.state;
       let changed = false;
       const duplicateRemovals: NonNullable<WorkbookCommandFeedback["duplicateRemovals"]>[number][] = [];
@@ -1176,7 +1187,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
             if (doBoundsIntersect(range, normalizeBounds(region.range)))
               return {status: "rejected", code: "pivotResultCell", message: "Edit the PivotTable definition or source to change generated results."};
           }
-          const prepared = yield* planSparseClearCells(sheet.cells, bounds, budget);
+          const prepared = yield* planSparseClearCells(sheet.cells, bounds, budget, sheet);
           const validationSteps = ownData([{command}]);
           if (!prepared.changed) return {status: "unchanged", validationSteps};
           const operation = yield* planCalculatedState({...base.state, document: {...document,
@@ -1291,6 +1302,7 @@ function* planCommandCore(base: Version<WorkbookState>, command: Immutable<Workb
         : { status: "prepared", state: { ...base.state, document: { ...document, customColors } } };
     }
     case "sheet.setVisibility":
+    case "sheet.setZoom":
     case "sheet.setGridlines":
     case "sheet.setTabColor":
     case "sheet.setFreeze": {

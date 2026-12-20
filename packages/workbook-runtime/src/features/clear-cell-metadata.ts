@@ -1,3 +1,4 @@
+import {RUN_CELL_FONT_KEYS, stripRunFontKeys} from "../model/rich-cell-text";
 import {axisBaseAt, settleRecordFormat, type AuthoredFormatSource} from "./authored-format-base";
 import {PackedCellCodec} from "../internal/packed-cell-codec";
 import type { CellCoord } from "@msheet/core/types";
@@ -19,7 +20,8 @@ export function prepareClearCellMetadata(source: AuthoredFormatSource, targets: 
     if (!current.present && !format) continue;
     const value = current.present ? current.value : {content: {kind: "literal" as const, input: "", value: null}};
     const {format: _format, ...unformatted} = value;
-    const next = {...(mode === "all" ? {content: value.content} : unformatted), ...(format ? {format} : {})};
+    const content = stripRunFontKeys(value.content, [...RUN_CELL_FONT_KEYS, "vertAlign"]);
+    const next = {...(mode === "all" ? {content: value.content} : unformatted), content, ...(format ? {format} : {})};
     const empty = Object.keys(next).length === 1 && next.content.kind === "literal" && next.content.input === "" && next.content.value === null;
     if (current.present && equalData(next, current.value) && !(mode === "all" && empty)) continue;
     budget.charge("maxMaterializedCells", 1);

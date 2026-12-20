@@ -180,6 +180,26 @@ presentation approximation with a diagnostic. Export also leaves their fonts
 colorless, using evaluated hyperlink targets for formula links, never formula
 text scanning or captured blue. Excel named hyperlink styles remain unsupported.
 
+### Rich text
+
+Literal text imports complete each non-empty rPr against workbook font 0, then
+retain only overrides relative to the cell's own imported XF font. A nonzero font is complete:
+absent bold, italic, underline and strike mean off; absent size, family and colour
+fall back to font 0. Runs with missing or empty rPr inherit the cell font before
+the first run with recognised font properties; afterwards both use font 0.
+A sequence containing only missing or empty rPr therefore uses the cell font
+throughout. Empty runs are removed, adjacent equal fonts merge, and a single
+fontless run becomes plain text. Scheme is ignored on import, as for cell fonts.
+Double and accounting underlines become a single underline with one `rich-text`
+diagnostic per sheet; outline, shadow, condense and extend effects are dropped
+with another. Text mismatches drop formatting with a per-sheet diagnostic;
+formulas, spill caches, supported pivot report cells and non-text values never
+receive runs or rich-text diagnostics. Export leaves leading fontless runs bare
+and completes fonted runs and every subsequent fontless run against the actual
+registered cell XF font, then the writer's shared font-0 constants and workbook default text colour (or black). It always writes size,
+colour and rFont for fonted runs, preserves superscript/subscript, and never
+writes rPr scheme, which would let Excel substitute a theme font.
+
 CF/DXF colors, filter/sort criteria, tables, Pivot defaults, charts, tabs and MRU
 remain concrete. CF theme references source-resolve with loss diagnostics.
 

@@ -89,13 +89,23 @@ it("refreshes automatic Pivot field labels while retaining column IDs and manual
 
 it("preserves calculated references through successive special-character header renames", async () => {
   const runtime = await fixture();
-  for (const name of ["[Net]", "#Totals", "@Revenue", "Owner's", "'[]#@", "Amount"]) {
-    expect(await runtime.execute(write([{row: 0, col: 0, input: name}]))).toMatchObject({status: "committed"});
+  for (const [input, name] of [["[Net]", "[Net]"], ["#Totals", "#Totals"], ["@Revenue", "@Revenue"],
+    ["Owner's", "Owner's"], ["''[]#@", "'[]#@"], ["Amount", "Amount"]]) {
+    expect(await runtime.execute(write([{row: 0, col: 0, input}]))).toMatchObject({status: "committed"});
     expect(runtime.read().state.document.tables["table-1"].columns[0].name).toBe(name);
     expect(value(runtime, 0, 5)).toMatchObject({value: {value: {kind: "number", value: 10}}});
     expect(value(runtime, 1, 2)).toMatchObject({value: {value: {kind: "number", value: 20}}});
     expect(value(runtime, 2, 5)).toMatchObject({value: {value: {kind: "number", value: 30}}});
   }
+});
+
+it("names a header typed with a leading apostrophe by its text value without rewriting the cell", async () => {
+  const runtime = await fixture();
+  expect(await runtime.execute(write([{row: 0, col: 0, input: "'[]#@"}]))).toMatchObject({status: "committed"});
+  const state = runtime.read().state;
+  expect(state.document.tables["table-1"].columns[0].name).toBe("[]#@");
+  expect(readStoredCell<AuthoredCell>(state.document.sheets["sheet-1"].cells, 0, 0))
+    .toMatchObject({value: {content: {kind: "literal", input: "'[]#@", value: "[]#@", source: {kind: "text"}}}});
 });
 
 it("stores formula-like headers as literal labels and never rewrites their embedded text", async () => {

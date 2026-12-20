@@ -13,12 +13,12 @@ it.each([
   ['#,##0;-#,##0;"-"??', 0, '-  '],
   ['0;-0', -0.4, '-0'],
   ['0;(0)', -0.4, '(0)'],
-  // Existing * handling drops the fill and its following character entirely.
+  // Fill metadata leaves all existing padding text unchanged.
   // Pin all remaining text, including _ padding and the two ? spaces.
   ['_-* #,##0.00_-;-* #,##0.00_-;_-* "-"??_-;_-@_-', 0, ' -   '],
   ['_-* #,##0.00_-;-* #,##0.00_-;_-* "-"??_-;_-@_-', 1234.5, ' 1,234.50 '],
   ['_-* #,##0.00_-;-* #,##0.00_-;_-* "-"??_-;_-@_-', -0.001, '-0.00 '],
 ] as const)('renders selected section %s / %s as <%s>', (displayFormat, value, text) => {
   expect(formatCellDisplay({input: String(value), value: {kind: 'number', value}, format: {displayFormat}}, 'en-US'))
-    .toEqual({text});
+    .toEqual(displayFormat.includes("*") ? {text, fill: {char: " ", index: 1}} : {text});
 });

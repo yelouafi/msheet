@@ -26,14 +26,21 @@ it("routes file shortcuts through the File menu's host commands and ignores edit
   expect(onNewWorkbook).toHaveBeenCalledTimes(2);
   const fileClick = vi.spyOn(view.getByTestId("workbook-open-file"), "click").mockImplementation(() => {});
   press("o"); expect(fileClick).toHaveBeenCalledOnce();
-  press("s", {shiftKey: true}); press("s", {shiftKey: true}); expect(onSaveCopy).toHaveBeenCalledOnce();
-  await act(async () => {host.finishSave();});
-  await waitFor(() => expect((appMenuItem(view.container, "file-save-copy") as HTMLButtonElement).disabled).toBe(false));
+  // Shift+mod+S opens Save as… (one dialog however often it is pressed); nothing downloads before Download.
+  press("s", {shiftKey: true});
+  const saveAs = await view.findByRole("dialog", {name: "Save a copy to your computer"});
+  press("s", {shiftKey: true});
+  expect(view.getAllByRole("dialog")).toHaveLength(1); expect(onSaveCopy).not.toHaveBeenCalled();
+  fireEvent.keyDown(saveAs, {key: "Escape"});
+  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  expect(onSaveCopy).not.toHaveBeenCalled();
+  expect((appMenuItem(view.container, "file-save-as") as HTMLButtonElement).disabled).toBe(false);
   fireEvent.keyDown(document, {key: "Escape"});
   await act(async () => {session.beginEdit("draft");});
   press("n"); press("o"); press("s", {shiftKey: true}); press("p");
-  expect(onNewWorkbook).toHaveBeenCalledTimes(2); expect(fileClick).toHaveBeenCalledOnce(); expect(onSaveCopy).toHaveBeenCalledOnce();
-  expect(view.queryByTestId("print-preview")).toBeNull();
+  expect(onNewWorkbook).toHaveBeenCalledTimes(2); expect(fileClick).toHaveBeenCalledOnce();
+  await act(async () => {});
+  expect(view.queryByRole("dialog")).toBeNull(); expect(view.queryByTestId("print-preview")).toBeNull();
   await act(async () => {session.cancelEdit();});
   runAppMenuCommand(view.container, "find");
   press("n"); expect(onNewWorkbook).toHaveBeenCalledTimes(2);

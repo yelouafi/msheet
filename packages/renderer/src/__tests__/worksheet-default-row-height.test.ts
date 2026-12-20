@@ -144,7 +144,8 @@ it("uses 17px offsets after insertion and reset, 34px at zoom two, and frozen-pa
       expect(getGridCellAtPoint({layout: input.layout, renderTransaction: transaction,
         point: {x: input.chrome.rowHeaderWidth + 1, y: input.chrome.columnHeaderHeight + y}})).toEqual({row, col: 0});
     }
-    expect(createWorkbookGridWindowInput(snapshot, {zoom: 2}).layout.rowBoundaries.slice(0, 5)).toEqual([0, 34, 68, 102, 136]);
+    await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 200});
+    expect(createWorkbookGridWindowInput(session.snapshot()).layout.rowBoundaries.slice(0, 5)).toEqual([0, 34, 68, 102, 136]);
   } finally {session.dispose();}
 });
 

@@ -3,7 +3,7 @@ import {act, cleanup, fireEvent, render, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {useRef, useState} from "react";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {Menu, MenuItem, MenuSubmenu, SUBMENU_HOVER_DELAY_MS} from "../kit/Menu";
+import {DynamicMenuSubmenu, Menu, MenuItem, MenuSubmenu, SUBMENU_HOVER_DELAY_MS, type MenuItemsState} from "../kit/Menu";
 import {ModalDialog} from "../kit/ModalDialog";
 import {Popover} from "../kit/Popover";
 import {PopoverMenu} from "../kit/PopoverMenu";
@@ -101,6 +101,120 @@ describe("MenuSubmenu", () => {
     fireEvent.click(trigger, {detail: 1});
     fireEvent.click(within(view.getByTestId("more-menu")).getByRole("menuitem", {name: "Formats"}));
     expect(ran()).toBe("Formats");
+  });
+});
+
+/** A menu whose "Recent" submenu lists what `load` resolves each time it opens. */
+function DynamicHost({load, onRun, onFailed}: {load(): Promise<readonly string[]>; onRun(label: string): void; onFailed?(error: unknown): void}) {
+  const render = (state: MenuItemsState<readonly string[]>) => state.status === "loading" ? <MenuItem disabled>Loading…</MenuItem>
+    : state.status === "failed" ? <MenuItem disabled>{`Unavailable: ${(state.error as Error).message}`}</MenuItem>
+    : state.value.map(label => <MenuItem key={label} description={`saved ${label.length}`} typeaheadLabel={label} onClick={() => onRun(label)}>{label}</MenuItem>);
+  return <Menu label="File"><MenuItem>New</MenuItem>
+    <DynamicMenuSubmenu label="Recent" openOnHover load={load} onFailed={onFailed} triggerTestId="recent-trigger" menuTestId="recent-menu">
+      {state => <>{render(state)}<MenuItem onClick={() => onRun("All")}>All</MenuItem></>}
+    </DynamicMenuSubmenu>
+    <MenuItem>Print</MenuItem></Menu>;
+}
+describe("DynamicMenuSubmenu", () => {
+  /** A load whose results the test settles in order. */
+  const deferredLoads = () => {
+    const pending: {resolve(value: readonly string[]): void; reject(error: Error): void}[] = [];
+    const load = vi.fn(() => new Promise<readonly string[]>((resolve, reject) => {pending.push({resolve, reject});}));
+    return {load, settle: (index: number, value: readonly string[] | Error) => act(async () => {
+      if (value instanceof Error) pending[index]!.reject(value); else pending[index]!.resolve(value);
+    })};
+  };
+  const rows = (menu: HTMLElement) => within(menu).getAllByRole("menuitem").map(item => [item.textContent, (item as HTMLButtonElement).disabled]);
+
+  it("loads its items each time it opens, showing the loading state first, and ignores a load that settles after it closed", async () => {
+    const {load, settle} = deferredLoads(), ran: string[] = [];
+    const view = render(<DynamicHost load={load} onRun={label => ran.push(label)} />);
+    expect(load).toHaveBeenCalledTimes(0);
+    fireEvent.click(view.getByTestId("recent-trigger"), {detail: 1});
+    expect(rows(view.getByTestId("recent-menu"))).toEqual([["Loading…", true], ["All", false]]);
+    await settle(0, ["Budget", "Plan"]);
+    expect(rows(view.getByTestId("recent-menu"))).toEqual([["Budget saved 6", false], ["Plan saved 4", false], ["All", false]]);
+    expect(within(view.getByTestId("recent-menu")).getByRole("menuitem", {name: "Plan saved 4"})).toBeTruthy();
+    // Closing (focus on another item) and reopening reads the list again; nothing of the earlier list shows meanwhile.
+    act(() => view.getByRole("menuitem", {name: "New"}).focus());
+    expect(view.queryByTestId("recent-menu")).toBeNull();
+    fireEvent.click(view.getByTestId("recent-trigger"), {detail: 1});
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(rows(view.getByTestId("recent-menu"))).toEqual([["Loading…", true], ["All", false]]);
+    act(() => view.getByRole("menuitem", {name: "Print"}).focus());
+    expect(view.queryByTestId("recent-menu")).toBeNull();
+    fireEvent.click(view.getByTestId("recent-trigger"), {detail: 1});
+    expect(load).toHaveBeenCalledTimes(3);
+    await settle(1, ["Stale"]);
+    expect(rows(view.getByTestId("recent-menu"))).toEqual([["Loading…", true], ["All", false]]);
+    await settle(2, ["Scratch", "Budget", "Plan"]);
+    expect(rows(view.getByTestId("recent-menu"))).toEqual([["Scratch saved 7", false], ["Budget saved 6", false], ["Plan saved 4", false], ["All", false]]);
+    fireEvent.click(within(view.getByTestId("recent-menu")).getByRole("menuitem", {name: "Budget saved 6"}));
+    expect(ran).toEqual(["Budget"]);
+  });
+
+  it("shows the failed state with the load's error, and reports only the current load's failure", async () => {
+    const {load, settle} = deferredLoads(), failures: unknown[] = [];
+    const view = render(<DynamicHost load={load} onRun={() => {}} onFailed={error => failures.push((error as Error).message)} />);
+    fireEvent.click(view.getByTestId("recent-trigger"), {detail: 1});
+    await settle(0, new Error("storage blocked"));
+    expect(rows(view.getByTestId("recent-menu"))).toEqual([["Unavailable: storage blocked", true], ["All", false]]);
+    expect(failures).toEqual(["storage blocked"]);
+    // A load superseded by a later open fails silently; the later list stays.
+    act(() => view.getByRole("menuitem", {name: "New"}).focus());
+    fireEvent.click(view.getByTestId("recent-trigger"), {detail: 1});
+    act(() => view.getByRole("menuitem", {name: "Print"}).focus());
+    fireEvent.click(view.getByTestId("recent-trigger"), {detail: 1});
+    await settle(2, ["Budget"]);
+    await settle(1, new Error("superseded"));
+    expect(rows(view.getByTestId("recent-menu"))).toEqual([["Budget saved 6", false], ["All", false]]);
+    expect(failures).toEqual(["storage blocked"]);
+  });
+
+  it("takes focus into the loading submenu on ArrowRight, so Escape closes only it, and moves to the first item when loaded", async () => {
+    const {load, settle} = deferredLoads();
+    const view = render(<DynamicHost load={load} onRun={() => {}} />);
+    const trigger = view.getByTestId("recent-trigger"); act(() => trigger.focus());
+    fireEvent.keyDown(trigger, {key: "ArrowRight"});
+    const menu = view.getByTestId("recent-menu");
+    expect(document.activeElement).toBe(menu);
+    fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+    expect(view.queryByTestId("recent-menu")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    // Opened by the pointer, then ArrowRight on the trigger while it loads: the first item once loaded, not "All".
+    fireEvent.click(trigger, {detail: 1});
+    act(() => trigger.focus());
+    fireEvent.keyDown(trigger, {key: "ArrowRight"});
+    expect(document.activeElement).toBe(view.getByTestId("recent-menu"));
+    await settle(1, ["Budget", "Plan"]);
+    expect(focused()).toBe("Budget saved 6");
+  });
+
+  it("leaves focus alone when the items arrive after the user moved it out of the submenu", async () => {
+    const {load, settle} = deferredLoads();
+    const view = render(<><DynamicHost load={load} onRun={() => {}} /><input aria-label="Elsewhere" /></>);
+    const trigger = view.getByTestId("recent-trigger"); act(() => trigger.focus());
+    fireEvent.keyDown(trigger, {key: "ArrowRight"});
+    act(() => view.getByRole("textbox", {name: "Elsewhere"}).focus());
+    await settle(0, ["Budget"]);
+    expect(document.activeElement).toBe(view.getByRole("textbox", {name: "Elsewhere"}));
+  });
+
+  it("opened from the keyboard while loading, focuses the first item once it arrives; typeahead uses the item label", async () => {
+    const {load, settle} = deferredLoads(), ran: string[] = [];
+    const view = render(<DynamicHost load={load} onRun={label => ran.push(label)} />);
+    const trigger = view.getByTestId("recent-trigger"); act(() => trigger.focus());
+    fireEvent.keyDown(trigger, {key: "ArrowRight"});
+    expect(document.activeElement).toBe(view.getByTestId("recent-menu"));
+    await settle(0, ["Budget", "Plan"]);
+    expect(focused()).toBe("Budget saved 6");
+    await userEvent.setup().keyboard("p");
+    expect(focused()).toBe("Plan saved 4");
+    fireEvent.keyDown(document.activeElement!, {key: "Enter"});
+    expect(ran).toEqual(["Plan"]);
+    fireEvent.keyDown(view.getByTestId("recent-menu"), {key: "Escape"});
+    expect(view.queryByTestId("recent-menu")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 });
 

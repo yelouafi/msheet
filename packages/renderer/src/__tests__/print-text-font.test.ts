@@ -22,7 +22,7 @@ it("preserves the default print font stack and already quoted families", () => {
 
 it("includes DOM line height only when requested, leaving the measurement font unchanged", () => {
   const font = {family: "Wingdings 2", sizePt: 12, weight: "bold", style: "italic"} as const;
-  expect(getPrintTextFontCss(font, 1.25)).toBe('italic bold 12pt/1.25 "Wingdings 2"');
-  expect(getPrintTextFontCss({...font, sizePt: 6}, 1.25)).toBe('italic bold 6pt/1.25 "Wingdings 2"');
+  expect(getPrintTextFontCss(font, 15)).toBe('italic bold 12pt/15pt "Wingdings 2"');
+  expect(getPrintTextFontCss({...font, sizePt: 6}, 7.5)).toBe('italic bold 6pt/7.5pt "Wingdings 2"');
   expect(getPrintTextFontCss(font)).toBe('italic bold 12pt "Wingdings 2"');
 });

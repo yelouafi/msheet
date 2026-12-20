@@ -1,3 +1,4 @@
+import {XLSX_DEFAULT_FONT_FAMILY, XLSX_DEFAULT_FONT_SIZE} from "./xlsx-core-records";
 import {writeXstringXml as writeXml} from "./spreadsheetml-xstring";
 import {readXstringAttribute} from "./spreadsheetml-xstring";
 import {tokenizeXml} from "./spreadsheetml-xml";
@@ -246,7 +247,7 @@ function parsePositiveNumber(value: string | undefined, label: string): number |
   return parsed;
 }
 
-function parseColor(token: XmlStartElementToken): SpreadsheetMlColorSpec | undefined {
+export function parseSpreadsheetMlColor(token: XmlStartElementToken): SpreadsheetMlColorSpec | undefined {
   const rgbText = attribute(token, "rgb");
   const rgb = rgbText?.trim() ?? "";
   if (rgbText !== undefined) {
@@ -333,14 +334,14 @@ export function parseSpreadsheetMlCustomColors(
         if (mruColorsSeen) invalidFile("The styles part contains duplicate custom-color palettes.");
         mruColorsSeen = true;
       } else if (token.name.localName === "rgbColor" && isParent(parent, "indexedColors")) {
-        const color = parseColor(token);
+        const color = parseSpreadsheetMlColor(token);
         if (!color?.rgb || color.theme !== undefined || color.indexed !== undefined || color.automatic) {
           invalidFile("A custom indexed palette entry must define an RGB color.");
         }
         indexedColors.push(color.rgb);
         indexedColorCount += 1;
       } else if (token.name.localName === "color" && isParent(parent, "mruColors")) {
-        customColorSpecs.push(parseColor(token));
+        customColorSpecs.push(parseSpreadsheetMlColor(token));
         mruColorCount += 1;
       }
     }
@@ -527,7 +528,7 @@ export function parseSpreadsheetMlStyles(
   bytes: Uint8Array,
   warnings: SpreadsheetMlStyleWarningSink,
   theme?: SpreadsheetMlTheme,
-  metadata?: {defaultFontColor?: ColorSpec; automaticFontStyleIndexes?: number[]},
+  metadata?: {defaultFontColor?: ColorSpec; defaultFont?: XlsxCoreFontRecord; indexedColors?: readonly (string | undefined)[]; automaticFontStyleIndexes?: number[]; styleFonts?: readonly XlsxCoreFontRecord[]},
 ): XlsxCoreStyleRecord[] {
   const stack: ElementFrame[] = [];
   const numberFormats = new Map<number, string>();
@@ -614,14 +615,14 @@ export function parseSpreadsheetMlStyles(
         } else if (token.name.localName === "name") currentFont.family = attribute(token, "val");
         else if (token.name.localName === "sz") currentFont.size = parsePositiveNumber(attribute(token, "val"), "A font size");
         else if (token.name.localName === "color") {
-          currentFont.color = parseColor(token);
+          currentFont.color = parseSpreadsheetMlColor(token);
         }
       } else if (token.name.localName === "fill" && isParent(parent, "fills")) {
         currentFill = {};
       } else if (currentFill && token.name.localName === "patternFill" && isParent(parent, "fill")) {
         currentFill.patternType = attribute(token, "patternType");
       } else if (currentFill && token.name.localName === "fgColor" && isParent(parent, "patternFill")) {
-        currentFill.color = parseColor(token);
+        currentFill.color = parseSpreadsheetMlColor(token);
       } else if (currentFill && token.name.localName === "gradientFill") {
         warnings.add("unsupported-cell-style", "Gradient and patterned fills are not preserved.");
       } else if (token.name.localName === "border" && isParent(parent, "borders")) {
@@ -649,7 +650,7 @@ export function parseSpreadsheetMlStyles(
       ) {
         const side = currentBorder[currentBorderSide];
         if (side) {
-          const color = parseColor(token);
+          const color = parseSpreadsheetMlColor(token);
           if (color) currentBorder[currentBorderSide] = { ...side, color };
         }
       } else if (token.name.localName === "diagonal" && attribute(token, "style")) {
@@ -709,7 +710,7 @@ export function parseSpreadsheetMlStyles(
         token.name.localName === "rgbColor"
         && isParent(parent, "indexedColors")
       ) {
-        const color = parseColor(token);
+        const color = parseSpreadsheetMlColor(token);
         if (!color?.rgb || color.theme !== undefined || color.indexed !== undefined || color.automatic) {
           invalidFile("A custom indexed palette entry must define an RGB color.");
         }
@@ -760,9 +761,11 @@ export function parseSpreadsheetMlStyles(
       ...(left ? { left } : {}),
     };
   });
+  if (metadata) { metadata.defaultFont = fonts[0]; metadata.indexedColors = indexedColors; }
   if (metadata && fonts[0]?.color !== undefined) metadata.defaultFontColor = fonts[0].color;
   const resolvedStyleXfs = styleXfs.map(resolveBaseXf);
   const resolvedCellXfs = cellXfs.map(xf => resolveCellXf(xf, resolvedStyleXfs));
+  if (metadata) metadata.styleFonts = resolvedCellXfs.map(xf => fonts[xf.fontId]);
   if (metadata) metadata.automaticFontStyleIndexes = resolvedCellXfs.flatMap((xf, index) => {
     const font = mutableFonts[xf.fontId];
     return xf.fontId !== 0 && font && (!font.color || font.color.automatic === true) ? [index] : [];
@@ -868,7 +871,7 @@ export function parseSpreadsheetMlDifferentialStyles(
           );
         } else if (token.name.localName === "name") currentFont.family = attribute(token, "val");
         else if (token.name.localName === "sz") currentFont.size = parsePositiveNumber(attribute(token, "val"), "A differential font size");
-        else if (token.name.localName === "color") currentFont.color = parseColor(token);
+        else if (token.name.localName === "color") currentFont.color = parseSpreadsheetMlColor(token);
         else if (token.name.localName === "vertAlign") {
           warnings.add("conditional-formats", "Conditional-format superscript and subscript are not preserved.");
         }
@@ -883,9 +886,9 @@ export function parseSpreadsheetMlDifferentialStyles(
       } else if (currentFill && token.name.localName === "patternFill" && isParent(parent, "fill")) {
         currentFill.patternType = attribute(token, "patternType");
       } else if (currentFill && token.name.localName === "fgColor" && isParent(parent, "patternFill")) {
-        currentFill.color = parseColor(token);
+        currentFill.color = parseSpreadsheetMlColor(token);
       } else if (currentFill && token.name.localName === "bgColor" && isParent(parent, "patternFill")) {
-        currentFill.backgroundColor = parseColor(token);
+        currentFill.backgroundColor = parseSpreadsheetMlColor(token);
       } else if (currentFill && token.name.localName === "gradientFill") {
         warnings.add("conditional-formats", "Gradient conditional-format fills are not preserved.");
       } else if (currentStyle && token.name.localName === "alignment" && isParent(parent, "dxf")) {
@@ -919,13 +922,13 @@ export function parseSpreadsheetMlDifferentialStyles(
       ) {
         const side = currentBorder[currentBorderSide];
         if (side) {
-          const color = parseColor(token);
+          const color = parseSpreadsheetMlColor(token);
           if (color) currentBorder[currentBorderSide] = { ...side, color };
         }
       } else if (currentStyle && token.name.localName === "protection" && isParent(parent, "dxf")) {
         warnings.add("conditional-formats", "Conditional-format protection settings are not preserved.");
       } else if (token.name.localName === "rgbColor" && isParent(parent, "indexedColors")) {
-        const color = parseColor(token);
+        const color = parseSpreadsheetMlColor(token);
         if (!color?.rgb || color.theme !== undefined || color.indexed !== undefined || color.automatic) {
           invalidFile("A custom indexed palette entry must define an RGB color.");
         }
@@ -1028,7 +1031,7 @@ function plainAttribute(localName: string, value: string): XmlWriteAttribute {
   return { name: { localName }, value };
 }
 
-function colorElement(localName: string, input: ColorSpec): XmlElementNode {
+export function colorElement(localName: string, input: ColorSpec): XmlElementNode {
   let color: ColorSpec;
   try { color = normalizeColorSpec(input); }
   catch { return invalidFile(`A style color is invalid: ${JSON.stringify(input)}.`); }
@@ -1060,9 +1063,9 @@ function componentIndex<T>(
 function writeFont(font: XlsxCoreFontRecord, isDefault: boolean): XmlElementNode {
   if (isDefault) {
     return element("font", [], [
-      element("sz", [plainAttribute("val", "11")]),
+      element("sz", [plainAttribute("val", String(XLSX_DEFAULT_FONT_SIZE))]),
       colorElement("color", font.color ?? "#000000"),
-      element("name", [plainAttribute("val", "Calibri")]),
+      element("name", [plainAttribute("val", XLSX_DEFAULT_FONT_FAMILY)]),
       element("family", [plainAttribute("val", "2")]),
       element("scheme", [plainAttribute("val", "minor")]),
     ]);

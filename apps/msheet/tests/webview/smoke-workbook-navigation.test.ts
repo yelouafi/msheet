@@ -43,7 +43,7 @@ test("replacement search, navigation and settings survive real browser focus and
     await Bun.write(new URL('../../../../.tmp/workbook-settings-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.evaluate(`document.querySelector('[role="dialog"] button.bg-accent').click()`);
     await waitForExpression(view, `!document.querySelector('[role=dialog]') && JSON.parse(localStorage.getItem('msheet-ui-settings')).displayLanguage === 'fr' && document.activeElement === document.querySelector('[data-testid="workbook-grid"]')`, "true");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Enregistré localement'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.textContent === 'Enregistré dans ce navigateur'`, "true");
     await view.navigate(origin + "/");
     await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]') && !Array.from(document.querySelectorAll('button')).some(button => button.textContent === 'Settings')`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-navigation-browser.png', import.meta.url), await view.screenshot({format: "png"}));

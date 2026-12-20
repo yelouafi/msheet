@@ -8,6 +8,7 @@ import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {startCompiledWorkbookServer} from "./compiled-workbook-server";
 import {nativeWorkbookBrowser} from "./native-browser";
 import {exerciseDelimitedTextImport} from "./workbook-delimited-import-behavior";
+import {saveAsWithDefaults} from "./workbook-test-controls";
 
 let server: Awaited<ReturnType<typeof startCompiledWorkbookServer>>;
 beforeAll(async () => {
@@ -124,7 +125,7 @@ test("compiled browser downloads a native file to disk and reopens it through th
     await view.cdp("Browser.setDownloadBehavior", {behavior: "allow", downloadPath: directory});
     await ui.editCell(0, 0); await view.type("Downloaded workbook"); await view.press("Enter");
     const before = await ui.document();
-    await view.press("s", {modifiers: ["Meta", "Shift"]});
+    await saveAsWithDefaults(view);
     const deadline = Date.now() + 8000;
     let files: string[] = [];
     do {files = (await readdir(directory)).filter(file => file.endsWith(".msheet")); if (files.length) break; await Bun.sleep(50);} while (Date.now() < deadline);

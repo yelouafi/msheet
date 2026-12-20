@@ -14,7 +14,7 @@ import { planDocumentCellRecords } from "./document-cell-records";
 export function* planDocumentAuthoredCells(input: unknown, grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget) {
   return yield* planDocumentCellRecords<AuthoredCell>(input, grid, {write(input, builder, row, col) {
     const record = readDocumentRecord(input, ["content", "format", "hyperlink", "note", "commentThread"]);
-    const fields = decodeDocumentContentFields(record.content);
+    const fields = decodeDocumentContentFields(record.content, budget);
     if (typeof fields === "string" && record.format === undefined && record.hyperlink === undefined
       && record.note === undefined && record.commentThread === undefined) {
       builder.addCaptured(row, col, captureDocumentFormula(fields));
@@ -34,7 +34,7 @@ export function prepareDocumentAuthoredCells(...args: Parameters<typeof planDocu
 /** Complete validation shared by logical records and bounded rich pages. */
 export function decodeDocumentAuthoredCell(input: unknown, budget: CalculationBudget) {
   const record = readDocumentRecord(input, ["content", "format", "hyperlink", "note", "commentThread"]);
-  return authoredCellFromFields(record, decodeDocumentContentFields(record.content), budget);
+  return authoredCellFromFields(record, decodeDocumentContentFields(record.content, budget), budget);
 }
 function authoredCellFromFields(record: Readonly<Record<string, unknown>>, fields: ReturnType<typeof decodeDocumentContentFields>, budget: CalculationBudget) {
   const content = typeof fields === "string" ? ownData({kind: "formula" as const, formula: fields}) : fields;

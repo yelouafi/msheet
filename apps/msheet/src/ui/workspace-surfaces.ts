@@ -43,7 +43,10 @@ export const workspaceSurfaces: {readonly [K in WorkspaceSurfaceName]: Workspace
   WorkbookColorThemeDialog: surface("WorkbookColorThemeDialog"),
   WorkbookConditionalFormatPanel: surface("WorkbookConditionalFormatPanel"),
   WorkbookCreatePivotDialog: surface("WorkbookCreatePivotDialog"),
+  WorkbookFileChangedDialog: surface("WorkbookFileChangedDialog"),
   WorkbookFillSeriesDialog: surface("WorkbookFillSeriesDialog"),
+  WorkbookReopenDialog: surface("WorkbookReopenDialog"),
+  WorkbookSaveAsDialog: surface("WorkbookSaveAsDialog"),
   WorkbookLibraryDialog: surface("WorkbookLibraryDialog"),
   WorkbookNoteDialog: surface("WorkbookNoteDialog"),
   WorkbookPasteSpecialDialog: surface("WorkbookPasteSpecialDialog"),
@@ -55,6 +58,7 @@ export const workspaceSurfaces: {readonly [K in WorkspaceSurfaceName]: Workspace
   WorkbookSlicerEditorPanel: surface("WorkbookSlicerEditorPanel"),
   WorkbookTableDesignPanel: surface("WorkbookTableDesignPanel"),
   WorkbookTextToColumnsDialog: surface("WorkbookTextToColumnsDialog"),
+  WorkbookVersionHistoryDialog: surface("WorkbookVersionHistoryDialog"),
 };
 
 /** Loads every registered surface; it rejects when the barrel fails to load. */

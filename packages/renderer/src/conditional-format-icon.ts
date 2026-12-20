@@ -1,5 +1,10 @@
 import type { CellFormatIconSet } from "@msheet/core/types";
 
+/** Text reservation in unscaled CSS pixels, shared by canvas and print fill. */
+export function getConditionalFormatIconSlotWidth(height: number): number {
+  return Math.min(20, Math.max(14, height - 2));
+}
+
 export interface ConditionalFormatIconPresentation {
   color: string;
   kind: "arrow" | "trafficLight";

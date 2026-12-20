@@ -12,9 +12,10 @@ const DELIMITERS = [[",", "textToColumns.delimiter.comma"], [";", "textToColumns
   ["|", "textToColumns.delimiter.pipe"]] as const;
 
 /** CSV/TSV import options over a raw preview of `rows`, the file split by `delimiter` (sniffed; the select re-splits it).
+ * It says that the file becomes a new sheet (`sheetName`) of this workbook, since File > Open also leads here.
  * It cannot close while the import runs; Import has the initial focus; Cancel and Escape return focus to the grid. */
-export function WorkbookDelimitedTextImportDialog({name, rows, delimiter, onDelimiterChange, busy, error, onImport, onCancel, displayLanguage}: {
-  name: string; rows: readonly (readonly string[])[]; delimiter: DelimitedTextDelimiter; onDelimiterChange(delimiter: DelimitedTextDelimiter): void;
+export function WorkbookDelimitedTextImportDialog({name, sheetName, rows, delimiter, onDelimiterChange, busy, error, onImport, onCancel, displayLanguage}: {
+  name: string; sheetName: string; rows: readonly (readonly string[])[]; delimiter: DelimitedTextDelimiter; onDelimiterChange(delimiter: DelimitedTextDelimiter): void;
   busy: boolean; error: string | null;
   onImport(options: WorkbookRowImportOptions): void; onCancel(): void; displayLanguage?: DisplayLanguageSetting;
 }) {
@@ -36,8 +37,9 @@ export function WorkbookDelimitedTextImportDialog({name, rows, delimiter, onDeli
         onClick={() => onImport({columnTypes, importFormulas})}>{t(busy ? "delimitedImport.importing" : "delimitedImport.import")}</Button>
     </>}>
     {/* A grid row gives the fieldset a definite height, so the raw preview scrolls inside it. */}
-    <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[auto_auto_minmax(0,1fr)_auto]">
+    <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[auto_auto_auto_minmax(0,1fr)_auto]">
     <p className="truncate text-control text-fg-secondary" title={name}>{name}</p>
+    <p className="mt-3 text-control" data-testid="delimited-import-destination">{t("delimitedImport.addsSheet", {name: sheetName})}</p>
     <p className="my-3 text-control text-fg-secondary">{t("delimitedImport.explanation")}</p>
     <fieldset disabled={busy} className="min-h-0 min-w-0">
       <div className="flex h-full min-h-0 min-w-0 flex-col gap-3">

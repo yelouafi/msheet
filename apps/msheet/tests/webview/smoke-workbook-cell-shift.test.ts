@@ -40,7 +40,7 @@ test("replacement cell controls shift all four directions with formulas, history
     await goTo("B1"); await waitForExpression(view, formula, "=A2*2");
     await goTo("A1"); await shift("delete-row");
     await goTo("B1"); await waitForExpression(view, formula, "=A1*2");
-    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     expect(await view.evaluate(`document.querySelector('[role="alert"]') === null`)).toBe(true);
     await captureFailure(view, "workbook-cell-shifts");
     await view.navigate(origin + "/");

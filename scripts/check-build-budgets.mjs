@@ -563,12 +563,129 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total JS: 4,063,417 -> 4,063,646 B (+229).
 // - before-grid gzip: 833,730 -> 833,830 B (+100).
 // - total gzip: 1,098,583 -> 1,098,686 B (+103).
+// Owner decision, 2026-12-15: ship the open/save UX milestone (OPENSAVE: Save shortcut, File menu and Save as,
+// reopen chooser, drag-and-drop open, Workbooks table, second-tab warning, Open recent). Capped approval of at most
+// +45 kB total raw JS, +11 kB before-grid gzip and +15 kB total gzip. Raise only the three exceeded ceilings to
+// exactly the measured values; all other ceilings stay unchanged:
+// - total raw JS: 4,063,646 -> 4,106,246 B (+42,600);
+// - before-grid gzip: 833,830 -> 844,238 B (+10,408);
+// - total gzip: 1,098,686 -> 1,112,217 B (+13,531).
+// Owner decision, 2026-12-15: ship open/save part 2 (OPENSAVE-E/F: Save to a linked .msheet disk file, version
+// history). Raise only the three exceeded ceilings to exactly the measured values the owner approved; all other
+// ceilings stay unchanged:
+// - total raw JS: 4,106,246 -> 4,142,723 B (+36,477);
+// - before-grid gzip: 844,238 -> 852,786 B (+8,548);
+// - total gzip: 1,112,217 -> 1,122,379 B (+10,162).
+// Owner decision, 2026-12-15: ship Excel `*x` repeat fill in number formats (ACCTFILL: accounting formats, leaders,
+// grid + print). Raise the five exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,654,114 -> 1,656,118 B (+2,004);
+// - largest JS gzip: 448,145 -> 448,863 B (+718);
+// - total raw JS: 4,142,723 -> 4,148,666 B (+5,943);
+// - before-grid gzip: 852,786 -> 854,593 B (+1,807);
+// - total gzip: 1,122,379 -> 1,124,259 B (+1,880).
+// Owner decision, 2026-12-16: ship token-preserving Increase/Decrease Decimal (ACCTSTEP: accounting formats keep
+// `*x`, `_x`, escapes; zero dash `?` count tracks decimals). Raise the five exceeded ceilings to exactly the
+// measured values the owner approved:
+// - largest raw JS: 1,656,118 -> 1,656,959 B (+841);
+// - largest JS gzip: 448,863 -> 449,077 B (+214);
+// - total raw JS: 4,148,666 -> 4,149,507 B (+841);
+// - before-grid gzip: 854,593 -> 854,807 B (+214);
+// - total gzip: 1,124,259 -> 1,124,475 B (+216).
+// Owner decision, 2026-12-16: ship Excel near-zero cancellation at a formula's outermost + / - (NZ-1). Raise the five
+// exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,656,959 -> 1,657,124 B (+165);
+// - largest JS gzip: 449,077 -> 449,543 B (+466);
+// - total raw JS: 4,149,507 -> 4,150,310 B (+803);
+// - before-grid gzip: 854,807 -> 855,600 B (+793);
+// - total gzip: 1,124,475 -> 1,125,246 B (+771).
+// Owner decision, 2026-12-16: ship SUM / SUBTOTAL / AGGREGATE last-step near-zero cancellation (NZ-2). Raise the one
+// exceeded ceiling to exactly the measured value the owner approved:
+// - total raw JS: 4,150,310 -> 4,150,537 B (+227).
+// Owner decision, 2026-12-16: ship per-sheet zoom stored in the document with XLSX import/export (SHEETZOOM S1a).
+// Raise the two exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,657,124 -> 1,657,412 B (+288);
+// - total raw JS: 4,150,537 -> 4,151,893 B (+1,356).
+// Owner decision, 2026-12-17: ship sheet.setZoom as a history-transparent commit with the shared session panel
+// command queue (SHEETZOOM S1b). Raise the five exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,657,412 -> 1,660,891 B (+3,479);
+// - largest JS gzip: 449,543 -> 450,213 B (+670);
+// - total raw JS: 4,151,893 -> 4,154,891 B (+2,998);
+// - before-grid gzip: 855,600 -> 856,315 B (+715);
+// - total gzip: 1,125,246 -> 1,126,118 B (+872).
+// Owner decision, 2026-12-17: ship the per-sheet zoom UI (SHEETZOOM S2): the grid follows the sheet's stored zoom,
+// 10-400% slider, scroll anchoring and presentation-only cache sharing. Raise the five exceeded ceilings to exactly
+// the measured values the owner approved:
+// - largest raw JS: 1,660,891 -> 1,662,391 B (+1,500);
+// - largest JS gzip: 450,213 -> 450,640 B (+427);
+// - total raw JS: 4,154,891 -> 4,157,406 B (+2,515);
+// - before-grid gzip: 856,315 -> 857,080 B (+765);
+// - total gzip: 1,126,118 -> 1,126,882 B (+764).
+// Owner decision, 2026-12-17: ship rich cell text storage (RICHTEXT RT-1a): text runs inside literal content,
+// native save and clipboard carry. Raise the five exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,662,391 -> 1,664,251 B (+1,860);
+// - largest JS gzip: 450,640 -> 451,173 B (+533);
+// - total raw JS: 4,157,406 -> 4,159,266 B (+1,860);
+// - before-grid gzip: 857,080 -> 857,610 B (+530);
+// - total gzip: 1,126,882 -> 1,127,404 B (+522).
+// Owner decision, 2026-12-18: ship rich cell text command semantics (RICHTEXT RT-1b): whole-cell formatting
+// overrides run attributes, rewrites promote the first run's font, Paste Formats freezes fonted runs and Fill Series
+// keeps runs. Raise the five exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,664,251 -> 1,668,383 B (+4,132);
+// - largest JS gzip: 451,173 -> 452,612 B (+1,439);
+// - total raw JS: 4,159,266 -> 4,163,398 B (+4,132);
+// - before-grid gzip: 857,610 -> 859,047 B (+1,437);
+// - total gzip: 1,127,404 -> 1,128,844 B (+1,440).
+// Owner decision, 2026-12-18: ship rich cell text XLSX import and export (RICHTEXT RT-2): shared and inline string
+// runs are read and completed against Excel's run-position rules, written with complete rPr after the first formatted
+// run, and deduped by text plus runs. Raise the four exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,668,383 -> 1,668,392 B (+9);
+// - largest JS gzip: 452,612 -> 452,617 B (+5);
+// - total raw JS: 4,163,398 -> 4,169,539 B (+6,141);
+// - total gzip: 1,128,844 -> 1,130,982 B (+2,138).
+// Owner decision, 2026-12-18: ship rich cell text drawing in the grid (RICHTEXT RT-3a): per-run fonts, colours,
+// decorations and superscript/subscript, laid out across runs for overflow, alignment and wrapping. Raise the five
+// exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,668,392 -> 1,669,355 B (+963);
+// - largest JS gzip: 452,617 -> 453,001 B (+384);
+// - total raw JS: 4,169,539 -> 4,173,979 B (+4,440);
+// - before-grid gzip: 859,047 -> 860,562 B (+1,515);
+// - total gzip: 1,130,982 -> 1,132,501 B (+1,519).
+// Owner decision, 2026-12-18: ship automatic row height and header auto-fit for rich cell text (RICHTEXT RT-3b1):
+// the non-blank scan finds rich literals, one shared rich line-height rule, DOM measurement spans per run. Raise the
+// five exceeded ceilings to exactly the measured values the owner approved:
+// - largest raw JS: 1,669,355 -> 1,669,683 B (+328);
+// - largest JS gzip: 453,001 -> 453,099 B (+98);
+// - total raw JS: 4,173,979 -> 4,175,526 B (+1,547);
+// - before-grid gzip: 860,562 -> 861,106 B (+544);
+// - total gzip: 1,132,501 -> 1,133,050 B (+549).
+// Owner decision, 2026-12-18: ship rich cell text in print and print preview (RICHTEXT RT-3b2): the print read model
+// carries resolved runs and the display colour, the print view model builds per-run segments through the shared grid
+// merge helper, and the preview renders one styled span per run. Raise the five exceeded ceilings to exactly the
+// measured values the owner approved:
+// - largest raw JS: 1,669,683 -> 1,669,779 B (+96);
+// - largest JS gzip: 453,099 -> 453,122 B (+23);
+// - total raw JS: 4,175,526 -> 4,176,587 B (+1,061);
+// - before-grid gzip: 861,106 -> 861,366 B (+260);
+// - total gzip: 1,133,050 -> 1,133,379 B (+329).
+// Owner decision, 2026-12-18: ship print line height that follows the grid line rule (PLH): print text uses the grid
+// line height for plain, rich, repeat-fill and merged text, scale-aware text padding, and script runs shifted without
+// growing the line box. Raise the three exceeded ceilings to exactly the measured values the owner approved:
+// - total raw JS: 4,176,587 -> 4,177,111 B (+524);
+// - before-grid gzip: 861,366 -> 861,400 B (+34);
+// - total gzip: 1,133,379 -> 1,133,469 B (+90).
+// Owner decision, 2026-12-20: ship print wrap width that follows the grid (PWW): print text uses the grid's
+// shared indent rule, reserves the grid's icon-set slot, breaks long unbroken words inside the cell, and keeps
+// overflow gridlines and icon clipping in step. Raise the three exceeded ceilings to exactly the measured values the
+// owner approved:
+// - total raw JS: 4,177,111 -> 4,177,503 B (+392);
+// - before-grid gzip: 861,400 -> 861,508 B (+108);
+// - total gzip: 1,133,469 -> 1,133,589 B (+120).
 const BUDGETS = Object.freeze({
-  largestJavaScriptBytes: 1_654_114,
-  largestJavaScriptGzipBytes: 448_145,
-  totalJavaScriptBytes: 4_063_646,
-  beforeGridUsableJavaScriptGzipBytes: 833_830,
-  totalJavaScriptGzipBytes: 1_098_686,
+  largestJavaScriptBytes: 1_669_779,
+  largestJavaScriptGzipBytes: 453_122,
+  totalJavaScriptBytes: 4_177_503,
+  beforeGridUsableJavaScriptGzipBytes: 861_508,
+  totalJavaScriptGzipBytes: 1_133_589,
   largestCssBytes: 60_083,
 });
 

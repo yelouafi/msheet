@@ -1017,7 +1017,37 @@ describe("current workspace command entry points", () => {
     await user.click(finderZoomIn);
     expect(within(within(container).getByTestId("status-bar")).getByRole("button", { name: "Reset zoom to 100%" }).textContent)
       .toBe("120%");
-    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    const beforeDocument = before.workbook.document();
+    expect(session.snapshot().workbook.document()).toEqual({...beforeDocument, sheets: {...beforeDocument.sheets,
+      "sheet-1": {...beforeDocument.sheets["sheet-1"], zoom: 120}}});
+    expect(session.snapshot().workbook.revision).toBe(before.workbook.revision + 2);
+    expect(session.snapshot().history).toEqual(before.history);
+  });
+
+  it("dispatches menu finder and status-bar zoom to the active second sheet", async () => {
+    const user = userEvent.setup();
+    await session.execute({kind: "sheet.setZoom", sheetId: "sheet-1", zoom: 80});
+    await session.createSheet("Other");
+    session.activateSheet("sheet-2");
+    const {container} = mount(), before = session.snapshot();
+    expect(within(container).getAllByRole("tab")).toHaveLength(2);
+    const assertZoom = (value: number) => {
+      const document = session.snapshot().workbook.document();
+      expect(document.sheetOrder).toEqual(["sheet-1", "sheet-2"]);
+      expect(document.sheets["sheet-1"].zoom).toBe(80);
+      expect(document.sheets["sheet-2"].zoom).toBe(value);
+      expect(within(within(container).getByTestId("status-bar")).getByRole("button", {name: "Reset zoom to 100%"}).textContent).toBe(`${value}%`);
+    };
+    await user.click(within(openAppSubmenu(container, "View", "Zoom")).getByRole("menuitem", {name: "Zoom in"}));
+    assertZoom(110);
+    fireEvent.keyDown(document, {key: "/", altKey: true});
+    const finder = within(document.body).getByRole("dialog", {name: "Command finder"});
+    await user.type(within(finder).getByTestId("command-finder-input"), "zoom in");
+    await user.click(within(finder).getByRole("option", {name: /Zoom in/}));
+    assertZoom(120);
+    await user.click(within(within(container).getByTestId("status-bar")).getByRole("button", {name: "Zoom in"}));
+    assertZoom(130);
+    expect(session.snapshot().workbook.revision).toBe(before.workbook.revision + 3);
     expect(session.snapshot().history).toEqual(before.history);
   });
 
@@ -1080,7 +1110,10 @@ describe("current workspace command entry points", () => {
       expect(within(within(container).getByTestId("status-bar")).getByRole("button", { name: "Reset zoom to 100%" }).textContent)
         .toBe("110%");
     });
-    expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    const beforeDocument = before.workbook.document();
+    expect(session.snapshot().workbook.document()).toEqual({...beforeDocument, sheets: {...beforeDocument.sheets,
+      "sheet-1": {...beforeDocument.sheets["sheet-1"], zoom: 110}}});
+    expect(session.snapshot().workbook.revision).toBe(before.workbook.revision + 1);
     expect(session.snapshot().history).toEqual(before.history);
   });
 

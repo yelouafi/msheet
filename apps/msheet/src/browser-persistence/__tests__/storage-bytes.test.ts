@@ -101,7 +101,7 @@ it("rejects a string autosave input before opening or changing storage", async (
   const factory = new IDBFactory(), repository = new IndexedDbWorkbookLibrary(factory);
   const bytes = new Uint8Array([0x1f, 0x8b, 0xff, 0x00]);
   const unopened = createLibraryPersistenceBackend(repository, {document: bytes,
-    entry: {id: "missing", name: null, fileName: null, createdAt: 0, updatedAt: 0, version: 1}}, () => {});
+    entry: {id: "missing", name: null, fileName: null, source: null, size: null, createdAt: 0, updatedAt: 0, version: 1}}, () => {});
   await expect(unopened.save("native document" as unknown as Uint8Array)).rejects.toThrow("Workbook document must be a Uint8Array.");
   expect(await factory.databases()).toEqual([]);
   const record = await repository.create(bytes), backend = createLibraryPersistenceBackend(repository, record, () => {});

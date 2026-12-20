@@ -116,11 +116,13 @@ export type MenuItemProps = Omit<ComponentProps<"button">, "role" | "type" | "on
   checked?: boolean;
   /** The text typeahead matches, when it differs from the accessible name (e.g. without a leading count). */
   typeaheadLabel?: string;
+  /** A secondary line under the label (part of the accessible name), such as a date telling apart items of the same name. */
+  description?: ReactNode;
   testId?: string;
 };
 
 /** A menu item button. Its click runs `onClick`, then the menu's `onItemActivated` unless the click was prevented. */
-export function MenuItem({icon, shortcut, destructive = false, role = "menuitem", checked, typeaheadLabel, testId, className, onClick, children, ...props}: MenuItemProps) {
+export function MenuItem({icon, shortcut, destructive = false, role = "menuitem", checked, typeaheadLabel, description, testId, className, onClick, children, ...props}: MenuItemProps) {
   const level = useContext(MenuContext);
   return <button type="button" {...props} role={role} aria-checked={role === "menuitem" ? undefined : Boolean(checked)} data-testid={testId}
     data-typeahead-label={typeaheadLabel} className={cx(itemClass(destructive), className)}
@@ -128,7 +130,10 @@ export function MenuItem({icon, shortcut, destructive = false, role = "menuitem"
     onMouseEnter={event => level.hoverSubmenu(null, event.currentTarget)} onFocus={() => level.setSubmenu(null)}
     onClick={event => {onClick?.(event); if (!event.defaultPrevented) level.onItemActivated?.();}}>
     {icon !== undefined ? iconSlot(icon) : null}
-    {children}
+    {description === undefined ? children : <span className="flex min-w-0 flex-1 flex-col">
+      {/* The space keeps the two lines apart in the accessible name; a flex container does not render it. */}
+      <span className="truncate">{children}</span>{" "}<span className="truncate text-caption text-fg-muted">{description}</span>
+    </span>}
     {shortcut ? <kbd aria-hidden="true" className="ml-auto shrink-0 text-caption text-fg-muted">{shortcut}</kbd> : null}
   </button>;
 }
@@ -156,6 +161,10 @@ export interface MenuSubmenuProps {
   menuTestId?: string;
   /** `data-menu-category` on the submenu surface (menu bar categories). */
   menuCategory?: string;
+  /** Its items are still arriving: a keyboard open focuses the first enabled item once they have (`DynamicMenuSubmenu`). */
+  loading?: boolean;
+  /** Called before paint whenever the submenu opens or closes. */
+  onOpenChange?(open: boolean): void;
   children: ReactNode;
 }
 
@@ -165,7 +174,7 @@ export interface MenuSubmenuProps {
  * refocus the trigger; ArrowDown/ArrowUp on the trigger keep moving in the parent menu. Clicks without a pointer
  * (`detail` 0, as the browser synthesizes for Enter) are ignored: the keydown already opened it.
  */
-export function MenuSubmenu({label, icon, disabled = false, title, width = 176, openOnHover = false, triggerTestId, menuTestId, menuCategory, children}: MenuSubmenuProps) {
+export function MenuSubmenu({label, icon, disabled = false, title, width = 176, openOnHover = false, triggerTestId, menuTestId, menuCategory, loading = false, onOpenChange, children}: MenuSubmenuProps) {
   const level = useContext(MenuContext), id = useId(), trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
   // The enclosing Menu keeps at most one submenu open.
   const open = level.submenu === id, setOpen = (next: boolean) => level.setSubmenu(next ? id : null);
@@ -173,14 +182,27 @@ export function MenuSubmenu({label, icon, disabled = false, title, width = 176, 
   useEffect(() => {if (disabled && open) setOpen(false); else if (disabled) level.forget(id);}, [disabled, open]);
   // A pending or open id must not outlive its trigger.
   useEffect(() => () => level.forget(id), []);
+  const latestOpenChange = useRef(onOpenChange); latestOpenChange.current = onOpenChange;
+  useLayoutEffect(() => {latestOpenChange.current?.(open);}, [open]);
   useLayoutEffect(() => {
-    if (!open || !trigger.current) return;
+    if (!open) {focusFirst.current = false; return;}
+    if (!trigger.current) return;
     const surface = menu.current;
+    // Placed again once loaded items change its size.
     setPosition(placeSubmenu({trigger: trigger.current.getBoundingClientRect(), size: {width: surface?.offsetWidth || width, height: surface?.offsetHeight || 160},
       viewport: {width: window.innerWidth, height: window.innerHeight}}));
-    if (focusFirst.current) {focusFirst.current = false; focusMenuItem(surface, "first");}
-  }, [open, width]);
-  const openAndFocus = () => {if (open) focusMenuItem(menu.current, "first"); else {focusFirst.current = true; setOpen(true);}};
+    // A keyboard open moves focus into the submenu at once (onto the surface itself while its items load, so Escape
+    // closes only the submenu) and to its first enabled item once they have arrived, unless focus left it meanwhile.
+    if (!focusFirst.current || !surface) return;
+    if (loading) {if (!surface.contains(document.activeElement)) surface.focus({preventScroll: true}); return;}
+    focusFirst.current = false;
+    if (surface.contains(document.activeElement) || document.activeElement === trigger.current) focusMenuItem(surface, "first");
+  }, [open, width, loading]);
+  const openAndFocus = () => {
+    if (!open) {focusFirst.current = true; setOpen(true);}
+    else if (loading) {focusFirst.current = true; menu.current?.focus({preventScroll: true});}
+    else focusMenuItem(menu.current, "first");
+  };
   const close = () => {setOpen(false); trigger.current?.focus();};
   return <>
     <button ref={trigger} type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined}
@@ -201,7 +223,7 @@ export function MenuSubmenu({label, icon, disabled = false, title, width = 176, 
       <span className="min-w-0 flex-1 text-left">{label}</span>
       <ChevronRightIcon />
     </button>
-    {open ? <Menu ref={menu} id={id} label={label} testId={menuTestId} data-menu-category={menuCategory} data-own-escape=""
+    {open ? <Menu ref={menu} id={id} label={label} testId={menuTestId} tabIndex={-1} aria-busy={loading || undefined} data-menu-category={menuCategory} data-own-escape=""
       className="fixed z-(--layer-popover) max-h-[calc(100vh-16px)] overflow-auto" style={{left: position.left, top: position.top, width}}
       // The pointer reached this submenu: keep it open (cancels a switch scheduled by crossing a sibling on the way).
       onMouseEnter={() => level.cancelHover()}
@@ -209,4 +231,39 @@ export function MenuSubmenu({label, icon, disabled = false, title, width = 176, 
         if (event.key === "ArrowLeft" || event.key === "Escape") {event.preventDefault(); event.stopPropagation(); close();}
       }}>{children}</Menu> : null}
   </>;
+}
+
+/** What a `DynamicMenuSubmenu` has for its items: loading, the loaded value, or the load's failure. */
+export type MenuItemsState<T> = {status: "loading"} | {status: "ready"; value: T} | {status: "failed"; error: unknown};
+
+export interface DynamicMenuSubmenuProps<T> extends Omit<MenuSubmenuProps, "children" | "loading" | "onOpenChange"> {
+  /** Called each time the submenu opens; a result that arrives after it closed (or reopened) is ignored. */
+  load(): Promise<T>;
+  /** Called when the current load fails (not a superseded one), e.g. to report the error. */
+  onFailed?(error: unknown): void;
+  /** Renders the submenu's items for the current state (a disabled "Loading…" item, the items, or a failure item). */
+  children(state: MenuItemsState<T>): ReactNode;
+}
+
+/**
+ * A MenuSubmenu whose items are provided when it opens (docs/ui-shell.md, "Reusable building blocks"): every open calls
+ * `load` and starts from the loading state, so it never shows an earlier list. Keys, hover intent and typeahead are
+ * those of MenuSubmenu; a keyboard open focuses the first enabled item once the items have arrived.
+ */
+export function DynamicMenuSubmenu<T>({load, onFailed, children, ...props}: DynamicMenuSubmenuProps<T>) {
+  const [state, setState] = useState<MenuItemsState<T>>({status: "loading"});
+  const request = useRef(0), latestLoad = useRef(load), latestFailed = useRef(onFailed);
+  latestLoad.current = load; latestFailed.current = onFailed;
+  const fail = (error: unknown) => {setState({status: "failed", error}); latestFailed.current?.(error);};
+  useEffect(() => () => {request.current++;}, []);
+  const openChanged = (open: boolean) => {
+    const id = ++request.current;
+    setState({status: "loading"});
+    if (!open) return;
+    let loading: Promise<T>;
+    try {loading = latestLoad.current();} catch (error) {fail(error); return;}
+    loading.then(value => {if (request.current === id) setState({status: "ready", value});},
+      (error: unknown) => {if (request.current === id) fail(error);});
+  };
+  return <MenuSubmenu {...props} loading={state.status === "loading"} onOpenChange={openChanged}>{children(state)}</MenuSubmenu>;
 }

@@ -21,6 +21,11 @@ export type AppMenuNode =
       id: string;
       labelKey: UiMessageKey;
       items: readonly AppMenuNode[];
+      /**
+       * Items the host provides each time the submenu opens (an `AppMenuItemSource` by this id), listed before `items`
+       * and a separator. Without that source the submenu is left out.
+       */
+      source?: string;
     };
 
 export interface AppMenuDefinition {
@@ -56,22 +61,32 @@ const submenu = (
   items: readonly AppMenuNode[],
 ): AppMenuNode => ({ kind: "submenu", id, labelKey, items });
 
+/** A submenu listing the host's `source` items when it opens, then `items`. */
+const sourcedSubmenu = (
+  id: string,
+  labelKey: UiMessageKey,
+  source: string,
+  items: readonly AppMenuNode[],
+): AppMenuNode => ({ kind: "submenu", id, labelKey, items, source });
+
 export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
   {
     category: "file",
     items: [
       command("file-new-workbook"),
-      surface("file-workbooks"),
       surface("file-open-workbook"),
+      // The most recently saved other workbooks in this browser (Workbooks… lists them all).
+      sourcedSubmenu("open-recent", "menu.openRecent", "recent-workbooks", []),
+      surface("file-workbooks"),
+      separator(),
+      command("file-save"),
+      // Save as… downloads under a chosen name and format (it replaced Save a copy and the Download submenu, which stay
+      // in the command finder); Make a copy duplicates the workbook in this browser.
+      surface("file-save-as"),
+      command("file-make-copy"),
+      surface("file-version-history"),
       separator(),
       surface("file-import-delimited"),
-      separator(),
-      command("file-save-copy"),
-      submenu("download", "menu.download", [
-        command("file-download-xlsx"),
-        command("file-export-csv"),
-        command("file-export-tsv"),
-      ]),
       separator(),
       submenu("page-setup", "menu.pageSetup", [
         submenu("print-area", "print.area", [
@@ -92,7 +107,6 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
           command("clear-headers-footers"),
         ]),
       ]),
-      separator(),
       surface("print"),
       separator(),
       surface("settings"),

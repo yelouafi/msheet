@@ -1,6 +1,7 @@
 import {expect, test} from 'bun:test';
 import {mkdir, readdir, rm} from 'node:fs/promises';
-import {resolve} from 'node:path';
+import {basename, resolve} from 'node:path';
+import {openDiskWorkbook, type WorkbookReopenChoice} from './workbook-test-controls';
 import {loadWorkbookRuntime} from '@msheet/workbook-runtime';
 import {FORMULA_FUNCTION_PACKS} from '@msheet/formula-packs-full-preset';
 import exchange from '../../../../packages/workbook-xlsx/src/__tests__/fixtures/explicit-at-excel-exchange.json';
@@ -18,14 +19,7 @@ test('compiled Excel-edited import: meaning, continued editing, spills, native a
   try {
     const ui = await nativeWorkbookBrowser(view, server.origin);
     await view.cdp('Browser.setDownloadBehavior', {behavior: 'allow', downloadPath: downloads});
-    const open = async (path: string) => {
-      const previous = await view.evaluate(`document.querySelector('[data-testid="workbook-workspace"]').dataset.workbookId`);
-      const {root} = await view.cdp('DOM.getDocument');
-      const {nodeId} = await view.cdp('DOM.querySelector', {nodeId: root.nodeId, selector: '[data-testid="workbook-open-file"]'});
-      await view.cdp('DOM.setFileInputFiles', {nodeId, files: [path]});
-      await ui.wait(`document.querySelector('[data-testid="workbook-workspace"]')?.dataset.workbookId !== ${JSON.stringify(previous)}`);
-      await ui.saved();
-    };
+    const open = async (path: string, reopen?: WorkbookReopenChoice) => {await openDiskWorkbook(view, path, {reopen}); await ui.saved();};
     const edit = async (cell: string, input: string) => {
       await ui.goTo(cell); await view.click(ui.formula);
       await view.cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'a', code: 'KeyA', modifiers: 4, windowsVirtualKeyCode: 65, commands: ['SelectAll']});
@@ -55,7 +49,8 @@ test('compiled Excel-edited import: meaning, continued editing, spills, native a
       } finally {loaded.runtime.dispose();}
       return document;
     };
-    await open(process.env.MSHEET_EXCEL_EXCHANGE_INPUT ? resolve(process.env.MSHEET_EXCEL_EXCHANGE_INPUT) : initial);
+    const source = process.env.MSHEET_EXCEL_EXCHANGE_INPUT ? resolve(process.env.MSHEET_EXCEL_EXCHANGE_INPUT) : initial;
+    await open(source);
     const before = Number(process.env.MSHEET_EXCEL_EXCHANGE_VALUE ?? 22), spill = Number(process.env.MSHEET_EXCEL_EXCHANGE_SIZE ?? 3);
     if (phase === 'initial') {
       await ui.goTo('D2'); await ui.value('=@(A1:A2)');
@@ -86,7 +81,8 @@ test('compiled Excel-edited import: meaning, continued editing, spills, native a
     }
     for (const extension of ['msheet','xlsx']) {
       const file = (await readdir(downloads)).find(file => file.endsWith('.'+extension))!;
-      await open(resolve(downloads,file)); await check(selected,3);
+      // A download named like the opened source file is reopened as a separate workbook.
+      await open(resolve(downloads,file), file === basename(source) ? 'Keep both' : undefined); await check(selected,3);
       const continued = ({49:64,81:100,121:144} as Record<number,number>)[selected];
       await edit('A2', String(continued)); await check(continued,3);
       await ui.goTo('H2'); await Bun.write(resolve(output,`reopened-${extension}.png`),await view.screenshot({format:'png'}));

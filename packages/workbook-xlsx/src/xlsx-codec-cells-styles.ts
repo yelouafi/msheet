@@ -1,3 +1,4 @@
+import {exportCellTextRuns} from "./xlsx-cell-text-runs";
 import {getSerialEntryDateParts, parseTemporalInput, buildTimeSerial} from "@msheet/core/temporal";
 import {normalizeBounds} from "@msheet/core/bounds";
 import {translateFormulaReferences} from "@msheet/formula-language";
@@ -1168,6 +1169,8 @@ export function stateCellToCore(
   row: number,
   col: number,
   styleIndex: number,
+  font?: XlsxCoreStyleRecord["font"],
+  defaultFontColor?: ColorSpec,
 ): XlsxCoreCellRecord | null {
   const value = cellValueToCore(cell.value);
   if (cell.spill?.kind === "child") {
@@ -1213,7 +1216,8 @@ export function stateCellToCore(
   return {
     row,
     col,
-    ...(value ? { value } : {}),
+    ...(value ? {value: value.kind === "string" && cell.richText
+      ? {...value, runs: exportCellTextRuns(cell.richText, font, defaultFontColor)} : value} : {}),
     ...(styleIndex > 0 ? { styleIndex } : {}),
   };
 }

@@ -785,7 +785,7 @@ function paintGridViewportForegroundCanvasIncremental({
     }));
     const foregroundCellsToPaint = cells.filter(cell => {
       if (backgroundCells.has(cell)) return true;
-      if (cell.displayValue === "" || cell.wrapStyle !== "overflow" && !cell.centerAcrossRun) return false;
+      if (cell.displayValue === "" && !cell.fill || cell.wrapStyle !== "overflow" && !cell.centerAcrossRun) return false;
       const foregroundRect = getCanvasCellForegroundViewportRect(cell, pane);
       return dirtyRects.some(rect => doLayoutRectsIntersect(foregroundRect, rect));
     });

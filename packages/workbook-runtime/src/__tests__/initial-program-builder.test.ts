@@ -1,3 +1,4 @@
+import {cancelsAtFormulaRoot} from "@msheet/formula/near-zero";
 import {expect, it, vi} from "vitest";
 import {parse} from "@msheet/formula-language";
 import {tokenize} from "@msheet/formula/tokenizer";
@@ -8,7 +9,7 @@ import {CellEditor, readStoredCell, readUnobservedStoredCell, storedCells} from 
 import type {FormulaProgram} from "../model/formula-program";
 
 function compile(expression: string): FormulaProgram {
-  const ast = parse(tokenize(expression)); return {kind: "compiled", ast, ...collectFormulaDependencies(ast)};
+  const ast = parse(tokenize(expression)); return {kind: "compiled", ast, cancelsAtRoot: cancelsAtFormulaRoot(ast), ...collectFormulaDependencies(ast)};
 }
 function finish<T>(plan: Generator<void, T>): T {let step = plan.next(); while (!step.done) step = plan.next(); return step.value;}
 

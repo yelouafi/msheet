@@ -13,7 +13,7 @@ async function exercise() {
   runtime.attachRowHeightResolver(resolver);
   const ref = new WeakRef(runtime);
   const ticket = mode === 'edit' ? runtime.submit({kind:'cells.write',sheetId:'sheet-1',writes:[{row:0,col:0,input:'long value'}]}) : undefined;
-  const result = ticket ? ticket.result : runtime.restoreWithRowHeightRefresh(change!.status === 'committed' ? change!.commit.history : assert.fail('Expected history'), 'undo');
+  const result = ticket ? ticket.result : runtime.restoreWithHistoryRefresh(change!.status === 'committed' ? change!.commit.history : assert.fail('Expected history'), 'undo');
   while (!cancellationProbe) await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(ticket ? ticket.cancel() : runtime.cancelPendingCommands(),true);
   assert.equal((await result).status,'rejected');

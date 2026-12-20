@@ -1,3 +1,4 @@
+import {RUN_CELL_FONT_KEYS, stripRunFontKeys} from "../model/rich-cell-text";
 import {axisFormatsEqual} from "@msheet/core/axis-formats";
 import {readAuthoredFormat, axisBaseAt, settleRecordFormat, type AuthoredFormatSource} from "./authored-format-base";
 import { isCellCoordinate } from "@msheet/core/cell-address";
@@ -26,13 +27,17 @@ export function prepareCellFormatting(source: AuthoredFormatSource, writes: read
     budget.charge("maxMaterializedCells", 1);
     const patch = prepareAuthoredFormatPatch(format);
     const previous = editor.read(row, col);
+    const content = previous.present ? stripRunFontKeys(previous.value.content, RUN_CELL_FONT_KEYS.filter(key => Object.hasOwn(patch, key))) : undefined;
+    const runsChanged = previous.present && content !== previous.value.content;
     const base = readAuthoredFormat(source, row, col, previous);
     const mergedFormat = mergeCellFormats(base, patch as Partial<CellFormat>);
     const postBase = axisBaseAt({cells, ...(post ?? source)}, row, col);
-    if ((!previous.present || previous.value.format === undefined) && axisFormatsEqual(mergedFormat ?? {}, postBase ?? {})) continue;
-    const merged = settleRecordFormat(mergedFormat, postBase);
-    if (!previous.present && !merged) continue;
+    const inherits = (!previous.present || previous.value.format === undefined) && axisFormatsEqual(mergedFormat ?? {}, postBase ?? {});
+    if (!runsChanged && inherits) continue;
+    const merged = inherits ? undefined : settleRecordFormat(mergedFormat, postBase);
+    if (!runsChanged && !previous.present && !merged) continue;
     const next = {...(previous.present ? previous.value : {content: {kind: "literal" as const, input: "", value: null}})};
+    if (content) next.content = content;
     if (merged) next.format = merged; else delete next.format;
     if (!merged && next.content.kind === "literal" && next.content.input === "" && next.content.value === null && Object.keys(next).length === 1) {
       editor.delete(row, col); continue;

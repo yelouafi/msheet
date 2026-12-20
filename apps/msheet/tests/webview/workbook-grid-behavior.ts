@@ -3,12 +3,13 @@ import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runt
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {openWorkbookBrowser} from "./workbook-browser";
 import {DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT} from "@msheet/core/spreadsheet-defaults";
-import {runMenuCommand} from "./workbook-test-controls";
+import {currentWorkbookId, runMenuCommand, settleOpenedWorkbook, type WorkbookReopenChoice} from "./workbook-test-controls";
 const COL_HEADER_HEIGHT = 24, ROW_HEADER_WIDTH = 50;
 type GridViewportScrollTarget = {scrollLeft?: number; scrollTop?: number};
 const sheetId = "sheet-1";
 let fixtureIndex = 0;
-async function fixture(view: Bun.WebView, origin: string, commands: readonly WorkbookCommand[] = []) {
+/** `reopen` answers File > Open when this view already holds an earlier fixture (they share the file name Grid.msheet). */
+async function fixture(view: Bun.WebView, origin: string, commands: readonly WorkbookCommand[] = [], reopen?: WorkbookReopenChoice) {
   const ui = await openWorkbookBrowser(view, origin), name = `Grid fixture ${++fixtureIndex}`;
   const runtime = createWorkbookRuntime({rows: 220, cols: 40}, error => {throw error;});
   let bytes: Uint8Array;
@@ -17,8 +18,10 @@ async function fixture(view: Bun.WebView, origin: string, commands: readonly Wor
     for (const command of commands) expect((await runtime.execute(command)).status).not.toBe("rejected");
     bytes = (await new RuntimeMsheetFormatAdapter({}).export(runtime.snapshot().document())).bytes;
   } finally {runtime.dispose();}
+  const previous = await currentWorkbookId(view);
   await view.evaluate(`(() => {const data = new DataTransfer(); data.items.add(new File([new Uint8Array(${JSON.stringify([...bytes])})], 'Grid.msheet'));
     const input = document.querySelector('[data-testid="workbook-open-file"]'); input.files = data.files; input.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await settleOpenedWorkbook(view, previous, {reopen});
   await ui.wait(`document.querySelector('[data-testid="workbook-name"]')?.textContent`, name);
   await ui.saved();
   await view.evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
@@ -858,7 +861,7 @@ async function gridScenario9(view: Bun.WebView, origin: string) {
   let ui = await fixture(view, origin, [border(1, 2, "right", 1), hidden]);
   await waitForGridLayoutReady(view);
   await waitForExpression(view, borderCanvasHasPaintExpression("#111827"), "false");
-  ui = await fixture(view, origin, [border(1, 3, "left", 1), hidden]);
+  ui = await fixture(view, origin, [border(1, 3, "left", 1), hidden], "Keep both");
   const before = await ui.document();
   await waitForGridLayoutReady(view);
   await waitForExpression(view, borderCanvasHasPaintExpression("#111827"), "true");

@@ -111,7 +111,7 @@ it("renders each gridline segment and uses renderer text placement and font", as
   expect(centered.style.fontWeight).toBe("bold");
   expect(centered.style.fontStyle).toBe("italic");
   expect(centered.style.textDecoration).toBe("line-through");
-  expect(centered.style.paddingLeft).toBe("1mm"); expect(centered.style.paddingRight).toBe("1mm");
+  expect(centered.style.paddingLeft).toBe("1.0583333333333333mm"); expect(centered.style.paddingRight).toBe("1.0583333333333333mm");
   const blocked = view.getByText("right blocked").parentElement!;
   expect(blocked.style.textAlign).toBe("right"); expect(blocked.style.justifyContent).toBe("flex-end");
   expect(mm(blocked.parentElement!.style.width)).toBe("26.458333mm");
@@ -133,10 +133,10 @@ it("renders an icon-bearing cell's text inset and reduced text-box width", async
   expect(view.getAllByTestId("print-icon-set")).toHaveLength(1);
   const textBox = view.getByText("90").parentElement!;
   expect(textBox).toBe(view.getByTestId("print-cell-text"));
-  expect(mm(textBox.parentElement!.style.left)).toBe("22.277917mm");
-  expect(mm(textBox.parentElement!.style.width)).toBe("21.960417mm");
+  expect(mm(textBox.parentElement!.style.left)).toBe("23.071667mm");
+  expect(mm(textBox.parentElement!.style.width)).toBe("21.166667mm");
   expect(textBox.style.left).toBe("0mm");
-  expect(mm(textBox.style.width)).toBe("21.960417mm");
+  expect(mm(textBox.style.width)).toBe("21.166667mm");
   view.unmount(); session.dispose();
 });
 
@@ -180,7 +180,7 @@ it("round trips a numbered print family through CSS and passes the same family t
 it("preserves print text line height when scaling an open preview", async () => {
   const session = createWorkbookSession({rows: 1, cols: 1}, () => {}), sheetId = "sheet-1";
   expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "scaled"}]})).status).toBe("committed");
-  expect((await session.execute({kind: "cells.format", sheetId, writes: [{row: 0, col: 0, format: {fontSize: 16, fontFamily: "Georgia"}}]})).status).toBe("committed");
+  expect((await session.execute({kind: "cells.format", sheetId, writes: [{row: 0, col: 0, format: {fontSize: 13, fontFamily: "Georgia"}}]})).status).toBe("committed");
   expect((await session.execute({kind: "sheet.setPrintSettings", sheetId, settings: {
     orientation: "portrait", paperSize: {kind: "preset", id: "a4"}, margins: {kind: "preset", id: "normal"},
     scaling: {kind: "percentage", percentage: 100}, printGridlines: false, printHeadings: false,
@@ -188,13 +188,14 @@ it("preserves print text line height when scaling an open preview", async () => 
   const view = render(<WorkbookPrintPreview session={session} displayLanguage="en" onClose={() => {}} measureTextWidthPx={(text, font) => text.length * font.sizePt} />);
   expect(view.getAllByTestId("print-cell-text")).toHaveLength(1);
   const text = view.getByTestId("print-cell-text");
-  expect(text.style.fontSize).toBe("12pt");
-  expect(text.style.lineHeight).toBe("1.25");
+  expect(text.style.fontSize).toBe("9.75pt");
+  expect(text.style.font.replaceAll(" ", "")).toContain("/15pt");
+  expect((text.firstElementChild as HTMLElement).style.lineHeight).toBe("");
   fireEvent.change(view.getByRole("spinbutton", {name: "%"}), {target: {value: "50"}});
-  await waitFor(() => expect(text.style.fontSize).toBe("6pt"));
+  await waitFor(() => expect(text.style.fontSize).toBe("4.875pt"));
   expect(view.getAllByTestId("print-cell-text")).toHaveLength(1);
   expect(view.getByTestId("print-cell-text")).toBe(text);
-  expect(text.style.lineHeight).toBe("1.25");
+  expect(text.style.lineHeight).toBe("7.5pt");
   expect(session.snapshot().workbook.sheet(sheetId).printSettings?.scaling).toEqual({kind: "percentage", percentage: 50});
   view.unmount(); session.dispose();
 });
@@ -249,5 +250,91 @@ it("passes nonsquare fill geometry to CSS on both column pages", async () => {
       .toEqual([[["30.4mm", "10mm", "50.8mm", "6.35mm"], ["30.4mm", "16.35mm", "50.8mm", "12.7mm"]],
         [["5mm", "10mm", "50.8mm", "6.35mm"], ["5mm", "16.35mm", "50.8mm", "12.7mm"]]]);
     view.unmount();
+  } finally {session.dispose();}
+});
+
+it("renders measured repeat fill as fixed before/after spans and a clipped flexible leader", async () => {
+  const session = createWorkbookSession({rows: 2, cols: 2}, error => {throw error;});
+  try {
+    expect((await session.execute({kind: "workbook.batch", commands: [
+      {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "1235"}]},
+      {kind: "cells.format", sheetId: "sheet-1", writes: [{row: 0, col: 0, format: {displayFormat: '"x"*.0', align: "center", wrapStyle: "wrap"}}]},
+    ]})).status).toBe("committed");
+    const view = render(<WorkbookPrintPreview session={session} onClose={() => {}} measureTextWidthPx={text => text.length * 8} />);
+    expect(view.getAllByTestId("print-cell-text")).toHaveLength(1);
+    const text = view.getByTestId("print-cell-text"), spans = Array.from(text.querySelectorAll("span"));
+    expect(spans.map(span => span.textContent)).toEqual(["x", ".......", "1235"]);
+    expect(spans.map(span => span.style.flexShrink)).toEqual(["0", "1", "0"]);
+    expect(spans[1].style.overflow).toBe("hidden"); expect(spans[1].style.whiteSpace).toBe("pre");
+    expect(text.style.justifyContent).toBe("flex-start");
+    expect(text.style.lineHeight).toBe("15pt");
+    view.unmount();
+  } finally {session.dispose();}
+});
+
+it.each([
+  {percentage: 100, lineHeight: "15pt", rowHeight: "6.35mm"},
+  {percentage: 50, lineHeight: "7.5pt", rowHeight: "3.175mm"},
+])("centres a default-font single line in a 24px row at $percentage percent", async ({percentage, lineHeight, rowHeight}) => {
+  const session = createWorkbookSession({rows: 1, cols: 1}, error => {throw error;});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Centred"}]})).status).toBe("committed");
+    expect((await session.execute({kind: "sheet.setPrintSettings", sheetId: "sheet-1", settings: {
+      orientation: "portrait", paperSize: {kind: "preset", id: "a4"}, margins: {kind: "preset", id: "normal"},
+      scaling: {kind: "percentage", percentage}, printGridlines: true, printHeadings: false,
+    }})).status).toBe("committed");
+    const view = render(<WorkbookPrintPreview session={session} onClose={() => {}} measureTextWidthPx={(text, font) => text.length * font.sizePt} />);
+    const texts = view.getAllByTestId("print-cell-text"); expect(texts).toHaveLength(1);
+    const text = texts[0], wrapper = text.firstElementChild as HTMLElement;
+    expect(text.children).toHaveLength(1); expect(wrapper.children).toHaveLength(0);
+    expect(text.textContent).toBe("Centred");
+    expect(text.style.height).toBe(rowHeight); expect(text.style.lineHeight).toBe(lineHeight);
+    expect(text.style.alignItems).toBe("center"); expect(wrapper.style.lineHeight).toBe("");
+  } finally {session.dispose();}
+});
+
+it("renders 11px repeat-fill leader and value and merged plain text with 6.375pt line height at fifty percent", async () => {
+  const session = createWorkbookSession({rows: 2, cols: 2}, error => {throw error;});
+  const sheetId = "sheet-1";
+  try {
+    expect((await session.execute({kind: "workbook.batch", commands: [
+      {kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "1235"}, {row: 1, col: 0, input: "Merged"}]},
+      {kind: "cells.format", sheetId, writes: [
+        {row: 0, col: 0, format: {fontSize: 11, displayFormat: '"x"*.0'}},
+        {row: 1, col: 0, format: {fontSize: 11}},
+      ]},
+      {kind: "cells.merge", sheetId, range: {start: {row: 1, col: 0}, end: {row: 1, col: 1}}, mode: "all", coveredContent: "reject"},
+      {kind: "sheet.setPrintSettings", sheetId, settings: {
+        orientation: "portrait", paperSize: {kind: "preset", id: "a4"}, margins: {kind: "preset", id: "normal"},
+        scaling: {kind: "percentage", percentage: 50}, printGridlines: true, printHeadings: false,
+      }},
+    ]})).status).toBe("committed");
+    const view = render(<WorkbookPrintPreview session={session} onClose={() => {}} measureTextWidthPx={text => text.length * 8} />);
+    const texts = view.getAllByTestId("print-cell-text"); expect(texts).toHaveLength(2);
+    const fill = texts.find(text => text.textContent?.includes("1235"))!;
+    const spans = Array.from(fill.children) as HTMLElement[]; expect(spans).toHaveLength(3);
+    expect(spans.map(span => span.textContent)).toEqual(["x", ".", "1235"]);
+    expect(fill.style.lineHeight).toBe("6.375pt");
+    expect(spans.map(span => getComputedStyle(span).lineHeight)).toEqual(["6.375pt", "6.375pt", "6.375pt"]);
+    const merged = texts.find(text => text.textContent === "Merged")!;
+    expect(merged.closest('[data-testid="print-cell"]')).not.toBeNull();
+    expect(merged.children).toHaveLength(1);
+    expect(merged.style.fontSize).toBe("4.125pt"); expect(merged.style.lineHeight).toBe("6.375pt");
+    expect((merged.firstElementChild as HTMLElement).style.lineHeight).toBe("");
+  } finally {session.dispose();}
+});
+
+it.each(["wrap", "clip", "overflow"] as const)("uses breakable flex text only for %s cells", async wrapStyle => {
+  const session = createWorkbookSession({rows: 1, cols: 1}, error => {throw error;});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "UnbreakableLongWord"}]})).status).toBe("committed");
+    expect((await session.execute({kind: "cells.format", sheetId: "sheet-1", writes: [{row: 0, col: 0, format: {wrapStyle}}]})).status).toBe("committed");
+    const view = render(<WorkbookPrintPreview session={session} onClose={() => {}} measureTextWidthPx={text => text.length * 8} />);
+    const texts = view.getAllByTestId("print-cell-text"); expect(texts).toHaveLength(1);
+    expect(texts[0].children).toHaveLength(1); const wrapper = texts[0].firstElementChild as HTMLElement;
+    expect(wrapper.textContent).toBe("UnbreakableLongWord");
+    expect(wrapper.style.overflowWrap).toBe(wrapStyle === "wrap" ? "anywhere" : "normal");
+    expect(wrapper.style.minWidth).toBe(wrapStyle === "wrap" ? "0px" : "");
+    expect(wrapper.style.whiteSpace).toBe(wrapStyle === "wrap" ? "pre-wrap" : "pre");
   } finally {session.dispose();}
 });

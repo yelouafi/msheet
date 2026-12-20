@@ -31,7 +31,7 @@ test("replacement toolbar creates a table with rendered filter headers", async (
     await waitForExpression(view, `!document.querySelector('[role="dialog"][data-collapsed]') && document.querySelector('[data-testid="workbook-create-table-range"]')?.value === '=$A$1:$B$3'
       && document.activeElement?.getAttribute('data-testid') === 'workbook-create-table-range'`, "true");
     await view.evaluate(`document.querySelector('[role="dialog"] button[type="submit"]').click()`);
-    await waitForExpression(view, `!document.querySelector('[role="dialog"]') && document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 2 && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `!document.querySelector('[role="dialog"]') && document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 2 && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-create-table-browser.png', import.meta.url), await view.screenshot({format: "png"}));
     await view.click('button[aria-label="Undo"]');
     await waitForExpression(view, `document.querySelectorAll('button[data-testid^="workbook-table-filter-"]').length === 0 && document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Name'`, "true");
@@ -47,10 +47,10 @@ test("replacement toolbar creates a table with rendered filter headers", async (
     })()`);
     await waitForExpression(view, `document.querySelector('${panel} [data-testid="panel-target"]')?.textContent.startsWith('Sales ·') && !document.querySelector('${panel} input[type="checkbox"]').disabled`, "true");
     await view.evaluate(`document.querySelectorAll('${panel} input[type="checkbox"]')[1].click()`);
-    await waitForExpression(view, `document.querySelectorAll('${panel} input[type="checkbox"]')[1]?.checked && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `document.querySelectorAll('${panel} input[type="checkbox"]')[1]?.checked && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.evaluate(`(() => {const order = document.querySelector('${panel} select[aria-label="Order 1"]'); order.value = 'desc'; order.dispatchEvent(new Event('change', {bubbles: true}));})()`);
     await view.evaluate(`Array.from(document.querySelectorAll('${panel} button')).find(button => button.textContent === 'Apply').click()`);
-    await waitForExpression(view, `!document.querySelector('${panel} select').disabled && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await waitForExpression(view, `!document.querySelector('${panel} select').disabled && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`, "true");
     await view.evaluate(`(() => {const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus(); grid.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}));})()`);
     await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'B'`, "true");
     await Bun.write(new URL('../../../../.tmp/workbook-table-controls-browser.png', import.meta.url), await view.screenshot({format: "png"}));

@@ -1,5 +1,12 @@
+import {normalizeCellIndent} from "@msheet/core/cell-format";
+import {SHEET_CELL_INDENT_WIDTH} from "./sheet-canvas-types";
+
 /** Unit-free placement shared by canvas and print. */
 type TextAlign = "left" | "center" | "right";
+/** Grid paint indents only authored left alignment, before numeric paint fallback. */
+export function getCellTextIndentWidth(align: TextAlign, level: number | undefined): number {
+  return align === "left" ? (normalizeCellIndent(level) ?? 0) * SHEET_CELL_INDENT_WIDTH : 0;
+}
 export interface PaintedTextSpan {left: number; right: number}
 export function getCellTextLineLayout(input: {
   align: TextAlign; wrapStyle: string; left: number; width: number; paddingX: number;

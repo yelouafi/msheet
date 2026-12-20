@@ -1,6 +1,6 @@
 export interface HistoryTimelineCommit<Change> {
   readonly history: Change;
-  readonly rowHeightRefresh?: true;
+  readonly historyTransparent?: true;
   readonly historyRefresh?: Change;
   readonly origin: {readonly kind: "command"}
     | {readonly kind: "restore"; readonly change: Change; readonly direction: "undo" | "redo"};
@@ -30,6 +30,7 @@ export class WorkbookHistoryTimeline<Change, Outcome> {
   #tail: Promise<void> = Promise.resolve();
   #disposed = false;
   #generation = 0;
+  #ordinaryPublications = 0;
 
   constructor(workbook: HistoryTimelineWorkbook<Change, Outcome>, onListenerError: (error: unknown) => void, limit = 50) {
     if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError("Expected a positive history limit.");
@@ -67,12 +68,22 @@ export class WorkbookHistoryTimeline<Change, Outcome> {
 
   #restore(direction: "undo" | "redo"): Promise<Outcome | null> {
     const generation = this.#generation;
-    const result = this.#tail.then(() => {
+    const result = this.#tail.then(async () => {
       if (this.#disposed) throw new Error("History timeline is disposed.");
       if (generation !== this.#generation) return null;
-      const stack = direction === "undo" ? this.#undo : this.#redo;
-      if (!stack.length) return null;
-      return this.#workbook.restore(stack[stack.length - 1], direction);
+      const ordinary = this.#ordinaryPublications;
+      for (;;) {
+        const stack = direction === "undo" ? this.#undo : this.#redo;
+        if (!stack.length) return null;
+        const change = stack[stack.length - 1];
+        const outcome = await this.#workbook.restore(change, direction);
+        // A transparent publication can recompose the head during measurement.
+        // Retry only that same request; ordinary publications retain stale guards.
+        if (!this.#disposed && generation === this.#generation && ordinary === this.#ordinaryPublications
+          && stack[stack.length - 1] !== change && typeof outcome === "object" && outcome !== null
+          && "status" in outcome && outcome.status === "rejected" && "code" in outcome && outcome.code === "stale") continue;
+        return outcome;
+      }
     });
     // Resolve the head at execution time so concurrent undo requests consume
     // successive entries. A rejected operation must not poison later requests.
@@ -82,10 +93,11 @@ export class WorkbookHistoryTimeline<Change, Outcome> {
 
   #accept(commit: HistoryTimelineCommit<Change>): void {
     if (this.#disposed) return;
-    if (commit.rowHeightRefresh) {
+    if (commit.historyTransparent) {
       if (this.#refreshBoundary(commit.history)) this.#notify();
       return;
     }
+    this.#ordinaryPublications++;
     if (commit.origin.kind === "command") {
       this.#undo.push(commit.history);
       if (this.#undo.length > this.#limit) this.#undo.shift();

@@ -983,7 +983,7 @@ describe("printed overflow boundaries and placement", () => {
     const on = printOverflow(model).pages[0];
     expect(on.cells).toHaveLength(2);
     expect(on.texts).toHaveLength(1);
-    expect(on.texts[0]).toMatchObject({paintTextAlign: "right", textBoxLeftMm: 25.4, textBoxWidthMm: 25.4, textPaddingMm: 1, clipLeftMm: 25.4, clipWidthMm: 25.4});
+    expect(on.texts[0]).toMatchObject({paintTextAlign: "right", textBoxLeftMm: 25.4, textBoxWidthMm: 25.4, textPaddingMm: 1.0583333333333333, clipLeftMm: 25.4, clipWidthMm: 25.4});
     expect(verticalSegments(on)).toEqual([["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 76.2],
       ["v:2:0", 50.8, 0, 76.2], ["v:3:0", 76.2, 0, 76.2], ["v:4:0", 101.6, 0, 76.2]]);
     sheet.settings = {...sheet.settings, printGridlines: false};
@@ -1029,7 +1029,7 @@ describe("printed overflow boundaries and placement", () => {
     const page = printOverflow(model).pages[0];
     expect(page.cells).toHaveLength(1);
     expect(page.texts).toHaveLength(1);
-    expect(page.texts[0]).toMatchObject({fontSizePt: 6, textPaddingMm: 1, textBoxLeftMm: 12.7, textBoxWidthMm: 12.7});
+    expect(page.texts[0]).toMatchObject({fontSizePt: 6, textPaddingMm: 0.5291666666666667, textBoxLeftMm: 12.7, textBoxWidthMm: 12.7});
     expect(verticalSegments(page)).toEqual([["v:0:0", 0, 0, 38.1], ["v:1:0", 12.7, 0, 12.7],
       ["v:1:2", 12.7, 25.4, 12.7], ["v:2:0", 25.4, 0, 12.7], ["v:2:2", 25.4, 25.4, 12.7],
       ["v:3:0", 38.1, 0, 38.1], ["v:4:0", 50.8, 0, 38.1]]);
@@ -1387,7 +1387,7 @@ describe("printed centre-across edge rules", () => {
     expect(pages).toHaveLength(1);
     expect(pages[0].texts).toHaveLength(1);
     expect([pages[0].texts[0].textBoxLeftMm, pages[0].texts[0].textBoxWidthMm].map(n => Number(n.toFixed(6))))
-      .toEqual(kind === "icon set" ? [4.497917, 20.902083] : [0, 25.4]);
+      .toEqual(kind === "icon set" ? [5.291667, 20.108333] : [0, 25.4]);
     expect(pages[0].texts[0].paintTextAlign).toBe("center");
     expect(rowVerticals(pages[0])).toEqual([0, 25.4, 50.8, 76.2, 101.6, 127, 152.4, 177.8, 203.2]);
   });
@@ -1518,5 +1518,478 @@ describe("axis fill run page windows", () => {
       const hiddenOnly = preview(model).pages;
       expect(hiddenOnly).toHaveLength(2); expect(hiddenOnly.map(page => page.fills)).toEqual([[], []]);
     }
+  });
+});
+
+
+describe("rich print text", () => {
+  it.each([
+    {percentage: 100, expected: [[8.25, 8.25], [8.25, 5.5], [8.25, 5.5]]},
+    {percentage: 50, expected: [[4.125, 4.125], [4.125, 2.75], [4.125, 2.75]]},
+  ])("publishes nominal and glyph run sizes scaled once at $percentage percent", ({percentage, expected}) => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.settings.scaling = {kind: "percentage", percentage};
+    sheet.cells = [{...textCell(0, 0, "left", "x23"), format: {fontSize: 11}, runs: [
+      {text: "x"}, {text: "2", font: {vertAlign: "superscript"}}, {text: "3", font: {vertAlign: "subscript"}},
+    ]}];
+    let preview = printOverflow(model); expect(preview.pages).toHaveLength(1);
+    let page = preview.pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    expect(page.cells[0].segments).toHaveLength(3); expect(page.texts[0].segments).toHaveLength(3);
+    expect(page.cells[0].segments!.map(segment => [segment.nominalSizePt, segment.font.sizePt])).toEqual(expected);
+    expect(page.texts[0].segments!.map(segment => [segment.nominalSizePt, segment.font.sizePt])).toEqual(expected);
+    sheet.merges = {"0,0": {start: {row: 0, col: 0}, end: {row: 0, col: 1}}};
+    preview = printOverflow(model); expect(preview.pages).toHaveLength(1);
+    page = preview.pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(0);
+    expect(page.cells[0].mergedText?.segments).toHaveLength(3);
+    expect(page.cells[0].mergedText!.segments!.map(segment => [segment.nominalSizePt, segment.font.sizePt])).toEqual(expected);
+  });
+
+  it("projects scaled segment fonts, colours, decorations and script shifts into cells and texts", () => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.settings.scaling = {kind: "percentage", percentage: 50};
+    sheet.cells = [{row: 0, col: 0, text: "BoldRed23", hasContent: true, textAlign: "left",
+      format: {fontFamily: "Arial", fontSize: 16, textColor: "#123456", underline: true}, runs: [
+        {text: "Bold", font: {bold: true}},
+        {text: "Red", font: {fontFamily: "Georgia", fontSize: 20, textColor: "#ff0000", italic: true, underline: false, strikethrough: true}},
+        {text: "2", font: {fontSize: 12, vertAlign: "superscript"}},
+        {text: "3", font: {fontSize: 12, vertAlign: "subscript"}},
+      ]}];
+    const preview = printOverflow(model); expect(preview.pages).toHaveLength(1);
+    const page = preview.pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    const expected = [
+      {text: "Bold", font: {family: "Arial", sizePt: 6, weight: "bold", style: "normal"}, textColor: "#123456", textDecoration: "underline", baselineShiftPt: 0, nominalSizePt: 6, lineHeightPt: 9.375},
+      {text: "Red", font: {family: "Georgia", sizePt: 7.5, weight: "normal", style: "italic"}, textColor: "#ff0000", textDecoration: "line-through", baselineShiftPt: 0, nominalSizePt: 7.5, lineHeightPt: 11.625},
+      {text: "2", font: {family: "Arial", sizePt: 3, weight: "normal", style: "normal"}, textColor: "#123456", textDecoration: "underline", baselineShiftPt: 1.5, nominalSizePt: 4.5, lineHeightPt: 6.75},
+      {text: "3", font: {family: "Arial", sizePt: 3, weight: "normal", style: "normal"}, textColor: "#123456", textDecoration: "underline", baselineShiftPt: -0.75, nominalSizePt: 4.5, lineHeightPt: 6.75},
+    ];
+    expect(page.cells[0].segments).toEqual(expected); expect(page.texts[0].segments).toEqual(expected);
+  });
+
+  it("inherits display colour for fontless runs and preserves explicit run blue", () => {
+    const model = overflowFixture();
+    model.sheets[0].cells = [Object.assign(textCell(0, 0, "left", "RedBlue"), {
+      textColor: "#ff0000", format: {fontSize: 16, textColor: "#000000"},
+      runs: [{text: "Red"}, {text: "Blue", font: {textColor: "#0000ff"}}],
+    })];
+    const page = printOverflow(model).pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    expect(page.texts[0].segments).toHaveLength(2);
+    expect(page.texts[0].segments!.map(segment => segment.textColor)).toEqual(["#ff0000", "#0000ff"]);
+  });
+
+  it("keeps plain line boxes for fontless runs and nominal line height for scripts", () => {
+    const model = overflowFixture();
+    model.sheets[0].cells = [
+      textCell(0, 0, "left", "A"),
+      {...textCell(1, 0, "left", "A"), runs: [{text: "A"}]},
+      {...textCell(2, 0, "left", "23"), runs: [
+        {text: "2", font: {fontSize: 12, vertAlign: "superscript" as const}},
+        {text: "3", font: {fontSize: 12, vertAlign: "subscript" as const}},
+      ]},
+    ];
+    const page = printOverflow(model).pages[0]; expect(page.cells).toHaveLength(3); expect(page.texts).toHaveLength(3);
+    expect(page.texts[0]).toMatchObject({fontSizePt: 12, heightMm: 25.4});
+    expect(page.texts[1]).toMatchObject({fontSizePt: 12, heightMm: 25.4, segments: [
+      {font: {sizePt: 12}, lineHeightPt: 18.75, baselineShiftPt: 0},
+    ]});
+    expect(page.texts[2].segments).toHaveLength(2);
+    expect(page.texts[2].segments).toMatchObject([
+      {font: {sizePt: 6}, lineHeightPt: 13.5, baselineShiftPt: 3},
+      {font: {sizePt: 6}, lineHeightPt: 13.5, baselineShiftPt: -1.5},
+    ]);
+  });
+
+  it("suppresses both neighbours for a wide second rich line after a fitting first line", () => {
+    const model = overflowFixture();
+    model.sheets[0].cells = [{...textCell(1, 1, "center", "a\nab"), runs: [
+      {text: "a\n"}, {text: "a", font: {fontSize: 72}}, {text: "b", font: {fontSize: 64}},
+    ]}];
+    const page = printOverflow(model).pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    // A 12px first line fits the 96px cell; the 102px second line crosses both sides.
+    expect(verticalSegments(page)).toEqual([
+      ["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 25.4], ["v:1:2", 25.4, 50.8, 25.4],
+      ["v:2:0", 50.8, 0, 25.4], ["v:2:2", 50.8, 50.8, 25.4],
+      ["v:3:0", 76.2, 0, 76.2], ["v:4:0", 101.6, 0, 76.2],
+    ]);
+  });
+
+  it("measures overflow with each run's italic Georgia font", () => {
+    const model = overflowFixture();
+    model.sheets[0].cells = [{...textCell(1, 1, "left", "ab"), format: {fontFamily: "Arial", fontSize: 16},
+      runs: [{text: "a"}, {text: "b", font: {fontFamily: "Georgia", italic: true}}]}];
+    const page = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: (text, font) =>
+      text.length * (font.family === "Georgia" && font.style === "italic" ? 90 : 12)}).pages[0];
+    expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1); expect(page.texts[0].segments).toHaveLength(2);
+    expect(verticalSegments(page)).toEqual([
+      ["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 76.2],
+      ["v:2:0", 50.8, 0, 25.4], ["v:2:2", 50.8, 50.8, 25.4],
+      ["v:3:0", 76.2, 0, 76.2], ["v:4:0", 101.6, 0, 76.2],
+    ]);
+  });
+
+  it.each(["page-break", "print-area"] as const)("carries C1 rich overflow into the D window for %s", kind => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    const owner = {...textCell(0, 2, "left", "OverflowBlue"), runs: [
+      {text: "Overflow", font: {bold: true}}, {text: "Blue", font: {italic: true, textColor: "#0000ff"}},
+    ]};
+    if (kind === "page-break") {sheet.cells = [owner]; sheet.settings.manualColumnBreaks = [3];}
+    else {
+      sheet.cells = []; sheet.contextCells = [owner];
+      sheet.regions = [{topLeft: {row: 0, col: 3}, bottomRight: {row: 2, col: 3}}];
+    }
+    const preview = printOverflow(model); expect(preview.pages).toHaveLength(kind === "page-break" ? 2 : 1);
+    const page = preview.pages.at(-1)!; expect(page.cells).toHaveLength(0); expect(page.texts).toHaveLength(1);
+    expect(page.columns.map(column => column.index)).toEqual([3]);
+    expect(page.texts[0]).toMatchObject({row: 0, col: 2, text: "OverflowBlue", clipLeftMm: 0});
+    expect([page.texts[0].textBoxLeftMm, page.texts[0].textBoxWidthMm, page.texts[0].clipWidthMm]
+      .map(value => Number(value.toFixed(6)))).toEqual([-25.4, 25.4, 25.4]);
+    expect(page.texts[0].segments).toHaveLength(2);
+    expect(page.texts[0].segments).toMatchObject([
+      {text: "Overflow", font: {weight: "bold", style: "normal"}, textColor: "#111827"},
+      {text: "Blue", font: {weight: "normal", style: "italic"}, textColor: "#0000ff"},
+    ]);
+  });
+
+  it("normalises the base print size exactly like a fontless rich segment", () => {
+    const model = overflowFixture();
+    model.sheets[0].cells = [{...textCell(0, 0, "left", "A"), format: {fontSize: 11.5}, runs: [{text: "A"}]}];
+    const page = printOverflow(model).pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    expect(page.cells[0].fontSizePt).toBe(9); expect(page.texts[0].segments).toHaveLength(1);
+    expect(page.texts[0].segments![0].font.sizePt).toBe(9);
+  });
+
+  it.each(["right", "center"] as const)("sums rich line pieces for %s placement, overflow clipping and gridline suppression", textAlign => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.cells = [{...textCell(1, 1, textAlign, "ab\r\ncd"), runs: [
+      {text: "a", font: {fontSize: 72}}, {text: "b\r\nc", font: {fontSize: 64}}, {text: "d", font: {fontSize: 72}},
+    ]}];
+    const page = printOverflow(model).pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    expect(page.texts[0]).toMatchObject({paintTextAlign: textAlign, textBoxLeftMm: 25.4, textBoxWidthMm: 25.4,
+      clipLeftMm: 0, clipWidthMm: textAlign === "right" ? 50.8 : 101.6});
+    // Each rich line is 102px (54 + 48), while the same plain line is 24px.
+    expect(verticalSegments(page)).toEqual(textAlign === "right" ? [
+      ["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 25.4], ["v:1:2", 25.4, 50.8, 25.4],
+      ["v:2:0", 50.8, 0, 76.2], ["v:3:0", 76.2, 0, 76.2], ["v:4:0", 101.6, 0, 76.2],
+    ] : [
+      ["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 25.4], ["v:1:2", 25.4, 50.8, 25.4],
+      ["v:2:0", 50.8, 0, 25.4], ["v:2:2", 50.8, 50.8, 25.4], ["v:3:0", 76.2, 0, 76.2], ["v:4:0", 101.6, 0, 76.2],
+    ]);
+    sheet.cells[0].runs = undefined;
+    const plain = printOverflow(model).pages[0]; expect(plain.texts).toHaveLength(1);
+    expect(plain.gridlines.vertical).toHaveLength(5);
+  });
+
+  it("measures explicit rich lines separately rather than adding widths across a newline", () => {
+    const model = overflowFixture();
+    model.sheets[0].cells = [{...textCell(1, 1, "center", "a\r\nb"),
+      runs: [{text: "a", font: {fontSize: 72}}, {text: "\r\nb", font: {fontSize: 64}}]}];
+    const page = printOverflow(model).pages[0]; expect(page.texts).toHaveLength(1);
+    // 54px and 48px both fit; their 102px sum would suppress both adjacent boundaries.
+    expect(verticalSegments(page)).toEqual([
+      ["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 76.2], ["v:2:0", 50.8, 0, 76.2],
+      ["v:3:0", 76.2, 0, 76.2], ["v:4:0", 101.6, 0, 76.2],
+    ]);
+  });
+
+  it("uses rich width for blocked numeric right alignment", () => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.cells = [{...textCell(1, 0, "right", "12"), isNumeric: true, runs: [{text: "1", font: {fontSize: 72}}, {text: "2", font: {fontSize: 64}}]}];
+    const page = printOverflow(model).pages[0]; expect(page.texts).toHaveLength(1);
+    expect(page.texts[0]).toMatchObject({paintTextAlign: "left", clipLeftMm: 0, clipWidthMm: 25.4});
+    sheet.cells[0].runs = undefined;
+    expect(printOverflow(model).pages[0].texts[0].paintTextAlign).toBe("right");
+  });
+
+  it("carries merged segments and drops them for hidden anchors, hidden text and fill", () => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    const runs = [{text: "Rich", font: {bold: true}}];
+    sheet.cells = [{...textCell(0, 0, "left", "Rich"), runs}];
+    sheet.merges = {"0,0": {start: {row: 0, col: 0}, end: {row: 0, col: 1}}};
+    let page = printOverflow(model).pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(0);
+    expect(page.cells[0].mergedText?.segments).toEqual([{text: "Rich", font: {family: "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif", sizePt: 12, weight: "bold", style: "normal"}, textColor: "#111827", textDecoration: "none", baselineShiftPt: 0, nominalSizePt: 12, lineHeightPt: 18.75}]);
+    sheet.hiddenColumns = {0: true};
+    page = printOverflow(model).pages[0]; expect(page.cells).toHaveLength(1);
+    expect(page.cells[0].mergedText?.text).toBe("");
+    expect(page.cells[0].mergedText?.segments).toBeUndefined();
+    sheet.hiddenColumns = {}; sheet.merges = {};
+    sheet.cells = [
+      {...textCell(0, 0, "left", "Rich"), runs, format: {dataBar: {ratio: 0.5, axisRatio: 0, axisColor: "#000000", color: "#ff0000", direction: "positive", showValue: false}}},
+      {...textCell(1, 0, "left", "Rich"), runs, hidden: true},
+      {...textCell(2, 0, "left", "Rich"), runs, fill: {char: ".", index: 0}},
+    ];
+    page = printOverflow(model).pages[0]; expect(page.cells).toHaveLength(3); expect(page.texts).toHaveLength(1);
+    expect(page.cells.map(cell => cell.segments)).toEqual([undefined, undefined, undefined]);
+    expect(page.texts[0].segments).toBeUndefined(); expect(page.texts[0].fillLayout).toBeDefined();
+    sheet.merges = {"2,0": {start: {row: 2, col: 0}, end: {row: 2, col: 1}}};
+    page = printOverflow(model).pages[0]; expect(page.cells).toHaveLength(3);
+    expect(page.texts).toHaveLength(0);
+    const merged = page.cells.find(cell => cell.row === 2);
+    expect(merged).toBeDefined(); expect(merged!.isMerged).toBe(true);
+    expect(merged!.mergedText).toBeDefined();
+    expect(merged!.fill).toEqual({char: ".", index: 0});
+    expect(merged!.mergedText!.fill).toEqual({char: ".", index: 0});
+    expect(merged!.mergedText!.fillLayout).toMatchObject({before: "", after: "Rich", repeatCount: 11, repeat: "..........."});
+    expect(merged!.segments).toBeUndefined(); expect(merged!.mergedText!.segments).toBeUndefined();
+  });
+
+  it("lets explicit run false override pivot total bold and hyperlink underline", () => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.cells = [{...textCell(0, 0, "left", "BoldNormal"), hyperlink: true,
+      pivotTableStyle: {styleId: "mediumGreen", role: "grandTotal", bodyRowIndex: 1, dataColumnIndex: 0,
+        showColumnHeaders: true, showRowHeaders: true, bandedRows: false, bandedColumns: false},
+      runs: [{text: "Bold"}, {text: "Normal", font: {bold: false, underline: false}}]}];
+    const page = printOverflow(model).pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    expect(page.cells[0].fontWeight).toBe("bold");
+    expect(page.texts[0].segments).toHaveLength(2);
+    expect(page.texts[0].segments!.map(segment => [segment.text, segment.font.weight])).toEqual([["Bold", "bold"], ["Normal", "normal"]]);
+    expect(page.texts[0].segments![1]).toEqual({text: "Normal", font: {family: "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif", sizePt: 12, weight: "normal", style: "normal"}, textColor: "#0563c1", textDecoration: "none", baselineShiftPt: 0, nominalSizePt: 12, lineHeightPt: 18.75});
+  });
+});
+
+
+describe("print grid line height and padding", () => {
+  it.each([
+    {size: 13, percentage: 100, fontSizePt: 9.75, lineHeightPt: 15, padding: 1.0583333333333333},
+    {size: 18, percentage: 100, fontSizePt: 13.5, lineHeightPt: 21, padding: 1.0583333333333333},
+    {size: 11, percentage: 50, fontSizePt: 4.125, lineHeightPt: 6.375, padding: 0.5291666666666667},
+  ])("publishes nominal $size px at $percentage percent in cells, page windows and merged text", ({size, percentage, fontSizePt, lineHeightPt, padding}) => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.settings.scaling = {kind: "percentage", percentage};
+    sheet.cells = [{...textCell(0, 0, "left", "A"), format: {fontSize: size}}];
+    let preview = printOverflow(model); expect(preview.pages).toHaveLength(1);
+    let page = preview.pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    expect(page.cells[0]).toMatchObject({fontSizePt, lineHeightPt});
+    expect(page.texts[0]).toMatchObject({fontSizePt, lineHeightPt, textPaddingMm: padding});
+    sheet.merges = {"0,0": {start: {row: 0, col: 0}, end: {row: 0, col: 1}}};
+    preview = printOverflow(model); expect(preview.pages).toHaveLength(1);
+    page = preview.pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(0);
+    expect(page.cells[0].mergedText).toMatchObject({fontSizePt, lineHeightPt, textPaddingMm: padding});
+  });
+
+  it.each([
+    {percentage: 100, expected: [21, 12.75]},
+    {percentage: 50, expected: [10.5, 6.375]},
+  ])("uses nominal run grid line heights at $percentage percent including superscripts", ({percentage, expected}) => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.settings.scaling = {kind: "percentage", percentage};
+    sheet.cells = [{...textCell(0, 0, "left", "A2"), format: {fontSize: 30}, runs: [
+      {text: "A", font: {fontSize: 18}}, {text: "2", font: {fontSize: 11, vertAlign: "superscript"}},
+    ]}];
+    const preview = printOverflow(model); expect(preview.pages).toHaveLength(1);
+    const page = preview.pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    expect(page.texts[0].segments).toHaveLength(2);
+    expect(page.texts[0].segments!.map(segment => segment.lineHeightPt)).toEqual(expected);
+    expect(page.cells[0].segments).toEqual(page.texts[0].segments);
+  });
+
+  it("carries line height through an overflow page window", () => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.settings.manualColumnBreaks = [1];
+    sheet.cells = [{...textCell(0, 0, "left", "abcdefghijklmnopqrstuvwxyz"), format: {fontSize: 13}}];
+    const preview = printOverflow(model); expect(preview.pages).toHaveLength(2);
+    expect(preview.pages.map(page => page.texts.length)).toEqual([1, 1]);
+    expect(preview.pages.map(page => page.texts[0].lineHeightPt)).toEqual([15, 15]);
+    expect(preview.pages[1].cells).toHaveLength(0);
+  });
+
+  it("keeps 45px mixed-run text before the next page at fifty percent with a visible unbroken boundary", () => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.settings.scaling = {kind: "percentage", percentage: 50};
+    sheet.settings.manualColumnBreaks = [1];
+    sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 1}}];
+    // At 50%, the two measured runs are 27px + 18px = 45px. Grid padding
+    // starts them at 2px inside a 48px column, before its right boundary.
+    sheet.cells = [{...textCell(0, 0, "left", "ab"), runs: [
+      {text: "a", font: {fontSize: 72}}, {text: "b", font: {fontSize: 48}},
+    ]}];
+    let preview = printOverflow(model); expect(preview.pages).toHaveLength(2);
+    expect(preview.pages.map(page => page.cells.length)).toEqual([1, 0]);
+    expect(preview.pages.map(page => page.texts.length)).toEqual([1, 0]);
+    expect(preview.pages[0].texts[0].segments).toHaveLength(2);
+    expect(preview.pages[0].texts[0].text).toBe("ab");
+    delete sheet.settings.manualColumnBreaks;
+    preview = printOverflow(model); expect(preview.pages).toHaveLength(1);
+    expect(preview.pages[0].texts).toHaveLength(1);
+    expect(verticalSegments(preview.pages[0])).toEqual([
+      ["v:0:0", 0, 0, 12.7], ["v:1:0", 12.7, 0, 12.7], ["v:2:0", 25.4, 0, 12.7],
+    ]);
+  });
+
+  it("keeps mixed-font overflow spilling and suppresses only painted gridline boundaries with grid padding", () => {
+    const model = overflowFixture();
+    model.sheets[0].cells = [{...textCell(1, 1, "left", "ab"), runs: [
+      {text: "a", font: {fontSize: 72}}, {text: "b", font: {fontSize: 64}},
+    ]}];
+    const preview = printOverflow(model); expect(preview.pages).toHaveLength(1);
+    const page = preview.pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    expect(page.texts[0]).toMatchObject({textPaddingMm: 1.0583333333333333, clipLeftMm: 25.4});
+    expect(page.texts[0].clipWidthMm).toBeCloseTo(76.2);
+    expect(page.texts[0].segments).toHaveLength(2);
+    expect(verticalSegments(page)).toEqual([
+      ["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 76.2],
+      ["v:2:0", 50.8, 0, 25.4], ["v:2:2", 50.8, 50.8, 25.4],
+      ["v:3:0", 76.2, 0, 76.2], ["v:4:0", 101.6, 0, 76.2],
+    ]);
+  });
+});
+
+describe("print wrap width parity", () => {
+  const iconSet = {iconSet: "3Arrows" as const, iconIndex: 1 as const, showValue: true};
+  it.each([
+    {percentage: 100, left: 5.291667, width: 24.870833, boundaries: [0, 30.1625, 55.5625]},
+    {percentage: 50, left: 2.645833, width: 12.435417, boundaries: [0, 15.08125, 27.78125]},
+  ])("hides the crossed icon overflow boundary but keeps the blocker at $percentage percent", ({percentage, left, width, boundaries}) => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.settings.scaling = {kind: "percentage", percentage};
+    sheet.rowHeights = {0: 24};
+    sheet.columnWidths = {0: 96, 1: 18, 2: 96};
+    sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 2}}];
+    // Grid ink starts at 24px, reaches the 114px blocker, and crosses x=96.
+    // The effective icon clip is only 94px wide, less than the 96px owner.
+    sheet.cells = [{...textCell(0, 0, "left"), format: {fontSize: 16, iconSet}}, textCell(0, 2, "left", "x")];
+    const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: (text, font) => text.length * 8 * font.sizePt / 12});
+    expect(preview.pages).toHaveLength(1); const page = preview.pages[0];
+    expect(page.cells).toHaveLength(2); expect(page.texts).toHaveLength(2);
+    expect(page.texts[0].clipLeftMm).toBeCloseTo(left, 6);
+    expect(page.texts[0].clipWidthMm).toBeCloseTo(width, 6);
+    expect(page.gridlines.vertical.map(line => line.key)).toEqual(["v:0:0", "v:2:0", "v:3:0"]);
+    expect(page.gridlines.vertical.map(line => Number(line.leftMm.toFixed(6)))).toEqual(boundaries);
+  });
+
+  it.each([false, true])("keeps the A/B gridline and clips leftward icon overflow at x=116 for numeric=%s", isNumeric => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.rowHeights = {0: 24};
+    sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 1}}];
+    sheet.cells = [{...textCell(0, 1, "right", "123456789012345"), isNumeric, format: {fontSize: 16, iconSet}}];
+    const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8});
+    expect(preview.pages).toHaveLength(1); const page = preview.pages[0];
+    expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    expect(page.texts[0].paintTextAlign).toBe("right");
+    expect(page.texts[0].clipLeftMm).toBeCloseTo(30.691667, 6);
+    expect(page.texts[0].clipWidthMm).toBeCloseTo(20.108333, 6);
+    expect(page.gridlines.vertical.map(line => Number(line.leftMm.toFixed(6)))).toEqual([0, 25.4, 50.8]);
+  });
+
+  it("reserves the full merged icon height across a break before row 2 while clipping each fragment", () => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.settings.manualRowBreaks = [1];
+    sheet.rowHeights = {0: 16, 1: 16};
+    sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 1, col: 0}}];
+    sheet.merges = {"0,0": {start: {row: 0, col: 0}, end: {row: 1, col: 0}}};
+    sheet.cells = [{...textCell(0, 0, "right", "9xxxxxxxxxxxxxxxxx"), isNumeric: true,
+      format: {fontSize: 16, iconSet, wrapStyle: "wrap"}}];
+    const preview = printOverflow(model); expect(preview.pages).toHaveLength(2);
+    for (const page of preview.pages) {
+      expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(0);
+      const cell = page.cells[0], text = cell.mergedText!;
+      expect(cell.mergeClipped).toBe(true);
+      expect(cell.heightMm).toBeCloseTo(4.233333, 6);
+      expect(text.heightMm).toBeCloseTo(4.233333, 6);
+      expect(text.textBoxLeftMm).toBeCloseTo(5.291667, 6);
+      expect(text.textBoxWidthMm).toBeCloseTo(20.108333, 6);
+      expect(text.clipLeftMm).toBeCloseTo(5.291667, 6);
+      expect(text.clipWidthMm).toBeCloseTo(20.108333, 6);
+    }
+    expect(preview.pages.map(page => page.cells[0].mergedText!.text)).toEqual(["9xxxxxxxxxxxxxxxxx", ""]);
+  });
+
+  it.each([
+    {height: 24, percentage: 100, inset: 5.291667, width: 20.108333, hasGlyph: true},
+    {height: 16, percentage: 100, inset: 3.704167, width: 21.695833, hasGlyph: true},
+    {height: 24, percentage: 50, inset: 2.645833, width: 10.054167, hasGlyph: true},
+    {height: 16, percentage: 50, inset: 1.852083, width: 10.847917, hasGlyph: true},
+    {height: 6, percentage: 100, inset: 3.704167, width: 21.695833, hasGlyph: false},
+    {height: 4, percentage: 50, inset: 1.852083, width: 10.847917, hasGlyph: false},
+  ])("reserves the grid icon slot in a $height px row at $percentage percent even without a glyph", ({height, percentage, inset, width, hasGlyph}) => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.rowHeights = {0: height};
+    sheet.settings.scaling = {kind: "percentage", percentage};
+    sheet.cells = [{...textCell(0, 0, "left", "90 suffix"), isNumeric: true, format: {wrapStyle: "wrap", iconSet}}];
+    const preview = printOverflow(model); expect(preview.pages).toHaveLength(1);
+    const page = preview.pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    expect(page.texts[0].textBoxLeftMm).toBeCloseTo(inset, 6);
+    expect(page.texts[0].textBoxWidthMm).toBeCloseTo(width, 6);
+    expect(page.texts[0].clipLeftMm).toBeCloseTo(inset, 6);
+    expect(page.texts[0].clipWidthMm).toBeCloseTo(width, 6);
+    expect(page.cells[0].iconSet !== undefined).toBe(hasGlyph);
+  });
+
+  for (const rich of [false, true]) for (const wrapStyle of ["wrap", "clip", "overflow"] as const) {
+    it.each([
+      {align: "left" as const, percentage: 100, left: 11.641667, width: 13.758333, clip: 5.291667, clipWidth: 20.108333},
+      {align: "left" as const, percentage: 50, left: 5.820833, width: 6.879167, clip: 2.645833, clipWidth: 10.054167},
+      {align: "right" as const, percentage: 100, left: 5.291667, width: 20.108333, clip: 5.291667, clipWidth: 20.108333},
+      {align: "center" as const, percentage: 100, left: 5.291667, width: 20.108333, clip: 5.291667, clipWidth: 20.108333},
+    ])(`keeps indent separate from the icon clip for ${rich ? "rich" : "plain"} ${wrapStyle} $align at $percentage percent`, ({align, percentage, left, width, clip, clipWidth}) => {
+      const model = overflowFixture(), sheet = model.sheets[0];
+      sheet.settings.scaling = {kind: "percentage", percentage};
+      sheet.cells = [{...textCell(0, 0, align, "90"), format: {indent: 2, wrapStyle, iconSet},
+        ...(rich ? {runs: [{text: "90", font: {bold: true}}]} : {})}];
+      const preview = printOverflow(model); expect(preview.pages).toHaveLength(1);
+      const page = preview.pages[0]; expect(page.texts).toHaveLength(1); expect(page.cells).toHaveLength(1);
+      const text = page.texts[0];
+      expect(text.textBoxLeftMm).toBeCloseTo(left, 6); expect(text.textBoxWidthMm).toBeCloseTo(width, 6);
+      expect(text.clipLeftMm).toBeCloseTo(clip, 6);
+      // Overflow owns the remaining empty columns; wrap/clip stop at their source cell.
+      expect(text.clipWidthMm).toBeCloseTo(wrapStyle === "overflow" && align !== "right" ? (percentage === 50 ? 48.154167 : 96.308333) : clipWidth, 6);
+      expect(text.segments?.length ?? 0).toBe(rich ? 1 : 0);
+      expect(page.cells[0]).not.toHaveProperty("textIndentMm");
+    });
+  }
+
+  it("counts indent in overflow spans and in the gridline threshold when the unindented text fits", () => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    // 80px fits in 96-8=88px, but not in 96-8-24=64px. Painted span is [28,108].
+    sheet.cells = [{...textCell(1, 0, "left", "abcdefghij"), format: {indent: 2}}];
+    const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8});
+    expect(preview.pages).toHaveLength(1); const page = preview.pages[0];
+    expect(page.texts).toHaveLength(1);
+    expect(page.texts[0].textBoxLeftMm).toBeCloseTo(6.35, 6);
+    expect(page.texts[0].textPaddingMm).toBeCloseTo(1.058333, 6);
+    expect(verticalSegments(page)).toEqual([
+      ["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 25.4], ["v:1:2", 25.4, 50.8, 25.4],
+      ["v:2:0", 50.8, 0, 76.2], ["v:3:0", 76.2, 0, 76.2], ["v:4:0", 101.6, 0, 76.2],
+    ]);
+    sheet.settings.manualColumnBreaks = [1];
+    const paged = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8});
+    expect(paged.pages).toHaveLength(2);
+    expect(paged.pages[1].texts).toHaveLength(1); // Only the indented painted span reaches page 2.
+    expect(paged.pages[1].texts[0].textBoxLeftMm).toBeCloseTo(-19.05, 6);
+  });
+
+  it("does not indent a numeric right-aligned cell that flips to left paint", () => {
+    const model = overflowFixture();
+    model.sheets[0].cells = [{...textCell(1, 0, "right", "123456789012"), isNumeric: true, format: {indent: 2}}];
+    const page = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8}).pages[0];
+    expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    expect(page.texts[0]).toMatchObject({paintTextAlign: "left", textBoxLeftMm: 0, textBoxWidthMm: 25.4, clipLeftMm: 0, clipWidthMm: 25.4});
+  });
+
+  it("keeps merged indent out of the merged clip", () => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.cells = [{...textCell(0, 0, "left", "Rich"), format: {indent: 2, wrapStyle: "wrap"}, runs: [{text: "Rich", font: {bold: true}}]}];
+    sheet.merges = {"0,0": {start: {row: 0, col: 0}, end: {row: 0, col: 1}}};
+    const page = printOverflow(model).pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(0);
+    expect(page.cells[0].mergedText).toMatchObject({textBoxLeftMm: 6.35, clipLeftMm: 0, clipWidthMm: 50.8});
+    expect(page.cells[0].mergedText!.textBoxWidthMm).toBeCloseTo(44.45, 6);
+    expect(page.cells[0]).not.toHaveProperty("textIndentMm");
+  });
+
+  for (const indent of [2, 2.4]) for (const align of ["left", "center", "right"] as const) it.each([
+    {percentage: 100, before: 12.7, fill: 13.758333, after: 15.875, right: 24.341667, left: 11.641667, width: 13.758333},
+    {percentage: 50, before: 6.35, fill: 6.879167, after: 7.9375, right: 12.170833, left: 5.820833, width: 6.879167},
+  ])(`preserves repeat fill numbers with indent ${indent} and icon for ${align} alignment at $percentage percent`, ({percentage, before, fill, after, right, left, width}) => {
+    const model = overflowFixture();
+    model.sheets[0].settings.scaling = {kind: "percentage", percentage};
+    model.sheets[0].cells = [{...textCell(0, 0, align, "1235"), format: {indent, iconSet}, fill: {char: ".", index: 0}}];
+    const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: (text, font) => text.length * 8 * font.sizePt / 9.75});
+    expect(preview.pages).toHaveLength(1); const page = preview.pages[0]; expect(page.cells).toHaveLength(1);
+    expect(page.texts).toHaveLength(1); const text = page.texts[0];
+    expect(text.fillLayout).toMatchObject({before: "", after: "1235", repeat: ".", repeatCount: 1});
+    expect(text.fillLayout!.beforeLeft).toBeCloseTo(before, 6);
+    expect(text.fillLayout!.fillLeft).toBeCloseTo(fill, 6);
+    expect(text.fillLayout!.afterLeft).toBeCloseTo(after, 6);
+    expect(text.fillLayout!.right).toBeCloseTo(right, 6);
+    expect(text.textBoxLeftMm).toBeCloseTo(left, 6);
+    expect(text.textBoxWidthMm).toBeCloseTo(width, 6);
   });
 });

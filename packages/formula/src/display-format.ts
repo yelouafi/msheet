@@ -7,8 +7,9 @@ import {
   type CompiledDisplayFormat,
   type CompiledDisplayFormatSection,
 } from "./display-format-compiler";
-import { parseDisplayFormat } from "./display-format-parser";
+import { tokenizeDisplayFormat, type DisplayFormatToken } from "./display-format-parser";
 import {
+  type NumberValue,
   readNumberFormatScale,
   formatNumericForDisplay,
   formatRoundedNumber,
@@ -68,6 +69,9 @@ const compiledDisplayFormatCache = new Map<string, CompiledDisplayFormat>();
 export interface FormattedCellDisplay {
   text: string;
   color?: string;
+  /** UTF-16 position of the sole text placeholder, absent for substituted text. */
+  valueOffset?: number;
+  fill?: {char: string; index: number};
 }
 
 export function getCellDisplayFormat(
@@ -269,33 +273,65 @@ function resolveCompiledDisplayFormatColor(
   return DISPLAY_FORMAT_COLOR_MAP[color.toLowerCase()] ?? undefined;
 }
 
-function stepNumericPatternFractionDigits(pattern: string, delta: number): string {
-  const nextScientific = pattern.match(/^([^#0?,.E%]*)(0+)(?:\.([#0?]+))?E(\+?)(0+)(%?)([^#0?,.E%]*)$/i);
-
-  if (nextScientific) {
-    const [, prefix, integerPart, fractionPart = "", exponentSign = "", exponentDigits, percentSuffix = "", suffix = ""] = nextScientific;
-    const fractionLength = Math.max(0, fractionPart.length + delta);
-    return `${prefix}${integerPart}${fractionLength > 0 ? `.${"0".repeat(fractionLength)}` : ""}E${exponentSign}${exponentDigits}${percentSuffix}${suffix}`;
-  }
-
-  const nextStandard = pattern.match(/^([^#0?,.E%]*)([?#,0]+)(?:\.([#0?]+))?(%?)([^#0?,.E%]*)$/);
-  if (!nextStandard) return pattern;
-
-  const [, prefix, integerPart, fractionPart = "", percentSuffix = "", suffix = ""] = nextStandard;
-  const fractionLength = Math.max(0, fractionPart.length + delta);
-  return `${prefix}${integerPart}${fractionLength > 0 ? `.${"0".repeat(fractionLength)}` : ""}${percentSuffix}${suffix}`;
+function isDigitPlaceholder(token: DisplayFormatToken): boolean {
+  return token.kind === "number" && /^[0#?]$/.test(token.raw);
 }
 
-function stepSectionFractionDigits(body: string, delta: number): string {
-  const compiled = getCompiledDisplayFormat(body);
-  if (!compiled || compiled.sections.length !== 1 || compiled.sections[0]?.kind !== "number") {
-    return body;
-  }
+function stepSectionFractionDigits(
+  section: CompiledDisplayFormatSection,
+  delta: number,
+): {raw: string; fractionDigits: number} | undefined {
+  if (section.kind !== "number") return undefined;
 
-  const pattern = compiled.sections[0].numericPattern ?? body;
-  if (!pattern.includes('"') && !pattern.includes("\\")) return stepNumericPatternFractionDigits(pattern, delta);
-  const literals = protectNumericFormatLiterals(pattern);
-  return literals.restore(stepNumericPatternFractionDigits(literals.pattern, delta));
+  // Use raw rather than compiled numericPattern: compilation consumes fill,
+  // spacing and escapes. Raw also retains whitespace before directives.
+  const tokens = tokenizeDisplayFormat(section.raw);
+  const digits = tokens.flatMap((token, index) => isDigitPlaceholder(token) ? [index] : []);
+  if (!digits.length) return undefined;
+  if (tokens.some((token, index) => token.kind === "literal" && token.raw === "/"
+    && index > digits[0])) return undefined;
+  const decimals = tokens.flatMap((token, index) => token.kind === "number" && token.raw === "." ? [index] : []);
+  if (decimals.length > 1) return undefined;
+
+  let start: number;
+  let end: number;
+  let oldLength = 0;
+  if (decimals.length > 0) {
+    start = decimals[0];
+    end = start + 1;
+    while (end < tokens.length && isDigitPlaceholder(tokens[end])) end++;
+    oldLength = end - start - 1;
+  } else {
+    const exponent = tokens.findIndex((token, index) => token.kind === "number" && /^[Ee][+-]$/.test(token.raw)
+      || token.kind === "literal" && /^[Ee]$/.test(token.raw) && tokens[index + 1] !== undefined && isDigitPlaceholder(tokens[index + 1]));
+    const integerDigits = digits.filter(index => exponent === -1 || index < exponent);
+    if (!integerDigits.length) return undefined;
+    const first = integerDigits[0], last = integerDigits[integerDigits.length - 1];
+    if (tokens.slice(first, last + 1).some(token => token.kind !== "number" || !/^[0#?,]$/.test(token.raw))) return undefined;
+    // The last placeholder precedes exponent digits and trailing scaling commas.
+    start = last + 1;
+    end = start;
+  }
+  const fractionDigits = Math.max(0, oldLength + delta);
+  const fraction = fractionDigits > 0 ? `.${"0".repeat(fractionDigits)}` : "";
+  return {raw: tokens.slice(0, start).map(token => token.raw).join("") + fraction
+    + tokens.slice(end).map(token => token.raw).join(""), fractionDigits};
+}
+
+/** undefined means an ordinary section; a returned raw string also covers an
+ * ineligible zero dash, which must not fall through to numeric stepping. */
+function stepAccountingZeroDash(section: CompiledDisplayFormatSection, fractionDigits: number | undefined): string | undefined {
+  if (section.kind !== "number" && section.kind !== "literal") return undefined;
+  const tokens = tokenizeDisplayFormat(section.raw);
+  if (tokens.some(token => token.kind === "number" && token.raw !== "?")) return undefined;
+  const dash = tokens.findIndex(token => token.kind === "quoted" && token.raw === '"-"'
+    || token.kind === "escape" && token.raw === "\\-" || token.kind === "literal" && token.raw === "-");
+  if (dash === -1) return undefined;
+  if (!tokens.some(token => token.kind === "fill") || fractionDigits === undefined) return section.raw;
+  const questions = tokens.flatMap((token, index) => token.kind === "number" && token.raw === "?" ? [index] : []);
+  if (questions.length && questions[questions.length - 1] - questions[0] + 1 !== questions.length) return section.raw;
+  return tokens.map((token, index) => (token.kind === "number" && token.raw === "?" ? "" : token.raw)
+    + (index === dash ? "?".repeat(fractionDigits) : "")).join("");
 }
 
 export function stepDisplayFormatFractionDigits(
@@ -309,16 +345,17 @@ export function stepDisplayFormatFractionDigits(
   const normalized = displayFormat === DISPLAY_FORMAT_PLAIN_TEXT
     ? DISPLAY_FORMAT_NUMBER
     : (displayFormat ?? DISPLAY_FORMAT_NUMBER);
-  const parsed = parseDisplayFormat(normalized);
+  const compiled = getCompiledDisplayFormat(normalized);
+  if (!compiled) return normalized;
+  const first = compiled.sections[0] && stepSectionFractionDigits(compiled.sections[0], delta);
   let changed = false;
 
-  const nextSections = parsed.sections.map((section) => {
-    const body = stepSectionFractionDigits(section.body, delta);
-    if (body !== section.body) {
-      changed = true;
-      return `${section.directivesRaw}${body}`;
-    }
-    return section.raw;
+  const nextSections = compiled.sections.map((section, index) => {
+    const zeroDash = index === 2 && compiled.sections.length >= 3
+      ? stepAccountingZeroDash(section, first?.fractionDigits) : undefined;
+    const raw = zeroDash ?? (index === 0 ? first : stepSectionFractionDigits(section, delta))?.raw ?? section.raw;
+    if (raw !== section.raw) changed = true;
+    return raw;
   });
 
   return changed ? nextSections.join(";") : normalized;
@@ -349,15 +386,19 @@ function formatTextGeneral(value: number, decimalSeparator: string): string {
 function renderLiteralSection(
   section: CompiledDisplayFormatSection,
   textValue = "",
+  onFill?: (char: string, index: number) => void,
+  onText?: (index: number) => void,
 ): string {
   let output = "";
 
   for (const part of section.parts) {
     switch (part.kind) {
+      case "fill": onFill?.(part.char, output.length - (part.backtrack ?? 0)); break;
       case "literal":
         output += part.text;
         break;
       case "text":
+        onText?.(output.length);
         output += textValue;
         break;
       case "number":
@@ -402,6 +443,7 @@ function formatDateTimeSection(
   serialNumber: number,
   section: CompiledDisplayFormatSection,
   decimalSeparator: string,
+  onFill?: (char: string, index: number) => void,
 ): string {
   const width = section.parts.find(part => part.kind === "fractional-second")?.width ?? 0;
   const factor = 10 ** width;
@@ -415,6 +457,7 @@ function formatDateTimeSection(
 
   for (const part of section.parts) {
     switch (part.kind) {
+      case "fill": onFill?.(part.char, output.length - (part.backtrack ?? 0)); break;
       case "literal":
         output += part.text;
         break;
@@ -489,6 +532,7 @@ function formatDurationSection(
   serialNumber: number,
   section: CompiledDisplayFormatSection,
   decimalSeparator: string,
+  onFill?: (char: string, index: number) => void,
 ): string {
   const sign = serialNumber < 0 ? "-" : "";
   const width = section.parts.find(part => part.kind === "fractional-second")?.width ?? 0;
@@ -504,6 +548,7 @@ function formatDurationSection(
 
   for (const part of section.parts) {
     switch (part.kind) {
+      case "fill": onFill?.(part.char, sign.length + output.length - (part.backtrack ?? 0)); break;
       case "literal":
         output += part.text;
         break;
@@ -548,8 +593,50 @@ function formatDurationSection(
 function createFormattedCellDisplay(
   text: string,
   color?: string,
+  fill?: FormattedCellDisplay["fill"],
 ): FormattedCellDisplay {
-  return color ? { text, color } : { text };
+  return {text, ...(color ? {color} : {}), ...(fill ? {fill} : {})};
+}
+
+interface NumericFillTemplate {marker: string; pattern: string}
+const numericFillTemplates = new WeakMap<CompiledDisplayFormatSection, Map<string, NumericFillTemplate>>();
+
+/** @internal Cached by compiled section and resolved separators; never reinterpret directives. */
+export function getNumericFillTemplate(section: CompiledDisplayFormatSection,
+  decimalSeparator: string, thousandsSeparator: string): NumericFillTemplate | undefined {
+  if (!section.numericFillPattern) return undefined;
+  let cache = numericFillTemplates.get(section);
+  if (!cache) {cache = new Map(); numericFillTemplates.set(section, cache);}
+  const key = JSON.stringify([decimalSeparator, thousandsSeparator]);
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const literals = protectNumericFormatLiterals(section.numericPattern!);
+  const patternText = literals.restore(literals.pattern, true);
+  let marker = "\u0000";
+  // The terminator differs from the initial code unit, preventing overlapping
+  // occurrences when a literal ends with a prefix of the chosen marker.
+  while (patternText.includes(marker) || decimalSeparator.includes(marker) || thousandsSeparator.includes(marker)) marker += "\u0001";
+  const template = {marker, pattern: section.numericFillPattern.before + `"${marker}"` + section.numericFillPattern.after};
+  cache.set(key, template);
+  return template;
+}
+
+/** Locate fill without ever changing the unmarked numeric result. Some numeric
+ * grammars reject internal literals; only a verified second pass may add metadata. */
+function formatNumberSectionDisplay(value: NumberValue, section: CompiledDisplayFormatSection,
+  options: {locale?: string; decimalSeparator: string; thousandsSeparator: string}, color?: string): FormattedCellDisplay {
+  const text = formatNumericForDisplay(value, section.numericPattern, options);
+  const fillPart = section.parts.find(part => part.kind === "fill");
+  if (!fillPart) return createFormattedCellDisplay(text, color);
+  const separators = resolveNumericSeparators(options);
+  const template = getNumericFillTemplate(section, separators.decimalSeparator, separators.thousandsSeparator)!;
+  const {marker, pattern} = template;
+  const marked = formatNumericForDisplay(value, pattern, options);
+  const index = marked.indexOf(marker);
+  const fill = index >= 0 && marked.indexOf(marker, index + 1) === -1
+    && marked.slice(0, index) + marked.slice(index + marker.length) === text
+    ? {char: fillPart.char, index} : undefined;
+  return createFormattedCellDisplay(text, color, fill);
 }
 
 function formatCellScalarDisplay(
@@ -584,6 +671,8 @@ function formatCellScalarDisplay(
       const selection = selectDisplayFormatSection(compiledDisplayFormat, value.value);
       if (selection && !selection.section.invalid) {
         const color = resolveCompiledDisplayFormatColor(selection.section.color);
+        let fill: FormattedCellDisplay["fill"];
+        const onFill = (char: string, index: number) => {fill = {char, index};};
         const outputDecimal = resolveNumericSeparators({locale, decimalSeparator, thousandsSeparator}).decimalSeparator;
         switch (selection.section.kind) {
           case "date-time": {
@@ -601,43 +690,42 @@ function formatCellScalarDisplay(
               }
             }
             return createFormattedCellDisplay(
-              formatDateTimeSection(value.value, selection.section, outputDecimal),
-              color,
+              formatDateTimeSection(value.value, selection.section, outputDecimal, onFill),
+              color, fill,
             );
           }
           case "duration":
             return createFormattedCellDisplay(
-              formatDurationSection(value.value, selection.section, outputDecimal),
-              color,
+              formatDurationSection(value.value, selection.section, outputDecimal, onFill),
+              color, fill,
             );
           case "general": {
             const raw = selection.suppressNumericSign ? Math.abs(value.value) : value.value;
             const text = renderMode === "text" ? formatTextGeneral(raw, outputDecimal)
               : formatNumericForDisplay(numberBackend.fromNumber(raw), undefined, {locale, decimalSeparator, thousandsSeparator});
-            return createFormattedCellDisplay(selection.section.parts.map(part =>
-              part.kind === "general" ? text : part.kind === "literal" ? part.text
-                : part.kind === "number" ? part.raw : "").join(""), color);
+            let output = "";
+            for (const part of selection.section.parts) {
+              if (part.kind === "fill") onFill(part.char, output.length);
+              else {
+                // F10 applies only when nothing but fill precedes General.
+                if (part.kind === "general" && output === "" && raw < 0 && fill?.index === 0 && text.startsWith("-")) {
+                  fill = {...fill, index: 1};
+                }
+                output += part.kind === "general" ? text : part.kind === "literal" ? part.text
+                  : part.kind === "number" ? part.raw : "";
+              }
+            }
+            return createFormattedCellDisplay(output, color, fill);
           }
           case "literal":
             return createFormattedCellDisplay(
-              renderLiteralSection(selection.section),
-              color,
+              renderLiteralSection(selection.section, "", onFill),
+              color, fill,
             );
           case "number":
-            return createFormattedCellDisplay(
-              formatNumericForDisplay(
-                selection.suppressNumericSign
-                  ? numberBackend.fromNumber(Math.abs(value.value))
-                  : value,
-                selection.section.numericPattern,
-                {
-                  locale,
-                  decimalSeparator,
-                  thousandsSeparator,
-                },
-              ),
-              color,
-            );
+            return formatNumberSectionDisplay(selection.suppressNumericSign
+              ? numberBackend.fromNumber(Math.abs(value.value)) : value, selection.section,
+              {locale, decimalSeparator, thousandsSeparator}, color);
           case "text":
             return createFormattedCellDisplay(formatNumericForDisplay(value, undefined, {locale, decimalSeparator, thousandsSeparator}));
         }
@@ -654,14 +742,15 @@ function formatCellScalarDisplay(
   if (typeof value === "string" && compiledDisplayFormat) {
     const selection = selectDisplayFormatSection(compiledDisplayFormat, value);
     if (selection && (selection.section.kind === "text" || selection.section.kind === "literal")) {
-      return createFormattedCellDisplay(
-        renderLiteralSection(selection.section, value),
-        resolveCompiledDisplayFormatColor(selection.section.color),
-      );
+      let fill: FormattedCellDisplay["fill"];
+      const offsets: number[] = [];
+      const text = renderLiteralSection(selection.section, value, (char, index) => {fill = {char, index};}, index => offsets.push(index));
+      return {...createFormattedCellDisplay(text, resolveCompiledDisplayFormatColor(selection.section.color), fill),
+        ...(!fill && offsets.length === 1 ? {valueOffset: offsets[0]} : {})};
     }
   }
 
-  return createFormattedCellDisplay(String(value));
+  return {...createFormattedCellDisplay(String(value)), ...(typeof value === "string" ? {valueOffset: 0} : {})};
 }
 
 export function formatCellScalarValue(

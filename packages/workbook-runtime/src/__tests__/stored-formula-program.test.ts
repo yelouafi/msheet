@@ -1,3 +1,4 @@
+import {cancelsAtFormulaRoot} from "@msheet/formula/near-zero";
 import {captureEvaluationClock} from "@msheet/core/temporal";
 import {resolveValueConversion} from "@msheet/formula/coercion";
 import {numberBackend} from "@msheet/core/numeric";
@@ -16,7 +17,7 @@ import {detachData} from "../internal/detach-data";
 import {ownData} from "../internal/owned-data";
 
 function compile(expression: string): FormulaProgram {
-  const ast = parse(tokenize(expression)); return {kind: "compiled", ast, ...collectFormulaDependencies(ast)};
+  const ast = parse(tokenize(expression)); return {kind: "compiled", ast, cancelsAtRoot: cancelsAtFormulaRoot(ast), ...collectFormulaDependencies(ast)};
 }
 function finish<T>(plan: Generator<void, T>): T {let step = plan.next(); while (!step.done) step = plan.next(); return step.value;}
 

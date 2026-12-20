@@ -47,7 +47,7 @@ export function WorkbookPivotTablePanel({session, pivotId, displayLanguage, onCl
   const owner = useMemo(() => ({session, pivotId}), [session, pivotId]);
   const active = useRef<typeof owner | null>(owner); active.current = owner;
   const busy = useRef<typeof owner | null>(null);
-  const queue = useMemo(() => createPanelCommandQueue(() => session.snapshot().workbook.revision), [owner]);
+  const queue = useMemo(() => createPanelCommandQueue(session), [owner]);
   const [pending, setPending] = useState<typeof owner | null>(null), [failure, setFailure] = useState<{owner: typeof owner; key: UiMessageKey; label?: string}>();
   const [query, setQuery] = useState("");
   const lost = useRef(onTargetLost); lost.current = onTargetLost;

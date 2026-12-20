@@ -41,7 +41,7 @@ function useGridRegionBox(active: boolean) {
  * with Cancel; the notice, the dimming layer and the live status stay outside the inert root.
  */
 export function WorkbookWorkspaceFrame({busy, progress, onCancel, displayLanguage, children}: {
-  busy: boolean; progress: WorkbookOpenProgress | null; onCancel(): void;
+  busy: boolean; progress: WorkbookOpenProgress | null; onCancel?: () => void;
   displayLanguage: DisplayLanguageSetting; children: ReactNode;
 }) {
   const {t} = getUiStrings(displayLanguage);
@@ -52,7 +52,7 @@ export function WorkbookWorkspaceFrame({busy, progress, onCancel, displayLanguag
     if (showing) {hadProgress.current = true; cancel.current?.focus({preventScroll: true});}
   }, [showing]);
   useEffect(() => {
-    if (!showing) return;
+    if (!showing || !onCancel) return;
     const handle = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault(); event.stopPropagation(); onCancel();
@@ -80,10 +80,10 @@ export function WorkbookWorkspaceFrame({busy, progress, onCancel, displayLanguag
         style={box ? {top: box.top, left: box.left, width: box.width} : {top: 0, left: 0, right: 0}}>
         <div className="pointer-events-auto w-full max-w-[640px] overflow-hidden rounded-popover border border-border shadow-popover">
           <MessageBanner tone="info" role="note" testId="workbook-open-progress"
-            actions={<>
+            actions={onCancel ? <>
               <Button ref={cancel} size="sm" variant="primary" aria-keyshortcuts="Escape" onClick={onCancel}>{t("fileOpen.cancel")}</Button>
               <kbd aria-hidden="true" className="text-caption text-fg-muted">Esc</kbd>
-            </>}>
+            </> : undefined}>
             <span aria-hidden="true" className="flex min-w-0 items-center gap-2">
               <Spinner />
               <span className="flex min-w-0 items-center gap-1">{before}<FileName name={progress.fileName} />{after}</span>

@@ -4,7 +4,7 @@ import { prepareTableTotalCells } from "./table-totals";
 import { getSpreadsheetTableDataBodyBounds } from "@msheet/core/tables";
 import { translateFormulaReferences } from "@msheet/formula-language";
 import { CellEditor, readStoredCell, type CellStore } from "../internal/cell-store";
-import { equalData } from "../internal/equal-data";
+import {equalLiteralText} from "../model/equal-literal-text";
 import type { Immutable } from "../internal/owned-data";
 import type { AuthoredCell, AuthoredSheet } from "../model/workbook";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -27,7 +27,7 @@ export function reconcileDocumentTableContent(tables: Readonly<Record<string, Im
   const nextSheets = {...sheets}, nextTables = {...tables};
   for (const id of ids) {
     const table = tables[id], sheet = nextSheets[table.sheetId], editor = new CellEditor<AuthoredCell>(sheet.cells, new PackedCellCodec<AuthoredCell>());
-    writeTableHeaderCells(editor, table, budget);
+    writeTableHeaderCells(editor, table, budget, sheet);
     const cells = editor.finish().cells, body = getSpreadsheetTableDataBodyBounds(table);
     const totalChanges = new Map(prepareTableTotalCells(table, cells, budget).changes.map(change => [change.col, change]));
     const columns = table.columns.map(column => {
@@ -73,7 +73,7 @@ export function validateDocumentTableContent(
       const col = table.range.start.col + column.index;
       if (table.hasHeaders) {
         const header = readStoredCell<AuthoredCell>(cells, table.range.start.row, col);
-        if (!header.present || !equalData(header.value.content,
+        if (!header.present || !equalLiteralText(header.value.content,
           {kind: "literal", input: column.name, value: column.name, source: {kind: "text"}})) {
           throw new TypeError("Table header cells disagree with column names.");
         }

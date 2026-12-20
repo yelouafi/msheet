@@ -94,10 +94,10 @@ it("decodes joined text per t element, including CDATA and entities, without cro
   expect(decoded.workbook.sheets).toHaveLength(1);
   expect(decoded.workbook.sheets[0]!.cells).toEqual([
     {row: 0, col: 0, value: {kind: "string", value: "\r"}},
-    {row: 1, col: 0, value: {kind: "string", value: "_x0041_", richText: true}},
-    {row: 2, col: 0, value: {kind: "string", value: "_x0041_B", richText: true}},
+    {row: 1, col: 0, value: {kind: "string", value: "_x0041_", runs: [{text: "_x00"}, {text: "41_"}]}},
+    {row: 2, col: 0, value: {kind: "string", value: "_x0041_B", runs: [{text: "_x0041_"}, {text: "B"}]}},
   ]);
-  expect(decoded.warnings).toEqual([{code: "rich-text", message: "Rich text is imported as plain text.", sheetName: "Strings"}]);
+  expect(decoded.warnings).toEqual([]);
 });
 
 it("joins inline and legacy-comment tokens before decoding each run", () => {
@@ -114,10 +114,9 @@ it("joins inline and legacy-comment tokens before decoding each run", () => {
   parts.set("xl/comments1.xml", new TextEncoder().encode(comments.replace(/<text>.*?<\/text>/, `<text>${runs}</text>`).replace('<author>Author</author>', '<author>_x00<![CDATA[0]]>&#68;_Name</author>')));
   const decoded = decodeXlsxCoreWorkbook(createOoxmlPackage(parts));
   expect(decoded.workbook.sheets).toHaveLength(1);
-  expect(decoded.workbook.sheets[0]?.cells).toEqual([{row: 0, col: 0, value: {kind: "string", value: "\r_x0041__x0041_B", richText: true}}]);
+  expect(decoded.workbook.sheets[0]?.cells).toEqual([{row: 0, col: 0, value: {kind: "string", value: "\r_x0041__x0041_B", runs: [{text: "\r"}, {text: "_x00"}, {text: "41_"}, {text: "_x0041_"}, {text: "B"}]}}]);
   expect(decoded.workbook.sheets[0]?.notes).toEqual([{row: 0, col: 0, author: "\rName", text: "\r_x0041__x0041_B"}]);
   expect(decoded.warnings).toEqual([
-    {code: "rich-text", message: "Rich text is imported as plain text.", sheetName: "Strings"},
     {code: "notes", message: "Richly formatted note text was imported as plain text.", sheetName: "Strings"},
   ]);
 });

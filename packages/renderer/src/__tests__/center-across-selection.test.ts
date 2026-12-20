@@ -35,7 +35,7 @@ describe("canvas centre across selection", () => {
       expect(cells).toHaveLength(66);
       const owners = cells.filter(cell => cell.displayValue !== "");
       expect(owners).toHaveLength(12);
-      const ctx = new CanvasRasterFake(), caches = createSheetCanvasPaintCaches();
+      const ctx = new CanvasRasterFake(13), caches = createSheetCanvasPaintCaches();
       expect(owners.map(cell => getCanvasCellPaintedTextLayout(ctx, caches, cell).lines[0].anchorX))
         .toEqual([250, 300, 150, 400, 150, 100, 150, 150, 200, 150, 100, 350]);
       expect(owners.map(cell => cell.textClipRect)).toEqual([
@@ -98,7 +98,7 @@ it.each(["wrap", "clip", "merged", "dataBar", "iconSet"] as const)("lays out %s 
     }
     const cells = buildWorkbookCanvasCells(session.snapshot(), layout, {...window, rowEnd: 0});
     expect(cells).toHaveLength(kind === "merged" ? 5 : 6);
-    const owner = cells[0], ctx = new CanvasRasterFake(), caches = createSheetCanvasPaintCaches();
+    const owner = cells[0], ctx = new CanvasRasterFake(13), caches = createSheetCanvasPaintCaches();
     expect(owner.rect.width).toBe(kind === "merged" ? 200 : 100);
     if (kind === "wrap") {
       expect(owner.textLayoutRect).toEqual({left: 0, top: 0, width: 500, height: 24});
@@ -121,7 +121,7 @@ it("wraps text wider than the run within the run width, including vertically cli
     expect((await session.execute({kind: "cells.format", sheetId, writes: [{row: 0, col: 0, format: {wrapStyle: "wrap"}}]})).status).toBe("committed");
     const cells = buildWorkbookCanvasCells(session.snapshot(), layout, {...window, rowEnd: 0});
     expect(cells).toHaveLength(6);
-    const ctx = new CanvasRasterFake(), caches = createSheetCanvasPaintCaches();
+    const ctx = new CanvasRasterFake(13), caches = createSheetCanvasPaintCaches();
     expect(getCanvasCellPaintedTextLayout(ctx, caches, cells[0]).lines.map(line => [line.text, line.anchorX]))
       .toEqual([["123456789012345678901234", 100], ["567890", 100]]);
     expect([...getCanvasOverflowHiddenGridBoundaries(ctx, caches, layout, cells).get(0)!]).toEqual([100]);
@@ -135,7 +135,7 @@ it("restores run gridlines for an empty-formula owner and while its owner is edi
     const hidden = () => {
       const cells = buildWorkbookCanvasCells(session.snapshot(), layout, {...window, rowEnd: 0});
       expect(cells).toHaveLength(6);
-      return [...getCanvasOverflowHiddenGridBoundaries(new CanvasRasterFake(), createSheetCanvasPaintCaches(), layout, cells)];
+      return [...getCanvasOverflowHiddenGridBoundaries(new CanvasRasterFake(13), createSheetCanvasPaintCaches(), layout, cells)];
     };
     expect((await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: '=""'}]})).status).toBe("committed");
     expect(hidden()).toEqual([]);
@@ -160,7 +160,7 @@ it.each([false, true])("skips hidden-column content (%s) at two scroll positions
       const owners = cells.filter(cell => cell.displayValue !== "");
       expect(owners).toHaveLength(1);
       expect(owners[0]).toMatchObject({textLayoutRect: {left: 0, width: 400}});
-      expect(getCanvasCellPaintedTextLayout(new CanvasRasterFake(), createSheetCanvasPaintCaches(), owners[0]).lines[0].anchorX).toBe(200);
+      expect(getCanvasCellPaintedTextLayout(new CanvasRasterFake(13), createSheetCanvasPaintCaches(), owners[0]).lines[0].anchorX).toBe(200);
     }
   } finally {session.dispose();}
 });
@@ -177,7 +177,7 @@ it("finds a run owner beyond overscan and truncates a long run identically at tw
       const owners = cells.filter(cell => cell.displayValue !== "");
       expect(owners).toHaveLength(1);
       expect(owners[0]).toMatchObject({rect: {left: 0, width: 100}, textLayoutRect: {left: 0, width: 25600}, centerAcrossRun: {left: 0, width: 25600}});
-      expect(getCanvasCellPaintedTextLayout(new CanvasRasterFake(), createSheetCanvasPaintCaches(), owners[0]).lines[0].anchorX).toBe(12800);
+      expect(getCanvasCellPaintedTextLayout(new CanvasRasterFake(13), createSheetCanvasPaintCaches(), owners[0]).lines[0].anchorX).toBe(12800);
     }
     const beyond = buildWorkbookCanvasCells(session.snapshot(), wideLayout, {rowStart: 0, rowEnd: 0, colStart: 260, colEnd: 262});
     expect(beyond).toHaveLength(3);
@@ -204,10 +204,10 @@ it.each([0, 100])("keeps frozen runs sheet-level and paints only in the owner's 
     expect(frozen.cells[0]).toMatchObject({textLayoutRect: {left: 0, width: 500}});
     expect(body.cells.filter(cell => cell.centerAcrossRun)).toHaveLength(0);
     expect(body.cells.find(cell => cell.displayValue === "Long heading overflowing left")?.textClipRect).toEqual({left: 500, width: 100});
-    expect([...getCanvasOverflowHiddenGridBoundaries(new CanvasRasterFake(), createSheetCanvasPaintCaches(), frame.layout, frozen.cells).get(0)!]).toEqual([100, 200, 300, 400]);
-    expect(getCanvasOverflowHiddenGridBoundaries(new CanvasRasterFake(), createSheetCanvasPaintCaches(), frame.layout, body.cells).size).toBe(0);
+    expect([...getCanvasOverflowHiddenGridBoundaries(new CanvasRasterFake(13), createSheetCanvasPaintCaches(), frame.layout, frozen.cells).get(0)!]).toEqual([100, 200, 300, 400]);
+    expect(getCanvasOverflowHiddenGridBoundaries(new CanvasRasterFake(13), createSheetCanvasPaintCaches(), frame.layout, body.cells).size).toBe(0);
     const painted = [frozen, body].map(({pane, cells}) => {
-      const canvas = new CanvasRasterFake();
+      const canvas = new CanvasRasterFake(13);
       paintSheetCanvas({canvas, cells, layout: frame.layout, caches: createSheetCanvasPaintCaches(), tables: [],
         viewport: {width: pane.viewportRect.width, height: pane.viewportRect.height, scrollLeft: pane.sheetViewport.left, scrollTop: pane.sheetViewport.top}});
       return canvas;
@@ -308,7 +308,7 @@ it("hides the whole run even when every nonempty line is vertically clipped", as
     const cells = buildWorkbookCanvasCells(session.snapshot(), layout, {...window, rowEnd: 0});
     expect(cells).toHaveLength(6);
     const clipped = [{...cells[0], displayValue: "\n\nTitle", verticalAlign: "top" as const}, ...cells.slice(1)];
-    const ctx = new CanvasRasterFake(), caches = createSheetCanvasPaintCaches();
+    const ctx = new CanvasRasterFake(13), caches = createSheetCanvasPaintCaches();
     const lines = getCanvasCellPaintedTextLayout(ctx, caches, clipped[0]).lines;
     expect(lines).toHaveLength(3);
     expect(lines[2]).toMatchObject({text: "Title", top: 46, bottom: 24});
@@ -392,7 +392,7 @@ it("finds A through hidden C content in the backward scan at two scrolled window
       const owners = cells.filter(cell => cell.displayValue !== "");
       expect(owners).toHaveLength(1);
       expect(owners[0]).toMatchObject({displayValue: "Title", textLayoutRect: {left: 0, width: 600}});
-      const lines = getCanvasCellPaintedTextLayout(new CanvasRasterFake(), createSheetCanvasPaintCaches(), owners[0]).lines;
+      const lines = getCanvasCellPaintedTextLayout(new CanvasRasterFake(13), createSheetCanvasPaintCaches(), owners[0]).lines;
       expect(lines).toHaveLength(1);
       expect(lines[0].anchorX).toBe(300);
     }

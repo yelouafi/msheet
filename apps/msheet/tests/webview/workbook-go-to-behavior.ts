@@ -3,7 +3,7 @@ import {createWorkbookRuntime, type WorkbookCommand} from "@msheet/workbook-runt
 import {RuntimeMsheetFormatAdapter} from "@msheet/msheet-format/runtime";
 import {FORMULA_FUNCTION_PACKS} from "@msheet/formula-packs-full-preset";
 import {openWorkbookBrowser} from "./workbook-browser";
-import {runMenuCommand} from "./workbook-test-controls";
+import {currentWorkbookId, runMenuCommand, settleOpenedWorkbook} from "./workbook-test-controls";
 
 type Browser = Awaited<ReturnType<typeof openWorkbookBrowser>>;
 const goTo = 'form[aria-label="Go to"]', special = 'form[aria-label="Go to special"]';
@@ -20,8 +20,10 @@ async function fixture(view: Bun.WebView, origin: string, commands: readonly Wor
     for (const command of commands) expect((await runtime.execute(command)).status).not.toBe("rejected");
     bytes = (await new RuntimeMsheetFormatAdapter(options).export(runtime.snapshot().document())).bytes;
   } finally {runtime.dispose();}
+  const previous = await currentWorkbookId(view);
   await view.evaluate(`(() => {const data = new DataTransfer(); data.items.add(new File([new Uint8Array(${JSON.stringify([...bytes])})], 'GoTo.msheet'));
     const input = document.querySelector('[data-testid="workbook-open-file"]'); input.files = data.files; input.dispatchEvent(new Event('change', {bubbles: true}));})()`);
+  await settleOpenedWorkbook(view, previous);
   await ui.wait(`document.querySelector('[data-testid="workbook-name"]')?.textContent`, "Go to fixture");
   await ui.saved(); return ui;
 }

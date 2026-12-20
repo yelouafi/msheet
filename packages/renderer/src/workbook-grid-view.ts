@@ -6,23 +6,20 @@ const noSplit = Object.freeze({horizontalRatio: null, verticalRatio: null});
 const normalizeRatio = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? Math.max(0.05, Math.min(0.95, value)) : null;
 const normalizeSplit = (value: Partial<GridSplitPanePreference> | null | undefined) => Object.freeze({horizontalRatio: normalizeRatio(value?.horizontalRatio), verticalRatio: normalizeRatio(value?.verticalRatio)});
 export interface WorkbookGridViewSettings {
-  readonly zoomPercent: number;
   readonly worksheetViewMode: GridPageViewMode;
   readonly showHeadings: boolean;
   readonly showFormulas: boolean;
 }
-const normalizeZoom = (value: number) => Number.isFinite(value) ? Math.max(50, Math.min(200, Math.round(value))) : 100;
 
 /** Renderer-owned view settings; browser persistence and chrome stay with the host. */
 export function createWorkbookGridView(initial: Partial<WorkbookGridViewSettings> & {splitPreferences?: Record<string, Partial<GridSplitPanePreference>>} = {}, onListenerError: (error: unknown) => void = () => {}) {
-  let settings: WorkbookGridViewSettings = {worksheetViewMode: initial.worksheetViewMode ?? "normal", zoomPercent: normalizeZoom(initial.zoomPercent ?? 100),
+  let settings: WorkbookGridViewSettings = {worksheetViewMode: initial.worksheetViewMode ?? "normal",
     showHeadings: initial.showHeadings ?? true, showFormulas: initial.showFormulas ?? false};
   let sheetId: string | undefined;
   let drag: {id: number; sheetId: string; axis: GridSplitPaneAxis; preference: GridSplitPanePreference; bounds: {left: number; top: number; width: number; height: number}} | null = null;
   let splits: Readonly<Record<string, GridSplitPanePreference>> = Object.freeze(Object.fromEntries(Object.entries(initial.splitPreferences ?? {}).map(([id, value]) => [id, normalizeSplit(value)])));
   const splitPreference = () => sheetId ? splits[sheetId] ?? noSplit : noSplit;
-  const model = () => Object.freeze({...settings, sheetId, splitPreference: splitPreference(), splitPreferences: splits, canZoomIn: settings.zoomPercent < 200, canZoomOut: settings.zoomPercent > 50,
-    canResetZoom: settings.zoomPercent !== 100, options: Object.freeze({zoom: settings.zoomPercent / 100, showHeadings: settings.showHeadings, showFormulas: settings.showFormulas, ...(settings.worksheetViewMode !== "normal" ? {pageViewMode: settings.worksheetViewMode} : {}), ...(sheetId ? {splitPaneSheetId: sheetId, splitPane: Object.freeze({preference: splitPreference()})} : {})})});
+  const model = () => Object.freeze({...settings, sheetId, splitPreference: splitPreference(), splitPreferences: splits, options: Object.freeze({showHeadings: settings.showHeadings, showFormulas: settings.showFormulas, ...(settings.worksheetViewMode !== "normal" ? {pageViewMode: settings.worksheetViewMode} : {}), ...(sheetId ? {splitPaneSheetId: sheetId, splitPane: Object.freeze({preference: splitPreference()})} : {})})});
   let snapshot = model();
   const listeners = new Set<() => void>();
   const publish = () => {
@@ -39,7 +36,7 @@ export function createWorkbookGridView(initial: Partial<WorkbookGridViewSettings
   const update = (patch: Partial<WorkbookGridViewSettings>) => {
     const next = {...settings, ...patch};
     if (typeof next.showHeadings !== "boolean" || typeof next.showFormulas !== "boolean") throw new TypeError("Expected boolean view settings.");
-    if (next.worksheetViewMode === settings.worksheetViewMode && next.zoomPercent === settings.zoomPercent && next.showHeadings === settings.showHeadings && next.showFormulas === settings.showFormulas) return;
+    if (next.worksheetViewMode === settings.worksheetViewMode && next.showHeadings === settings.showHeadings && next.showFormulas === settings.showFormulas) return;
     settings = next; publish();
   };
   if (!["normal", "page-layout", "page-break-preview"].includes(settings.worksheetViewMode)) throw new TypeError("Invalid worksheet view mode.");
@@ -93,11 +90,6 @@ export function createWorkbookGridView(initial: Partial<WorkbookGridViewSettings
     setWorksheetViewMode: (worksheetViewMode: GridPageViewMode) => {
       if (!["normal", "page-layout", "page-break-preview"].includes(worksheetViewMode)) throw new TypeError("Invalid worksheet view mode.");
       update({worksheetViewMode});
-    },
-    setZoom: (value: number) => update({zoomPercent: normalizeZoom(value)}),
-    stepZoom: (direction: -1 | 1) => {
-      if (direction !== -1 && direction !== 1) throw new TypeError("Expected a zoom direction.");
-      update({zoomPercent: normalizeZoom(settings.zoomPercent + direction * 10)});
     },
     setShowHeadings: (showHeadings: boolean) => update({showHeadings}),
     setShowFormulas: (showFormulas: boolean) => update({showFormulas}),

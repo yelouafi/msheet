@@ -1,3 +1,4 @@
+import {snapNearZeroSum} from "./near-zero";
 import {isCellCoordinate} from "@msheet/core/cell-address";
 import type { ASTNode } from "./ast";
 import type { CellRef, CellValue } from "@msheet/core/types";
@@ -130,6 +131,11 @@ export function evaluateResult(node: ASTNode, ctx: EvalContext): FormulaEvaluati
   return formulaResult(evaluateInternal(node, ctx));
 }
 
+/** Cell and defined-name roots opt in without changing recursive callbacks. */
+export function evaluateFormulaRootResult(node: ASTNode, ctx: EvalContext, cancelAtRoot: boolean): FormulaEvaluationResult {
+  return formulaResult(evaluateInternal(node, ctx, cancelAtRoot));
+}
+
 function evaluateLambdaCall(node: Extract<ASTNode, {type: "call"}>, ctx: EvalContext, reference: boolean): FormulaResult | FormulaEvaluationResult {
   const resolved = node.callee.type === "name"
     ? ctx.resolveDefinedNameExpression?.(node.callee.name, node.callee.qualifier)
@@ -153,7 +159,7 @@ function evaluateLambdaCall(node: Extract<ASTNode, {type: "call"}>, ctx: EvalCon
   return invokeLambda(lambda, args, invocationContext, reference ? evaluateReferenceResult : evaluateResult);
 }
 
-function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | FormulaEvaluationResult {
+function evaluateInternal(node: ASTNode, ctx: EvalContext, snap = false): FormulaResult | FormulaEvaluationResult {
   try {
     ctx.resources?.step?.();
     switch (node.type) {
@@ -215,7 +221,7 @@ function evaluateInternal(node: ASTNode, ctx: EvalContext): FormulaResult | Form
       }
 
       case "binaryOp": {
-        if (node.op !== "&") return evaluateBinaryOp(node.op, node.left, node.right, ctx);
+        if (node.op !== "&") return evaluateBinaryOp(node.op, node.left, node.right, ctx, snap);
         const left = evaluateResult(node.left, ctx);
         const leftValue = scalarizeOperatorReference(left.value);
         if (isError(leftValue)) return leftValue;
@@ -339,13 +345,14 @@ function evaluateBinaryOp(
   leftNode: ASTNode,
   rightNode: ASTNode,
   ctx: EvalContext,
+  snap = false,
 ): FormulaResult {
   const left = scalarizeOperatorReference(evaluateOperand(leftNode, ctx));
   if (isError(left)) return left;
   const right = evaluateOperand(rightNode, ctx);
   if (isError(right)) return right;
 
-  return evaluateBinaryResult(op, left, right, ctx);
+  return evaluateBinaryResult(op, left, right, ctx, snap);
 }
 
 /** Operators consume singleton references like direct cells. Value arrays and
@@ -374,7 +381,7 @@ function evaluatePostfixResult(operand: FormulaResult, ctx: EvalContext): Formul
   }, {resources: ctx.resources, uniformTails: true});
 }
 
-function evaluateBinaryResult(op: string, left: FormulaResult, right: FormulaResult, ctx: EvalContext): FormulaResult {
+function evaluateBinaryResult(op: string, left: FormulaResult, right: FormulaResult, ctx: EvalContext, snap = false): FormulaResult {
   left = scalarizeOperatorReference(left);
   right = scalarizeOperatorReference(right);
   if (isError(left)) return left;
@@ -385,7 +392,7 @@ function evaluateBinaryResult(op: string, left: FormulaResult, right: FormulaRes
   }
 
   if (op === "&" || op === "+" || op === "-" || op === "*" || op === "/" || op === "^") {
-    return evaluateLiftedBinaryOp(op, left, right, ctx);
+    return evaluateLiftedBinaryOp(op, left, right, ctx, snap);
   }
 
   return new SpreadsheetError(ErrorType.VALUE);
@@ -403,7 +410,7 @@ export type ScalarInstruction =
   | {readonly type: "range"; readonly start: ScalarCoordinate; readonly end: ScalarCoordinate}
   | {readonly type: "unaryOp"; readonly op: "+" | "-"; readonly operand: ScalarInstruction}
   | {readonly type: "postfixOp"; readonly operand: ScalarInstruction}
-  | {readonly type: "binaryOp"; readonly op: string; readonly left: ScalarInstruction; readonly right: ScalarInstruction}
+  | {readonly type: "binaryOp"; readonly cancelAtRoot?: boolean; readonly op: string; readonly left: ScalarInstruction; readonly right: ScalarInstruction}
   | {readonly type: "functionCall"; readonly functionId: string; readonly sourceName: string; readonly args: readonly ScalarInstruction[]};
 
 export interface ScalarCoordinate {readonly row: number; readonly col: number; readonly sheet: string | undefined}
@@ -467,7 +474,7 @@ export function compileScalarInstructions(node: ScalarInstruction): ScalarExecut
         const l = scalarizeOperatorReference(left(parameters, ctx));
         if (isError(l)) return l;
         const r = right(parameters, ctx);
-        return isError(r) ? r : evaluateBinaryResult(node.op, l, r, ctx);
+        return isError(r) ? r : evaluateBinaryResult(node.op, l, r, ctx, node.cancelAtRoot);
       });
     }
     case "functionCall": {
@@ -511,7 +518,7 @@ export function evaluateScalarInstructions(node: ScalarInstruction, parameters: 
         if (isError(left)) return left;
         const right = evaluateScalarInstructions(node.right, parameters, ctx);
         if (isError(right)) return right;
-        return evaluateBinaryResult(node.op, left, right, ctx);
+        return evaluateBinaryResult(node.op, left, right, ctx, node.cancelAtRoot);
       }
       case "functionCall": {
         const registry = ctx.functionRegistry;
@@ -579,12 +586,13 @@ function evaluateLiftedBinaryOp(
   left: FormulaResult,
   right: FormulaResult,
   ctx: EvalContext,
+  snap = false,
 ): FormulaResult {
-  if (!isArrayLikeValue(left) && !isArrayLikeValue(right)) return evaluateScalarBinaryOp(op, left, right, ctx);
+  if (!isArrayLikeValue(left) && !isArrayLikeValue(right)) return evaluateScalarBinaryOp(op, left, right, ctx, snap);
   return liftBinary(
     left,
     right,
-    (leftValue, rightValue) => evaluateScalarBinaryOp(op, leftValue, rightValue, ctx),
+    (leftValue, rightValue) => evaluateScalarBinaryOp(op, leftValue, rightValue, ctx, snap),
     { resources: ctx.resources, uniformTails: true },
   );
 }
@@ -594,6 +602,7 @@ function evaluateScalarBinaryOp(
   left: CellValue,
   right: CellValue,
   ctx: EvalContext,
+  snap = false,
 ): CellValue {
   if (op === "&") {
     return coerceScalarToText(left, ctx) + coerceScalarToText(right, ctx);
@@ -605,8 +614,12 @@ function evaluateScalarBinaryOp(
   if (isError(r)) return r;
 
   switch (op) {
-    case "+": return ctx.numeric.add(l, r);
-    case "-": return ctx.numeric.sub(l, r);
+    case "+": case "-": {
+      const result = op === "+" ? ctx.numeric.add(l, r) : ctx.numeric.sub(l, r);
+      if (!snap || isError(result)) return result;
+      return snapNearZeroSum(l.value, r.value, result.value) === 0
+        ? ctx.numeric.fromNumber(0) : result;
+    }
     case "*": return ctx.numeric.mul(l, r);
     case "/":
       if (ctx.numeric.isZero(r)) return new SpreadsheetError(ErrorType.DIV0);

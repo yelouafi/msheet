@@ -77,7 +77,7 @@ it("keeps commands with no toolbar slot out of the toolbar and its overflow at e
       for (const name of names) expect([width, name, within(toolbar).queryByRole("button", {name, hidden: true})]).toEqual([width, name, null]);
     }
     // File, protection, view and other menu commands are not toolbar controls either.
-    for (const name of ["Save a copy", "Print settings", "Protect sheet", "Border options", "Fill series…", "Go to"])
+    for (const name of ["Save as", "Make a copy", "Print settings", "Protect sheet", "Border options", "Fill series…", "Go to"])
       expect(within(toolbar).queryByRole("button", {name, hidden: true})).toBeNull();
     for (const id of ["trim-whitespace", "remove-duplicates", "text-to-columns", "create-table", "insert-pivot-table", "settings"]) {
       expect(appMenuItem(host.view.container, id).dataset.commandId).toBe(id);
@@ -122,9 +122,13 @@ it("keeps menu-triggered file errors and open dialogs visible outside collapsed 
     host.resize(300);
     const menubar = within(host.view.getByRole("menubar"));
     fireEvent.click(menubar.getByRole("menuitem", {name: "File"}));
-    fireEvent.click(within(menubar.getByRole("menu", {name: "File"})).getByRole("menuitem", {name: /Save a copy/}));
+    fireEvent.click(within(menubar.getByRole("menu", {name: "File"})).getByRole("menuitem", {name: /Save as/}));
+    const saveAs = await host.view.findByRole("dialog", {name: "Save a copy to your computer"});
+    fireEvent.click(within(saveAs).getByRole("button", {name: "Download"}));
     await waitFor(() => expect(host.saveCopy).toHaveBeenCalledOnce());
-    const alert = await host.view.findByRole("alert"); expect(alert.closest("[hidden]")).toBeNull();
+    const alert = await within(saveAs).findByRole("alert"); expect(alert.closest("[hidden]")).toBeNull();
+    fireEvent.keyDown(saveAs, {key: "Escape"});
+    await waitFor(() => expect(host.view.queryByRole("dialog")).toBeNull());
     const formatting = within(host.view.getByTestId("workbook-formatting-toolbar"));
     fireEvent.click(formatting.getByRole("button", {name: "More tools"}));
     runAppMenuCommand(host.view.container, "create-table");

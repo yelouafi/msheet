@@ -288,7 +288,7 @@ describe("sheet canvas cell model", () => {
         getCellReadModel: () => model,
         getCellReadModels: () => [model],
       },
-      resolveDisplayText: () => "",
+      resolveDisplay: () => ({text: ""}),
       resolveTextAlign: () => "left",
       resolveTextClipRect,
       resolveTextColorOverride: () => null,
@@ -401,4 +401,19 @@ describe("sheet canvas cell model", () => {
       },
     });
   });
+});
+
+it("clears repeat fill whenever editing, table hiding or conditional graphics blank displayValue", () => {
+  const source = {...baseSource, fill: {char: ".", index: 5}};
+  expect(createCanvasCellModel(source).fill).toEqual({char: ".", index: 5});
+  const blanked = [
+    createCanvasCellModel({...source, isEditing: true}),
+    createCanvasCellModel(source, [makeTable({style: {bandedRows: true, bandedColumns: false,
+      firstColumn: false, lastColumn: false, showFilterButtons: true, showHeaderRow: false}})]),
+    createCanvasCellModel({...source, dataBar: {axisColor: "#000", axisRatio: 0, color: "#0f9d58", direction: "positive", ratio: 0.4, showValue: false}}),
+    createCanvasCellModel({...source, iconSet: {iconSet: "3Arrows", iconIndex: 0, showValue: false}}),
+  ];
+  expect(blanked.map(cell => ({text: cell.displayValue, fill: cell.fill}))).toEqual([
+    {text: "", fill: undefined}, {text: "", fill: undefined}, {text: "", fill: undefined}, {text: "", fill: undefined},
+  ]);
 });
