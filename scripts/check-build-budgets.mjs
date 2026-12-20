@@ -673,12 +673,19 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 4,176,587 -> 4,177,111 B (+524);
 // - before-grid gzip: 861,366 -> 861,400 B (+34);
 // - total gzip: 1,133,379 -> 1,133,469 B (+90).
+// Owner decision, 2026-12-20: ship print wrap width that follows the grid (PWW): print text uses the grid's
+// shared indent rule, reserves the grid's icon-set slot, breaks long unbroken words inside the cell, and keeps
+// overflow gridlines and icon clipping in step. Raise the three exceeded ceilings to exactly the measured values the
+// owner approved:
+// - total raw JS: 4,177,111 -> 4,177,503 B (+392);
+// - before-grid gzip: 861,400 -> 861,508 B (+108);
+// - total gzip: 1,133,469 -> 1,133,589 B (+120).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_669_779,
   largestJavaScriptGzipBytes: 453_122,
-  totalJavaScriptBytes: 4_177_111,
-  beforeGridUsableJavaScriptGzipBytes: 861_400,
-  totalJavaScriptGzipBytes: 1_133_469,
+  totalJavaScriptBytes: 4_177_503,
+  beforeGridUsableJavaScriptGzipBytes: 861_508,
+  totalJavaScriptGzipBytes: 1_133_589,
   largestCssBytes: 60_083,
 });
 

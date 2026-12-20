@@ -1021,7 +1021,8 @@ function PrintText({text}: {text: SpreadsheetPrintPreviewTextViewModel}) {
           style={{
             lineHeight: text.segments ? 0 : undefined,
             flexShrink: text.wrapStyle === "wrap" ? 1 : 0,
-            overflowWrap: text.wrapStyle === "wrap" ? "break-word" : "normal",
+            overflowWrap: text.wrapStyle === "wrap" ? "anywhere" : "normal",
+            minWidth: text.wrapStyle === "wrap" ? 0 : undefined,
             whiteSpace: text.wrapStyle === "wrap" ? "pre-wrap" : "pre",
             width: text.wrapStyle === "wrap" ? "100%" : undefined,
           }}

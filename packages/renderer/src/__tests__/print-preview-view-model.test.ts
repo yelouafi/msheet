@@ -1387,7 +1387,7 @@ describe("printed centre-across edge rules", () => {
     expect(pages).toHaveLength(1);
     expect(pages[0].texts).toHaveLength(1);
     expect([pages[0].texts[0].textBoxLeftMm, pages[0].texts[0].textBoxWidthMm].map(n => Number(n.toFixed(6))))
-      .toEqual(kind === "icon set" ? [4.497917, 20.902083] : [0, 25.4]);
+      .toEqual(kind === "icon set" ? [5.291667, 20.108333] : [0, 25.4]);
     expect(pages[0].texts[0].paintTextAlign).toBe("center");
     expect(rowVerticals(pages[0])).toEqual([0, 25.4, 50.8, 76.2, 101.6, 127, 152.4, 177.8, 203.2]);
   });
@@ -1829,5 +1829,167 @@ describe("print grid line height and padding", () => {
       ["v:2:0", 50.8, 0, 25.4], ["v:2:2", 50.8, 50.8, 25.4],
       ["v:3:0", 76.2, 0, 76.2], ["v:4:0", 101.6, 0, 76.2],
     ]);
+  });
+});
+
+describe("print wrap width parity", () => {
+  const iconSet = {iconSet: "3Arrows" as const, iconIndex: 1 as const, showValue: true};
+  it.each([
+    {percentage: 100, left: 5.291667, width: 24.870833, boundaries: [0, 30.1625, 55.5625]},
+    {percentage: 50, left: 2.645833, width: 12.435417, boundaries: [0, 15.08125, 27.78125]},
+  ])("hides the crossed icon overflow boundary but keeps the blocker at $percentage percent", ({percentage, left, width, boundaries}) => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.settings.scaling = {kind: "percentage", percentage};
+    sheet.rowHeights = {0: 24};
+    sheet.columnWidths = {0: 96, 1: 18, 2: 96};
+    sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 2}}];
+    // Grid ink starts at 24px, reaches the 114px blocker, and crosses x=96.
+    // The effective icon clip is only 94px wide, less than the 96px owner.
+    sheet.cells = [{...textCell(0, 0, "left"), format: {fontSize: 16, iconSet}}, textCell(0, 2, "left", "x")];
+    const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: (text, font) => text.length * 8 * font.sizePt / 12});
+    expect(preview.pages).toHaveLength(1); const page = preview.pages[0];
+    expect(page.cells).toHaveLength(2); expect(page.texts).toHaveLength(2);
+    expect(page.texts[0].clipLeftMm).toBeCloseTo(left, 6);
+    expect(page.texts[0].clipWidthMm).toBeCloseTo(width, 6);
+    expect(page.gridlines.vertical.map(line => line.key)).toEqual(["v:0:0", "v:2:0", "v:3:0"]);
+    expect(page.gridlines.vertical.map(line => Number(line.leftMm.toFixed(6)))).toEqual(boundaries);
+  });
+
+  it.each([false, true])("keeps the A/B gridline and clips leftward icon overflow at x=116 for numeric=%s", isNumeric => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.rowHeights = {0: 24};
+    sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 1}}];
+    sheet.cells = [{...textCell(0, 1, "right", "123456789012345"), isNumeric, format: {fontSize: 16, iconSet}}];
+    const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8});
+    expect(preview.pages).toHaveLength(1); const page = preview.pages[0];
+    expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    expect(page.texts[0].paintTextAlign).toBe("right");
+    expect(page.texts[0].clipLeftMm).toBeCloseTo(30.691667, 6);
+    expect(page.texts[0].clipWidthMm).toBeCloseTo(20.108333, 6);
+    expect(page.gridlines.vertical.map(line => Number(line.leftMm.toFixed(6)))).toEqual([0, 25.4, 50.8]);
+  });
+
+  it("reserves the full merged icon height across a break before row 2 while clipping each fragment", () => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.settings.manualRowBreaks = [1];
+    sheet.rowHeights = {0: 16, 1: 16};
+    sheet.regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 1, col: 0}}];
+    sheet.merges = {"0,0": {start: {row: 0, col: 0}, end: {row: 1, col: 0}}};
+    sheet.cells = [{...textCell(0, 0, "right", "9xxxxxxxxxxxxxxxxx"), isNumeric: true,
+      format: {fontSize: 16, iconSet, wrapStyle: "wrap"}}];
+    const preview = printOverflow(model); expect(preview.pages).toHaveLength(2);
+    for (const page of preview.pages) {
+      expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(0);
+      const cell = page.cells[0], text = cell.mergedText!;
+      expect(cell.mergeClipped).toBe(true);
+      expect(cell.heightMm).toBeCloseTo(4.233333, 6);
+      expect(text.heightMm).toBeCloseTo(4.233333, 6);
+      expect(text.textBoxLeftMm).toBeCloseTo(5.291667, 6);
+      expect(text.textBoxWidthMm).toBeCloseTo(20.108333, 6);
+      expect(text.clipLeftMm).toBeCloseTo(5.291667, 6);
+      expect(text.clipWidthMm).toBeCloseTo(20.108333, 6);
+    }
+    expect(preview.pages.map(page => page.cells[0].mergedText!.text)).toEqual(["9xxxxxxxxxxxxxxxxx", ""]);
+  });
+
+  it.each([
+    {height: 24, percentage: 100, inset: 5.291667, width: 20.108333, hasGlyph: true},
+    {height: 16, percentage: 100, inset: 3.704167, width: 21.695833, hasGlyph: true},
+    {height: 24, percentage: 50, inset: 2.645833, width: 10.054167, hasGlyph: true},
+    {height: 16, percentage: 50, inset: 1.852083, width: 10.847917, hasGlyph: true},
+    {height: 6, percentage: 100, inset: 3.704167, width: 21.695833, hasGlyph: false},
+    {height: 4, percentage: 50, inset: 1.852083, width: 10.847917, hasGlyph: false},
+  ])("reserves the grid icon slot in a $height px row at $percentage percent even without a glyph", ({height, percentage, inset, width, hasGlyph}) => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.rowHeights = {0: height};
+    sheet.settings.scaling = {kind: "percentage", percentage};
+    sheet.cells = [{...textCell(0, 0, "left", "90 suffix"), isNumeric: true, format: {wrapStyle: "wrap", iconSet}}];
+    const preview = printOverflow(model); expect(preview.pages).toHaveLength(1);
+    const page = preview.pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    expect(page.texts[0].textBoxLeftMm).toBeCloseTo(inset, 6);
+    expect(page.texts[0].textBoxWidthMm).toBeCloseTo(width, 6);
+    expect(page.texts[0].clipLeftMm).toBeCloseTo(inset, 6);
+    expect(page.texts[0].clipWidthMm).toBeCloseTo(width, 6);
+    expect(page.cells[0].iconSet !== undefined).toBe(hasGlyph);
+  });
+
+  for (const rich of [false, true]) for (const wrapStyle of ["wrap", "clip", "overflow"] as const) {
+    it.each([
+      {align: "left" as const, percentage: 100, left: 11.641667, width: 13.758333, clip: 5.291667, clipWidth: 20.108333},
+      {align: "left" as const, percentage: 50, left: 5.820833, width: 6.879167, clip: 2.645833, clipWidth: 10.054167},
+      {align: "right" as const, percentage: 100, left: 5.291667, width: 20.108333, clip: 5.291667, clipWidth: 20.108333},
+      {align: "center" as const, percentage: 100, left: 5.291667, width: 20.108333, clip: 5.291667, clipWidth: 20.108333},
+    ])(`keeps indent separate from the icon clip for ${rich ? "rich" : "plain"} ${wrapStyle} $align at $percentage percent`, ({align, percentage, left, width, clip, clipWidth}) => {
+      const model = overflowFixture(), sheet = model.sheets[0];
+      sheet.settings.scaling = {kind: "percentage", percentage};
+      sheet.cells = [{...textCell(0, 0, align, "90"), format: {indent: 2, wrapStyle, iconSet},
+        ...(rich ? {runs: [{text: "90", font: {bold: true}}]} : {})}];
+      const preview = printOverflow(model); expect(preview.pages).toHaveLength(1);
+      const page = preview.pages[0]; expect(page.texts).toHaveLength(1); expect(page.cells).toHaveLength(1);
+      const text = page.texts[0];
+      expect(text.textBoxLeftMm).toBeCloseTo(left, 6); expect(text.textBoxWidthMm).toBeCloseTo(width, 6);
+      expect(text.clipLeftMm).toBeCloseTo(clip, 6);
+      // Overflow owns the remaining empty columns; wrap/clip stop at their source cell.
+      expect(text.clipWidthMm).toBeCloseTo(wrapStyle === "overflow" && align !== "right" ? (percentage === 50 ? 48.154167 : 96.308333) : clipWidth, 6);
+      expect(text.segments?.length ?? 0).toBe(rich ? 1 : 0);
+      expect(page.cells[0]).not.toHaveProperty("textIndentMm");
+    });
+  }
+
+  it("counts indent in overflow spans and in the gridline threshold when the unindented text fits", () => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    // 80px fits in 96-8=88px, but not in 96-8-24=64px. Painted span is [28,108].
+    sheet.cells = [{...textCell(1, 0, "left", "abcdefghij"), format: {indent: 2}}];
+    const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8});
+    expect(preview.pages).toHaveLength(1); const page = preview.pages[0];
+    expect(page.texts).toHaveLength(1);
+    expect(page.texts[0].textBoxLeftMm).toBeCloseTo(6.35, 6);
+    expect(page.texts[0].textPaddingMm).toBeCloseTo(1.058333, 6);
+    expect(verticalSegments(page)).toEqual([
+      ["v:0:0", 0, 0, 76.2], ["v:1:0", 25.4, 0, 25.4], ["v:1:2", 25.4, 50.8, 25.4],
+      ["v:2:0", 50.8, 0, 76.2], ["v:3:0", 76.2, 0, 76.2], ["v:4:0", 101.6, 0, 76.2],
+    ]);
+    sheet.settings.manualColumnBreaks = [1];
+    const paged = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8});
+    expect(paged.pages).toHaveLength(2);
+    expect(paged.pages[1].texts).toHaveLength(1); // Only the indented painted span reaches page 2.
+    expect(paged.pages[1].texts[0].textBoxLeftMm).toBeCloseTo(-19.05, 6);
+  });
+
+  it("does not indent a numeric right-aligned cell that flips to left paint", () => {
+    const model = overflowFixture();
+    model.sheets[0].cells = [{...textCell(1, 0, "right", "123456789012"), isNumeric: true, format: {indent: 2}}];
+    const page = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: text => text.length * 8}).pages[0];
+    expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(1);
+    expect(page.texts[0]).toMatchObject({paintTextAlign: "left", textBoxLeftMm: 0, textBoxWidthMm: 25.4, clipLeftMm: 0, clipWidthMm: 25.4});
+  });
+
+  it("keeps merged indent out of the merged clip", () => {
+    const model = overflowFixture(), sheet = model.sheets[0];
+    sheet.cells = [{...textCell(0, 0, "left", "Rich"), format: {indent: 2, wrapStyle: "wrap"}, runs: [{text: "Rich", font: {bold: true}}]}];
+    sheet.merges = {"0,0": {start: {row: 0, col: 0}, end: {row: 0, col: 1}}};
+    const page = printOverflow(model).pages[0]; expect(page.cells).toHaveLength(1); expect(page.texts).toHaveLength(0);
+    expect(page.cells[0].mergedText).toMatchObject({textBoxLeftMm: 6.35, clipLeftMm: 0, clipWidthMm: 50.8});
+    expect(page.cells[0].mergedText!.textBoxWidthMm).toBeCloseTo(44.45, 6);
+    expect(page.cells[0]).not.toHaveProperty("textIndentMm");
+  });
+
+  for (const indent of [2, 2.4]) for (const align of ["left", "center", "right"] as const) it.each([
+    {percentage: 100, before: 12.7, fill: 13.758333, after: 15.875, right: 24.341667, left: 11.641667, width: 13.758333},
+    {percentage: 50, before: 6.35, fill: 6.879167, after: 7.9375, right: 12.170833, left: 5.820833, width: 6.879167},
+  ])(`preserves repeat fill numbers with indent ${indent} and icon for ${align} alignment at $percentage percent`, ({percentage, before, fill, after, right, left, width}) => {
+    const model = overflowFixture();
+    model.sheets[0].settings.scaling = {kind: "percentage", percentage};
+    model.sheets[0].cells = [{...textCell(0, 0, align, "1235"), format: {indent, iconSet}, fill: {char: ".", index: 0}}];
+    const preview = createSpreadsheetPrintPreviewViewModel(model, {measureTextWidthPx: (text, font) => text.length * 8 * font.sizePt / 9.75});
+    expect(preview.pages).toHaveLength(1); const page = preview.pages[0]; expect(page.cells).toHaveLength(1);
+    expect(page.texts).toHaveLength(1); const text = page.texts[0];
+    expect(text.fillLayout).toMatchObject({before: "", after: "1235", repeat: ".", repeatCount: 1});
+    expect(text.fillLayout!.beforeLeft).toBeCloseTo(before, 6);
+    expect(text.fillLayout!.fillLeft).toBeCloseTo(fill, 6);
+    expect(text.fillLayout!.afterLeft).toBeCloseTo(after, 6);
+    expect(text.fillLayout!.right).toBeCloseTo(right, 6);
+    expect(text.textBoxLeftMm).toBeCloseTo(left, 6);
+    expect(text.textBoxWidthMm).toBeCloseTo(width, 6);
   });
 });

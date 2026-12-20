@@ -1,6 +1,7 @@
+import {normalizeCellIndent} from "@msheet/core/cell-format";
 import {getRepeatFillLayout, type RepeatFillLayout} from "./repeat-fill-layout";
 import {SHEET_CELL_PADDING_X, SHEET_CELL_INDENT_WIDTH} from "./sheet-canvas-types";
-import {getCellTextLineLayout, getHiddenGridBoundaries, type PaintedTextSpan} from "./cell-text-line-layout";
+import {getCellTextLineLayout, getCellTextIndentWidth, getHiddenGridBoundaries, type PaintedTextSpan} from "./cell-text-line-layout";
 import {getCanvasCellLineHeight, getCanvasCellTextSize, resolveCanvasCellTextSegments} from "./sheet-canvas-cell-style";
 import {getCanvasRichTextLines} from "./sheet-canvas-rich-text";
 import {CANVAS_CELL_FONT_FAMILY} from "./cell-text-font";
@@ -165,13 +166,14 @@ interface PrintCellLayout extends SpreadsheetPrintPreviewCellViewModel {
   textClipLeftMm: number;
   textClipWidthMm: number;
   textInsetLeftMm: number;
+  textIndentMm: number;
   fillInsetLeftMm: number;
   fillPaddingMm: number;
 }
 
 function projectCell(layout: PrintCellLayout): SpreadsheetPrintPreviewCellViewModel {
   const {isNumeric: _numeric, paintTextAlign, textPaddingMm, textBoxLeftMm, textBoxWidthMm,
-    textClipLeftMm, textClipWidthMm, textInsetLeftMm: _inset, fillInsetLeftMm: _fillInset, fillPaddingMm: _fillPadding, fillLayout, ...cell} = layout;
+    textClipLeftMm, textClipWidthMm, textInsetLeftMm: _inset, textIndentMm: _indent, fillInsetLeftMm: _fillInset, fillPaddingMm: _fillPadding, fillLayout, ...cell} = layout;
   return {...cell, ...(cell.isMerged ? {mergedText: {
     key: cell.key, row: cell.row, col: cell.col, text: cell.text, topMm: 0, heightMm: cell.heightMm,
     ...(cell.segments ? {segments: cell.segments} : {}),
@@ -533,6 +535,7 @@ function createCellViewModel(
     hideText?: boolean;
     isMerged?: boolean;
     mergeClipped?: boolean;
+    iconSlotHeightPx?: number;
     structuredStyle?: {
       kind: "table" | "pivot-table";
       style: SpreadsheetTableCellStyle;
@@ -549,7 +552,10 @@ function createCellViewModel(
   const iconSet = hidden
     ? undefined
     : createIconSetViewModel(format, heightMm, scale);
-  const textInsetLeftMm = iconSet ? iconSet.offsetLeftMm + iconSet.sizeMm : 0;
+  const textInsetLeftMm = format.iconSet
+    ? getConditionalFormatIconSlotWidth(options.iconSlotHeightPx ?? heightMm / (scale * MM_PER_CSS_PIXEL)) * scale * MM_PER_CSS_PIXEL : 0;
+  // The icon slot clips ink; indent moves text within that clip.
+  const textIndentMm = getCellTextIndentWidth(cell.textAlign, format.indent) * scale * MM_PER_CSS_PIXEL;
   const hideText = hidden || options.hideText === true || format.dataBar?.showValue === false || format.iconSet?.showValue === false;
   const text = hideText ? "" : options.text ?? cell.text;
   const textColor = hidden ? "#111827" : cell.textColor ?? format.textColor ?? structuredStyle?.textColor
@@ -590,8 +596,8 @@ function createCellViewModel(
     isNumeric: cell.isNumeric,
     paintTextAlign: cell.textAlign,
     textPaddingMm: SHEET_CELL_PADDING_X * scale * MM_PER_CSS_PIXEL,
-    textBoxLeftMm: leftMm + textInsetLeftMm,
-    textBoxWidthMm: Math.max(0, widthMm - textInsetLeftMm),
+    textBoxLeftMm: leftMm + textInsetLeftMm + textIndentMm,
+    textBoxWidthMm: Math.max(0, widthMm - textInsetLeftMm - textIndentMm),
     fontSizePt: getCanvasCellTextSize(baseCell) * 0.75 * scale,
     lineHeightPt: getCanvasCellLineHeight(baseCell) * 0.75 * scale,
     fontWeight: format.bold || structuredStyle?.bold ? "bold" : "normal",
@@ -606,8 +612,8 @@ function createCellViewModel(
     textClipLeftMm: leftMm + textInsetLeftMm,
     textClipWidthMm: Math.max(0, widthMm - textInsetLeftMm),
     textInsetLeftMm,
-    fillInsetLeftMm: (format.iconSet ? getConditionalFormatIconSlotWidth(heightMm / (scale * MM_PER_CSS_PIXEL)) * scale * MM_PER_CSS_PIXEL : 0)
-      + (format.indent ?? 0) * SHEET_CELL_INDENT_WIDTH * scale * MM_PER_CSS_PIXEL,
+    textIndentMm,
+    fillInsetLeftMm: textInsetLeftMm + (normalizeCellIndent(format.indent) ?? 0) * SHEET_CELL_INDENT_WIDTH * scale * MM_PER_CSS_PIXEL,
     fillPaddingMm: SHEET_CELL_PADDING_X * scale * MM_PER_CSS_PIXEL,
     isMerged,
     mergeClipped: options.mergeClipped === true,
@@ -796,6 +802,9 @@ function createMergedCellViewModels(
         isMerged: true,
         mergeClipped: fragmentRows.length < totalVisibleRows
           || fragmentColumns.length < totalVisibleColumns,
+        // Text reserves the full merge's icon slot; the page fragment still clips vertically.
+        iconSlotHeightPx: sumAxis(getAxisItems(bounds.topLeft.row, bounds.bottomRight.row,
+          sheet.rowHeights, hiddenRows, sheet.defaultRowHeight, false)),
         structuredStyle: getStructuredCellStyle(sheet, anchor),
       },
     );
@@ -811,6 +820,7 @@ function createMergedCellViewModels(
       cell.paintTextAlign = fillOwner.paintTextAlign;
       cell.textPaddingMm = fillOwner.textPaddingMm;
       cell.textInsetLeftMm = fillOwner.textInsetLeftMm;
+      cell.textIndentMm = fillOwner.textIndentMm;
       cell.textBoxLeftMm = fillOwner.textBoxLeftMm + shift;
       cell.textBoxWidthMm = fillOwner.textBoxWidthMm;
       cell.textClipLeftMm = Math.max(left, fillOwner.textClipLeftMm + shift);
@@ -1018,6 +1028,7 @@ function applyPrintRepeatFill(cell: PrintCellLayout, rect: {left: number; width:
   cell.paintTextAlign = "left";
   cell.textPaddingMm = cell.fillPaddingMm;
   cell.textInsetLeftMm = cell.fillInsetLeftMm;
+  cell.textIndentMm = 0;
   cell.textBoxLeftMm = rect.left + cell.textInsetLeftMm;
   cell.textBoxWidthMm = Math.max(0, rect.width - cell.textInsetLeftMm);
   cell.textClipLeftMm = cell.textBoxLeftMm;
@@ -1077,18 +1088,20 @@ function createSheetTextLayout(sheet: SpreadsheetPrintSheetReadModel, region: Sp
     if (!cell.text && !cell.fill) continue;
     const run = runs.ownerRun(cell.row, cell.col);
     const rect = run ?? {left: cell.leftMm, width: cell.widthMm};
-    cell.textBoxLeftMm = rect.left + cell.textInsetLeftMm;
-    cell.textBoxWidthMm = Math.max(0, rect.width - cell.textInsetLeftMm);
+    cell.textBoxLeftMm = rect.left + cell.textInsetLeftMm + cell.textIndentMm;
+    cell.textBoxWidthMm = Math.max(0, rect.width - cell.textInsetLeftMm - cell.textIndentMm);
     if (run) rowSpans.set(cell.row, [...(rowSpans.get(cell.row) ?? []), {left: run.left, right: run.left + run.width}]);
     const scan = (textAlign: typeof cell.textAlign) => getSheetTextOverflowClipRect({
       columnBoundaries: boundaries, bounds: {topLeft: {row: cell.row, col: cell.col}, bottomRight: {row: cell.row, col: run?.endCol ?? cell.col}},
       rect, resolveCell, textAlign, wrapStyle: cell.wrapStyle,
     });
     const setClip = (clip: {left: number; width: number}) => {
-      cell.textClipLeftMm = clip.left < cell.leftMm ? clip.left : cell.leftMm + cell.textInsetLeftMm;
+      cell.textClipLeftMm = cell.textInsetLeftMm > 0
+        ? Math.max(clip.left, cell.leftMm + cell.textInsetLeftMm) : clip.left;
       cell.textClipWidthMm = Math.max(0, clip.left + clip.width - cell.textClipLeftMm);
     };
-    setClip(scan(cell.textAlign));
+    const overflowClip = scan(cell.textAlign);
+    setClip(overflowClip);
     const font: PrintTextFont = {family: cell.fontFamily, sizePt: cell.fontSizePt, weight: cell.fontWeight, style: cell.fontStyle};
     const widths = cell.segments
       ? getCanvasRichTextLines(cell.text, cell.segments.map(segment => ({...segment, lineHeight: 0})), 0)
@@ -1096,16 +1109,16 @@ function createSheetTextLayout(sheet: SpreadsheetPrintSheetReadModel, region: Sp
       : cell.text.split(/\r?\n/).map(text => measure(text, font) * MM_PER_CSS_PIXEL);
     const placement = (align: typeof cell.textAlign, lineWidth: number) => getCellTextLineLayout({
       align, wrapStyle: cell.wrapStyle, left: rect.left, width: rect.width, paddingX: cell.textPaddingMm,
-      indent: 0, iconSlot: cell.textInsetLeftMm, clipLeft: cell.textClipLeftMm,
-      clipRight: cell.textClipLeftMm + cell.textClipWidthMm, canOverflowLeft: cell.textClipLeftMm < cell.leftMm, isNumeric: cell.isNumeric, lineWidth,
+      indent: cell.textIndentMm, iconSlot: cell.textInsetLeftMm, clipLeft: cell.textClipLeftMm,
+      clipRight: cell.textClipLeftMm + cell.textClipWidthMm, canOverflowLeft: overflowClip.left < cell.leftMm, isNumeric: cell.isNumeric, lineWidth,
     });
     cell.paintTextAlign = placement(cell.textAlign, Math.max(...widths)).paintAlign;
     applyPrintRepeatFill(cell, rect, measure);
     const spans = cell.fillLayout ? [{left: cell.fillLayout.beforeLeft, right: cell.fillLayout.right}]
       : widths.map(width => placement(cell.paintTextAlign, width)).filter(span => span.right > span.left);
     layouts.push({cell, spans});
-    if (cell.wrapStyle === "overflow" && cell.textClipWidthMm > rect.width
-      && Math.max(...widths) > Math.max(0, rect.width - cell.textPaddingMm * 2 - cell.textInsetLeftMm)) {
+    if (cell.wrapStyle === "overflow" && spans.some(span => span.left < rect.left || span.right > rect.left + rect.width)
+      && Math.max(...widths) > Math.max(0, rect.width - cell.textPaddingMm * 2 - cell.textInsetLeftMm - cell.textIndentMm)) {
       rowSpans.set(cell.row, [...(rowSpans.get(cell.row) ?? []), ...spans]);
     }
   }

@@ -133,10 +133,10 @@ it("renders an icon-bearing cell's text inset and reduced text-box width", async
   expect(view.getAllByTestId("print-icon-set")).toHaveLength(1);
   const textBox = view.getByText("90").parentElement!;
   expect(textBox).toBe(view.getByTestId("print-cell-text"));
-  expect(mm(textBox.parentElement!.style.left)).toBe("22.277917mm");
-  expect(mm(textBox.parentElement!.style.width)).toBe("21.960417mm");
+  expect(mm(textBox.parentElement!.style.left)).toBe("23.071667mm");
+  expect(mm(textBox.parentElement!.style.width)).toBe("21.166667mm");
   expect(textBox.style.left).toBe("0mm");
-  expect(mm(textBox.style.width)).toBe("21.960417mm");
+  expect(mm(textBox.style.width)).toBe("21.166667mm");
   view.unmount(); session.dispose();
 });
 
@@ -321,5 +321,20 @@ it("renders 11px repeat-fill leader and value and merged plain text with 6.375pt
     expect(merged.children).toHaveLength(1);
     expect(merged.style.fontSize).toBe("4.125pt"); expect(merged.style.lineHeight).toBe("6.375pt");
     expect((merged.firstElementChild as HTMLElement).style.lineHeight).toBe("");
+  } finally {session.dispose();}
+});
+
+it.each(["wrap", "clip", "overflow"] as const)("uses breakable flex text only for %s cells", async wrapStyle => {
+  const session = createWorkbookSession({rows: 1, cols: 1}, error => {throw error;});
+  try {
+    expect((await session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "UnbreakableLongWord"}]})).status).toBe("committed");
+    expect((await session.execute({kind: "cells.format", sheetId: "sheet-1", writes: [{row: 0, col: 0, format: {wrapStyle}}]})).status).toBe("committed");
+    const view = render(<WorkbookPrintPreview session={session} onClose={() => {}} measureTextWidthPx={text => text.length * 8} />);
+    const texts = view.getAllByTestId("print-cell-text"); expect(texts).toHaveLength(1);
+    expect(texts[0].children).toHaveLength(1); const wrapper = texts[0].firstElementChild as HTMLElement;
+    expect(wrapper.textContent).toBe("UnbreakableLongWord");
+    expect(wrapper.style.overflowWrap).toBe(wrapStyle === "wrap" ? "anywhere" : "normal");
+    expect(wrapper.style.minWidth).toBe(wrapStyle === "wrap" ? "0px" : "");
+    expect(wrapper.style.whiteSpace).toBe(wrapStyle === "wrap" ? "pre-wrap" : "pre");
   } finally {session.dispose();}
 });

@@ -211,3 +211,5 @@ export {getWorkbookHeaderResizeTarget} from "./workbook-header-resize";
 export {hitTestWorkbookTableSelection} from "./workbook-table-selection";
 
 export {getPrintTextFontCss, type PrintTextFont} from "./print-text-font";
+
+export {getCellTextIndentWidth} from "./cell-text-line-layout";

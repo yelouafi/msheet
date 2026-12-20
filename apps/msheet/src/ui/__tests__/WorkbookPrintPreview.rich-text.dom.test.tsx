@@ -54,7 +54,8 @@ it("renders rich print spans mechanically and cancels hyperlink container decora
     expect(rich.style.textDecoration).toBe("none");
     expect(wrapper.style.lineHeight).toBe("0");
     expect((texts[2].firstElementChild as HTMLElement).style.lineHeight).toBe("");
-    expect(wrapper.style.whiteSpace).toBe("pre-wrap"); expect(wrapper.style.overflowWrap).toBe("break-word"); expect(wrapper.style.width).toBe("100%");
+    expect(wrapper.style.whiteSpace).toBe("pre-wrap"); expect(wrapper.style.overflowWrap).toBe("anywhere");
+    expect(wrapper.style.minWidth).toBe("0px"); expect(wrapper.style.width).toBe("100%");
     const linkSpans = texts[1].querySelectorAll("span > span"); expect(linkSpans).toHaveLength(1);
     expect(texts[1].style.textDecoration).toBe("none");
     expect((linkSpans[0] as HTMLElement).style.textDecoration).toBe("none");
