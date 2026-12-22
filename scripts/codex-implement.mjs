@@ -18,7 +18,7 @@ const option = name => {
 const taskPath = option("--task");
 if (!taskPath) throw Error("--task <file> is required");
 const cwd = path.resolve(root, option("--cd") ?? ".");
-const model = process.env.CODEX_MODEL ?? "gpt-6.1-sol";
+const model = process.env.CODEX_MODEL ?? "gpt-6.2-sol";
 const effort = process.env.CODEX_EFFORT ?? "high";
 const cpus = process.env.MSHEET_AGENT_CPUS ?? "4";
 

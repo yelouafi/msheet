@@ -13,10 +13,10 @@ never append status.
 | Owner | human | Product intent, scope, answers to escalations |
 | Orchestrator | main Claude session | Classifies risk, writes the spec, delegates, adjudicates findings, commits |
 | `staff-reviewer` | Claude Opus agent | Design and slice review before code; diff review on T2/T3; roadmap sequencing |
-| Codex implement | GPT-6.1 sol (high) via `npm run codex:implement -- --task <file>` | Implements one slice with tests; runs the gate |
+| Codex implement | GPT-6.2 sol (high) via `npm run codex:implement -- --task <file>` | Implements one slice with tests; runs the gate |
 | `gate-runner` | Claude Haiku agent | Runs gates and summarizes failures; never edits |
 | `ux-reviewer` | Claude Sonnet agent | Screenshots + rubric review of UI changes |
-| Codex challenge | GPT-6.2 sol (high) via `npm run codex:challenge` (owner, 2026-11-17; needs Codex CLI ≥ 0.169) | Adversarial, narrow, deep: missed mutations, broken invariants |
+| Codex challenge | GPT-6.2 sol (high) via `npm run codex:challenge` (owner, 2026-11-17) | Adversarial, narrow, deep: missed mutations, broken invariants |
 
 Claude is reserved for senior roles (orchestration, staff review); implementation
 goes to Codex (owner, 2026-10-11). The `implementer` Claude agent remains only as a
