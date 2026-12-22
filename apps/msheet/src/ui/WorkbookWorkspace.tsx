@@ -880,8 +880,8 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       leading={<>
         <ToolButton title={t("toolbar.undo")} shortcut={getWorkbookShortcutLabel("undo")} disabled={snapshot.history.undoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "undo"}))}><UndoIcon /></ToolButton>
         <ToolButton title={t("toolbar.redo")} shortcut={getWorkbookShortcutLabel("redo")} disabled={snapshot.history.redoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "redo"}))}><RedoIcon /></ToolButton>
-        <Separator />
         <ToolbarAdaptiveGroup priority="compact">
+          <Separator />
           <ToolButton title={t("toolbar.copy")} disabled={!!snapshot.editing} onClick={() => clipboard("copy")}><CopyIcon /></ToolButton>
           <ToolButton title={t("toolbar.cut")} disabled={!!snapshot.editing} onClick={() => clipboard("cut")}><CutIcon /></ToolButton>
           <ToolButton testId="workbook-format-painter" title={t("toolbar.formatPainter")} active={painter.active} disabled={!painter.enabled} onClick={() => {
@@ -890,7 +890,6 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
           <ToolButton title={t("toolbar.paste")} disabled={!!snapshot.editing} onClick={() => clipboard("paste")}><PasteIcon /></ToolButton>
         </ToolbarAdaptiveGroup>
         {snapshot.pendingCommandCount > 0 ? <ToolButton testId="workbook-cancel-calculation" title={t("workbook.cancelCalculation")} onClick={() => session.cancelPendingCommands()}><CloseIcon /></ToolButton> : null}
-        <Separator />
       </>} />
     {onOpenFile ? openFile.view : null}{saveCopy.view}{downloadXlsx.view}
     {fileDrop.shown ? <DropOverlay testId="workbook-drop-overlay" title={t("fileDrop.title")} hint={t("fileDrop.types")} /> : null}

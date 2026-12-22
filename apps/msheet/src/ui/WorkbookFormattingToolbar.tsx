@@ -26,6 +26,8 @@ const verticalLabels = {top: "toolbar.alignTop", middle: "toolbar.alignMiddle", 
 const formatLabels = {currency: "toolbar.currencyFormat", percent: "toolbar.percentFormat", decreaseDecimalPlaces: "toolbar.decreaseDecimalPlaces", increaseDecimalPlaces: "toolbar.increaseDecimalPlaces"} as const;
 
 /** Presentation over semantic formatting descriptors; session owns the selection. */
+const isMinorTextStyle = (option: {style: string}) => option.style === "underline" || option.style === "strikethrough";
+
 export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, onError, returnFocusToGrid, onOpenConditionalFormat, leading, trailing, insertTools}: {
   leading?: ReactNode; trailing?: ReactNode;
   /** The Insert group (link, chart, filter): after the format groups and before Σ, as in Sheets; it collapses before them. */
@@ -45,20 +47,26 @@ export function WorkbookFormattingToolbar({session, displayLanguage, onOutcome, 
   const titled = (label: string, commandId: string) => {const shortcut = getWorkbookShortcutLabel(commandId, platform); return shortcut ? `${label} (${shortcut})` : label;};
   const commandButton = (key: string | number, label: UiMessageKey, option: {active?: boolean; enabled: boolean; command: Parameters<WorkbookSession["execute"]>[0]}, content: ReactNode, commandId?: string) =>
     <ToolButton key={key} title={commandId ? titled(t(label), commandId) : t(label)} active={option.active} disabled={!option.enabled} onClick={() => run(option.command)}>{content}</ToolButton>;
+  const styleButton = (option: typeof model.textStyles[number]) => {const Icon = styleIcons[option.style]; return commandButton(option.style, styleLabels[option.style], option, <Icon />, `format-${option.style}`);};
   return <UiLanguageProvider displayLanguage={displayLanguage}><WorkbookToolbar label={t(leading ? "toolbar.main" : "toolbar.group.numberFont")}
     moreLabel={t("toolbar.moreTools")} testId={leading ? "workbook-command-toolbar" : "workbook-formatting-toolbar"} trailing={trailing} aliasTestId={leading ? "workbook-formatting-toolbar" : undefined} primary={<>
       {leading ? <div role="group" aria-label={t("toolbar.group.historyClipboard")} className="flex items-center gap-1">{leading}</div> : null}
       <div className="flex items-center gap-1">
         <div role="group" aria-label={t("toolbar.group.numberFont")} className="flex items-center gap-1">
-        <WorkbookNumberFormatControls snapshot={snapshot} model={model} displayLanguage={displayLanguage} onCommand={run} />
+        {/* Each group carries its leading separator, so a collapsed neighbour leaves none doubled or dangling. */}
+        <ToolbarAdaptiveGroup priority="essential">
+          {leading ? <Separator /> : null}
+          <WorkbookNumberFormatControls snapshot={snapshot} model={model} displayLanguage={displayLanguage} onCommand={run} />
+        </ToolbarAdaptiveGroup>
         {/* The number format shortcuts collapse first, before the Insert group (owner, 2026-10-26). */}
-        <ToolbarAdaptiveGroup priority="optional">{model.displayFormatShortcuts.map(option => commandButton(option.id, formatLabels[option.id], option,
+        <ToolbarAdaptiveGroup priority="optional" continues>{model.displayFormatShortcuts.map(option => commandButton(option.id, formatLabels[option.id], option,
           option.id === "currency" ? model.resolvedCurrencySymbol : option.id === "percent" ? <PercentageIcon /> : <DecimalPlacesIcon direction={option.id === "decreaseDecimalPlaces" ? "decrease" : "increase"} />))}</ToolbarAdaptiveGroup>
         <WorkbookFontControls model={model} onCommand={run} />
         </div>
-        <Separator />
         <div role="group" aria-label={t("toolbar.group.textStyle")} className="flex items-center gap-1">
-        {model.textStyles.map(option => {const Icon = styleIcons[option.style], button = commandButton(option.style, styleLabels[option.style], option, <Icon />, `format-${option.style}`); return option.style === "underline" || option.style === "strikethrough" ? <ToolbarAdaptiveGroup key={option.style} priority="compact" continues={option.style === "strikethrough"}>{button}</ToolbarAdaptiveGroup> : button;})}
+        {/* Bold and Italic leave the row only in narrow windows; Underline and Strikethrough collapse with the core groups. */}
+        <ToolbarAdaptiveGroup priority="essential"><Separator />{model.textStyles.filter(option => !isMinorTextStyle(option)).map(styleButton)}</ToolbarAdaptiveGroup>
+        {model.textStyles.filter(isMinorTextStyle).map(option => <ToolbarAdaptiveGroup key={option.style} priority="compact" continues>{styleButton(option)}</ToolbarAdaptiveGroup>)}
         <ToolbarAdaptiveGroup priority="compact" continues>
           <WorkbookFontColorControls inlineFonts returnFocusToGrid={returnFocusToGrid} session={session} displayLanguage={displayLanguage} onOutcome={onOutcome} onError={onError} />
           {onOpenConditionalFormat ? <ToolButton testId="workbook-conditional-format-open" title={t("conditionalFormat.title")} disabled={!model.enabled} onClick={onOpenConditionalFormat}><ConditionalFormatIcon /></ToolButton> : null}

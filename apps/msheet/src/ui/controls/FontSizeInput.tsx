@@ -14,7 +14,7 @@ const formatSize = (size: number, decimalSeparator: string) => String(size).repl
  * follows the session's rules (`parseWorkbookFontSizeDraft`): Enter or blur commits a changed draft, empty text resets
  * the size (`null`), an invalid draft reverts without committing, Escape reverts. `steps` come from the session.
  */
-export function FontSizeInput({value, defaultSize, decimalSeparator, steps, disabled = false, highlighted = false, resetKey, StepGroup = Fragment, onCommit, onStep}: {
+export function FontSizeInput({value, defaultSize, decimalSeparator, steps, disabled = false, highlighted = false, resetKey, StepGroup = Fragment, InputGroup = Fragment, onCommit, onStep}: {
   /** The size shown while no draft is held. */
   value: number; defaultSize: number; decimalSeparator: string; steps: readonly FontSizeStep[];
   disabled?: boolean;
@@ -24,6 +24,8 @@ export function FontSizeInput({value, defaultSize, decimalSeparator, steps, disa
   resetKey?: unknown;
   /** Wraps each step button (the toolbar hides steps in its compact layout). */
   StepGroup?: ComponentType<{children: ReactNode}>;
+  /** Wraps the size box (the toolbar moves it to its overflow in narrow windows); the draft is held here, above it. */
+  InputGroup?: ComponentType<{children: ReactNode}>;
   onCommit(size: number | null): void; onStep(delta: -1 | 1): void;
 }) {
   const {t} = useUiStrings(), label = t("toolbar.fontSize.label");
@@ -45,14 +47,14 @@ export function FontSizeInput({value, defaultSize, decimalSeparator, steps, disa
   };
   return <div className="flex items-center gap-1">
     {step(-1)}
-    <input aria-label={label} title={label} inputMode="decimal" disabled={disabled} value={draft}
+    <InputGroup><input aria-label={label} title={label} inputMode="decimal" disabled={disabled} value={draft}
       className={cx("h-control w-11 rounded-control border bg-surface px-1 text-center text-body text-fg outline-none focus:border-accent disabled:opacity-40",
         highlighted ? "border-accent" : "border-border-strong")}
       onChange={event => {dirty.current = true; setDraft(event.target.value);}} onBlur={commit}
       onKeyDown={event => {
         if (event.key === "Enter") {event.preventDefault(); commit(); event.currentTarget.blur();}
         if (event.key === "Escape") {event.preventDefault(); event.stopPropagation(); dirty.current = false; setDraft(published); event.currentTarget.blur();}
-      }} />
+      }} /></InputGroup>
     {step(1)}
   </div>;
 }

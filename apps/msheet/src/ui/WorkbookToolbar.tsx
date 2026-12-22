@@ -41,6 +41,7 @@ export function ToolbarAdaptiveGroup({children, priority = "full", label, contin
     if (!overflow || !place) return;
     const element = document.createElement("div");
     element.className = "contents";
+    element.setAttribute("data-overflow-continues", String(continues));
     overflowSlotMarkers.set(element, place);
     const next = Array.from(overflow.children).find(child => {
       const other = overflowSlotMarkers.get(child);
@@ -49,7 +50,7 @@ export function ToolbarAdaptiveGroup({children, priority = "full", label, contin
     overflow.insertBefore(element, next ?? null);
     setSlot(element);
     return () => {element.remove(); setSlot(null);};
-  }, [overflow]);
+  }, [overflow, continues]);
   const group = <div ref={inline} data-toolbar-group="" role={label ? "group" : undefined} aria-label={label} className="flex shrink-0 items-center gap-1">{children}</div>;
   // In the overflow each toolbar section starts a line under a divider (hidden above the first section,
   // `syncOverflowDividers`); the row's own separators are left out there (`ToolbarOverflowGroup`).
@@ -64,16 +65,17 @@ const overflowSlotMarkers = new WeakMap<Element, Element>();
 
 /**
  * Shows an overflow group's divider (a new section line) only when another group precedes it in the overflow, and for a
- * `continues` group only when the group it continues is not there (slots of inline groups are empty).
+ * `continues` group only when the group it continues is not there (slots of inline groups are empty). An inline
+ * `continues` group does not end its section: the font size steps share a line while the size box between them is inline.
  */
 export function syncOverflowDividers(overflow: Element) {
   let seen = false, previousFilled = false;
   for (const slot of Array.from(overflow.children)) {
     const divider = slot.querySelector<HTMLElement>(":scope > [data-overflow-divider]");
-    const hidden = !seen || (divider?.dataset.overflowDivider === "continues" && previousFilled);
-    if (divider && divider.hidden !== hidden) divider.hidden = hidden;
-    previousFilled = slot.childElementCount > 0;
-    if (previousFilled) seen = true;
+    const continues = slot.getAttribute("data-overflow-continues") === "true";
+    const filled = slot.childElementCount > 0;
+    if (divider) {const hidden = !seen || (continues && previousFilled); if (divider.hidden !== hidden) divider.hidden = hidden;}
+    if (filled) {previousFilled = true; seen = true;} else if (!continues) previousFilled = false;
   }
 }
 

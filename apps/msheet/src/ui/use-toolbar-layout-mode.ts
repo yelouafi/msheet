@@ -4,10 +4,11 @@ export type ToolbarLayoutMode = "full" | "compact" | "condensed";
 
 /**
  * A collapsible toolbar group: `optional` groups move to the overflow first, then `full` ones, then `compact` ones, each
- * rightmost first.
+ * rightmost first. `essential` groups go last, only once every other group is in the overflow and the row still does not
+ * fit (narrow windows).
  */
-export type ToolbarGroupPriority = "optional" | "full" | "compact";
-const PRIORITY_ORDER: Readonly<Record<ToolbarGroupPriority, number>> = {optional: 0, full: 1, compact: 2};
+export type ToolbarGroupPriority = "optional" | "full" | "compact" | "essential";
+const PRIORITY_ORDER: Readonly<Record<ToolbarGroupPriority, number>> = {optional: 0, full: 1, compact: 2, essential: 3};
 export interface ToolbarCollapsibleGroup {
   readonly priority: ToolbarGroupPriority;
   /** The group's inline element while it is in the toolbar row, else null. */
@@ -22,7 +23,7 @@ const DEFAULT_TRIGGER_ROOM = 32;
 
 /**
  * Which groups collapse into the overflow, from the measured free width: groups leave the row one at a time (by
- * priority, `optional` first and `compact` last, each rightmost first) only until the rest fits beside the overflow trigger. Each
+ * priority, `optional` first and `essential` last, each rightmost first) only until the rest fits beside the overflow trigger. Each
  * group's width is remembered from when it was last inline, so widening the toolbar brings groups back as soon as
  * they fit again.
  */
