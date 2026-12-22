@@ -483,8 +483,8 @@ it("uses the renderer viewport instead of DOM scroll/header shell elements", () 
   });
 
   it("progressively condenses the toolbar from measured content width", async () => {
-    // 300px of fixed controls and nine 100px groups: 1200px in all.
-    const layout = mockToolbarLayout({width: 1_400});
+    // Twelve 100px groups (the number format, font size box and Bold/Italic among them) and no fixed width: 1200px in all.
+    const layout = mockToolbarLayout({width: 1_400, fixed: 0});
     const { container } = mount();
     const toolbar = within(container).getByRole("toolbar", { name: "Spreadsheet toolbar" });
     expect(toolbar.getAttribute("data-layout-mode")).toBe("full");
@@ -492,7 +492,7 @@ it("uses the renderer viewport instead of DOM scroll/header shell elements", () 
     await waitFor(() => expect(toolbar.getAttribute("data-layout-mode")).toBe("compact"));
     expect(within(toolbar).getByRole("button", { name: "Search commands" })).toBeTruthy();
     expect(within(toolbar).getByRole("button", { name: "More tools" })).toBeTruthy();
-    layout.resize(300);
+    layout.resize(100);
     await waitFor(() => expect(toolbar.getAttribute("data-layout-mode")).toBe("condensed"));
     expect(within(toolbar).queryByRole("button", { name: /Current font/ })).toBeNull();
     layout.resize(2_000);

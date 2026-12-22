@@ -9,8 +9,28 @@ for (const [name, width, exercise] of [...shellTabScenarios, ...shellGridScenari
   await exercise(view, server.origin);
 }, 30_000);
 
+/**
+ * No two visible controls of the toolbar row intersect, and the row's own content ends before the More tools trigger and
+ * the right-edge buttons (360px is the narrowest supported window, docs/ui-shell.md).
+ */
+const toolbarRowOverlaps = `(() => {
+  const toolbar = document.querySelector('[data-testid="workbook-command-toolbar"]');
+  const visible = element => {const r = element.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !element.closest('[hidden], [data-testid="workbook-command-toolbar-overflow"]');};
+  const controls = Array.from(toolbar.querySelectorAll('button, input, select')).filter(control => visible(control) && !control.parentElement.closest('button'));
+  const content = Array.from(toolbar.querySelectorAll('[data-testid="workbook-command-toolbar-content"] :is(button, input, select)')).filter(visible);
+  const more = toolbar.querySelector('[data-testid="workbook-command-toolbar-more"]'), edge = more.hidden ? toolbar.querySelector('button[aria-label="Find"]') : more;
+  const found = [];
+  controls.forEach((a, i) => controls.slice(i + 1).forEach(b => {
+    const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+    if (Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left) > 0.5 && Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top) > 0.5) found.push(a.getAttribute('aria-label') + ' x ' + b.getAttribute('aria-label'));
+  }));
+  for (const control of content) if (control.getBoundingClientRect().right > edge.getBoundingClientRect().left + 0.5) found.push(control.getAttribute('aria-label') + ' past ' + edge.getAttribute('aria-label'));
+  for (const control of controls) if (control.getBoundingClientRect().right > innerWidth + 0.5) found.push(control.getAttribute('aria-label') + ' off screen');
+  return JSON.stringify(found);
+})()`;
+
 // At 1440 only the number format shortcuts collapse (they go first, before the Insert group; owner 2026-10-26).
-for (const [width, layout] of [[1920, "full"], [1600, "full"], [1440, "currency"], [800, "collapsed"], [480, "collapsed"]] as const) test(`compiled shell: restored toolbar fits ${width}px and shows only collapsed groups in its overflow`, async () => {
+for (const [width, layout] of [[1920, "full"], [1600, "full"], [1440, "currency"], [1280, "collapsed"], [800, "collapsed"], [640, "collapsed"], [480, "collapsed"], [360, "collapsed"]] as const) test(`compiled shell: restored toolbar fits ${width}px and shows only collapsed groups in its overflow`, async () => {
   await using view = new Bun.WebView({width, height: 600, dataStore: "ephemeral"});
   const {openWorkbookBrowser} = await import("./workbook-browser");
   const ui = await openWorkbookBrowser(view, server.origin);
@@ -26,6 +46,7 @@ for (const [width, layout] of [[1920, "full"], [1600, "full"], [1440, "currency"
   const place = (name: string) => view.evaluate(`(() => {const b = document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label="${name}"]'), r = b?.getBoundingClientRect();
     return !b ? "missing" : b.closest('[data-testid="workbook-command-toolbar-overflow"]') ? "overflow" : r.width > 0 && r.left >= 0 && r.right <= innerWidth ? "row" : "hidden";})()`);
   expect(await place("Find")).toBe("row");
+  expect(await view.evaluate(toolbarRowOverlaps)).toBe("[]");
   expect(await view.evaluate(`(() => {const find = document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label="Find"]').getBoundingClientRect();
     return Array.from(document.querySelectorAll('[data-testid="workbook-command-toolbar-content"] :is(button, select, input)')).every(control => control.getBoundingClientRect().right <= find.left);})()`)).toBe(true);
   for (const name of ["Insert link", "Insert chart", "Create filter"]) expect([name, await place(name)]).toEqual([name, layout === "collapsed" ? "overflow" : "row"]);
@@ -43,6 +64,27 @@ for (const [width, layout] of [[1920, "full"], [1600, "full"], [1440, "currency"
   await view.evaluate(`document.querySelector('[data-testid="workbook-command-toolbar-more"]').focus()`);
   await ui.key("Escape");
   await ui.wait(`document.querySelector('[data-testid="workbook-command-toolbar-overflow"]')?.hidden`);
+}, 30_000);
+
+test("compiled shell: at 360px with the menus hidden and a failed save, the toolbar row still has no overlapping controls", async () => {
+  await using view = new Bun.WebView({width: 360, height: 640, dataStore: "ephemeral"});
+  const {openWorkbookBrowser} = await import("./workbook-browser");
+  let ui = await openWorkbookBrowser(view, server.origin);
+  await view.evaluate(`localStorage.setItem('msheet-ui-settings', JSON.stringify({...JSON.parse(localStorage.getItem('msheet-ui-settings') ?? '{}'), showMenus: false}))`);
+  await view.navigate(server.origin);
+  ui = await openWorkbookBrowser(view, server.origin);
+  await ui.wait(`!!document.querySelector('[data-testid="workbook-show-menus"]') && !document.querySelector('[data-testid="workbook-title-row"]')`);
+  // The widest right edge: Find, Search commands, the save warning and Show menus beside More tools.
+  await view.evaluate(`(() => {
+    IDBObjectStore.prototype.put = function(...args) {throw new DOMException('Test quota failure', 'QuotaExceededError');};
+    const grid = document.querySelector('${ui.grid}'); grid.focus();
+    const data = new DataTransfer(); data.setData('text/plain', 'x');
+    grid.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+  })()`);
+  await ui.wait(`!!document.querySelector('[data-testid="workbook-save-warning"]')`, "true", 10_000);
+  await ui.wait(`document.querySelector('[data-testid="workbook-command-toolbar-more"]')?.hidden === false`);
+  expect(await view.evaluate(toolbarRowOverlaps)).toBe("[]");
+  expect(await view.evaluate(`document.body.scrollWidth <= innerWidth`)).toBe(true);
 }, 30_000);
 
 // Rarely used surfaces (src/ui/workspace-surfaces.ts) are not part of the before-grid load: the production build fetches

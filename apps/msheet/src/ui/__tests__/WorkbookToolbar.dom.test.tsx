@@ -12,15 +12,15 @@ vi.mock("../../store/spreadsheet-store", () => {throw new Error("Responsive tool
 afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear();});
 
 /**
- * The workspace toolbar with 300px of fixed controls and eleven 100px collapsible groups (1400px in all): copy..paste,
- * the currency/percent/decimal shortcuts ("optional" priority), font family, the two font size steps, underline,
- * strikethrough, the color/conditional format/borders group, alignment, Insert (link, chart, filter; "full" priority)
- * and AutoSum.
+ * The workspace toolbar with fourteen 100px collapsible groups (1400px in all; undo and redo take no room): copy..paste,
+ * the number format picker ("essential" priority), the currency/percent/decimal shortcuts ("optional"), font family, the
+ * two font size steps, the font size box ("essential"), Bold and Italic ("essential"), underline, strikethrough, the
+ * color/conditional format/borders group, alignment, Insert (link, chart, filter; "full") and AutoSum.
  */
 async function mount() {
   // A test may mount several workspaces in turn: each gets its own layout mocks.
   vi.restoreAllMocks(); vi.unstubAllGlobals();
-  const layout = mockToolbarLayout({width: 2000});
+  const layout = mockToolbarLayout({width: 2000, fixed: 0});
   const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {get(target, key) {return Reflect.get(target, key) ?? (() => {});}});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   const session = createWorkbookSession({rows: 20, cols: 10}, () => {}), controller = new WorkbookInteractionController(session, () => {});
@@ -52,14 +52,30 @@ it("collapses groups one at a time from the measured free width, lowest priority
     // 1250px: then the "full" priority Insert group, still before any core formatting group.
     host.resize(1250);
     expect(overflowGroups(overflow)).toEqual(["Currency format", "Insert link"]);
-    // 760px: then the rightmost "compact" groups, only as many as needed; copy, font family and size stay inline.
+    // 760px: then the rightmost "compact" groups, only as many as needed; copy, font family and size, and the "essential"
+    // number format, size box and Bold/Italic stay inline.
     host.resize(760);
     expect(overflowGroups(overflow)).toEqual(["Currency format", "Underline (Ctrl+U)", "Strikethrough", "Text color", "Align left",
       "Insert link", "AutoSum (Alt+=)"]);
-    expect(controls.getByTestId("workbook-command-toolbar-content").querySelectorAll("[data-toolbar-group]")).toHaveLength(4);
+    expect(controls.getByTestId("workbook-command-toolbar-content").querySelectorAll("[data-toolbar-group]")).toHaveLength(7);
+    // 600px: every "compact" group goes, the clipboard last, before any "essential" one.
+    host.resize(400);
+    expect(overflowGroups(overflow)).toEqual(["Copy", "Currency format", "Font family", "Decrease font size", "Increase font size",
+      "Underline (Ctrl+U)", "Strikethrough", "Text color", "Align left", "Insert link", "AutoSum (Alt+=)"]);
+    // Then the "essential" groups, rightmost first: Bold and Italic, then the size box, then the number format picker.
+    const row = () => Array.from(controls.getByTestId("workbook-command-toolbar-content").querySelectorAll("button[aria-label], input[aria-label]"))
+      .map(control => control.getAttribute("aria-label")?.replace(/^Number format.*/, "Number format"));
+    host.resize(260);
+    expect(row()).toEqual(["Undo", "Redo", "Number format", "Font size"]);
+    expect(overflowGroups(overflow)).toContain("Bold (Ctrl+B)");
+    host.resize(200);
+    expect(row()).toEqual(["Undo", "Redo", "Number format"]);
+    host.resize(100); expect(toolbar.dataset.layoutMode).toBe("condensed");
+    expect(row()).toEqual(["Undo", "Redo"]);
     expect(controls.getByRole("button", {name: "Search commands"})).toBeTruthy();
-    host.resize(300); expect(toolbar.dataset.layoutMode).toBe("condensed");
-    expect(overflowGroups(overflow)).toHaveLength(11);
+    expect(overflowGroups(overflow).map(name => name.replace(/^Number format.*/, "Number format"))).toEqual(["Copy", "Number format",
+      "Currency format", "Font family", "Decrease font size", "Font size", "Increase font size", "Bold (Ctrl+B)", "Underline (Ctrl+U)",
+      "Strikethrough", "Text color", "Align left", "Insert link", "AutoSum (Alt+=)"]);
     // Back to wide: the overflow closes and its trigger hides.
     host.resize(2000);
     expect([toolbar.dataset.layoutMode, more.hidden, more.getAttribute("aria-expanded"), overflow.hidden]).toEqual(["full", true, "false", true]);
@@ -90,7 +106,7 @@ it("divides the overflow by toolbar section, showing no divider above the first,
   const host = await mount();
   try {
     const toolbar = host.view.getByTestId("workbook-command-toolbar"), controls = within(toolbar);
-    host.resize(300);
+    host.resize(100);
     const more = controls.getByTestId("workbook-command-toolbar-more");
     expect([more.getAttribute("aria-label"), more.title]).toEqual(["More tools", "More tools"]);
     fireEvent.click(more);
@@ -98,15 +114,24 @@ it("divides the overflow by toolbar section, showing no divider above the first,
     // Each group's first control and whether a section divider shows before it.
     const sections = () => Array.from(overflow.querySelectorAll<HTMLElement>("[data-toolbar-group]")).map(group => {
       const divider = group.previousElementSibling as HTMLElement | null;
-      return [group.querySelector("button, select, input")?.getAttribute("aria-label"), divider?.hasAttribute("data-overflow-divider") === true && !divider.hidden];
+      return [group.querySelector("button, select, input")?.getAttribute("aria-label"), divider?.hasAttribute("data-overflow-divider") === true && !divider.hidden] as const;
     });
-    expect(sections()).toEqual([["Copy", false], ["Currency format", true], ["Font family", false], ["Decrease font size", false],
-      ["Increase font size", false], ["Underline (Ctrl+U)", true], ["Strikethrough", false], ["Text color", false], ["Align left", true],
-      ["Insert link", true], ["AutoSum (Alt+=)", true]]);
+    // The number format and font controls share one line, and the text style controls the next.
+    expect(sections().map(([name, divider]) => [name?.replace(/^Number format.*/, "Number format"), divider])).toEqual([["Copy", false],
+      ["Number format", true], ["Currency format", false], ["Font family", false], ["Decrease font size", false], ["Font size", false],
+      ["Increase font size", false], ["Bold (Ctrl+B)", true], ["Underline (Ctrl+U)", false], ["Strikethrough", false], ["Text color", false],
+      ["Align left", true], ["Insert link", true], ["AutoSum (Alt+=)", true]]);
     expect(overflow.querySelectorAll("[data-toolbar-group] .w-px")).toHaveLength(0);
-    expect(toolbar.querySelector("[data-testid=workbook-command-toolbar-content] .w-px")).not.toBeNull();
+    // Every row separator belongs to a group, so none is left in the row once they all collapse.
+    expect(toolbar.querySelector("[data-testid=workbook-command-toolbar-content] .w-px")).toBeNull();
     // A group that continues a section starts one when the group it continues stays in the row.
+    // 600px: the size box stays in the row while both its steps collapse; they still share one line, the box's empty
+    // slot between them starting no section.
+    host.resize(600);
+    expect(sections()).toEqual([["Currency format", false], ["Decrease font size", false], ["Increase font size", false],
+      ["Underline (Ctrl+U)", true], ["Strikethrough", false], ["Text color", false], ["Align left", true], ["Insert link", true], ["AutoSum (Alt+=)", true]]);
     host.resize(760);
+    expect(toolbar.querySelector("[data-testid=workbook-command-toolbar-content] .w-px")).not.toBeNull();
     expect(sections()).toEqual([["Currency format", false], ["Underline (Ctrl+U)", true], ["Strikethrough", false], ["Text color", false], ["Align left", true],
       ["Insert link", true], ["AutoSum (Alt+=)", true]]);
     host.resize(1250);
@@ -271,6 +296,57 @@ it("collapses an optional group before a full one even when the optional group i
   expect(names("tools-overflow")).toEqual(["Optional", "Full right"]);
   expect(names("tools-content")).toEqual(["Always", "Compact", "Full"]);
   view.unmount();
+});
+
+it("collapses an essential group only after every compact one, even those to its left, and brings them back in reverse", () => {
+  // Four 100px groups and 100px fixed: the trigger leaves 18px less than the row.
+  const layout = mockToolbarLayout({width: 600, fixed: 100});
+  const view = render(<WorkbookToolbar label="Tools" moreLabel="More tools" testId="tools" primary={<>
+    <button type="button">Always</button>
+    <ToolbarAdaptiveGroup priority="compact"><button type="button">Compact left</button></ToolbarAdaptiveGroup>
+    <ToolbarAdaptiveGroup priority="essential"><button type="button">Essential left</button></ToolbarAdaptiveGroup>
+    <ToolbarAdaptiveGroup priority="compact"><button type="button">Compact</button></ToolbarAdaptiveGroup>
+    <ToolbarAdaptiveGroup priority="essential"><button type="button">Essential right</button></ToolbarAdaptiveGroup>
+  </>} />);
+  const names = (testId: string) => Array.from(view.getByTestId(testId).querySelectorAll("button")).map(button => button.textContent);
+  const steps: [number, string[]][] = [[480, ["Compact"]], [380, ["Compact left", "Compact"]], [280, ["Compact left", "Compact", "Essential right"]],
+    [180, ["Compact left", "Essential left", "Compact", "Essential right"]]];
+  for (const [width, overflow] of [...steps, ...steps.slice(0, -1).reverse()]) {
+    layout.resize(width);
+    expect([width, names("tools-overflow")]).toEqual([width, overflow]);
+  }
+  expect(view.getByTestId("tools").dataset.layoutMode).toBe("compact");
+  layout.resize(600);
+  expect([view.getByTestId("tools").dataset.layoutMode, names("tools-overflow")]).toEqual(["full", []]);
+  view.unmount();
+});
+
+it("never leaves a doubled, leading or trailing separator in the workspace toolbar row at any width", async () => {
+  const host = await mount();
+  try {
+    const content = host.view.getByTestId("workbook-command-toolbar-content");
+    // The row's controls and separators in order, as "x" and "|".
+    const row = () => Array.from(content.querySelectorAll("button[aria-label], input[aria-label], .w-px"))
+      .map(element => element.classList.contains("w-px") ? "|" : "x").join("");
+    for (const width of [2000, 1350, 1250, 760, 600, 400, 260, 200, 100]) {
+      host.resize(width);
+      expect([width, /\|\||^\||\|$/.test(row())]).toEqual([width, false]);
+    }
+    host.resize(760); expect(row()).toContain("|");
+  } finally {host.dispose();}
+});
+
+it("commits a font size typed in the overflow once the size box has collapsed", async () => {
+  const host = await mount();
+  try {
+    host.resize(100);
+    const toolbar = within(host.view.getByTestId("workbook-command-toolbar"));
+    fireEvent.click(toolbar.getByTestId("workbook-command-toolbar-more"));
+    const box = within(toolbar.getByTestId("workbook-command-toolbar-overflow")).getByRole("textbox", {name: "Font size"});
+    await userEvent.setup().click(box);
+    await userEvent.keyboard("{Control>}a{/Control}18{Enter}");
+    await waitFor(() => expect(host.session.snapshot().workbook.cell(host.session.snapshot().activeSheetId, {row: 0, col: 0})?.format?.fontSize).toBe(18));
+  } finally {host.dispose();}
 });
 
 it("collapses only the optional group when that is enough, wherever it sits", () => {

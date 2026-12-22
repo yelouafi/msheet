@@ -86,7 +86,13 @@ shown; every notice can be dismissed.
   groups first, rightmost first), only as far as needed for the rest to fit.
   Collapse order: the number format shortcuts ($ % and decimals), then the
   Insert group, then the core formatting groups (Σ, alignment, color and
-  borders, text style, font size and family, clipboard).
+  borders, underline and strikethrough, font size steps and family,
+  clipboard). Only when the row still does not fit (narrow windows) do Bold
+  and Italic, the font size box and the number format box follow, in that
+  order. Undo and redo, Find and the command finder never collapse. Every
+  separator belongs to the group after it, so a collapsed group leaves none
+  doubled or dangling. 360px is the narrowest window the row supports without
+  overlap.
 - Menu and command finder labels end with "…" when the command needs more input
   before anything happens (Excel's rule): dialogs, file pickers, the Find card,
   print preview, and panels that create nothing until edited. Popovers and
