@@ -302,7 +302,23 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     [session, selectedChartId, selectedPivotId, selectedSlicerId, referencePicking]);
   const painter = getWorkbookFormatPainterReadModel(snapshot);
   const model = getWorkbookToolbarFillReadModel(snapshot), {t, language} = getUiStrings(displayLanguage);
-  const root = useRef<HTMLDivElement>(null), gridHost = useRef<HTMLDivElement>(null), commandPopoverAnchor = useRef<HTMLElement | null>(null);
+  const root = useRef<HTMLDivElement>(null), gridHost = useRef<HTMLDivElement>(null);
+  const commandPopoverOrigin = useRef<{category: "format" | "data"; owner?: string}>(undefined);
+  const commandPopoverAnchor = useMemo(() => ({
+    get current() {
+      const origin = commandPopoverOrigin.current;
+      if (!origin) return null;
+      const {category, owner} = origin;
+      const find = (selector: string) => root.current?.querySelector<HTMLElement>(selector) ?? null;
+      const control = owner ? find(`[data-testid="${owner}"]`) : null;
+      if (control && control.getClientRects().length > 0 && !control.closest("[hidden]")) return control;
+      const fallbacks = [`[aria-controls="app-menu-${category}"]`, '[data-testid="app-menu-more"]',
+        '[data-testid="workbook-show-menus"]', '[data-testid="workbook-command-finder-open"]']
+        .map(find).filter((element): element is HTMLElement => !!element && !element.closest("[hidden]"));
+      // In a layout-free environment use the first trigger present.
+      return fallbacks.find(element => element.getClientRects().length > 0) ?? fallbacks[0] ?? null;
+    },
+  }), []);
   const finderButton = useRef<HTMLButtonElement>(null);
   const workspaceSession = useRef(session); workspaceSession.current = session;
   // Host shortcuts (WORKSPACE_SHORTCUTS) run synchronously inside the key press, which opening the file picker needs;
@@ -620,16 +636,9 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const outlinedAxes = outlineAxes.filter(axis => axis.groups.length > 0).map(axis => axis.axis);
   if (commandPopover?.kind === "outline" && !outlinedAxes.includes(commandPopover.axis)) setCommandPopover(null);
   const closeCommandPopover = useCallback(() => setCommandPopover(null), []);
-  // A command popover is anchored to its toolbar control while that is visible, else to the menu bar menu holding it;
-  // with the menus hidden, to Show menus, else to the command finder button (which never collapses).
+  // Placement resolves the trigger against the current layout because closing the menu can replace More.
   const openCommandPopover = (next: CommandPopover, category: "format" | "data", owner?: string) => {
-    const find = (selector: string) => root.current?.querySelector<HTMLElement>(selector) ?? null;
-    const control = owner ? find(`[data-testid="${owner}"]`) : null;
-    const visible = !!control && control.getClientRects().length > 0 && !control.closest("[hidden]");
-    const fallbacks = [`[aria-controls="app-menu-${category}"]`, '[data-testid="workbook-show-menus"]', '[data-testid="workbook-command-finder-open"]']
-      .map(find).filter((element): element is HTMLElement => !!element && !element.closest("[hidden]"));
-    // The first one laid out (not hidden by CSS); without layout information (no rendering), the first one present.
-    commandPopoverAnchor.current = visible ? control : fallbacks.find(element => element.getClientRects().length > 0) ?? fallbacks[0] ?? null;
+    commandPopoverOrigin.current = {category, owner};
     setCommandPopover(next);
   };
   const tableOptions = getWorkbookToolbarTableReadModel(snapshot), formatting = getWorkbookToolbarFormattingReadModel(snapshot);

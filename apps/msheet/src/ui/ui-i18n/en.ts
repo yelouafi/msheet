@@ -428,6 +428,7 @@ export const EN_UI_MESSAGES = {
     "commandFinder.category.insert": "Insert",
     "commandFinder.category.view": "View",
     "commandFinder.category.tools": "Tools",
+    "menu.more": "More menus",
     "menu.menubar": "Application menus",
     "menu.file": "File",
     "menu.edit": "Edit",

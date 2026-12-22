@@ -92,34 +92,44 @@ export function WorkbookIdentityHeader({session, workbookName, displayLanguage, 
     return () => {nameDraft.current = null;};
   });
   const saveState = persistenceState && persistenceState !== "idle" ? workbookSaveStateText(persistenceState, fileLink, t, getWorkbookShortcutLabel("file-save")) : null;
-  // One row that never wraps: the name and the save state truncate, the menu bar keeps its width, and Hide menus lines
-  // up with the toolbar's right edge. A rename error shows below it (the row grows while it does).
   return <header ref={row} data-testid="workbook-title-row" className="flex min-h-9 shrink-0 flex-col justify-center border-b border-border bg-surface px-2 py-1">
-    <div className="flex min-w-0 items-center gap-2">
+    <div data-identity-line className="group/identity flex min-w-0 items-center gap-2">
     <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent text-xs font-bold text-accent-fg">M</span>
-    {editing ? <input ref={input} data-testid="workbook-name-input" aria-label={t("workbook.name")}
-      aria-invalid={!!error} aria-describedby={error ? "workbook-name-error" : undefined} readOnly={pending} value={draft}
-      style={{width: inputWidth}} className="h-7 min-w-0 rounded border border-accent px-2 text-sm"
-      onChange={event => setDraft(event.target.value)} onBlur={() => void commit(false)}
-      onKeyDown={event => {
-        if (event.nativeEvent.isComposing) return;
-        if (event.key === "Enter") {event.preventDefault(); void commit(true);}
-        if (event.key === "Escape" && !busy.current) {event.preventDefault(); cancelled.current = true; setError(undefined); finish(true);}
-      }} /> : <button ref={button} type="button" data-testid="workbook-name" aria-label={t("workbook.rename", {name})}
-      title={t("workbook.rename", {name})} className="min-w-0 max-w-[200px] truncate rounded px-2 py-1 text-left text-sm font-medium hover:bg-surface-hover"
-      onClick={() => {
-        const width = button.current?.getBoundingClientRect().width ?? NAME_INPUT_MAX_WIDTH;
-        setInputWidth(Math.min(NAME_INPUT_MAX_WIDTH, Math.max(NAME_INPUT_MIN_WIDTH, width)));
-        cancelled.current = false; setDraft(name); setError(undefined); setEditing(true);}}>{name}</button>}
+    {/* The hidden grid item gives the flex item a min-content width capped at 96px, or less for a short name.
+        The actual label can shrink within the same track. The same pattern gives the save state its 80px floor. */}
+    <div className="relative grid max-w-[200px] text-sm font-medium group-data-[menu-tight]/identity:min-w-0"
+      style={editing ? {width: inputWidth} : undefined}>
+      <span aria-hidden data-sizing-text={name} className="invisible col-start-1 row-start-1 w-max max-w-24 overflow-clip whitespace-nowrap px-2 before:content-[attr(data-sizing-text)]" />
+      <button ref={button} type="button" data-testid="workbook-name" aria-label={t("workbook.rename", {name})}
+        title={t("workbook.rename", {name})} aria-hidden={editing || undefined} tabIndex={editing ? -1 : undefined}
+        className={`col-start-1 row-start-1 min-w-0 truncate rounded px-2 py-1 text-left hover:bg-surface-hover ${editing ? "invisible max-w-max" : ""}`}
+        onClick={() => {
+          const trigger = button.current;
+          const width = trigger?.getBoundingClientRect().width ?? NAME_INPUT_MAX_WIDTH;
+          const atMinimum = trigger?.closest("[data-menu-at-minimum]");
+          setInputWidth(atMinimum ? width : Math.min(NAME_INPUT_MAX_WIDTH, Math.max(NAME_INPUT_MIN_WIDTH, width)));
+          cancelled.current = false; setDraft(name); setError(undefined); setEditing(true);}}>{name}</button>
+      {editing ? <input ref={input} data-testid="workbook-name-input" aria-label={t("workbook.name")}
+        aria-invalid={!!error} aria-describedby={error ? "workbook-name-error" : undefined} readOnly={pending} value={draft}
+        style={{width: inputWidth}} className="absolute inset-0 h-7 max-w-full min-w-0 rounded border border-accent px-2 text-sm font-normal"
+        onChange={event => setDraft(event.target.value)} onBlur={() => void commit(false)}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Enter") {event.preventDefault(); void commit(true);}
+          if (event.key === "Escape" && !busy.current) {event.preventDefault(); cancelled.current = true; setError(undefined); finish(true);}
+        }} /> : null}
+    </div>
     {menuBar}
-    <span aria-hidden className="min-w-0 flex-1" />
-    {/* `data-save-state` is the stable hook tests wait on; the text is for people. Focusable so keyboard users reach
-        the explanation in its title. */}
-    {saveState ? <span role="status" tabIndex={0} data-testid="workbook-save-state" data-save-state={persistenceState}
-      data-file-state={fileLink ? fileLink.upToDate ? "saved" : "behind" : undefined} title={saveState.detail}
-      className={`min-w-0 max-w-[50%] truncate whitespace-nowrap rounded text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${persistenceState === "error" ? "font-medium text-danger" : "text-fg-muted"}`}>
-      {saveState.text}
-    </span> : null}
+    <span aria-hidden data-identity-spacer className="min-w-0 flex-1" />
+    {/* Focusable so keyboard users reach the explanation in its title. */}
+    {saveState ? <div className={`grid max-w-[50%] shrink-[10000] text-caption group-data-[menu-tight]/identity:min-w-0 ${persistenceState === "error" ? "font-medium text-danger" : "text-fg-muted"}`}>
+      <span aria-hidden data-sizing-text={saveState.text} className="invisible col-start-1 row-start-1 w-max max-w-20 overflow-clip whitespace-nowrap before:content-[attr(data-sizing-text)]" />
+      <span role="status" tabIndex={0} data-testid="workbook-save-state" data-save-state={persistenceState}
+        data-file-state={fileLink ? fileLink.upToDate ? "saved" : "behind" : undefined} title={`${saveState.text}\n${saveState.detail}`}
+        className="col-start-1 row-start-1 min-w-0 truncate whitespace-nowrap rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+        {saveState.text}
+      </span>
+    </div> : null}
     {onRetrySave ? <Button size="sm" className="shrink-0" data-testid="workbook-header-retry-save"
       disabled={persistenceState === "saving"} onClick={onRetrySave}>{t("workbook.retrySave")}</Button> : null}
     {onHideMenus ? <ToolButton testId="workbook-hide-menus" commandId="view-menus" className="shrink-0" title={t("view.hideMenus")}

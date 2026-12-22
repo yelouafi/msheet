@@ -761,6 +761,18 @@ test("compiled toolbars traverse visible controls without taking input navigatio
     return allowed && document.activeElement === select;})()`)).toBe(true);
 }, 35_000);
 
+const headerTriggers = `document.querySelectorAll('[data-testid="app-menu-bar"] > div > button')`;
+const titleRowFits = `(() => {
+  const row = document.querySelector('[data-identity-line]'), rect = row.getBoundingClientRect(), triggers = Array.from(${headerTriggers});
+  return triggers.length > 0 && document.documentElement.scrollWidth <= innerWidth && row.scrollWidth <= row.clientWidth
+    && triggers.every(button => {const box = button.getBoundingClientRect(); return box.width > 0 && box.left >= rect.left && box.right <= rect.right;});
+})()`;
+const menuFits = (id: string) => `(() => {
+  const menu = document.getElementById(${JSON.stringify(id)}); if (!menu) return false;
+  const box = menu.getBoundingClientRect();
+  return box.width > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
+})()`;
+
 for (const width of [360, 640]) test(`compiled ${width}px toolbars expose collapsed groups in the overflow and keep file failures visible`, async () => {
   await using view = new Bun.WebView({width, height: 900, dataStore: "ephemeral"});
   await view.navigate(origin);
@@ -772,6 +784,41 @@ for (const width of [360, 640]) test(`compiled ${width}px toolbars expose collap
   await view.evaluate(`document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label="More tools"]').click()`);
   expect(await view.evaluate(`document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label="Align left"]').getClientRects().length > 0`)).toBe(true);
   await view.evaluate(`document.querySelector('[data-testid="workbook-command-toolbar"] button[aria-label="More tools"]').click()`);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
+  expect(await view.evaluate(titleRowFits)).toBe(true);
+  const more = '[data-testid="app-menu-more"]';
+  const data = '[aria-controls="app-menu-data"]';
+  if (width === 360) {
+    expect(await view.evaluate(`!!document.querySelector('${more}') && !document.querySelector('${data}')`)).toBe(true);
+    await view.click(more);
+    expect(await view.evaluate(menuFits("app-menu-more"))).toBe(true);
+    expect(await readMenuCommand(view, "data-validation")).toEqual({enabled: true, checked: null});
+    await runMenuCommand(view, "data-validation");
+    const panel = '[role="complementary"][aria-label="Data validation"]';
+    await wait(view, `!!document.querySelector('${panel}')`);
+    await view.click(`${panel} button[aria-label="Close inspector"]`);
+    await wait(view, `!document.querySelector('${panel}')`);
+  } else {
+    expect(await view.evaluate(`Array.from(${headerTriggers}, button => button.textContent)`))
+      .toEqual(["File", "Edit", "View", "Insert", "Format", "Data"]);
+    expect(await view.evaluate(`document.querySelector('${more}') === null`)).toBe(true);
+    await view.click(data);
+    expect(await view.evaluate(menuFits("app-menu-data"))).toBe(true);
+    await view.click(data);
+    // Choose a width eight pixels below the full-text row, from its measured intrinsic content and padding.
+    const shrinkWidth = Number(await view.evaluate(`(() => {
+      const row = document.querySelector('[data-identity-line]'), spacer = row.querySelector('[data-identity-spacer]');
+      const name = row.querySelector('[data-testid="workbook-name"]'), save = row.querySelector('[data-testid="workbook-save-state"]');
+      return Math.floor(innerWidth - spacer.getBoundingClientRect().width
+        + name.scrollWidth - name.clientWidth + save.scrollWidth - save.clientWidth) - 8;
+    })()`));
+    await view.resize(shrinkWidth, 900);
+    await wait(view, `innerWidth === ${shrinkWidth}`);
+    expect(await view.evaluate(`['workbook-save-state', 'workbook-name'].map(id => {
+      const text = document.querySelector('[data-testid="' + id + '"]'); return text.scrollWidth > text.clientWidth;
+    })`)).toEqual([true, false]);
+    expect(await view.evaluate(titleRowFits)).toBe(true);
+  }
   await view.evaluate(`(() => {const input = document.querySelector('[data-testid="workbook-open-file"]');
     const data = new DataTransfer(); data.items.add(new File(['invalid-json'], 'broken.msheet', {type:'application/json'}));
     input.files = data.files; input.dispatchEvent(new Event('change', {bubbles:true}));})()`);
@@ -779,26 +826,107 @@ for (const width of [360, 640]) test(`compiled ${width}px toolbars expose collap
   expect(await view.evaluate(`Array.from(document.querySelectorAll('[role="alert"]')).some(alert => alert.getClientRects().length > 0 && !alert.closest('[hidden]'))`)).toBe(true);
 }, 35_000);
 
+test("compiled title row fits six English and French categories at 800px and 1024px", async () => {
+  await using view = new Bun.WebView({width: 800, height: 900, dataStore: "ephemeral"});
+  await view.navigate(origin);
+  for (const [language, labels] of [
+    ["en", ["File", "Edit", "View", "Insert", "Format", "Data"]],
+    ["fr", ["Fichier", "Édition", "Affichage", "Insertion", "Format", "Données"]],
+  ] as const) {
+    await view.evaluate(`localStorage.setItem('msheet-ui-settings', JSON.stringify({displayLanguage: '${language}'}))`);
+    await view.navigate(origin);
+    await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
+    for (const width of [800, 1024]) {
+      await view.resize(width, 900);
+      await wait(view, `innerWidth === ${width}`);
+      expect(await view.evaluate(`Array.from(${headerTriggers}, button => button.textContent)`)).toEqual(labels);
+      expect(await view.evaluate(titleRowFits)).toBe(true);
+    }
+  }
+}, 35_000);
+
+test("compiled File menu scrolls to its last command in an 800×360 viewport", async () => {
+  await using view = new Bun.WebView({width: 800, height: 360, dataStore: "ephemeral"});
+  await view.navigate(origin);
+  await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
+  await view.click('button[aria-controls="app-menu-file"]');
+  const settings = '#app-menu-file [data-command-id="settings"]';
+  await wait(view, `!!document.querySelector('${settings}')`);
+  expect(await view.evaluate(menuFits("app-menu-file"))).toBe(true);
+  expect(await view.evaluate(`(() => {const menu = document.getElementById('app-menu-file');
+    return menu.scrollHeight > menu.clientHeight;})()`)).toBe(true);
+  await view.evaluate(`(() => {const first = document.querySelector('#app-menu-file [data-command-id="file-new-workbook"]');
+    first.focus(); first.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true, cancelable: true}));})()`);
+  const endState = await view.evaluate(`(() => {const item = document.querySelector('${settings}'), menu = item.closest('[role="menu"]');
+    return [document.activeElement?.dataset.commandId, menu.scrollTop > 0,
+      item.getBoundingClientRect().bottom <= menu.getBoundingClientRect().bottom];})()`);
+  expect(endState).toEqual(["settings", true, true]);
+  await view.click(settings);
+  await wait(view, `!!document.querySelector('[role="dialog"]') && !document.getElementById('app-menu-file')`);
+}, 30_000);
+
+test("compiled More > Data > Group runs Group rows through the menu helper", async () => {
+  await using view = new Bun.WebView({width: 360, height: 900, dataStore: "ephemeral"});
+  await view.navigate(origin);
+  await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
+  expect(await view.evaluate(`!!document.querySelector('[data-testid="app-menu-more"]') && !document.querySelector('[aria-controls="app-menu-data"]')`)).toBe(true);
+  await view.evaluate(`(() => {const input = document.querySelector('[data-testid="active-cell-label"]'); input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'A2');
+    input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));})()`);
+  await runMenuCommand(view, "group-rows");
+  await wait(view, `!document.querySelector('#app-menu-more')
+    && document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
+  const saved = await readSavedBytes(view);
+  expect(saved).not.toBeNull();
+  const {document} = await new RuntimeMsheetFormatAdapter({}).import(saved!);
+  expect(document.sheets["sheet-1"].rowGroups).toEqual([{id: "outline-1", start: 1, end: 1, collapsed: false}]);
+}, 30_000);
+
+async function renameWorkbookHeader(view: Bun.WebView, name: string) {
+  await view.click('[data-testid="workbook-name"]');
+  await view.evaluate(`(() => {const input = document.querySelector('[data-testid="workbook-name-input"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(name)});
+    input.dispatchEvent(new Event('input', {bubbles:true}));})()`);
+  await view.evaluate(`document.querySelector('[data-testid="workbook-name-input"]').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}))`);
+  await wait(view, `document.querySelector('[data-testid="workbook-name"]')?.textContent === ${JSON.stringify(name)}`);
+}
+
+test("compiled workbook name ellipsizes after the save floor with every category still visible", async () => {
+  await using view = new Bun.WebView({width: 800, height: 900, dataStore: "ephemeral"});
+  await view.navigate(origin);
+  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
+  const name = '[data-testid="workbook-name"]', save = '[data-testid="workbook-save-state"]';
+  await renameWorkbookHeader(view, "Quarterly operating forecast");
+  await wait(view, `document.querySelector('${save}')?.dataset.saveState === 'saved'`);
+  const widths = `['${name}', '${save}'].map(selector => document.querySelector(selector).clientWidth)`;
+  const before = await view.evaluate(widths) as number[];
+  expect(before).toHaveLength(2);
+  expect(before[1]).toBeGreaterThan(80);
+  await view.resize(600, 900);
+  await wait(view, `innerWidth === 600 && document.querySelector('${name}').clientWidth < ${before[0]}`);
+  expect(await view.evaluate(`Array.from(${headerTriggers}, button => button.textContent)`))
+    .toEqual(["File", "Edit", "View", "Insert", "Format", "Data"]);
+  expect(await view.evaluate(`(() => {const name = document.querySelector('${name}'), save = document.querySelector('${save}');
+    return [save.clientWidth, save.scrollWidth > save.clientWidth, name.scrollWidth > name.clientWidth, getComputedStyle(name).textOverflow];})()`))
+    .toEqual([80, true, true, "ellipsis"]);
+  expect(await view.evaluate(titleRowFits)).toBe(true);
+}, 30_000);
+
 test("compiled workbook header persists renames, follows undo and names downloaded copies", async () => {
   await using view = new Bun.WebView({width: 360, height: 760, dataStore: "ephemeral"});
   await view.navigate(origin);
   await wait(view, `!!document.querySelector('[data-testid="workbook-name"]')`);
   expect(await view.evaluate(`document.querySelector('[data-testid="workbook-name"]').textContent`)).toBe("Untitled spreadsheet");
-  const rename = async (name: string) => {
-    await view.click('[data-testid="workbook-name"]');
-    await view.evaluate(`(() => {const input = document.querySelector('[data-testid="workbook-name-input"]');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(name)});
-      input.dispatchEvent(new Event('input', {bubbles:true}));})()`);
-    await view.evaluate(`document.querySelector('[data-testid="workbook-name-input"]').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}))`);
-    await wait(view, `document.querySelector('[data-testid="workbook-name"]')?.textContent === ${JSON.stringify(name)}`);
-  };
-  await rename("Q3 Planning");
+  const waitForSave = () => wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
+  await renameWorkbookHeader(view, "Q3 Planning");
+  await waitForSave();
   expect(await view.evaluate(`(${readActiveLibraryRecord}).then(record => record.entry.name)`)).toBe("Q3 Planning");
   await clickToolbarControl(view, '[data-testid="workbook-command-toolbar"] button[aria-label="Undo"]');
   await wait(view, `document.querySelector('[data-testid="workbook-name"]')?.textContent === 'Untitled spreadsheet'`);
+  await waitForSave();
   expect(await view.evaluate(`(${readActiveLibraryRecord}).then(record => record.entry.name)`)).toBeNull();
-  await rename("Annual Budget");
-  await wait(view, `document.querySelector('[data-testid="workbook-save-state"]')?.dataset.saveState === 'saved'`);
+  await renameWorkbookHeader(view, "Annual Budget");
+  await waitForSave();
   const saved = await readSavedBytes(view); expect(saved).not.toBeNull();
   const adapter = new RuntimeMsheetFormatAdapter({formulaFunctionPacks: FORMULA_FUNCTION_PACKS});
   expect((await adapter.import(saved!)).document.settings.workbookName).toBe("Annual Budget");

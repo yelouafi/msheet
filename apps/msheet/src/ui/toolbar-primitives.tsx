@@ -28,6 +28,7 @@ export function ToolButton({
   ariaExpanded,
   ariaHasPopup,
   onKeyDown,
+  role,
   hidden,
   shortcut,
   description,
@@ -46,6 +47,7 @@ export function ToolButton({
   ariaExpanded?: boolean;
   ariaHasPopup?: AriaAttributes["aria-haspopup"];
   onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
+  role?: "menuitem";
   hidden?: boolean;
   /** A shortcut label shown in the tooltip only; the accessible name stays the bare title. */
   shortcut?: string;
@@ -55,6 +57,7 @@ export function ToolButton({
   return (
     <button
       type="button"
+      role={role}
       hidden={hidden}
       ref={buttonRef}
       data-command-id={commandId}

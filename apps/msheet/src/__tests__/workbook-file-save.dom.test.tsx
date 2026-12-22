@@ -95,9 +95,13 @@ it("requests the file permission in the Save gesture, before the cell edit commi
   await edit("43");
   await waitFor(() => expect(saveState(screen)).toBe("Not saved to Plan.msheet yet"));
   const state = screen.getByTestId("workbook-save-state");
-  expect([state.dataset.fileState, state.title]).toEqual(["behind", "Saved in this browser. Press Ctrl+S to save to Plan.msheet."]);
-  // A long state ends in an ellipsis rather than pushing the toolbar row: its start ("Not saved to") stays readable.
-  expect(["truncate", "whitespace-nowrap", "max-w-[50%]"].map(name => state.classList.contains(name))).toEqual([true, true, true]);
+  expect([state.dataset.fileState, state.title]).toEqual([
+    "behind",
+    "Not saved to Plan.msheet yet\nSaved in this browser. Press Ctrl+S to save to Plan.msheet.",
+  ]);
+  // A long status uses one line with ellipsis inside its width-capped slot.
+  expect(["truncate", "whitespace-nowrap"].map(name => state.classList.contains(name))).toEqual([true, true]);
+  expect(state.parentElement?.classList.contains("max-w-[50%]")).toBe(true);
 });
 
 it("says the file is behind after autosave, and confirms Save without asking permission when nothing is new", async () => {

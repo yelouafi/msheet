@@ -435,6 +435,7 @@ export type UiMessageKey =
   | "commandFinder.category.view"
   | "commandFinder.category.tools"
   | "menu.menubar"
+  | "menu.more"
   | "menu.file"
   | "menu.edit"
   | "menu.view"

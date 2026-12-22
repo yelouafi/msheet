@@ -52,11 +52,11 @@ it.each([
     <WorkbookIdentityHeader session={session} displayLanguage={language} onError={() => {}} persistenceState={persistenceState} />;
   const view = render(header("idle"));
   expect(view.queryByTestId("workbook-save-state")).toBeNull();
-  const shown = states.map(([state]) => {
+  const shown = states.map(([state, text]) => {
     view.rerender(header(state));
     const element = view.getByTestId("workbook-save-state");
     // Keyboard users reach the title: the live status is focusable.
-    return [element.dataset.saveState, element.textContent, element.title === title, element.tabIndex, element.getAttribute("role")];
+    return [element.dataset.saveState, element.textContent, element.title === `${text}\n${title}`, element.tabIndex, element.getAttribute("role")];
   });
   expect(shown).toEqual(states.map(([state, text]) => [state, text, true, 0, "status"]));
   view.unmount(); session.dispose();

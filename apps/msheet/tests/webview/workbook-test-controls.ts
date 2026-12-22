@@ -100,20 +100,28 @@ function menuPath(nodes: readonly AppMenuNode[], commandId: string): string[] | 
   return null;
 }
 
-/**
- * Runs a menu bar command with real clicks: its category, each submenu, then the item once it is enabled. Commands
- * that used to sit in the toolbar overflow (file, protection, view, find, table and outline options) live here.
- */
-export async function runMenuCommand(view: Bun.WebView, commandId: string) {
+async function revealMenuCommand(view: Bun.WebView, commandId: string) {
   const definition = APP_MENU_DEFINITIONS.find(entry => menuPath(entry.items, commandId));
   if (!definition) throw Error(`No menu holds ${commandId}`);
-  const category = `[data-testid="app-menu-bar"] button[aria-controls="app-menu-${definition.category}"]`;
-  if (await view.evaluate(`document.querySelector('${category}')?.getAttribute('aria-expanded') !== 'true'`)) await view.click(category);
+  const bar = '[data-testid="app-menu-bar"]';
+  const category = `${bar} button[aria-controls="app-menu-${definition.category}"]`;
+  const laidOut = await view.evaluate(`document.querySelector('${category}')?.getClientRects().length > 0`);
+  const trigger = laidOut ? category : `${bar} [data-testid="app-menu-more"]`;
+  const open = async (selector: string) => {
+    await waitForMenu(view, `!!document.querySelector('${selector}')`, selector);
+    if (await view.evaluate(`document.querySelector('${selector}').getAttribute('aria-expanded') !== 'true'`)) await view.click(selector);
+  };
+  await open(trigger);
+  if (!laidOut) await open(`[data-testid="app-menu-more-${definition.category}"]`);
   for (const submenu of menuPath(definition.items, commandId)!) {
-    const trigger = `[data-testid="app-menu-submenu-${definition.category}-${submenu}"]`;
-    await waitForMenu(view, `!!document.querySelector('${trigger}')`, trigger);
-    await view.click(trigger);
+    await open(`[data-testid="app-menu-submenu-${definition.category}-${submenu}"]`);
   }
+  return trigger;
+}
+
+/** Runs a menu bar command with real clicks: its category, each submenu, then the item once it is enabled. */
+export async function runMenuCommand(view: Bun.WebView, commandId: string) {
+  await revealMenuCommand(view, commandId);
   const item = `[role^="menuitem"][data-command-id="${commandId}"]`;
   await waitForMenu(view, `(() => {const item = document.querySelector('${item}'); return !!item && !item.disabled && item.getBoundingClientRect().width > 0;})()`, item);
   await view.click(item);
@@ -203,19 +211,11 @@ export async function runSaveAs(view: Bun.WebView, format?: "xlsx" | "msheet" | 
 
 /** A menu bar command's availability and checked state ("true"/"false", or null for a plain item); the menu is closed again. */
 export async function readMenuCommand(view: Bun.WebView, commandId: string) {
-  const definition = APP_MENU_DEFINITIONS.find(entry => menuPath(entry.items, commandId));
-  if (!definition) throw Error(`No menu holds ${commandId}`);
-  const category = `[data-testid="app-menu-bar"] button[aria-controls="app-menu-${definition.category}"]`;
-  if (await view.evaluate(`document.querySelector('${category}')?.getAttribute('aria-expanded') !== 'true'`)) await view.click(category);
-  for (const submenu of menuPath(definition.items, commandId)!) {
-    const trigger = `[data-testid="app-menu-submenu-${definition.category}-${submenu}"]`;
-    await waitForMenu(view, `!!document.querySelector('${trigger}')`, trigger);
-    await view.click(trigger);
-  }
+  const trigger = await revealMenuCommand(view, commandId);
   const item = `[role^="menuitem"][data-command-id="${commandId}"]`;
   await waitForMenu(view, `!!document.querySelector('${item}')`, item);
   const state = await view.evaluate(`(() => {const item = document.querySelector('${item}'); return {enabled: !item.disabled, checked: item.getAttribute('aria-checked')};})()`) as {enabled: boolean; checked: string | null};
-  await view.click(category);
+  await view.click(trigger);
   return state;
 }
 

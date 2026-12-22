@@ -693,12 +693,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 4,179,072 -> 4,182,015 B (+2,943);
 // - before-grid gzip: 861,985 -> 862,826 B (+841);
 // - total gzip: 1,134,069 -> 1,134,910 B (+841).
+// Owner decision, 2026-12-22: ship compact top chrome S2 (narrow-width menu overflow: rightmost-first fold into
+// a More menu, viewport-clamped scrolling menus, save state shrinking before the name). Raise the three exceeded
+// ceilings to exactly the measured values the owner approved:
+// - total raw JS: 4,182,015 -> 4,186,193 B (+4,178);
+// - before-grid gzip: 862,826 -> 864,176 B (+1,350);
+// - total gzip: 1,134,910 -> 1,136,261 B (+1,351).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_669_779,
   largestJavaScriptGzipBytes: 453_122,
-  totalJavaScriptBytes: 4_182_015,
-  beforeGridUsableJavaScriptGzipBytes: 862_826,
-  totalJavaScriptGzipBytes: 1_134_910,
+  totalJavaScriptBytes: 4_186_193,
+  beforeGridUsableJavaScriptGzipBytes: 864_176,
+  totalJavaScriptGzipBytes: 1_136_261,
   largestCssBytes: 60_083,
 });
 

@@ -14,6 +14,11 @@ import {
 import { AppMenuIconSlot } from "./app-menu-icons";
 import { DynamicMenuSubmenu, Menu, MenuItem, MenuSeparator, MenuSubmenu, type MenuItemsState } from "./kit/Menu";
 import { focusMenuItem } from "./kit/use-menu";
+import { placeAnchored } from "./kit/placement";
+import { useAnchorTracking } from "./kit/use-anchor-tracking";
+import { MoreIcon } from "./icons";
+import { ToolButton } from "./toolbar-primitives";
+import { appMenuTrigger, useAppMenuCollapse } from "./use-app-menu-collapse";
 import { MenuShortcut } from "./menu-primitives";
 import type {getUiStrings, UiMessageKey} from "./ui-messages";
 export interface AppMenuCommand {
@@ -60,6 +65,7 @@ const sourceIds = (nodes: readonly AppMenuNode[]): string[] => nodes.flatMap(nod
   : [...(node.source === undefined ? [] : [node.source]), ...sourceIds(node.items)]);
 
 type AppMenuCategory = (typeof APP_MENU_CATEGORIES)[number];
+type AppMenuTrigger = AppMenuCategory | "more";
 const APP_MENU_WIDTH = 252;
 
 export type ResolvedAppMenuNode =
@@ -265,13 +271,35 @@ export function AppMenuBarContent({
   t: ReturnType<typeof getUiStrings>["t"];
   onOpenChange?: (open: boolean) => void;
 }) {
-  const [openCategory, setOpenCategory] = useState<AppMenuCategory | null>(null);
+  const [openCategory, setOpenCategory] = useState<AppMenuTrigger | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const labels = APP_MENU_CATEGORIES.map(category => t(`menu.${category}`));
+  const {visibleCount, freeze} = useAppMenuCollapse(barRef, JSON.stringify(labels), openCategory !== null);
+  const collapsed = APP_MENU_CATEGORIES.slice(visibleCount);
+  const triggers: AppMenuTrigger[] = APP_MENU_CATEGORIES.slice(0, visibleCount);
+  if (collapsed.length > 0) triggers.push("more");
+  const placeMenu = () => {
+    const menu = menuRef.current;
+    const anchor = openCategory ? appMenuTrigger(barRef.current, openCategory) : null;
+    if (!menu || !anchor) return;
+    const {left, top, maxHeight} = placeAnchored({
+      anchor: anchor.getBoundingClientRect(),
+      size: {width: menu.offsetWidth, height: menu.scrollHeight + menu.offsetHeight - menu.clientHeight},
+      viewport: {width: window.innerWidth, height: window.innerHeight},
+      align: openCategory === "more" ? "end" : "start",
+      gap: 1,
+    });
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    menu.style.maxHeight = `${maxHeight}px`;
+  };
+  useLayoutEffect(placeMenu);
+  useAnchorTracking(placeMenu, {enabled: openCategory !== null});
   useEffect(() => {onOpenChange?.(openCategory !== null);}, [openCategory, onOpenChange]);
   // Hiding the menu row unmounts the bar with a menu open: its host must not think one still is.
   const latestOnOpenChange = useRef(onOpenChange); latestOnOpenChange.current = onOpenChange;
   useEffect(() => () => {latestOnOpenChange.current?.(false);}, []);
-  const triggerRefs = useRef(new Map<AppMenuCategory, HTMLButtonElement>());
-  const menuRefs = useRef(new Map<AppMenuCategory, HTMLDivElement>());
   const focusFirstOnOpenRef = useRef(false);
   // Opening a menu starts loading its sourced submenus; each submenu takes that load the first time it opens.
   const latestSources = useRef(sources); latestSources.current = sources;
@@ -279,8 +307,9 @@ export function AppMenuBarContent({
   useLayoutEffect(() => {
     const started = new Map<string, Promise<readonly AppMenuSourceItem[]>>();
     startedLoads.current = started;
-    const definition = APP_MENU_DEFINITIONS.find((entry) => entry.category === openCategory);
-    for (const id of definition ? sourceIds(definition.items) : []) {
+    const opening = APP_MENU_DEFINITIONS.filter(({category}) =>
+      openCategory === "more" ? collapsed.includes(category) : category === openCategory);
+    for (const id of new Set(opening.flatMap(definition => sourceIds(definition.items)))) {
       const source = latestSources.current?.get(id);
       if (!source) continue;
       let load: Promise<readonly AppMenuSourceItem[]>;
@@ -306,7 +335,11 @@ export function AppMenuBarContent({
     const category = openCategory;
     setOpenCategory(null);
     if (restoreFocus && category) {
-      requestAnimationFrame(() => triggerRefs.current.get(category)?.focus());
+      requestAnimationFrame(() => {
+        const bar = barRef.current;
+        (appMenuTrigger(bar, category) ?? appMenuTrigger(bar, "more")
+          ?? appMenuTrigger(bar, "data"))?.focus();
+      });
     }
   };
 
@@ -328,34 +361,28 @@ export function AppMenuBarContent({
     if (!openCategory || !focusFirstOnOpenRef.current) return;
     // The host may populate commands only after onOpenChange. Keep the
     // keyboard request until the first available command has actually arrived.
-    if (focusFirstMenuItem(openCategory)) focusFirstOnOpenRef.current = false;
+    if (focusMenuItem(menuRef.current, "first")) focusFirstOnOpenRef.current = false;
   }, [openCategory, commands]);
 
-  const getLabel = (category: AppMenuCategory) => (
-    t(`menu.${category}`)
-  );
-  const focusFirstMenuItem = (category: AppMenuCategory) => focusMenuItem(menuRefs.current.get(category), "first");
-  const openMenu = (category: AppMenuCategory, focusFirst = false) => {
+  const getLabel = (category: AppMenuTrigger) => t(`menu.${category}`);
+  const openMenu = (category: AppMenuTrigger, focusFirst = false) => {
     if (openCategory === category) {
-      if (focusFirst) focusFirstOnOpenRef.current = !focusFirstMenuItem(category);
+      if (focusFirst) focusFirstOnOpenRef.current = !focusMenuItem(menuRef.current, "first");
       return;
     }
     focusFirstOnOpenRef.current = focusFirst;
+    freeze();
     setOpenCategory(category);
   };
-  const moveToCategory = (category: AppMenuCategory, delta: number) => {
-    const index = APP_MENU_CATEGORIES.indexOf(category);
-    const next = APP_MENU_CATEGORIES[
-      (index + delta + APP_MENU_CATEGORIES.length) % APP_MENU_CATEGORIES.length
-    ];
-    if (!next) return;
-    triggerRefs.current.get(next)?.focus();
-    if (openCategory) openMenu(next, true);
+  const moveToCategory = (category: AppMenuTrigger, delta: number) => {
+    if (triggers.length < 2) return;
+    const index = triggers.indexOf(category);
+    const next = triggers[(index + delta + triggers.length) % triggers.length]!;
+    appMenuTrigger(barRef.current, next)?.focus();
+    // When roving to More, remain on its trigger. Down enters the category list, where Right opens a submenu.
+    if (openCategory) openMenu(next, next !== "more");
   };
-  const handleTriggerKeyDown = (
-    event: KeyboardEvent<HTMLButtonElement>,
-    category: AppMenuCategory,
-  ) => {
+  const handleTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>, category: AppMenuTrigger) => {
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
       event.preventDefault();
       moveToCategory(category, event.key === "ArrowRight" ? 1 : -1);
@@ -367,77 +394,74 @@ export function AppMenuBarContent({
       closeMenus(true);
     }
   };
+  const renderItems = (category: AppMenuCategory) => (
+    <AppMenuList
+      category={category}
+      items={menuItems.get(category) ?? []}
+      loadingLabel={t("menu.loading")}
+      loadSource={loadSource}
+      onRunCommand={(command) => {
+        closeMenus(false);
+        command.run();
+      }}
+      onRunSourceItem={(item) => {
+        closeMenus(false);
+        item.run();
+      }}
+    />
+  );
   return (
-    <div
-      className="flex h-7 shrink-0 items-center"
-      aria-label={t("menu.menubar")}
-      data-testid="app-menu-bar"
-      role="menubar"
-    >
-      {APP_MENU_CATEGORIES.map((category) => {
+    <div ref={barRef} className="flex h-7 shrink-0 items-center" aria-label={t("menu.menubar")}
+      data-testid="app-menu-bar" role="menubar">
+      {triggers.map((category) => {
         const label = getLabel(category);
         const open = openCategory === category;
-        const items = menuItems.get(category) ?? [];
+        const controls = `app-menu-${category}`;
+        const onClick = () => open ? closeMenus(false) : openMenu(category);
+        const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => handleTriggerKeyDown(event, category);
+        const switchMenu = () => {
+          if (openCategory && openCategory !== category) openMenu(category);
+        };
         return (
-          <div
-            key={category}
-            className="relative h-full"
-            onPointerDown={(event) => event.stopPropagation()}
-          >
-            <button
-              ref={(node) => {
-                if (node) triggerRefs.current.set(category, node);
-                else triggerRefs.current.delete(category);
-              }}
-              type="button"
-              role="menuitem"
-              aria-controls={`app-menu-${category}`}
-              aria-expanded={open}
-              aria-haspopup="menu"
-              className={`flex h-full items-center rounded px-2.5 text-control outline-none focus-visible:ring-2 focus-visible:ring-focus/30 ${
-                open ? "bg-surface-active text-fg" : "text-fg-secondary hover:bg-surface-hover"
-              }`}
-              onClick={() => open ? closeMenus(false) : openMenu(category)}
-              onFocus={() => {
-                if (openCategory && openCategory !== category) openMenu(category);
-              }}
-              onKeyDown={(event) => handleTriggerKeyDown(event, category)}
-              onPointerEnter={() => {
-                if (openCategory && openCategory !== category) openMenu(category);
-              }}
-            >
-              {label}
-            </button>
+          <div key={category} className="relative flex h-full items-center"
+            onPointerDown={event => event.stopPropagation()} onPointerEnter={switchMenu} onFocus={switchMenu}>
+            {category === "more" ? (
+              <ToolButton role="menuitem" className="w-8" testId="app-menu-more" title={label}
+                ariaControls={controls} ariaExpanded={open} ariaHasPopup="menu" onClick={onClick} onKeyDown={onKeyDown}>
+                <MoreIcon />
+              </ToolButton>
+            ) : (
+              <button type="button" role="menuitem" aria-controls={controls} aria-expanded={open} aria-haspopup="menu"
+                className={`flex h-full items-center whitespace-nowrap rounded px-2.5 text-control outline-none focus-visible:ring-2 focus-visible:ring-focus/30 ${
+                  open ? "bg-surface-active text-fg" : "text-fg-secondary hover:bg-surface-hover"
+                }`} onClick={onClick} onKeyDown={onKeyDown}>
+                {label}
+              </button>
+            )}
             {open ? (
-              <Menu
-                ref={(node) => {
-                  if (node) menuRefs.current.set(category, node);
-                  else menuRefs.current.delete(category);
-                }}
-                id={`app-menu-${category}`}
-                label={label}
-                className="absolute left-0 top-full z-(--layer-popover) mt-px min-w-[252px]"
+              <Menu ref={menuRef} id={controls} label={label}
+                className="fixed z-(--layer-popover) w-max min-w-[min(252px,calc(100vw-16px))] max-w-[calc(100vw-16px)] overflow-auto"
                 data-menu-category={category}
+                onKeyDownCapture={category === "more" ? event => {
+                  // A hovered submenu may already be open while focus is still at More's top level.
+                  if (event.key !== "ArrowLeft" || !(event.target instanceof Element)
+                    || event.target.closest('[role="menu"]') !== event.currentTarget) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  moveToCategory(category, -1);
+                } : undefined}
                 onKeyDown={(event) => {
                   if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
                   event.preventDefault();
+                  event.stopPropagation();
                   moveToCategory(category, event.key === "ArrowRight" ? 1 : -1);
-                }}
-              >
-                <AppMenuList
-                  category={category}
-                  items={items}
-                  loadingLabel={t("menu.loading")}
-                  loadSource={loadSource}
-                  onRunCommand={(command) => {
-                    closeMenus(false);
-                    command.run();
-                  }}
-                  onRunSourceItem={(item) => {
-                    closeMenus(false);
-                    item.run();
-                  }}
-                />
+                }}>
+                {category === "more" ? collapsed.map(entry => (
+                  <MenuSubmenu key={entry} label={getLabel(entry)} width={APP_MENU_WIDTH} openOnHover
+                    menuCategory={entry} triggerTestId={`app-menu-more-${entry}`} menuTestId={`app-menu-more-${entry}-menu`}>
+                    {renderItems(entry)}
+                  </MenuSubmenu>
+                )) : renderItems(category)}
               </Menu>
             ) : null}
           </div>

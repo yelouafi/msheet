@@ -40,8 +40,13 @@ shown; every notice can be dismissed.
 
 - The title and menu row holds, left to right: the logo, the workbook name
   (rename in place; a rename error shows below the row, which grows while it
-  does), the menu bar, the save state and Hide menus (a chevron). The name and
-  the save state truncate; the menu triggers never wrap.
+  does), the menu bar, the save state and Hide menus (a chevron). As the row
+  narrows, the save state truncates to about 80px first, then the workbook name
+  to about 96px. Categories then move rightmost first (Data first, File last)
+  into the More menus icon at the end of the same menu bar. More menus lists
+  them in menu bar order as submenus. The visible set stays fixed while a menu
+  is open and updates on close. At the narrowest widths the name and save
+  state can shrink further so the triggers fit on one line.
 - View > Menus (also the command finder, the Hide menus chevron and
   Ctrl+Shift+F / Cmd+Shift+F, reserved for it) hides the whole row; the toolbar
   becomes the top row, with a Show menus chevron at its right edge after Find
@@ -58,8 +63,8 @@ shown; every notice can be dismissed.
   the save state; clicking it shows the menus). Nothing shows there in other
   states.
 - A command popover opened from the menu or finder anchors to its toolbar
-  control when visible, else to its menu bar trigger, else (menus hidden) to
-  Show menus.
+  control when visible, then falls back to the first visible control in this
+  order: its category trigger, More menus, Show menus, the command finder.
 - Banners share one message area. Priority: command confirmation (Save; shown at once, on top, until it times out) > save failure > errors > validation
   feedback > file warnings > information. A save failure stays visible until a
   retry succeeds (`/CLAUDE.md`). The area collapses when empty; no feature adds
