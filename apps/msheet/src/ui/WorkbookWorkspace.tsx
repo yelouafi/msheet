@@ -16,13 +16,13 @@ import {nextSaveFailureShown} from "./message-area";
 import {getWorkbookSheetFeedbackText} from "./WorkbookSheetFeedback";
 import {Button} from "./kit/Button";
 import {InspectorRailView} from "./InspectorRailView";
-import {WorkbookIdentityHeader, type WorkbookFileLinkState} from "./WorkbookIdentityHeader";
+import {WorkbookIdentityHeader, workbookSaveStateText, type WorkbookFileLinkState} from "./WorkbookIdentityHeader";
 import type {WorkbookLibraryControls} from "./WorkbookLibraryDialog";
 import type {WorkbookVersionHistoryControls} from "./WorkbookVersionHistoryDialog";
 import {ToolbarAdaptiveGroup} from "./WorkbookToolbar";
 import {ToolButton, Separator} from "./toolbar-primitives";
 import {runWorkbookContextClipboard} from "./workbook-context-clipboard";
-import {SearchIcon, UndoIcon, RedoIcon, CopyIcon, CutIcon, PasteIcon, FormatPainterIcon, CloseIcon, LinkIcon, ChartIcon, FilterIcon, CommandFinderIcon} from "./icons";
+import {SearchIcon, UndoIcon, RedoIcon, CopyIcon, CutIcon, PasteIcon, FormatPainterIcon, CloseIcon, LinkIcon, ChartIcon, FilterIcon, CommandFinderIcon, ChevronDownIcon, WarningIcon} from "./icons";
 import {WorkbookCellShiftDialog} from "./WorkbookCellShiftDialog";
 import {getWorkbookFormatPainterReadModel, getWorkbookCellShiftDialogReadModel} from "./spreadsheet-ui-session";
 import {getWorkbookCommandFinderKeywords, getWorkbookDisabledReasonKey} from "./workbook-command-finder-items";
@@ -289,7 +289,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     close: id => dispatchSurface({type: "closeModal", id}), setCollapsed: (id, collapsed) => dispatchSurface({type: "setModalCollapsed", id, collapsed})}), [modal, modalCollapsed]);
   const [formulaBarFocused, setFormulaBarFocused] = useState(false);
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
-  const {view, model: viewModel, showFormulaBar, setShowFormulaBar} = useWorkbookGridView(onError, snapshot, workbookId);
+  const {view, model: viewModel, showFormulaBar, setShowFormulaBar, showMenus, setShowMenus} = useWorkbookGridView(onError, snapshot, workbookId);
   const delimitedText = useWorkbookDelimitedTextControls(session, displayLanguage, modalHost);
   const objectDuplication = getWorkbookObjectDuplicationReadModel(snapshot);
   const selectedSlicerId = getWorkbookSelectedSlicerId(snapshot);
@@ -422,6 +422,30 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     if (saved.status === "saveAs") openModal({id: "saveAs"});
   };
   const runSave = () => {void save().catch(onError);};
+  // View > Menus (Hide menus, Ctrl+Shift+F): a workbook-name draft commits first, as for Save, and a rejected name keeps
+  // the row with its error. Either way focus continues on the sheet, before the row (which may hold it) unmounts. Like the
+  // formula bar toggle it does nothing during a cell edit, and a command popover anchored to the row or its chevrons closes.
+  const toggleMenus = async () => {
+    if (session.snapshot().editing) return;
+    if (showMenus) {
+      const commitName = nameDraft.current;
+      if (commitName) {
+        if (!await commitName() || !mounted.current || workspaceSession.current !== session) return;
+        // While the name committed, the user may have moved on (the finder, a dialog, another control): leave them there.
+        const surface = liveSurface.current, focus = document.activeElement;
+        if (surface.finder || surface.modal || surface.fullscreen || session.snapshot().editing
+          || focus && focus !== document.body && !focus.closest('[data-testid="workbook-title-row"], [data-testid="workbook-grid"]')) return;
+      }
+      focusSheet();
+      setCommandPopover(null);
+      setShowMenus(false);
+    } else {
+      setCommandPopover(null);
+      setShowMenus(true);
+      focusSheet();
+    }
+  };
+  const runToggleMenus = () => {void toggleMenus().catch(onError);};
   // mod+S never reaches the browser ("Save page"), whatever has focus. With a modal, panel, full-screen view or the
   // finder open, or while the workspace is locked, it does nothing else.
   const saveShortcut = useRef(runSave);
@@ -584,6 +608,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
     ...onOpenFile ? {"file-open-workbook": runIfEnabled(openFile)} : {},
     ...onSaveCopy || onDownloadXlsx ? {"file-save-as": runIfEnabled(saveAs)} : {},
     print: runIfEnabled({enabled: !editing, run: openPrint}),
+    "view-menus": runIfEnabled({enabled: !editing, run: runToggleMenus}),
     find: () => {dispatchSurface(surfaceOpens.findShortcut("find")); return true;},
     replace: () => {dispatchSurface(surfaceOpens.findShortcut("replace")); return true;},
     "go-to": () => {dispatchSurface(surfaceOpens.goToShortcut()); return true;},
@@ -595,17 +620,22 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   const outlinedAxes = outlineAxes.filter(axis => axis.groups.length > 0).map(axis => axis.axis);
   if (commandPopover?.kind === "outline" && !outlinedAxes.includes(commandPopover.axis)) setCommandPopover(null);
   const closeCommandPopover = useCallback(() => setCommandPopover(null), []);
-  // A command popover is anchored to its toolbar control while that is visible, else to the menu bar menu holding it.
+  // A command popover is anchored to its toolbar control while that is visible, else to the menu bar menu holding it;
+  // with the menus hidden, to Show menus, else to the command finder button (which never collapses).
   const openCommandPopover = (next: CommandPopover, category: "format" | "data", owner?: string) => {
-    const control = owner ? root.current?.querySelector<HTMLElement>(`[data-testid="${owner}"]`) : null;
+    const find = (selector: string) => root.current?.querySelector<HTMLElement>(selector) ?? null;
+    const control = owner ? find(`[data-testid="${owner}"]`) : null;
     const visible = !!control && control.getClientRects().length > 0 && !control.closest("[hidden]");
-    commandPopoverAnchor.current = visible ? control : root.current?.querySelector<HTMLElement>(`[aria-controls="app-menu-${category}"]`) ?? null;
+    const fallbacks = [`[aria-controls="app-menu-${category}"]`, '[data-testid="workbook-show-menus"]', '[data-testid="workbook-command-finder-open"]']
+      .map(find).filter((element): element is HTMLElement => !!element && !element.closest("[hidden]"));
+    // The first one laid out (not hidden by CSS); without layout information (no rendering), the first one present.
+    commandPopoverAnchor.current = visible ? control : fallbacks.find(element => element.getClientRects().length > 0) ?? fallbacks[0] ?? null;
     setCommandPopover(next);
   };
   const tableOptions = getWorkbookToolbarTableReadModel(snapshot), formatting = getWorkbookToolbarFormattingReadModel(snapshot);
   const hostCommands: WorkbookFinderHostCommand[] = [];
   const checkedHostCommands: Partial<Record<string, boolean>> = {
-    "view-formula-bar": showFormulaBar, "view-formulas": viewModel.showFormulas, "view-headings": viewModel.showHeadings,
+    "view-menus": showMenus, "view-formula-bar": showFormulaBar, "view-formulas": viewModel.showFormulas, "view-headings": viewModel.showHeadings,
     "conditional-formatting": panel?.kind === "conditionalFormat",
     "split-horizontally": viewModel.splitPreference.horizontalRatio !== null, "split-vertically": viewModel.splitPreference.verticalRatio !== null,
     "view-normal": viewModel.worksheetViewMode === "normal", "view-page-layout": viewModel.worksheetViewMode === "page-layout",
@@ -690,6 +720,7 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
         () => {if (command) run(() => session.execute(command));});
     for (const mode of ["normal", "page-layout", "page-break-preview"] as const) add(`view-${mode}`, "view",
       mode === "normal" ? "view.normal" : mode === "page-layout" ? "view.pageLayout" : "view.pageBreakPreview", true, () => {view.setWorksheetViewMode(mode);});
+    add("view-menus", "view", "view.menus", editable, toggleMenus);
     add("view-formula-bar", "view", "view.formulaBar", editable, () => setShowFormulaBar(!showFormulaBar));
     add("view-formulas", "view", "view.formulas", editable, () => {view.setShowFormulas(!view.snapshot().showFormulas);});
     add("view-headings", "view", "view.headings", editable, () => {view.setShowHeadings(!view.snapshot().showHeadings);});
@@ -720,6 +751,10 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
   // The message area's notices; it shows the highest-priority one (message-area.ts).
   // Dismissing any of them returns focus to the grid (WorkbookMessageArea `returnFocus`).
   const messageItems: MessageAreaItem[] = [];
+  const menusEnabled = !editing;
+  const hiddenSaveWarning = !showMenus && persistenceState && persistenceState !== "idle"
+    && (persistenceState === "error" || fileLink && !fileLink.upToDate)
+    ? workbookSaveStateText(persistenceState, fileLink, t, getWorkbookShortcutLabel("file-save")) : null;
   if (saveFailureShown) messageItems.push({id: "save-failure", tier: "saveFailure", render: () =>
     <MessageBanner tone="danger" testId="workbook-save-failure" actions={onRetrySave
       ? <Button size="sm" disabled={persistenceState === "saving"} onClick={onRetrySave}>{t("workbook.retrySave")}</Button> : undefined}>
@@ -815,15 +850,24 @@ export function WorkbookWorkspace({session, controller, viewport, displayLanguag
       if (!binding || target instanceof Element && target.closest(`input, textarea, select, [contenteditable="true"], ${DIALOG_SURFACE_SELECTOR}`)) return;
       if (shortcutRuns.current[binding.commandId]?.()) {event.preventDefault(); event.stopPropagation();}
     }}>
-    <WorkbookIdentityHeader session={session} workbookName={workbookName} displayLanguage={displayLanguage} onError={onError}
-      onRetrySave={saveFailureShown && visibleNotice !== "save-failure" ? onRetrySave : undefined} nameDraft={nameDraft}
-      persistenceState={persistenceState} fileLink={fileLink} />
-    <WorkbookCommandFinder onEditColorTheme={() => openModal({id: "colorTheme"})} showMenuBar session={session} controller={controller} open={surface.finder} onClose={() => dispatchSurface({type: "closeFinder"})}
-      hostCommands={hostCommands} menuSources={menuSources} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToSheet={focusSheet} />
+    {/* The title and menu row (hideable, View > Menus); the finder stays mounted and places its menu bar there. */}
+    <WorkbookCommandFinder onEditColorTheme={() => openModal({id: "colorTheme"})} session={session} controller={controller} open={surface.finder} onClose={() => dispatchSurface({type: "closeFinder"})}
+      hostCommands={hostCommands} menuSources={menuSources} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToSheet={focusSheet}
+      renderMenuBar={menuBar => showMenus ? <WorkbookIdentityHeader session={session} workbookName={workbookName} displayLanguage={displayLanguage} onError={onError}
+        onRetrySave={saveFailureShown && visibleNotice !== "save-failure" ? onRetrySave : undefined} nameDraft={nameDraft}
+        persistenceState={persistenceState} fileLink={fileLink} menuBar={menuBar} onHideMenus={runToggleMenus} hideMenusDisabled={!menusEnabled} /> : null} />
     <WorkbookFormattingToolbar session={session} displayLanguage={displayLanguage} onOutcome={outcome} onError={onError} returnFocusToGrid={focusGrid}
       onOpenConditionalFormat={() => {dispatchSurface({type: "openConditionalFormat", capture: captureWorkbookConditionalFormatTarget(session.snapshot())}); focusGrid();}}
       insertTools={insertTools}
-      trailing={<>{hostButton("find", "toolbar.find", <SearchIcon />)}<ToolButton testId="workbook-command-finder-open" buttonRef={finderButton} title={t("commandFinder.open")} onClick={() => dispatchSurface({type: "openFinder"})}><CommandFinderIcon /></ToolButton></>}
+      trailing={<>{hostButton("find", "toolbar.find", <SearchIcon />)}<ToolButton testId="workbook-command-finder-open" buttonRef={finderButton} title={t("commandFinder.open")} onClick={() => dispatchSurface({type: "openFinder"})}><CommandFinderIcon /></ToolButton>
+        {showMenus ? null : <>
+          {/* With the menus hidden, a failed save or a linked file that is behind stays visible here (the save failure
+              banner keeps its Retry); it shows the menus, where the save state explains itself. */}
+          {hiddenSaveWarning ? <ToolButton testId="workbook-save-warning" title={hiddenSaveWarning.text} description={hiddenSaveWarning.detail}
+            onClick={runToggleMenus}><span className={persistenceState === "error" ? "text-danger" : "text-warning"}><WarningIcon /></span></ToolButton> : null}
+          <ToolButton testId="workbook-show-menus" commandId="view-menus" title={t("view.showMenus")} shortcut={getWorkbookShortcutLabel("view-menus")}
+            disabled={!menusEnabled} onClick={runToggleMenus}><ChevronDownIcon /></ToolButton>
+        </>}</>}
       leading={<>
         <ToolButton title={t("toolbar.undo")} shortcut={getWorkbookShortcutLabel("undo")} disabled={snapshot.history.undoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "undo"}))}><UndoIcon /></ToolButton>
         <ToolButton title={t("toolbar.redo")} shortcut={getWorkbookShortcutLabel("redo")} disabled={snapshot.history.redoDepth === 0} onClick={() => run(() => controller.dispatch({kind: "redo"}))}><RedoIcon /></ToolButton>

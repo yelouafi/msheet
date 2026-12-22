@@ -11,6 +11,8 @@ export interface PersistedUiSettings {
   defaultWorkbookSettings?: WorkbookRegionalSettings;
   displayLanguage?: DisplayLanguageSetting;
   showFormulaBar?: boolean;
+  /** The title and menu row (View > Menus); shown unless explicitly hidden. */
+  showMenus?: boolean;
   showFormulas?: boolean;
   showHeadings?: boolean;
   worksheetViewMode?: WorksheetViewMode;
@@ -36,6 +38,7 @@ function normalizeUiSettings(value: unknown): PersistedUiSettings {
     ...(typeof data.displayLanguage === "string"
       ? {displayLanguage: normalizeDisplayLanguageSetting(data.displayLanguage)} : {}),
     ...(typeof data.showFormulaBar === "boolean" ? {showFormulaBar: data.showFormulaBar} : {}),
+    ...(typeof data.showMenus === "boolean" ? {showMenus: data.showMenus} : {}),
     ...(typeof data.showFormulas === "boolean" ? {showFormulas: data.showFormulas} : {}),
     ...(typeof data.showHeadings === "boolean" ? {showHeadings: data.showHeadings} : {}),
     ...(worksheetViewMode ? {worksheetViewMode} : {}),

@@ -36,6 +36,19 @@ describe("browser UI preference record", () => {
     expect(loadPersistedUiSettings().showFormulaBar).toBe(false);
   });
 
+  it("keeps only a boolean menu row preference", () => {
+    expect(loadPersistedUiSettings().showMenus).toBeUndefined();
+    for (const invalid of ["false", 0, null, {}]) {
+      vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({showMenus: invalid, showFormulaBar: true}));
+      expect(loadPersistedUiSettings()).toMatchObject({showFormulaBar: true});
+      expect(loadPersistedUiSettings()).not.toHaveProperty("showMenus");
+    }
+    vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({showMenus: false}));
+    expect(loadPersistedUiSettings().showMenus).toBe(false);
+    updatePersistedUiSettings({showFormulaBar: true});
+    expect(JSON.parse(vi.mocked(localStorage.setItem).mock.calls.at(-1)![1])).toEqual({showMenus: false, showFormulaBar: true});
+  });
+
   it("shares the UI settings record without overwriting display language", () => {
     const values = new Map<string, string>();
     vi.mocked(localStorage.getItem).mockImplementation((key: string) => values.get(key) ?? null);

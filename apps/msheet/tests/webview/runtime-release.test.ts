@@ -258,10 +258,28 @@ test("compiled view controls scale hit testing and restore display preferences",
   await toggle(2);
   await point(10, 10);
   await wait(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'A1'`);
+  // Hide menus: the title and menu row goes, the grid host grows by its height, and clicks still hit the right cell
+  // (headings hidden at 200%: cells are 200×48, so B2's center is (300,72)).
+  const hostHeight = async () => Number(await view.evaluate(`document.querySelector('[data-testid="workbook-grid-host"]').getBoundingClientRect().height`));
+  const rowHeight = Number(await view.evaluate(`document.querySelector('[data-testid="workbook-title-row"]').getBoundingClientRect().height`));
+  const before = await hostHeight();
+  expect(rowHeight).toBeGreaterThan(30);
+  // One row (name, menus, save state), not the former header plus menu bar.
+  expect(rowHeight).toBeLessThanOrEqual(40);
+  await runMenuCommand(view, "view-menus");
+  await wait(view, `!document.querySelector('[data-testid="workbook-title-row"]') && !!document.querySelector('[data-testid="workbook-show-menus"]')`);
+  expect(await hostHeight()).toBeCloseTo(before + rowHeight, 0);
+  await point(300, 72);
+  await wait(view, `document.querySelector('[data-testid="active-cell-label"]')?.value === 'B2'`);
+  expect(JSON.parse(String(await view.evaluate(`localStorage.getItem('msheet-ui-settings')`)))).toMatchObject({showMenus: false});
+  // Show them again: the save state, read below, lives in that row.
+  await view.click('[data-testid="workbook-show-menus"]');
+  await wait(view, `!!document.querySelector('[data-testid="workbook-title-row"]') && !document.querySelector('[data-testid="workbook-show-menus"]')`);
+  expect(await hostHeight()).toBeCloseTo(before, 0);
   await toggle(0);
   await wait(view, `!document.querySelector('textarea[aria-label="Formula bar"]')`);
   const saved = JSON.parse(String(await view.evaluate(`localStorage.getItem('msheet-ui-settings')`)));
-  expect(saved).toMatchObject({showFormulaBar: false, showFormulas: true, showHeadings: false});
+  expect(saved).toMatchObject({showFormulaBar: false, showFormulas: true, showHeadings: false, showMenus: true});
   expect(saved.zoomPercent).toBeUndefined();
   await view.evaluate(`(() => {const slider = document.querySelector('[data-testid="status-bar"] input[type=range]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '600');
@@ -273,8 +291,8 @@ test("compiled view controls scale hit testing and restore display preferences",
   await wait(view, `!!document.querySelector('[data-testid="workbook-grid"]')`);
   expect(await view.evaluate(`!!document.querySelector('textarea[aria-label="Formula bar"]')`)).toBe(false);
   const shown = [];
-  for (const id of ["view-formula-bar", "view-formulas", "view-headings"]) shown.push((await readMenuCommand(view, id)).checked);
-  expect(shown).toEqual(["false", "true", "false"]);
+  for (const id of ["view-menus", "view-formula-bar", "view-formulas", "view-headings"]) shown.push((await readMenuCommand(view, id)).checked);
+  expect(shown).toEqual(["true", "false", "true", "false"]);
   expect(await view.evaluate(`document.querySelector('[data-testid="status-bar"] input[type=range]').getAttribute('aria-valuenow')`)).toBe('400');
 }, 30_000);
 

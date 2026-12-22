@@ -54,7 +54,7 @@ it("binds each chord once per context across both tables, and only to catalog or
   expect(ALL_WORKBOOK_SHORTCUTS.map(binding => binding.commandId)).toEqual([
     "undo", "redo", "cut", "copy", "paste", "format-bold", "format-italic", "format-underline", "fill-down", "fill-right", "clear-content",
     "create-filter", "command-finder", "file-new-workbook", "file-open-workbook", "file-save", "file-save-as", "print", "formula-suggestion-sum",
-    "find", "replace", "go-to", "insert-hyperlink", "create-table", "insert-cells", "delete-cells",
+    "find", "replace", "go-to", "insert-hyperlink", "create-table", "insert-cells", "delete-cells", "view-menus",
   ]);
   const clashes: string[] = [];
   const selectionAndCommands = [...ALL_WORKBOOK_SHORTCUTS, ...WORKBOOK_GRID_SELECTION_SHORTCUTS];
@@ -69,7 +69,7 @@ it("binds each chord once per context across both tables, and only to catalog or
   const chords = selectionAndCommands.flatMap(binding => binding.chords);
   const probes: KeyInput[] = chords.flatMap(chord => chords.filter(other => !!(other.primary || other.ctrl) === !!(chord.primary || chord.ctrl) && !!other.alt === !!chord.alt && !!other.shift === !!chord.shift)
     .map(other => ({key: chord.key, code: other.code ?? chord.code, ctrl: chord.primary || chord.ctrl, alt: chord.alt, shift: chord.shift})));
-  expect(probes).toHaveLength(534);
+  expect(probes).toHaveLength(547);
   const ambiguous = probes.filter(probe => {
     const matching = (kind: "key" | "code") => selectionAndCommands.filter(binding => binding.chords.some(chord => matchKeyChord(chord, probe) === kind)).length;
     return matching("key") > 1 || matching("key") === 0 && matching("code") > 1;
@@ -77,14 +77,14 @@ it("binds each chord once per context across both tables, and only to catalog or
   expect(ambiguous).toEqual([]);
   expect(findShortcut(ALL_WORKBOOK_SHORTCUTS, {key: "/", code: "Equal", alt: true})?.commandId).toBe("command-finder");
   expect(findShortcut(ALL_WORKBOOK_SHORTCUTS, {key: "=", code: "Slash", alt: true})?.commandId).toBe("formula-suggestion-sum");
-  expect(new Set(selectionAndCommands.flatMap(binding => binding.chords.flatMap(getKeyChordIdentities))).size).toBe(36);
+  expect(new Set(selectionAndCommands.flatMap(binding => binding.chords.flatMap(getKeyChordIdentities))).size).toBe(37);
 
   const host = await mount();
   try {
     const catalog = new Set(getWorkbookCommandCatalogReadModel(host.session.snapshot()).items.map(item => item.id));
     const hostOnly = ALL_WORKBOOK_SHORTCUTS.map(binding => binding.commandId).filter(id => !catalog.has(id));
     expect(hostOnly).toEqual(["command-finder", "file-new-workbook", "file-open-workbook", "file-save", "file-save-as", "print",
-      "find", "replace", "go-to", "insert-hyperlink", "create-table", "insert-cells", "delete-cells"]);
+      "find", "replace", "go-to", "insert-hyperlink", "create-table", "insert-cells", "delete-cells", "view-menus"]);
     for (const id of hostOnly) {
       fireEvent.click(within(host.view.container).getByTestId("workbook-command-finder-open"));
       const finder = within(document.body).getByRole("dialog", {name: "Command finder"});
@@ -110,6 +110,7 @@ it("shows each bound command's table chord in the menu bar, with ⌘ symbols on 
       ["clear-content", "Delete"], ["create-filter", "Ctrl+Shift+L"], ["file-new-workbook", "Ctrl+N"], ["file-open-workbook", "Ctrl+O"], ["file-save", "Ctrl+S"], ["file-save-as", "Ctrl+Shift+S"],
       ["print", "Ctrl+P"], ["formula-suggestion-sum", "Alt+="], ["find", "Ctrl+F"], ["replace", "Ctrl+H"], ["go-to", "Ctrl+G"],
       ["insert-hyperlink", "Ctrl+K"], ["create-table", "Ctrl+T"], ["insert-cells", "Ctrl+Shift+="], ["delete-cells", "Ctrl+-"],
+      ["view-menus", "Ctrl+Shift+F"],
     ]);
   } finally {await host.dispose();}
   asMac();
@@ -117,8 +118,8 @@ it("shows each bound command's table chord in the menu bar, with ⌘ symbols on 
   try {
     const labels = menuShortcutLabels(host.view.container);
     expect(labels).toEqual(expected("mac"));
-    expect(labels.filter(([id]) => ["redo", "file-save", "file-save-as", "formula-suggestion-sum", "clear-content", "insert-cells", "delete-cells"].includes(id)))
-      .toEqual([["redo", "⌘Y"], ["clear-content", "Delete"], ["file-save", "⌘S"], ["file-save-as", "⇧⌘S"], ["formula-suggestion-sum", "⌥="], ["insert-cells", "⇧⌘="], ["delete-cells", "⌘-"]]);
+    expect(labels.filter(([id]) => ["redo", "file-save", "file-save-as", "formula-suggestion-sum", "clear-content", "insert-cells", "delete-cells", "view-menus"].includes(id)))
+      .toEqual([["redo", "⌘Y"], ["clear-content", "Delete"], ["file-save", "⌘S"], ["file-save-as", "⇧⌘S"], ["formula-suggestion-sum", "⌥="], ["insert-cells", "⇧⌘="], ["delete-cells", "⌘-"], ["view-menus", "⇧⌘F"]]);
     expect(labels.filter(([, label]) => label?.includes("Ctrl"))).toEqual([]);
   } finally {await host.dispose();}
 });
@@ -151,7 +152,7 @@ it.each([
   } finally {await host.dispose();}
 });
 
-type Effect = {dialogs: (string | null | undefined)[]; newWorkbook: number; picks: string[]; saveCopy: number; print: boolean; editing: string | null};
+type Effect = {dialogs: (string | null | undefined)[]; newWorkbook: number; picks: string[]; saveCopy: number; print: boolean; editing: string | null; menus: boolean};
 type Case = [name: string, key: {key: string; code?: string; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean; altKey?: boolean}, change: Partial<Effect>];
 const ctrlAndCmd = (name: string, key: Case[1], change: Partial<Effect>): Case[] => [
   [name, {...key, ctrlKey: true}, change], [name.replace("Ctrl", "Cmd"), {...key, metaKey: true}, change]];
@@ -176,11 +177,13 @@ const cases: Case[] = [
   ...ctrlAndCmd("Ctrl+Shift+=", {key: "+", code: "Equal", shiftKey: true}, {dialogs: ["Insert cells"]}),
   ...ctrlAndCmd("Ctrl+Shift+= (key =)", {key: "=", code: "Equal", shiftKey: true}, {dialogs: ["Insert cells"]}),
   ...ctrlAndCmd("Ctrl+-", {key: "-", code: "Minus"}, {dialogs: ["Delete cells"]}),
+  // Hide menus (Google Sheets' chord): the title and menu row goes.
+  ...ctrlAndCmd("Ctrl+Shift+F", {key: "F", shiftKey: true}, {menus: false}),
 ];
 it("covers every host chord in the table", () => {
-  expect(cases).toHaveLength(31);
+  expect(cases).toHaveLength(33);
   // Save (the one window-listener binding) has its own guards: WorkbookWorkspace.save.dom.test.tsx.
-  expect(WORKSPACE_SHORTCUTS.filter(binding => binding.listener !== "window").flatMap(binding => binding.chords).length).toBe(16);
+  expect(WORKSPACE_SHORTCUTS.filter(binding => binding.listener !== "window").flatMap(binding => binding.chords).length).toBe(17);
   expect(WORKSPACE_SHORTCUTS.filter(binding => binding.listener === "window").map(binding => [binding.commandId, binding.chords])).toEqual([["file-save", [{key: "s", primary: true}]]]);
 });
 it.each(cases)("runs %s from the grid; not from a text field, during composition or under a blocking dialog", async (_name, key, change) => {
@@ -189,8 +192,9 @@ it.each(cases)("runs %s from the grid; not from a text field, during composition
     const {container} = host.view, picks: string[] = [];
     vi.spyOn(within(container).getByTestId("workbook-open-file"), "click").mockImplementation(() => {picks.push(window.event?.type ?? "");});
     const effect = (): Effect => ({dialogs: dialogNames(), newWorkbook: host.onNewWorkbook.mock.calls.length, picks: [...picks],
-      saveCopy: host.onSaveCopy.mock.calls.length, print: within(container).queryByTestId("print-preview") !== null, editing: host.session.snapshot().editing?.input ?? null});
-    const idle: Effect = {dialogs: [], newWorkbook: 0, picks: [], saveCopy: 0, print: false, editing: null};
+      saveCopy: host.onSaveCopy.mock.calls.length, print: within(container).queryByTestId("print-preview") !== null, editing: host.session.snapshot().editing?.input ?? null,
+      menus: within(container).queryByTestId("workbook-title-row") !== null});
+    const idle: Effect = {dialogs: [], newWorkbook: 0, picks: [], saveCopy: 0, print: false, editing: null, menus: true};
     // Guarded presses keep the browser default; a handled one cancels it.
     expect(fireEvent.keyDown(within(container).getByRole("textbox", {name: "Name box"}), key)).toBe(true); await settle();
     expect(effect()).toEqual(idle);

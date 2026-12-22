@@ -22,19 +22,44 @@ React owns visibility, focus and transient drafts.
 - Range fields in creation modals pick from the grid by collapsing the modal to
   a strip, like Excel.
 
+## Owner decision (2026-12-20): compact top chrome
+
+In a browser the top chrome took too much height. The identity header and the
+menu bar merge into one title and menu row, and View > Menus hides that row
+(Google Sheets' "Hide menus", Ctrl+Shift+F / Cmd+Shift+F). No ribbon; the
+toolbar is unchanged.
+
 ## Shell layout
 
-Top to bottom, fixed: identity header (title, save state) → menu bar → one
-toolbar row → formula bar → grid with the inspector rail on the right → sheet
-tabs → status bar. The message area floats over the grid's top edge, centered
+Top to bottom, fixed: title and menu row (hideable) → one toolbar row → formula
+bar → grid with the inspector rail on the right → sheet tabs → status bar. The message area floats over the grid's top edge, centered
 and at most about 640px wide, like Sheets' notices (owner 2026-10-23): it never
 pushes or resizes the grid, takes pointer events only on its own box and never
 takes focus when it appears. It may cover the top rows or the cell editor while
 shown; every notice can be dismissed.
 
-- Save state ("Saved in this browser", save failures) lives in the identity header, not
-  on its own row. The header offers Retry save only while the save failure
-  banner (which carries Retry) waits behind another notice.
+- The title and menu row holds, left to right: the logo, the workbook name
+  (rename in place; a rename error shows below the row, which grows while it
+  does), the menu bar, the save state and Hide menus (a chevron). The name and
+  the save state truncate; the menu triggers never wrap.
+- View > Menus (also the command finder, the Hide menus chevron and
+  Ctrl+Shift+F / Cmd+Shift+F, reserved for it) hides the whole row; the toolbar
+  becomes the top row, with a Show menus chevron at its right edge after Find
+  and the command finder. Hiding commits a workbook-name draft first, as Save
+  does; a rejected name keeps the row with its error. Toggling returns focus to
+  the grid. The choice is an app UI preference (default shown), never part of a
+  workbook, and is unavailable while a cell is being edited, like the formula
+  bar toggle.
+- Save state ("Saved in this browser", save failures) lives in the title and
+  menu row, not on its own row. The row offers Retry save only while the save
+  failure banner (which carries Retry) waits behind another notice. With the
+  menus hidden the banner alone carries Retry, and a failed save or a linked
+  file that is behind shows a warning icon next to Show menus (its tooltip is
+  the save state; clicking it shows the menus). Nothing shows there in other
+  states.
+- A command popover opened from the menu or finder anchors to its toolbar
+  control when visible, else to its menu bar trigger, else (menus hidden) to
+  Show menus.
 - Banners share one message area. Priority: command confirmation (Save; shown at once, on top, until it times out) > save failure > errors > validation
   feedback > file warnings > information. A save failure stays visible until a
   retry succeeds (`/CLAUDE.md`). The area collapses when empty; no feature adds

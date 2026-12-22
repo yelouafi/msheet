@@ -170,6 +170,7 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
         command("view-page-break-preview"),
       ]),
       submenu("show", "menu.show", [
+        command("view-menus"),
         command("view-formula-bar"),
         command("view-formulas"),
         command("view-headings"),

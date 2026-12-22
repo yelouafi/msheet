@@ -1,7 +1,7 @@
 import {AppMenuBarContent, type AppMenuCommand, type AppMenuItemSource} from "./AppMenuBarContent";
 import {APP_MENU_SURFACE_COMMANDS, appMenuLabel} from "./app-menu-schema";
 import {getUiStrings} from "./ui-messages";
-import {useMemo, useEffect, useRef, useState, useSyncExternalStore} from "react";
+import {useMemo, useEffect, useRef, useState, useSyncExternalStore, type ReactNode} from "react";
 import {getWorkbookCommandCatalogReadModel, type WorkbookSession} from "./spreadsheet-ui-session";
 import type {WorkbookInteractionController, WorkbookInteractionResult} from "@msheet/interaction";
 import {CommandFinder, type CommandFinderItem} from "./CommandFinder";
@@ -20,9 +20,13 @@ export interface WorkbookFinderHostCommand extends CommandFinderItem {
   readonly run: () => void | Promise<void>;
 }
 
-/** Remain mounted while closed so merge confirmation and async dispatch retain their lifetime. */
-export function WorkbookCommandFinder({session, controller, open, onClose, hostCommands, menuSources, displayLanguage, onOutcome, onError, returnFocusToSheet, showMenuBar = false, onEditColorTheme}: {
-  showMenuBar?: boolean; onEditColorTheme?: () => void;
+/**
+ * Remain mounted while closed so merge confirmation and async dispatch retain their lifetime. The menu bar runs the
+ * same commands; `renderMenuBar` places it (the workspace's title and menu row) and may leave it out (Hide menus),
+ * which unmounts only that subtree.
+ */
+export function WorkbookCommandFinder({session, controller, open, onClose, hostCommands, menuSources, displayLanguage, onOutcome, onError, returnFocusToSheet, renderMenuBar, onEditColorTheme}: {
+  renderMenuBar?: (menuBar: ReactNode) => ReactNode; onEditColorTheme?: () => void;
   /** Items the menu bar's sourced submenus load when they open (File > Open recent). */
   menuSources?: ReadonlyMap<string, AppMenuItemSource>;
   session: WorkbookSession; controller: WorkbookInteractionController; open: boolean; onClose: () => void;
@@ -107,7 +111,7 @@ export function WorkbookCommandFinder({session, controller, open, onClose, hostC
       run: () => {returnFocusToSheet(); void execute(command.id);}};
   });
   return <>
-    {showMenuBar ? <AppMenuBarContent commands={menuCommands} sources={menuSources} t={t} onOpenChange={setMenuOpen} /> : null}
+    {renderMenuBar ? renderMenuBar(<AppMenuBarContent commands={menuCommands} sources={menuSources} t={t} onOpenChange={setMenuOpen} />) : null}
     <CommandFinder open={open} commands={commands} displayLanguage={displayLanguage}
       onClose={() => {onClose(); returnFocusToSheet();}} onExecute={id => {void execute(id);}} />
     {confirmation ? <WorkbookMergeConfirmation session={session} command={confirmation} displayLanguage={displayLanguage}

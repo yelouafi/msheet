@@ -71,6 +71,7 @@ const searchKeywords: Record<string, string> = {
   "split-horizontally": "split pane horizontal top bottom",
   "split-vertically": "split pane vertical left right",
   "remove-split-panes": "remove unsplit panes",
+  "view-menus": "show hide menus menu bar title header compact",
   "view-formula-bar": "show hide formula bar",
   "view-formulas": "show hide formulas",
   "view-headings": "show hide worksheet headings row column headers",

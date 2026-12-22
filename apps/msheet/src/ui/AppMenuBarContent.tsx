@@ -267,6 +267,9 @@ export function AppMenuBarContent({
 }) {
   const [openCategory, setOpenCategory] = useState<AppMenuCategory | null>(null);
   useEffect(() => {onOpenChange?.(openCategory !== null);}, [openCategory, onOpenChange]);
+  // Hiding the menu row unmounts the bar with a menu open: its host must not think one still is.
+  const latestOnOpenChange = useRef(onOpenChange); latestOnOpenChange.current = onOpenChange;
+  useEffect(() => () => {latestOnOpenChange.current?.(false);}, []);
   const triggerRefs = useRef(new Map<AppMenuCategory, HTMLButtonElement>());
   const menuRefs = useRef(new Map<AppMenuCategory, HTMLDivElement>());
   const focusFirstOnOpenRef = useRef(false);
@@ -366,7 +369,7 @@ export function AppMenuBarContent({
   };
   return (
     <div
-      className="flex h-7 shrink-0 items-center border-b border-border bg-surface px-2"
+      className="flex h-7 shrink-0 items-center"
       aria-label={t("menu.menubar")}
       data-testid="app-menu-bar"
       role="menubar"

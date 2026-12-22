@@ -74,7 +74,7 @@ it.each(["en", "fr"] as const)("ends a %s menu label with an ellipsis exactly wh
   const host = await mount(language);
   try {
     const labels = readMenuLabels(host.view);
-    expect(labels.size).toBe(151);
+    expect(labels.size).toBe(152);
     const surfaces = [...labels].filter(([key]) => SURFACE_COMMANDS.includes(key.split(":")[1]!));
     expect(surfaces.map(([key]) => key).sort()).toEqual([
       "data:data-validation", "data:named-range-manager", "data:remove-duplicates",
@@ -96,7 +96,7 @@ it("writes English menu labels in sentence case", async () => {
   const host = await mount("en");
   try {
     const labels = readMenuLabels(host.view);
-    expect(labels.size).toBe(151);
+    expect(labels.size).toBe(152);
     const titleCased = [...labels].filter(([, label]) => label.split(/\s+/).slice(1)
       .some(word => /^[A-Z][a-z]/.test(word) && !PROPER.has(word.replace(/[…,:]$/, ""))));
     expect(titleCased).toEqual([]);

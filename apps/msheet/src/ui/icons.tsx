@@ -1,5 +1,6 @@
 import type { CSSProperties, ComponentType, ReactNode } from "react";
 import {
+  IconAlertTriangle,
   IconAlignCenter,
   IconAlignLeft,
   IconAlignRight,
@@ -110,6 +111,7 @@ import {
   IconUnlink,
   IconLock,
   IconListTree,
+  IconLayoutNavbar,
   IconTrash,
   IconTypography,
   IconX,
@@ -442,6 +444,8 @@ export const HeadingIcon = /* @__PURE__ */ toolbarIcon(IconHeading);
 export const LayoutBoardIcon = /* @__PURE__ */ toolbarIcon(IconLayoutBoard);
 export const LayoutGridIcon = /* @__PURE__ */ toolbarIcon(IconLayoutGrid);
 export const LayoutRowsIcon = /* @__PURE__ */ toolbarIcon(IconLayoutRows);
+export const MenuBarIcon = /* @__PURE__ */ toolbarIcon(IconLayoutNavbar);
+export const WarningIcon = /* @__PURE__ */ toolbarIcon(IconAlertTriangle);
 export const ListCheckIcon = /* @__PURE__ */ toolbarIcon(IconListCheck);
 export const MathFunctionIcon = /* @__PURE__ */ toolbarIcon(IconMathFunction);
 export const NumbersIcon = /* @__PURE__ */ toolbarIcon(IconNumbers);

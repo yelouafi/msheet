@@ -28,6 +28,8 @@ export const WORKSPACE_SHORTCUTS: readonly WorkspaceShortcutBinding[] = [
   // Excel's Ctrl++ (Shift+= on US layouts reports "+") and Ctrl+-.
   {commandId: "insert-cells", context: "workspace", listener: "workspace", chords: [{key: "=", primary: true, shift: true}, {key: "+", primary: true, shift: true}]},
   {commandId: "delete-cells", context: "workspace", listener: "workspace", chords: [{key: "-", primary: true}]},
+  // Google Sheets' Hide menus (docs/ui-shell.md, "Shell layout").
+  {commandId: "view-menus", context: "workspace", listener: "workspace", chords: [{key: "f", primary: true, shift: true}]},
 ];
 
 /** Every shortcut the app shows: interaction's grid keys and the app's host commands. */
