@@ -699,12 +699,18 @@ const ASSET_DIRECTORY = path.resolve("apps/msheet/dist/assets");
 // - total raw JS: 4,182,015 -> 4,186,193 B (+4,178);
 // - before-grid gzip: 862,826 -> 864,176 B (+1,350);
 // - total gzip: 1,134,910 -> 1,136,261 B (+1,351).
+// Owner decision, 2026-12-22: ship the formatting toolbar overlap fix (TBOVL: last collapse level for
+// Bold/Italic, font size and number format; separators travel with their group). Raise the three exceeded
+// ceilings to exactly the measured values the owner approved:
+// - total raw JS: 4,186,193 -> 4,186,590 B (+397);
+// - before-grid gzip: 864,176 -> 864,264 B (+88);
+// - total gzip: 1,136,261 -> 1,136,348 B (+87).
 const BUDGETS = Object.freeze({
   largestJavaScriptBytes: 1_669_779,
   largestJavaScriptGzipBytes: 453_122,
-  totalJavaScriptBytes: 4_186_193,
-  beforeGridUsableJavaScriptGzipBytes: 864_176,
-  totalJavaScriptGzipBytes: 1_136_261,
+  totalJavaScriptBytes: 4_186_590,
+  beforeGridUsableJavaScriptGzipBytes: 864_264,
+  totalJavaScriptGzipBytes: 1_136_348,
   largestCssBytes: 60_083,
 });
 
