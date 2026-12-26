@@ -237,6 +237,80 @@ Separate features, not part of this cleanup: double-click drill-down on pivot
 values (T3: creates a sheet), data validation "apply to all cells with the same
 settings", and formula assist in FormulaField outside the formula bar.
 
+## Excel-parity follow-ups (open, recorded 2026-12-26)
+
+Left over from the XLSX real-file parity work (owner benchmark workbook,
+2026-10-28 to 2026-12-22). Each line is a candidate slice; "unprobed" means the
+Excel behaviour has not been checked against Excel itself.
+
+Print and cell text layout:
+- a multi-line numeric display with one overwide line: print moves the whole
+  box to the left, the grid moves only that line (span and paint also disagree);
+- merged cells without a wrap style: print defaults to clip, the grid to overflow;
+- unindented right-aligned or centred merges split across print pages anchor to
+  each page's fragment, not the full merge (right-indented ones already use the
+  full merge); data bars on a right-indented merge split into disjoint column
+  groups are sized per group;
+- automatic row height and column auto-fit reserve no conditional-format icon slot;
+- the cell editor overlay shows no indent;
+- unprobed: indent with General or centre alignment (msheet keeps General text
+  indented from the left, General numbers and centre unindented);
+- HYPERLINK() cells print without link styling;
+- rich text: adjacent same-style segments are not merged; fractional font sizes
+  round; run attributes beating CF/table/pivot styles is unprobed; blank-line
+  height fallback in rich cells; superscript underline position vs Excel; rich
+  layout cache churn for very large rich cells;
+- whole-workbook print can exceed the 50k print cell limit on large real files.
+
+Dates, number formats and locale:
+- fr-FR short-date padding and fr-FR Text to Columns comma handling;
+- the XLSX reader rejects t="d" 1900-02-29 (also in chart caches); out-of-range
+  literal dates show nothing where Excel shows ####; epoch spelling for serials
+  below 61 (12/31/1899 vs Excel 1/1/1900);
+- owner question: should the "Date time" menu entry become built-in format 22;
+- built-in number formats 5-8, 41-44 and 48 are not mapped; custom pivot measure
+  dates export as General;
+- status-bar and pivot sums keep the near-zero residue that SUM now snaps (unprobed).
+
+Formulas:
+- value-array broadcasting, serials 1-60 leap-day handling, AND/OR/ISBLANK in
+  array conditions;
+- relative references in CF rules that run past the last row wrap in Excel and
+  give #REF! in msheet;
+- the implicit-intersection import warning is noisy.
+
+Data tools:
+- filters: display-text value matching; Clear on a table whose criteria were all
+  dropped should unhide rows (Excel does); CF-colour filters on mixed cells;
+  date-group menu: overlay keys not re-synced, year/month groups rewritten as
+  days on a changed apply, `[$-F800]` renders empty; msheet re-settles live
+  filters after sort/paste (Excel waits for Reapply); large one-of filters hit
+  the calculation limit;
+- sort: unprobed whether Excel sorts hidden rows under an active AutoFilter;
+- Find ignores selectLockedCells:false and searches hidden-formula cells on
+  protected sheets (unprobed); a move-only Replace reports "0 replaced";
+- data validation: Excel may reject 2-D list sources that msheet accepts
+  (unprobed); explicit list ranges stay fixed where Excel moves them.
+
+Editing, fill and view:
+- inserted rows should copy the row above's formats (Excel); custom-height rows
+  do not auto-grow; defaultColWidth and font-derived standard height;
+- fill: drag counting "Item 1" and text-number series crossing zero (owner
+  questions); Ctrl+D single-cell copy-from-above; the Fill Series dialog
+  directions show no disabled reasons;
+- Paste Special Values precision (=1/3 shown 0.00 pastes 0.33);
+- context menus: disabled items show no reason; distinct note/fill icons;
+- zoom: a Zoom-to dialog with presets; Ctrl/Cmd+wheel; one source for the
+  history-transparent revision base (derived in four places);
+- sheets with row/column headers hidden (showRowColHeaders=0) are not honoured;
+- drawing shapes and links in imported files are not shown.
+
+Known failing tests (not flakes): webview smoke delimited-import,
+formula-hyperlink and LET fail since the open/save milestone (their Save As
+helper); webview context-menu `source` assertion, Go to special/visible cells,
+runtime-release keyboard menus insert rows, decimal-comma (frozen) paste and two
+replacement-editor header-hit tests fail at HEAD.
+
 ## Everyday spreadsheet foundation
 
 **Done:** command shell and status bar; printing and page setup; native files and
