@@ -1,0 +1,46 @@
+name: Publish demo
+
+# Manual only, like the release checks: run it to publish main to GitHub Pages.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Project Pages are served under /<repository>/.
+      - run: npm --workspace @msheet/app run build -- --base=/msheet/
+      # Build-check metadata: large, and it lists build machine paths.
+      - name: Remove build metadata
+        run: rm -rf apps/msheet/dist/.vite apps/msheet/dist/runtime-module-inventory.json apps/msheet/dist/runtime-worker-inventories
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/msheet/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
